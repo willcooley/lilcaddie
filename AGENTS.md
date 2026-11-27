@@ -1,0 +1,73 @@
+# looprig — instructions for agents
+
+looprig is a loop-engineering framework for coding agents: loop state, gates,
+routing and memory held in SQLite **outside** the agent harness, so the same
+work continues across Claude Code, Codex, OpenCode and Gemini CLI.
+
+**Most of it is not built yet.** Read the status table in `README.md` before
+assuming a feature exists. `docs/design/reference-js/` is an unexecuted design
+draft: a specification to port from, never code to import or copy.
+
+## Before your first edit
+
+Read `docs/ENGINEERING.md`. It is binding, and it is specific: Google
+TypeScript style, defensive programming and DRY, each as numbered rules with
+do/don't examples from this codebase. Lint errors carry the rule id (`[D1]`).
+
+## Commands
+
+```sh
+pnpm install          # no C++ toolchain needed; better-sqlite3 ships prebuilt binaries
+pnpm verify           # build + typecheck + lint + test (Turborepo), then format check
+pnpm format           # Prettier owns formatting; never format by hand
+pnpm --filter @looprig/core test
+pnpm --filter @looprig/core db:generate   # after editing src/store/schema.ts
+```
+
+## The rules you may not break
+
+1. **Never switch off a check.** Inline `eslint-disable` does not work here. No
+   `@ts-ignore`. Do not relax `packages/typescript-config` or
+   `packages/eslint-config`. Do not skip, weaken or delete a failing test. Fix
+   the code. (N1)
+2. **`pnpm verify` exits 0 before you say "done"**, run after your last edit. (N2)
+3. **Report what happened**: failures with their output, anything you did not
+   run as not run. (N3)
+4. **Parse external data; never cast it.** No `JSON.parse(x) as T`. (D1)
+5. **Validate before you acquire a resource; release it on every path**, and
+   test the failure path. (D2)
+6. **Every state change is one transaction: ledger event plus projection.**
+   Never `UPDATE`/`DELETE` on `events`. (D8)
+7. **One clock, one id source**: `nowIso()`, `newId()`, `canonicalJson()`. (D9)
+8. **One source of truth per fact**: derive row types from the Drizzle schema,
+   types from zod schemas, unions from `as const` tuples. (R1)
+9. **Named exports only**; `interface` for shapes; `readonly` by default; no
+   `any`, no `!`. (G1, G3, G7)
+10. **Errors are prompts**: `LooprigError` with a `code` and a `hint` saying
+    what to do next; keep the `cause`. (D6)
+
+## Ask the user first
+
+- Adding or upgrading a dependency, or letting one run install scripts. (N5)
+- Changing the `events` table. It is the most expensive thing here to change.
+- Adding an exception to a lint rule.
+- Committing, pushing, or publishing anything.
+
+## Layout
+
+```
+apps/                        things that run (CLI, MCP server) — none yet
+packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env
+packages/core                store (Drizzle schema, migrations, ledger); engine comes next
+packages/typescript-config   the one tsconfig every package extends
+packages/eslint-config       the one ESLint config every package extends
+docs/ENGINEERING.md          the rules
+docs/ARCHITECTURE.md         the design, and what is built versus only designed
+docs/ROADMAP.md              agreed work that is not built, in order
+docs/design/reference-js     unexecuted JavaScript design draft (do not import)
+```
+
+Imports point one way: `core` may import `shared`; never the reverse. Apps may
+import packages; packages never import apps. A package declares every tool its
+scripts run, with shared versions taken from the `catalog` in
+`pnpm-workspace.yaml`.

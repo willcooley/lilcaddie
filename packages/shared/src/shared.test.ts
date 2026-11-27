@@ -1,0 +1,177 @@
+import * as fs from 'node:fs';
+import {describe, expect, it} from 'vitest';
+
+import {
+  LooprigError,
+  assertNever,
+  canonicalJson,
+  errorChain,
+  errorCode,
+  globToRegExp,
+  invariant,
+  isIdOf,
+  isInside,
+  isLooprigError,
+  newId,
+  parseId,
+  sha256,
+  tailLines,
+  truncate,
+} from './index.js';
+
+/** Returns whatever `fn` throws, or undefined if it returns normally. */
+function thrownBy(fn: () => unknown): unknown {
+  try {
+    fn();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+describe('canonicalJson', () => {
+  it('produces the same bytes regardless of key order', () => {
+    expect(canonicalJson({b: 1, a: {d: 2, c: 3}})).toBe(
+      canonicalJson({a: {c: 3, d: 2}, b: 1})
+    );
+    expect(canonicalJson({b: 1, a: 2})).toBe('{"a":2,"b":1}');
+  });
+
+  it('drops undefined properties but keeps null', () => {
+    expect(canonicalJson({a: undefined, b: null})).toBe('{"b":null}');
+  });
+
+  it('returns valid JSON for values JSON.stringify cannot represent', () => {
+    // JSON.stringify(undefined) is undefined at runtime; canonicalJson must
+    // still return a string, or hashing it would throw.
+    expect(canonicalJson(undefined)).toBe('null');
+    expect(canonicalJson(Symbol('x'))).toBe('null');
+    expect(() => sha256(canonicalJson(undefined))).not.toThrow();
+  });
+
+  it('fingerprints functions by source so definitions hash stably', () => {
+    const a = canonicalJson({check: (x: number) => x + 1});
+    const b = canonicalJson({check: (x: number) => x + 1});
+    const c = canonicalJson({check: (x: number) => x + 2});
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+  });
+
+  it('preserves array order', () => {
+    expect(canonicalJson([3, 1, 2])).toBe('[3,1,2]');
+  });
+});
+
+describe('globToRegExp', () => {
+  it('matches ** across directories and * within one segment', () => {
+    expect(globToRegExp('test/**').test('test/a/b.ts')).toBe(true);
+    expect(globToRegExp('**/*.test.ts').test('a/b/c.test.ts')).toBe(true);
+    expect(globToRegExp('**/*.test.ts').test('c.test.ts')).toBe(true);
+    expect(globToRegExp('src/*.ts').test('src/a/b.ts')).toBe(false);
+  });
+
+  it('supports brace alternatives and escapes regex characters', () => {
+    expect(globToRegExp('src/*.{ts,tsx}').test('src/a.tsx')).toBe(true);
+    expect(globToRegExp('src/*.{ts,tsx}').test('src/a.js')).toBe(false);
+    expect(globToRegExp('a.b').test('axb')).toBe(false);
+  });
+});
+
+describe('isInside', () => {
+  it('rejects paths that escape the parent', () => {
+    expect(isInside('/repo', '/repo/docs/a.md')).toBe(true);
+    expect(isInside('/repo', '/repo/../etc/passwd')).toBe(false);
+    expect(isInside('/repo', '/repo')).toBe(false);
+  });
+});
+
+describe('ids', () => {
+  it('mints ids that validate as their own kind only', () => {
+    const run = newId('run');
+    expect(isIdOf('run', run)).toBe(true);
+    expect(isIdOf('decision', run)).toBe(false);
+    expect(parseId('run', run)).toBe(run);
+  });
+
+  it('rejects untrusted input with an actionable error', () => {
+    expect(() => parseId('run', 'd_abc12345')).toThrow(LooprigError);
+    expect(() => parseId('run', "r_x'; drop table runs")).toThrow(
+      /not a valid/
+    );
+    expect(() => parseId('run', 42)).toThrow(/not a valid run id/);
+  });
+});
+
+describe('errors', () => {
+  it('appends the hint so agents see what to do next', () => {
+    const error = new LooprigError('No run.', {
+      code: 'E_NOT_FOUND',
+      hint: 'Run `looprig start`.',
+    });
+    expect(error.message).toBe('No run.\n→ Run `looprig start`.');
+    expect(isLooprigError(error, 'E_NOT_FOUND')).toBe(true);
+    expect(isLooprigError(error, 'E_LEASED')).toBe(false);
+    expect(isLooprigError(new Error('x'))).toBe(false);
+  });
+
+  it('invariant throws E_INVARIANT only when the condition is false', () => {
+    expect(() => {
+      invariant(true, 'fine');
+    }).not.toThrow();
+    expect(() => {
+      invariant(false, 'broken');
+    }).toThrow(/Invariant violated: broken/);
+  });
+
+  it('errorChain surfaces the root cause behind a wrapper', () => {
+    const root = new Error('ledger is append-only');
+    const wrapped = new Error('Failed to run the query', {cause: root});
+    expect(errorChain(wrapped)).toBe(
+      'Failed to run the query ← ledger is append-only'
+    );
+    expect(errorChain('plain string')).toBe('plain string');
+    expect(errorChain(undefined)).toBe('');
+  });
+
+  it('errorCode reads system and looprig codes without casting', () => {
+    const enoent = thrownBy(() => fs.readFileSync('/no/such/looprig/file'));
+    expect(errorCode(enoent)).toBe('ENOENT');
+    expect(errorCode(new LooprigError('x', {code: 'E_LEASED'}))).toBe(
+      'E_LEASED'
+    );
+    expect(errorCode(new Error('no code'))).toBeUndefined();
+    // Not an Error at all, and an Error whose code is not a string.
+    expect(errorCode({code: 'ENOENT'})).toBeUndefined();
+    expect(
+      errorCode(Object.assign(new Error('x'), {code: 42}))
+    ).toBeUndefined();
+    expect(errorCode(null)).toBeUndefined();
+  });
+
+  it('errorChain terminates on a cyclic cause chain', () => {
+    const a = new Error('a');
+    const b = new Error('b', {cause: a});
+    a.cause = b;
+    expect(errorChain(b)).toBe('b ← a');
+  });
+
+  it('assertNever reports the unhandled value', () => {
+    expect(() => assertNever('surprise' as never, 'outcome')).toThrow(
+      /Unhandled outcome: "surprise"/
+    );
+  });
+});
+
+describe('text', () => {
+  it('truncate bounds length and says how much was cut', () => {
+    const out = truncate('x'.repeat(500), 100);
+    expect(out.length).toBeLessThanOrEqual(100);
+    expect(out).toMatch(/truncated \d+ chars/);
+    expect(truncate('short', 100)).toBe('short');
+  });
+
+  it('tailLines keeps the end of long output', () => {
+    const out = tailLines('a\nb\nc\nd', 2);
+    expect(out).toBe('… (2 earlier lines)\nc\nd');
+  });
+});

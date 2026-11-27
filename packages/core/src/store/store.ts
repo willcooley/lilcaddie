@@ -1,0 +1,177 @@
+import Database from 'better-sqlite3';
+import {drizzle, type BetterSQLite3Database} from 'drizzle-orm/better-sqlite3';
+import {migrate} from 'drizzle-orm/better-sqlite3/migrator';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+import {z} from 'zod';
+
+import {
+  ENV,
+  LooprigError,
+  envFlag,
+  errorChain,
+  errorCode,
+  readEnv,
+} from '@looprig/shared';
+
+import * as schema from './schema.js';
+
+export type Db = BetterSQLite3Database<typeof schema>;
+/** The transaction handle passed to `Store.write` callbacks. */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+/** Anything you can read from: the database or an open transaction. */
+export type Conn = Db | Tx;
+
+export interface Store {
+  readonly db: Db;
+  readonly file: string;
+  /**
+   * Runs `fn` in one IMMEDIATE write transaction. `fn` must be synchronous and
+   * must not call `write` again; pass `tx` down to helpers instead.
+   */
+  write<T>(fn: (tx: Tx) => T): T;
+  close(): void;
+}
+
+export type JournalMode = 'delete' | 'wal';
+
+const MIGRATIONS_DIR = fileURLToPath(new URL('../../drizzle', import.meta.url));
+
+export const SANDBOX_MARKER = 'SANDBOX_ACTIVE';
+
+/**
+ * Opens (and migrates) the state store.
+ *
+ * Journal mode defaults to DELETE, not WAL: WAL's shared-memory file does not
+ * work across a Docker Desktop bind mount, and looprig's write rate (tens per
+ * minute) does not need WAL's concurrency. LOOPRIG_JOURNAL=wal opts in.
+ */
+export function openStore(file: string, journal?: string): Store {
+  // Validate every input BEFORE acquiring the file handle. A throw after
+  // `new Database()` that skips `close()` leaks the handle; on Windows that
+  // also locks the file and its directory against deletion.
+  const mode = parseJournal(journal ?? readEnv(ENV.journal));
+  if (file !== ':memory:') {
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    assertNoSandboxOwner(path.dirname(file));
+  }
+  const sqlite = new Database(file, {timeout: 5_000});
+  let db: Db;
+  try {
+    sqlite.pragma(`journal_mode = ${JOURNAL_PRAGMA[mode]}`);
+    sqlite.pragma('synchronous = FULL');
+    sqlite.pragma('foreign_keys = ON');
+    db = drizzle(sqlite, {schema});
+    migrate(db, {migrationsFolder: MIGRATIONS_DIR});
+  } catch (error) {
+    // Everything between open and return is covered by this one guard, so no
+    // failure path can leave the handle open.
+    sqlite.close();
+    throw new LooprigError(
+      `Could not open the state store at ${file}: ${errorChain(error)}`,
+      {
+        code: 'E_SCHEMA',
+        hint: 'If it was written by a newer looprig, upgrade looprig; otherwise point LOOPRIG_DB at a fresh file.',
+        cause: error,
+      }
+    );
+  }
+  return {
+    db,
+    file,
+    write: <T>(fn: (tx: Tx) => T): T =>
+      db.transaction(fn, {behavior: 'immediate'}),
+    close: () => {
+      if (sqlite.open) sqlite.close();
+    },
+  };
+}
+
+const JOURNAL_PRAGMA: Readonly<Record<JournalMode, string>> = {
+  delete: 'DELETE',
+  wal: 'WAL',
+};
+
+/**
+ * The one place a journal mode is validated, whatever its source (argument,
+ * config, or LOOPRIG_JOURNAL). Typed as `string` on purpose: a TypeScript
+ * union is not a runtime check, and this value arrives from outside.
+ */
+function parseJournal(raw: string | undefined): JournalMode {
+  const value = (raw ?? 'delete').toLowerCase();
+  if (value === 'delete' || value === 'wal') return value;
+  throw new LooprigError(`"${raw}" is not a journal mode.`, {
+    code: 'E_INVALID_INPUT',
+    hint: `Use "delete" (default) or "wal" — as the openStore argument or in ${ENV.journal}.`,
+  });
+}
+
+/**
+ * The marker a sandbox runner writes while it owns the store. The schema is
+ * the single source of truth: the type below is derived from it, never
+ * written by hand.
+ */
+const sandboxMarkerSchema = z.object({
+  /** Host pid of the process that started the sandbox. */
+  pid: z.number().int().positive(),
+  startedAt: z.string().min(1),
+});
+export type SandboxMarker = z.infer<typeof sandboxMarkerSchema>;
+
+/**
+ * While a sandboxed run owns a bind-mounted store, host processes must not
+ * write to it: file locks do not reliably cross the Docker Desktop VM boundary.
+ */
+function assertNoSandboxOwner(stateDir: string): void {
+  if (envFlag(ENV.sandbox)) return;
+  const markerPath = path.join(stateDir, SANDBOX_MARKER);
+  let raw: string;
+  try {
+    raw = fs.readFileSync(markerPath, 'utf8');
+  } catch {
+    // No readable marker: no sandbox owns this store.
+    return;
+  }
+  const marker = parseSandboxMarker(raw);
+  if (marker !== null && isAlive(marker.pid)) {
+    throw new LooprigError(
+      `A sandboxed looprig run (pid ${marker.pid}, started ${marker.startedAt}) owns this state store.`,
+      {
+        code: 'E_SANDBOX_OWNED',
+        hint: 'Wait for it to finish or stop it. Host writes are blocked so SQLite is not corrupted across the container boundary.',
+      }
+    );
+  }
+  // Stale (its owner exited) or malformed (its owner crashed mid-write).
+  // Either way no live sandbox owns the store, so clear it and carry on.
+  fs.rmSync(markerPath, {force: true});
+}
+
+/**
+ * Parses marker file contents. The file is external input — anything can be
+ * in it — so it is parsed against the schema, never cast to the type.
+ */
+function parseSandboxMarker(raw: string): SandboxMarker | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    // Not JSON at all (empty or truncated write): treated as malformed.
+    return null;
+  }
+  const result = sandboxMarkerSchema.safeParse(json);
+  return result.success ? result.data : null;
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM: the process exists but belongs to another user.
+    // Anything else (ESRCH): there is no such process.
+    return errorCode(error) === 'EPERM';
+  }
+}

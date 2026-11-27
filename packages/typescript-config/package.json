@@ -1,0 +1,15 @@
+{
+  "name": "@looprig/typescript-config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The one TypeScript configuration every looprig package extends.",
+  "license": "MIT",
+  "exports": {
+    "./base.json": "./base.json",
+    "./build.json": "./build.json"
+  },
+  "files": [
+    "base.json",
+    "build.json"
+  ]
+}

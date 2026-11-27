@@ -1,0 +1,31 @@
+packages:
+  # Things that run: the CLI, the MCP server, the sandbox image. None yet.
+  - apps/*
+  # Libraries and shared configuration.
+  - packages/*
+
+# One version per tool for the whole workspace. Packages reference these with
+# "catalog:" so a version is stated exactly once.
+catalog:
+  '@eslint/js': ^10.0.1
+  '@types/node': ^24.0.0
+  eslint: ^10.16.0
+  eslint-config-prettier: ^10.1.8
+  typescript: ~6.0.3
+  typescript-eslint: ^8.74.0
+  vitest: ^5.1.0
+  zod: ^4.1.0
+
+# pnpm 10 blocks dependency install scripts unless a package is listed here.
+#
+# better-sqlite3 is deliberately NOT listed: v13 ships prebuilt binaries for
+# every supported platform inside the package (prebuilds/*.node) and has no
+# install script. Allow-listing it makes pnpm run an implicit `node-gyp rebuild`
+# (because a binding.gyp is present), which fails on machines without a C++
+# toolchain and aborts the whole install.
+onlyBuiltDependencies:
+  - esbuild
+
+# Recorded as an explicit decision so `pnpm install` does not warn about it.
+ignoredBuiltDependencies:
+  - better-sqlite3

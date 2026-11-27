@@ -1,0 +1,9 @@
+dist
+node_modules
+pnpm-lock.yaml
+packages/core/drizzle
+# Unported design draft, kept verbatim as a reference. Not shipped, not linted.
+docs/design/reference-js
+.looprig/state
+.turbo
+coverage
