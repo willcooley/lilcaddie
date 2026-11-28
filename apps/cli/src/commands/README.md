@@ -1,0 +1,73 @@
+# commands
+
+One file per group of commands. Each file exports a record of `Command`
+values; `../cli.ts` spreads them into one table, and `help`, dispatch,
+option parsing and the activity record all work from that table.
+
+| File          | Commands                                                                  |
+| ------------- | ------------------------------------------------------------------------- |
+| `project.ts`  | `init`, `status`, `loops`                                                 |
+| `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset` |
+| `approval.ts` | `approve`, `reject` (human only)                                          |
+| `record.ts`   | `evidence add`, `output set`, `decide`, `memory add`, `memory recall`     |
+| `artifact.ts` | `artifact render`, `artifact verify`                                      |
+| `ledger.ts`   | `ledger query`, `ledger verify`, `activity`, `activity summary`           |
+| `hooks.ts`    | `hook`, `hooks config`                                                    |
+
+## How a command line runs
+
+```
+looprig advance
+  │  bin.ts          process.argv, stdout, stderr → runCli(argv, io)
+  ▼
+runCli (../cli.ts)
+  │  resolve         "memory add" (two words) is tried before "memory"
+  │  parseArgs       against the command's `options`; unknown flags are usage errors
+  │  open what the command `needs`:
+  │      'project' → openProject   (definitions + store + engine)
+  │      'record'  → openRecord    (store only; works while a loop file is broken)
+  │      'nothing' → nothing       (init, hook)
+  │  command.run({io, args, engine | record})  →  exit code
+  │  close, on every path
+  ▼
+logActivity         the command, its arguments, duration, and any error
+  ▼
+exit code           0 ok · 1 error · 2 not yet (gates failing, checks failing)
+```
+
+`runCli` never throws. A `LooprigError` is printed as its message and its
+hint; a `UsageError` is printed with the command's usage line.
+
+## Adding a command
+
+Add an entry to the group it belongs to:
+
+```ts
+pause: {
+  usage: 'looprig pause',
+  summary: 'Pause the active run.',
+  needs: 'project',
+  run: ({io, engine}) => {
+    io.out(`Paused run ${engine.pause().id}.`);
+    return EXIT_OK;
+  },
+},
+```
+
+That is all: it is listed in `help` and dispatched by name. A new group is a
+new file here plus one line in `COMMANDS` in `../cli.ts`.
+
+Things to get right:
+
+- **Pick the weakest `needs` that works.** A command that only reads history
+  should be `'record'`, so it still works when a definition is broken.
+- **Print with `io.out` and `io.err`,** never `console`. Commands are tested
+  in-process by passing an `io` that collects lines (`../testing/run.ts`).
+- **Parse options with the helpers** in `../command.ts`: `required`, `text`,
+  `nonEmpty`, `whole`. A bad value is a `UsageError`, never a silent default.
+- **Return `EXIT_NOT_YET` (2)** when the command worked but the answer is
+  "not done": gates failing, verification failing. Scripts branch on it.
+- **Keep logic in the engine.** A command parses arguments, calls one engine
+  method and prints. If it needs more, the engine is missing an operation.
+- **Human-only commands** rely on the engine's `assertHuman`; do not check
+  environment variables here.

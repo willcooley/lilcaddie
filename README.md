@@ -1,73 +1,616 @@
 # looprig
 
-A loop-engineering framework for coding agents. It keeps the loop — state,
-gates, routing, decisions and memory — in SQLite **outside** the agent harness,
-so work survives a session and continues across Claude Code, Codex, OpenCode
-and Gemini CLI.
+A loop-engineering framework for coding agents.
 
-> **Early.** The engine, an MCP server and a CLI are built and tested, and
-> this repository runs its own changes through looprig. There are no harness
-> hooks and no sandbox, and nothing is published. The table below is the truth.
+An agent harness runs a loop: prompt, act, stop. looprig decides what happens
+around that loop — what the agent is told on entry, what must be true before
+it may stop, what happens when it is not, and what comes next — and keeps all
+of it in one SQLite file **outside** the harness. The work survives a session
+and continues in another tool: Claude Code, Codex, OpenCode or Gemini CLI.
+
+- **Gates.** A phase ends only when deterministic checks pass: a command's
+  exit code, a file, recorded evidence, protected paths left untouched. A
+  failing gate tells the agent what to do, and the agent is sent back.
+- **Bounded autonomy.** A pure policy decides: advance, retry, go back,
+  escalate. Reversible decisions proceed; irreversible ones wait for a human.
+  Every loop has budgets, so nothing runs forever.
+- **An orchestrator that only routes.** Between loops it reads recorded
+  outputs, artifacts and gate results and picks the next loop. It never asks
+  a model what to do next.
+- **External memory.** Lessons, decisions and the full history of every run,
+  in a tamper-evident ledger any harness can read.
+- **Deterministic artifacts.** Reports rendered from the ledger: the same
+  records give the same bytes, and an edited report fails its gate.
+
+> **Early, and not published.** You run it from a clone. The engine, the MCP
+> server, the CLI and the hook adapters are built and tested, and a model has
+> driven a loop through the MCP tools in Claude Code. The other three
+> harnesses, and hooks inside any real harness, are untested. See
+> [Status](#status).
+
+## Contents
+
+- [Setup](#setup)
+- [Your first loop](#your-first-loop)
+- [How it works](#how-it-works)
+- [Writing loops](#writing-loops)
+- [Routing between loops](#routing-between-loops)
+- [Artifacts](#artifacts)
+- [Connecting an agent](#connecting-an-agent)
+- [Command reference](#command-reference)
+- [Extending looprig](#extending-looprig)
+- [Status](#status)
+- [Developing looprig](#developing-looprig)
+
+## Setup
+
+Requires **Node 22.18 or newer** and **pnpm 10**. No C++ toolchain is needed:
+the SQLite driver ships prebuilt binaries.
+
+```sh
+git clone <this repository> looprig
+cd looprig
+pnpm install
+pnpm build
+```
+
+That produces two programs:
+
+| Program       | Path                   | For                        |
+| ------------- | ---------------------- | -------------------------- |
+| `looprig`     | `apps/cli/dist/bin.js` | You, in a terminal         |
+| `looprig-mcp` | `apps/mcp/dist/bin.js` | An agent harness, over MCP |
+
+Nothing is installed on your `PATH`. Give the CLI a short name in your shell:
+
+```sh
+# bash / zsh
+alias looprig='node /path/to/looprig/apps/cli/dist/bin.js'
+```
+
+```powershell
+# PowerShell
+function looprig { node "C:\path\to\looprig\apps\cli\dist\bin.js" @args }
+```
+
+Check it:
+
+```sh
+looprig help
+```
+
+The rest of this page writes `looprig` for that command.
+
+## Your first loop
+
+In the repository you want to work in:
+
+```sh
+looprig init
+```
+
+This creates `.looprig/loops/example.json`, a loop with one phase whose exit
+gate is "evidence of kind `done` was recorded", and a `.gitignore` that keeps
+the store out of git.
+
+```sh
+looprig start example --goal "Try looprig"
+looprig advance
+```
+
+`advance` evaluates the gates. Nothing has been recorded, so it answers
+"not yet" and exits with code 2:
+
+```
+retry: Gates failed (attempt 1 of 4).
+✗ evidence:done — Found 0 "done" evidence record(s) in this phase; 1 required. ...
+```
+
+Record the evidence, and advance again:
+
+```sh
+looprig evidence add done "Ran the example by hand"
+looprig advance
+```
+
+```
+completed: All exit gates of the final phase passed.
+```
+
+Everything that happened is in the ledger:
+
+```sh
+looprig ledger query
+looprig ledger verify
+```
+
+That is the whole model. An agent does the same thing through MCP tools
+instead of a terminal: it reads the status, does the phase, records what it
+observed, and asks to advance. looprig, not the agent, decides whether the
+phase is finished.
+
+## How it works
+
+```
+   you                      an agent harness
+    │                        │            │
+    │ terminal               │ MCP        │ lifecycle hooks
+    ▼                        ▼            ▼
+┌─────────┐          ┌─────────────┐  ┌──────────────────┐
+│ looprig │          │ looprig-mcp │  │ looprig hook ... │
+│ apps/cli│          │  apps/mcp   │  │ packages/harness │
+└────┬────┘          └──────┬──────┘  └────────┬─────────┘
+     └──────────────────────┼──────────────────┘
+                            ▼
+                 ┌─────────────────────┐      .looprig/loops/*.json
+                 │   @looprig/core     │ ◄──  .looprig/orchestrator.json
+                 │                     │      .looprig/artifacts/*
+                 │  project  → engine  │      .looprig/config.json
+                 │  loop · orchestrator│
+                 │  memory · artifact  │
+                 └──────────┬──────────┘
+                            ▼
+                 ┌─────────────────────┐
+                 │ .looprig/state/     │   one SQLite file:
+                 │   looprig.db        │   an append-only, hash-chained ledger
+                 └─────────────────────┘   plus tables for the current state
+```
+
+Three thin interfaces sit over one engine. None of them holds state: each
+command, tool call or hook opens the project, does one thing and closes it.
+
+### The words
+
+| Word             | Meaning                                                                      |
+| ---------------- | ---------------------------------------------------------------------------- |
+| **Loop**         | A named sequence of phases, defined in a JSON file                           |
+| **Phase**        | One step: instructions, exit gates, outputs to record, paths to protect      |
+| **Gate**         | A deterministic check. Pass or fail, plus a message written as a prompt      |
+| **Run**          | One execution of a loop                                                      |
+| **Policy**       | What happens after gates are judged: advance, retry, goto, escalate, abort   |
+| **Evidence**     | Something the agent observed and recorded: a test run, a measurement         |
+| **Output**       | A typed value a phase must record. Routing reads these                       |
+| **Decision**     | A recorded choice. Reversible ones apply; irreversible ones wait for a human |
+| **Orchestrator** | Rules that choose the next loop from recorded facts                          |
+| **Cursor**       | The one pointer to "where are we"                                            |
+| **Artifact**     | A file rendered from the ledger                                              |
+| **Memory**       | A lesson kept for future sessions, in any harness                            |
+| **Ledger**       | The append-only record of every state change                                 |
+
+### What happens when an agent asks to advance
+
+```
+agent calls loop_advance
+  │
+  1. open the project           read and validate .looprig/*.json, open the store
+  2. render the phase's artifacts
+  3. evaluate every gate        commands run here; nothing is written yet
+  4. the policy decides         a pure function of the results and the budgets
+  5. one transaction            gate results + the decision + the move,
+  │                             each as a ledger event with its table row;
+  │                             if another process moved the run first, nothing is written
+  6. answer the agent           the new status: what to do now, or why it is not done
+  7. record the call            in the activity record, including if it failed
+```
+
+Each folder of the code has a README that explains its part in detail; start
+from [`docs/README.md`](docs/README.md).
+
+## Writing loops
+
+A loop is one JSON file in `.looprig/loops/`. It is data, never code, and it
+is checked strictly: an unknown key is an error, so a typo such as `gate` for
+`gates` is reported instead of producing a phase with no exit checks.
+
+`.looprig/loops/bugfix.json`:
+
+```json
+{
+  "name": "bugfix",
+  "description": "Reproduce a bug, fix it, prove it.",
+  "phases": [
+    {
+      "id": "reproduce",
+      "instructions": "Write a failing test that reproduces the bug. Record the failing run as evidence.",
+      "gates": [
+        {"type": "command", "run": "npm test", "expectExit": 1},
+        {"type": "evidence", "kind": "reproduction"}
+      ]
+    },
+    {
+      "id": "fix",
+      "instructions": "Fix the bug without changing the test.",
+      "protect": ["test/**"],
+      "gates": [{"type": "command", "run": "npm test"}],
+      "onFail": {"retry": 3, "then": "escalate"},
+      "outputs": {
+        "summary": {
+          "type": "string",
+          "description": "One sentence: what was wrong."
+        }
+      }
+    }
+  ]
+}
+```
+
+Check it loads, then start it:
+
+```sh
+looprig loops
+looprig start bugfix --goal "Login fails for emails with a plus sign"
+```
+
+### A phase
+
+| Field          | Meaning                                                                 |
+| -------------- | ----------------------------------------------------------------------- |
+| `id`           | Required. Lower-case name, unique in the loop                           |
+| `title`        | Shown in the status. Defaults to the id                                 |
+| `instructions` | What the agent is told to do                                            |
+| `skill`        | Name of a skill the agent should use for this phase                     |
+| `gates`        | Exit checks. All must pass                                              |
+| `outputs`      | Values the agent must record. Each required one becomes a gate          |
+| `protect`      | Globs that must be unchanged when the phase ends                        |
+| `artifacts`    | Artifacts to render before the gates are judged                         |
+| `onFail`       | `{"retry": n, "then": "escalate" \| "abort" \| {"goto": "<phase id>"}}` |
+
+### Gates
+
+| Type        | Example                                                                 | Passes when                                 |
+| ----------- | ----------------------------------------------------------------------- | ------------------------------------------- |
+| `command`   | `{"type": "command", "run": "npm test"}`                                | It exits 0 (or `expectExit`) in time        |
+| `file`      | `{"type": "file", "path": "docs/adr/*.md"}`                             | A file matches (`"absent": true` inverts)   |
+| `grep`      | `{"type": "grep", "path": "src/**", "pattern": "TODO", "absent": true}` | The pattern is found, or is not             |
+| `evidence`  | `{"type": "evidence", "kind": "test-run", "min": 2}`                    | That many records exist in this phase       |
+| `approval`  | `{"type": "approval"}`                                                  | A human ran `looprig approve`               |
+| `artifact`  | `{"type": "artifact", "name": "report"}`                                | It is rendered and unedited                 |
+| `output`    | added for you, one per required output                                  | The output is set and valid                 |
+| `unchanged` | added for you by `protect`                                              | The paths match their hashes at phase entry |
+| `custom`    | `{"type": "custom", "name": "my-gate"}`                                 | See [Extending](#extending-looprig)         |
+
+A `command` gate also takes `timeoutMs`, `cwd` and `tailLines`; `evidence`
+takes `"scope": "run"` to count the whole run. Any gate takes a `message` to
+replace the text shown to the agent when it fails.
+
+**A gate fails closed.** A command that times out or crashes, a gate that
+throws: all are failures. Nothing unevaluated ever counts as passed.
+
+### Outputs
+
+```json
+"outputs": {
+  "kind":  {"enum": ["bug", "feature"]},
+  "files": {"type": "number"},
+  "tag":   {"pattern": "^v\\d+$"},
+  "notes": {"required": false}
+}
+```
+
+Types are `string` (the default), `number` and `boolean`. Values are never
+converted: `"3"` is refused for a number.
+
+### What happens when gates fail
+
+By default a phase may fail its gates 3 times and be retried; the fourth
+failure escalates the run to a human. A run stops after 30 gate evaluations
+in total. Change the defaults for a project in `.looprig/config.json`:
+
+```json
+{
+  "policy": {
+    "retry": 3,
+    "then": "escalate",
+    "maxIterations": 30,
+    "minConfidence": 0.5,
+    "oneWayRequiresApproval": true
+  }
+}
+```
+
+A phase overrides `retry` and `then` with `onFail`; a loop overrides the
+total with `"budget": {"maxIterations": 50}`.
+
+An **escalated** run waits for you. Look at `looprig status`, then
+`looprig approve` to let it continue or `looprig abort` to end it. Those
+commands refuse to run inside an agent process.
+
+## Routing between loops
+
+Without an orchestrator, you start each loop by name. With
+`.looprig/orchestrator.json`, looprig chooses the next loop from what has been
+recorded:
+
+```json
+{
+  "routes": [
+    {
+      "id": "done",
+      "when": {"run": "bugfix", "status": "completed"},
+      "to": "$done"
+    },
+    {
+      "id": "bug",
+      "when": {"output": "triage.kind", "equals": "bug"},
+      "to": "bugfix"
+    },
+    {
+      "id": "feature",
+      "when": {"output": "triage.kind", "equals": "feature"},
+      "to": "feature"
+    },
+    {"id": "first", "to": "triage"}
+  ]
+}
+```
+
+Routes are tried in order and the first whose `when` holds wins. A route goes
+to a loop, to `$done` or to `$halt`. Conditions may read:
+
+| Condition                                          | True when                      |
+| -------------------------------------------------- | ------------------------------ |
+| `{"output": "triage.kind", "equals": "bug"}`       | That loop recorded that output |
+| `{"run": "bugfix", "status": "completed"}`         | Such a run happened            |
+| `{"last": "bugfix", "status": "failed"}`           | The most recent run is that    |
+| `{"artifact": "report"}`                           | It is rendered and unedited    |
+| `{"file": "docs/adr/*.md"}`                        | A file matches                 |
+| `{"gate": {"type": "command", "run": "npm test"}}` | That gate passes               |
+| `{"all": [...]}`, `{"any": [...]}`, `{"not": ...}` | Combinators                    |
+
+```sh
+looprig route --dry-run   # which route would match, and why; changes nothing
+looprig route             # take it
+```
+
+Routing happens only between runs. If the same route would be taken twice
+with nothing changed in between, the orchestrator halts instead of looping.
+After `$done` or a halt, `looprig reset` begins a new piece of work.
+
+## Artifacts
+
+An artifact is a file rendered from the record of a run. Two files define one:
+
+`.looprig/artifacts/report.json`:
+
+```json
+{"output": "docs/runs/{{run.id}}.md", "template": "report.md"}
+```
+
+`.looprig/artifacts/report.md`:
+
+```
+# {{loop.name}} — {{run.id}}
+
+**Goal:** {{run.goal}}
+
+{{#each phases}}- [{{state}}] {{title}}
+{{/each}}
+## Evidence
+
+{{#each evidence}}- {{kind}}: {{summary}}
+{{else}}None recorded.
+{{/each}}
+```
+
+Name it in a phase to have it rendered, and gate on it to require it:
+
+```json
+{
+  "id": "report",
+  "artifacts": ["report"],
+  "gates": [{"type": "artifact", "name": "report"}]
+}
+```
+
+A template can read `run`, `loop`, `phases` (each with its `gates`),
+`decisions`, `evidence` and `outputs`. The language has values, a few filters
+(`json`, `len`, `upper`, `lower`, `trim`, `mark`, `passfail`) and `each`, `if`
+and `unless` blocks. It has no clock and no I/O, which is what makes a render
+reproducible.
+
+```sh
+looprig artifact verify   # every artifact is unedited and reproducible
+```
+
+Never edit a rendered artifact. Record what is missing and render again.
+
+## Connecting an agent
+
+### MCP (all four harnesses)
+
+Point the harness's MCP configuration at the built server, with your
+repository as the working directory. For Claude Code, in `.mcp.json` at the
+repository root:
+
+```json
+{
+  "mcpServers": {
+    "looprig": {
+      "command": "node",
+      "args": ["/path/to/looprig/apps/mcp/dist/bin.js"]
+    }
+  }
+}
+```
+
+| Harness     | Where the same entry goes                       | Tried here? |
+| ----------- | ----------------------------------------------- | ----------- |
+| Claude Code | `.mcp.json`                                     | Yes         |
+| Codex CLI   | `[mcp_servers.looprig]` in `.codex/config.toml` | No          |
+| Gemini CLI  | `mcpServers` in `.gemini/settings.json`         | No          |
+| OpenCode    | `mcp` in `opencode.json`                        | No          |
+
+The agent then has twelve tools:
+
+| Tool              | Does                                                                  |
+| ----------------- | --------------------------------------------------------------------- |
+| `loop_status`     | Where the work stands and what to do now. Called first, every session |
+| `loop_route`      | Lets the orchestrator choose the next loop (`dry_run` to preview)     |
+| `loop_start`      | Starts a named loop                                                   |
+| `gate_check`      | Evaluates the gates without moving the run                            |
+| `loop_advance`    | Declares the phase finished; looprig judges and decides               |
+| `evidence_add`    | Records something observed                                            |
+| `output_set`      | Sets a declared output                                                |
+| `decision_record` | Records a choice, with reversibility and confidence                   |
+| `memory_write`    | Keeps a lesson for future sessions                                    |
+| `memory_recall`   | Searches what earlier sessions learned                                |
+| `artifact_render` | Renders an artifact                                                   |
+| `ledger_query`    | Reads the history                                                     |
+
+There is deliberately no tool for approving anything.
+
+### Hooks (optional)
+
+MCP tools rely on the agent choosing to call them. Hooks make the harness
+call looprig: the status is injected when a session starts, the agent is sent
+back if it tries to stop while gates fail, and an edit to a protected file is
+refused before it happens.
+
+```sh
+looprig hooks config claude --command "node /path/to/looprig/apps/cli/dist/bin.js"
+```
+
+This prints settings to merge into the harness's configuration (`claude`,
+`codex` or `gemini`; OpenCode uses plugins and has no file to generate). It
+installs nothing, because a stop hook affects every session in the
+repository.
+
+Know before you install them: **no hook has yet run inside a real harness**,
+and each hook call takes about 630 ms, so the per-tool-call hooks
+(`PostToolUse`) are too slow to leave on. The session-start and stop hooks
+run once per turn and are fine. Hooks always exit 0 and fail open: a broken
+hook never traps the agent.
+
+## Command reference
+
+| Command                                     | Does                                                    |
+| ------------------------------------------- | ------------------------------------------------------- |
+| `looprig init`                              | Creates `.looprig/` with an example loop                |
+| `looprig status`                            | Cursor, run, phase, gates and what is waiting           |
+| `looprig loops`                             | Lists the loops; also the quickest way to validate them |
+| `looprig start <loop> [--goal] [--force]`   | Starts a loop. `--force` aborts a live run first        |
+| `looprig route [--dry-run]`                 | Lets the orchestrator choose the next loop              |
+| `looprig check`                             | Evaluates the gates without moving the run              |
+| `looprig advance`                           | Evaluates the gates and applies the policy              |
+| `looprig pause` / `resume`                  | Holds and releases the active run                       |
+| `looprig abort [<run-id>] [--reason]`       | Ends a live run                                         |
+| `looprig reset [--goal]`                    | Begins a new epoch after `$done` or a halt              |
+| `looprig approve [<run-id>\|<decision-id>]` | **Human only.** Approves a decision or a run            |
+| `looprig reject <decision-id>`              | **Human only.** Rejects a pending decision              |
+| `looprig evidence add <kind> <summary>`     | Records evidence                                        |
+| `looprig output set <key> <value>`          | Sets an output                                          |
+| `looprig decide <question> ...`             | Records a decision                                      |
+| `looprig memory add <content>`              | Keeps a lesson (`--kind`, `--scope`, `--key`, `--tag`)  |
+| `looprig memory recall [<query>]`           | Searches memory                                         |
+| `looprig artifact render <name>`            | Renders an artifact                                     |
+| `looprig artifact verify`                   | Checks every artifact is unedited and reproducible      |
+| `looprig ledger query`                      | Reads the history (`--kind`, `--run`, `--text`)         |
+| `looprig ledger verify`                     | Checks the ledger has not been altered                  |
+| `looprig activity [--errors]`               | Every tool call and command, newest first               |
+| `looprig activity summary`                  | Calls and errors per tool                               |
+| `looprig hook <harness> <event>`            | Called by a harness, payload on stdin                   |
+| `looprig hooks config <harness>`            | Prints hook settings for a harness                      |
+
+`looprig <command> --help` shows a command's usage. Exit codes: `0` ok, `1`
+error, `2` "not yet" (gates or a verification failing).
+
+### Environment variables
+
+| Variable          | Effect                                                         |
+| ----------------- | -------------------------------------------------------------- |
+| `LOOPRIG_ROOT`    | Use this directory as the project, instead of searching upward |
+| `LOOPRIG_DB`      | Use this file as the store                                     |
+| `LOOPRIG_JOURNAL` | `wal` to opt in to WAL journaling; the default is `delete`     |
+
+## Extending looprig
+
+Most of what you will want to change is data in `.looprig/`, and needs no
+code:
+
+| To                                    | Do                                                  |
+| ------------------------------------- | --------------------------------------------------- |
+| Add a workflow                        | Add `.looprig/loops/<name>.json`                    |
+| Change what "done" means for a step   | Edit that phase's `gates`                           |
+| Change how forgiving a step is        | `onFail` on the phase, or `policy` in `config.json` |
+| Chain workflows together              | Add routes to `.looprig/orchestrator.json`          |
+| Produce a report or an ADR            | Add an artifact template and name it in a phase     |
+| Stop an agent rewriting its own tests | `protect` those paths in the phase                  |
+| Require sign-off                      | Add an `approval` gate                              |
+
+Changes take effect on the next command or tool call; nothing needs
+restarting. A run already in progress refuses to continue if its loop's
+definition changed underneath it: abort it and start again.
+
+When data is not enough, the code is laid out so each kind of change has one
+place, and each place has a README with the steps:
+
+| To add                | Start at                                   |
+| --------------------- | ------------------------------------------ |
+| A gate type           | `packages/core/src/loop/README.md`         |
+| A route condition     | `packages/core/src/orchestrator/README.md` |
+| A template filter     | `packages/core/src/artifact/README.md`     |
+| An engine operation   | `packages/core/src/engine/README.md`       |
+| A CLI command         | `apps/cli/src/commands/README.md`          |
+| An MCP tool           | `apps/mcp/README.md`                       |
+| Support for a harness | `packages/harness/README.md`               |
+
+### Custom gates
+
+A custom gate is a function, so it cannot live in a JSON file. The engine
+accepts a registry of them when a project is opened from code:
+
+```ts
+import {openProject} from '@looprig/core';
+
+const {engine, close} = openProject(process.cwd(), {
+  gates: {
+    'coverage-above': async (context, gate) => {
+      const result = await context.exec('npm run coverage --silent');
+      const percent = Number(/(\d+(\.\d+)?)%/.exec(result.output)?.[1]);
+      const wanted = Number(gate.options['percent'] ?? 80);
+      return {
+        pass: percent >= wanted,
+        message: `Coverage is ${percent}%; ${wanted}% is required. Add tests for the uncovered lines.`,
+      };
+    },
+  },
+});
+```
+
+referenced from a loop as
+`{"type": "custom", "name": "coverage-above", "options": {"percent": 85}}`.
+
+**The shipped `looprig` and `looprig-mcp` programs do not load custom gates
+yet.** A loop that names one fails that gate, closed, with a message saying
+it is not registered. Until loading them from files is built, a `command`
+gate running your own script does the same job and works everywhere.
 
 ## Status
 
-| Area                                                                                                                                                           | State                                                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Monorepo: pnpm + Turborepo, strict TypeScript, type-checked ESLint, Prettier (Google/gts style)                                                                | **Built**                                                                                                          |
-| `@looprig/shared` — errors, hashing, canonical JSON, globbing, branded ids, env registry                                                                       | **Built, tested**                                                                                                  |
-| `@looprig/core` store — Drizzle schema and migrations, append-only hash-chained ledger, sandbox exclusivity                                                    | **Built, tested**                                                                                                  |
-| Engineering rules for agents, enforced by lint where possible                                                                                                  | **Written** (`docs/ENGINEERING.md`)                                                                                |
-| `@looprig/core` loops — definitions parsed and hashed, nine gate types, bounded-autonomy policy                                                                | **Built, tested**                                                                                                  |
-| `@looprig/core` engine — runs a loop against the store: phases, gate evaluation, policy, evidence, outputs, decisions, human approval, compare-and-swap cursor | **Built, tested** (library only; no CLI or harness drives it yet)                                                  |
-| `@looprig/core` orchestrator — routes between loops from recorded facts; cursor epochs, hop budget, no-progress halt                                           | **Built, tested** (library only)                                                                                   |
-| `@looprig/core` memory and artifacts — scoped memory with supersession and ranked recall; artifacts rendered from ledger data and verifiable                   | **Built, tested** (library only)                                                                                   |
-| `@looprig/core` project loading — loops, routes, artifacts and policy read from `.looprig/*.json`                                                              | **Built, tested**                                                                                                  |
-| `@looprig/mcp` — MCP server over stdio, twelve tools; drives a whole run from an agent                                                                         | **Built, tested**; not yet tried in a real harness                                                                 |
-| `@looprig/harness` hooks — session context, stop-gate enforcement, protected-path guard, and recording the harness's own tool calls                            | **Built, tested** with realistic payloads; not installed or run in a real harness, and slow per call until bundled |
-| Activity record — every MCP tool call and CLI command, with arguments, duration and any error, in the tamper-evident ledger                                    | **Built, tested**; sees a harness's own tool calls once its hooks are installed                                    |
-| `looprig` CLI — start, inspect, record, and the human-only approve / reject / abort                                                                            | **Built, tested**; used on this repository                                                                         |
-| `sync` for skills/commands, autonomous driver                                                                                                                  | Planned                                                                                                            |
-| Docker sandbox                                                                                                                                                 | Planned; never run under Docker                                                                                    |
+| Area                                                       | State                                                                   |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Store: SQLite, append-only hash-chained ledger             | Built, tested                                                           |
+| Loops, nine gate types, policy                             | Built, tested                                                           |
+| Engine: runs, evidence, outputs, decisions, human approval | Built, tested                                                           |
+| Orchestrator: routes, epochs, hop budget, no-progress halt | Built, tested                                                           |
+| Memory and deterministic artifacts                         | Built, tested                                                           |
+| Activity record of every tool call and command             | Built, tested                                                           |
+| `looprig` CLI                                              | Built, tested; used on this repository                                  |
+| MCP server, twelve tools                                   | Built, tested; driven by a model in Claude Code                         |
+| MCP with Codex, Gemini CLI, OpenCode                       | Expected from the protocol; **not tried**                               |
+| Hook adapters                                              | Built, tested with documented payloads; **never run in a real harness** |
+| Custom gates in the shipped programs                       | Not built (library only)                                                |
+| `sync` of skills and commands to each harness              | Planned                                                                 |
+| Autonomous driver (`looprig run`)                          | Planned                                                                 |
+| Docker sandbox                                             | Planned                                                                 |
+| Published packages                                         | No; run from a clone                                                    |
+| Tested on                                                  | Windows 11 only. CI for Linux is written, never run                     |
 
-"Designed" means the design is written down in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and no code implements it.
+The design and its reasons are in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); the agreed order of work is
+in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-## What it will do
-
-- **Gates.** A phase ends only when deterministic checks pass: a command's exit
-  code, a file, recorded evidence, protected paths left untouched. A failing
-  gate tells the agent what to do next, and the agent is sent back to work.
-- **Bounded autonomy.** A pure policy decides retry, advance, go back or
-  escalate. Reversible decisions proceed; irreversible ones wait for a human.
-  Every loop has budgets, so nothing runs forever.
-- **An orchestrator whose only job is routing.** Between loops it reads
-  recorded outputs, artifacts and gate results, and moves a cursor to the next
-  sequence. It never asks a model what to do next.
-- **External memory.** Lessons, decisions and the full history of every run sit
-  in a tamper-evident ledger that any harness can read.
-- **Deterministic artifacts.** Reports rendered from ledger data: the same data
-  gives the same bytes, and an edited artifact fails its gate.
-
-The design, and how much of each part exists, is in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
-## Try it
-
-Nothing is published, so run the built binaries from a clone:
-
-```sh
-pnpm install && pnpm build
-node apps/cli/dist/bin.js help
-node apps/cli/dist/bin.js status      # this repository is a looprig project
-```
-
-In another repository, `looprig init` creates `.looprig/` with an example
-loop. Loops, routes and artifact templates are JSON files; their format is in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
-## Develop
-
-Requires Node 22.18+ and pnpm 10. No C++ toolchain is needed.
+## Developing looprig
 
 ```sh
 pnpm install
@@ -77,32 +620,37 @@ pnpm verify     # build + typecheck + lint + test, then format check
 | Command                                   | Does                                        |
 | ----------------------------------------- | ------------------------------------------- |
 | `pnpm build`                              | Compile every package, in dependency order  |
+| `pnpm dev`                                | Compile in watch mode                       |
 | `pnpm test`                               | Run the test suites                         |
 | `pnpm lint`                               | Type-checked ESLint                         |
 | `pnpm format`                             | Format with Prettier                        |
+| `pnpm --filter @looprig/core test`        | One package's tests                         |
 | `pnpm --filter @looprig/core db:generate` | Regenerate migrations after a schema change |
-
-## Contributing — people and agents
-
-Start with [`CONTRIBUTING.md`](CONTRIBUTING.md), then read
-[`docs/ENGINEERING.md`](docs/ENGINEERING.md). It is binding: Google
-TypeScript style, defensive programming and DRY as numbered rules with examples
-from this codebase. Checks cannot be switched off from inside a source file.
-Agents start from [`AGENTS.md`](AGENTS.md).
-
-## Layout
 
 ```
 apps/
-  mcp/                 the MCP server (`looprig-mcp`)
   cli/                 the command line (`looprig`)
+  mcp/                 the MCP server (`looprig-mcp`)
 packages/
-  shared/              zero-dependency primitives
+  shared/              zero-dependency primitives: errors, hashing, ids, env
   core/                the engine: store, loops, gates, orchestrator, memory, artifacts
+  harness/             hook adapters for the four harnesses
+  testing/             helpers shared by the test suites
   typescript-config/   the one tsconfig every package extends
   eslint-config/       the one ESLint config every package extends
-docs/
-  ENGINEERING.md       rules for changing this repo
-  ARCHITECTURE.md      the design and its build status
-  design/reference-js/ leftover notes from the first draft
+docs/                  architecture, engineering rules, roadmap
+.looprig/              this repository's own looprig project
 ```
+
+Imports point one way: apps import packages, `core` imports `shared`, and
+never the reverse.
+
+Start with [`CONTRIBUTING.md`](CONTRIBUTING.md), then
+[`docs/ENGINEERING.md`](docs/ENGINEERING.md), which is binding: Google
+TypeScript style, defensive programming and DRY as numbered rules with
+examples from this codebase. Checks cannot be switched off from inside a
+source file. Agents start from [`AGENTS.md`](AGENTS.md).
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).

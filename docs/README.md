@@ -1,0 +1,31 @@
+# docs
+
+| Document                             | Read it when                                                     |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| [`../README.md`](../README.md)       | You want to set looprig up and use it                            |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | You want the design, the reasons behind it, and what is built    |
+| [`ENGINEERING.md`](ENGINEERING.md)   | You are about to change code here. It is binding                 |
+| [`ROADMAP.md`](ROADMAP.md)           | You want to know what is agreed but not built, and in what order |
+| `design/reference-js/`               | Never, for code: leftover notes from the first draft             |
+
+## Where the code is explained
+
+Every package and every folder of the engine has a README beside the code,
+saying what it holds, how data moves through it and how to add to it.
+
+| To understand                               | Read                                                    |
+| ------------------------------------------- | ------------------------------------------------------- |
+| How the packages fit together               | [`../README.md`](../README.md#how-it-works)             |
+| The engine's folders and their dependencies | `packages/core/README.md`                               |
+| The ledger and the tables                   | `packages/core/src/store/README.md`                     |
+| Loops, gates and the policy                 | `packages/core/src/loop/README.md`                      |
+| How a run moves, and `advance` step by step | `packages/core/src/engine/README.md`                    |
+| Routing between loops                       | `packages/core/src/orchestrator/README.md`              |
+| Memory                                      | `packages/core/src/memory/README.md`                    |
+| Artifacts and the template language         | `packages/core/src/artifact/README.md`                  |
+| The activity record                         | `packages/core/src/activity/README.md`                  |
+| How project files become an engine          | `packages/core/src/project/README.md`                   |
+| How an MCP tool call flows                  | `apps/mcp/README.md`                                    |
+| How a command line runs; adding a command   | `apps/cli/README.md`, `apps/cli/src/commands/README.md` |
+| How a harness hook flows                    | `packages/harness/README.md`                            |
+| A real project, used on this repository     | `.looprig/README.md`                                    |

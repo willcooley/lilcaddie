@@ -54,8 +54,7 @@ hash(n) = sha256(hash(n-1) + "\n" + canonical({seq, run_id, kind, actor, payload
 **Projections.** `cursors`, `runs`, `gate_results`, `decisions`, `approvals`,
 `evidence`, `outputs`, `memories`, `artifacts` are current-state views of the
 ledger. The rule: a mutation writes its event and its projection in the same
-transaction. The tables exist and are migrated; the engine that writes most of
-them is not ported (§4).
+transaction. The engine (§4) is what writes them.
 
 **Schema management.** The Drizzle schema (`schema.ts`) is the source of truth;
 row types are inferred from it and migrations are generated from it. The
@@ -85,7 +84,7 @@ rejected or failed call appears at all.
 
 Each call is a ledger event (`activity.recorded`), so the record is
 append-only and tamper-evident, with an `activity` table beside it for
-querying. A record holds the source (`mcp` or `cli`), the tool or command
+querying. A record holds the source (`mcp`, `cli` or `harness`), the tool or command
 name, its arguments (bounded), who made it, how long it took, the run that was
 live at the time, and — if it failed — the error code and message.
 
@@ -118,22 +117,22 @@ records carry a duration of 0.
 
 ## 3. Concepts
 
-| Concept             | What it is                                                                        | Status                           |
-| ------------------- | --------------------------------------------------------------------------------- | -------------------------------- |
-| **Ledger**          | Append-only, hash-chained event log. The system of record.                        | BUILT                            |
-| **Loop**            | A named, versioned, content-hashed sequence of phases.                            | BUILT                            |
-| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.            | BUILT                            |
-| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt. | BUILT                            |
-| **Run**             | One execution of a loop. Advances a phase only when every gate passes.            | BUILT                            |
-| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.    | BUILT                            |
-| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.          | BUILT                            |
-| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                      | BUILT                            |
-| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                  | BUILT                            |
-| **Output**          | A typed value a phase must record; what the orchestrator routes on.               | BUILT                            |
-| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                          | BUILT                            |
-| **Memory**          | Scoped lessons with supersession and full-text recall.                            | BUILT                            |
-| **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.          | DESIGNED (hooks), PLANNED (sync) |
-| **Sandbox**         | Docker image and runner for unattended runs.                                      | PLANNED                          |
+| Concept             | What it is                                                                        | Status                        |
+| ------------------- | --------------------------------------------------------------------------------- | ----------------------------- |
+| **Ledger**          | Append-only, hash-chained event log. The system of record.                        | BUILT                         |
+| **Loop**            | A named, versioned, content-hashed sequence of phases.                            | BUILT                         |
+| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.            | BUILT                         |
+| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt. | BUILT                         |
+| **Run**             | One execution of a loop. Advances a phase only when every gate passes.            | BUILT                         |
+| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.    | BUILT                         |
+| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.          | BUILT                         |
+| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                      | BUILT                         |
+| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                  | BUILT                         |
+| **Output**          | A typed value a phase must record; what the orchestrator routes on.               | BUILT                         |
+| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                          | BUILT                         |
+| **Memory**          | Scoped lessons with supersession and full-text recall.                            | BUILT                         |
+| **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.          | BUILT (hooks), PLANNED (sync) |
+| **Sandbox**         | Docker image and runner for unattended runs.                                      | PLANNED                       |
 
 ## 4. Loops, phases and gates — BUILT
 
@@ -301,8 +300,8 @@ hold, even when the other run has already finished.
 ## 7. Deterministic artifacts and memory — BUILT
 
 `packages/core/src/artifact` and `packages/core/src/memory`, used through the
-engine. Loading templates from files is not built: the engine is handed parsed
-templates, and a loader belongs with project config.
+engine. Templates are loaded from `.looprig/artifacts/` by
+`packages/core/src/project` and handed to the engine already compiled.
 
 **Artifacts** are rendered from a template and a snapshot of ledger data with a
 deliberately small template language: no clock, no randomness, no I/O. Each
@@ -351,9 +350,10 @@ What is established about it, and what is not:
   through the tools by a real MCP client, and the built binary has been driven
   over stdio.
 - **Claude Code connects to it** (`claude mcp list` reports the server
-  connected, using this repository's `.mcp.json`). No model has called a tool
-  through a harness yet. Codex, Gemini CLI and OpenCode have not been tried at
-  all; compatibility with them is expected from the protocol, not observed.
+  connected, using this repository's `.mcp.json`), and a model has driven this
+  repository's `change` loop from start to completion through the tools
+  there. Codex, Gemini CLI and OpenCode have not been tried at all;
+  compatibility with them is expected from the protocol, not observed.
 - This repository is itself a looprig project: `.looprig/loops/change.json`
   gates a change on `pnpm verify` and renders a report.
 - The project is opened per tool call, never held. A broken definition is

@@ -24,7 +24,9 @@ docs/        ENGINEERING (the rules), ARCHITECTURE (the design and its
 .looprig/    this repository's own looprig project
 ```
 
-Each package has a README saying what it is for and how to extend it. Imports
+Each package has a README saying what it is for and how to extend it, and so
+does each folder of the engine; [`docs/README.md`](docs/README.md) lists
+them. Imports
 point one way: apps may import packages, packages never import apps, and
 `shared` imports nothing from the repository.
 

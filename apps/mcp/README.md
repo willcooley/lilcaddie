@@ -14,6 +14,33 @@ node dist/bin.js               # a harness starts this; see .mcp.json at the roo
 | `observe.ts` | Watches the transport so every call is recorded, even rejected ones |
 | `serve.ts`   | `connectRecorded`: a server plus that recording                     |
 
+## How a tool call flows
+
+```
+harness (Claude Code, Codex, ...)
+  │  JSON-RPC over stdio: tools/call loop_advance {}
+  ▼
+observe.ts        notes the request and when it arrived
+  ▼
+MCP SDK           checks the arguments against the tool's schema;
+  │               a bad call is answered here and never reaches a handler
+  ▼
+server.ts  run()  openProject(cwd)         definitions + store + engine, per call
+  │               handler → engine method  (engine.advance(), ...)
+  │               close                    on every path
+  │               text result, or { isError: true, text: "what happened → what to do" }
+  ▼
+observe.ts        sees the reply: logActivity(name, arguments, duration, error code)
+  ▼
+harness
+```
+
+The tools are workflow-shaped, not CRUD: `loop_status`, `loop_route`,
+`loop_start`, `gate_check`, `loop_advance`, `evidence_add`, `output_set`,
+`decision_record`, `memory_write`, `memory_recall`, `artifact_render`,
+`ledger_query`. There is no tool for approving anything: approval is
+human-only, and an MCP server runs inside the agent's process tree.
+
 **To add a tool:** register it in `server.ts`. Reuse the engine's input schema
 for its arguments where one exists. A tool's description is a contract with
 the agent; change one deliberately.

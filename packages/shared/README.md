@@ -10,7 +10,8 @@ it imports nothing else from this repository.
 | `ids.ts`         | Branded ids: `newId`, `parseId`                                 |
 | `env.ts`         | The one registry of environment variables, and the clock        |
 | `glob.ts`        | Globbing, file hashing, `isInside` (path-escape check)          |
-| `text.ts`        | `truncate`, `tailLines`, `firstLine`                            |
+| `text.ts`        | `truncate`, `tailLines`, `firstLine`, `stripBom`                |
+| `numbers.ts`     | `requireWhole`, `pageLimit`: checked page sizes and positions   |
 | `harness_ids.ts` | The supported harnesses and the hook events looprig understands |
 
 **Add something here when** two packages need it and it has no opinion about

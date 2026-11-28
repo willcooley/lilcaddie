@@ -7,8 +7,9 @@ work continues across Claude Code, Codex, OpenCode and Gemini CLI.
 **Not all of it is built.** The engine, the MCP server, the CLI and the hook
 adapters exist; `sync`, the autonomous driver and the sandbox do not. Read the
 status table in `README.md` before assuming a feature exists. Each package
-has a README saying what it is for and how to add to it; read the one for the
-package you are changing.
+has a README saying what it is for and how to add to it, and so does each
+folder of the engine; read the one for the code you are changing.
+`docs/README.md` lists them.
 
 ## Before your first edit
 

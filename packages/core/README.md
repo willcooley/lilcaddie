@@ -33,6 +33,9 @@ artifact      ← (nothing in core)
 store         ← (nothing in core)
 ```
 
+Each folder has its own README: what it holds, how data moves through it and
+how to add to it.
+
 A folder may import from folders below it in this list, never from one
 above. `project` is the only place that knows how to turn files on disk into
 a running engine.

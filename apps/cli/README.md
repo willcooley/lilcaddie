@@ -18,6 +18,8 @@ src/
   testing/      test support (not built)
 ```
 
+`commands/README.md` shows how a command line runs, step by step.
+
 **To add a command:** add an entry to the group it belongs to in `commands/`.
 It is listed in `help` and dispatched automatically. A new group is a new file
 plus one line in `cli.ts`.
