@@ -44,6 +44,10 @@ so `*`, `:`, `NEAR` and parentheses have no effect. An unknown scope is
 refused rather than answered with "nothing", because an empty answer would
 read as "nothing was learned".
 
+`recallForPaths(conn, files)` recalls the memories attached to files by a
+`path:<glob>` scope: the glob matches the file, or names a directory the file
+is under. The code map shows them with a file's outline.
+
 The status an agent sees includes the memories relevant to where it is: the
 repository's, and its loop's (`relevantMemories` in `../engine/describe.ts`).
 

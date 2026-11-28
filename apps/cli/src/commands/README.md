@@ -10,6 +10,7 @@ option parsing and the activity record all work from that table.
 | `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset` |
 | `approval.ts` | `approve`, `reject` (human only)                                          |
 | `record.ts`   | `evidence add`, `output set`, `decide`, `memory add`, `memory recall`     |
+| `map.ts`      | `index`, `map search`, `map file`, `map refs`, `map affected`             |
 | `artifact.ts` | `artifact render`, `artifact verify`                                      |
 | `ledger.ts`   | `ledger query`, `ledger verify`, `activity`, `activity summary`           |
 | `setup.ts`    | `setup`, `commands install`                                               |

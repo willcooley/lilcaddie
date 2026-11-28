@@ -9,7 +9,8 @@
  * WHAT STAYS OUTSIDE: better-sqlite3 is a native addon and cannot be bundled,
  * so it is resolved at run time (the CLI declares it as a dependency). The
  * migrations are data files the store reads from disk, so they are copied
- * next to the bundle, where the store looks for them.
+ * next to the bundle, where the store looks for them. So are the tree-sitter
+ * grammars the code map loads: WebAssembly files, read from disk the same way.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -26,11 +27,17 @@ const migrations = fileURLToPath(
   new URL('../drizzle', import.meta.resolve('@looprig/core'))
 );
 const bundledMigrations = path.join(dist, 'drizzle');
+// <core>/grammars, collected by the core build.
+const grammars = fileURLToPath(
+  new URL('../grammars', import.meta.resolve('@looprig/core'))
+);
+const bundledGrammars = path.join(dist, 'grammars');
 
 // Fail with a reason, not a stack from inside esbuild.
 for (const [what, location] of [
   ['the compiled CLI', entry],
   ['the migrations', path.join(migrations, 'meta', '_journal.json')],
+  ['the grammars', path.join(grammars, 'web-tree-sitter.wasm')],
 ]) {
   if (!fs.existsSync(location)) {
     console.error(
@@ -61,3 +68,5 @@ await build({
 
 fs.rmSync(bundledMigrations, {recursive: true, force: true});
 fs.cpSync(migrations, bundledMigrations, {recursive: true});
+fs.rmSync(bundledGrammars, {recursive: true, force: true});
+fs.cpSync(grammars, bundledGrammars, {recursive: true});

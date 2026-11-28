@@ -131,6 +131,7 @@ records carry a duration of 0.
 | **Output**          | A typed value a phase must record; what the orchestrator routes on.               | BUILT   |
 | **Artifact**        | A file rendered from ledger data. Same data, same bytes.                          | BUILT   |
 | **Memory**          | Scoped lessons with supersession and full-text recall.                            | BUILT   |
+| **Code map**        | An index of the source tree: definitions, references, resolved imports.           | BUILT   |
 | **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.          | BUILT   |
 | **Sandbox**         | Docker image and runner for unattended runs.                                      | PLANNED |
 
@@ -333,14 +334,24 @@ correction, decision, learning, preference, warning). Writing with a key
 supersedes the previous memory with that key without deleting history. Recall
 is full-text, ranked by BM25, with query text treated as plain words. An
 agent decision becomes a memory when it takes effect: at once if applied
-autonomously, on approval if it was held, never if it was rejected.
+autonomously, on approval if it was held, never if it was rejected. A
+`path:<glob>` memory is recalled for the files its glob covers.
+
+**The code map** (`packages/core/src/codemap`) indexes the source tree so an
+agent can ask where something is defined and what depends on a file without
+reading the tree. tree-sitter parses TypeScript, JavaScript, Java, Kotlin, C#,
+Rust, Zig and HTML locally. It is a cache, not a projection of the ledger: a refresh skips a
+file whose size and modification time are unchanged, parses only files whose
+hash changed, and writes one `index.refreshed` event. A link is either an
+import resolved to a file, which is reliable, or a call or supertype matched
+by name, which is reported as a guess.
 
 ## 8. Harness compatibility — BUILT (MCP server, hooks, sync)
 
 **The portable layer needs no adapter.** All four harnesses support MCP, Agent
 Skills (`SKILL.md`) and a context file. The MCP server (`apps/mcp`, built on
 the official SDK) is therefore the universal interface: an agent reads and
-writes loop state, evidence, outputs, decisions and memory through twelve
+writes loop state, evidence, outputs, decisions and memory through seventeen
 workflow-shaped tools, and the state lands in SQLite rather than in the
 harness.
 

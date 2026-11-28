@@ -59,3 +59,24 @@ export function worktreeFingerprint(root: string): string | null {
     });
   return sha256([staged, unstaged, ...untrackedHashes].join('\n')).slice(0, 16);
 }
+
+/**
+ * Lists the files git would consider part of the working tree: tracked, plus
+ * untracked and not ignored. Paths are posix and relative to `root`.
+ *
+ * @returns null when `root` is not a git working tree or git is unavailable.
+ */
+export function listWorktreeFiles(root: string): string[] | null {
+  const listed = git(root, [
+    'ls-files',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '-z',
+    '--',
+    '.',
+    EXCLUDE_STATE,
+  ]);
+  if (listed === null) return null;
+  return [...new Set(listed.split('\0').filter(file => file !== ''))].sort();
+}

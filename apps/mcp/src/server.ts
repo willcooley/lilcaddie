@@ -19,8 +19,15 @@ import {z} from 'zod';
 
 import {
   MEMORY_KINDS,
+  SYMBOL_KINDS,
+  coverageNotes,
   decisionInputSchema,
+  describeAffected,
+  describeOutline,
+  describeReferences,
+  describeRefresh,
   describeStatus,
+  describeSymbols,
   evidenceInputSchema,
   memoryInputSchema,
   relevantMemories,
@@ -59,7 +66,13 @@ const MAX_RESULT_CHARS = 24_000;
 const MAX_EVENT_CHARS = 300;
 
 const INSTRUCTIONS =
-  'looprig holds this repository’s loop state, gates and memory outside the agent harness. Call loop_status first, in every session. Do the current phase, recording evidence and outputs as you go, then call loop_advance: looprig evaluates the gates and decides what happens next.';
+  'looprig holds this repository’s loop state, gates and memory outside the agent harness. Call loop_status first, in every session. Do the current phase, recording evidence and outputs as you go, then call loop_advance: looprig evaluates the gates and decides what happens next. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, map_affected lists what depends on it.';
+
+/**
+ * The map tools bring the map up to date before answering, which writes to
+ * the store, so they are not read-only; they are safe to repeat.
+ */
+const MAP_TOOL = {destructiveHint: false, idempotentHint: true} as const;
 
 function text(value: string): CallToolResult {
   return {content: [{type: 'text', text: truncate(value, MAX_RESULT_CHARS)}]};
@@ -104,6 +117,18 @@ export function createMcpServer(open: OpenSession): McpServer {
   const status = (engine: Engine): string => {
     const view = engine.status();
     return describeStatus(view, relevantMemories(engine, view));
+  };
+
+  /**
+   * Answers from the code map as the tree is now: refreshes it, asks, and
+   * appends what the answer does not cover.
+   */
+  const fromMap = async (
+    engine: Engine,
+    answer: () => string
+  ): Promise<string> => {
+    const refreshed = await engine.refreshCodeMap();
+    return [answer(), ...coverageNotes(refreshed)].join('\n');
   };
 
   server.registerTool(
@@ -310,6 +335,12 @@ export function createMcpServer(open: OpenSession): McpServer {
           .string()
           .optional()
           .describe('Only this scope: "repo", "loop:<name>" or "path:<glob>".'),
+        path: z
+          .string()
+          .optional()
+          .describe(
+            'A file you are about to change. Memories attached to it by a "path:<glob>" scope are listed first.'
+          ),
         kind: z.enum(MEMORY_KINDS).optional(),
         limit: z.number().int().min(1).max(50).optional(),
       },
@@ -317,12 +348,22 @@ export function createMcpServer(open: OpenSession): McpServer {
     },
     args =>
       run(engine => {
-        const memories = engine.recall({
-          query: args.query,
-          scopes: args.scope === undefined ? undefined : [args.scope],
-          kind: args.kind,
-          limit: args.limit,
-        });
+        const attached =
+          args.path === undefined
+            ? []
+            : engine.recallForPaths([args.path], args.limit);
+        const shown = new Set(attached.map(memory => memory.id));
+        const memories = [
+          ...attached,
+          ...engine
+            .recall({
+              query: args.query,
+              scopes: args.scope === undefined ? undefined : [args.scope],
+              kind: args.kind,
+              limit: args.limit,
+            })
+            .filter(memory => !shown.has(memory.id)),
+        ];
         return memories.length === 0
           ? 'No matching memories.'
           : memories
@@ -331,6 +372,128 @@ export function createMcpServer(open: OpenSession): McpServer {
                   `- [${memory.id}] (${memory.kind}, ${memory.scope}) ${memory.content}`
               )
               .join('\n');
+      })
+  );
+
+  server.registerTool(
+    'map_search',
+    {
+      description:
+        'Find where something is defined, by all or part of its name: a class, function, method, type or element id. Answers from an index of the source tree that is brought up to date on every call, so it is faster and cheaper than searching files. Use it before grep.',
+      inputSchema: {
+        query: z.string().describe('All or part of a name, e.g. "openStore".'),
+        kind: z.enum(SYMBOL_KINDS).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+      },
+      annotations: MAP_TOOL,
+    },
+    args =>
+      run(engine =>
+        fromMap(engine, () =>
+          describeSymbols(
+            args.query,
+            engine.searchSymbols({
+              query: args.query,
+              kind: args.kind,
+              limit: args.limit,
+            })
+          )
+        )
+      )
+  );
+
+  server.registerTool(
+    'map_file',
+    {
+      description:
+        'Outline one source file without reading it: what it defines and on which lines, what it imports, which files import it, and any memory earlier sessions attached to it. Use it before opening a file you do not know.',
+      inputSchema: {
+        path: z.string().describe('The file, relative to the repository root.'),
+      },
+      annotations: MAP_TOOL,
+    },
+    args =>
+      run(engine =>
+        fromMap(engine, () =>
+          describeOutline(
+            args.path,
+            engine.fileOutline(args.path),
+            engine.recallForPaths([args.path])
+          )
+        )
+      )
+  );
+
+  server.registerTool(
+    'map_refs',
+    {
+      description:
+        'Find where a name is used: called, constructed, extended or implemented. Matching is by name alone, so two different things with the same name both appear; read the lines before relying on one.',
+      inputSchema: {
+        name: z.string().describe('The exact name, e.g. "appendEvent".'),
+        limit: z.number().int().min(1).max(200).optional(),
+      },
+      annotations: MAP_TOOL,
+    },
+    args =>
+      run(engine =>
+        fromMap(engine, () =>
+          describeReferences(
+            args.name,
+            engine.findReferences(args.name, args.limit)
+          )
+        )
+      )
+  );
+
+  server.registerTool(
+    'map_affected',
+    {
+      description:
+        'List the files that depend on a file, before you change it: those that import it, those that import them, and files that use one of its names. "import" links are reliable; "name" links are guesses matched by name. Use it to decide what to re-read and which tests to run.',
+      inputSchema: {
+        path: z.string().describe('The file, relative to the repository root.'),
+        depth: z
+          .number()
+          .int()
+          .min(1)
+          .max(10)
+          .optional()
+          .describe('Import hops to follow. Default 3.'),
+        limit: z.number().int().min(1).max(500).optional(),
+      },
+      annotations: MAP_TOOL,
+    },
+    args =>
+      run(engine =>
+        fromMap(engine, () =>
+          describeAffected(
+            args.path,
+            engine.affectedBy(args.path, {depth: args.depth, limit: args.limit})
+          )
+        )
+      )
+  );
+
+  server.registerTool(
+    'map_refresh',
+    {
+      description:
+        'Bring the code map up to date and report what it holds. The other map tools already do this on every call; use this to see the counts, or with full to rebuild after the map looks wrong.',
+      inputSchema: {
+        full: z
+          .boolean()
+          .optional()
+          .describe('Parse every file again, ignoring the cache.'),
+      },
+      annotations: MAP_TOOL,
+    },
+    args =>
+      run(async engine => {
+        const refreshed = await engine.refreshCodeMap({
+          full: args.full === true,
+        });
+        return describeRefresh(refreshed, engine.codeMapStats());
       })
   );
 

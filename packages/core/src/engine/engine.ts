@@ -31,9 +31,26 @@ import {
   type ActivityQuery,
 } from '../activity/activity.js';
 import {type ArtifactTemplate} from '../artifact/artifact.js';
+import {
+  affectedBy,
+  codeMapStats,
+  fileOutline,
+  findReferences,
+  mapPath,
+  refreshCodeMap,
+  searchSymbols,
+  type AffectedFile,
+  type AffectedOptions,
+  type CodeMapStats,
+  type FileOutline,
+  type RefreshOptions,
+  type RefreshResult,
+  type SymbolSearch,
+} from '../codemap/codemap.js';
 import {DEFAULT_POLICY} from '../loop/policy.js';
 import {
   memoryInputSchema,
+  recallForPaths,
   recallMemories,
   type Memory,
   type MemoryInput,
@@ -47,7 +64,11 @@ import {
   type EventQuery,
   verifyChain,
 } from '../store/ledger.js';
-import {type ActivityRow} from '../store/schema.js';
+import {
+  type ActivityRow,
+  type CodeRefRow,
+  type CodeSymbolRow,
+} from '../store/schema.js';
 import {
   currentRun,
   getRun,
@@ -295,6 +316,61 @@ export class Engine {
   /** Recalls active memories; see {@link recallMemories}. */
   recall(options: RecallOptions = {}): Memory[] {
     return recallMemories(this.ctx.store.db, options);
+  }
+
+  /**
+   * Recalls memories attached to files by a `path:<glob>` scope. Paths may
+   * be absolute or relative to the repository root.
+   *
+   * @throws LooprigError `E_INVALID_INPUT` for a path outside the repository.
+   */
+  recallForPaths(files: readonly string[], limit?: number): Memory[] {
+    return recallForPaths(
+      this.ctx.store.db,
+      files.map(file => mapPath(this.ctx.root, file)),
+      limit
+    );
+  }
+
+  /**
+   * Brings the code map up to date with the working tree, reading only the
+   * files whose size or modification time changed.
+   */
+  refreshCodeMap(options: RefreshOptions = {}): Promise<RefreshResult> {
+    return refreshCodeMap(this.ctx, options);
+  }
+
+  /** Finds definitions by name; see {@link searchSymbols}. */
+  searchSymbols(search: SymbolSearch): CodeSymbolRow[] {
+    return searchSymbols(this.ctx.store.db, search);
+  }
+
+  /**
+   * What one file defines, imports and is imported by.
+   *
+   * @throws LooprigError `E_INVALID_INPUT` for a path outside the repository.
+   */
+  fileOutline(file: string): FileOutline {
+    return fileOutline(this.ctx.store.db, mapPath(this.ctx.root, file));
+  }
+
+  /** Where a name is called, extended or implemented; matched by name. */
+  findReferences(name: string, limit?: number): CodeRefRow[] {
+    return findReferences(this.ctx.store.db, name, limit);
+  }
+
+  /**
+   * The files that depend on `file`; see {@link affectedBy}.
+   *
+   * @throws LooprigError `E_INVALID_INPUT` for a path outside the repository.
+   */
+  affectedBy(file: string, options: AffectedOptions = {}): AffectedFile[] {
+    return affectedBy(this.ctx.store.db, mapPath(this.ctx.root, file), options);
+  }
+
+  /** Counts what the code map holds. */
+  codeMapStats(): CodeMapStats {
+    return codeMapStats(this.ctx.store.db);
   }
 
   /**

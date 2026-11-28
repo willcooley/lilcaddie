@@ -30,5 +30,16 @@ onlyBuiltDependencies:
   - esbuild
 
 # Recorded as an explicit decision so `pnpm install` does not warn about it.
+#
+# The tree-sitter grammar packages are here for the same reason: looprig reads
+# only the prebuilt .wasm each one ships, never the native addon their install
+# script would compile.
 ignoredBuiltDependencies:
+  - '@tree-sitter-grammars/tree-sitter-zig'
   - better-sqlite3
+  - tree-sitter-c-sharp
+  - tree-sitter-html
+  - tree-sitter-java
+  - tree-sitter-javascript
+  - tree-sitter-rust
+  - tree-sitter-typescript

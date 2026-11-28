@@ -22,6 +22,7 @@ saying what it holds, how data moves through it and how to add to it.
 | How a run moves, and `advance` step by step | `packages/core/src/engine/README.md`                    |
 | Routing between loops                       | `packages/core/src/orchestrator/README.md`              |
 | Memory                                      | `packages/core/src/memory/README.md`                    |
+| The code map: indexing, languages, links    | `packages/core/src/codemap/README.md`                   |
 | Artifacts and the template language         | `packages/core/src/artifact/README.md`                  |
 | The activity record                         | `packages/core/src/activity/README.md`                  |
 | How project files become an engine          | `packages/core/src/project/README.md`                   |

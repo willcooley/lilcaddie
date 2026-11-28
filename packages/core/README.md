@@ -14,6 +14,7 @@ src/
   orchestrator/  routing rules and the working-tree fingerprint
   loop/          loop definitions, gates, the bounded-autonomy policy
   memory/        scoped memory with supersession and ranked recall
+  codemap/       an index of the source tree: definitions, references, imports
   activity/      the record of every tool call and command
   artifact/      the template language and deterministic rendering
   store/         SQLite via Drizzle: schema, migrations, the hash-chained ledger
@@ -24,10 +25,11 @@ Folders depend one way, and there are no cycles between them:
 
 ```
 project       ← engine, and everything below
-engine        ← orchestrator, loop, memory, activity, artifact, store
+engine        ← orchestrator, loop, memory, codemap, activity, artifact, store
 orchestrator  ← loop, store
 loop          ← store
 memory        ← store
+codemap       ← orchestrator (git file listing), memory (types), store
 activity      ← store
 artifact      ← (nothing in core)
 store         ← (nothing in core)

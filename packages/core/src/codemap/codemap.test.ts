@@ -1,0 +1,581 @@
+import {execFileSync} from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+
+import {isLooprigError} from '@looprig/shared';
+import {thrownBy, writeFixture} from '@looprig/testing';
+
+import {Engine} from '../engine/engine.js';
+import {CODE_LANGUAGES} from '../store/schema.js';
+import {openStore, type Store} from '../store/store.js';
+import {canParse} from './extract.js';
+
+let root: string;
+let store: Store;
+let engine: Engine;
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-codemap-'));
+  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
+  engine = new Engine({store, root, loops: new Map()});
+});
+
+afterEach(() => {
+  store.close();
+  fs.rmSync(root, {recursive: true, force: true});
+});
+
+/** Moves a file's modification time, as an edit would. */
+function touch(relative: string, secondsAhead: number): void {
+  const file = path.join(root, relative);
+  const stat = fs.statSync(file);
+  fs.utimesSync(file, stat.atime, new Date(stat.mtimeMs + secondsAhead * 1000));
+}
+
+describe('refreshCodeMap', () => {
+  it('indexes source files and skips everything else', async () => {
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    writeFixture(root, 'README.md', '# not source\n');
+    writeFixture(root, 'node_modules/dep/index.js', 'function hidden() {}\n');
+
+    const result = await engine.refreshCodeMap();
+
+    expect(result).toMatchObject({files: 1, added: 1, changed: 0, removed: 0});
+    expect(engine.searchSymbols({query: 'alpha'}).map(s => s.file)).toEqual([
+      'src/a.ts',
+    ]);
+    expect(engine.searchSymbols({query: 'hidden'})).toEqual([]);
+  });
+
+  it('does nothing, and writes no event, when no file changed', async () => {
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    await engine.refreshCodeMap();
+    const before = engine.queryLedger({kind: 'index.refreshed'}).events.length;
+
+    const second = await engine.refreshCodeMap();
+
+    expect(second).toMatchObject({added: 0, changed: 0, unchanged: 1});
+    expect(second.eventSeq).toBeNull();
+    expect(engine.queryLedger({kind: 'index.refreshed'}).events).toHaveLength(
+      before
+    );
+  });
+
+  it('re-parses only the file whose content changed', async () => {
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    writeFixture(root, 'src/b.ts', 'export function beta() {}\n');
+    await engine.refreshCodeMap();
+
+    writeFixture(root, 'src/a.ts', 'export function renamed() {}\n');
+    touch('src/a.ts', 5);
+    const result = await engine.refreshCodeMap();
+
+    expect(result).toMatchObject({changed: 1, added: 0, unchanged: 1});
+    expect(engine.searchSymbols({query: 'alpha'})).toEqual([]);
+    expect(engine.searchSymbols({query: 'renamed'})).toHaveLength(1);
+    expect(engine.searchSymbols({query: 'beta'})).toHaveLength(1);
+  });
+
+  it('does not count a file as changed when only its modification time moved', async () => {
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    await engine.refreshCodeMap();
+
+    touch('src/a.ts', 5);
+    const touched = await engine.refreshCodeMap();
+    const after = await engine.refreshCodeMap();
+
+    expect(touched).toMatchObject({changed: 0, added: 0, unchanged: 1});
+    // The new time was recorded, so the next refresh does not read it again.
+    expect(after.eventSeq).toBeNull();
+    expect(engine.searchSymbols({query: 'alpha'})).toHaveLength(1);
+  });
+
+  it('forgets a deleted file and everything it defined', async () => {
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    writeFixture(root, 'src/b.ts', "import {alpha} from './a.js';\nalpha();\n");
+    await engine.refreshCodeMap();
+    expect(engine.fileOutline('src/a.ts').importedBy).toEqual(['src/b.ts']);
+
+    fs.rmSync(path.join(root, 'src/b.ts'));
+    const result = await engine.refreshCodeMap();
+
+    expect(result).toMatchObject({files: 1, removed: 1});
+    expect(engine.fileOutline('src/b.ts').file).toBeNull();
+    expect(engine.fileOutline('src/a.ts').importedBy).toEqual([]);
+    expect(engine.findReferences('alpha')).toEqual([]);
+  });
+
+  it('links an import written before the file it names existed', async () => {
+    writeFixture(root, 'src/b.ts', "import {alpha} from './a.js';\n");
+    await engine.refreshCodeMap();
+    expect(engine.fileOutline('src/b.ts').imports[0]?.targetFile).toBeNull();
+
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    await engine.refreshCodeMap();
+
+    expect(engine.fileOutline('src/b.ts').imports[0]?.targetFile).toBe(
+      'src/a.ts'
+    );
+  });
+
+  it('with full, parses every file again', async () => {
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    await engine.refreshCodeMap();
+
+    const result = await engine.refreshCodeMap({full: true});
+
+    expect(result).toMatchObject({changed: 1, unchanged: 0});
+  });
+
+  it('records a file too large to parse, without symbols, and does not read it again', async () => {
+    // Over the one-megabyte parse limit: generated code or data, not source.
+    const filler = `// ${'x'.repeat(98)}\n`.repeat(10_500);
+    writeFixture(root, 'src/huge.ts', `export function buried() {}\n${filler}`);
+
+    const result = await engine.refreshCodeMap();
+    const again = await engine.refreshCodeMap();
+
+    expect(result).toMatchObject({files: 1, added: 1});
+    expect(engine.fileOutline('src/huge.ts').file?.parsed).toBe(false);
+    expect(engine.searchSymbols({query: 'buried'})).toEqual([]);
+    expect(engine.codeMapStats().byLanguage).toEqual([
+      {language: 'typescript', files: 1, unparsed: 1},
+    ]);
+    expect(again).toMatchObject({unchanged: 1, eventSeq: null});
+  });
+
+  it('every language it indexes can be parsed in this installation', async () => {
+    writeFixture(root, 'app/Main.kt', 'class Main\n');
+
+    const result = await engine.refreshCodeMap();
+
+    expect(result.unavailable).toEqual([]);
+    expect(CODE_LANGUAGES.filter(language => !canParse(language))).toEqual([]);
+    expect(engine.searchSymbols({query: 'Main'}).map(s => s.file)).toEqual([
+      'app/Main.kt',
+    ]);
+  });
+
+  it('records one ledger event per refresh that changed something', async () => {
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    writeFixture(root, 'src/b.ts', 'export function beta() {}\n');
+
+    const result = await engine.refreshCodeMap();
+
+    const recorded = engine.queryLedger({kind: 'index.refreshed'}).events;
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.seq).toBe(result.eventSeq);
+    expect(recorded[0]?.payload).toMatchObject({files: 2, added: 2});
+    expect(engine.verifyLedger().ok).toBe(true);
+  });
+});
+
+describe('refreshCodeMap in a git working tree', () => {
+  function git(...args: string[]): void {
+    execFileSync('git', args, {cwd: root, stdio: 'ignore'});
+  }
+
+  it('indexes tracked and untracked files, and leaves out what git ignores', async () => {
+    git('init', '-q');
+    writeFixture(root, '.gitignore', '.looprig/state/\ngenerated/\n');
+    writeFixture(root, 'src/tracked.ts', 'export function tracked() {}\n');
+    git('add', 'src/tracked.ts');
+    writeFixture(root, 'src/untracked.ts', 'export function untracked() {}\n');
+    writeFixture(root, 'generated/out.ts', 'export function ignored() {}\n');
+    // Not in git's ignore file: the directory walk would skip it by name,
+    // but with git, git decides.
+    writeFixture(root, 'build/kept.ts', 'export function kept() {}\n');
+
+    const result = await engine.refreshCodeMap();
+
+    expect(result.files).toBe(3);
+    expect(engine.searchSymbols({query: 'tracked'}).map(s => s.name)).toEqual([
+      'tracked',
+      'untracked',
+    ]);
+    expect(engine.searchSymbols({query: 'kept'})).toHaveLength(1);
+    expect(engine.searchSymbols({query: 'ignored'})).toEqual([]);
+  });
+
+  it('drops a tracked file that was deleted from disk but not yet from git', async () => {
+    git('init', '-q');
+    writeFixture(root, '.gitignore', '.looprig/state/\n');
+    writeFixture(root, 'src/gone.ts', 'export function gone() {}\n');
+    git('add', 'src/gone.ts');
+    await engine.refreshCodeMap();
+
+    fs.rmSync(path.join(root, 'src/gone.ts'));
+    const result = await engine.refreshCodeMap();
+
+    expect(result).toMatchObject({files: 0, removed: 1});
+    expect(engine.searchSymbols({query: 'gone'})).toEqual([]);
+  });
+});
+
+describe('import resolution', () => {
+  it('resolves TypeScript relative imports, including .js for .ts and a directory index', async () => {
+    writeFixture(root, 'src/store/index.ts', 'export const s = 1;\n');
+    writeFixture(root, 'src/util.ts', 'export const u = 1;\n');
+    writeFixture(
+      root,
+      'src/main.ts',
+      [
+        "import {u} from './util.js';",
+        "import {s} from './store';",
+        "import {z} from 'zod';",
+        "import {gone} from './missing.js';",
+      ].join('\n')
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(
+      engine
+        .fileOutline('src/main.ts')
+        .imports.map(ref => [ref.target, ref.targetFile])
+    ).toEqual([
+      ['./util.js', 'src/util.ts'],
+      ['./store', 'src/store/index.ts'],
+      ['zod', null],
+      ['./missing.js', null],
+    ]);
+  });
+
+  it('does not resolve an import that climbs out of the repository', async () => {
+    writeFixture(root, 'a.ts', "import {x} from '../../outside.js';\n");
+
+    await engine.refreshCodeMap();
+
+    expect(engine.fileOutline('a.ts').imports[0]?.targetFile).toBeNull();
+  });
+
+  it('resolves a Java import by package path, and a static import to its class', async () => {
+    writeFixture(
+      root,
+      'src/main/java/com/acme/core/Money.java',
+      'package com.acme.core;\npublic class Money {}\n'
+    );
+    writeFixture(
+      root,
+      'src/main/java/com/acme/core/Maths.java',
+      'package com.acme.core;\npublic class Maths { static int round(int n) { return n; } }\n'
+    );
+    writeFixture(
+      root,
+      'src/main/java/com/acme/shop/Cart.java',
+      [
+        'package com.acme.shop;',
+        'import com.acme.core.Money;',
+        'import static com.acme.core.Maths.round;',
+        'import java.util.List;',
+        'public class Cart {}',
+      ].join('\n')
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(
+      engine
+        .fileOutline('src/main/java/com/acme/shop/Cart.java')
+        .imports.map(ref => ref.targetFile)
+    ).toEqual([
+      'src/main/java/com/acme/core/Money.java',
+      'src/main/java/com/acme/core/Maths.java',
+      null,
+    ]);
+  });
+
+  it('resolves a Kotlin import of a class, in Kotlin or in Java', async () => {
+    writeFixture(
+      root,
+      'src/main/kotlin/com/acme/core/Money.kt',
+      'package com.acme.core\nclass Money\n'
+    );
+    writeFixture(
+      root,
+      'src/main/java/com/acme/legacy/Ledger.java',
+      'package com.acme.legacy;\npublic class Ledger {}\n'
+    );
+    writeFixture(
+      root,
+      'src/main/kotlin/com/acme/shop/Cart.kt',
+      [
+        'package com.acme.shop',
+        'import com.acme.core.Money',
+        'import com.acme.legacy.Ledger as Book',
+        'import kotlin.math.max',
+        'class Cart',
+      ].join('\n')
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(
+      engine
+        .fileOutline('src/main/kotlin/com/acme/shop/Cart.kt')
+        .imports.map(ref => ref.targetFile)
+    ).toEqual([
+      'src/main/kotlin/com/acme/core/Money.kt',
+      'src/main/java/com/acme/legacy/Ledger.java',
+      null,
+    ]);
+  });
+
+  it('leaves a Java import unresolved when two files could be the class', async () => {
+    writeFixture(root, 'a/src/com/acme/Money.java', 'class Money {}\n');
+    writeFixture(root, 'b/src/com/acme/Money.java', 'class Money {}\n');
+    writeFixture(root, 'c/Use.java', 'import com.acme.Money;\nclass Use {}\n');
+
+    await engine.refreshCodeMap();
+
+    expect(engine.fileOutline('c/Use.java').imports[0]?.targetFile).toBeNull();
+  });
+
+  it('resolves Rust module declarations and crate, self and super paths', async () => {
+    writeFixture(
+      root,
+      'src/lib.rs',
+      'mod store;\nmod parser;\nuse crate::store::Store;\nuse std::fs;\n'
+    );
+    writeFixture(
+      root,
+      'src/store.rs',
+      'mod disk;\nuse self::disk::Disk;\npub struct Store;\n'
+    );
+    writeFixture(
+      root,
+      'src/store/disk.rs',
+      'use super::Store;\nuse super::super::parser::parse;\npub struct Disk;\n'
+    );
+    writeFixture(root, 'src/parser/mod.rs', 'pub fn parse() {}\n');
+
+    await engine.refreshCodeMap();
+
+    const targets = (file: string): Array<string | null> =>
+      engine.fileOutline(file).imports.map(ref => ref.targetFile);
+    expect(targets('src/lib.rs')).toEqual([
+      'src/store.rs',
+      'src/parser/mod.rs',
+      'src/store.rs',
+      null,
+    ]);
+    expect(targets('src/store.rs')).toEqual([
+      'src/store/disk.rs',
+      'src/store/disk.rs',
+    ]);
+    // `super::Store` names an item in the parent module, whose file this
+    // resolver does not name; the parser path does resolve.
+    expect(targets('src/store/disk.rs')).toEqual([null, 'src/parser/mod.rs']);
+  });
+
+  it('resolves a Zig import of a file, and not one of a package', async () => {
+    writeFixture(root, 'src/store.zig', 'pub fn helper() void {}\n');
+    writeFixture(
+      root,
+      'src/main.zig',
+      'const std = @import("std");\nconst store = @import("store.zig");\n'
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(
+      engine.fileOutline('src/main.zig').imports.map(ref => ref.targetFile)
+    ).toEqual([null, 'src/store.zig']);
+    expect(engine.affectedBy('src/store.zig').map(found => found.file)).toEqual(
+      ['src/main.zig']
+    );
+  });
+
+  it('resolves local HTML links and leaves URLs and fragments alone', async () => {
+    writeFixture(root, 'site/app.js', 'function start() {}\n');
+    writeFixture(root, 'site/about.html', '<p id="about"></p>\n');
+    writeFixture(
+      root,
+      'site/index.html',
+      [
+        '<script src="app.js?v=2"></script>',
+        '<a href="/site/about.html#team">About</a>',
+        '<a href="https://example.com/app.js">Elsewhere</a>',
+        '<a href="#top">Top</a>',
+      ].join('\n')
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(
+      engine.fileOutline('site/index.html').imports.map(ref => ref.targetFile)
+    ).toEqual(['site/app.js', 'site/about.html', null, null]);
+  });
+});
+
+describe('searchSymbols', () => {
+  beforeEach(async () => {
+    writeFixture(
+      root,
+      'src/a.ts',
+      [
+        'export class Store {}',
+        'export class StoreError {}',
+        'export function openStore() {}',
+        'export function percent_100() {}',
+      ].join('\n')
+    );
+    await engine.refreshCodeMap();
+  });
+
+  it('ranks an exact name first, then a prefix, then a substring, ignoring case', () => {
+    expect(engine.searchSymbols({query: 'store'}).map(s => s.name)).toEqual([
+      'Store',
+      'StoreError',
+      'openStore',
+    ]);
+  });
+
+  it('filters by kind and honours the limit', () => {
+    expect(
+      engine.searchSymbols({query: 'store', kind: 'function'}).map(s => s.name)
+    ).toEqual(['openStore']);
+    expect(engine.searchSymbols({query: 'store', limit: 1})).toHaveLength(1);
+  });
+
+  it('treats % and _ in the query as the characters they are', () => {
+    expect(engine.searchSymbols({query: '%'})).toEqual([]);
+    expect(engine.searchSymbols({query: 't_1'}).map(s => s.name)).toEqual([
+      'percent_100',
+    ]);
+    expect(engine.searchSymbols({query: 'tX1'})).toEqual([]);
+  });
+
+  it('refuses an empty query', () => {
+    const error = thrownBy(() => engine.searchSymbols({query: '  '}));
+    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+  });
+});
+
+describe('affectedBy', () => {
+  it('follows imports outward and stops at the requested depth', async () => {
+    writeFixture(root, 'src/base.ts', 'export const base = 1;\n');
+    writeFixture(root, 'src/mid.ts', "export * from './base.js';\n");
+    writeFixture(root, 'src/top.ts', "import './mid.js';\n");
+    writeFixture(root, 'src/apart.ts', 'export const apart = 1;\n');
+    await engine.refreshCodeMap();
+
+    expect(engine.affectedBy('src/base.ts')).toEqual([
+      {file: 'src/mid.ts', distance: 1, via: 'import', detail: 'src/base.ts'},
+      {file: 'src/top.ts', distance: 2, via: 'import', detail: 'src/mid.ts'},
+    ]);
+    expect(
+      engine.affectedBy('src/base.ts', {depth: 1}).map(found => found.file)
+    ).toEqual(['src/mid.ts']);
+  });
+
+  it('terminates on an import cycle', async () => {
+    writeFixture(root, 'a.ts', "import './b.js';\n");
+    writeFixture(root, 'b.ts', "import './a.js';\n");
+    await engine.refreshCodeMap();
+
+    expect(engine.affectedBy('a.ts', {depth: 10})).toEqual([
+      {file: 'b.ts', distance: 1, via: 'import', detail: 'a.ts'},
+    ]);
+  });
+
+  it('adds files that use a name with no import to follow, marked as a guess', async () => {
+    writeFixture(root, 'shop/Money.java', 'package shop;\nclass Money {}\n');
+    writeFixture(
+      root,
+      'shop/Cart.java',
+      'package shop;\nclass Cart { Money total() { return new Money(); } }\n'
+    );
+    await engine.refreshCodeMap();
+
+    expect(engine.affectedBy('shop/Money.java')).toEqual([
+      {file: 'shop/Cart.java', distance: 1, via: 'name', detail: 'Money'},
+    ]);
+  });
+
+  it('refuses a path outside the repository', () => {
+    const error = thrownBy(() => engine.affectedBy('../elsewhere.ts'));
+    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+  });
+});
+
+describe('fileOutline', () => {
+  it('accepts an absolute path and a Windows-style relative one', async () => {
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    await engine.refreshCodeMap();
+
+    expect(engine.fileOutline(path.join(root, 'src', 'a.ts')).file?.path).toBe(
+      'src/a.ts'
+    );
+    expect(engine.fileOutline('./src/a.ts').symbols.map(s => s.name)).toEqual([
+      'alpha',
+    ]);
+  });
+
+  it('returns an empty outline for a file that is not in the map', () => {
+    expect(engine.fileOutline('src/nowhere.ts')).toEqual({
+      file: null,
+      symbols: [],
+      imports: [],
+      importedBy: [],
+    });
+  });
+});
+
+describe('codeMapStats', () => {
+  it('counts files by language and says when the map last changed', async () => {
+    expect(engine.codeMapStats()).toMatchObject({files: 0, refreshedAt: null});
+    writeFixture(root, 'a.ts', 'export function alpha() { beta(); }\n');
+    writeFixture(root, 'b.cs', 'class B {}\n');
+
+    await engine.refreshCodeMap();
+
+    const stats = engine.codeMapStats();
+    expect(stats).toMatchObject({files: 2, symbols: 2, refs: 1});
+    expect(stats.byLanguage).toEqual([
+      {language: 'csharp', files: 1, unparsed: 0},
+      {language: 'typescript', files: 1, unparsed: 0},
+    ]);
+    expect(stats.refreshedAt).not.toBeNull();
+  });
+});
+
+describe('recallForPaths', () => {
+  it('recalls memories whose path scope covers the file, by glob or by directory', () => {
+    engine.writeMemory({
+      content: 'Store opens are slow.',
+      scope: 'path:src/store',
+    });
+    engine.writeMemory({
+      content: 'Tests use a real store.',
+      scope: 'path:**/*.test.ts',
+    });
+    engine.writeMemory({content: 'Repo-wide fact.', scope: 'repo'});
+
+    expect(
+      engine.recallForPaths(['src/store/store.ts']).map(m => m.content)
+    ).toEqual(['Store opens are slow.']);
+    expect(
+      engine
+        .recallForPaths([path.join(root, 'src', 'store', 'store.test.ts')])
+        .map(m => m.content)
+    ).toEqual(['Tests use a real store.', 'Store opens are slow.']);
+    expect(engine.recallForPaths(['docs/README.md'])).toEqual([]);
+  });
+
+  it('leaves out a superseded memory', () => {
+    engine.writeMemory({content: 'Old.', scope: 'path:src', key: 'note'});
+    engine.writeMemory({content: 'New.', scope: 'path:src', key: 'note'});
+
+    expect(engine.recallForPaths(['src/a.ts']).map(m => m.content)).toEqual([
+      'New.',
+    ]);
+  });
+
+  it('refuses a path outside the repository', () => {
+    const error = thrownBy(() => engine.recallForPaths(['../../etc/passwd']));
+    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+  });
+});

@@ -1,0 +1,376 @@
+import {afterAll, beforeAll, describe, expect, it} from 'vitest';
+
+import {CODE_LANGUAGES, type CodeLanguage} from '../store/schema.js';
+import {canParse, loadExtractor, type Extractor} from './extract.js';
+import {languageOf} from './languages.js';
+
+let extractor: Extractor;
+
+beforeAll(async () => {
+  extractor = await loadExtractor(new Set(CODE_LANGUAGES));
+});
+
+afterAll(() => {
+  extractor.close();
+});
+
+/** `kind name` or `kind container.name`, in source order. */
+function symbolsOf(language: CodeLanguage, source: string): string[] {
+  return (extractor.extract(language, source)?.symbols ?? []).map(
+    symbol =>
+      `${symbol.kind} ${symbol.container === null ? '' : `${symbol.container}.`}${symbol.name}`
+  );
+}
+
+/** `relation target` or `relation from>target`. */
+function refsOf(language: CodeLanguage, source: string): string[] {
+  return (extractor.extract(language, source)?.refs ?? []).map(
+    ref =>
+      `${ref.relation} ${ref.fromSymbol === null ? '' : `${ref.fromSymbol}>`}${ref.target}`
+  );
+}
+
+describe('languageOf', () => {
+  it('reads the language from the extension, whatever its case', () => {
+    expect(languageOf('src/a.ts')).toBe('typescript');
+    expect(languageOf('src/A.TSX')).toBe('tsx');
+    expect(languageOf('app/Main.kt')).toBe('kotlin');
+    expect(languageOf('Program.cs')).toBe('csharp');
+    expect(languageOf('src/lib.rs')).toBe('rust');
+    expect(languageOf('src/main.zig')).toBe('zig');
+    expect(languageOf('index.htm')).toBe('html');
+  });
+
+  it('returns null for a file it does not index, including one with no extension', () => {
+    expect(languageOf('README.md')).toBeNull();
+    expect(languageOf('some.dir/Makefile')).toBeNull();
+  });
+});
+
+describe('loadExtractor', () => {
+  it('reports a language with no grammar as unavailable instead of failing the rest', () => {
+    for (const language of CODE_LANGUAGES) {
+      expect(extractor.unavailable.includes(language)).toBe(
+        !canParse(language)
+      );
+    }
+    expect(canParse('typescript')).toBe(true);
+  });
+
+  it('returns null, not an empty result, for a language it cannot parse', () => {
+    for (const language of extractor.unavailable) {
+      expect(extractor.extract(language, 'class A')).toBeNull();
+    }
+  });
+});
+
+describe('extract', () => {
+  it('finds TypeScript definitions with their containers', () => {
+    const source = [
+      'export const LIMIT = 5;',
+      'export interface Shape { area(): number }',
+      'export type Id = string;',
+      'export enum Colour { Red }',
+      'export abstract class Base {}',
+      'export class Circle extends Base implements Shape {',
+      '  area(): number { return compute(this.r); }',
+      '}',
+      'export function compute(r: number) { return r; }',
+      'export const twice = (n: number) => compute(n) * 2;',
+    ].join('\n');
+    expect(symbolsOf('typescript', source)).toEqual([
+      'variable LIMIT',
+      'interface Shape',
+      'type Id',
+      'enum Colour',
+      'class Base',
+      'class Circle',
+      'method Circle.area',
+      'function compute',
+      'function twice',
+    ]);
+  });
+
+  it('finds TypeScript imports, supertypes and calls, and where each call is made', () => {
+    const source = [
+      "import {open} from './store.js';",
+      "export * from './types.js';",
+      "const lazy = () => import('./lazy.js');",
+      'class Circle extends Base implements Shape {',
+      '  area() { return this.maths.square(open()); }',
+      '}',
+      'new Circle();',
+    ].join('\n');
+    expect(refsOf('typescript', source)).toEqual([
+      'imports ./store.js',
+      'imports ./types.js',
+      'imports lazy>./lazy.js',
+      'inherits Circle>Base',
+      'inherits Circle>Shape',
+      'calls area>square',
+      'calls area>open',
+      'calls Circle',
+    ]);
+  });
+
+  it('parses JSX in a .tsx file', () => {
+    expect(
+      symbolsOf('tsx', 'export const App = () => <Main title="x" />;')
+    ).toEqual(['function App']);
+  });
+
+  it('finds JavaScript classes, require() and inheritance', () => {
+    const source = [
+      "const fs = require('node:fs');",
+      'class Reader extends Base { read() { return fs.readFileSync(p); } }',
+      'function main() { new Reader().read(); }',
+    ].join('\n');
+    expect(symbolsOf('javascript', source)).toEqual([
+      'variable fs',
+      'class Reader',
+      'method Reader.read',
+      'function main',
+    ]);
+    expect(refsOf('javascript', source)).toEqual([
+      'calls fs>require',
+      'imports fs>node:fs',
+      'inherits Reader>Base',
+      'calls read>readFileSync',
+      'calls main>Reader',
+      'calls main>read',
+    ]);
+  });
+
+  it('finds Java types, members, imports and supertypes', () => {
+    const source = [
+      'package com.acme.shop;',
+      'import com.acme.core.Money;',
+      'import static com.acme.core.Maths.round;',
+      'public class Cart extends Basket<Item> implements Priced, Closeable {',
+      '  public Cart() { super(); }',
+      '  Money total() { return round(sum(items)); }',
+      '  interface Listener {}',
+      '  enum State { OPEN }',
+      '}',
+      'record Item(String name) {}',
+    ].join('\n');
+    expect(symbolsOf('java', source)).toEqual([
+      'class Cart',
+      'method Cart.Cart',
+      'method Cart.total',
+      'interface Cart.Listener',
+      'enum Cart.State',
+      'class Item',
+    ]);
+    expect(refsOf('java', source)).toEqual([
+      'imports com.acme.core.Money',
+      'imports com.acme.core.Maths.round',
+      'inherits Cart>Basket',
+      'inherits Cart>Priced',
+      'inherits Cart>Closeable',
+      'calls total>round',
+      'calls total>sum',
+    ]);
+  });
+
+  it('finds Kotlin types, members, imports and supertypes', () => {
+    const source = [
+      'package com.acme.shop',
+      '',
+      'import com.acme.core.Money',
+      'import com.acme.core.Maths.round as roundIt',
+      '',
+      'const val LIMIT = 5',
+      '',
+      'interface Priced {',
+      '    fun total(): Money',
+      '}',
+      '',
+      'open class Cart(val items: List<Item>) : Basket<Item>(), Priced {',
+      '    override fun total(): Money {',
+      '        return roundIt(items.sum())',
+      '    }',
+      '}',
+      '',
+      'data class Item(val name: String)',
+      'enum class State { OPEN, CLOSED }',
+      'object Registry {',
+      '    fun find(id: String) = lookup(id)',
+      '}',
+      'typealias Id = String',
+      'fun main() {',
+      '    Cart(listOf()).total()',
+      '}',
+    ].join('\n');
+    expect(symbolsOf('kotlin', source)).toEqual([
+      'variable LIMIT',
+      'interface Priced',
+      'method Priced.total',
+      'class Cart',
+      'method Cart.total',
+      'class Item',
+      'enum State',
+      'class Registry',
+      'method Registry.find',
+      'type Id',
+      'function main',
+    ]);
+    expect(refsOf('kotlin', source)).toEqual([
+      'imports com.acme.core.Money',
+      'imports com.acme.core.Maths.round',
+      'inherits Cart>Basket',
+      'inherits Cart>Priced',
+      'calls total>roundIt',
+      'calls total>sum',
+      'calls find>lookup',
+      'calls main>Cart',
+      'calls main>listOf',
+      'calls main>total',
+    ]);
+  });
+
+  it('finds C# types, members, usings and base types', () => {
+    const source = [
+      'using System.Linq;',
+      'namespace Acme.Shop {',
+      '  public class Cart : Basket<Item>, IPriced {',
+      '    public Cart() {}',
+      '    decimal Total() { return Maths.Round(Sum(items)); }',
+      '  }',
+      '  public interface IPriced {}',
+      '  public struct Money {}',
+      '  public enum State { Open }',
+      '  public record Item(string Name);',
+      '}',
+    ].join('\n');
+    expect(symbolsOf('csharp', source)).toEqual([
+      'namespace Acme.Shop',
+      'class Acme.Shop.Cart',
+      'method Cart.Cart',
+      'method Cart.Total',
+      'interface Acme.Shop.IPriced',
+      'struct Acme.Shop.Money',
+      'enum Acme.Shop.State',
+      'class Acme.Shop.Item',
+    ]);
+    expect(refsOf('csharp', source)).toEqual([
+      'imports System.Linq',
+      'inherits Cart>Basket',
+      'inherits Cart>IPriced',
+      'calls Total>Round',
+      'calls Total>Sum',
+    ]);
+  });
+
+  it('finds Rust items, module declarations, uses and trait implementations', () => {
+    const source = [
+      'use crate::store::Store;',
+      'mod parser;',
+      'pub struct Cart { items: Vec<Item> }',
+      'pub enum State { Open }',
+      'pub trait Priced: Named { fn total(&self) -> u32; }',
+      'impl Priced for Cart {',
+      '  fn total(&self) -> u32 { round(self.sum()) }',
+      '}',
+      'pub fn round(n: u32) -> u32 { n }',
+      'pub const LIMIT: u32 = 5;',
+      'mod inner { pub fn helper() { log!("x"); } }',
+    ].join('\n');
+    expect(symbolsOf('rust', source)).toEqual([
+      'module parser',
+      'struct Cart',
+      'enum State',
+      'trait Priced',
+      'function Priced.total',
+      'function total',
+      'function round',
+      'variable LIMIT',
+      'module inner',
+      'function inner.helper',
+    ]);
+    expect(refsOf('rust', source)).toEqual([
+      'imports crate::store::Store',
+      'imports parser>parser',
+      'inherits Priced>Named',
+      'inherits Priced',
+      'calls total>round',
+      'calls total>sum',
+      'calls helper>log',
+    ]);
+  });
+
+  it('finds Zig functions, container types, imports and calls', () => {
+    const source = [
+      'const std = @import("std");',
+      'const store = @import("store.zig");',
+      'pub const LIMIT: Size = 5;',
+      'pub const Cart = struct {',
+      '    items: u32,',
+      '    pub fn total(self: Cart) u32 { return round(self.sum()); }',
+      '};',
+      'const State = enum { open, closed };',
+      'const Value = union(enum) { a: u32 };',
+      'pub fn round(n: u32) u32 { return store.helper(n); }',
+    ].join('\n');
+    expect(symbolsOf('zig', source)).toEqual([
+      'variable std',
+      'variable store',
+      'variable LIMIT',
+      'struct Cart',
+      'function Cart.total',
+      'enum State',
+      'struct Value',
+      'function round',
+    ]);
+    expect(refsOf('zig', source)).toEqual([
+      'imports std>std',
+      'imports store>store.zig',
+      'calls total>round',
+      'calls total>sum',
+      'calls round>helper',
+    ]);
+  });
+
+  it('finds HTML ids, local and remote links, and the script inside a page', () => {
+    const source = [
+      '<html><head>',
+      '<link href="site.css">',
+      '<script src="https://cdn.example/x.js"></script>',
+      '</head><body>',
+      '<main id="content"></main>',
+      '<script>',
+      'function start() { render(); }',
+      '</script>',
+      '</body></html>',
+    ].join('\n');
+    const extraction = extractor.extract('html', source);
+    expect(symbolsOf('html', source)).toEqual([
+      'element content',
+      'function start',
+    ]);
+    expect(refsOf('html', source)).toEqual([
+      'imports site.css',
+      'imports https://cdn.example/x.js',
+      'calls start>render',
+    ]);
+    // Lines inside the embedded script are lines of the page, not of the script.
+    expect(
+      extraction?.symbols.find(symbol => symbol.name === 'start')?.startLine
+    ).toBe(7);
+  });
+
+  it('still extracts what it can from source with a syntax error', () => {
+    expect(
+      symbolsOf('typescript', 'export function ok() {}\nexport class {{{')
+    ).toContain('function ok');
+  });
+
+  it('reports one-based line numbers', () => {
+    const extraction = extractor.extract(
+      'typescript',
+      '\n\nexport function third() {\n  go();\n}\n'
+    );
+    expect(extraction?.symbols[0]).toMatchObject({startLine: 3, endLine: 5});
+    expect(extraction?.refs[0]).toMatchObject({target: 'go', line: 4});
+  });
+});

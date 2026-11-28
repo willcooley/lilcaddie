@@ -144,7 +144,7 @@ afterEach(async () => {
 });
 
 describe('the tool surface', () => {
-  it('offers twelve tools, each with a description and a schema', async () => {
+  it('offers seventeen tools, each with a description and a schema', async () => {
     const {tools} = await client.listTools();
     expect(tools.map(tool => tool.name).sort()).toEqual([
       'artifact_render',
@@ -156,6 +156,11 @@ describe('the tool surface', () => {
       'loop_route',
       'loop_start',
       'loop_status',
+      'map_affected',
+      'map_file',
+      'map_refresh',
+      'map_refs',
+      'map_search',
       'memory_recall',
       'memory_write',
       'output_set',
@@ -177,6 +182,83 @@ describe('the tool surface', () => {
 
   it('tells the agent how to begin', () => {
     expect(client.getInstructions()).toMatch(/Call loop_status first/);
+  });
+});
+
+describe('the code map, through tools', () => {
+  beforeEach(() => {
+    write('src/store.ts', 'export function openStore() {}\n');
+    write(
+      'src/main.ts',
+      "import {openStore} from './store.js';\nexport function main() { openStore(); }\n"
+    );
+  });
+
+  it('finds a definition with no refresh asked for first', async () => {
+    const found = await call('map_search', {query: 'openStore'});
+    expect(found.isError).toBe(false);
+    expect(found.text).toContain('function openStore — src/store.ts:1');
+  });
+
+  it('sees a file written after the last call', async () => {
+    await call('map_search', {query: 'openStore'});
+    write('src/late.ts', 'export class Latecomer {}\n');
+
+    const found = await call('map_search', {query: 'Latecomer'});
+
+    expect(found.text).toContain('class Latecomer — src/late.ts:1');
+  });
+
+  it('outlines a file with what imports it and the memory attached to it', async () => {
+    await call('memory_write', {
+      content: 'Opening the store migrates it.',
+      scope: 'path:src/store.ts',
+    });
+
+    const outline = await call('map_file', {path: 'src/store.ts'});
+
+    expect(outline.text).toContain('- L1-1 function openStore');
+    expect(outline.text).toContain('- src/main.ts');
+    expect(outline.text).toContain('Opening the store migrates it.');
+  });
+
+  it('lists uses of a name and the files a change would affect', async () => {
+    expect((await call('map_refs', {name: 'openStore'})).text).toContain(
+      'src/main.ts:2 calls (in main)'
+    );
+    expect((await call('map_affected', {path: 'src/store.ts'})).text).toContain(
+      'src/main.ts — import, 1 hop'
+    );
+  });
+
+  it('reports what the map holds', async () => {
+    const refreshed = await call('map_refresh');
+    expect(refreshed.text).toContain('2 added');
+    expect(refreshed.text).toContain('- typescript: 2 files');
+  });
+
+  it('refuses a path outside the repository as an error the agent can read', async () => {
+    const result = await call('map_file', {path: '../../elsewhere.ts'});
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/is not a file inside this repository/);
+  });
+
+  it('recalls memories attached to a path ahead of the rest', async () => {
+    await call('memory_write', {content: 'A repo-wide fact about stores.'});
+    await call('memory_write', {
+      content: 'This file is generated.',
+      scope: 'path:src/**',
+    });
+
+    const recalled = await call('memory_recall', {
+      query: 'stores',
+      path: 'src/main.ts',
+    });
+
+    const lines = recalled.text.split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('(fact, path:src/**) This file is generated.');
+    expect(lines[1]).toContain('(fact, repo) A repo-wide fact about stores.');
   });
 });
 

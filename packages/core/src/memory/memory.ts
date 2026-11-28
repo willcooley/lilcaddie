@@ -6,13 +6,15 @@
  * so a fact can be corrected without deleting history: the superseded row
  * stays, and the ledger keeps every version.
  */
-import {and, desc, eq, inArray, isNull, sql, type SQL} from 'drizzle-orm';
+import {and, desc, eq, inArray, isNull, like, sql, type SQL} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
   LooprigError,
+  globToRegExp,
   newId,
   pageLimit,
+  toPosix,
   type MemoryId,
   type RunId,
 } from '@looprig/shared';
@@ -35,6 +37,9 @@ export type MemoryKind = (typeof MEMORY_KINDS)[number];
 const MAX_MEMORY_CHARS = 2_000;
 const MAX_TAGS = 16;
 const MAX_RECALL = 100;
+/** Path-scoped memories examined by one path recall; bounds the glob matching. */
+const MAX_PATH_SCOPED = 1_000;
+const PATH_SCOPE_PREFIX = 'path:';
 /** Words taken from a recall query; bounds the full-text expression. */
 const MAX_QUERY_TERMS = 24;
 
@@ -243,5 +248,46 @@ export function recallMemories(
   return rows
     .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
     .slice(0, limit)
+    .map(toMemory);
+}
+
+/**
+ * Whether a `path:` scope covers `file`: its glob matches the file, or names
+ * a directory the file is under (`path:src/store` covers `src/store/a.ts`).
+ */
+function scopeCovers(glob: string, file: string): boolean {
+  const pattern = toPosix(glob).replace(/^\.\//, '').replace(/\/+$/, '');
+  return file.startsWith(`${pattern}/`) || globToRegExp(pattern).test(file);
+}
+
+/**
+ * Recalls active memories attached to any of `files` by a `path:<glob>`
+ * scope, newest first. `files` are posix paths relative to the project root.
+ */
+export function recallForPaths(
+  conn: Conn,
+  files: readonly string[],
+  limit?: number
+): Memory[] {
+  const bounded = pageLimit(limit, 10, MAX_RECALL);
+  const wanted = files.map(file => toPosix(file).replace(/^\.\//, ''));
+  if (wanted.length === 0) return [];
+  return conn
+    .select()
+    .from(memories)
+    .where(
+      and(
+        isNull(memories.supersededBy),
+        like(memories.scope, `${PATH_SCOPE_PREFIX}%`)
+      )
+    )
+    .orderBy(desc(memories.eventSeq))
+    .limit(MAX_PATH_SCOPED)
+    .all()
+    .filter(row => {
+      const glob = row.scope.slice(PATH_SCOPE_PREFIX.length);
+      return wanted.some(file => scopeCovers(glob, file));
+    })
+    .slice(0, bounded)
     .map(toMemory);
 }

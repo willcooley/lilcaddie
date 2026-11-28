@@ -12,13 +12,14 @@
   },
   "files": [
     "dist",
-    "drizzle"
+    "drizzle",
+    "grammars"
   ],
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/grammars.mjs",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
@@ -27,8 +28,16 @@
   },
   "dependencies": {
     "@looprig/shared": "workspace:*",
+    "@tree-sitter-grammars/tree-sitter-zig": "1.1.2",
     "better-sqlite3": "catalog:",
     "drizzle-orm": "^0.45.4",
+    "tree-sitter-c-sharp": "0.24.0",
+    "tree-sitter-html": "0.23.2",
+    "tree-sitter-java": "0.23.5",
+    "tree-sitter-javascript": "0.25.0",
+    "tree-sitter-rust": "0.24.0",
+    "tree-sitter-typescript": "0.23.2",
+    "web-tree-sitter": "0.27.2",
     "zod": "catalog:"
   },
   "devDependencies": {

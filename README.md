@@ -826,8 +826,7 @@ understands JSON Schema:
 | Memory and deterministic artifacts                         | Built, tested                                                             |
 | Activity record of every tool call and command             | Built, tested                                                             |
 | `looprig` CLI                                              | Built, tested; used on this repository                                    |
-| Code map: TypeScript, JavaScript, Java, C#, Rust, HTML     | Built, tested; used on this repository                                    |
-| Code map: Kotlin                                           | Files recorded, **not parsed**: the grammar is not built yet              |
+| Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML        | Built, tested; used on this repository                                    |
 | MCP server, seventeen tools                                | Built, tested; driven by a model in Claude Code                           |
 | MCP with Codex, Gemini CLI, OpenCode                       | Expected from the protocol; **not tried**                                 |
 | Hook adapters                                              | Built, tested with documented payloads; **never run in a real harness**   |

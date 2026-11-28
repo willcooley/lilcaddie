@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# Collected from the grammar packages by the core build.
+packages/core/grammars/
 .turbo/
 coverage/
 *.tsbuildinfo

@@ -47,6 +47,7 @@ export const EVENT_KINDS = [
   'lease.released',
   'iteration.ended',
   'activity.recorded',
+  'index.refreshed',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 

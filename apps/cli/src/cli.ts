@@ -36,6 +36,7 @@ import {SETUP_COMMANDS} from './commands/setup.js';
 import {RUN_COMMANDS} from './commands/run.js';
 import {APPROVAL_COMMANDS} from './commands/approval.js';
 import {RECORD_COMMANDS} from './commands/record.js';
+import {MAP_COMMANDS} from './commands/map.js';
 import {ARTIFACT_COMMANDS} from './commands/artifact.js';
 import {LEDGER_COMMANDS} from './commands/ledger.js';
 import {SYNC_COMMANDS} from './commands/sync.js';
@@ -51,6 +52,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   ...RUN_COMMANDS,
   ...APPROVAL_COMMANDS,
   ...RECORD_COMMANDS,
+  ...MAP_COMMANDS,
   ...ARTIFACT_COMMANDS,
   ...LEDGER_COMMANDS,
   ...SYNC_COMMANDS,
