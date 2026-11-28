@@ -32,6 +32,7 @@ import {
   whoami,
 } from './command.js';
 import {PROJECT_COMMANDS} from './commands/project.js';
+import {SETUP_COMMANDS} from './commands/setup.js';
 import {RUN_COMMANDS} from './commands/run.js';
 import {APPROVAL_COMMANDS} from './commands/approval.js';
 import {RECORD_COMMANDS} from './commands/record.js';
@@ -45,6 +46,7 @@ export type {CliIo} from './command.js';
 
 /** Every command, in the order `looprig help` lists them. */
 const COMMANDS: Readonly<Record<string, Command>> = {
+  ...SETUP_COMMANDS,
   ...PROJECT_COMMANDS,
   ...RUN_COMMANDS,
   ...APPROVAL_COMMANDS,

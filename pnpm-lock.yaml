@@ -24,6 +24,9 @@ catalogs:
     eslint-config-prettier:
       specifier: ^10.1.8
       version: 10.1.9
+    smol-toml:
+      specifier: ^1.9.1
+      version: 1.9.1
     typescript:
       specifier: ~6.0.3
       version: 6.0.3
@@ -194,6 +197,9 @@ importers:
       '@looprig/shared':
         specifier: workspace:*
         version: link:../shared
+      smol-toml:
+        specifier: 'catalog:'
+        version: 1.9.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1840,6 +1846,10 @@ packages:
     resolution: {integrity: sha512-6x6dK6zJdpTzF4sQeNYxwtvBzf6Eg4GtlesS94HOvTudUeyK2WXAaIfmDgsyslYrRBeFIlsi54AYsFGUuhmvrQ==}
     engines: {node: '>= 0.4'}
 
+  smol-toml@1.9.1:
+    resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
+    engines: {node: '>= 18'}
+
   source-map-js@1.2.4:
     resolution: {integrity: sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==}
     engines: {node: '>=6.0.0'}
@@ -3345,6 +3355,8 @@ snapshots:
       side-channel-list: 1.0.1
       side-channel-map: 1.0.1
       side-channel-weakmap: 1.0.2
+
+  smol-toml@1.9.1: {}
 
   source-map-js@1.2.4: {}
 

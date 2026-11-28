@@ -209,3 +209,199 @@ describe('mcp config', () => {
     expect(result.out).toContain('args = ["C:/x y/bin.js"]');
   });
 });
+
+describe('setup', () => {
+  it('takes an empty repository to one an agent can run a loop in', async () => {
+    const result = await looprig(
+      'setup',
+      '--harness',
+      'claude',
+      '--harness',
+      'gemini'
+    );
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/Created \.looprig\/ with an example loop/);
+    expect(result.out).toMatch(/Created agents\.toml/);
+    expect(result.out).toMatch(/Claude Code: MCP server added in \.mcp\.json/);
+    expect(result.out).toMatch(
+      /Gemini CLI: MCP server added in \.gemini\/settings\.json/
+    );
+    // Only Claude Code's shape has been run in its harness, and setup says so.
+    expect(result.out).toMatch(/Not yet run in a real harness: Gemini CLI/);
+
+    expect(read('agents.toml')).toContain('harnesses = ["claude", "gemini"]');
+    expect(JSON.parse(read('.mcp.json'))).toMatchObject({
+      mcpServers: {looprig: {}},
+    });
+    // No hooks unless asked.
+    expect(fs.existsSync(path.join(root, '.claude/settings.json'))).toBe(false);
+    expect((await looprig('validate')).code).toBe(EXIT_OK);
+    expect((await looprig('start', 'example')).code).toBe(EXIT_OK);
+  });
+
+  it('changes nothing the second time', async () => {
+    await looprig('setup', '--harness', 'claude');
+    const before = [read('agents.toml'), read('.mcp.json')];
+    const again = await looprig('setup');
+    expect(again.code).toBe(EXIT_OK);
+    expect(again.out).toMatch(/Harnesses, from agents\.toml: claude/);
+    expect(again.out).toMatch(/MCP server unchanged/);
+    expect([read('agents.toml'), read('.mcp.json')]).toEqual(before);
+  });
+
+  it('--dry-run says what it would do and does none of it', async () => {
+    const result = await looprig('setup', '--harness', 'codex', '--dry-run');
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/create \.looprig\/ with an example loop/);
+    expect(result.out).toMatch(/Codex CLI: add the looprig MCP server/);
+    expect(result.out).toMatch(/Nothing was changed/);
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it('finds the harness from what is in the repository', async () => {
+    write('GEMINI.md', '# notes');
+    vi.stubEnv('PATH', '');
+    const result = await looprig('setup');
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/Gemini CLI — GEMINI\.md is in this repository/);
+    expect(read('agents.toml')).toContain('harnesses = ["gemini"]');
+  });
+
+  it('asks which harness when it cannot tell', async () => {
+    vi.stubEnv('PATH', '');
+    const result = await looprig('setup');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/No harness was named and none was found here/);
+    expect(fs.existsSync(path.join(root, 'agents.toml'))).toBe(false);
+  });
+
+  it('--hooks installs hooks, skipping a harness that has no settings file', async () => {
+    const result = await looprig(
+      'setup',
+      '--harness',
+      'claude',
+      '--harness',
+      'opencode',
+      '--hooks'
+    );
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(
+      /Claude Code: hooks added to \.claude\/settings\.json/
+    );
+    expect(result.out).toMatch(/OpenCode: no hooks/);
+    expect(read('.claude/settings.json')).toContain('hook claude stop');
+  });
+
+  it('--hooks is refused inside an agent process', async () => {
+    vi.stubEnv('CLAUDECODE', '1');
+    const result = await looprig('setup', '--harness', 'claude', '--hooks');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/Refusing to install hooks/);
+  });
+
+  it('installs declared commands and writes them out for the chosen harnesses', async () => {
+    write('shared/commands/fix-issue.md', 'Fix issue $ARGUMENTS.\n');
+    write(
+      'agents.toml',
+      'version = 1\n\n[[commands]]\nname = "fix-issue"\nsource = "path:shared"\n'
+    );
+    const result = await looprig(
+      'setup',
+      '--harness',
+      'claude',
+      '--harness',
+      'gemini'
+    );
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/1 command\(s\) from agents\.toml installed/);
+    expect(read('.looprig/commands/fix-issue.md')).toBe(
+      'Fix issue $ARGUMENTS.\n'
+    );
+    expect(read('.claude/commands/fix-issue.md')).toBe(
+      'Fix issue $ARGUMENTS.\n'
+    );
+    expect(read('.gemini/commands/fix-issue.toml')).toContain(
+      'Fix issue {{args}}.'
+    );
+    // OpenCode was not chosen, so nothing was written for it.
+    expect(fs.existsSync(path.join(root, '.opencode'))).toBe(false);
+  });
+});
+
+describe('commands install', () => {
+  function declare(): void {
+    writeProject();
+    write('shared/commands/fix-issue.md', 'Fix issue $ARGUMENTS.\n');
+    write(
+      'agents.toml',
+      'version = 1\n\n[looprig]\nharnesses = ["claude"]\n\n[[commands]]\nname = "fix-issue"\nsource = "path:shared"\n'
+    );
+  }
+
+  it('--check exits "not yet" until it has run, then 0', async () => {
+    declare();
+    const before = await looprig('commands', 'install', '--check');
+    expect(before.code).toBe(EXIT_NOT_YET);
+    expect(before.out).toMatch(/✗ fix-issue — missing \(path:shared\)/);
+
+    const installed = await looprig('commands', 'install');
+    expect(installed.code).toBe(EXIT_OK);
+    expect(installed.out).toMatch(/· fix-issue — written \(path:shared\)/);
+    // Written out only for the harness agents.toml names.
+    expect(read('.claude/commands/fix-issue.md')).toBe(
+      'Fix issue $ARGUMENTS.\n'
+    );
+    expect(fs.existsSync(path.join(root, '.gemini'))).toBe(false);
+
+    expect((await looprig('commands', 'install', '--check')).code).toBe(
+      EXIT_OK
+    );
+    expect((await looprig('commands', 'install')).out).toMatch(
+      /Every command is already installed/
+    );
+  });
+
+  it('--no-sync installs without writing the harness files', async () => {
+    declare();
+    await looprig('commands', 'install', '--no-sync');
+    expect(read('.looprig/commands/fix-issue.md')).toBe(
+      'Fix issue $ARGUMENTS.\n'
+    );
+    expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
+  });
+
+  it('refuses an untrusted source as an error that names it', async () => {
+    writeProject();
+    write(
+      'agents.toml',
+      '[trust]\ngithub_orgs = ["myorg"]\n\n[[commands]]\nname = "bad"\nsource = "stranger/cmds"\n'
+    );
+    const result = await looprig('commands', 'install');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(
+      /bad: github\.com\/stranger\/cmds matches no rule/
+    );
+  });
+
+  it('says how to declare one when there is nothing to install', async () => {
+    writeProject();
+    expect((await looprig('commands', 'install')).out).toMatch(
+      /There is no agents\.toml here/
+    );
+    write('agents.toml', 'version = 1\n');
+    expect((await looprig('commands', 'install')).out).toMatch(
+      /declares no commands/
+    );
+  });
+});
+
+describe('sync and agents.toml', () => {
+  it('writes for the harnesses agents.toml names when none is asked for', async () => {
+    writeProject();
+    write('.looprig/skills/review/SKILL.md', '# Review\n');
+    write('agents.toml', 'version = 1\nagents = ["codex"]\n');
+    await looprig('sync');
+    expect(read('.agents/skills/review/SKILL.md')).toBe('# Review\n');
+    expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
+  });
+});

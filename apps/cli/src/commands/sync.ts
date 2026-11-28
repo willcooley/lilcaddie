@@ -1,17 +1,12 @@
 /** Skills and commands, written out for each harness. */
 import {findProjectRoot} from '@looprig/core';
-import {syncHarnesses, type SyncState} from '@looprig/harness';
-import {HARNESS_IDS, isHarnessId, type HarnessId} from '@looprig/shared';
-import {
-  EXIT_NOT_YET,
-  EXIT_OK,
-  UsageError,
-  type Command,
-  type Parsed,
-} from '../command.js';
+import {readAgentsToml, syncHarnesses, type SyncState} from '@looprig/harness';
+import {HARNESS_IDS} from '@looprig/shared';
+import {EXIT_NOT_YET, EXIT_OK, type Command} from '../command.js';
+import {harnessesIn} from './setup.js';
 
 /** What `sync` did, or `--check` found, for a file in each state. */
-const DONE: Readonly<Record<SyncState, string>> = {
+export const DONE: Readonly<Record<SyncState, string>> = {
   current: 'unchanged',
   missing: 'written',
   stale: 'updated',
@@ -20,7 +15,7 @@ const DONE: Readonly<Record<SyncState, string>> = {
   orphan: 'removed',
 };
 
-const FOUND: Readonly<Record<SyncState, string>> = {
+export const FOUND: Readonly<Record<SyncState, string>> = {
   current: 'in sync',
   missing: 'missing',
   stale: 'out of date',
@@ -28,19 +23,6 @@ const FOUND: Readonly<Record<SyncState, string>> = {
   foreign: 'in the way: not written by sync',
   orphan: 'left over: its source is gone',
 };
-
-function harnessesIn(args: Parsed): HarnessId[] | undefined {
-  const given = args.values['harness'];
-  if (!Array.isArray(given) || given.length === 0) return undefined;
-  return given.map(name => {
-    if (!isHarnessId(name)) {
-      throw new UsageError(
-        `Unknown harness "${name}". Use one of: ${HARNESS_IDS.join(', ')}.`
-      );
-    }
-    return name;
-  });
-}
 
 export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
   sync: {
@@ -55,8 +37,11 @@ export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'nothing',
     run: ({io, args}) => {
       const check = args.values['check'] === true;
-      const result = syncHarnesses(findProjectRoot(io.cwd), {
-        harnesses: harnessesIn(args),
+      const root = findProjectRoot(io.cwd);
+      const result = syncHarnesses(root, {
+        // Asked for, else the ones agents.toml names, else all of them.
+        harnesses:
+          harnessesIn(args) ?? readAgentsToml(root).harnesses ?? undefined,
         check,
         force: args.values['force'] === true,
       });

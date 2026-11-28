@@ -80,6 +80,27 @@ function isDefinitionKind(value: string): value is DefinitionKind {
   return DEFINITION_KINDS.some(kind => kind === value);
 }
 
+/**
+ * Creates a project directory with an example loop, a report template and
+ * the JSON Schemas. Never touches one that already exists.
+ *
+ * @param directory The project directory to create (`<root>/.looprig`).
+ * @returns false, having changed nothing, if it already exists.
+ */
+export function scaffoldProject(directory: string): boolean {
+  if (fs.existsSync(directory)) return false;
+  writeJson(path.join(directory, 'loops', 'example.json'), EXAMPLE_LOOP);
+  writeJson(path.join(directory, 'artifacts', 'report.json'), EXAMPLE_ARTIFACT);
+  fs.writeFileSync(
+    path.join(directory, 'artifacts', 'report.md'),
+    EXAMPLE_TEMPLATE
+  );
+  writeSchemas(directory);
+  // The store is local state, not something to commit.
+  fs.writeFileSync(path.join(directory, '.gitignore'), 'state/\n');
+  return true;
+}
+
 /** Reports what a loaded project holds, and what in it cannot work. */
 function validate(io: CliIo): number {
   const project = loadProject(io.cwd);
@@ -140,28 +161,16 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'nothing',
     run: ({io}) => {
       const directory = path.join(io.cwd, PROJECT_DIR);
-      if (fs.existsSync(directory)) {
+      if (!scaffoldProject(directory)) {
         io.out(`${PROJECT_DIR}/ already exists here. Nothing was changed.`);
         return EXIT_OK;
       }
-      writeJson(path.join(directory, 'loops', 'example.json'), EXAMPLE_LOOP);
-      writeJson(
-        path.join(directory, 'artifacts', 'report.json'),
-        EXAMPLE_ARTIFACT
-      );
-      fs.writeFileSync(
-        path.join(directory, 'artifacts', 'report.md'),
-        EXAMPLE_TEMPLATE
-      );
-      writeSchemas(directory);
-      // The store is local state, not something to commit.
-      fs.writeFileSync(path.join(directory, '.gitignore'), 'state/\n');
       io.out(`Created ${PROJECT_DIR}/loops/example.json.`);
       io.out(
         `Also: a report template in ${PROJECT_DIR}/artifacts/, and JSON Schemas in ${PROJECT_DIR}/${SCHEMA_DIR}/ so an editor can check your loop files.`
       );
       io.out('Next: looprig start example');
-      io.out('To connect an agent: looprig mcp config <harness>');
+      io.out('To connect an agent: looprig setup');
       return EXIT_OK;
     },
   },

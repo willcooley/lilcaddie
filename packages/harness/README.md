@@ -3,12 +3,16 @@
 Translates one hook lifecycle for each agent harness. Depends on
 `@looprig/core` and `@looprig/shared`.
 
-| Module       | Holds                                                              |
-| ------------ | ------------------------------------------------------------------ |
-| `hooks.ts`   | `handleHook`: session-start, stop, pre-tool, post-tool             |
-| `config.ts`  | `hookConfig`, `mcpConfig`: the settings each harness needs         |
-| `install.ts` | `installHooks`, `uninstallHooks`: merge those settings into a file |
-| `sync.ts`    | `syncHarnesses`: skills and commands written out per harness       |
+| Module           | Holds                                                              |
+| ---------------- | ------------------------------------------------------------------ |
+| `hooks.ts`       | `handleHook`: session-start, stop, pre-tool, post-tool             |
+| `config.ts`      | `hookConfig`, `mcpConfig`: the settings each harness needs         |
+| `install.ts`     | `installHooks`, `uninstallHooks`: merge those settings into a file |
+| `sync.ts`        | `syncHarnesses`: skills and commands written out per harness       |
+| `agents_toml.ts` | Reads `agents.toml`, shared with dotagents; sources and trust      |
+| `commands.ts`    | `installCommands`: fetches what `[[commands]]` declares            |
+| `install_mcp.ts` | `installMcp`: merges the MCP entry into a harness's config         |
+| `detect.ts`      | `detectHarnesses`: which harnesses a repository and machine use    |
 
 A harness runs `looprig hook <harness> <event>` (in `apps/cli`) with its hook
 payload on stdin; that command calls `handleHook` and prints the reply.
@@ -68,6 +72,26 @@ agent back when a gate has positively failed.
 
 The lockfile is what makes "ours" a fact. A file sync wrote and nobody
 touched may be replaced or removed; anything else stops the sync.
+
+## Installing commands from agents.toml
+
+```
+agents.toml  [[commands]]            readAgentsToml: strict for looprig's tables,
+        │                            loose for everything dotagents owns
+        ▼
+parseCommandSource → distrust        every command, before any network
+        ▼
+fetchAll                             a local folder, or one shallow git fetch per
+        │                            repository and ref, read with no working tree
+        ▼
+compare with .looprig/commands/ and commands.lock.json
+        │   edited or foreign, and no --force → E_SYNC_CONFLICT; nothing written
+        ▼
+write commands, remove undeclared ones looprig installed, write the lock last
+```
+
+From there a command is an ordinary file in `.looprig/commands/`, and
+`syncHarnesses` writes it out. Nothing fetched is ever executed.
 
 ## Installing hooks
 

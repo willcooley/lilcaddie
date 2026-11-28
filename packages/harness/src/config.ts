@@ -108,61 +108,99 @@ export interface McpConfig {
   readonly text: string;
 }
 
+/** The same entry as data, for merging into a file instead of printing. */
+export interface McpEntry {
+  readonly file: string;
+  readonly verified: boolean;
+  readonly format: 'json' | 'toml';
+  /** Keys from the top of the file down to looprig's own entry. */
+  readonly path: readonly string[];
+  readonly value: Readonly<Record<string, unknown>>;
+}
+
 /** A TOML basic string. JSON's escaping is a subset of TOML's. */
 function tomlString(value: string): string {
   return JSON.stringify(value);
 }
 
 /**
- * Builds the MCP server entry each harness needs in order to start looprig.
+ * The MCP server entry each harness needs in order to start looprig, and
+ * where in that harness's configuration it belongs.
  *
  * @param command The executable, e.g. `looprig-mcp` or `node`.
  * @param args Its arguments, e.g. the path to `apps/mcp/dist/bin.js`.
  */
-export function mcpConfig(
+export function mcpEntry(
   harness: HarnessId,
   command: string,
   args: readonly string[]
-): McpConfig {
-  const json = (value: unknown): string => JSON.stringify(value, null, 2);
+): McpEntry {
   switch (harness) {
     case 'claude':
       return {
         file: '.mcp.json',
         verified: true,
-        text: json({mcpServers: {looprig: {command, args}}}),
+        format: 'json',
+        path: ['mcpServers', 'looprig'],
+        value: {command, args: [...args]},
       };
     case 'gemini':
       return {
         file: '.gemini/settings.json',
         verified: false,
-        text: json({mcpServers: {looprig: {command, args}}}),
+        format: 'json',
+        path: ['mcpServers', 'looprig'],
+        value: {command, args: [...args]},
       };
     case 'codex':
       return {
         file: '.codex/config.toml',
         verified: false,
-        text: [
-          '[mcp_servers.looprig]',
-          `command = ${tomlString(command)}`,
-          `args = [${args.map(tomlString).join(', ')}]`,
-        ].join('\n'),
+        format: 'toml',
+        path: ['mcp_servers', 'looprig'],
+        value: {command, args: [...args]},
       };
     case 'opencode':
       return {
         file: 'opencode.json',
         verified: false,
-        text: json({
-          mcp: {
-            looprig: {
-              type: 'local',
-              command: [command, ...args],
-              enabled: true,
-            },
-          },
-        }),
+        format: 'json',
+        path: ['mcp', 'looprig'],
+        value: {type: 'local', command: [command, ...args], enabled: true},
       };
     default:
       return assertNever(harness, 'harness');
   }
+}
+
+/** The TOML table for an entry whose values are strings and lists of strings. */
+export function tomlTable(entry: McpEntry): string {
+  const lines = Object.entries(entry.value).map(([key, value]) => {
+    const written = Array.isArray(value)
+      ? `[${value.map(item => tomlString(String(item))).join(', ')}]`
+      : tomlString(String(value));
+    return `${key} = ${written}`;
+  });
+  return [`[${entry.path.join('.')}]`, ...lines].join('\n');
+}
+
+/** That entry as text to merge by hand: JSON, or TOML for Codex. */
+export function mcpConfig(
+  harness: HarnessId,
+  command: string,
+  args: readonly string[]
+): McpConfig {
+  const entry = mcpEntry(harness, command, args);
+  const nested = entry.path.reduceRight<unknown>(
+    (inner, key) => ({[key]: inner}),
+    entry.value
+  );
+  return {
+    file: entry.file,
+    verified: entry.verified,
+    text:
+      entry.format === 'toml'
+        ? tomlTable(entry)
+        : JSON.stringify(nested, null, 2),
+  };
 }

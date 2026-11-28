@@ -12,6 +12,7 @@ option parsing and the activity record all work from that table.
 | `record.ts`   | `evidence add`, `output set`, `decide`, `memory add`, `memory recall`     |
 | `artifact.ts` | `artifact render`, `artifact verify`                                      |
 | `ledger.ts`   | `ledger query`, `ledger verify`, `activity`, `activity summary`           |
+| `setup.ts`    | `setup`, `commands install`                                               |
 | `sync.ts`     | `sync`                                                                    |
 | `hooks.ts`    | `hook`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`  |
 

@@ -41,6 +41,12 @@ harness → autonomous driver → sandbox.
 
 Known rough edges:
 
+- Commands from `agents.toml` have only been fetched from local and
+  `file://` sources. Fetch one from GitHub, and run dotagents itself against
+  a file that carries looprig's tables.
+- `setup` writes this checkout's full path into harness settings, because
+  nothing is published. Once it is, those should name `looprig`.
+
 - The MCP server is not bundled. It starts once per session, so its startup
   matters far less than a hook's.
 - No hook has run inside a real harness, and the layouts `sync` writes for

@@ -26,6 +26,7 @@
   "dependencies": {
     "@looprig/core": "workspace:*",
     "@looprig/shared": "workspace:*",
+    "smol-toml": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

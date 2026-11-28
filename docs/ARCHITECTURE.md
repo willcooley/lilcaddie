@@ -528,6 +528,66 @@ OpenCode read these layouts as their documentation says. Enforcement differs
 by harness and the README says which parts are untested, rather than implying
 uniform coverage.
 
+### agents.toml, commands and setup — BUILT
+
+`packages/harness/src/agents_toml.ts`, `commands.ts`, `detect.ts`,
+`install_mcp.ts`; `looprig setup` and `looprig commands install`.
+
+**looprig shares `agents.toml` with dotagents** (github.com/getsentry/dotagents)
+instead of adding a second file. It reads what dotagents defines — `agents`,
+`defaultRepositorySource`, `[trust]` — and two tables of its own:
+`[looprig] harnesses` and `[[commands]]`. This is safe in both directions.
+dotagents parses with a schema that drops top-level tables it does not know
+and edits the file's text in place, so looprig's tables survive its commands
+(checked against dotagents 3.5.0, from its source). looprig never rewrites
+the file: it creates one when there is none and appends `[looprig]` when
+that is missing.
+
+**`[[commands]]`** fills a gap: dotagents installs skills, MCP servers and
+hooks, but has no commands. A command names a `source` in the forms dotagents
+uses for skills, with an optional `ref` and `path`.
+
+```
+[[commands]]  →  parse source  →  check [trust]      nothing fetched yet
+              →  fetch all     →  check ownership    nothing written yet
+              →  .looprig/commands/<name>.md  →  commands.lock.json  →  sync
+```
+
+- **Trust before network; everything fetched before anything written.** An
+  untrusted source, a missing command or a conflict leaves the tree as it
+  was.
+- **Git is read without a working tree.** One commit is fetched shallowly
+  into a temporary directory and files are read from the object store, so no
+  line-ending conversion, symlink or filter in the repository takes effect.
+  Only named transports are accepted, git's `ext` transport is off, and git
+  may not prompt.
+- **Nothing fetched is executed.** A command is text.
+- **Ownership by lockfile**, as for `sync`: `.looprig/commands.lock.json`
+  records source, resolved commit and file hash. A hand-written or edited
+  command is never replaced without `--force`; an undeclared one that
+  looprig installed is removed. `--check` is offline.
+- The lock is JSON in `.looprig/`, not an entry in dotagents' `agents.lock`:
+  that file is dotagents' to rewrite.
+
+**`setup`** is the one-command path: detect harnesses, create the project
+and `agents.toml`, write the MCP entry into each harness's configuration,
+optionally install hooks, install commands, sync. Detection reads signs in
+the repository first (a harness's own folder or file), then looks for the
+harness's program on the PATH; on Windows a program may carry any extension
+in PATHEXT. It runs nothing. `AGENTS.md` is not a sign: two harnesses and
+people all read it.
+
+The MCP entry is merged like hooks are: one key set, everything else kept in
+order. Codex's configuration is TOML, which is appended to and never
+rewritten, so a different existing entry is reported and left alone.
+
+**Established:** all of the above in tests, including fetching from a real
+git repository over `file://`, and `setup` through the built binary on
+Windows. **Not established:** fetching from GitHub or GitLab over the
+network, behaviour on macOS or Linux, and that dotagents 3.5.0 itself runs
+cleanly against a file with looprig's tables (that conclusion comes from
+reading its source, not from running it).
+
 ## 9. The Docker sandbox — PLANNED
 
 Unattended runs need permissive harness flags, and those belong in a container.

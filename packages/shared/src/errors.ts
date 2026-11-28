@@ -17,6 +17,8 @@ export type ErrorCode =
   | 'E_SCHEMA'
   | 'E_STORE'
   | 'E_SYNC_CONFLICT'
+  | 'E_UNTRUSTED_SOURCE'
+  | 'E_FETCH'
   | 'E_DRIFT'
   | 'E_INVARIANT';
 

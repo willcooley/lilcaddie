@@ -31,6 +31,7 @@ and continues in another tool: Claude Code, Codex, OpenCode or Gemini CLI.
 ## Contents
 
 - [Setup](#setup)
+- [Setting up a repository](#setting-up-a-repository)
 - [Your first loop](#your-first-loop)
 - [How it works](#how-it-works)
 - [Writing loops](#writing-loops)
@@ -84,9 +85,42 @@ looprig help
 
 The rest of this page writes `looprig` for that command.
 
+## Setting up a repository
+
+In the repository you want to work in, one command does everything the
+sections below describe by hand:
+
+```sh
+looprig setup
+```
+
+It works out which harnesses you use — from what is in the repository
+(`.claude/`, `GEMINI.md`, `opencode.json`…) and which programs are installed
+— and for each one:
+
+1. creates `.looprig/` with an example loop, if there is none
+2. creates `agents.toml`, naming the harnesses (see [below](#commands-from-agentstoml))
+3. adds the looprig MCP server to that harness's own configuration file
+4. installs any commands `agents.toml` declares
+5. writes skills and commands out in that harness's layout
+
+| Option             | Does                                                    |
+| ------------------ | ------------------------------------------------------- |
+| `--harness <name>` | Chooses harnesses yourself; repeat it for several       |
+| `--hooks`          | Also installs the hooks that enforce gates (human only) |
+| `--dry-run`        | Says what it would do and changes nothing               |
+
+`setup` is safe to run again: it never replaces a project, a file it did not
+write, or a setting that is already right. It works the same on Windows,
+macOS and Linux; the paths it writes use forward slashes, which every shell a
+harness might use accepts.
+
+Until looprig is published, the settings it writes name this checkout by its
+full path, so they suit your machine. Review them before committing.
+
 ## Your first loop
 
-In the repository you want to work in:
+If you ran `looprig setup`, you already have the example loop. Otherwise:
 
 ```sh
 looprig init
@@ -451,22 +485,27 @@ prints that entry for any of the four harnesses, in the format each one reads.
 | Gemini CLI  | `mcpServers` in `.gemini/settings.json`         | No          |
 | OpenCode    | `mcp` in `opencode.json`                        | No          |
 
-The agent then has twelve tools:
+The agent then has seventeen tools:
 
-| Tool              | Does                                                                  |
-| ----------------- | --------------------------------------------------------------------- |
-| `loop_status`     | Where the work stands and what to do now. Called first, every session |
-| `loop_route`      | Lets the orchestrator choose the next loop (`dry_run` to preview)     |
-| `loop_start`      | Starts a named loop                                                   |
-| `gate_check`      | Evaluates the gates without moving the run                            |
-| `loop_advance`    | Declares the phase finished; looprig judges and decides               |
-| `evidence_add`    | Records something observed                                            |
-| `output_set`      | Sets a declared output                                                |
-| `decision_record` | Records a choice, with reversibility and confidence                   |
-| `memory_write`    | Keeps a lesson for future sessions                                    |
-| `memory_recall`   | Searches what earlier sessions learned                                |
-| `artifact_render` | Renders an artifact                                                   |
-| `ledger_query`    | Reads the history                                                     |
+| Tool              | Does                                                                   |
+| ----------------- | ---------------------------------------------------------------------- |
+| `loop_status`     | Where the work stands and what to do now. Called first, every session  |
+| `loop_route`      | Lets the orchestrator choose the next loop (`dry_run` to preview)      |
+| `loop_start`      | Starts a named loop                                                    |
+| `gate_check`      | Evaluates the gates without moving the run                             |
+| `loop_advance`    | Declares the phase finished; looprig judges and decides                |
+| `evidence_add`    | Records something observed                                             |
+| `output_set`      | Sets a declared output                                                 |
+| `decision_record` | Records a choice, with reversibility and confidence                    |
+| `memory_write`    | Keeps a lesson for future sessions                                     |
+| `memory_recall`   | Searches what earlier sessions learned, and what is attached to a file |
+| `map_search`      | Finds where a class, function or type is defined                       |
+| `map_file`        | Outlines a file: definitions, imports, importers, attached memory      |
+| `map_refs`        | Finds where a name is used (matched by name)                           |
+| `map_affected`    | Lists the files that depend on a file                                  |
+| `map_refresh`     | Brings the code map up to date and reports what it holds               |
+| `artifact_render` | Renders an artifact                                                    |
+| `ledger_query`    | Reads the history                                                      |
 
 There is deliberately no tool for approving anything.
 
@@ -508,6 +547,8 @@ hook never traps the agent.
 | `looprig validate`                          | Checks every definition; changes nothing               |
 | `looprig schema <kind>` / `--write`         | Prints a JSON Schema, or writes them all for editors   |
 | `looprig sync [--check] [--force]`          | Writes skills and commands out for each harness        |
+| `looprig setup [--harness] [--hooks]`       | Sets a repository up for the harnesses in use          |
+| `looprig commands install [--check]`        | Installs the commands `agents.toml` declares           |
 | `looprig start <loop> [--goal] [--force]`   | Starts a loop. `--force` aborts a live run first       |
 | `looprig route [--dry-run]`                 | Lets the orchestrator choose the next loop             |
 | `looprig check`                             | Evaluates the gates without moving the run             |
@@ -678,6 +719,84 @@ The Claude Code layout follows its documentation; the other three follow
 their vendors' documentation and **have not been run in those harnesses**.
 Codex has no project command format looprig knows of, so it gets skills only.
 
+### Commands from agents.toml
+
+looprig shares `agents.toml` with
+[dotagents](https://github.com/getsentry/dotagents), Sentry's package manager
+for agent skills. dotagents installs skills, MCP servers and hooks from that
+file; it has no notion of commands. looprig adds one, in the same style:
+
+```toml
+version = 1
+agents = ["claude", "codex"]
+
+[trust]
+github_orgs = ["myorg"]
+
+[[commands]]
+name = "fix-issue"
+source = "myorg/agent-commands"
+ref = "v1.2.0"
+
+[[commands]]
+name = "ship"
+source = "path:../shared-prompts"
+path = "release/ship.md"
+```
+
+```sh
+looprig commands install           # fetch, install, and write out per harness
+looprig commands install --check   # offline; exit 2 if anything is out of line
+```
+
+Each command is fetched into `.looprig/commands/<name>.md`, and from there
+`sync` writes it out for every harness, exactly as it does a command you
+wrote yourself.
+
+| Field    | Meaning                                            |
+| -------- | -------------------------------------------------- |
+| `name`   | The command's name: lower case, digits and hyphens |
+| `source` | Where it comes from; the forms below               |
+| `ref`    | Optional tag, branch or commit to pin to           |
+| `path`   | Optional file, or folder, inside the source        |
+
+| Source                   | Is                                                                   |
+| ------------------------ | -------------------------------------------------------------------- |
+| `owner/repo`             | A GitHub repository (GitLab if `defaultRepositorySource = "gitlab"`) |
+| `owner/repo@v1.2.0`      | The same, pinned                                                     |
+| `https://github.com/o/r` | A repository by URL                                                  |
+| `git:<url>`              | Any git server: `https://`, `ssh://`, `git@`, `file://`              |
+| `path:<dir>`             | A directory, relative to the repository root                         |
+
+Without a `path`, a command named `fix-issue` is looked for at
+`commands/fix-issue.md`, `.looprig/commands/`, `.agents/commands/`,
+`.claude/commands/`, then the top of the source.
+
+What to know:
+
+- **`[trust]` is honoured.** With a `[trust]` table, a source must match
+  `github_orgs`, `github_repos` or `git_domains`, by dotagents' own rules, and
+  that is checked for every command before anything is fetched. Without the
+  table, every source is allowed. Local sources are always allowed.
+- **Nothing fetched is run.** Only `git` runs, to fetch. A command is text;
+  the repository is read without being checked out.
+- **A lockfile records what was installed**, in
+  `.looprig/commands.lock.json`: the source, the commit it resolved to and
+  the hash of the file. looprig will not replace a command you wrote by hand
+  or edited after installing; it names the file and stops. `--force`
+  replaces it. A command you stop declaring is removed.
+- **It does not disturb dotagents.** dotagents ignores the `[looprig]` and
+  `[[commands]]` tables and keeps them when it edits the file (checked
+  against dotagents 3.5.0). looprig, for its part, never rewrites
+  `agents.toml`: it creates one if there is none, and appends its own table
+  if that is missing.
+- **Which harnesses** looprig writes for comes from `[looprig] harnesses`,
+  else from `agents`. Gemini CLI can only be named in `[looprig]`: dotagents
+  does not know it and would reject it in `agents`.
+
+Fetching from a private repository uses your own git credentials. looprig
+never asks for a password: if git would prompt, the fetch fails and says so.
+
 ### Editor support
 
 `looprig init` writes a JSON Schema for each kind of definition file into
@@ -698,25 +817,29 @@ understands JSON Schema:
 
 ## Status
 
-| Area                                                       | State                                                                   |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Store: SQLite, append-only hash-chained ledger             | Built, tested                                                           |
-| Loops, nine gate types, policy                             | Built, tested                                                           |
-| Engine: runs, evidence, outputs, decisions, human approval | Built, tested                                                           |
-| Orchestrator: routes, epochs, hop budget, no-progress halt | Built, tested                                                           |
-| Memory and deterministic artifacts                         | Built, tested                                                           |
-| Activity record of every tool call and command             | Built, tested                                                           |
-| `looprig` CLI                                              | Built, tested; used on this repository                                  |
-| MCP server, twelve tools                                   | Built, tested; driven by a model in Claude Code                         |
-| MCP with Codex, Gemini CLI, OpenCode                       | Expected from the protocol; **not tried**                               |
-| Hook adapters                                              | Built, tested with documented payloads; **never run in a real harness** |
-| Custom gates from `.looprig/gates/`                        | Built, tested                                                           |
-| `sync` of skills and commands to each harness              | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**    |
-| JSON Schemas, `validate`, `hooks install`, `mcp config`    | Built, tested                                                           |
-| Autonomous driver (`looprig run`)                          | Planned                                                                 |
-| Docker sandbox                                             | Planned                                                                 |
-| Published packages                                         | No; run from a clone                                                    |
-| Tested on                                                  | Windows 11 only. CI for Linux is written, never run                     |
+| Area                                                       | State                                                                     |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Store: SQLite, append-only hash-chained ledger             | Built, tested                                                             |
+| Loops, nine gate types, policy                             | Built, tested                                                             |
+| Engine: runs, evidence, outputs, decisions, human approval | Built, tested                                                             |
+| Orchestrator: routes, epochs, hop budget, no-progress halt | Built, tested                                                             |
+| Memory and deterministic artifacts                         | Built, tested                                                             |
+| Activity record of every tool call and command             | Built, tested                                                             |
+| `looprig` CLI                                              | Built, tested; used on this repository                                    |
+| Code map: TypeScript, JavaScript, Java, C#, Rust, HTML     | Built, tested; used on this repository                                    |
+| Code map: Kotlin                                           | Files recorded, **not parsed**: the grammar is not built yet              |
+| MCP server, seventeen tools                                | Built, tested; driven by a model in Claude Code                           |
+| MCP with Codex, Gemini CLI, OpenCode                       | Expected from the protocol; **not tried**                                 |
+| Hook adapters                                              | Built, tested with documented payloads; **never run in a real harness**   |
+| Custom gates from `.looprig/gates/`                        | Built, tested                                                             |
+| `sync` of skills and commands to each harness              | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**      |
+| JSON Schemas, `validate`, `hooks install`, `mcp config`    | Built, tested                                                             |
+| `setup`: harness detection, MCP entry, commands, skills    | Built, tested; run on Windows only                                        |
+| Commands from `agents.toml` (shared with dotagents)        | Built, tested against local and `file://` git sources; not against GitHub |
+| Autonomous driver (`looprig run`)                          | Planned                                                                   |
+| Docker sandbox                                             | Planned                                                                   |
+| Published packages                                         | No; run from a clone                                                      |
+| Tested on                                                  | Windows 11 only. CI for Linux is written, never run                       |
 
 The design and its reasons are in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); the agreed order of work is
