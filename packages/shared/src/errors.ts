@@ -15,6 +15,7 @@ export type ErrorCode =
   | 'E_HUMAN_ONLY'
   | 'E_SANDBOX_OWNED'
   | 'E_SCHEMA'
+  | 'E_STORE'
   | 'E_DRIFT'
   | 'E_INVARIANT';
 
@@ -100,7 +101,10 @@ export function errorChain(error: unknown, maxDepth = 5): string {
   let current: unknown = error;
   for (let depth = 0; depth < maxDepth && current != null; depth++) {
     const message = errorMessage(current);
-    if (!messages.includes(message)) messages.push(message);
+    // A wrapper often quotes its cause; saying it twice helps nobody.
+    if (!messages.some(earlier => earlier.includes(message))) {
+      messages.push(message);
+    }
     current = current instanceof Error ? current.cause : undefined;
   }
   return messages.join(' ← ');

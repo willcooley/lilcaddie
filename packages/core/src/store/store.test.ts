@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {GENESIS_HASH, errorChain, isLooprigError, newId} from '@looprig/shared';
+import {thrownBy} from '@looprig/testing';
 
 import {appendEvent, queryEvents, verifyChain} from './ledger.js';
 import {events} from './schema.js';
@@ -28,16 +29,6 @@ afterEach(() => {
   store.close();
   fs.rmSync(dir, {recursive: true, force: true});
 });
-
-/** Returns whatever `fn` throws, or undefined if it returns normally. */
-function thrownBy(fn: () => unknown): unknown {
-  try {
-    fn();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
 
 function append(kind: 'run.started' | 'evidence.added', n: number) {
   return store.write(tx =>
@@ -63,6 +54,7 @@ describe('openStore', () => {
       'outputs',
       'memories',
       'artifacts',
+      'activity',
       'memories_fts',
       'events_no_update',
       'events_no_delete',

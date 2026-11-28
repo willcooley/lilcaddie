@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "looprig": {
+      "command": "node",
+      "args": ["apps/mcp/dist/bin.js"]
+    }
+  }
+}

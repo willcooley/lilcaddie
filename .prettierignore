@@ -7,3 +7,7 @@ docs/design/reference-js
 .looprig/state
 .turbo
 coverage
+# Artifact templates are rendered byte-for-byte: formatting them changes output.
+.looprig/artifacts/*.md
+# Rendered artifacts must stay exactly as rendered.
+.looprig/reports

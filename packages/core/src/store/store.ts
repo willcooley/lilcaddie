@@ -57,7 +57,20 @@ export function openStore(file: string, journal?: string): Store {
     fs.mkdirSync(path.dirname(file), {recursive: true});
     assertNoSandboxOwner(path.dirname(file));
   }
-  const sqlite = new Database(file, {timeout: 5_000});
+  let sqlite: Database.Database;
+  try {
+    sqlite = new Database(file, {timeout: 5_000});
+  } catch (error) {
+    // Nothing was acquired. SQLite's own message does not name the file.
+    throw new LooprigError(
+      `Could not open the state store at ${file}: ${errorChain(error)}`,
+      {
+        code: 'E_STORE',
+        hint: `Check that the path is a file this user may create and write, or point ${ENV.db} at one.`,
+        cause: error,
+      }
+    );
+  }
   let db: Db;
   try {
     sqlite.pragma(`journal_mode = ${JOURNAL_PRAGMA[mode]}`);
@@ -81,12 +94,58 @@ export function openStore(file: string, journal?: string): Store {
   return {
     db,
     file,
-    write: <T>(fn: (tx: Tx) => T): T =>
-      db.transaction(fn, {behavior: 'immediate'}),
+    write: <T>(fn: (tx: Tx) => T): T => {
+      try {
+        return db.transaction(fn, {behavior: 'immediate'});
+      } catch (error) {
+        throw explainStoreError(error, file);
+      }
+    },
     close: () => {
       if (sqlite.open) sqlite.close();
     },
   };
+}
+
+/**
+ * The SQLite result code of an error, wherever it sits: Drizzle wraps some
+ * failures and keeps the driver's error as the cause.
+ */
+function sqliteCode(error: unknown): string {
+  let current = error;
+  for (let depth = 0; depth < 5 && current instanceof Error; depth++) {
+    const code = errorCode(current);
+    if (code?.startsWith('SQLITE_') === true) return code;
+    current = current.cause;
+  }
+  return '';
+}
+
+/**
+ * Replaces SQLite's terse messages for the two failures a user can act on —
+ * a read-only file and a lock held by another process — with one that names
+ * the file and says what to do. Any other error is returned unchanged.
+ */
+function explainStoreError(error: unknown, file: string): unknown {
+  const code = sqliteCode(error);
+  if (code.startsWith('SQLITE_READONLY')) {
+    return new LooprigError(`The state store at ${file} is read-only.`, {
+      code: 'E_STORE',
+      hint: 'Make the file and its directory writable by this user, then retry.',
+      cause: error,
+    });
+  }
+  if (code.startsWith('SQLITE_BUSY')) {
+    return new LooprigError(
+      `The state store at ${file} is locked by another process.`,
+      {
+        code: 'E_STORE',
+        hint: 'Another looprig command or server is writing to it. Retry in a moment.',
+        cause: error,
+      }
+    );
+  }
+  return error;
 }
 
 const JOURNAL_PRAGMA: Readonly<Record<JournalMode, string>> = {

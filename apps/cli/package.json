@@ -1,0 +1,43 @@
+{
+  "name": "looprig",
+  "version": "0.1.0",
+  "description": "looprig command line: start and inspect loops, and the human-only commands that approve, reject and abort them.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "looprig": "dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@looprig/core": "workspace:*",
+    "@looprig/harness": "workspace:*",
+    "@looprig/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@looprig/eslint-config": "workspace:*",
+    "@looprig/testing": "workspace:*",
+    "@looprig/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -5,27 +5,32 @@ gates, routing, decisions and memory — in SQLite **outside** the agent harness
 so work survives a session and continues across Claude Code, Codex, OpenCode
 and Gemini CLI.
 
-> **Early.** The foundation is built and tested. The engine, the harness
-> adapters, the MCP server, the CLI and the Docker sandbox are not. The table
-> below is the truth; nothing here is usable as a tool yet.
+> **Early.** The engine, an MCP server and a CLI are built and tested, and
+> this repository runs its own changes through looprig. There are no harness
+> hooks and no sandbox, and nothing is published. The table below is the truth.
 
 ## Status
 
-| Area                                                                                                        | State                                   |
-| ----------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Monorepo: pnpm + Turborepo, strict TypeScript, type-checked ESLint, Prettier (Google/gts style)             | **Built**                               |
-| `@looprig/shared` — errors, hashing, canonical JSON, globbing, branded ids, env registry                    | **Built, tested**                       |
-| `@looprig/core` store — Drizzle schema and migrations, append-only hash-chained ledger, sandbox exclusivity | **Built, tested**                       |
-| Engineering rules for agents, enforced by lint where possible                                               | **Written** (`docs/ENGINEERING.md`)     |
-| Loops, gates, bounded-autonomy policy                                                                       | Designed, not ported                    |
-| Orchestrator and cursor                                                                                     | Designed, not ported                    |
-| Memory and deterministic artifacts                                                                          | Designed, not ported (FTS index exists) |
-| Harness hook adapters, MCP server                                                                           | Designed, not ported                    |
-| `sync` for skills/commands, CLI, autonomous driver                                                          | Planned                                 |
-| Docker sandbox                                                                                              | Planned; never run under Docker         |
+| Area                                                                                                                                                           | State                                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Monorepo: pnpm + Turborepo, strict TypeScript, type-checked ESLint, Prettier (Google/gts style)                                                                | **Built**                                                                                                          |
+| `@looprig/shared` — errors, hashing, canonical JSON, globbing, branded ids, env registry                                                                       | **Built, tested**                                                                                                  |
+| `@looprig/core` store — Drizzle schema and migrations, append-only hash-chained ledger, sandbox exclusivity                                                    | **Built, tested**                                                                                                  |
+| Engineering rules for agents, enforced by lint where possible                                                                                                  | **Written** (`docs/ENGINEERING.md`)                                                                                |
+| `@looprig/core` loops — definitions parsed and hashed, nine gate types, bounded-autonomy policy                                                                | **Built, tested**                                                                                                  |
+| `@looprig/core` engine — runs a loop against the store: phases, gate evaluation, policy, evidence, outputs, decisions, human approval, compare-and-swap cursor | **Built, tested** (library only; no CLI or harness drives it yet)                                                  |
+| `@looprig/core` orchestrator — routes between loops from recorded facts; cursor epochs, hop budget, no-progress halt                                           | **Built, tested** (library only)                                                                                   |
+| `@looprig/core` memory and artifacts — scoped memory with supersession and ranked recall; artifacts rendered from ledger data and verifiable                   | **Built, tested** (library only)                                                                                   |
+| `@looprig/core` project loading — loops, routes, artifacts and policy read from `.looprig/*.json`                                                              | **Built, tested**                                                                                                  |
+| `@looprig/mcp` — MCP server over stdio, twelve tools; drives a whole run from an agent                                                                         | **Built, tested**; not yet tried in a real harness                                                                 |
+| `@looprig/harness` hooks — session context, stop-gate enforcement, protected-path guard, and recording the harness's own tool calls                            | **Built, tested** with realistic payloads; not installed or run in a real harness, and slow per call until bundled |
+| Activity record — every MCP tool call and CLI command, with arguments, duration and any error, in the tamper-evident ledger                                    | **Built, tested**; sees a harness's own tool calls once its hooks are installed                                    |
+| `looprig` CLI — start, inspect, record, and the human-only approve / reject / abort                                                                            | **Built, tested**; used on this repository                                                                         |
+| `sync` for skills/commands, autonomous driver                                                                                                                  | Planned                                                                                                            |
+| Docker sandbox                                                                                                                                                 | Planned; never run under Docker                                                                                    |
 
-"Designed" means it exists in `docs/design/reference-js/`, a JavaScript draft
-that was never executed. It is a specification to port from.
+"Designed" means the design is written down in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and no code implements it.
 
 ## What it will do
 
@@ -44,6 +49,20 @@ that was never executed. It is a specification to port from.
   gives the same bytes, and an edited artifact fails its gate.
 
 The design, and how much of each part exists, is in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Try it
+
+Nothing is published, so run the built binaries from a clone:
+
+```sh
+pnpm install && pnpm build
+node apps/cli/dist/bin.js help
+node apps/cli/dist/bin.js status      # this repository is a looprig project
+```
+
+In another repository, `looprig init` creates `.looprig/` with an example
+loop. Loops, routes and artifact templates are JSON files; their format is in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Develop
@@ -65,7 +84,8 @@ pnpm verify     # build + typecheck + lint + test, then format check
 
 ## Contributing — people and agents
 
-Read [`docs/ENGINEERING.md`](docs/ENGINEERING.md) first. It is binding: Google
+Start with [`CONTRIBUTING.md`](CONTRIBUTING.md), then read
+[`docs/ENGINEERING.md`](docs/ENGINEERING.md). It is binding: Google
 TypeScript style, defensive programming and DRY as numbered rules with examples
 from this codebase. Checks cannot be switched off from inside a source file.
 Agents start from [`AGENTS.md`](AGENTS.md).
@@ -73,14 +93,16 @@ Agents start from [`AGENTS.md`](AGENTS.md).
 ## Layout
 
 ```
-apps/                  things that run (CLI, MCP server) — none yet
+apps/
+  mcp/                 the MCP server (`looprig-mcp`)
+  cli/                 the command line (`looprig`)
 packages/
   shared/              zero-dependency primitives
-  core/                state store (schema, migrations, ledger); engine next
+  core/                the engine: store, loops, gates, orchestrator, memory, artifacts
   typescript-config/   the one tsconfig every package extends
   eslint-config/       the one ESLint config every package extends
 docs/
   ENGINEERING.md       rules for changing this repo
   ARCHITECTURE.md      the design and its build status
-  design/reference-js/ unexecuted JavaScript design draft
+  design/reference-js/ leftover notes from the first draft
 ```

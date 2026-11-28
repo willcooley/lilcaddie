@@ -3,11 +3,11 @@
 This document describes the whole design and is explicit about how much of it
 exists. Every section carries one of three labels:
 
-| Label        | Meaning                                                                   |
-| ------------ | ------------------------------------------------------------------------- |
-| **BUILT**    | TypeScript in `packages/`, passing build, lint and tests.                 |
-| **DESIGNED** | Worked out in `docs/design/reference-js/`. That draft was never executed. |
-| **PLANNED**  | Decided in outline only. No code, not even a draft.                       |
+| Label        | Meaning                                                   |
+| ------------ | --------------------------------------------------------- |
+| **BUILT**    | TypeScript in `packages/`, passing build, lint and tests. |
+| **DESIGNED** | Described here; no code implements it.                    |
+| **PLANNED**  | Decided in outline only. No code, not even a draft.       |
 
 Only **BUILT** sections describe behaviour you can rely on today.
 
@@ -76,32 +76,81 @@ file. A host process that finds a marker with a live owner refuses to open the
 store (`E_SANDBOX_OWNED`); a stale or malformed marker is cleared. Built and
 tested, though nothing writes the marker yet.
 
+## 2a. The activity record — BUILT
+
+The ledger above records what **changed**. The activity record is what was
+**attempted**: every MCP tool call and every CLI command, including the ones
+that failed and the ones that changed nothing. It is the only place a refused,
+rejected or failed call appears at all.
+
+Each call is a ledger event (`activity.recorded`), so the record is
+append-only and tamper-evident, with an `activity` table beside it for
+querying. A record holds the source (`mcp` or `cli`), the tool or command
+name, its arguments (bounded), who made it, how long it took, the run that was
+live at the time, and — if it failed — the error code and message.
+
+- **MCP calls are recorded at the transport, not in the handlers.** The SDK
+  rejects arguments that do not fit a tool's schema, and calls to tools that
+  do not exist, before any handler runs. Watching the transport records those
+  too.
+- **A call is recorded even when the project cannot be loaded.** Recording
+  opens the store on its own, so a broken definition — exactly when an error
+  most needs recording — does not prevent it.
+- **Recording never changes the outcome of the call.** If it fails, the call
+  is still answered, and the failure is reported: on stderr by the MCP server,
+  and to the user by the CLI. The record can have a gap; it cannot have a
+  silent one.
+- **"Not yet" is not an error.** Gates failing is an answer. Only a call
+  that could not do what was asked is recorded as failed.
+- `--help` is not recorded, and nothing is recorded where there is no
+  project.
+
+Read it with `looprig activity` (`--errors`, `--tool`, `--source`, `--run`)
+and `looprig activity summary`, or through the `ledger_query` tool with kind
+`activity.*`.
+
+**A harness's own tool calls** — the agent's shell commands, file reads and
+edits — never pass through looprig's tools. They are recorded, with source
+`harness`, only when that harness's post-tool hooks are installed (§8).
+Without the hooks the record holds looprig's own tools and commands and
+nothing else. A harness does not report how long a tool took, so those
+records carry a duration of 0.
+
 ## 3. Concepts
 
 | Concept             | What it is                                                                        | Status                           |
 | ------------------- | --------------------------------------------------------------------------------- | -------------------------------- |
 | **Ledger**          | Append-only, hash-chained event log. The system of record.                        | BUILT                            |
-| **Loop**            | A named, versioned, content-hashed sequence of phases.                            | DESIGNED                         |
-| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.            | DESIGNED                         |
-| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt. | DESIGNED                         |
-| **Run**             | One execution of a loop. Advances a phase only when every gate passes.            | DESIGNED                         |
-| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.    | DESIGNED                         |
-| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.          | DESIGNED                         |
-| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                      | DESIGNED                         |
-| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                  | DESIGNED                         |
-| **Output**          | A typed value a phase must record; what the orchestrator routes on.               | DESIGNED                         |
-| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                          | DESIGNED                         |
-| **Memory**          | Scoped lessons with supersession and full-text recall.                            | DESIGNED (index BUILT)           |
+| **Loop**            | A named, versioned, content-hashed sequence of phases.                            | BUILT                            |
+| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.            | BUILT                            |
+| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt. | BUILT                            |
+| **Run**             | One execution of a loop. Advances a phase only when every gate passes.            | BUILT                            |
+| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.    | BUILT                            |
+| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.          | BUILT                            |
+| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                      | BUILT                            |
+| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                  | BUILT                            |
+| **Output**          | A typed value a phase must record; what the orchestrator routes on.               | BUILT                            |
+| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                          | BUILT                            |
+| **Memory**          | Scoped lessons with supersession and full-text recall.                            | BUILT                            |
 | **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.          | DESIGNED (hooks), PLANNED (sync) |
 | **Sandbox**         | Docker image and runner for unattended runs.                                      | PLANNED                          |
 
-## 4. Loops, phases and gates — DESIGNED
+## 4. Loops, phases and gates — BUILT
 
-A loop is data. It does not import looprig, so it can be written by hand or
-generated:
+`packages/core/src/loop`. Definitions are parsed, gates are evaluated and the
+policy decides — each tested on its own. The engine (`packages/core/src/engine`) runs them against the store: it
+evaluates a phase's gates outside any transaction, then commits the results
+and the policy's decision atomically, guarded by a compare-and-swap on the
+run's iteration so two processes advancing one run cannot both win. A run
+refuses to advance if its loop definition changed after it started.
+
+A loop is pure data — JSON-serializable, with no functions in it — so it can be
+written by hand or generated, and hashes stably. It is parsed against a schema,
+never trusted: unknown keys are rejected, so a typo such as `gate` for `gates`
+is an error rather than a phase with no exit checks.
 
 ```js
-defineLoop({
+({
   name: 'bugfix',
   phases: [
     {
@@ -125,36 +174,48 @@ defineLoop({
 The definition is normalized and hashed. A run records the hash, so the ledger
 shows exactly which version of a loop executed.
 
-**Gate types in the draft:** `command` (exit code), `file` (glob exists or is
+**Gate types:** `command` (exit code), `file` (glob exists or is
 absent), `grep`, `evidence` (a record of a given kind exists for this phase),
 `output` (a declared output is set and valid), `unchanged` (protected paths
 match their hashes at phase entry), `approval` (a human approved),
-`artifact` (rendered and unedited), and `custom` (a function in
-`.looprig/gates/`).
+`artifact` (rendered and unedited), and `custom` (a named gate registered with the engine; its return value is
+validated, so a gate that forgets to return a result fails).
 
 **Two rules for gates:**
 
-- **A gate fails closed.** A gate that throws is a failed gate. An unevaluated
-  gate never counts as passed.
+- **A gate fails closed.** A gate that throws, times out, or returns something
+  malformed is a failed gate. An unevaluated gate never counts as passed. A
+  missing entry snapshot fails `unchanged`, because "nothing changed" cannot be
+  proven without a baseline.
+- **A crashed command is a failed gate.** The runner reports the exit code it
+  was given and never retries on its own; a test suite that really segfaults
+  must fail. A transient crash is absorbed by the phase's retry allowance,
+  which is what it is for.
+- **A timed-out command is killed with everything it started.** Commands run
+  under a shell; killing only the shell would orphan the real process.
 - **A failure message is a prompt.** It is sent to the agent verbatim, so it
   says what is wrong and what to do — `"Remove these matches of /TODO/: …"`,
   not `"grep gate failed"`.
 
-## 5. Bounded autonomy — DESIGNED
+## 5. Bounded autonomy — BUILT
+
+The policy functions, decision recording and human approval are built and
+tested. A human approves, rejects and aborts with the `looprig` command line;
+those commands refuse to run inside an agent process.
 
 Autonomy is a pure function, so every autonomous choice can be replayed from
 the ledger and explained.
 
 **After gates are evaluated**, the policy returns exactly one of:
 
-| Outcome    | When                                                                   |
-| ---------- | ---------------------------------------------------------------------- |
-| `advance`  | All gates pass, more phases remain.                                    |
-| `complete` | All gates pass on the final phase.                                     |
-| `retry`    | Gates failed and attempts remain. The failures become the next prompt. |
-| `goto`     | Attempts exhausted and the phase names a phase to return to.           |
-| `escalate` | Attempts or the iteration budget exhausted, or an approval is pending. |
-| `abort`    | Attempts exhausted and the phase's policy is to abort.                 |
+| Outcome    | When                                                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `advance`  | All gates pass, more phases remain.                                                                                                                                                         |
+| `complete` | All gates pass on the final phase.                                                                                                                                                          |
+| `retry`    | Gates failed and attempts remain. The failures become the next prompt.                                                                                                                      |
+| `goto`     | Attempts exhausted and the phase names a phase to return to.                                                                                                                                |
+| `escalate` | Attempts or the iteration budget exhausted, a decision awaits approval, or the only failing gates are `approval` gates (no attempt is spent: retrying cannot open a gate only a human can). |
+| `abort`    | Attempts exhausted and the phase's policy is to abort.                                                                                                                                      |
 
 **When an agent records a decision**, it states reversibility and confidence.
 A two-way door at adequate confidence is applied at once. A one-way door, or a
@@ -167,7 +228,12 @@ environment variable.
 iteration budget; when either runs out the run escalates and the agent is
 allowed to stop.
 
-## 6. The orchestrator and the cursor — DESIGNED
+## 6. The orchestrator and the cursor — BUILT
+
+`packages/core/src/orchestrator` holds the routing rules; `Engine.route` applies
+them. Routes are parsed against a schema like loops are: a route to a loop that
+does not exist, or a condition on one, is an error at load rather than a route
+that silently never matches.
 
 **The orchestrator's sole purpose is routing.** It never does work, never calls
 a model, and never guesses. Between runs it reads recorded facts and moves the
@@ -189,7 +255,7 @@ cursor to the next sequence.
 wins. A route goes to a loop, to `$done`, or to `$halt`:
 
 ```js
-defineOrchestrator({
+({
   routes: [
     {id: 'triage', when: {not: {run: 'triage'}}, to: 'triage'},
     {id: 'bug', when: {output: 'triage.kind', equals: 'bug'}, to: 'bugfix'},
@@ -220,7 +286,23 @@ fingerprints the routable state (outputs, artifacts, working tree). Taking the
 same route from the same fingerprint twice means nothing changed in between, so
 the cursor moves to `halted` with that reason. The hop budget is the backstop.
 
-## 7. Deterministic artifacts and memory — DESIGNED
+The working-tree part of the fingerprint comes from git (staged content,
+unstaged changes, and the content of untracked files; not HEAD, so it works
+before the first commit). **Outside a git repository it cannot be taken**, and
+the fingerprint then covers outputs and artifacts only. That errs toward
+halting: a loop that changes files but records no output will look like no
+progress. Use git, or have phases record an output.
+
+**A stale decision is refused.** Choosing a route takes time — a condition may
+run a command. If the cursor moves in the meantime, the decision is discarded
+with `E_CURSOR_CONFLICT` instead of starting a loop on facts that no longer
+hold, even when the other run has already finished.
+
+## 7. Deterministic artifacts and memory — BUILT
+
+`packages/core/src/artifact` and `packages/core/src/memory`, used through the
+engine. Loading templates from files is not built: the engine is handed parsed
+templates, and a loader belongs with project config.
 
 **Artifacts** are rendered from a template and a snapshot of ledger data with a
 deliberately small template language: no clock, no randomness, no I/O. Each
@@ -229,18 +311,83 @@ re-renders from the stored snapshot and compares, which proves an artifact is
 both reproducible and unedited. An `artifact` gate fails if someone hand-edits
 the file.
 
+Details that matter in practice:
+
+- An artifact is never written into `.git`, `.looprig/state`, `.looprig/loops`,
+  `.looprig/artifacts` or directly into `.looprig`, and two artifacts may not
+  share an output path. `.looprig/reports/` and anywhere else in the
+  repository is fine.
+- "Unedited" ignores line endings: artifacts are rendered with LF, and git on
+  Windows checks them out as CRLF by default.
+
+- A phase's declared artifacts are rendered **just before** its gates are
+  judged, and once more when the run ends, so a report records how its own
+  run finished rather than freezing at "in progress". An agent that edits a report to say the work passed has its edit
+  overwritten before the gate reads the file.
+- Template errors — an unknown block or filter, an unclosed block — are
+  reported when the template is loaded, so a render cannot fail mid-run.
+- An output path is built from data, so it is checked after rendering: a path
+  that is empty, absolute or escapes the repository is refused.
+
 **Memory** is scoped (`repo`, `loop:<name>`, `path:<glob>`) and typed (fact,
 correction, decision, learning, preference, warning). Writing with a key
 supersedes the previous memory with that key without deleting history. Recall
-is full-text, ranked by BM25. The FTS5 table is built; the code is not ported.
+is full-text, ranked by BM25, with query text treated as plain words. An
+agent decision becomes a memory when it takes effect: at once if applied
+autonomously, on approval if it was held, never if it was rejected.
 
-## 8. Harness compatibility — DESIGNED (hooks) / PLANNED (sync)
+## 8. Harness compatibility — BUILT (MCP server, hooks) / PLANNED (sync)
 
 **The portable layer needs no adapter.** All four harnesses support MCP, Agent
-Skills (`SKILL.md`) and a context file. The MCP server (designed, not yet
-ported) is therefore the universal interface: an agent will read and write loop
-state, evidence, outputs, decisions and memory through twelve workflow-shaped
-tools, and the state lands in SQLite rather than in the harness.
+Skills (`SKILL.md`) and a context file. The MCP server (`apps/mcp`, built on
+the official SDK) is therefore the universal interface: an agent reads and
+writes loop state, evidence, outputs, decisions and memory through twelve
+workflow-shaped tools, and the state lands in SQLite rather than in the
+harness.
+
+What is established about it, and what is not:
+
+- A whole run — route, record, advance, report, done — has been driven
+  through the tools by a real MCP client, and the built binary has been driven
+  over stdio.
+- **Claude Code connects to it** (`claude mcp list` reports the server
+  connected, using this repository's `.mcp.json`). No model has called a tool
+  through a harness yet. Codex, Gemini CLI and OpenCode have not been tried at
+  all; compatibility with them is expected from the protocol, not observed.
+- This repository is itself a looprig project: `.looprig/loops/change.json`
+  gates a change on `pnpm verify` and renders a report.
+- The project is opened per tool call, never held. A broken definition is
+  reported to the agent on its next call, and fixing the file fixes the next
+  call; the store is never left open between calls.
+- A tool never throws to the client. An error is a result whose text says
+  what to do, including the root cause behind any wrapped error.
+- There is no tool for approving anything. Approval is human-only, and an MCP
+  server runs inside the agent's process tree.
+
+To try it in a harness, point its MCP configuration at the built binary with
+the repository as the working directory, for example in Claude Code's
+`.mcp.json`: `{"mcpServers": {"looprig": {"command": "node", "args":
+["<path-to>/apps/mcp/dist/bin.js"]}}}`. It is not published to npm.
+
+### Project files
+
+A project is the directory containing `.looprig/`. Everything in it is JSON —
+data, never code — so loading a project never executes anything from the
+repository:
+
+```
+.looprig/
+  config.json             optional: policy overrides
+  loops/<name>.json       loop definitions
+  orchestrator.json       optional: routing rules
+  artifacts/<name>.json   { "output": "…", "template": "<file>" }
+  artifacts/<file>        the template body that JSON names
+  state/looprig.db        the store, created on first use
+```
+
+The cost of data-only definitions: **custom gates cannot be loaded from
+files yet**, because a custom gate is code. A loop that names one fails that
+gate (closed) with a message saying it is not registered.
 
 **Hooks are the non-portable layer**, kept thin. One normalized lifecycle —
 `session-start`, `stop`, `pre-tool` — is translated per harness:
@@ -270,6 +417,52 @@ against a real CLI. Three points are known to be uncertain:
 
 **One useful consequence:** writing skills to `.agents/skills/` and
 `.claude/skills/` covers all four harnesses from two locations.
+
+### Hooks — BUILT
+
+`packages/harness` handles five events; a harness runs
+`looprig hook <harness> <event>` with its payload on stdin.
+
+| Event                            | What looprig does                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session-start`                  | Injects the current phase, its gates and relevant memory as context.                                                                                                                                    |
+| `stop`                           | Evaluates the gates. Not done: sends the agent back with the reason. Phase passed: sends it on to the next. Run ended: lets the orchestrator route, and keeps the agent working only if a loop started. |
+| `pre-tool`                       | Refuses an edit to a path the current phase protects.                                                                                                                                                   |
+| `post-tool`, `post-tool-failure` | Records the harness's own tool call in the activity record.                                                                                                                                             |
+
+- **A hook always exits 0 and fails open.** No project, a broken definition, a
+  payload it cannot read, an unknown harness or event: the hook does nothing,
+  says why on stderr, and where there is a project records the failure.
+- **The stop hook cannot hold an agent forever.** Each refusal spends the
+  run's attempt and iteration budget; when it is spent the run escalates and
+  the agent is released.
+- **The pre-tool guard reads only tool inputs that name files.** A shell
+  command that edits a protected file is not parsed; the phase's
+  `unchanged` gate catches it when the agent stops.
+- `looprig hooks config <harness>` prints the settings to add. It installs
+  nothing: a stop hook affects every session in a repository, so that is the
+  user's decision.
+
+**Established:** every event with payloads shaped as Claude Code documents
+them, in tests and through the built binary. **Not established:** any hook
+running inside a real harness. The Codex and Gemini CLI shapes follow their
+documentation only, and OpenCode has no hook file to generate.
+
+**Latency, measured.** A hook is a new process per call, and looprig's startup
+dominates it:
+
+|                                                  | Per hook call |
+| ------------------------------------------------ | ------------- |
+| Node alone                                       | ~110 ms       |
+| looprig hook, as built today                     | **~630 ms**   |
+| looprig hook, bundled into one file (experiment) | ~190 ms       |
+
+About 510 ms of that is importing Drizzle, which ships as hundreds of small
+files; `better-sqlite3` itself costs ~15 ms. Bundling the CLI into a
+single file removes most of it. **Until that is done, the post-tool hook is
+too slow to install for every tool call**: at 300 calls a session it adds
+about three minutes. The session-start and stop hooks run once per turn and
+are fine as they are.
 
 **Failure direction.** Lifecycle hooks fail **open**: a broken looprig hook
 must never trap or brick the agent. Gates fail closed (§4). The stop hook is
@@ -319,18 +512,26 @@ minutes. The framework's own work is milliseconds, and SQLite is already native
 code.
 
 There is exactly one latency-critical path: a hook that runs **per tool call**,
-because each call spawns a process. Measured on the development machine, Node's
-cold start is about **90 ms**. At 200–400 tool calls a session that is 18–36
-seconds of overhead — noticeable, not disqualifying, and well below the 287 ms
-figure in the earlier research.
+because each call spawns a process. That path now exists and has been
+measured (§8): Node alone starts in about **110 ms** on the development
+machine, and a looprig hook takes about **630 ms** as built, or about
+**190 ms** when the CLI is bundled into one file.
 
-So the design isolates that path instead of rewriting everything for it:
+So the first fix is bundling, not Rust: it is a build step and recovers most
+of the cost. What Rust would add after that is the remaining ~190 ms per call
+down to roughly 10–25 ms — worth it only if per-tool-call hooks are in routine
+use and a couple of hundred milliseconds each still matters.
 
-- The per-tool-call guard is **off by default**. Protected paths are still
-  enforced deterministically by the `unchanged` gate when the agent stops.
-- When enabled, the guard reads one small JSON file and **never opens SQLite**.
-- It has a stable stdin/stdout contract, so a ~10 ms static Rust binary can
-  replace it later without touching anything else.
+What keeps a later rewrite cheap:
+
+- Nothing installs the per-tool-call hooks. Protected paths are still enforced
+  deterministically by the `unchanged` gate when the agent stops, so the
+  guard is an early warning, not the enforcement.
+- A hook's contract is a JSON payload on stdin and a JSON reply on stdout, so
+  a small native client could replace the per-call hooks without touching
+  anything else.
+- The draft's idea of a guard that never opens the database is **not** what
+  was built: the pre-tool hook opens the project like every other command.
 
 This matches the conclusion the earlier research reached for cutlery's Path A:
 introduce Rust for the hook client specifically, when its millisecond budget is
@@ -338,15 +539,22 @@ the measured problem.
 
 ## 11. Packages and port order
 
-| Package                  | Contents                                                      | Status             |
-| ------------------------ | ------------------------------------------------------------- | ------------------ |
-| `@looprig/shared`        | errors, hashing, canonical JSON, globbing, ids, env registry  | BUILT              |
-| `@looprig/core` — store  | Drizzle schema, migrations, ledger                            | BUILT              |
-| `@looprig/core` — engine | loops, gates, policy, cursor, orchestrator, memory, artifacts | DESIGNED           |
-| `@looprig/harness`       | hook adapters, guard, `sync`                                  | DESIGNED / PLANNED |
-| `@looprig/mcp`           | MCP server                                                    | DESIGNED           |
-| `looprig` (CLI)          | commands, autonomous driver                                   | PLANNED            |
-| sandbox                  | Docker image and runner                                       | PLANNED            |
+| Package                             | Contents                                                     | Status   |
+| ----------------------------------- | ------------------------------------------------------------ | -------- |
+| `@looprig/shared`                   | errors, hashing, canonical JSON, globbing, ids, env registry | BUILT    |
+| `@looprig/core` — store             | Drizzle schema, migrations, ledger                           | BUILT    |
+| `@looprig/core` — loops             | definitions, gates, policy                                   | BUILT    |
+| `@looprig/core` — engine            | runs, phases, cursor, evidence, outputs, decisions, approval | BUILT    |
+| `@looprig/core` — orchestrator      | route conditions, selection, epochs, hop budget              | BUILT    |
+| `@looprig/core` — memory, artifacts | memory, template language, rendering, verification           | BUILT    |
+| `@looprig/core` — project           | loading and validating `.looprig/*.json`                     | BUILT    |
+| `@looprig/core` — rest              | run leases, custom gates from files                          | DESIGNED |
+| `@looprig/harness`                  | hook adapters and per-harness hook settings                  | BUILT    |
+| `sync`                              | skills and commands compiled per harness                     | PLANNED  |
+| `@looprig/mcp` (`apps/mcp`)         | MCP server over stdio                                        | BUILT    |
+| `looprig` (`apps/cli`)              | commands, including human-only approval                      | BUILT    |
+| autonomous driver                   | `looprig run`: drive a harness headlessly                    | PLANNED  |
+| sandbox                             | Docker image and runner                                      | PLANNED  |
 
 Suggested order, each step ending green before the next begins: loops and
 gates → policy → engine and cursor → orchestrator → memory and artifacts → MCP

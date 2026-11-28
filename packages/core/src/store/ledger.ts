@@ -12,6 +12,8 @@ import {
   GENESIS_HASH,
   canonicalJson,
   nowIso,
+  pageLimit,
+  requireWhole,
   sha256,
   type RunId,
 } from '@looprig/shared';
@@ -43,6 +45,7 @@ export const EVENT_KINDS = [
   'lease.acquired',
   'lease.released',
   'iteration.ended',
+  'activity.recorded',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -209,8 +212,8 @@ export interface EventPage {
 }
 
 export function queryEvents(conn: Conn, query: EventQuery = {}): EventPage {
-  const after = query.after ?? 0;
-  const limit = Math.min(Math.max(1, query.limit ?? 50), 500);
+  const after = requireWhole(query.after ?? 0, 'after');
+  const limit = pageLimit(query.limit, 50, 500);
   const filters = [gt(events.seq, after)];
   if (query.runId) filters.push(eq(events.runId, query.runId));
   if (query.kind) {

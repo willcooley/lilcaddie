@@ -1,0 +1,388 @@
+/**
+ * The looprig MCP server.
+ *
+ * Every harness looprig targets speaks MCP, so this is the universal
+ * interface: an agent reads and writes loop state, evidence, outputs,
+ * decisions and memory through these tools, and all of it lands in the
+ * project's store rather than in the harness.
+ *
+ * Tools are workflow-shaped, not CRUD. Their descriptions are a behavioural
+ * contract with the agent: change one deliberately.
+ *
+ * FAILURE DIRECTION: a tool never throws to the client. Any error becomes an
+ * `isError` result whose text says what went wrong and what to do — the agent
+ * reads it and acts on it.
+ */
+import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
+import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
+import {z} from 'zod';
+
+import {
+  MEMORY_KINDS,
+  decisionInputSchema,
+  describeStatus,
+  evidenceInputSchema,
+  memoryInputSchema,
+  relevantMemories,
+  type Engine,
+} from '@looprig/core';
+import {
+  errorChain,
+  errorCode,
+  firstLine,
+  parseId,
+  truncate,
+} from '@looprig/shared';
+
+import {ERROR_CODE_META} from './observe.js';
+
+/** An engine and the way to release what it holds. */
+export interface EngineSession {
+  readonly engine: Engine;
+  close(): void;
+}
+
+/**
+ * Opens a session for one tool call. It is called per call, not once, so the
+ * server never holds the store open between calls and always sees the
+ * project's current definitions.
+ *
+ * @param actor Who is calling, recorded on every ledger event.
+ */
+export type OpenSession = (actor: string) => EngineSession;
+
+export const SERVER_NAME = 'looprig';
+export const SERVER_VERSION = '0.1.0';
+
+/** Bound on any one tool result (ENGINEERING.md D10). */
+const MAX_RESULT_CHARS = 24_000;
+const MAX_EVENT_CHARS = 300;
+
+const INSTRUCTIONS =
+  'looprig holds this repository’s loop state, gates and memory outside the agent harness. Call loop_status first, in every session. Do the current phase, recording evidence and outputs as you go, then call loop_advance: looprig evaluates the gates and decides what happens next.';
+
+function text(value: string): CallToolResult {
+  return {content: [{type: 'text', text: truncate(value, MAX_RESULT_CHARS)}]};
+}
+
+/**
+ * Builds the server. It is not connected to anything yet; the caller chooses
+ * the transport.
+ */
+export function createMcpServer(open: OpenSession): McpServer {
+  const server = new McpServer(
+    {name: SERVER_NAME, version: SERVER_VERSION},
+    {instructions: INSTRUCTIONS}
+  );
+
+  /** Runs one tool call against a fresh session, never throwing. */
+  const run = (
+    action: (engine: Engine) => string | Promise<string>
+  ): Promise<CallToolResult> => {
+    const client = server.server.getClientVersion()?.name ?? 'client';
+    return (async (): Promise<CallToolResult> => {
+      let session: EngineSession | undefined;
+      try {
+        session = open(`mcp:${client}`);
+        return text(await action(session.engine));
+      } catch (error) {
+        // The code travels beside the text so the activity record can keep it.
+        return {
+          ...text(errorChain(error)),
+          isError: true,
+          _meta: {[ERROR_CODE_META]: errorCode(error) ?? null},
+        };
+      } finally {
+        session?.close();
+      }
+    })();
+  };
+
+  const status = (engine: Engine): string => {
+    const view = engine.status();
+    return describeStatus(view, relevantMemories(engine, view));
+  };
+
+  server.registerTool(
+    'loop_status',
+    {
+      description:
+        'Where the work stands, held outside this harness: the current loop and phase, what to do now, the exit gates and their last results, outputs to record, anything waiting on a human, and relevant memory. Call this first in every session and after any context reset.',
+      inputSchema: {},
+      annotations: {readOnlyHint: true},
+    },
+    () => run(status)
+  );
+
+  server.registerTool(
+    'loop_route',
+    {
+      description:
+        'Ask the orchestrator to choose the next loop. Routing is deterministic: it reads only recorded outputs, artifacts, run outcomes and repository checks. It only acts between runs. Use dry_run to see which route would match, and why, without moving anything.',
+      inputSchema: {
+        dry_run: z
+          .boolean()
+          .optional()
+          .describe('Explain the decision without acting on it.'),
+      },
+    },
+    args =>
+      run(async engine => {
+        const result = await engine.route({dryRun: args.dry_run === true});
+        const lines = [
+          `${result.dryRun && result.action === 'start' ? 'would ' : ''}${result.action}${result.to === null ? '' : ` → ${result.to}`}: ${result.reason}`,
+          ...result.traces.map(
+            trace =>
+              `  ${trace.matched ? '✓' : '·'} ${trace.route} → ${trace.to}: ${trace.why}`
+          ),
+        ];
+        if (result.action === 'start' && !result.dryRun) {
+          lines.push('', status(engine));
+        }
+        return lines.join('\n');
+      })
+  );
+
+  server.registerTool(
+    'loop_start',
+    {
+      description:
+        'Start a named loop. Fails while another run is live. Prefer loop_route unless the user named the loop.',
+      inputSchema: {
+        loop: z.string().describe('Loop name, e.g. "bugfix".'),
+        goal: z
+          .string()
+          .optional()
+          .describe('One sentence: what this run is for.'),
+      },
+    },
+    args =>
+      run(engine => {
+        const started = engine.startRun(args.loop, {goal: args.goal});
+        return `Started ${started.id} (${started.loop}).\n\n${status(engine)}`;
+      })
+  );
+
+  server.registerTool(
+    'gate_check',
+    {
+      description:
+        'Evaluate the current phase’s exit gates now, without moving the run. Each failing gate says what to do. Use it to check your work before loop_advance.',
+      inputSchema: {},
+    },
+    () =>
+      run(async engine => {
+        const results = await engine.checkGates();
+        if (results.length === 0) return 'This phase has no exit gates.';
+        const allPass = results.every(result => result.pass);
+        return [
+          allPass ? 'All gates pass.' : 'Not done yet:',
+          ...results.map(result =>
+            result.pass
+              ? `✓ ${result.gate}`
+              : `✗ ${result.gate} — ${result.message}`
+          ),
+        ].join('\n');
+      })
+  );
+
+  server.registerTool(
+    'loop_advance',
+    {
+      description:
+        'Declare the current phase finished. looprig evaluates its exit gates and applies the loop’s policy: move to the next phase, send you back with the reason, or escalate to a human. When a run ends, the orchestrator chooses what comes next.',
+      inputSchema: {},
+    },
+    () =>
+      run(async engine => {
+        const advanced = await engine.advance();
+        const lines: string[] = [];
+        switch (advanced.outcome) {
+          case 'not-active':
+            lines.push(
+              `Nothing was evaluated: run ${advanced.run.id} is ${advanced.run.status}.`
+            );
+            break;
+          case 'concurrent':
+            lines.push(
+              'Another process advanced this run first. Nothing was recorded; read the status below.'
+            );
+            break;
+          case 'advanced':
+          case 'completed':
+          case 'retry':
+          case 'goto':
+          case 'escalated':
+          case 'failed':
+            lines.push(`${advanced.outcome}: ${advanced.decision.reason}`);
+            break;
+        }
+        if (advanced.outcome === 'completed' || advanced.outcome === 'failed') {
+          const routed = await engine.route();
+          if (routed.action !== 'none') {
+            lines.push(
+              `orchestrator: ${routed.action}${routed.to === null ? '' : ` → ${routed.to}`} (${routed.reason})`
+            );
+          }
+        }
+        lines.push('', status(engine));
+        return lines.join('\n');
+      })
+  );
+
+  server.registerTool(
+    'evidence_add',
+    {
+      description:
+        'Record evidence for the current phase: a failing test run, a measurement, a log excerpt. Evidence gates look for it. Put the actual output in data, not a paraphrase.',
+      inputSchema: evidenceInputSchema.shape,
+    },
+    args =>
+      run(engine => {
+        const recorded = engine.addEvidence(args);
+        return `Recorded "${args.kind}" evidence #${recorded.id}.`;
+      })
+  );
+
+  server.registerTool(
+    'output_set',
+    {
+      description:
+        'Set a declared output of the current phase. The value is checked against the loop definition and is never coerced: pass a number as a number. Outputs are what the orchestrator routes on.',
+      inputSchema: {
+        key: z.string().describe('An output the current phase declares.'),
+        value: z
+          .union([z.string(), z.number(), z.boolean()])
+          .describe('The value, in the type the output declares.'),
+      },
+    },
+    args =>
+      run(engine => {
+        engine.setOutput(args.key, args.value);
+        return `${args.key} = ${JSON.stringify(args.value)}`;
+      })
+  );
+
+  server.registerTool(
+    'decision_record',
+    {
+      description:
+        'Record a decision you made, with why. A two-way door (cheap to undo) at adequate confidence takes effect at once. A one-way door (expensive or impossible to undo), or a low-confidence call, waits for a human and blocks the run from completing. Be honest about reversibility.',
+      inputSchema: decisionInputSchema.shape,
+    },
+    args =>
+      run(engine => {
+        const decided = engine.recordDecision(args);
+        return decided.status === 'applied'
+          ? `Decision ${decided.id} applied (${decided.rule}). Proceed.`
+          : `Decision ${decided.id} needs human approval (${decided.rule}). Do work that does not depend on it, or end your turn. The run cannot complete until a human approves it.`;
+      })
+  );
+
+  server.registerTool(
+    'memory_write',
+    {
+      description:
+        'Keep a lesson for future sessions in any harness: a fact about this repository, a correction you were given, a pitfall. One self-contained sentence. Give it a key to replace an earlier memory with the same key.',
+      inputSchema: memoryInputSchema.shape,
+    },
+    args =>
+      run(engine => {
+        const written = engine.writeMemory(args);
+        return `Remembered ${written.id}${written.supersedes === null ? '' : `, replacing ${written.supersedes}`}.`;
+      })
+  );
+
+  server.registerTool(
+    'memory_recall',
+    {
+      description:
+        'Search what earlier sessions learned about this repository, ranked by relevance. Use it before changing unfamiliar code.',
+      inputSchema: {
+        query: z.string().optional().describe('Words to search for.'),
+        scope: z
+          .string()
+          .optional()
+          .describe('Only this scope: "repo", "loop:<name>" or "path:<glob>".'),
+        kind: z.enum(MEMORY_KINDS).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      },
+      annotations: {readOnlyHint: true},
+    },
+    args =>
+      run(engine => {
+        const memories = engine.recall({
+          query: args.query,
+          scopes: args.scope === undefined ? undefined : [args.scope],
+          kind: args.kind,
+          limit: args.limit,
+        });
+        return memories.length === 0
+          ? 'No matching memories.'
+          : memories
+              .map(
+                memory =>
+                  `- [${memory.id}] (${memory.kind}, ${memory.scope}) ${memory.content}`
+              )
+              .join('\n');
+      })
+  );
+
+  server.registerTool(
+    'artifact_render',
+    {
+      description:
+        'Render a deterministic artifact (a report, an ADR) from what is recorded about the current run. The same records give the same bytes. Never edit a rendered artifact by hand: record what is missing, then render again.',
+      inputSchema: {
+        name: z.string().describe('The artifact template’s name.'),
+      },
+    },
+    args =>
+      run(engine => {
+        const rendered = engine.renderArtifact(args.name);
+        return `${rendered.unchanged ? 'Unchanged' : 'Rendered'}: ${rendered.path}`;
+      })
+  );
+
+  server.registerTool(
+    'ledger_query',
+    {
+      description:
+        'Read the append-only record of what happened: earlier runs, gate results, decisions. Answers "what happened last time we touched this?". Page forward by passing the returned next value as after.',
+      inputSchema: {
+        run_id: z.string().optional().describe('Only this run.'),
+        kind: z
+          .string()
+          .optional()
+          .describe(
+            'Event kind, e.g. "decision.made", or a prefix: "gates.*".'
+          ),
+        text: z.string().optional().describe('Text to find in events.'),
+        after: z.number().int().min(0).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+      },
+      annotations: {readOnlyHint: true},
+    },
+    args =>
+      run(engine => {
+        const page = engine.queryLedger({
+          runId:
+            args.run_id === undefined ? undefined : parseId('run', args.run_id),
+          kind: args.kind,
+          text: args.text,
+          after: args.after,
+          limit: args.limit ?? 30,
+        });
+        if (page.events.length === 0) return 'No matching events.';
+        return [
+          ...page.events.map(
+            event =>
+              `#${event.seq} ${event.createdAt} ${event.kind}${event.runId === null ? '' : ` [${event.runId}]`} ${firstLine(JSON.stringify(event.payload), MAX_EVENT_CHARS)}`
+          ),
+          `next: ${page.next}`,
+        ].join('\n');
+      })
+  );
+
+  return server;
+}

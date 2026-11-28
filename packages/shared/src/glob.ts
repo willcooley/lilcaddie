@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {sha256} from './hash.js';
+import {lf} from './text.js';
 
 /** Converts an OS path to forward slashes. */
 export function toPosix(p: string): string {
@@ -13,8 +14,13 @@ const REGEX_SPECIALS = /[.+^$()|[\]\\{}]/g;
 /**
  * Converts a glob to an anchored RegExp over posix-relative paths.
  * Supports `**` (any depth), `*` (one segment), `?`, and `{a,b}`.
+ *
+ * @param options.ignoreCase Match as a case-insensitive file system would.
  */
-export function globToRegExp(glob: string): RegExp {
+export function globToRegExp(
+  glob: string,
+  options: {readonly ignoreCase?: boolean} = {}
+): RegExp {
   const g = toPosix(glob).replace(/^\.\//, '');
   let re = '';
   let i = 0;
@@ -55,7 +61,7 @@ export function globToRegExp(glob: string): RegExp {
     re += c.replace(REGEX_SPECIALS, '\\$&');
     i++;
   }
-  return new RegExp(`^${re}$`);
+  return new RegExp(`^${re}$`, options.ignoreCase === true ? 'i' : '');
 }
 
 const SKIP_DIRS: ReadonlySet<string> = new Set([
@@ -98,7 +104,7 @@ export function matchFiles(
   patterns: string | readonly string[]
 ): string[] {
   const regexes = (typeof patterns === 'string' ? [patterns] : patterns).map(
-    globToRegExp
+    glob => globToRegExp(glob)
   );
   return walkFiles(root).filter(f => regexes.some(r => r.test(f)));
 }
@@ -116,6 +122,32 @@ export function hashFiles(
 }
 
 /** True when `child` resolves inside `parent` (defends against `..` escapes). */
+/** True when `candidate` exists and is a directory. */
+export function isDirectory(candidate: string): boolean {
+  try {
+    return fs.statSync(candidate).isDirectory();
+  } catch {
+    // Missing or unreadable: not a directory we can use.
+    return false;
+  }
+}
+
+/**
+ * Hash of a text file with its line endings normalized to LF, or null when it
+ * is missing or unreadable.
+ *
+ * Rendered artifacts are LF. Git on Windows checks them out as CRLF by
+ * default, and that is not a hand edit, so comparisons ignore it.
+ */
+export function hashTextFile(absolute: string): string | null {
+  try {
+    return sha256(lf(fs.readFileSync(absolute, 'utf8')));
+  } catch {
+    // Missing or unreadable: there is nothing to hash.
+    return null;
+  }
+}
+
 export function isInside(parent: string, child: string): boolean {
   const rel = path.relative(path.resolve(parent), path.resolve(child));
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);

@@ -1,0 +1,57 @@
+/**
+ * Reading a project's record — the ledger and the activity — without loading
+ * its definitions.
+ *
+ * The record is what a developer reads to find out what went wrong, and a
+ * broken loop file is one of the things that goes wrong. So reading it must
+ * not depend on the definitions being valid.
+ */
+import type {RunId} from '@looprig/shared';
+
+import {
+  queryActivity,
+  summarizeActivity,
+  type ActivityCount,
+  type ActivityQuery,
+} from '../activity/activity.js';
+import {
+  queryEvents,
+  verifyChain,
+  type ChainVerdict,
+  type EventPage,
+  type EventQuery,
+} from '../store/ledger.js';
+import type {ActivityRow} from '../store/schema.js';
+import {openStore} from '../store/store.js';
+import {findProjectRoot, resolveStoreFile} from './locate.js';
+
+export interface ProjectRecord {
+  /** Reads the ledger; see {@link queryEvents}. */
+  queryLedger(query?: EventQuery): EventPage;
+  /** Checks the ledger's hash chain; see {@link verifyChain}. */
+  verifyLedger(): ChainVerdict;
+  /** Reads the activity record, newest first. */
+  activity(query?: ActivityQuery): ActivityRow[];
+  /** Calls and errors per tool or command. */
+  activitySummary(runId?: RunId): ActivityCount[];
+  /** Releases the store. Call it when done; safe to call twice. */
+  close(): void;
+}
+
+/**
+ * Opens the record of the project at or above `start`.
+ *
+ * @throws LooprigError `E_NOT_INITIALIZED` when there is no project.
+ */
+export function openRecord(start: string): ProjectRecord {
+  const store = openStore(resolveStoreFile(findProjectRoot(start)));
+  return {
+    queryLedger: query => queryEvents(store.db, query),
+    verifyLedger: () => verifyChain(store.db),
+    activity: query => queryActivity(store.db, query),
+    activitySummary: runId => summarizeActivity(store.db, runId),
+    close: () => {
+      store.close();
+    },
+  };
+}

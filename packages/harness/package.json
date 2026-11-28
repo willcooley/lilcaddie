@@ -1,0 +1,40 @@
+{
+  "name": "@looprig/harness",
+  "version": "0.1.0",
+  "description": "looprig harness adapters: one hook lifecycle translated for Claude Code, Codex, Gemini CLI and OpenCode.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@looprig/core": "workspace:*",
+    "@looprig/shared": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@looprig/eslint-config": "workspace:*",
+    "@looprig/testing": "workspace:*",
+    "@looprig/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -26,14 +26,8 @@ export const LIVE_STATUSES: readonly RunStatus[] = [
   'paused',
   'escalated',
 ];
-export const TERMINAL_STATUSES: readonly RunStatus[] = [
-  'completed',
-  'failed',
-  'aborted',
-];
 
 export const CURSOR_STATUSES = ['idle', 'running', 'done', 'halted'] as const;
-export type CursorStatus = (typeof CURSOR_STATUSES)[number];
 
 export const DECISION_STATUSES = [
   'applied',
@@ -41,10 +35,8 @@ export const DECISION_STATUSES = [
   'approved',
   'rejected',
 ] as const;
-export type DecisionStatus = (typeof DECISION_STATUSES)[number];
 
 export const DECISION_SOURCES = ['policy', 'agent'] as const;
-export type DecisionSource = (typeof DECISION_SOURCES)[number];
 
 export const REVERSIBILITY = ['two-way', 'one-way'] as const;
 export type Reversibility = (typeof REVERSIBILITY)[number];
@@ -213,6 +205,40 @@ export const memories = sqliteTable(
   t => [index('memories_scope').on(t.scope, t.key)]
 );
 
+/** Where a recorded call came from. */
+export const ACTIVITY_SOURCES = ['mcp', 'cli', 'harness'] as const;
+export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
+
+/**
+ * Every tool call and command, whether or not it changed anything: what was
+ * asked, by whom, whether it worked, and the error if it did not.
+ */
+export const activity = sqliteTable(
+  'activity',
+  {
+    id: integer('id').primaryKey(),
+    source: text('source', {enum: ACTIVITY_SOURCES}).notNull(),
+    /** The tool or command name, e.g. `loop_advance` or `approve`. */
+    name: text('name').notNull(),
+    /** The run that was live when the call was made, if any. */
+    runId: text('run_id').$type<RunId>(),
+    ok: integer('ok', {mode: 'boolean'}).notNull(),
+    errorCode: text('error_code'),
+    errorMessage: text('error_message'),
+    durationMs: integer('duration_ms').notNull(),
+    /** The arguments as canonical JSON, bounded; may be cut short. */
+    args: text('args').notNull(),
+    actor: text('actor').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [
+    index('activity_ok').on(t.ok, t.id),
+    index('activity_name').on(t.name, t.id),
+    index('activity_run').on(t.runId, t.id),
+  ]
+);
+
 export const artifacts = sqliteTable(
   'artifacts',
   {
@@ -229,13 +255,12 @@ export const artifacts = sqliteTable(
   t => [index('artifacts_run').on(t.runId, t.name, t.id)]
 );
 
+// Row types are derived here, once, and only for the tables some other
+// module names a row of. Derive another when it is first needed.
 export type EventRow = typeof events.$inferSelect;
 export type CursorRow = typeof cursors.$inferSelect;
 export type RunRow = typeof runs.$inferSelect;
-export type GateResultRow = typeof gateResults.$inferSelect;
 export type DecisionRow = typeof decisions.$inferSelect;
-export type ApprovalRow = typeof approvals.$inferSelect;
-export type EvidenceRow = typeof evidence.$inferSelect;
-export type OutputRow = typeof outputs.$inferSelect;
 export type MemoryRow = typeof memories.$inferSelect;
 export type ArtifactRow = typeof artifacts.$inferSelect;
+export type ActivityRow = typeof activity.$inferSelect;

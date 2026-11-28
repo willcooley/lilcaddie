@@ -1,0 +1,32 @@
+{
+  "name": "change",
+  "description": "Make one change to looprig and prove it.",
+  "phases": [
+    {
+      "id": "implement",
+      "title": "Implement and verify",
+      "instructions": "Make the change. Follow docs/ENGINEERING.md. Add or update tests for it, then set the summary output to one sentence saying what changed.",
+      "gates": [
+        {
+          "type": "command",
+          "run": "pnpm verify",
+          "timeoutMs": 1200000,
+          "tailLines": 60
+        }
+      ],
+      "outputs": {
+        "summary": {
+          "type": "string",
+          "description": "One sentence: what changed."
+        }
+      }
+    },
+    {
+      "id": "report",
+      "title": "Report",
+      "instructions": "Nothing to do by hand: the report is rendered from what was recorded.",
+      "artifacts": ["change-report"],
+      "gates": [{"type": "artifact", "name": "change-report"}]
+    }
+  ]
+}

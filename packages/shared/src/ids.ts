@@ -37,7 +37,7 @@ export function parseId<K extends IdKind>(kind: K, raw: unknown): IdTypes[K] {
   ) {
     throw new LooprigError(`"${String(raw)}" is not a valid ${kind} id.`, {
       code: 'E_INVALID_INPUT',
-      hint: `${kind} ids look like ${PREFIX[kind]}_mf3k2a1b9c (see \`looprig status\` or \`looprig runs\`).`,
+      hint: `${kind} ids look like ${PREFIX[kind]}_mf3k2a1b9c (see \`looprig status\`).`,
     });
   }
   return raw as IdTypes[K];

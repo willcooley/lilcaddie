@@ -1,0 +1,182 @@
+import {describe, expect, it} from 'vitest';
+
+import {
+  DEFAULT_POLICY,
+  classifyDecision,
+  decideAfterGates,
+  type GateDecisionInput,
+} from './policy.js';
+
+/** A failing first attempt mid-loop, under the default policy. */
+const base: GateDecisionInput = {
+  allPass: false,
+  pendingApprovals: 0,
+  attempt: 1,
+  iteration: 1,
+  hasNextPhase: true,
+  policy: DEFAULT_POLICY,
+};
+
+describe('decideAfterGates', () => {
+  it('advances when every gate passes and more phases remain', () => {
+    expect(decideAfterGates({...base, allPass: true})).toMatchObject({
+      action: 'advance',
+      rule: 'gates.pass',
+    });
+  });
+
+  it('completes when every gate passes on the final phase', () => {
+    expect(
+      decideAfterGates({...base, allPass: true, hasNextPhase: false})
+    ).toMatchObject({action: 'complete'});
+  });
+
+  it('never completes while a decision is waiting for a human', () => {
+    for (const hasNextPhase of [true, false]) {
+      expect(
+        decideAfterGates({
+          ...base,
+          allPass: true,
+          hasNextPhase,
+          pendingApprovals: 2,
+        })
+      ).toMatchObject({action: 'escalate', rule: 'decisions.pending-approval'});
+    }
+  });
+
+  it('retries while attempts remain, then escalates by default', () => {
+    // Default retry is 3, so attempts 1-3 retry and the 4th failure escalates.
+    const actions = [1, 2, 3, 4].map(
+      attempt => decideAfterGates({...base, attempt, iteration: attempt}).action
+    );
+    expect(actions).toEqual(['retry', 'retry', 'retry', 'escalate']);
+  });
+
+  it('retry: 0 means one evaluation and no second chance', () => {
+    expect(
+      decideAfterGates({...base, attempt: 1, onFail: {retry: 0}})
+    ).toMatchObject({action: 'escalate'});
+  });
+
+  it("uses the phase's own fallback once its retries are spent", () => {
+    expect(
+      decideAfterGates({...base, attempt: 2, onFail: {retry: 1, then: 'abort'}})
+    ).toMatchObject({action: 'abort', rule: 'onFail.then.abort'});
+    expect(
+      decideAfterGates({
+        ...base,
+        attempt: 2,
+        onFail: {retry: 1, then: {goto: 'reproduce'}},
+      })
+    ).toEqual({
+      action: 'goto',
+      target: 'reproduce',
+      rule: 'onFail.then.goto',
+      reason: 'Gates failed 2 times; returning to phase "reproduce".',
+    });
+  });
+
+  it('a phase override of one field keeps the policy default for the other', () => {
+    // Only `then` overridden: retry stays at the policy's 3.
+    expect(
+      decideAfterGates({...base, attempt: 3, onFail: {then: 'abort'}})
+    ).toMatchObject({action: 'retry'});
+    expect(
+      decideAfterGates({...base, attempt: 4, onFail: {then: 'abort'}})
+    ).toMatchObject({action: 'abort'});
+  });
+
+  it('the iteration budget outranks remaining retries and goto', () => {
+    // Without this, a goto cycle between two phases would never terminate:
+    // each goto resets the per-phase attempt counter.
+    expect(
+      decideAfterGates({
+        ...base,
+        attempt: 1,
+        iteration: 30,
+        onFail: {retry: 5, then: {goto: 'reproduce'}},
+      })
+    ).toMatchObject({action: 'escalate', rule: 'budget.maxIterations'});
+  });
+
+  it("a loop's own budget replaces the policy's", () => {
+    expect(
+      decideAfterGates({...base, iteration: 5, maxIterations: 5})
+    ).toMatchObject({action: 'escalate', rule: 'budget.maxIterations'});
+    expect(
+      decideAfterGates({...base, iteration: 4, maxIterations: 5})
+    ).toMatchObject({action: 'retry'});
+  });
+
+  it('an exhausted budget does not block a run whose gates pass', () => {
+    expect(
+      decideAfterGates({...base, allPass: true, iteration: 999})
+    ).toMatchObject({action: 'advance'});
+  });
+
+  it('is pure: the same input gives the same decision', () => {
+    const input = {...base, attempt: 2, iteration: 7};
+    expect(decideAfterGates(input)).toEqual(decideAfterGates(input));
+  });
+});
+
+describe('classifyDecision', () => {
+  it('applies a confident two-way door autonomously', () => {
+    expect(
+      classifyDecision(
+        {reversibility: 'two-way', confidence: 0.9},
+        DEFAULT_POLICY
+      )
+    ).toEqual({status: 'applied', rule: 'two-way.autonomous'});
+  });
+
+  it('applies at exactly the confidence threshold', () => {
+    expect(
+      classifyDecision(
+        {reversibility: 'two-way', confidence: 0.5},
+        DEFAULT_POLICY
+      ).status
+    ).toBe('applied');
+  });
+
+  it('holds a one-way door for a human however confident the agent is', () => {
+    expect(
+      classifyDecision(
+        {reversibility: 'one-way', confidence: 1},
+        DEFAULT_POLICY
+      )
+    ).toEqual({status: 'pending-approval', rule: 'one-way.requires-approval'});
+  });
+
+  it('holds a low-confidence two-way door', () => {
+    expect(
+      classifyDecision(
+        {reversibility: 'two-way', confidence: 0.49},
+        DEFAULT_POLICY
+      )
+    ).toEqual({status: 'pending-approval', rule: 'confidence<0.5'});
+  });
+
+  it('never treats a non-number confidence as confident', () => {
+    // NaN < 0.5 is false, so a naive "below threshold" check would wave
+    // NaN through as an autonomous decision.
+    expect(
+      classifyDecision(
+        {reversibility: 'two-way', confidence: Number.NaN},
+        DEFAULT_POLICY
+      ).status
+    ).toBe('pending-approval');
+  });
+
+  it('lets a policy opt out of one-way approval, but not out of confidence', () => {
+    const lenient = {...DEFAULT_POLICY, oneWayRequiresApproval: false};
+    expect(
+      classifyDecision({reversibility: 'one-way', confidence: 0.9}, lenient)
+        .status
+    ).toBe('applied');
+    expect(
+      classifyDecision({reversibility: 'one-way', confidence: 0.1}, lenient)
+        .status
+    ).toBe('pending-approval');
+  });
+});

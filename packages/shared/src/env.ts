@@ -3,6 +3,8 @@
  * Reading env through `readEnv` keeps names in one place (DRY) and makes the
  * full surface greppable.
  */
+import {LooprigError} from './errors.js';
+
 export const ENV = {
   /** Overrides project root discovery. */
   root: 'LOOPRIG_ROOT',
@@ -41,6 +43,17 @@ export function envFlag(name: EnvName): boolean {
 }
 
 /**
+ * The environment for a child process: this process's environment plus
+ * looprig variables set for the child. Keys are restricted to `EnvName` so a
+ * child never receives an unregistered looprig variable.
+ */
+export function childEnv(
+  extra: Readonly<Partial<Record<EnvName, string>>> = {}
+): NodeJS.ProcessEnv {
+  return {...process.env, ...extra};
+}
+
+/**
  * Variables that mean "this process was spawned by an agent harness".
  * Human-only operations (approve, reject) refuse to run when any is set.
  */
@@ -56,7 +69,21 @@ export function agentEnvMarker(): string | undefined {
   return AGENT_ENV_MARKERS.find(name => readEnv(name) !== undefined);
 }
 
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
 /** Wall clock as ISO-8601, overridable with LOOPRIG_NOW for reproducible tests. */
 export function nowIso(): string {
-  return readEnv(ENV.now) ?? new Date().toISOString();
+  const fixed = readEnv(ENV.now);
+  if (fixed === undefined) return new Date().toISOString();
+  // The value is written into the ledger as a timestamp, so it must be one.
+  if (!ISO_INSTANT.test(fixed) || Number.isNaN(Date.parse(fixed))) {
+    throw new LooprigError(
+      `${ENV.now} is "${fixed}", which is not a timestamp.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: `Unset ${ENV.now}, or set it to an ISO-8601 instant such as 2026-01-02T03:04:05.000Z.`,
+      }
+    );
+  }
+  return fixed;
 }

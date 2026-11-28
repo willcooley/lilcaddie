@@ -11,7 +11,13 @@ export function isHarnessId(value: unknown): value is HarnessId {
 }
 
 /** Normalized lifecycle events. Each harness maps these to its own event names. */
-export const HOOK_EVENTS = ['session-start', 'stop', 'pre-tool'] as const;
+export const HOOK_EVENTS = [
+  'session-start',
+  'stop',
+  'pre-tool',
+  'post-tool',
+  'post-tool-failure',
+] as const;
 
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 
@@ -23,4 +29,7 @@ export function isHookEvent(value: unknown): value is HookEvent {
 }
 
 /** Lowercase-dashed names for loops, phases, gates, kinds. */
+/** The directory that marks a looprig project. */
+export const PROJECT_DIR = '.looprig';
+
 export const NAME_PATTERN = /^[a-z][a-z0-9-]*$/;

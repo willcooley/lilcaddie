@@ -3,6 +3,14 @@ export function lf(text: string): string {
   return text.replace(/\r\n?/g, '\n');
 }
 
+/**
+ * Drops a leading byte-order mark. Editors and shells on Windows write one,
+ * and `JSON.parse` refuses it.
+ */
+export function stripBom(text: string): string {
+  return text.startsWith('﻿') ? text.slice(1) : text;
+}
+
 /** Bounds a string, marking how much was cut. */
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;

@@ -29,6 +29,26 @@ adapters → CLI → `sync` → sandbox.
 
 Libraries go in `packages/`; the CLI and the MCP server go in `apps/`.
 
+Done so far: loops, gates, policy, engine and cursor, orchestrator, memory,
+artifacts, project loading, the MCP server and the CLI. Remaining, in order:
+call the MCP tools from a model in a real harness → bundle the CLI so hooks
+are fast → install and run the hooks in a real harness → custom gates from
+files → `sync` → autonomous driver → sandbox. Hook adapters are built.
+
+Known rough edges:
+
+- A hook call takes about 630 ms, almost all of it importing Drizzle. Bundling
+  the CLI into one file measured about 190 ms. Needs esbuild declared as a
+  dependency and a build step: the user's decision.
+- No hook has run inside a real harness. `looprig hooks config` prints
+  settings but nothing installs them.
+
+- Status and gate messages name MCP tools ("call loop_advance", "the
+  output_set tool") even when a person reads them in a terminal. The wording
+  should follow who is reading.
+- The CLI is not installable by name; it is run as
+  `node apps/cli/dist/bin.js` until something is published.
+
 ## 3. Firestarter — the default flow
 
 Requested: research the specification-driven frameworks and their practices,

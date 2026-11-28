@@ -463,8 +463,8 @@ failure blocks or allows, in a comment at the top of the module:
 | Opening the store          | closed          | Never run against a store in an unknown state.     |
 | A malformed sandbox marker | open (as stale) | A crashed sandbox must not lock the store forever. |
 
-The first two are design rules for modules that are not ported yet; hold the
-port to them.
+Gates are built and tested to this (`packages/core/src/loop/gates.ts` states
+its direction in its header). Hooks are not ported yet; hold the port to it.
 
 _Enforced by: **review**._
 
@@ -499,13 +499,13 @@ _Enforced by: **lint** (`[R1]` for `process.env`); **review** for the rest._
 ### R2 — Look before you write; respect the dependency direction
 
 ```
-packages/shared   (no runtime dependencies)
+packages/shared    (no runtime dependencies)
       ↑
-packages/core     (store, ledger; later: engine, gates, orchestrator)
+packages/core      (the engine)
       ↑
-packages/…        (harness adapters — not built yet)
+packages/harness   (hook adapters)
       ↑
-apps/…            (CLI, MCP server — not built yet)
+apps/cli, apps/mcp (things that run)
 ```
 
 - Imports point up this list only. `shared` imports nothing from the repo.
@@ -589,6 +589,14 @@ cleanup on Windows, which is a feature: it is how the D2 bug was found.
 ### T5 — Tests pass on Windows and Linux
 
 Use `path.join`, `os.tmpdir()`, and LF. Never hard-code `/tmp` or a separator.
+
+A test that needs a shell command takes it from
+`@looprig/testing` and **never launches `node`** as a
+stand-in. On the machine this was developed on, `node.exe` was measured
+crashing at startup (exit code `0xC0000005`) in about 0.2–0.9% of launches
+under parallel load. That made the suite fail roughly one run in six until the
+tests stopped launching it. A flaky test is a bug in the test: find the cause,
+do not retry it away.
 
 ### T6 — Assert on the cause, not the wrapper
 

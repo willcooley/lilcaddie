@@ -4,9 +4,11 @@ looprig is a loop-engineering framework for coding agents: loop state, gates,
 routing and memory held in SQLite **outside** the agent harness, so the same
 work continues across Claude Code, Codex, OpenCode and Gemini CLI.
 
-**Most of it is not built yet.** Read the status table in `README.md` before
-assuming a feature exists. `docs/design/reference-js/` is an unexecuted design
-draft: a specification to port from, never code to import or copy.
+**Not all of it is built.** The engine, the MCP server, the CLI and the hook
+adapters exist; `sync`, the autonomous driver and the sandbox do not. Read the
+status table in `README.md` before assuming a feature exists. Each package
+has a README saying what it is for and how to add to it; read the one for the
+package you are changing.
 
 ## Before your first edit
 
@@ -56,15 +58,19 @@ pnpm --filter @looprig/core db:generate   # after editing src/store/schema.ts
 ## Layout
 
 ```
-apps/                        things that run (CLI, MCP server) — none yet
+apps/mcp                     the MCP server (`looprig-mcp`), built on the official SDK
+apps/cli                     the command line (`looprig`); the human-only commands live here
 packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env
-packages/core                store (Drizzle schema, migrations, ledger); engine comes next
+packages/core                the engine: store, loops, gates, orchestrator, memory, artifacts
+packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode
+packages/testing             mechanical helpers shared by the test suites (private)
 packages/typescript-config   the one tsconfig every package extends
 packages/eslint-config       the one ESLint config every package extends
 docs/ENGINEERING.md          the rules
 docs/ARCHITECTURE.md         the design, and what is built versus only designed
 docs/ROADMAP.md              agreed work that is not built, in order
-docs/design/reference-js     unexecuted JavaScript design draft (do not import)
+docs/design/reference-js     leftover notes from the first draft (do not import)
+CONTRIBUTING.md              setup, where things go, what to ask first
 ```
 
 Imports point one way: `core` may import `shared`; never the reverse. Apps may

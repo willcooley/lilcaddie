@@ -1,0 +1,154 @@
+/** Starting, moving and ending runs. */
+import {parseId} from '@looprig/shared';
+import {
+  EXIT_NOT_YET,
+  EXIT_OK,
+  nonEmpty,
+  printStatus,
+  required,
+  text,
+  type Command,
+} from '../command.js';
+
+export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
+  start: {
+    usage: 'looprig start <loop> [--goal <text>] [--force]',
+    summary: 'Start a loop. --force aborts a live run first.',
+    options: {goal: {type: 'string'}, force: {type: 'boolean'}},
+    needs: 'project',
+    run: ({io, args, engine}) => {
+      const run = engine.startRun(required(args, 0, 'the loop name'), {
+        goal: nonEmpty(args, 'goal'),
+        force: args.values['force'] === true,
+        harness: 'cli',
+      });
+      io.out(`Started ${run.id} (${run.loop}).`);
+      io.out('');
+      printStatus(io, engine);
+      return EXIT_OK;
+    },
+  },
+
+  route: {
+    usage: 'looprig route [--dry-run]',
+    summary: 'Let the orchestrator choose the next loop.',
+    options: {'dry-run': {type: 'boolean'}},
+    needs: 'project',
+    run: async ({io, args, engine}) => {
+      const result = await engine.route({
+        dryRun: args.values['dry-run'] === true,
+      });
+      io.out(
+        `${result.dryRun && result.action === 'start' ? 'would ' : ''}${result.action}${result.to === null ? '' : ` → ${result.to}`}: ${result.reason}`
+      );
+      for (const trace of result.traces) {
+        io.out(
+          `  ${trace.matched ? '✓' : '·'} ${trace.route} → ${trace.to}: ${trace.why}`
+        );
+      }
+      return EXIT_OK;
+    },
+  },
+
+  check: {
+    usage: 'looprig check',
+    summary: "Evaluate the current phase's gates without moving the run.",
+    needs: 'project',
+    run: async ({io, engine}) => {
+      const results = await engine.checkGates();
+      if (results.length === 0) {
+        io.out('This phase has no exit gates.');
+        return EXIT_OK;
+      }
+      for (const result of results) {
+        io.out(
+          result.pass
+            ? `✓ ${result.gate}`
+            : `✗ ${result.gate} — ${result.message}`
+        );
+      }
+      return results.every(result => result.pass) ? EXIT_OK : EXIT_NOT_YET;
+    },
+  },
+
+  advance: {
+    usage: 'looprig advance',
+    summary: 'Evaluate the gates and apply the policy.',
+    needs: 'project',
+    run: async ({io, engine}) => {
+      const advanced = await engine.advance();
+      switch (advanced.outcome) {
+        case 'not-active':
+          io.out(
+            `Nothing was evaluated: run ${advanced.run.id} is ${advanced.run.status}.`
+          );
+          return EXIT_NOT_YET;
+        case 'concurrent':
+          io.out('Another process advanced this run first. Nothing recorded.');
+          return EXIT_NOT_YET;
+        case 'advanced':
+        case 'completed':
+          io.out(`${advanced.outcome}: ${advanced.decision.reason}`);
+          return EXIT_OK;
+        // The run moved, but because its gates failed: that is not success.
+        case 'goto':
+        case 'retry':
+        case 'escalated':
+        case 'failed':
+          io.out(`${advanced.outcome}: ${advanced.decision.reason}`);
+          for (const result of advanced.results) {
+            if (!result.pass) io.out(`✗ ${result.gate} — ${result.message}`);
+          }
+          return EXIT_NOT_YET;
+      }
+    },
+  },
+
+  pause: {
+    usage: 'looprig pause',
+    summary: 'Pause the active run.',
+    needs: 'project',
+    run: ({io, engine}) => {
+      io.out(`Paused run ${engine.pause().id}.`);
+      return EXIT_OK;
+    },
+  },
+
+  resume: {
+    usage: 'looprig resume',
+    summary: 'Resume a paused run.',
+    needs: 'project',
+    run: ({io, engine}) => {
+      io.out(`Resumed run ${engine.resume().id}.`);
+      return EXIT_OK;
+    },
+  },
+
+  abort: {
+    usage: 'looprig abort [<run-id>] [--reason <text>]',
+    summary: 'End a live run without completing it.',
+    options: {reason: {type: 'string'}},
+    needs: 'project',
+    run: ({io, args, engine}) => {
+      const target = args.positionals[0];
+      const run = engine.abort(
+        target === undefined ? undefined : parseId('run', target),
+        text(args, 'reason')
+      );
+      io.out(`Aborted run ${run.id}.`);
+      return EXIT_OK;
+    },
+  },
+
+  reset: {
+    usage: 'looprig reset [--goal <text>]',
+    summary: 'Begin a new epoch: clear the cursor after done or halted.',
+    options: {goal: {type: 'string'}},
+    needs: 'project',
+    run: ({io, args, engine}) => {
+      const cursor = engine.resetCursor({goal: nonEmpty(args, 'goal')});
+      io.out(`Cursor ${cursor.id} is idle at epoch ${cursor.epoch}.`);
+      return EXIT_OK;
+    },
+  },
+};
