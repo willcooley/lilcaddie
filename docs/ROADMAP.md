@@ -32,23 +32,28 @@ Libraries go in `packages/`; the CLI and the MCP server go in `apps/`.
 Done so far: loops, gates, policy, engine and cursor, orchestrator, memory,
 artifacts, project loading, the MCP server and the CLI. A model has driven a
 loop through the MCP tools in a real harness (Claude Code, on this
-repository's own `change` loop). Remaining, in order: bundle the CLI so hooks
-are fast → install and run the hooks in a real harness → custom gates from
-files → `sync` → autonomous driver → sandbox. Hook adapters are built.
+repository's own `change` loop). Custom gates load from `.looprig/gates/`,
+`sync` writes skills and commands out per harness, and `hooks install`
+merges the hooks into a harness's settings. The CLI is bundled into one
+file, which took a hook call from about 510 ms to about 120 ms. Remaining,
+in order: run the hooks, and the synced skills and commands, in each real
+harness → autonomous driver → sandbox.
 
 Known rough edges:
 
-- A hook call takes about 630 ms, almost all of it importing Drizzle. Bundling
-  the CLI into one file measured about 190 ms. Needs esbuild declared as a
-  dependency and a build step: the user's decision.
-- No hook has run inside a real harness. `looprig hooks config` prints
-  settings but nothing installs them.
+- The MCP server is not bundled. It starts once per session, so its startup
+  matters far less than a hook's.
+- No hook has run inside a real harness, and the layouts `sync` writes for
+  Codex, Gemini CLI and OpenCode follow documentation only.
+- OpenCode gets no hooks: it loads plugins, and looprig does not generate one.
+- `sync` copies skills and commands; it does not yet generate a context file
+  (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) or write the MCP entry.
 
 - Status and gate messages name MCP tools ("call loop_advance", "the
   output_set tool") even when a person reads them in a terminal. The wording
   should follow who is reading.
 - The CLI is not installable by name; it is run as
-  `node apps/cli/dist/bin.js` until something is published.
+  `node apps/cli/dist/looprig.js` until something is published.
 
 ## 3. Firestarter — the default flow
 

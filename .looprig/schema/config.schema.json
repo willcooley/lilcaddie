@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "policy": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "retry": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "then": {
+          "type": "string",
+          "enum": ["escalate", "abort"]
+        },
+        "maxIterations": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "minConfidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "oneWayRequiresApproval": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -4,7 +4,7 @@ The human's interface: start and inspect loops, and the commands only a human
 may issue — approve, reject, abort. Agents use the MCP server instead.
 
 ```sh
-node dist/bin.js help          # nothing is published yet
+node dist/looprig.js help      # nothing is published yet
 ```
 
 ## Layout
@@ -19,6 +19,25 @@ src/
 ```
 
 `commands/README.md` shows how a command line runs, step by step.
+
+## Two builds of the same program
+
+`pnpm build` compiles `src/` to `dist/` with `tsc`, then
+`scripts/bundle.mjs` bundles `dist/bin.js` and everything it imports into one
+file, `dist/looprig.js`. That file is what `looprig` runs: it starts in about
+a quarter of the time, which matters because a harness starts it for every
+hook.
+
+| File              | Is                                                |
+| ----------------- | ------------------------------------------------- |
+| `dist/bin.js`     | The unbundled program; imports the other packages |
+| `dist/looprig.js` | The same program in one file                      |
+| `dist/drizzle/`   | The store's migrations, copied beside the bundle  |
+
+`better-sqlite3` is a native addon and stays outside the bundle, which is why
+this package declares it as a dependency although no source file here imports
+it. Tests run against `src/`, never the bundle; after changing how the bundle
+is built, run a command through `dist/looprig.js` by hand.
 
 **To add a command:** add an entry to the group it belongs to in `commands/`.
 It is listed in `help` and dispatched automatically. A new group is a new file

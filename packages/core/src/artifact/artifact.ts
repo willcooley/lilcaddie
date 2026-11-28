@@ -34,6 +34,10 @@ const RESERVED_PROJECT_DIRS: ReadonlySet<string> = new Set([
   'state',
   'loops',
   'artifacts',
+  'gates',
+  'skills',
+  'commands',
+  'schema',
 ]);
 
 /**

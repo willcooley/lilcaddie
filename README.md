@@ -38,7 +38,7 @@ and continues in another tool: Claude Code, Codex, OpenCode or Gemini CLI.
 - [Artifacts](#artifacts)
 - [Connecting an agent](#connecting-an-agent)
 - [Command reference](#command-reference)
-- [Extending looprig](#extending-looprig)
+- [Extending looprig](#extending-looprig) (custom gates, skills and commands, editor support)
 - [Status](#status)
 - [Developing looprig](#developing-looprig)
 
@@ -56,21 +56,24 @@ pnpm build
 
 That produces two programs:
 
-| Program       | Path                   | For                        |
-| ------------- | ---------------------- | -------------------------- |
-| `looprig`     | `apps/cli/dist/bin.js` | You, in a terminal         |
-| `looprig-mcp` | `apps/mcp/dist/bin.js` | An agent harness, over MCP |
+| Program       | Path                       | For                        |
+| ------------- | -------------------------- | -------------------------- |
+| `looprig`     | `apps/cli/dist/looprig.js` | You, in a terminal         |
+| `looprig-mcp` | `apps/mcp/dist/bin.js`     | An agent harness, over MCP |
+
+`looprig.js` is the whole CLI bundled into one file, so it starts quickly;
+that matters for hooks, which start it on every call.
 
 Nothing is installed on your `PATH`. Give the CLI a short name in your shell:
 
 ```sh
 # bash / zsh
-alias looprig='node /path/to/looprig/apps/cli/dist/bin.js'
+alias looprig='node /path/to/looprig/apps/cli/dist/looprig.js'
 ```
 
 ```powershell
 # PowerShell
-function looprig { node "C:\path\to\looprig\apps\cli\dist\bin.js" @args }
+function looprig { node "C:\path\to\looprig\apps\cli\dist\looprig.js" @args }
 ```
 
 Check it:
@@ -90,8 +93,9 @@ looprig init
 ```
 
 This creates `.looprig/loops/example.json`, a loop with one phase whose exit
-gate is "evidence of kind `done` was recorded", and a `.gitignore` that keeps
-the store out of git.
+gate is "evidence of kind `done` was recorded". It also creates a report
+template, JSON Schemas so your editor can check loop files, and a
+`.gitignore` that keeps the store out of git.
 
 ```sh
 looprig start example --goal "Try looprig"
@@ -117,7 +121,8 @@ looprig advance
 completed: All exit gates of the final phase passed.
 ```
 
-Everything that happened is in the ledger:
+The run also rendered a report from what was recorded, at
+`.looprig/reports/<run-id>.md`. Everything that happened is in the ledger:
 
 ```sh
 looprig ledger query
@@ -234,10 +239,10 @@ is checked strictly: an unknown key is an error, so a typo such as `gate` for
 }
 ```
 
-Check it loads, then start it:
+Check it, then start it:
 
 ```sh
-looprig loops
+looprig validate
 looprig start bugfix --goal "Login fails for emails with a plus sign"
 ```
 
@@ -433,7 +438,13 @@ repository root:
 }
 ```
 
-| Harness     | Where the same entry goes                       | Tried here? |
+```sh
+looprig mcp config claude --command node --arg /path/to/looprig/apps/mcp/dist/bin.js
+```
+
+prints that entry for any of the four harnesses, in the format each one reads.
+
+| Harness     | Where the entry goes                            | Tried here? |
 | ----------- | ----------------------------------------------- | ----------- |
 | Claude Code | `.mcp.json`                                     | Yes         |
 | Codex CLI   | `[mcp_servers.looprig]` in `.codex/config.toml` | No          |
@@ -467,49 +478,62 @@ back if it tries to stop while gates fail, and an edit to a protected file is
 refused before it happens.
 
 ```sh
-looprig hooks config claude --command "node /path/to/looprig/apps/cli/dist/bin.js"
+looprig hooks install claude --command "node /path/to/looprig/apps/cli/dist/looprig.js"
 ```
 
-This prints settings to merge into the harness's configuration (`claude`,
-`codex` or `gemini`; OpenCode uses plugins and has no file to generate). It
-installs nothing, because a stop hook affects every session in the
-repository.
+This merges looprig's hooks into the harness's settings file (`claude`,
+`codex` or `gemini`; OpenCode uses plugins and has no file to write). Your
+other settings and hooks are kept, running it twice changes nothing, and
+`looprig hooks uninstall claude` takes out exactly what it added.
+`looprig hooks config claude` prints the settings without writing them.
 
-Know before you install them: **no hook has yet run inside a real harness**,
-and each hook call takes about 630 ms, so the per-tool-call hooks
-(`PostToolUse`) are too slow to leave on. The session-start and stop hooks
-run once per turn and are fine. Hooks always exit 0 and fail open: a broken
+Installing is refused inside an agent process: a stop hook governs every
+session in the repository, so a person decides.
+
+Know before you install them: **no hook has yet run inside a real harness**.
+Each hook call starts a process and takes about 120 ms with the bundled CLI.
+By default only the hooks that run once per turn are installed; `--all` adds
+the ones that record every tool call, at that cost per call.
+
+Hooks always exit 0 and fail open: a broken
 hook never traps the agent.
 
 ## Command reference
 
-| Command                                     | Does                                                    |
-| ------------------------------------------- | ------------------------------------------------------- |
-| `looprig init`                              | Creates `.looprig/` with an example loop                |
-| `looprig status`                            | Cursor, run, phase, gates and what is waiting           |
-| `looprig loops`                             | Lists the loops; also the quickest way to validate them |
-| `looprig start <loop> [--goal] [--force]`   | Starts a loop. `--force` aborts a live run first        |
-| `looprig route [--dry-run]`                 | Lets the orchestrator choose the next loop              |
-| `looprig check`                             | Evaluates the gates without moving the run              |
-| `looprig advance`                           | Evaluates the gates and applies the policy              |
-| `looprig pause` / `resume`                  | Holds and releases the active run                       |
-| `looprig abort [<run-id>] [--reason]`       | Ends a live run                                         |
-| `looprig reset [--goal]`                    | Begins a new epoch after `$done` or a halt              |
-| `looprig approve [<run-id>\|<decision-id>]` | **Human only.** Approves a decision or a run            |
-| `looprig reject <decision-id>`              | **Human only.** Rejects a pending decision              |
-| `looprig evidence add <kind> <summary>`     | Records evidence                                        |
-| `looprig output set <key> <value>`          | Sets an output                                          |
-| `looprig decide <question> ...`             | Records a decision                                      |
-| `looprig memory add <content>`              | Keeps a lesson (`--kind`, `--scope`, `--key`, `--tag`)  |
-| `looprig memory recall [<query>]`           | Searches memory                                         |
-| `looprig artifact render <name>`            | Renders an artifact                                     |
-| `looprig artifact verify`                   | Checks every artifact is unedited and reproducible      |
-| `looprig ledger query`                      | Reads the history (`--kind`, `--run`, `--text`)         |
-| `looprig ledger verify`                     | Checks the ledger has not been altered                  |
-| `looprig activity [--errors]`               | Every tool call and command, newest first               |
-| `looprig activity summary`                  | Calls and errors per tool                               |
-| `looprig hook <harness> <event>`            | Called by a harness, payload on stdin                   |
-| `looprig hooks config <harness>`            | Prints hook settings for a harness                      |
+| Command                                     | Does                                                   |
+| ------------------------------------------- | ------------------------------------------------------ |
+| `looprig init`                              | Creates `.looprig/` with an example loop               |
+| `looprig status`                            | Cursor, run, phase, gates and what is waiting          |
+| `looprig loops`                             | Lists the loops and their phases                       |
+| `looprig validate`                          | Checks every definition; changes nothing               |
+| `looprig schema <kind>` / `--write`         | Prints a JSON Schema, or writes them all for editors   |
+| `looprig sync [--check] [--force]`          | Writes skills and commands out for each harness        |
+| `looprig start <loop> [--goal] [--force]`   | Starts a loop. `--force` aborts a live run first       |
+| `looprig route [--dry-run]`                 | Lets the orchestrator choose the next loop             |
+| `looprig check`                             | Evaluates the gates without moving the run             |
+| `looprig advance`                           | Evaluates the gates and applies the policy             |
+| `looprig pause` / `resume`                  | Holds and releases the active run                      |
+| `looprig abort [<run-id>] [--reason]`       | Ends a live run                                        |
+| `looprig reset [--goal]`                    | Begins a new epoch after `$done` or a halt             |
+| `looprig approve [<run-id>\|<decision-id>]` | **Human only.** Approves a decision or a run           |
+| `looprig reject <decision-id>`              | **Human only.** Rejects a pending decision             |
+| `looprig evidence add <kind> <summary>`     | Records evidence                                       |
+| `looprig output set <key> <value>`          | Sets an output                                         |
+| `looprig decide <question> ...`             | Records a decision                                     |
+| `looprig memory add <content>`              | Keeps a lesson (`--kind`, `--scope`, `--key`, `--tag`) |
+| `looprig memory recall [<query>]`           | Searches memory                                        |
+| `looprig artifact render <name>`            | Renders an artifact                                    |
+| `looprig artifact verify`                   | Checks every artifact is unedited and reproducible     |
+| `looprig ledger query`                      | Reads the history (`--kind`, `--run`, `--text`)        |
+| `looprig ledger verify`                     | Checks the ledger has not been altered                 |
+| `looprig activity [--errors]`               | Every tool call and command, newest first              |
+| `looprig activity summary`                  | Calls and errors per tool                              |
+| `looprig hook <harness> <event>`            | Called by a harness, payload on stdin                  |
+| `looprig hooks config <harness>`            | Prints hook settings for a harness                     |
+| `looprig hooks install <harness> [--all]`   | **Human only.** Merges the hooks into its settings     |
+| `looprig hooks uninstall <harness>`         | **Human only.** Removes them again                     |
+| `looprig mcp config <harness>`              | Prints the MCP server entry for a harness              |
+| `looprig --version`                         | Prints the version                                     |
 
 `looprig <command> --help` shows a command's usage. Exit codes: `0` ok, `1`
 error, `2` "not yet" (gates or a verification failing).
@@ -527,15 +551,17 @@ error, `2` "not yet" (gates or a verification failing).
 Most of what you will want to change is data in `.looprig/`, and needs no
 code:
 
-| To                                    | Do                                                  |
-| ------------------------------------- | --------------------------------------------------- |
-| Add a workflow                        | Add `.looprig/loops/<name>.json`                    |
-| Change what "done" means for a step   | Edit that phase's `gates`                           |
-| Change how forgiving a step is        | `onFail` on the phase, or `policy` in `config.json` |
-| Chain workflows together              | Add routes to `.looprig/orchestrator.json`          |
-| Produce a report or an ADR            | Add an artifact template and name it in a phase     |
-| Stop an agent rewriting its own tests | `protect` those paths in the phase                  |
-| Require sign-off                      | Add an `approval` gate                              |
+| To                                    | Do                                                   |
+| ------------------------------------- | ---------------------------------------------------- |
+| Add a workflow                        | Add `.looprig/loops/<name>.json`                     |
+| Change what "done" means for a step   | Edit that phase's `gates`                            |
+| Change how forgiving a step is        | `onFail` on the phase, or `policy` in `config.json`  |
+| Chain workflows together              | Add routes to `.looprig/orchestrator.json`           |
+| Produce a report or an ADR            | Add an artifact template and name it in a phase      |
+| Stop an agent rewriting its own tests | `protect` those paths in the phase                   |
+| Require sign-off                      | Add an `approval` gate                               |
+| Check something no built-in gate does | Add `.looprig/gates/<name>.mjs`                      |
+| Give every harness a skill or command | Add it under `.looprig/skills` or `commands`; `sync` |
 
 Changes take effect on the next command or tool call; nothing needs
 restarting. A run already in progress refuses to continue if its loop's
@@ -556,34 +582,119 @@ place, and each place has a README with the steps:
 
 ### Custom gates
 
-A custom gate is a function, so it cannot live in a JSON file. The engine
-accepts a registry of them when a project is opened from code:
+When no built-in gate fits, write one. A custom gate is a file,
+`.looprig/gates/<name>.mjs`, whose default export decides pass or fail:
 
-```ts
-import {openProject} from '@looprig/core';
+`.looprig/gates/coverage-above.mjs`:
 
-const {engine, close} = openProject(process.cwd(), {
-  gates: {
-    'coverage-above': async (context, gate) => {
-      const result = await context.exec('npm run coverage --silent');
-      const percent = Number(/(\d+(\.\d+)?)%/.exec(result.output)?.[1]);
-      const wanted = Number(gate.options['percent'] ?? 80);
-      return {
-        pass: percent >= wanted,
-        message: `Coverage is ${percent}%; ${wanted}% is required. Add tests for the uncovered lines.`,
-      };
-    },
-  },
-});
+```js
+export default async (context, gate) => {
+  const result = await context.exec('npm run coverage --silent');
+  const percent = Number(/(\d+(\.\d+)?)%/.exec(result.output)?.[1]);
+  const wanted = Number(gate.options.percent ?? 80);
+  return {
+    pass: percent >= wanted,
+    message: `Coverage is ${percent}%; ${wanted}% is required. Add tests for the uncovered lines.`,
+  };
+};
 ```
 
-referenced from a loop as
-`{"type": "custom", "name": "coverage-above", "options": {"percent": 85}}`.
+A loop refers to it by the file's name:
 
-**The shipped `looprig` and `looprig-mcp` programs do not load custom gates
-yet.** A loop that names one fails that gate, closed, with a message saying
-it is not registered. Until loading them from files is built, a `command`
-gate running your own script does the same job and works everywhere.
+```json
+{"type": "custom", "name": "coverage-above", "options": {"percent": 85}}
+```
+
+The function receives a `context` and the gate as written in the loop:
+
+| `context.`               | Gives                                                        |
+| ------------------------ | ------------------------------------------------------------ |
+| `root`                   | Absolute path of the repository                              |
+| `phase`                  | The current phase's definition                               |
+| `exec(command, options)` | Runs a shell command; resolves to `{code, timedOut, output}` |
+| `evidence(kind, scope)`  | Evidence records of that kind, in this `'phase'` or `'run'`  |
+| `outputs()`              | Outputs recorded so far in this run                          |
+| `approvals()`            | Human approvals granted in this phase                        |
+| `artifact(name)`         | The latest render of an artifact: `{path, sha256}` or null   |
+
+It returns `{pass, message}`, and may add an `evidence` object that is stored
+with the result. **The message is a prompt**: the agent reads it, so say what
+is wrong and what to do.
+
+Three things to know:
+
+- **It fails closed.** A gate that throws, has a syntax error, has no default
+  export or returns anything but `{pass, message}` is a failed gate, and the
+  agent is told why.
+- **It runs only when judged.** `looprig status`, `loops` and `validate` list
+  gate files but never import them. A gate's code runs at the same moment a
+  `command` gate would run a shell command from the same repository, with
+  the same trust.
+- **Edits take effect at once**, even in a running MCP server.
+
+`looprig validate` reports a loop that names a gate with no file.
+
+### Skills and commands for every harness
+
+Each harness reads skills and custom commands from its own folders, in its
+own format. Keep one copy in `.looprig/` and let `sync` write the rest:
+
+```
+.looprig/skills/<name>/SKILL.md   →  .claude/skills/<name>/     (Claude Code)
+  (plus any files beside it)         .agents/skills/<name>/     (Codex, Gemini CLI, OpenCode)
+
+.looprig/commands/<name>.md       →  .claude/commands/<name>.md
+                                     .opencode/commands/<name>.md
+                                     .gemini/commands/<name>.toml
+```
+
+A command is a prompt, with `$ARGUMENTS` where the user's words go and an
+optional description:
+
+`.looprig/commands/fix-issue.md`:
+
+```
+---
+description: Fix a numbered issue
+---
+Fix issue $ARGUMENTS. Start with loop_status.
+```
+
+```sh
+looprig sync            # write the harness files
+looprig sync --check    # exit 2 if any of them has drifted; for CI
+```
+
+`sync` records what it wrote in `.looprig/sync.lock.json`, so it can tell its
+own files from yours. It will not overwrite a file it did not write, or one
+that was edited after it wrote it; it names the file and stops, having
+written nothing. `--force` replaces them. A source that is deleted has its
+generated files removed. `--harness <name>` limits it to some harnesses.
+
+Commit the lockfile and the generated files, so a clone works without running
+anything. A phase names the skill an agent should use with `"skill": "<name>"`.
+
+The Claude Code layout follows its documentation; the other three follow
+their vendors' documentation and **have not been run in those harnesses**.
+Codex has no project command format looprig knows of, so it gets skills only.
+
+### Editor support
+
+`looprig init` writes a JSON Schema for each kind of definition file into
+`.looprig/schema/`, generated from the same schemas looprig parses with. A
+file that names one gets completion and inline errors in any editor that
+understands JSON Schema:
+
+```json
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "bugfix",
+  "phases": []
+}
+```
+
+`looprig schema --write` refreshes them after an upgrade, and
+`looprig schema loop` prints one.
 
 ## Status
 
@@ -599,8 +710,9 @@ gate running your own script does the same job and works everywhere.
 | MCP server, twelve tools                                   | Built, tested; driven by a model in Claude Code                         |
 | MCP with Codex, Gemini CLI, OpenCode                       | Expected from the protocol; **not tried**                               |
 | Hook adapters                                              | Built, tested with documented payloads; **never run in a real harness** |
-| Custom gates in the shipped programs                       | Not built (library only)                                                |
-| `sync` of skills and commands to each harness              | Planned                                                                 |
+| Custom gates from `.looprig/gates/`                        | Built, tested                                                           |
+| `sync` of skills and commands to each harness              | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**    |
+| JSON Schemas, `validate`, `hooks install`, `mcp config`    | Built, tested                                                           |
 | Autonomous driver (`looprig run`)                          | Planned                                                                 |
 | Docker sandbox                                             | Planned                                                                 |
 | Published packages                                         | No; run from a clone                                                    |

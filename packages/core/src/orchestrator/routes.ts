@@ -145,9 +145,16 @@ const routeSchema = z.strictObject({
 });
 
 const orchestratorSchema = z.strictObject({
+  /** Lets an editor validate and complete the file. Ignored by looprig. */
+  $schema: z.string().optional(),
   routes: z.array(routeSchema).min(1),
   maxHops: z.number().int().min(1).max(MAX_MAX_HOPS).default(DEFAULT_MAX_HOPS),
 });
+
+/** The JSON Schema of `orchestrator.json`, as an editor would use it. */
+export function orchestratorJsonSchema(): unknown {
+  return z.toJSONSchema(orchestratorSchema, {io: 'input'});
+}
 
 export type Route = Readonly<z.infer<typeof routeSchema>>;
 

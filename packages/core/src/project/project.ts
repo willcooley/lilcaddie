@@ -7,12 +7,13 @@
  *     orchestrator.json      optional: routing rules
  *     artifacts/<name>.json  { "output": "...", "template": "<file>" }
  *     artifacts/<file>       the template body the JSON names
+ *     gates/<name>.mjs       custom gates (code; see custom_gates.ts)
  *     state/looprig.db       the store (created on first use)
  *
  * Every definition is JSON: data, never code. Loading a project therefore
- * never executes anything from the repository. The cost is that custom gates,
- * which are code, are not loaded from files yet; they are passed in by the
- * host.
+ * never executes anything from the repository. Custom gates are code, so
+ * they are only listed here; a gate's module is imported when that gate is
+ * judged, the same moment a command gate would run a shell command.
  *
  * FAILURE DIRECTION: CLOSED. Any file that cannot be read or parsed stops the
  * load with an error naming the file. A project is never half-loaded.
@@ -23,6 +24,7 @@ import {z} from 'zod';
 
 import {
   LooprigError,
+  assertNever,
   errorChain,
   isDirectory,
   isInside,
@@ -34,14 +36,21 @@ import {
   type ArtifactTemplate,
 } from '../artifact/artifact.js';
 import {Engine} from '../engine/engine.js';
-import {parseLoop, type Loop} from '../loop/definition.js';
+import {loopJsonSchema, parseLoop, type Loop} from '../loop/definition.js';
 import type {GateRegistry} from '../loop/gates.js';
 import {DEFAULT_POLICY, type Policy} from '../loop/policy.js';
-import {parseOrchestrator, type Orchestrator} from '../orchestrator/routes.js';
+import {
+  orchestratorJsonSchema,
+  parseOrchestrator,
+  type Orchestrator,
+} from '../orchestrator/routes.js';
+import {loadCustomGates} from './custom_gates.js';
 import {openStore, type Store} from '../store/store.js';
 import {PROJECT_DIR, findProjectRoot, resolveStoreFile} from './locate.js';
 
 const configSchema = z.strictObject({
+  /** Lets an editor validate and complete the file. Ignored by looprig. */
+  $schema: z.string().optional(),
   policy: z
     .strictObject({
       retry: z.number().int().min(0).max(20),
@@ -56,11 +65,41 @@ const configSchema = z.strictObject({
 
 /** An artifact's JSON file: where it is written and which file is its body. */
 const artifactFileSchema = z.strictObject({
+  /** Lets an editor validate and complete the file. Ignored by looprig. */
+  $schema: z.string().optional(),
   output: z.string().min(1),
   /** Template body file, relative to `.looprig/artifacts/`. */
   template: z.string().min(1),
   description: z.string().optional(),
 });
+
+/** The kinds of definition file a project holds. */
+export const DEFINITION_KINDS = [
+  'loop',
+  'orchestrator',
+  'artifact',
+  'config',
+] as const;
+export type DefinitionKind = (typeof DEFINITION_KINDS)[number];
+
+/**
+ * The JSON Schema of one kind of definition file, generated from the same
+ * schema the loader parses with, so the two cannot disagree.
+ */
+export function definitionJsonSchema(kind: DefinitionKind): unknown {
+  switch (kind) {
+    case 'loop':
+      return loopJsonSchema();
+    case 'orchestrator':
+      return orchestratorJsonSchema();
+    case 'artifact':
+      return z.toJSONSchema(artifactFileSchema, {io: 'input'});
+    case 'config':
+      return z.toJSONSchema(configSchema, {io: 'input'});
+    default:
+      return assertNever(kind, 'definition kind');
+  }
+}
 
 export interface Project {
   /** Absolute path of the repository root (the parent of `.looprig`). */
@@ -71,6 +110,8 @@ export interface Project {
   readonly orchestrator: Orchestrator | null;
   readonly artifacts: ReadonlyMap<string, ArtifactTemplate>;
   readonly policy: Policy;
+  /** Custom gates from `.looprig/gates/`. Listed here; run only when judged. */
+  readonly gates: GateRegistry;
 }
 
 export interface OpenProject {
@@ -258,6 +299,7 @@ export function loadProject(start: string): Project {
     orchestrator,
     artifacts: loadArtifacts(directory),
     policy,
+    gates: loadCustomGates(directory),
   };
 }
 
@@ -281,7 +323,8 @@ export function openProject(
       store,
       root: project.root,
       loops: project.loops,
-      gates: options.gates,
+      // A gate passed in code replaces a file of the same name.
+      gates: {...project.gates, ...options.gates},
       policy: project.policy,
       actor: options.actor,
       orchestrator: project.orchestrator ?? undefined,

@@ -9,6 +9,7 @@ export * from './loop/policy.js';
 export * from './memory/memory.js';
 export * from './orchestrator/routes.js';
 export * from './orchestrator/worktree.js';
+export * from './project/custom_gates.js';
 export * from './project/locate.js';
 export * from './project/log_activity.js';
 export * from './project/project.js';

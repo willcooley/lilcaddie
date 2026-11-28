@@ -7,6 +7,7 @@ knows where files live; everything below it is handed parsed values.
 | ----------------- | ------------------------------------------------------------------------ |
 | `locate.ts`       | `findProjectRoot`: walk up to the directory holding `.looprig/`          |
 | `project.ts`      | `loadProject` (read and validate), `openProject` (plus store and engine) |
+| `custom_gates.ts` | `loadCustomGates`: gates from `.looprig/gates/`, imported lazily         |
 | `record.ts`       | `openRecord`: the store alone, for reading history                       |
 | `log_activity.ts` | `logActivity`: record one call, never throwing                           |
 
@@ -20,11 +21,14 @@ knows where files live; everything below it is handed parsed values.
     orchestrator.json       optional: routes between loops
     artifacts/<name>.json   { "output": "...", "template": "<file>" }
     artifacts/<file>        the template body that JSON names
+    gates/<name>.mjs        custom gates: listed at load, imported when judged
+    skills/, commands/      sources for `looprig sync` (read by @looprig/harness)
+    schema/                 JSON Schemas for editors (generated)
     state/looprig.db        the store, created on first use (not committed)
 ```
 
-Everything is JSON: data, never code. Loading a project executes nothing from
-the repository.
+Definitions are JSON: data, never code. Loading a project executes nothing
+from the repository, including its custom gates, which are only listed.
 
 ## Opening one
 
@@ -66,9 +70,11 @@ crashing a server.
   are errors, so a typo is reported instead of ignored. (D1)
 - **An error names the file** and says how to fix it.
 - **Validate before acquiring; release on every path.** (D2)
-- **Custom gates are code, so they cannot come from these files.** A caller
-  passes them as `openProject(cwd, {gates})`. The shipped CLI and MCP server
-  pass none; loading them from files is on the roadmap.
+- **Custom gates are code, and loading must not run code.** `custom_gates.ts`
+  lists `.looprig/gates/*.mjs` and wraps each in a function that imports the
+  module only when the gate is judged. A caller may also pass gates as
+  `openProject(cwd, {gates})`; one passed in code replaces a file of the same
+  name.
 
 ## Adding a project file
 

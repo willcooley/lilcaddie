@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@looprig/shared": "workspace:*",
-    "better-sqlite3": "^13.2.0",
+    "better-sqlite3": "catalog:",
     "drizzle-orm": "^0.45.4",
     "zod": "catalog:"
   },

@@ -9,6 +9,7 @@ of a project: what each file is for, and what gets committed.
   artifacts/change-report.json where the report goes, and which template renders it
   artifacts/change-report.md   the report template
   reports/<run-id>.md          rendered reports, one per run (committed)
+  schema/*.schema.json         JSON Schemas the definitions name, for editors
   state/looprig.db             the store: ledger, runs, memory (NOT committed)
 ```
 
@@ -31,11 +32,11 @@ From an agent connected to the MCP server (see `.mcp.json` at the root):
 From a terminal, after `pnpm build`:
 
 ```sh
-node apps/cli/dist/bin.js start change --goal "What this change is for"
-node apps/cli/dist/bin.js status
-node apps/cli/dist/bin.js output set summary "One sentence: what changed."
-node apps/cli/dist/bin.js advance        # runs pnpm verify; exit 2 means not yet
-node apps/cli/dist/bin.js advance        # renders the report and completes
+node apps/cli/dist/looprig.js start change --goal "What this change is for"
+node apps/cli/dist/looprig.js status
+node apps/cli/dist/looprig.js output set summary "One sentence: what changed."
+node apps/cli/dist/looprig.js advance        # runs pnpm verify; exit 2 means not yet
+node apps/cli/dist/looprig.js advance        # renders the report and completes
 ```
 
 ## What to commit

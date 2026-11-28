@@ -12,6 +12,12 @@ catalogs:
     '@types/node':
       specifier: ^24.0.0
       version: 24.19.4
+    better-sqlite3:
+      specifier: ^13.2.0
+      version: 13.2.0
+    esbuild:
+      specifier: ^0.28.2
+      version: 0.28.2
     eslint:
       specifier: ^10.16.0
       version: 10.16.0
@@ -53,6 +59,9 @@ importers:
       '@looprig/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      better-sqlite3:
+        specifier: 'catalog:'
+        version: 13.2.0
     devDependencies:
       '@looprig/eslint-config':
         specifier: workspace:*
@@ -66,6 +75,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.4
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
       eslint:
         specifier: 'catalog:'
         version: 10.16.0
@@ -119,7 +131,7 @@ importers:
         specifier: workspace:*
         version: link:../shared
       better-sqlite3:
-        specifier: ^13.2.0
+        specifier: 'catalog:'
         version: 13.2.0
       drizzle-orm:
         specifier: ^0.45.4

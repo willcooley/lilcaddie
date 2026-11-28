@@ -1,4 +1,5 @@
 {
+  "$schema": "../schema/artifact.schema.json",
   "output": ".looprig/reports/{{run.id}}.md",
   "template": "change-report.md",
   "description": "What a change run did, rendered from the ledger."

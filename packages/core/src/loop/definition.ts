@@ -180,6 +180,8 @@ const phaseSchema = z.strictObject({
 });
 
 const loopSchema = z.strictObject({
+  /** Lets an editor validate and complete the file. Ignored by looprig. */
+  $schema: z.string().optional(),
   name: nameSchema,
   version: z
     .union([z.string().min(1), z.number()])
@@ -198,6 +200,11 @@ const loopSchema = z.strictObject({
     .default({}),
   phases: z.array(phaseSchema).min(1),
 });
+
+/** The JSON Schema of a loop file, as an editor would use it. */
+export function loopJsonSchema(): unknown {
+  return z.toJSONSchema(loopSchema, {io: 'input'});
+}
 
 type GateSpec = z.infer<typeof gateSchema>;
 type PhaseSpec = z.infer<typeof phaseSchema>;
@@ -218,7 +225,7 @@ export interface Phase extends Readonly<Omit<PhaseSpec, 'gates' | 'title'>> {
   readonly gates: readonly Gate[];
 }
 
-export interface Loop extends Readonly<Omit<LoopSpec, 'phases'>> {
+export interface Loop extends Readonly<Omit<LoopSpec, 'phases' | '$schema'>> {
   readonly phases: readonly Phase[];
   /** Hash of everything that affects behaviour. A run records it. */
   readonly hash: string;

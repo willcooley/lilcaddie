@@ -5,7 +5,7 @@
   "type": "module",
   "license": "MIT",
   "bin": {
-    "looprig": "dist/bin.js"
+    "looprig": "dist/looprig.js"
   },
   "exports": {
     ".": {
@@ -20,7 +20,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
@@ -29,13 +29,15 @@
   "dependencies": {
     "@looprig/core": "workspace:*",
     "@looprig/harness": "workspace:*",
-    "@looprig/shared": "workspace:*"
+    "@looprig/shared": "workspace:*",
+    "better-sqlite3": "catalog:"
   },
   "devDependencies": {
     "@looprig/eslint-config": "workspace:*",
     "@looprig/testing": "workspace:*",
     "@looprig/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

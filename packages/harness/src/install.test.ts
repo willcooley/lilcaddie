@@ -1,0 +1,194 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {HARNESS_IDS, isLooprigError} from '@looprig/shared';
+import {clearLooprigEnv, thrownBy, writeFixture} from '@looprig/testing';
+
+import {mcpConfig} from './config.js';
+import {installHooks, uninstallHooks} from './install.js';
+
+let root: string;
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-install-'));
+  clearLooprigEnv();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, {recursive: true, force: true});
+});
+
+const read = (relative: string): string =>
+  fs.readFileSync(path.join(root, relative), 'utf8');
+const settings = (relative: string): unknown => JSON.parse(read(relative));
+
+/** The hook commands a settings file runs for one harness event. */
+function commands(relative: string, event: string): string[] {
+  const text = JSON.stringify(
+    (settings(relative) as {hooks?: Record<string, unknown>}).hooks?.[event] ??
+      []
+  );
+  return [...text.matchAll(/"command":"([^"]*)"/g)].map(
+    match => match[1] ?? ''
+  );
+}
+
+describe('installHooks', () => {
+  it('creates the settings file with the once-per-turn hooks, not the per-tool-call recorders', () => {
+    const change = installHooks(root, 'claude', 'looprig');
+    expect(change).toEqual({
+      file: '.claude/settings.json',
+      changed: ['SessionStart', 'Stop', 'PreToolUse'],
+      unchanged: [],
+    });
+    expect(commands('.claude/settings.json', 'Stop')).toEqual([
+      'looprig hook claude stop',
+    ]);
+    expect(commands('.claude/settings.json', 'PostToolUse')).toEqual([]);
+  });
+
+  it('adds the recorders when asked', () => {
+    installHooks(root, 'claude', 'looprig', {perToolCall: true});
+    expect(commands('.claude/settings.json', 'PostToolUse')).toEqual([
+      'looprig hook claude post-tool',
+    ]);
+  });
+
+  it('keeps every other setting and hook, in the order the user wrote them', () => {
+    writeFixture(root, '.claude/settings.json', {
+      permissions: {allow: ['Bash(npm test)']},
+      hooks: {Stop: [{hooks: [{type: 'command', command: 'echo mine'}]}]},
+      model: 'whatever',
+    });
+    installHooks(root, 'claude', 'looprig');
+    const after = settings('.claude/settings.json');
+    expect(Object.keys(after as object)).toEqual([
+      'permissions',
+      'hooks',
+      'model',
+    ]);
+    expect(after).toMatchObject({
+      permissions: {allow: ['Bash(npm test)']},
+      model: 'whatever',
+    });
+    expect(commands('.claude/settings.json', 'Stop')).toEqual([
+      'echo mine',
+      'looprig hook claude stop',
+    ]);
+  });
+
+  it('changes nothing the second time', () => {
+    installHooks(root, 'claude', 'looprig');
+    const first = read('.claude/settings.json');
+    const again = installHooks(root, 'claude', 'looprig');
+    expect(again.changed).toEqual([]);
+    expect(read('.claude/settings.json')).toBe(first);
+  });
+
+  it('leaves a file it cannot read as JSON exactly as it was', () => {
+    writeFixture(root, '.codex/hooks.json', '{ not json');
+    const error = thrownBy(() => installHooks(root, 'codex', 'looprig'));
+    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(String(error)).toMatch(/\.codex\/hooks\.json is not valid JSON/);
+    expect(read('.codex/hooks.json')).toBe('{ not json');
+  });
+
+  it.each([
+    ['an array', '[1, 2]'],
+    ['hooks that are not a map of lists', '{"hooks": {"Stop": "no"}}'],
+  ])('refuses settings that are %s', (_label, content) => {
+    writeFixture(root, '.claude/settings.json', content);
+    const error = thrownBy(() => installHooks(root, 'claude', 'looprig'));
+    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(read('.claude/settings.json')).toBe(content);
+  });
+
+  it('says a harness with no settings file has none', () => {
+    const error = thrownBy(() => installHooks(root, 'opencode', 'looprig'));
+    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(String(error)).toMatch(/opencode has no hook settings file/);
+  });
+
+  it('refuses inside an agent process, and writes nothing', () => {
+    vi.stubEnv('CLAUDECODE', '1');
+    const error = thrownBy(() => installHooks(root, 'claude', 'looprig'));
+    expect(isLooprigError(error, 'E_HUMAN_ONLY')).toBe(true);
+    expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
+  });
+});
+
+describe('uninstallHooks', () => {
+  it('removes looprig’s hooks, however looprig was invoked, and nothing else', () => {
+    writeFixture(root, '.claude/settings.json', {
+      hooks: {Stop: [{hooks: [{type: 'command', command: 'echo mine'}]}]},
+      model: 'whatever',
+    });
+    installHooks(root, 'claude', 'node "C:/x y/bin.js"', {perToolCall: true});
+    const change = uninstallHooks(root, 'claude');
+    expect(change.changed).toEqual([
+      'Stop',
+      'SessionStart',
+      'PreToolUse',
+      'PostToolUse',
+      'PostToolUseFailure',
+    ]);
+    expect(settings('.claude/settings.json')).toEqual({
+      hooks: {Stop: [{hooks: [{type: 'command', command: 'echo mine'}]}]},
+      model: 'whatever',
+    });
+  });
+
+  it('leaves another harness’s hooks in a shared file alone', () => {
+    installHooks(root, 'gemini', 'looprig');
+    const before = read('.gemini/settings.json');
+    // Same shape of command, different harness name: not ours to remove.
+    writeFixture(root, '.claude/settings.json', {
+      hooks: {
+        Stop: [
+          {hooks: [{type: 'command', command: 'looprig hook gemini stop'}]},
+        ],
+      },
+    });
+    expect(uninstallHooks(root, 'claude').changed).toEqual([]);
+    expect(read('.gemini/settings.json')).toBe(before);
+  });
+
+  it('is a no-op where nothing is installed, and refuses inside an agent', () => {
+    expect(uninstallHooks(root, 'claude').changed).toEqual([]);
+    expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
+    vi.stubEnv('GEMINI_CLI', '1');
+    expect(
+      isLooprigError(
+        thrownBy(() => uninstallHooks(root, 'claude')),
+        'E_HUMAN_ONLY'
+      )
+    ).toBe(true);
+  });
+});
+
+describe('mcpConfig', () => {
+  it.each(HARNESS_IDS)('gives %s an entry that starts the server', harness => {
+    const config = mcpConfig(harness, 'node', ['C:/x y/apps/mcp/dist/bin.js']);
+    expect(config.text).toContain('looprig');
+    expect(config.text).toContain('C:/x y/apps/mcp/dist/bin.js');
+    // Only the Claude Code shape has been run in its harness.
+    expect(config.verified).toBe(harness === 'claude');
+  });
+
+  it('writes Codex’s as TOML, with strings quoted', () => {
+    expect(mcpConfig('codex', 'node', ['a "b".js']).text).toBe(
+      '[mcp_servers.looprig]\ncommand = "node"\nargs = ["a \\"b\\".js"]'
+    );
+  });
+
+  it('writes the others as JSON that parses', () => {
+    for (const harness of ['claude', 'gemini', 'opencode'] as const) {
+      expect(() => {
+        JSON.parse(mcpConfig(harness, 'looprig-mcp', []).text);
+      }).not.toThrow();
+    }
+  });
+});

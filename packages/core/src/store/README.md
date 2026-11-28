@@ -11,6 +11,8 @@ where another stopped.
 | `ledger.ts` | `appendEvent`, `queryEvents`, `verifyChain`, `EVENT_KINDS`      |
 
 Migrations live in `../../drizzle` and are applied when the store is opened.
+When the CLI is bundled into one file they are copied beside it, and
+`store.ts` looks in both places.
 
 ## Two kinds of table
 

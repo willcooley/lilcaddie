@@ -117,22 +117,22 @@ records carry a duration of 0.
 
 ## 3. Concepts
 
-| Concept             | What it is                                                                        | Status                        |
-| ------------------- | --------------------------------------------------------------------------------- | ----------------------------- |
-| **Ledger**          | Append-only, hash-chained event log. The system of record.                        | BUILT                         |
-| **Loop**            | A named, versioned, content-hashed sequence of phases.                            | BUILT                         |
-| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.            | BUILT                         |
-| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt. | BUILT                         |
-| **Run**             | One execution of a loop. Advances a phase only when every gate passes.            | BUILT                         |
-| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.    | BUILT                         |
-| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.          | BUILT                         |
-| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                      | BUILT                         |
-| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                  | BUILT                         |
-| **Output**          | A typed value a phase must record; what the orchestrator routes on.               | BUILT                         |
-| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                          | BUILT                         |
-| **Memory**          | Scoped lessons with supersession and full-text recall.                            | BUILT                         |
-| **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.          | BUILT (hooks), PLANNED (sync) |
-| **Sandbox**         | Docker image and runner for unattended runs.                                      | PLANNED                       |
+| Concept             | What it is                                                                        | Status  |
+| ------------------- | --------------------------------------------------------------------------------- | ------- |
+| **Ledger**          | Append-only, hash-chained event log. The system of record.                        | BUILT   |
+| **Loop**            | A named, versioned, content-hashed sequence of phases.                            | BUILT   |
+| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.            | BUILT   |
+| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt. | BUILT   |
+| **Run**             | One execution of a loop. Advances a phase only when every gate passes.            | BUILT   |
+| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.    | BUILT   |
+| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.          | BUILT   |
+| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                      | BUILT   |
+| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                  | BUILT   |
+| **Output**          | A typed value a phase must record; what the orchestrator routes on.               | BUILT   |
+| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                          | BUILT   |
+| **Memory**          | Scoped lessons with supersession and full-text recall.                            | BUILT   |
+| **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.          | BUILT   |
+| **Sandbox**         | Docker image and runner for unattended runs.                                      | PLANNED |
 
 ## 4. Loops, phases and gates — BUILT
 
@@ -335,7 +335,7 @@ is full-text, ranked by BM25, with query text treated as plain words. An
 agent decision becomes a memory when it takes effect: at once if applied
 autonomously, on approval if it was held, never if it was rejected.
 
-## 8. Harness compatibility — BUILT (MCP server, hooks) / PLANNED (sync)
+## 8. Harness compatibility — BUILT (MCP server, hooks, sync)
 
 **The portable layer needs no adapter.** All four harnesses support MCP, Agent
 Skills (`SKILL.md`) and a context file. The MCP server (`apps/mcp`, built on
@@ -382,12 +382,28 @@ repository:
   orchestrator.json       optional: routing rules
   artifacts/<name>.json   { "output": "…", "template": "<file>" }
   artifacts/<file>        the template body that JSON names
+  gates/<name>.mjs        custom gates: code, run only when judged
+  skills/<name>/SKILL.md  skills, written out per harness by sync
+  commands/<name>.md      commands, written out per harness by sync
+  schema/*.schema.json    JSON Schemas for editors (generated)
+  sync.lock.json          what sync wrote (generated)
   state/looprig.db        the store, created on first use
 ```
 
-The cost of data-only definitions: **custom gates cannot be loaded from
-files yet**, because a custom gate is code. A loop that names one fails that
-gate (closed) with a message saying it is not registered.
+**Custom gates are the one place a project holds code.** A gate is a file,
+`.looprig/gates/<name>.mjs`, whose default export returns `{pass, message}`.
+Loading a project lists those files and imports none of them; a gate's module
+is imported when that gate is judged. That is the same moment, and the same
+trust, as a `command` gate running a shell command from the same repository,
+so the property that matters is kept: reading a project — `status`,
+`validate`, a route's dry run — executes nothing from it. The module URL is
+keyed on the file's content, so an edit takes effect in a server that already
+imported the old version. A gate that cannot be imported, has no default
+function or returns anything else is a failed gate.
+
+Each definition file may carry a `$schema` key. looprig ignores it, and it
+does not affect a loop's hash; the schemas an editor reads are generated from
+the ones looprig parses with (`looprig schema`).
 
 **Hooks are the non-portable layer**, kept thin. One normalized lifecycle —
 `session-start`, `stop`, `pre-tool` — is translated per harness:
@@ -439,9 +455,13 @@ against a real CLI. Three points are known to be uncertain:
 - **The pre-tool guard reads only tool inputs that name files.** A shell
   command that edits a protected file is not parsed; the phase's
   `unchanged` gate catches it when the agent stops.
-- `looprig hooks config <harness>` prints the settings to add. It installs
-  nothing: a stop hook affects every session in a repository, so that is the
-  user's decision.
+- `looprig hooks config <harness>` prints the settings to add, and
+  `looprig hooks install <harness>` merges them into the harness's settings
+  file, keeping everything else in it; `uninstall` removes exactly what was
+  added. Both refuse to run inside an agent process: a stop hook affects
+  every session in a repository, so installing it is a person's decision. By
+  default only the once-per-turn hooks are installed; the per-tool-call
+  recorders need `--all`, because of the latency below.
 
 **Established:** every event with payloads shaped as Claude Code documents
 them, in tests and through the built binary. **Not established:** any hook
@@ -451,27 +471,62 @@ documentation only, and OpenCode has no hook file to generate.
 **Latency, measured.** A hook is a new process per call, and looprig's startup
 dominates it:
 
-|                                                  | Per hook call |
-| ------------------------------------------------ | ------------- |
-| Node alone                                       | ~110 ms       |
-| looprig hook, as built today                     | **~630 ms**   |
-| looprig hook, bundled into one file (experiment) | ~190 ms       |
+|                                           | Per hook call |
+| ----------------------------------------- | ------------- |
+| Node alone                                | ~50 ms        |
+| looprig hook, unbundled (`dist/bin.js`)   | ~510 ms       |
+| looprig hook, bundled (`dist/looprig.js`) | **~120 ms**   |
 
-About 510 ms of that is importing Drizzle, which ships as hundreds of small
-files; `better-sqlite3` itself costs ~15 ms. Bundling the CLI into a
-single file removes most of it. **Until that is done, the post-tool hook is
-too slow to install for every tool call**: at 300 calls a session it adds
-about three minutes. The session-start and stop hooks run once per turn and
-are fine as they are.
+Medians of 15 runs on the development machine, measured together on
+2026-11-28. (An earlier measurement, on a slower day for the same machine,
+read 110, 630 and 190 ms; the ratio is what carries over.)
+
+Nearly all of the unbundled cost is importing Drizzle, which ships as
+hundreds of small files. The CLI's build therefore ends by bundling it into
+one file with esbuild (`apps/cli/scripts/bundle.mjs`), and that file is what
+`looprig` runs. Two things stay outside the bundle: `better-sqlite3`, a
+native addon resolved at run time, and the migrations, copied beside the
+bundle where the store looks for them.
+
+At 300 tool calls a session, the per-tool-call recorders now add about 35
+seconds instead of two and a half minutes. That is why `hooks install`
+still leaves them out unless asked: the cost is real, and no longer
+prohibitive. The session-start and stop hooks run once per turn.
 
 **Failure direction.** Lifecycle hooks fail **open**: a broken looprig hook
 must never trap or brick the agent. Gates fail closed (§4). The stop hook is
 where the two meet — it refuses to stop only when a gate has positively failed.
 
-**`sync` (PLANNED)** will compile one source of skills and commands in
-`.looprig/` into each harness's layout, with a lockfile so drift fails a check.
-Each adapter should report an honest enforcement tier — deterministic, advisory
-or CI-only — rather than implying uniform coverage.
+### sync — BUILT
+
+`packages/harness/src/sync.ts`; `looprig sync`. One source of skills and
+commands in `.looprig/` is written out in each harness's layout:
+
+| Source                                | Written to                                                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `.looprig/skills/<name>/` (all files) | `.claude/skills/<name>/`, `.agents/skills/<name>/`                                           |
+| `.looprig/commands/<name>.md`         | `.claude/commands/<name>.md`, `.opencode/commands/<name>.md`, `.gemini/commands/<name>.toml` |
+
+- **A lockfile makes ownership a fact.** `.looprig/sync.lock.json` records
+  the hash of every file sync wrote. A target is then one of: current,
+  missing, stale (ours, source changed), edited (ours, changed by someone
+  else), foreign (never ours) or orphan (ours, source gone).
+- **It never destroys what it does not own.** An edited or foreign file stops
+  the whole sync before anything is written, naming the file; `--force`
+  overrides. Stale files are updated and orphans removed.
+- **Drift is a check.** `looprig sync --check` writes nothing and exits 2
+  when anything is out of line, so CI can fail on it.
+- **Line endings are ignored** when comparing, as they are for artifacts.
+- Commands are copied as written for Claude Code and OpenCode, which both use
+  `$ARGUMENTS`. For Gemini CLI a command becomes TOML with `{{args}}`.
+  Codex has no project command format looprig knows of and gets skills only.
+- Skill files are copied as text; a binary file is refused.
+
+**Established:** the planning, ownership and drift rules, in tests and
+through the built binary. **Not established:** that Codex, Gemini CLI or
+OpenCode read these layouts as their documentation says. Enforcement differs
+by harness and the README says which parts are untested, rather than implying
+uniform coverage.
 
 ## 9. The Docker sandbox — PLANNED
 
@@ -513,14 +568,15 @@ code.
 
 There is exactly one latency-critical path: a hook that runs **per tool call**,
 because each call spawns a process. That path now exists and has been
-measured (§8): Node alone starts in about **110 ms** on the development
-machine, and a looprig hook takes about **630 ms** as built, or about
-**190 ms** when the CLI is bundled into one file.
+measured (§8): Node alone starts in about **50 ms** on the development
+machine, and a looprig hook takes about **510 ms** unbundled, or about
+**120 ms** now that the CLI is bundled into one file.
 
-So the first fix is bundling, not Rust: it is a build step and recovers most
-of the cost. What Rust would add after that is the remaining ~190 ms per call
-down to roughly 10–25 ms — worth it only if per-tool-call hooks are in routine
-use and a couple of hundred milliseconds each still matters.
+So the first fix was bundling, not Rust: it is a build step and recovered
+most of the cost. What Rust would add now is the remaining ~120 ms per call
+down to roughly 10–25 ms — worth it only if per-tool-call hooks are in
+routine use and a hundred milliseconds each still matters. Most of what is
+left is Node starting at all.
 
 What keeps a later rewrite cheap:
 
@@ -548,9 +604,10 @@ the measured problem.
 | `@looprig/core` — orchestrator      | route conditions, selection, epochs, hop budget              | BUILT    |
 | `@looprig/core` — memory, artifacts | memory, template language, rendering, verification           | BUILT    |
 | `@looprig/core` — project           | loading and validating `.looprig/*.json`                     | BUILT    |
-| `@looprig/core` — rest              | run leases, custom gates from files                          | DESIGNED |
+| `@looprig/core` — custom gates      | gates loaded from `.looprig/gates/*.mjs`                     | BUILT    |
+| `@looprig/core` — rest              | run leases                                                   | DESIGNED |
 | `@looprig/harness`                  | hook adapters and per-harness hook settings                  | BUILT    |
-| `sync`                              | skills and commands compiled per harness                     | PLANNED  |
+| `sync` (in `@looprig/harness`)      | skills and commands written out per harness, with a lockfile | BUILT    |
 | `@looprig/mcp` (`apps/mcp`)         | MCP server over stdio                                        | BUILT    |
 | `looprig` (`apps/cli`)              | commands, including human-only approval                      | BUILT    |
 | autonomous driver                   | `looprig run`: drive a harness headlessly                    | PLANNED  |

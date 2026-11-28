@@ -1,4 +1,5 @@
 {
+  "$schema": "../schema/loop.schema.json",
   "name": "change",
   "description": "Make one change to looprig and prove it.",
   "phases": [
@@ -26,7 +27,12 @@
       "title": "Report",
       "instructions": "Nothing to do by hand: the report is rendered from what was recorded.",
       "artifacts": ["change-report"],
-      "gates": [{"type": "artifact", "name": "change-report"}]
+      "gates": [
+        {
+          "type": "artifact",
+          "name": "change-report"
+        }
+      ]
     }
   ]
 }

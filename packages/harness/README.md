@@ -3,10 +3,12 @@
 Translates one hook lifecycle for each agent harness. Depends on
 `@looprig/core` and `@looprig/shared`.
 
-| Module      | Holds                                                             |
-| ----------- | ----------------------------------------------------------------- |
-| `hooks.ts`  | `handleHook`: session-start, stop, pre-tool, post-tool            |
-| `config.ts` | `hookConfig`: the settings each harness needs to call those hooks |
+| Module       | Holds                                                              |
+| ------------ | ------------------------------------------------------------------ |
+| `hooks.ts`   | `handleHook`: session-start, stop, pre-tool, post-tool             |
+| `config.ts`  | `hookConfig`, `mcpConfig`: the settings each harness needs         |
+| `install.ts` | `installHooks`, `uninstallHooks`: merge those settings into a file |
+| `sync.ts`    | `syncHarnesses`: skills and commands written out per harness       |
 
 A harness runs `looprig hook <harness> <event>` (in `apps/cli`) with its hook
 payload on stdin; that command calls `handleHook` and prints the reply.
@@ -42,9 +44,44 @@ harness acts on it
 yields an empty reply. Gates still fail closed: the stop hook only sends the
 agent back when a gate has positively failed.
 
+## How sync flows
+
+```
+.looprig/skills/<name>/**      .looprig/commands/<name>.md
+            │                              │
+            └──────── readSources ─────────┘      names checked, commands parsed,
+                          │                       binary files refused
+                          ▼
+                   plan(sources, harnesses)       every target file and its content
+                          │
+          compare each with the disk and .looprig/sync.lock.json
+                          ▼
+   current · missing · stale · edited · foreign · orphan
+                          │
+     --check ─► report, exit 2 if anything is not current; write nothing
+                          │
+     edited or foreign, and no --force ─► E_SYNC_CONFLICT; write nothing
+                          │
+                          ▼
+     write targets, remove orphans, then write the lockfile last
+```
+
+The lockfile is what makes "ours" a fact. A file sync wrote and nobody
+touched may be replaced or removed; anything else stops the sync.
+
+## Installing hooks
+
+`installHooks` merges `hookConfig`'s entries into the harness's settings file:
+it adds what is missing, keeps every other key in the order the user wrote
+it, and changes nothing the second time. `uninstallHooks` removes entries
+whose command ends in `hook <harness> <event>`, whatever looprig was invoked
+as. Both refuse inside an agent process, and both leave a file they cannot
+read as a JSON object exactly as it was.
+
 **To support another harness:** add it to `HARNESS_IDS` in `@looprig/shared`.
 The compiler then points at every `switch` that needs a case — the reply
-shapes in `hooks.ts` and the settings in `config.ts`.
+shapes in `hooks.ts`, the settings in `config.ts` and the layout in
+`sync.ts`.
 
 Nothing here has been run inside a real harness yet; see
 `docs/ARCHITECTURE.md` §8 for what is and is not established.

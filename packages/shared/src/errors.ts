@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'E_SANDBOX_OWNED'
   | 'E_SCHEMA'
   | 'E_STORE'
+  | 'E_SYNC_CONFLICT'
   | 'E_DRIFT'
   | 'E_INVARIANT';
 

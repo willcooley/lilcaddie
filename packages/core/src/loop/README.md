@@ -62,6 +62,14 @@ its definition changed underneath it.
 3. Describe it for the agent in `../engine/describe.ts` (`describeGate`).
 4. Test both directions in `gates.test.ts`, including the failure message.
 
+## Custom gates
+
+A `custom` gate names a function in the `GateRegistry` handed to
+`evaluateGates`. This folder does not know where the registry comes from;
+`../project/custom_gates.ts` builds it from `.looprig/gates/*.mjs`. What a
+gate returns is parsed against `gateOutcomeSchema`, never trusted, so a gate
+that forgets to return a result fails instead of passing.
+
 ## The policy
 
 `DEFAULT_POLICY` is retry 3, then escalate, at most 30 gate evaluations per

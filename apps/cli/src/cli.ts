@@ -13,6 +13,7 @@
  * Exit codes: 0 success · 1 error · 2 the command worked and the answer is
  * "not yet" (gates failing, run not advanced).
  */
+import * as fs from 'node:fs';
 import {parseArgs} from 'node:util';
 import {
   describeFailure,
@@ -36,6 +37,7 @@ import {APPROVAL_COMMANDS} from './commands/approval.js';
 import {RECORD_COMMANDS} from './commands/record.js';
 import {ARTIFACT_COMMANDS} from './commands/artifact.js';
 import {LEDGER_COMMANDS} from './commands/ledger.js';
+import {SYNC_COMMANDS} from './commands/sync.js';
 import {HOOK_COMMANDS} from './commands/hooks.js';
 
 export {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './command.js';
@@ -49,8 +51,22 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   ...RECORD_COMMANDS,
   ...ARTIFACT_COMMANDS,
   ...LEDGER_COMMANDS,
+  ...SYNC_COMMANDS,
   ...HOOK_COMMANDS,
 };
+
+/** The version in this package's own manifest: the one place it is stated. */
+function cliVersion(): string {
+  const manifest: unknown = JSON.parse(
+    fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+  );
+  return typeof manifest === 'object' &&
+    manifest !== null &&
+    'version' in manifest &&
+    typeof manifest.version === 'string'
+    ? manifest.version
+    : 'unknown';
+}
 
 function help(io: CliIo): void {
   io.out('looprig — loops, gates and memory for coding agents');
@@ -60,7 +76,9 @@ function help(io: CliIo): void {
     io.out(`  ${name.padEnd(width)}  ${command.summary}`);
   }
   io.out('');
-  io.out('looprig <command> --help shows a command’s usage.');
+  io.out(
+    'looprig <command> --help shows a command’s usage; looprig --version, the version.'
+  );
   io.out(
     'Exit codes: 0 ok · 1 error · 2 not yet (gates failing, not advanced).'
   );
@@ -104,6 +122,10 @@ export async function runCli(
 ): Promise<number> {
   if (argv.length === 0 || argv[0] === 'help' || argv[0] === '--help') {
     help(io);
+    return EXIT_OK;
+  }
+  if (argv[0] === '--version' || argv[0] === 'version') {
+    io.out(cliVersion());
     return EXIT_OK;
   }
   const found = resolve(argv);

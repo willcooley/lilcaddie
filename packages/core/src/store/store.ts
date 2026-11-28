@@ -37,7 +37,37 @@ export interface Store {
 
 export type JournalMode = 'delete' | 'wal';
 
-const MIGRATIONS_DIR = fileURLToPath(new URL('../../drizzle', import.meta.url));
+/**
+ * Where the migrations may be, relative to this file: beside the package when
+ * it runs from its own files, or beside the file when everything has been
+ * bundled into one (the CLI's `dist/looprig.js`).
+ */
+const MIGRATION_LOCATIONS = ['../../drizzle', './drizzle'] as const;
+
+/**
+ * Finds the migrations.
+ *
+ * @throws LooprigError `E_STORE` if they are in neither place: a store opened
+ *     without them would be an empty database that fails on its first query.
+ */
+function migrationsDir(): string {
+  const candidates = MIGRATION_LOCATIONS.map(location =>
+    fileURLToPath(new URL(location, import.meta.url))
+  );
+  const found = candidates.find(candidate =>
+    fs.existsSync(path.join(candidate, 'meta', '_journal.json'))
+  );
+  if (found === undefined) {
+    throw new LooprigError(
+      `looprig's own migrations are missing (looked in ${candidates.join(' and ')}).`,
+      {
+        code: 'E_STORE',
+        hint: 'The installation is incomplete. Rebuild it with `pnpm build`.',
+      }
+    );
+  }
+  return found;
+}
 
 export const SANDBOX_MARKER = 'SANDBOX_ACTIVE';
 
@@ -53,6 +83,7 @@ export function openStore(file: string, journal?: string): Store {
   // `new Database()` that skips `close()` leaks the handle; on Windows that
   // also locks the file and its directory against deletion.
   const mode = parseJournal(journal ?? readEnv(ENV.journal));
+  const migrationsFolder = migrationsDir();
   if (file !== ':memory:') {
     fs.mkdirSync(path.dirname(file), {recursive: true});
     assertNoSandboxOwner(path.dirname(file));
@@ -77,7 +108,7 @@ export function openStore(file: string, journal?: string): Store {
     sqlite.pragma('synchronous = FULL');
     sqlite.pragma('foreign_keys = ON');
     db = drizzle(sqlite, {schema});
-    migrate(db, {migrationsFolder: MIGRATIONS_DIR});
+    migrate(db, {migrationsFolder});
   } catch (error) {
     // Everything between open and return is covered by this one guard, so no
     // failure path can leave the handle open.
