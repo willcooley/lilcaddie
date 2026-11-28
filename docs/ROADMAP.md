@@ -3,7 +3,7 @@
 Requirements that are agreed but not built, in the order they should be done.
 Status of what exists is in `README.md`; the design is in `ARCHITECTURE.md`.
 
-## 1. Restructure to monorepo best practice — done, two items open
+## 1. Restructure to monorepo best practice — done, one item open
 
 Requested: restructure in line with monorepo best practice, judged from the
 code and config, never from comments.
@@ -19,7 +19,7 @@ code and config, never from comments.
 | One flat `packages/` directory.                                                       | **Fixed in the workspace definition.** `apps/*` is registered for things that run. The directory appears when the first app does; no empty package was created to stand in for it.                   |
 | `scripts` blocks are near-identical across packages.                                  | **Left as is.** Turborepo runs a task only where a package defines the script, so each package must name its own. The scripts carry no knowledge beyond the tool name.                               |
 | No CI.                                                                                | **Written, never run.** `.github/workflows/ci.yml` runs `pnpm verify` on Windows and Linux. There is no remote to run it on yet.                                                                     |
-| Not a git repository.                                                                 | **Open.** Needs the user's go-ahead: `git init` and a first commit.                                                                                                                                  |
+| Not a git repository.                                                                 | **Done.** Two commits on `main`; there is no remote yet.                                                                                                                                             |
 
 ## 2. Port the engine
 
@@ -30,8 +30,9 @@ adapters → CLI → `sync` → sandbox.
 Libraries go in `packages/`; the CLI and the MCP server go in `apps/`.
 
 Done so far: loops, gates, policy, engine and cursor, orchestrator, memory,
-artifacts, project loading, the MCP server and the CLI. Remaining, in order:
-call the MCP tools from a model in a real harness → bundle the CLI so hooks
+artifacts, project loading, the MCP server and the CLI. A model has driven a
+loop through the MCP tools in a real harness (Claude Code, on this
+repository's own `change` loop). Remaining, in order: bundle the CLI so hooks
 are fast → install and run the hooks in a real harness → custom gates from
 files → `sync` → autonomous driver → sandbox. Hook adapters are built.
 

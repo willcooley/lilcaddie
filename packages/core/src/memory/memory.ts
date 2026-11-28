@@ -9,7 +9,13 @@
 import {and, desc, eq, inArray, isNull, sql, type SQL} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {newId, pageLimit, type MemoryId, type RunId} from '@looprig/shared';
+import {
+  LooprigError,
+  newId,
+  pageLimit,
+  type MemoryId,
+  type RunId,
+} from '@looprig/shared';
 
 import {appendEvent} from '../store/ledger.js';
 import {memories, type MemoryRow} from '../store/schema.js';
@@ -189,6 +195,15 @@ export function recallMemories(
   if (options.scopes !== undefined) {
     // An empty list means "no scope is acceptable", not "any scope".
     if (options.scopes.length === 0) return [];
+    for (const scope of options.scopes) {
+      // A scope no memory can have would otherwise read as "nothing learned".
+      if (!scopeSchema.safeParse(scope).success) {
+        throw new LooprigError(`"${scope}" is not a memory scope.`, {
+          code: 'E_INVALID_INPUT',
+          hint: 'Use "repo", "loop:<name>" or "path:<glob>", or leave the scope out to search every scope.',
+        });
+      }
+    }
     filters.push(inArray(memories.scope, [...options.scopes]));
   }
   if (options.kind !== undefined) filters.push(eq(memories.kind, options.kind));

@@ -1,5 +1,5 @@
 /** Reading the ledger and the activity record. */
-import {ACTIVITY_SOURCES, EVENT_KINDS} from '@looprig/core';
+import {ACTIVITY_SOURCES, EVENT_KINDS, isEventKindFilter} from '@looprig/core';
 import {firstLine, parseId} from '@looprig/shared';
 import {
   EXIT_NOT_YET,
@@ -27,13 +27,7 @@ export const LEDGER_COMMANDS: Readonly<Record<string, Command>> = {
       const runId = text(args, 'run');
       const kind = text(args, 'kind');
       // "run.*" selects a family of kinds; anything else must be a kind.
-      const family = kind?.endsWith('.*') === true ? kind.slice(0, -1) : null;
-      if (
-        kind !== undefined &&
-        !EVENT_KINDS.some(known =>
-          family === null ? known === kind : known.startsWith(family)
-        )
-      ) {
+      if (kind !== undefined && !isEventKindFilter(kind)) {
         throw new UsageError(
           `Unknown --kind "${kind}". Kinds: ${EVENT_KINDS.join(', ')}.`
         );

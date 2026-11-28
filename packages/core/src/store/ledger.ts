@@ -10,6 +10,7 @@ import {and, asc, desc, eq, gt, like, or, sql} from 'drizzle-orm';
 
 import {
   GENESIS_HASH,
+  LooprigError,
   canonicalJson,
   nowIso,
   pageLimit,
@@ -48,6 +49,17 @@ export const EVENT_KINDS = [
   'activity.recorded',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
+
+/**
+ * Whether a query's `kind` can match anything: a kind looprig writes, or a
+ * prefix ending in `*` that at least one kind starts with.
+ */
+export function isEventKindFilter(kind: string): boolean {
+  const prefix = kind.endsWith('*') ? kind.slice(0, -1) : null;
+  return EVENT_KINDS.some(known =>
+    prefix === null ? known === kind : known.startsWith(prefix)
+  );
+}
 
 export type EventPayload = Readonly<Record<string, unknown>>;
 
@@ -214,6 +226,13 @@ export interface EventPage {
 export function queryEvents(conn: Conn, query: EventQuery = {}): EventPage {
   const after = requireWhole(query.after ?? 0, 'after');
   const limit = pageLimit(query.limit, 50, 500);
+  if (query.kind && !isEventKindFilter(query.kind)) {
+    // A misspelt kind would otherwise read as "that never happened".
+    throw new LooprigError(`No event kind matches "${query.kind}".`, {
+      code: 'E_INVALID_INPUT',
+      hint: `Use a kind, or a family such as "run.*". Kinds: ${EVENT_KINDS.join(', ')}.`,
+    });
+  }
   const filters = [gt(events.seq, after)];
   if (query.runId) filters.push(eq(events.runId, query.runId));
   if (query.kind) {

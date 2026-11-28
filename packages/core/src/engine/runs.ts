@@ -76,7 +76,7 @@ export function beginRun(
           `Run ${previous.id} (${previous.loop}) is still ${previous.status}.`,
           {
             code: 'E_RUN_LIVE',
-            hint: 'Finish it, abort it, or start with force to abort it and begin again.',
+            hint: 'Finish it: loop_status says what it needs. Only a human ends a run early, with `looprig abort` or `looprig start <loop> --force`.',
           }
         );
       }

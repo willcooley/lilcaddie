@@ -75,15 +75,18 @@ export function createMcpServer(open: OpenSession): McpServer {
     {instructions: INSTRUCTIONS}
   );
 
+  /** The harness on the other end, as it named itself when it connected. */
+  const clientName = (): string =>
+    server.server.getClientVersion()?.name ?? 'client';
+
   /** Runs one tool call against a fresh session, never throwing. */
   const run = (
     action: (engine: Engine) => string | Promise<string>
   ): Promise<CallToolResult> => {
-    const client = server.server.getClientVersion()?.name ?? 'client';
     return (async (): Promise<CallToolResult> => {
       let session: EngineSession | undefined;
       try {
-        session = open(`mcp:${client}`);
+        session = open(`mcp:${clientName()}`);
         return text(await action(session.engine));
       } catch (error) {
         // The code travels beside the text so the activity record can keep it.
@@ -158,7 +161,10 @@ export function createMcpServer(open: OpenSession): McpServer {
     },
     args =>
       run(engine => {
-        const started = engine.startRun(args.loop, {goal: args.goal});
+        const started = engine.startRun(args.loop, {
+          goal: args.goal,
+          harness: clientName(),
+        });
         return `Started ${started.id} (${started.loop}).\n\n${status(engine)}`;
       })
   );

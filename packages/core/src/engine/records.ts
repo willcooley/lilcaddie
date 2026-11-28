@@ -118,7 +118,7 @@ export function setOutput(
       hint:
         typeof value === spec.type
           ? 'Use a value the phase allows; loop_status lists them.'
-          : `Pass a ${spec.type}, not a string that looks like one.`,
+          : `Pass a ${spec.type}, not a ${typeof value}. Values are never converted.`,
     });
   }
   ctx.store.write(tx => {
