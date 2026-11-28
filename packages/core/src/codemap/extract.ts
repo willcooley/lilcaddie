@@ -33,7 +33,7 @@ import {LANGUAGE_SPECS} from './languages.js';
  * Bumped whenever a query or this module changes what is extracted, so that
  * files indexed by the older extractor are parsed again.
  */
-export const EXTRACTOR_VERSION = 2;
+export const EXTRACTOR_VERSION = 4;
 
 /** Bounds on what one file may contribute (ENGINEERING.md D10). */
 const MAX_SYMBOLS_PER_FILE = 5_000;
@@ -204,12 +204,14 @@ type Capture =
   | {readonly type: 'name'}
   | {readonly type: 'ref'; readonly relation: CodeRelation}
   | {readonly type: 'embed'; readonly language: CodeLanguage}
+  | {readonly type: 'alias'}
   | {readonly type: 'ignored'};
 
 /** Reads a capture name by the convention documented in `languages.ts`. */
 function parseCapture(name: string): Capture | null {
   if (name.startsWith('_')) return {type: 'ignored'};
   if (name === 'name') return {type: 'name'};
+  if (name === 'alias') return {type: 'alias'};
   const [prefix, rest] = name.split('.', 2);
   if (prefix === 'def') {
     const kind = SYMBOL_KINDS.find(known => known === rest);
@@ -284,6 +286,8 @@ function extractWith(
   try {
     const found = new Map<string, Found>();
     const embedded: Array<{language: CodeLanguage; node: Node}> = [];
+    /** Start of each name that only stands for an import. */
+    const aliases = new Set<number>();
     for (const match of entry.query.matches(tree.rootNode)) {
       let definition: {node: Node; kind: SymbolKind} | undefined;
       let nameNode: Node | undefined;
@@ -311,6 +315,9 @@ function extractWith(
           case 'embed':
             embedded.push({language: capture.language, node});
             break;
+          case 'alias':
+            aliases.add(node.startIndex);
+            break;
           case 'ignored':
             break;
         }
@@ -336,6 +343,10 @@ function extractWith(
         }
       }
     }
+
+    // `const fs = require('fs')` names something defined elsewhere. Listing
+    // it as a definition would bury the real one under every file that uses it.
+    for (const start of aliases) found.delete(`def:${start}`);
 
     const symbols: ExtractedSymbol[] = [];
     const refs: ExtractedRef[] = [];

@@ -8,6 +8,8 @@
  *   @def.<kind> + @name   a definition; <kind> is one of SYMBOL_KINDS
  *   @ref.<relation>       a reference; <relation> is one of CODE_RELATIONS,
  *                         and the captured text is the target
+ *   @alias                a name that only stands for an import; if a pattern
+ *                         also calls it a definition, it is not listed as one
  *   @embed.<language>     source in another language, extracted with its query
  *   @_anything            used only by a predicate; ignored
  *
@@ -52,6 +54,11 @@ const ECMASCRIPT_QUERY = `
   arguments: (arguments (string (string_fragment) @ref.imports)))
   (#eq? @_function "require"))
 
+((variable_declarator
+  name: (identifier) @alias
+  value: (call_expression function: (identifier) @_function))
+  (#eq? @_function "require"))
+
 (call_expression function: (identifier) @ref.calls)
 (call_expression
   function: (member_expression property: (property_identifier) @ref.calls))
@@ -78,6 +85,7 @@ const JAVASCRIPT_QUERY = `${ECMASCRIPT_QUERY}
 `;
 
 const JAVA_QUERY = `
+(package_declaration [(scoped_identifier) (identifier)] @name) @def.namespace
 (class_declaration name: (identifier) @name) @def.class
 (record_declaration name: (identifier) @name) @def.class
 (interface_declaration name: (identifier) @name) @def.interface
@@ -103,6 +111,7 @@ const JAVA_QUERY = `
 // keyword itself. A method also matches the function pattern and an enum the
 // class one; the extractor keeps the more specific kind.
 const KOTLIN_QUERY = `
+(package_header (identifier) @name) @def.namespace
 (class_declaration "interface" (type_identifier) @name) @def.interface
 (class_declaration (type_identifier) @name (enum_class_body)) @def.enum
 (class_declaration "class" (type_identifier) @name) @def.class
@@ -185,6 +194,10 @@ const ZIG_QUERY = `
 ((builtin_function
   (builtin_identifier) @_builtin
   (arguments (string (string_content) @ref.imports)))
+  (#eq? @_builtin "@import"))
+((variable_declaration
+  . (identifier) @alias
+  (builtin_function (builtin_identifier) @_builtin))
   (#eq? @_builtin "@import"))
 
 (call_expression function: (identifier) @ref.calls)

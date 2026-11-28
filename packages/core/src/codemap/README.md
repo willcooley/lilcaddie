@@ -79,11 +79,55 @@ asynchronous and `store.write` is not. `full` reads and parses everything.
 | `import` | An import resolved to an indexed file      | Reliable                                  |
 | `name`   | A call or supertype, matched by name alone | A guess: two `parse` functions look alike |
 
-Imports are resolved without a compiler: relative paths for TypeScript,
-JavaScript and HTML; package paths for Java and Kotlin; `mod`, `crate::`, `self::` and
-`super::` for Rust; an `@import` of a `.zig` path for Zig. A C# `using` names a namespace, not a file, so it is never
-resolved; C# and same-package Java dependents are found by name. When two
-files could be the target, the import is left unresolved.
+Imports are resolved without a compiler, per language:
+
+| Language               | An import resolves to a file when                                  |
+| ---------------------- | ------------------------------------------------------------------ |
+| TypeScript, JavaScript | it is a relative path, or names a package this repository contains |
+| Java, Kotlin           | exactly one file declares that name in that package                |
+| Rust                   | it is a `mod`, or a `crate::`, `self::` or `super::` path          |
+| Zig                    | it is an `@import` of a `.zig` path                                |
+| HTML                   | it is a local `src` or `href`                                      |
+| C#                     | never: a `using` names a namespace, which many files share         |
+
+When two files could be the target, the import is left unresolved and the
+dependency is found by name instead. A name that only stands for an import
+(`const fs = require('fs')`, `const std = @import("std")`) is not listed as a
+definition.
+
+## What is known not to work
+
+Found by indexing real projects (see "Tried on" below), and not fixed:
+
+- **TypeScript path aliases** (`@/components/x` from `tsconfig.json` `paths`)
+  are not resolved. Workspace package names are.
+- **Rust imports from another crate of the same workspace**
+  (`use grep_searcher::Searcher`) are not resolved; `Cargo.toml` is not read.
+- **Kotlin multiplatform**: an `expect` and its `actual`s declare the same
+  name, so imports of it stay unresolved, by design.
+- **C#** has no import links at all, only name links.
+- **Calls are by name.** `a.close()` and `b.close()` are the same reference.
+- A change to a `package.json` alone does not re-resolve imports; the next
+  refresh that sees a changed source file does.
+
+## Tried on
+
+Unit tests use small fixtures. On 2026-11-28 the map was also built for real
+trees, read-only, to see what the fixtures do not show:
+
+| Project                 | Language   | Files | First index | Repeat | Imports resolved |
+| ----------------------- | ---------- | ----- | ----------- | ------ | ---------------- |
+| this repository         | TypeScript | 122   | 0.8 s       | 0.2 s  | not measured     |
+| a private monorepo      | TypeScript | 665   | 2.2 s       | 0.14 s | 1833 of 2694     |
+| Kotlin/kotlinx-datetime | Kotlin     | 254   | 1.1 s       | 0.08 s | 131 of 972       |
+| google/gson             | Java       | 270   | 1.2 s       | 0.08 s | 1129 of 2803     |
+| JamesNK/Newtonsoft.Json | C#         | 951   | 11 s        | 0.15 s | 0 of 5695        |
+| BurntSushi/ripgrep      | Rust       | 105   | 1.8 s       | 0.05 s | 109 of 490       |
+| zigtools/zls            | Zig        | 90    | 0.8 s       | 0.05 s | 238 of 403       |
+
+Most unresolved imports are of the standard library or of dependencies, which
+are not in the tree. The times are from one Windows machine; the C# and Rust
+ones were measured before the grammars were warm in the file cache.
 
 ## Adding a language
 

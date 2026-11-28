@@ -41,9 +41,13 @@ export function describeGate(gate: Gate): string {
   }
 }
 
+/** Of those, how many may be memories attached to the files being changed. */
+const MAX_CONTEXT_PATH_MEMORIES = 4;
+
 /**
- * Memories worth showing with a status: those matching the goal and current
- * instructions first, then the most recent, scoped to the repo and the loop.
+ * Memories worth showing with a status: those attached to the files that
+ * differ from the last commit, then those matching the goal and current
+ * instructions, then the most recent, scoped to the repo and the loop.
  */
 export function relevantMemories(
   engine: Engine,
@@ -56,6 +60,7 @@ export function relevantMemories(
     .join(' ');
   const chosen = new Map<string, Memory>();
   const candidates = [
+    ...engine.recallForChangedFiles(MAX_CONTEXT_PATH_MEMORIES),
     ...(query === ''
       ? []
       : engine.recall({query, scopes, limit: MAX_CONTEXT_MEMORIES})),
@@ -224,7 +229,7 @@ export function describeStatus(
     lines.push(
       '## How to proceed',
       '',
-      'Do the work for this phase. Record what you observe with evidence_add, set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: looprig evaluates the gates and decides what happens next.'
+      'Do the work for this phase. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, and map_affected lists what depends on it. Record what you observe with evidence_add, set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: looprig evaluates the gates and decides what happens next.'
     );
   }
   return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);

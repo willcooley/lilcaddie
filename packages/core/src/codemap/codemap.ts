@@ -22,6 +22,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {and, asc, count, desc, eq, inArray, ne, sql} from 'drizzle-orm';
+import {z} from 'zod';
 
 import {
   LooprigError,
@@ -29,6 +30,7 @@ import {
   isInside,
   pageLimit,
   sha256,
+  stripBom,
   toPosix,
   walkFiles,
 } from '@looprig/shared';
@@ -61,6 +63,8 @@ const MAX_INDEXED_FILES = 50_000;
 const MAX_PARSE_BYTES = 1_000_000;
 /** Rows per INSERT or per `IN (…)`, well under SQLite's parameter limit. */
 const CHUNK = 400;
+/** Package manifests read to find workspace packages. */
+const MAX_MANIFESTS = 2_000;
 const MAX_SEARCH = 200;
 const MAX_OUTLINE = 500;
 const MAX_AFFECTED = 500;
@@ -148,7 +152,8 @@ interface Update {
   readonly isNew: boolean;
 }
 
-function listSourceFiles(root: string): string[] {
+/** Every file of the working tree that is not ignored, built or looprig's own. */
+function listTree(root: string): string[] {
   const listed =
     listWorktreeFiles(root) ??
     walkFiles(root).filter(
@@ -156,9 +161,41 @@ function listSourceFiles(root: string): string[] {
     );
   // looprig's own project folder holds gates and installed flows: tooling for
   // the loop, not the code the loop is about.
-  return listed.filter(
-    file => !file.startsWith(`${PROJECT_DIR}/`) && languageOf(file) !== null
-  );
+  return listed.filter(file => !file.startsWith(`${PROJECT_DIR}/`));
+}
+
+/** A package manifest, as far as the map reads it. It is someone's file. */
+const manifestSchema = z.looseObject({name: z.string().min(1)});
+
+/**
+ * The packages this repository itself contains: name → directory, from every
+ * `package.json` in the tree. They are what lets `import '@acme/shared'` in
+ * one workspace package be linked to the files of another.
+ */
+function workspacePackages(
+  root: string,
+  tree: readonly string[]
+): Map<string, string> {
+  const packages = new Map<string, string>();
+  const manifests = tree
+    .filter(file => posix.basename(file) === 'package.json')
+    .slice(0, MAX_MANIFESTS);
+  for (const manifest of manifests) {
+    let json: unknown;
+    try {
+      json = JSON.parse(
+        stripBom(fs.readFileSync(path.join(root, manifest), 'utf8'))
+      );
+    } catch {
+      // Unreadable or not JSON: it names no package we can link to.
+      continue;
+    }
+    const parsed = manifestSchema.safeParse(json);
+    if (parsed.success && !packages.has(parsed.data.name)) {
+      packages.set(parsed.data.name, posix.dirname(manifest));
+    }
+  }
+  return packages;
 }
 
 function statFile(absolute: string): fs.Stats | null {
@@ -199,7 +236,8 @@ export async function refreshCodeMap(
       .all()
       .map(row => [row.path, row])
   );
-  const listed = listSourceFiles(root);
+  const tree = listTree(root);
+  const listed = tree.filter(file => languageOf(file) !== null);
   const overLimit = Math.max(0, listed.length - MAX_INDEXED_FILES);
 
   const present = new Set<string>();
@@ -263,7 +301,9 @@ export async function refreshCodeMap(
       applyUpdate(tx, update, event.seq, event.createdAt);
     }
     // A new or removed file can change what an untouched file's import means.
-    if (added + changed + removed.length > 0) relinkImports(tx);
+    if (added + changed + removed.length > 0) {
+      relinkImports(tx, workspacePackages(root, tree));
+    }
     return event.seq;
   });
   return {
@@ -453,7 +493,18 @@ class ImportResolver {
   /** JVM source files by class name (`Foo` → every `…/Foo.java|kt`). */
   private readonly jvmByName = new Map<string, string[]>();
 
-  constructor(files: ReadonlyMap<string, CodeLanguage>) {
+  /**
+   * @param packages Workspace packages, name → directory; see
+   *     {@link workspacePackages}.
+   * @param jvmDeclared What Java and Kotlin files declare at their top
+   *     level, as `package.Name` → the files declaring it; see
+   *     {@link jvmDeclarations}.
+   */
+  constructor(
+    files: ReadonlyMap<string, CodeLanguage>,
+    private readonly packages: ReadonlyMap<string, string>,
+    private readonly jvmDeclared: ReadonlyMap<string, readonly string[]>
+  ) {
     this.has = new Set(files.keys());
     for (const [file, language] of files) {
       if (language !== 'java' && language !== 'kotlin') continue;
@@ -497,9 +548,29 @@ class ImportResolver {
   }
 
   private ecmascript(file: string, target: string): string | null {
-    // Anything else is a package, resolved by a package manager we are not.
-    if (!target.startsWith('.')) return null;
-    const base = inTree(posix.dirname(file), target);
+    if (target.startsWith('.')) {
+      return this.ecmascriptModule(inTree(posix.dirname(file), target));
+    }
+    // A package of this repository; any other is a package manager's to find.
+    const parts = target.split('/');
+    const name = target.startsWith('@')
+      ? parts.slice(0, 2).join('/')
+      : (parts[0] ?? '');
+    const directory = this.packages.get(name);
+    if (directory === undefined) return null;
+    const inside = target.slice(name.length + 1);
+    // Its source, wherever its manifest points for the built output: the
+    // built files are ignored by git and so are not in the map.
+    return inside === ''
+      ? (this.ecmascriptModule(inTree(directory, 'src', 'index')) ??
+          this.ecmascriptModule(inTree(directory, 'index')) ??
+          this.ecmascriptModule(inTree(directory, 'lib', 'index')))
+      : (this.ecmascriptModule(inTree(directory, 'src', inside)) ??
+          this.ecmascriptModule(inTree(directory, inside)));
+  }
+
+  /** The file a module path names: itself, with an extension, or its index. */
+  private ecmascriptModule(base: string | null): string | null {
     if (base === null) return null;
     const withoutOutput = base.replace(ECMASCRIPT_OUTPUT_EXTENSION, '');
     return this.first([
@@ -526,7 +597,17 @@ class ImportResolver {
       .split('.')
       .map(part => part.trim())
       .filter(part => part !== '' && part !== '*');
-    // `a.b.Foo`, then `a.b.Foo.member` (a static import) one level up.
+    // By what files declare: Kotlin does not require a file's folder to
+    // mirror its package, and a file may declare several classes or functions.
+    // `a.b.Foo`, then `a.b.Foo.member` (a static or nested import) one up.
+    for (const length of [parts.length, parts.length - 1]) {
+      if (length < 1) continue;
+      const declaring = this.jvmDeclared.get(parts.slice(0, length).join('.'));
+      // An `expect` and its `actual`s, or two source sets: do not pick one.
+      if (declaring?.length === 1) return declaring[0] ?? null;
+      if (declaring !== undefined) return null;
+    }
+    // By folder, for a file whose package line could not be read.
     for (const length of [parts.length, parts.length - 1]) {
       const name = parts[length - 1];
       if (length < 1 || name === undefined) continue;
@@ -603,8 +684,46 @@ class ImportResolver {
   }
 }
 
+/**
+ * What each Java and Kotlin file declares at its top level, keyed by the
+ * name an import would use: `package.Name` → the files that declare it.
+ */
+function jvmDeclarations(
+  tx: Tx,
+  files: ReadonlyMap<string, CodeLanguage>
+): Map<string, string[]> {
+  const topLevel = tx
+    .select({
+      file: codeSymbols.file,
+      name: codeSymbols.name,
+      kind: codeSymbols.kind,
+    })
+    .from(codeSymbols)
+    .where(sql`${codeSymbols.container} IS NULL`)
+    .all()
+    .filter(row => {
+      const language = files.get(row.file);
+      return language === 'java' || language === 'kotlin';
+    });
+  const packageOf = new Map<string, string>();
+  for (const row of topLevel) {
+    if (row.kind === 'namespace') packageOf.set(row.file, row.name);
+  }
+  const declared = new Map<string, string[]>();
+  for (const row of topLevel) {
+    if (row.kind === 'namespace') continue;
+    const inPackage = packageOf.get(row.file);
+    const qualified =
+      inPackage === undefined ? row.name : `${inPackage}.${row.name}`;
+    const known = declared.get(qualified) ?? [];
+    if (!known.includes(row.file))
+      declared.set(qualified, [...known, row.file]);
+  }
+  return declared;
+}
+
 /** Re-resolves every import against the files now in the map. */
-function relinkImports(tx: Tx): void {
+function relinkImports(tx: Tx, packages: ReadonlyMap<string, string>): void {
   const files = new Map(
     tx
       .select({path: indexedFiles.path, language: indexedFiles.language})
@@ -612,7 +731,11 @@ function relinkImports(tx: Tx): void {
       .all()
       .map(row => [row.path, row.language])
   );
-  const resolver = new ImportResolver(files);
+  const resolver = new ImportResolver(
+    files,
+    packages,
+    jvmDeclarations(tx, files)
+  );
   const imports = tx
     .select({
       id: codeRefs.id,

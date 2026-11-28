@@ -80,3 +80,29 @@ export function listWorktreeFiles(root: string): string[] | null {
   if (listed === null) return null;
   return [...new Set(listed.split('\0').filter(file => file !== ''))].sort();
 }
+
+/**
+ * Lists the files that differ from the last commit: staged, changed but
+ * unstaged, and untracked and not ignored. Paths are posix and relative to
+ * `root`. Works before the first commit.
+ *
+ * @returns null when `root` is not a git working tree or git is unavailable.
+ */
+export function changedWorktreeFiles(root: string): string[] | null {
+  const scope = ['--', '.', EXCLUDE_STATE];
+  const unstaged = git(root, [
+    'ls-files',
+    '--modified',
+    '--others',
+    '--exclude-standard',
+    '-z',
+    ...scope,
+  ]);
+  const staged = git(root, ['diff', '--cached', '--name-only', '-z', ...scope]);
+  if (unstaged === null || staged === null) return null;
+  return [
+    ...new Set(
+      `${unstaged}\0${staged}`.split('\0').filter(file => file !== '')
+    ),
+  ].sort();
+}

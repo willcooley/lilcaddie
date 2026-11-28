@@ -48,8 +48,9 @@ read as "nothing was learned".
 `path:<glob>` scope: the glob matches the file, or names a directory the file
 is under. The code map shows them with a file's outline.
 
-The status an agent sees includes the memories relevant to where it is: the
-repository's, and its loop's (`relevantMemories` in `../engine/describe.ts`).
+The status an agent sees includes the memories relevant to where it is
+(`relevantMemories` in `../engine/describe.ts`): first those attached to the
+files that differ from the last commit, then the repository's and its loop's.
 
 ## Changing it
 

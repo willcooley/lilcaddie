@@ -260,6 +260,23 @@ function scopeCovers(glob: string, file: string): boolean {
   return file.startsWith(`${pattern}/`) || globToRegExp(pattern).test(file);
 }
 
+/** Whether any active memory is attached to a path. One indexed lookup. */
+export function hasPathMemories(conn: Conn): boolean {
+  return (
+    conn
+      .select({id: memories.id})
+      .from(memories)
+      .where(
+        and(
+          isNull(memories.supersededBy),
+          like(memories.scope, `${PATH_SCOPE_PREFIX}%`)
+        )
+      )
+      .limit(1)
+      .get() !== undefined
+  );
+}
+
 /**
  * Recalls active memories attached to any of `files` by a `path:<glob>`
  * scope, newest first. `files` are posix paths relative to the project root.

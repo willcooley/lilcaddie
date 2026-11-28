@@ -119,21 +119,20 @@ describe('extract', () => {
     ).toEqual(['function App']);
   });
 
-  it('finds JavaScript classes, require() and inheritance', () => {
+  it('finds JavaScript classes, require() and inheritance, and does not list a required module as a definition', () => {
     const source = [
       "const fs = require('node:fs');",
       'class Reader extends Base { read() { return fs.readFileSync(p); } }',
       'function main() { new Reader().read(); }',
     ].join('\n');
     expect(symbolsOf('javascript', source)).toEqual([
-      'variable fs',
       'class Reader',
       'method Reader.read',
       'function main',
     ]);
     expect(refsOf('javascript', source)).toEqual([
-      'calls fs>require',
-      'imports fs>node:fs',
+      'calls require',
+      'imports node:fs',
       'inherits Reader>Base',
       'calls read>readFileSync',
       'calls main>Reader',
@@ -155,6 +154,7 @@ describe('extract', () => {
       'record Item(String name) {}',
     ].join('\n');
     expect(symbolsOf('java', source)).toEqual([
+      'namespace com.acme.shop',
       'class Cart',
       'method Cart.Cart',
       'method Cart.total',
@@ -203,6 +203,7 @@ describe('extract', () => {
       '}',
     ].join('\n');
     expect(symbolsOf('kotlin', source)).toEqual([
+      'namespace com.acme.shop',
       'variable LIMIT',
       'interface Priced',
       'method Priced.total',
@@ -299,7 +300,7 @@ describe('extract', () => {
     ]);
   });
 
-  it('finds Zig functions, container types, imports and calls', () => {
+  it('finds Zig functions, container types, imports and calls, and does not list an import as a definition', () => {
     const source = [
       'const std = @import("std");',
       'const store = @import("store.zig");',
@@ -313,8 +314,6 @@ describe('extract', () => {
       'pub fn round(n: u32) u32 { return store.helper(n); }',
     ].join('\n');
     expect(symbolsOf('zig', source)).toEqual([
-      'variable std',
-      'variable store',
       'variable LIMIT',
       'struct Cart',
       'function Cart.total',
@@ -323,8 +322,8 @@ describe('extract', () => {
       'function round',
     ]);
     expect(refsOf('zig', source)).toEqual([
-      'imports std>std',
-      'imports store>store.zig',
+      'imports std',
+      'imports store.zig',
       'calls total>round',
       'calls total>sum',
       'calls round>helper',

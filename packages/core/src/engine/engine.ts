@@ -50,6 +50,7 @@ import {
 import {DEFAULT_POLICY} from '../loop/policy.js';
 import {
   memoryInputSchema,
+  hasPathMemories,
   recallForPaths,
   recallMemories,
   type Memory,
@@ -57,6 +58,7 @@ import {
   type RecallOptions,
   writeMemory,
 } from '../memory/memory.js';
+import {changedWorktreeFiles} from '../orchestrator/worktree.js';
 import {
   queryEvents,
   type ChainVerdict,
@@ -95,6 +97,9 @@ import {
 import {renderRunArtifact, verifyArtifacts} from './run_artifacts.js';
 import {routeNext} from './routing.js';
 import {readStatus} from './status.js';
+
+/** Changed files whose memories are looked up; bounds the glob matching. */
+const MAX_CHANGED_FILES = 500;
 
 /**
  * Binds an engine function to an engine: the same parameters and result,
@@ -328,6 +333,22 @@ export class Engine {
     return recallForPaths(
       this.ctx.store.db,
       files.map(file => mapPath(this.ctx.root, file)),
+      limit
+    );
+  }
+
+  /**
+   * Recalls memories attached to the files that differ from the last commit:
+   * what was learned about the code being worked on now. Empty when the
+   * repository is not a git working tree.
+   */
+  recallForChangedFiles(limit?: number): Memory[] {
+    // Asking git costs two processes; not worth it with nothing to find.
+    if (!hasPathMemories(this.ctx.store.db)) return [];
+    const changed = changedWorktreeFiles(this.ctx.root) ?? [];
+    return recallForPaths(
+      this.ctx.store.db,
+      changed.slice(0, MAX_CHANGED_FILES),
       limit
     );
   }

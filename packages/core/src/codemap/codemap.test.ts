@@ -7,6 +7,7 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {isLooprigError} from '@looprig/shared';
 import {thrownBy, writeFixture} from '@looprig/testing';
 
+import {describeStatus, relevantMemories} from '../engine/describe.js';
 import {Engine} from '../engine/engine.js';
 import {CODE_LANGUAGES} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
@@ -245,6 +246,49 @@ describe('import resolution', () => {
     ]);
   });
 
+  it('resolves an import of another package in the same repository to its source', async () => {
+    writeFixture(root, 'packages/shared/package.json', {
+      name: '@acme/shared',
+      main: './dist/index.js',
+    });
+    writeFixture(
+      root,
+      'packages/shared/src/index.ts',
+      'export * from "./ids.js";\n'
+    );
+    writeFixture(root, 'packages/shared/src/ids.ts', 'export const id = 1;\n');
+    writeFixture(root, 'packages/plain/package.json', {name: 'plain'});
+    writeFixture(root, 'packages/plain/index.js', 'module.exports = 1;\n');
+    writeFixture(root, 'packages/broken/package.json', '{not json');
+    writeFixture(
+      root,
+      'apps/web/src/main.ts',
+      [
+        "import {id} from '@acme/shared';",
+        "import {other} from '@acme/shared/ids';",
+        "import plain from 'plain';",
+        "import {z} from '@acme/elsewhere';",
+      ].join('\n')
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(
+      engine
+        .fileOutline('apps/web/src/main.ts')
+        .imports.map(ref => ref.targetFile)
+    ).toEqual([
+      'packages/shared/src/index.ts',
+      'packages/shared/src/ids.ts',
+      'packages/plain/index.js',
+      null,
+    ]);
+    // So a change deep in one package reaches its users in another.
+    expect(
+      engine.affectedBy('packages/shared/src/ids.ts').map(found => found.file)
+    ).toEqual(['apps/web/src/main.ts', 'packages/shared/src/index.ts']);
+  });
+
   it('does not resolve an import that climbs out of the repository', async () => {
     writeFixture(root, 'a.ts', "import {x} from '../../outside.js';\n");
 
@@ -322,6 +366,60 @@ describe('import resolution', () => {
       'src/main/kotlin/com/acme/core/Money.kt',
       'src/main/java/com/acme/legacy/Ledger.java',
       null,
+    ]);
+  });
+
+  it('resolves a Kotlin import by the package a file declares, not the folder it is in', async () => {
+    // Kotlin lets a file live anywhere and declare several things.
+    writeFixture(
+      root,
+      'core/common/src/Dates.kt',
+      'package org.acme.time\n\nclass LocalDate\n\nfun today(): LocalDate = LocalDate()\n'
+    );
+    writeFixture(
+      root,
+      'app/src/Main.kt',
+      [
+        'package org.acme.app',
+        'import org.acme.time.LocalDate',
+        'import org.acme.time.today',
+        'import org.acme.time.Missing',
+        'fun main() { today() }',
+      ].join('\n')
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(
+      engine.fileOutline('app/src/Main.kt').imports.map(ref => ref.targetFile)
+    ).toEqual(['core/common/src/Dates.kt', 'core/common/src/Dates.kt', null]);
+  });
+
+  it('leaves a Kotlin import unresolved when an expect and its actual both declare it', async () => {
+    writeFixture(
+      root,
+      'core/common/src/Clock.kt',
+      'package org.acme.time\n\nexpect class Clock\n'
+    );
+    writeFixture(
+      root,
+      'core/jvm/src/Clock.kt',
+      'package org.acme.time\n\nactual class Clock\n'
+    );
+    writeFixture(
+      root,
+      'app/src/Main.kt',
+      'package org.acme.app\nimport org.acme.time.Clock\nfun main() { Clock() }\n'
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(
+      engine.fileOutline('app/src/Main.kt').imports[0]?.targetFile
+    ).toBeNull();
+    // The dependency is still found, by name, and reported as a guess.
+    expect(engine.affectedBy('core/jvm/src/Clock.kt')).toEqual([
+      {file: 'app/src/Main.kt', distance: 1, via: 'name', detail: 'Clock'},
     ]);
   });
 
@@ -579,5 +677,74 @@ describe('recallForPaths', () => {
   it('refuses a path outside the repository', () => {
     const error = thrownBy(() => engine.recallForPaths(['../../etc/passwd']));
     expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+  });
+});
+
+describe('memories for the files being changed', () => {
+  function git(...args: string[]): void {
+    execFileSync('git', args, {cwd: root, stdio: 'ignore'});
+  }
+
+  it('offers, with the status, what was learned about files that differ from the last commit', () => {
+    git('init', '-q');
+    writeFixture(root, '.gitignore', '.looprig/state/\n');
+    writeFixture(root, 'src/store.ts', 'export const a = 1;\n');
+    writeFixture(root, 'src/other.ts', 'export const b = 1;\n');
+    git('add', '.');
+    git(
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '-q',
+      '-m',
+      'first'
+    );
+    engine.writeMemory({
+      content: 'Store opens migrate.',
+      scope: 'path:src/store.ts',
+    });
+    engine.writeMemory({
+      content: 'Other is generated.',
+      scope: 'path:src/other.ts',
+    });
+    expect(engine.recallForChangedFiles()).toEqual([]);
+
+    writeFixture(root, 'src/store.ts', 'export const a = 2;\n');
+
+    expect(engine.recallForChangedFiles().map(m => m.content)).toEqual([
+      'Store opens migrate.',
+    ]);
+    expect(
+      relevantMemories(engine, engine.status()).map(m => m.content)
+    ).toEqual(['Store opens migrate.']);
+    expect(
+      describeStatus(engine.status(), relevantMemories(engine, engine.status()))
+    ).toContain('(fact, path:src/store.ts) Store opens migrate.');
+  });
+
+  it('counts a staged file and a new untracked one as being changed', () => {
+    git('init', '-q');
+    writeFixture(root, '.gitignore', '.looprig/state/\n');
+    engine.writeMemory({content: 'About src.', scope: 'path:src'});
+    engine.writeMemory({content: 'About lib.', scope: 'path:lib'});
+    writeFixture(root, 'src/new.ts', 'export const a = 1;\n');
+    writeFixture(root, 'lib/staged.ts', 'export const b = 1;\n');
+    git('add', 'lib/staged.ts');
+
+    expect(
+      engine
+        .recallForChangedFiles()
+        .map(m => m.content)
+        .sort()
+    ).toEqual(['About lib.', 'About src.']);
+  });
+
+  it('is empty, not an error, outside a git working tree', () => {
+    engine.writeMemory({content: 'About src.', scope: 'path:src'});
+    writeFixture(root, 'src/new.ts', 'export const a = 1;\n');
+
+    expect(engine.recallForChangedFiles()).toEqual([]);
   });
 });
