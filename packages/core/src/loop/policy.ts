@@ -69,6 +69,11 @@ export interface GateDecisionInput {
   readonly maxIterations?: number | undefined;
 }
 
+/** "once", "2 times": a count as a person would say it. */
+function times(count: number): string {
+  return count === 1 ? 'once' : `${count} times`;
+}
+
 /**
  * Decides what a run does next. Order matters and is part of the contract:
  * success first, then pending approvals, then a phase that only lacks its
@@ -129,7 +134,7 @@ export function decideAfterGates(input: GateDecisionInput): GateDecision {
       action: 'goto',
       target: then.goto,
       rule: 'onFail.then.goto',
-      reason: `Gates failed ${attempt} times; returning to phase "${then.goto}".`,
+      reason: `Gates failed ${times(attempt)}; returning to phase "${then.goto}".`,
     };
   }
   switch (then) {
@@ -137,13 +142,13 @@ export function decideAfterGates(input: GateDecisionInput): GateDecision {
       return {
         action: 'abort',
         rule: 'onFail.then.abort',
-        reason: `Gates failed ${attempt} times; the loop's policy is to abort.`,
+        reason: `Gates failed ${times(attempt)}; the loop's policy is to abort.`,
       };
     case 'escalate':
       return {
         action: 'escalate',
         rule: 'onFail.then.escalate',
-        reason: `Gates failed ${attempt} times; a human needs to look.`,
+        reason: `Gates failed ${times(attempt)}; a human needs to look.`,
       };
   }
 }

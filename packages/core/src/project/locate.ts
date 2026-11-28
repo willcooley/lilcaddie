@@ -36,7 +36,7 @@ export function findProjectRoot(start: string): string {
     `No ${PROJECT_DIR} directory found at or above ${path.resolve(override ?? start)}.`,
     {
       code: 'E_NOT_INITIALIZED',
-      hint: `Create ${PROJECT_DIR}/loops/<name>.json at the repository root. A minimal loop is { "name": "bugfix", "phases": [{ "id": "fix", "gates": [{ "type": "command", "run": "npm test" }] }] }.`,
+      hint: `Run \`looprig init\` at the repository root. Create ${PROJECT_DIR}/loops/<name>.json there to write one by hand; a minimal loop is { "name": "bugfix", "phases": [{ "id": "fix", "gates": [{ "type": "command", "run": "npm test" }] }] }.`,
     }
   );
 }

@@ -123,7 +123,7 @@ export function describeStatus(
   lines.push(`# looprig — ${run.loop} · ${position}`, '');
   if (run.goal !== null) lines.push(`**Goal:** ${run.goal}`, '');
   lines.push(
-    `Run \`${run.id}\` · attempt ${run.attempt + 1}/${view.maxAttempts} · gate evaluations ${run.iteration}/${view.maxIterations}`,
+    `Run \`${run.id}\` · attempt ${Math.min(run.attempt + 1, view.maxAttempts)}/${view.maxAttempts} · gate evaluations ${run.iteration}/${view.maxIterations}`,
     ''
   );
 
@@ -219,10 +219,13 @@ export function describeStatus(
   }
 
   lines.push(...memoryLines(memories));
-  lines.push(
-    '## How to proceed',
-    '',
-    'Do the work for this phase. Record what you observe with evidence_add, set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: looprig evaluates the gates and decides what happens next.'
-  );
-  return truncate(lines.join('\n'), MAX_CONTEXT_CHARS);
+  // An escalated or paused run was just told to stop: do not also say "do the work".
+  if (run.status === 'active') {
+    lines.push(
+      '## How to proceed',
+      '',
+      'Do the work for this phase. Record what you observe with evidence_add, set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: looprig evaluates the gates and decides what happens next.'
+    );
+  }
+  return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
 }

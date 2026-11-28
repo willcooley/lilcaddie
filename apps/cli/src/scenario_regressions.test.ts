@@ -188,3 +188,68 @@ describe('errors', () => {
     expect(badId.err).not.toMatch(/looprig runs/);
   });
 });
+
+describe('a run escalated for a decision', () => {
+  const decide = (question: string) =>
+    looprig(
+      'decide',
+      question,
+      '--chosen',
+      'yes',
+      '--rationale',
+      'because',
+      '--reversibility',
+      'one-way'
+    );
+  const idIn = (text: string): string => /d_[a-z0-9]+/.exec(text)?.[0] ?? '';
+
+  it('says the run still waits after its decisions are settled, and how to release it', async () => {
+    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    await looprig('start', 'work');
+    const first = idIn((await decide('Drop the table?')).out);
+    const second = idIn((await decide('Delete the bucket?')).out);
+    expect((await looprig('advance')).out).toMatch(/^escalated/);
+
+    const approved = await looprig('approve', first);
+    expect(approved.out).toMatch(/still escalated: 1 more decision\(s\) wait/);
+    const rejected = await looprig('reject', second);
+    expect(rejected.out).toMatch(
+      /still escalated\. Let it continue with: looprig approve/
+    );
+
+    expect((await looprig('approve')).code).toBe(EXIT_OK);
+    expect((await looprig('advance')).out).toMatch(/^completed/);
+  });
+
+  it('does not tell a stopped agent to "do the work", or count an attempt past the last', async () => {
+    write('.looprig/loops/work.json', {
+      name: 'work',
+      phases: [
+        {
+          id: 'do',
+          onFail: {retry: 0},
+          gates: [{type: 'evidence', kind: 'done'}],
+        },
+      ],
+    });
+    await looprig('start', 'work');
+    const escalated = await looprig('advance');
+    expect(escalated.out).toMatch(/Gates failed once; a human needs to look/);
+    const status = (await looprig('status')).out;
+    expect(status).toContain('Escalated to a human');
+    expect(status).toContain('attempt 1/1');
+    expect(status).not.toContain('How to proceed');
+    await looprig('approve');
+    expect((await looprig('status')).out).toContain('How to proceed');
+    await looprig('pause');
+    expect((await looprig('status')).out).not.toContain('How to proceed');
+  });
+});
+
+describe('a directory that is not a project', () => {
+  it('is told about `looprig init`, not only how to write a loop by hand', async () => {
+    const result = await looprig('status');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain('Run `looprig init`');
+  });
+});
