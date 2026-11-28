@@ -33,6 +33,12 @@ hook.
 | `dist/bin.js`     | The unbundled program; imports the other packages |
 | `dist/looprig.js` | The same program in one file                      |
 | `dist/drizzle/`   | The store's migrations, copied beside the bundle  |
+| `dist/grammars/`  | The code map's tree-sitter grammars, likewise     |
+
+`pnpm dev` keeps both up to date: `tsc --watch` recompiles `dist/`, and
+`scripts/bundle.mjs --watch` rewrites the bundle whenever a compiled file
+changes, here or in a package it imports. Without the second half, a hook
+would go on running the bundle from the last `pnpm build`.
 
 `better-sqlite3` is a native addon and stays outside the bundle, which is why
 this package declares it as a dependency although no source file here imports

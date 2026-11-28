@@ -43,6 +43,8 @@ describe('installHooks', () => {
       file: '.claude/settings.json',
       changed: ['SessionStart', 'Stop', 'PreToolUse'],
       unchanged: [],
+      verified: false,
+      recordsToolCalls: false,
     });
     expect(commands('.claude/settings.json', 'Stop')).toEqual([
       'looprig hook claude stop',
@@ -51,10 +53,56 @@ describe('installHooks', () => {
   });
 
   it('adds the recorders when asked', () => {
-    installHooks(root, 'claude', 'looprig', {perToolCall: true});
+    const change = installHooks(root, 'claude', 'looprig', {perToolCall: true});
     expect(commands('.claude/settings.json', 'PostToolUse')).toEqual([
       'looprig hook claude post-tool',
     ]);
+    expect(change.recordsToolCalls).toBe(true);
+  });
+
+  it('says the recorders are still there when a later install does not ask for them', () => {
+    installHooks(root, 'claude', 'looprig', {perToolCall: true});
+
+    const again = installHooks(root, 'claude', 'looprig');
+
+    expect(again.changed).toEqual([]);
+    expect(again.recordsToolCalls).toBe(true);
+  });
+
+  it('installed again under another invocation, rewrites its hooks instead of adding a second set', () => {
+    writeFixture(root, '.claude/settings.json', {
+      hooks: {
+        Stop: [
+          {
+            hooks: [
+              {
+                type: 'command',
+                command: 'looprig hook claude stop',
+                timeout: 9,
+              },
+              {type: 'command', command: 'echo mine'},
+            ],
+          },
+        ],
+      },
+    });
+    installHooks(root, 'claude', 'looprig');
+
+    const change = installHooks(root, 'claude', 'node C:/tools/looprig.js');
+
+    expect(change.changed).toEqual(['SessionStart', 'Stop', 'PreToolUse']);
+    // One looprig hook per event, the user's own hook and its settings kept.
+    expect(commands('.claude/settings.json', 'Stop')).toEqual([
+      'node C:/tools/looprig.js hook claude stop',
+      'echo mine',
+    ]);
+    expect(read('.claude/settings.json')).toContain('"timeout": 9');
+    expect(commands('.claude/settings.json', 'SessionStart')).toHaveLength(1);
+    expect(commands('.claude/settings.json', 'PreToolUse')).toHaveLength(1);
+    // And it is stable: the same invocation again changes nothing.
+    expect(
+      installHooks(root, 'claude', 'node C:/tools/looprig.js').changed
+    ).toEqual([]);
   });
 
   it('keeps every other setting and hook, in the order the user wrote them', () => {
@@ -138,6 +186,33 @@ describe('uninstallHooks', () => {
     expect(settings('.claude/settings.json')).toEqual({
       hooks: {Stop: [{hooks: [{type: 'command', command: 'echo mine'}]}]},
       model: 'whatever',
+    });
+  });
+
+  it('takes only its own hook out of an entry that also runs someone else’s', () => {
+    writeFixture(root, '.claude/settings.json', {
+      hooks: {
+        Stop: [
+          {
+            matcher: '*',
+            hooks: [
+              {type: 'command', command: 'looprig hook claude stop'},
+              {type: 'command', command: 'my-notify.sh'},
+            ],
+          },
+        ],
+      },
+    });
+
+    const change = uninstallHooks(root, 'claude');
+
+    expect(change.changed).toEqual(['Stop']);
+    expect(settings('.claude/settings.json')).toEqual({
+      hooks: {
+        Stop: [
+          {matcher: '*', hooks: [{type: 'command', command: 'my-notify.sh'}]},
+        ],
+      },
     });
   });
 

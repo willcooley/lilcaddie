@@ -127,14 +127,16 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
         'From now on, sessions in this repository are sent back to work while gates fail. Undo with: looprig hooks uninstall ' +
           harness
       );
-      if (!all) {
+      if (!change.recordsToolCalls) {
         io.out(
           'Not installed: the hooks that record every tool call. Each starts a process per call; add them with --all.'
         );
       }
-      io.out(
-        'These settings follow the harness’s documentation and have not been run in that harness.'
-      );
+      if (!change.verified) {
+        io.out(
+          'These settings follow the harness’s documentation and have not been run in that harness.'
+        );
+      }
       return EXIT_OK;
     },
   },

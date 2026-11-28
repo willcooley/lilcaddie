@@ -25,6 +25,7 @@ import {and, asc, count, desc, eq, inArray, ne, sql} from 'drizzle-orm';
 
 import {
   LooprigError,
+  PROJECT_DIR,
   isInside,
   pageLimit,
   sha256,
@@ -153,7 +154,11 @@ function listSourceFiles(root: string): string[] {
     walkFiles(root).filter(
       file => !file.split('/').some(segment => BUILD_DIRS.has(segment))
     );
-  return listed.filter(file => languageOf(file) !== null);
+  // looprig's own project folder holds gates and installed flows: tooling for
+  // the loop, not the code the loop is about.
+  return listed.filter(
+    file => !file.startsWith(`${PROJECT_DIR}/`) && languageOf(file) !== null
+  );
 }
 
 function statFile(absolute: string): fs.Stats | null {

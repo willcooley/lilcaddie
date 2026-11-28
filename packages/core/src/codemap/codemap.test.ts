@@ -39,6 +39,8 @@ describe('refreshCodeMap', () => {
     writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
     writeFixture(root, 'README.md', '# not source\n');
     writeFixture(root, 'node_modules/dep/index.js', 'function hidden() {}\n');
+    // looprig's own gates are tooling for the loop, not the project's code.
+    writeFixture(root, '.looprig/gates/check.js', 'function hidden() {}\n');
 
     const result = await engine.refreshCodeMap();
 

@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
+import {isLooprigError, sha256} from '@looprig/shared';
 import {thrownBy, writeFixture} from '@looprig/testing';
 
 import {syncHarnesses, type SyncResult} from './sync.js';
@@ -179,6 +179,61 @@ describe('sync', () => {
     expect(syncHarnesses(root, {check: true}).inSync).toBe(true);
   });
 
+  it('removes the folder of a skill that is gone, not just its files', () => {
+    writeSources();
+    write('.looprig/skills/review/notes/deep.md', 'x\n');
+    write('.looprig/skills/other/SKILL.md', SKILL);
+    syncHarnesses(root);
+    fs.rmSync(path.join(root, '.looprig/skills/review'), {recursive: true});
+
+    syncHarnesses(root);
+
+    expect(exists('.claude/skills/review')).toBe(false);
+    expect(exists('.agents/skills/review')).toBe(false);
+    // Its neighbour, and the directory skills live in, are untouched.
+    expect(exists('.claude/skills/other/SKILL.md')).toBe(true);
+  });
+
+  it('keeps a removed skill’s folder when a person put a file in it', () => {
+    writeSources();
+    syncHarnesses(root);
+    write('.claude/skills/review/mine.md', 'my own notes\n');
+    fs.rmSync(path.join(root, '.looprig/skills/review'), {recursive: true});
+
+    syncHarnesses(root);
+
+    expect(read('.claude/skills/review/mine.md')).toBe('my own notes\n');
+    expect(exists('.claude/skills/review/SKILL.md')).toBe(false);
+  });
+
+  it('asked about one harness, leaves another harness’s leftovers alone', () => {
+    writeSources();
+    syncHarnesses(root);
+    fs.rmSync(path.join(root, '.looprig/commands/fix-issue.md'));
+
+    const result = syncHarnesses(root, {harnesses: ['claude']});
+
+    expect(drift(result)).toEqual({'.claude/commands/fix-issue.md': 'orphan'});
+    expect(exists('.claude/commands/fix-issue.md')).toBe(false);
+    // Gemini's and OpenCode's are still there, and still recorded, so the
+    // sync that is asked about them can remove them.
+    expect(exists('.gemini/commands/fix-issue.toml')).toBe(true);
+    expect(drift(syncHarnesses(root, {check: true}))).toEqual({
+      '.gemini/commands/fix-issue.toml': 'orphan',
+      '.opencode/commands/fix-issue.md': 'orphan',
+    });
+  });
+
+  it('asked about one harness, is not blocked by an edit to another harness’s leftover', () => {
+    writeSources();
+    syncHarnesses(root);
+    fs.rmSync(path.join(root, '.looprig/commands/fix-issue.md'));
+    write('.gemini/commands/fix-issue.toml', 'edited by hand\n');
+
+    expect(syncHarnesses(root, {harnesses: ['claude']}).applied).toBe(true);
+    expect(read('.gemini/commands/fix-issue.toml')).toBe('edited by hand\n');
+  });
+
   it('asked about some harnesses, leaves the others’ files and records alone', () => {
     writeSources();
     syncHarnesses(root);
@@ -251,6 +306,57 @@ describe('sync', () => {
     expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
     expect(String(error)).toMatch(message);
     expect(exists('.claude')).toBe(false);
+  });
+
+  it('accepts a command whose front matter is empty', () => {
+    write('.looprig/commands/review.md', '---\n---\nReview the diff.\n');
+
+    syncHarnesses(root);
+
+    expect(read('.gemini/commands/review.toml')).toContain('Review the diff.');
+  });
+
+  it('is itself a text file: no raw NUL byte in the source', () => {
+    // A NUL in a string literal made git treat sync.ts as binary, so its
+    // diffs could not be read or merged. The check is written as an escape.
+    const source = fs.readFileSync(
+      new URL('./sync.ts', import.meta.url),
+      'utf8'
+    );
+    expect(source.includes('\0')).toBe(false);
+  });
+
+  it.each([
+    ['a path that climbs out of the repository', '../outside.txt'],
+    ['a path that climbs out after going in', '.claude/../../outside.txt'],
+    ['an absolute path', path.resolve(os.tmpdir(), 'looprig-outside.txt')],
+    ['a path written with backslashes', '..\\outside.txt'],
+  ])('refuses a lockfile naming %s, and deletes nothing', (_label, entry) => {
+    // The file a hostile lockfile points at, with the hash it claims.
+    const outside = path.join(root, '..', `${path.basename(root)}-outside.txt`);
+    fs.writeFileSync(outside, 'not yours\n');
+    try {
+      writeSources();
+      write(
+        '.looprig/sync.lock.json',
+        JSON.stringify({
+          version: 1,
+          files: {
+            [entry.replace('outside.txt', path.basename(outside))]:
+              sha256('not yours\n'),
+          },
+        })
+      );
+
+      const error = thrownBy(() => syncHarnesses(root));
+
+      expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+      expect(String(error)).toMatch(/is not a path inside this repository/);
+      expect(fs.readFileSync(outside, 'utf8')).toBe('not yours\n');
+      expect(exists('.claude')).toBe(false);
+    } finally {
+      fs.rmSync(outside, {force: true});
+    }
   });
 
   it('refuses a lockfile it did not write, rather than trusting it', () => {

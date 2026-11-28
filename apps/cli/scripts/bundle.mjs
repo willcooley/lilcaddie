@@ -12,11 +12,12 @@
  * next to the bundle, where the store looks for them. So are the tree-sitter
  * grammars the code map loads: WebAssembly files, read from disk the same way.
  */
+import {spawn} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {build} from 'esbuild';
+import {build, context} from 'esbuild';
 
 const packageDir = fileURLToPath(new URL('..', import.meta.url));
 const dist = path.join(packageDir, 'dist');
@@ -47,7 +48,7 @@ for (const [what, location] of [
   }
 }
 
-await build({
+const options = {
   entryPoints: [entry],
   outfile,
   bundle: true,
@@ -64,7 +65,33 @@ await build({
   },
   legalComments: 'none',
   logLevel: 'warning',
-});
+};
+
+if (process.argv.includes('--watch')) {
+  // `pnpm dev`. The `looprig` bin is the bundle, so compiling alone would
+  // leave a harness's hooks running the old code. TypeScript recompiles
+  // `dist/*.js` on every edit; esbuild watches those files, and the other
+  // packages' `dist`, and rewrites the bundle.
+  const tsc = spawn(
+    process.execPath,
+    [
+      fileURLToPath(import.meta.resolve('typescript/bin/tsc')),
+      '-p',
+      'tsconfig.build.json',
+      '--watch',
+      '--preserveWatchOutput',
+    ],
+    {cwd: packageDir, stdio: 'inherit'}
+  );
+  const watching = await context({...options, logLevel: 'info'});
+  await watching.watch();
+  // The compiler ending — killed, or failed to start — ends the watch too.
+  tsc.on('exit', code => {
+    void watching.dispose().then(() => process.exit(code ?? 1));
+  });
+} else {
+  await build(options);
+}
 
 fs.rmSync(bundledMigrations, {recursive: true, force: true});
 fs.cpSync(migrations, bundledMigrations, {recursive: true});

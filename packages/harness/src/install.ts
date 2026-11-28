@@ -3,8 +3,9 @@
  *
  * The file belongs to the user and usually holds other settings and other
  * hooks. Installing therefore merges: it adds looprig's entries where they
- * are missing and touches nothing else. Removing takes out exactly the
- * entries that call `looprig hook <harness> …` and nothing else.
+ * are missing, rewrites its own where looprig is now invoked differently, and
+ * touches nothing else. Removing takes out exactly the hooks that call
+ * `looprig hook <harness> …` and nothing else.
  *
  * FAILURE DIRECTION: closed. A settings file that cannot be read as a JSON
  * object is left exactly as it is, with an error saying why.
@@ -47,6 +48,22 @@ export interface HooksChange {
   readonly changed: readonly string[];
   /** Harness events that were already as wanted. */
   readonly unchanged: readonly string[];
+}
+
+/** What {@link installHooks} did, and what the file holds afterwards. */
+export interface HooksInstalled extends HooksChange {
+  /** Whether this shape of settings has been run in the harness it is for. */
+  readonly verified: boolean;
+  /** Whether the file now holds the hooks that record every tool call. */
+  readonly recordsToolCalls: boolean;
+}
+
+/**
+ * How every looprig hook command for `harness` ends, whatever looprig was
+ * invoked as. The capture is the part that identifies which hook it is.
+ */
+function oursPattern(harness: HarnessId): RegExp {
+  return new RegExp(`( hook ${harness} [a-z-]+)$`);
 }
 
 /**
@@ -133,7 +150,9 @@ function writeSettings(file: string, settings: unknown): void {
 
 /**
  * Adds looprig's hooks to a harness's settings file, keeping everything
- * already there. Running it twice changes nothing the second time.
+ * already there. Running it twice changes nothing the second time. A looprig
+ * hook already there under another invocation is rewritten to this one, not
+ * joined by a second: two would run looprig twice per event.
  *
  * @param root The repository root.
  * @param command How the harness should invoke looprig.
@@ -146,23 +165,49 @@ export function installHooks(
   harness: HarnessId,
   command: string,
   options: {readonly perToolCall?: boolean} = {}
-): HooksChange {
+): HooksInstalled {
   assertHumanChangesHooks('install');
   const config = requireConfig(harness, command, options.perToolCall === true);
   const file = path.join(root, config.file);
   const settings = readSettings(file, config.file);
   const wanted = z.object({hooks: hookMapSchema}).parse(config.content).hooks;
+  const ours = oursPattern(harness);
   const hooks: Record<string, unknown[]> = {...settings.hooks};
   const changed: string[] = [];
   const unchanged: string[] = [];
   for (const [event, entries] of Object.entries(wanted)) {
-    const existing = hooks[event] ?? [];
-    const present = new Set(existing.flatMap(commandsOf));
-    const missing = entries.filter(
-      entry =>
-        !commandsOf(entry).every(wantedCommand => present.has(wantedCommand))
+    // Which hook → the command it should now run.
+    const current = new Map<string, string>();
+    for (const wantedCommand of entries.flatMap(commandsOf)) {
+      const which = ours.exec(wantedCommand)?.[1];
+      if (which !== undefined) current.set(which, wantedCommand);
+    }
+    const found = new Set<string>();
+    const before = hooks[event] ?? [];
+    const existing = before.map(entry => {
+      const parsed = hookEntrySchema.safeParse(entry);
+      if (!parsed.success || parsed.data.hooks === undefined) return entry;
+      const list = parsed.data.hooks.map(hook => {
+        const which =
+          hook.command === undefined ? undefined : ours.exec(hook.command)?.[1];
+        const now = which === undefined ? undefined : current.get(which);
+        if (which === undefined || now === undefined) return hook;
+        found.add(which);
+        return hook.command === now ? hook : {...hook, command: now};
+      });
+      // The entry itself is kept, not a copy, when none of its hooks moved.
+      return list.every((hook, index) => hook === parsed.data.hooks?.[index])
+        ? entry
+        : {...parsed.data, hooks: list};
+    });
+    const rewritten = existing.some((entry, index) => entry !== before[index]);
+    const missing = entries.filter(entry =>
+      commandsOf(entry).some(wantedCommand => {
+        const which = ours.exec(wantedCommand)?.[1];
+        return which !== undefined && !found.has(which);
+      })
     );
-    if (missing.length === 0) {
+    if (missing.length === 0 && !rewritten) {
       unchanged.push(event);
       continue;
     }
@@ -170,7 +215,23 @@ export function installHooks(
     changed.push(event);
   }
   if (changed.length > 0) writeSettings(file, {...settings.all, hooks});
-  return {file: config.file, changed, unchanged};
+  // Recorders installed by an earlier call are still there after this one.
+  const recorders = z
+    .object({hooks: hookMapSchema})
+    .parse(requireConfig(harness, command, true).content).hooks;
+  const recordsToolCalls = Object.entries(recorders).every(
+    ([event, entries]) => {
+      const present = new Set((hooks[event] ?? []).flatMap(commandsOf));
+      return entries.flatMap(commandsOf).every(wanted => present.has(wanted));
+    }
+  );
+  return {
+    file: config.file,
+    changed,
+    unchanged,
+    verified: config.verified,
+    recordsToolCalls,
+  };
 }
 
 /**
@@ -185,16 +246,30 @@ export function uninstallHooks(root: string, harness: HarnessId): HooksChange {
   const config = requireConfig(harness, 'looprig', true);
   const file = path.join(root, config.file);
   const settings = readSettings(file, config.file);
-  // Whatever the user ran looprig as, its hook commands end this way.
-  const ours = new RegExp(` hook ${harness} [a-z-]+$`);
+  const ours = oursPattern(harness);
   const hooks: Record<string, unknown[]> = {};
   const changed: string[] = [];
   const unchanged: string[] = [];
   for (const [event, entries] of Object.entries(settings.hooks)) {
-    const kept = entries.filter(
-      entry => !commandsOf(entry).some(hookCommand => ours.test(hookCommand))
-    );
-    if (kept.length === entries.length) {
+    const kept: unknown[] = [];
+    let removed = 0;
+    for (const entry of entries) {
+      const parsed = hookEntrySchema.safeParse(entry);
+      const list = parsed.success ? parsed.data.hooks : undefined;
+      const others = list?.filter(
+        hook => hook.command === undefined || !ours.test(hook.command)
+      );
+      if (!parsed.success || list === undefined || others === undefined) {
+        kept.push(entry);
+      } else if (others.length === list.length) {
+        kept.push(entry);
+      } else {
+        removed++;
+        // An entry that also runs someone else's hook keeps that hook.
+        if (others.length > 0) kept.push({...parsed.data, hooks: others});
+      }
+    }
+    if (removed === 0) {
       unchanged.push(event);
       hooks[event] = entries;
       continue;
