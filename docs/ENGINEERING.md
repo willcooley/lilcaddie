@@ -464,7 +464,7 @@ failure blocks or allows, in a comment at the top of the module:
 | A malformed sandbox marker | open (as stale) | A crashed sandbox must not lock the store forever. |
 
 Gates are built and tested to this (`packages/core/src/loop/gates.ts` states
-its direction in its header). Hooks are not ported yet; hold the port to it.
+its direction in its header). So are the hooks (`packages/harness/src/hooks.ts`), which fail open.
 
 _Enforced by: **review**._
 
@@ -503,7 +503,7 @@ packages/shared    (no runtime dependencies)
       ↑
 packages/core      (the engine)
       ↑
-packages/harness   (hook adapters)
+packages/harness, packages/viewer   (hook adapters; the live viewer)
       ↑
 apps/cli, apps/mcp (things that run)
 ```

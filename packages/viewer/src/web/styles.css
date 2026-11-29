@@ -15,14 +15,64 @@
  * them in as custom properties (--paper, --ink, --accent, --proceed …) ahead
  * of this stylesheet. See scripts/bundle_web.mjs.
  *
- * Fonts are the ones already on the machine: the viewer runs offline.
+ * The typefaces are the project's web page's (site/index.html): Overpass,
+ * Overpass Mono, and Architects Daughter for a note written on a drawing. The
+ * viewer runs offline, so the files ship with it, in fonts/ beside this file;
+ * the fonts already on the machine are the fallback.
  */
+@font-face {
+  font-family: Overpass;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/overpass-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Overpass;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/overpass-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Overpass;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/overpass-latin-800-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Overpass Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/overpass-mono-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Overpass Mono';
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/overpass-mono-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Architects Daughter';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/architects-daughter-latin-400-normal.woff2') format('woff2');
+}
+
 :root {
   --text:
-    'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system,
+    Overpass, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system,
     'Helvetica Neue', sans-serif;
-  --code: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', monospace;
-  --radius: 7px;
+  --code:
+    'Overpass Mono', ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono',
+    monospace;
+  --hand: 'Architects Daughter', 'Segoe Print', 'Bradley Hand', cursive;
+  /* The web page's corners: 6px on a control, 8px on a surface. */
+  --radius: 6px;
+  --surface-radius: 8px;
   /* Derived surfaces: every one a mix of theme colours, so both modes follow. */
   --raised: color-mix(in srgb, var(--panel) 92%, var(--ink));
   --hover: color-mix(in srgb, var(--ink) 6%, transparent);
@@ -333,8 +383,17 @@ kbd {
   letter-spacing: -0.01em;
 }
 
+/* The mark is the one on the project's web page: track, with a lit lamp. */
 .logo {
-  color: var(--accent);
+  color: var(--track);
+}
+
+.logo-cut {
+  fill: var(--panel);
+}
+
+.logo-lamp {
+  fill: var(--proceed);
 }
 
 .project {
@@ -542,7 +601,7 @@ kbd {
   gap: 2px;
   padding: 13px 16px 12px;
   border: 1px solid var(--rule);
-  border-radius: 10px;
+  border-radius: var(--surface-radius);
   background: var(--panel);
   text-align: left;
 }
@@ -1383,7 +1442,7 @@ kbd {
   flex: none;
   min-width: 0;
   border: 1px solid var(--rule);
-  border-radius: 10px;
+  border-radius: var(--surface-radius);
   background: var(--panel);
 }
 
@@ -1992,7 +2051,7 @@ kbd {
   width: 232px;
   padding: 12px 13px 12px 16px;
   border: 1px solid var(--rule);
-  border-radius: 10px;
+  border-radius: var(--surface-radius);
   background: var(--panel);
   box-shadow: var(--shadow);
   cursor: pointer;
@@ -2754,4 +2813,715 @@ kbd {
   .payload {
     grid-column: 1 / -1;
   }
+}
+
+/* ------------------------------------------------- texture and layers */
+
+/*
+ * The paper of the project's web page, kept quiet enough to work on: a grain
+ * over the page, a drafting grid behind the cards, a hard offset edge under
+ * each raised surface, hatching where a lane is empty, and hand lettering
+ * for a note. Nothing here carries a meaning; the tones still do that.
+ */
+:root {
+  --edge: 4px 4px 0 color-mix(in srgb, var(--track) 16%, transparent);
+  --hatch: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--track) 26%, transparent) 0 1px,
+    transparent 1px 6px
+  );
+}
+
+.card,
+.run-timeline,
+.history,
+.tile,
+.system,
+.decision,
+.prompt {
+  box-shadow: var(--edge);
+}
+
+.tile.is-link:hover {
+  box-shadow:
+    0 0 0 3px var(--selected),
+    var(--edge);
+}
+
+.bar-lane,
+.rt-phases .rt-track {
+  background: var(--hatch);
+}
+
+.page-head h1,
+.head h1,
+.inspector h2,
+.rail-brand,
+.tile-value {
+  font-weight: 800;
+}
+
+/* Only where there is nothing to read closely: a figure or a date stays in type. */
+.empty,
+.card-empty,
+.tab-summary,
+.rt-none {
+  font-family: var(--hand);
+  font-size: 14px;
+}
+
+/* ------------------------------------------------------------- teach */
+
+.teach-run {
+  margin: 0;
+}
+
+.teach-run code,
+.card-empty code {
+  font-family: var(--code);
+  font-size: 12px;
+}
+
+/* A verdict is an icon and words; the tone only repeats them. */
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.verdict .state-icon {
+  width: 14px;
+  height: 14px;
+  animation: none;
+}
+
+/* A table that is read, not clicked. */
+.grid.is-static tbody tr {
+  cursor: default;
+}
+
+.grid.is-static tbody tr:hover {
+  background: none;
+}
+
+.score-chart {
+  padding: 12px 16px 4px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* One series, in looprig's colour; the two levels it is read against are
+   structure, so they are drawn in the inks of structure and told apart by
+   their dashes and their labels. */
+.line-key {
+  flex: none;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.line-key.is-student {
+  stroke: var(--accent);
+}
+
+.line-key.is-student circle {
+  fill: var(--accent);
+  stroke: var(--panel);
+}
+
+.line-key.is-teacher {
+  stroke: var(--track);
+}
+
+.line-key.is-needed {
+  stroke: var(--soft);
+  stroke-dasharray: 4 4;
+}
+
+.score-plot {
+  position: relative;
+  max-width: 980px;
+}
+
+.score-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.score-plot .grid-line {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.score-plot .axis-label {
+  fill: var(--soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-plot .level {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.score-plot .level.is-teacher {
+  stroke: var(--track);
+}
+
+.score-plot .level.is-needed {
+  stroke: var(--soft);
+  stroke-dasharray: 5 5;
+}
+
+.score-plot .level-label {
+  fill: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-plot .level-label.is-soft {
+  fill: var(--soft);
+  font-weight: 500;
+}
+
+.score-plot .series {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Met is a filled point, behind a hollow one: the shape says it, on the
+   chart and in the legend alike. */
+.point {
+  stroke-width: 2;
+}
+
+.point.is-pass {
+  fill: var(--accent);
+  stroke: var(--panel);
+}
+
+.point.is-fail {
+  fill: var(--panel);
+  stroke: var(--accent);
+}
+
+.score-plot .point-label {
+  fill: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-plot .crosshair {
+  stroke: var(--unlit);
+  stroke-width: 1;
+}
+
+.score-plot .hit {
+  fill: transparent;
+  outline: none;
+}
+
+.score-plot .hit:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.readout {
+  position: absolute;
+  top: 6px;
+  z-index: 1;
+  min-width: 190px;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  pointer-events: none;
+  transform: translateX(12px);
+}
+
+.readout.is-before {
+  transform: translateX(calc(-100% - 12px));
+}
+
+.readout-head {
+  margin: 0 0 6px;
+  font-weight: 650;
+}
+
+.readout dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 16px;
+  margin: 0 0 7px;
+}
+
+.readout dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+}
+
+.readout dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* A task's lane, from 0 to 1: the student's bar and the teacher's tick. */
+.score-lane {
+  position: relative;
+  display: block;
+  width: 140px;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--hover);
+}
+
+.score-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+}
+
+.score-tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--track);
+  box-shadow: 0 0 0 1px var(--panel);
+}
+
+.lane-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+
+.lane-key .score-fill {
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.lane-key .score-tick {
+  position: static;
+  height: 12px;
+  margin-left: 8px;
+  box-shadow: none;
+}
+
+.lessons {
+  max-height: 420px;
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  font: 12px/1.55 var(--code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-count {
+  font-weight: 650;
+}
+
+.diff-count.is-added {
+  color: var(--proceed);
+}
+
+.diff-count.is-removed {
+  color: var(--danger);
+}
+
+.diff {
+  padding: 6px 0;
+  overflow-x: auto;
+  font: 12px/1.6 var(--code);
+}
+
+.diff-row {
+  display: grid;
+  grid-template-columns: 44px 44px 22px minmax(0, 1fr);
+  min-width: 0;
+}
+
+/* The sign in the gutter says added or removed; the wash repeats it. */
+.diff-row.is-added {
+  background: color-mix(in srgb, var(--proceed) 13%, transparent);
+}
+
+.diff-row.is-removed {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.diff-number {
+  padding-right: 8px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+
+.diff-sign {
+  font-weight: 700;
+  text-align: center;
+  user-select: none;
+}
+
+.diff-row.is-added .diff-sign {
+  color: var(--proceed);
+}
+
+.diff-row.is-removed .diff-sign {
+  color: var(--danger);
+}
+
+.diff-text {
+  padding-right: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff-fold {
+  display: block;
+  width: 100%;
+  padding: 3px 0 3px 110px;
+  border: 0;
+  border-block: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--soft);
+  font: 500 12px/1.6 var(--text);
+  text-align: left;
+}
+
+.diff-fold:hover {
+  color: var(--accent);
+}
+
+@media (max-width: 1100px) {
+  .list-page > .span-5,
+  .list-page > .span-7 {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ------------------------------------------------- one run, told in order */
+
+/*
+ * A run's page reads down a single column, like a page of writing: what it
+ * set out to do, how it stands, then its phases as stops on one line of
+ * track, each lit in the tone of how it stands.
+ */
+.run-page {
+  max-width: 980px;
+}
+
+.run-head {
+  padding: 18px 22px 16px;
+}
+
+.run-kind {
+  color: var(--soft);
+}
+
+.run-head h1 {
+  max-width: 34em;
+  margin-top: 2px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.run-sentence {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  max-width: 80ch;
+  margin-top: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.run-sentence .state-icon {
+  margin-top: 3px;
+}
+
+.run-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.run-head .head-meta {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.stops {
+  padding: 18px 22px 8px;
+}
+
+.stop {
+  --tone: var(--unlit);
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 14px;
+  padding-bottom: 26px;
+}
+
+.stop.is-done,
+.stop.is-current {
+  --tone: var(--proceed);
+}
+
+.stop.is-waiting {
+  --tone: var(--caution);
+}
+
+.stop.is-stopped {
+  --tone: var(--danger);
+}
+
+/* The line a run travels, from each stop down to the next. */
+.stop:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 28px;
+  bottom: 0;
+  left: 12.5px;
+  width: 3px;
+  background: var(--rule);
+}
+
+.stop.is-done:not(:last-child)::before {
+  background: var(--proceed);
+}
+
+.stop-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--tone);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--tone);
+}
+
+.stop-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 28px;
+}
+
+.stop-head h3 {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.stop.is-ahead .stop-head h3 {
+  color: var(--soft);
+}
+
+.stop-number {
+  margin-right: 8px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.stop-state {
+  display: flex;
+  gap: 12px;
+  color: var(--soft);
+}
+
+.stop-state strong {
+  color: var(--tone);
+}
+
+.stop.is-ahead .stop-state strong {
+  color: var(--soft);
+}
+
+.stop-body section {
+  margin-top: 14px;
+}
+
+.stop-body h4 {
+  margin: 0 0 6px;
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stop-told {
+  margin-top: 8px;
+}
+
+.stop-told summary,
+.audit summary,
+.happened summary {
+  cursor: pointer;
+}
+
+.stop-told summary {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.stop-told .instructions {
+  max-width: 80ch;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--rule);
+  background: var(--paper);
+}
+
+.stop-rule {
+  margin-top: 6px;
+}
+
+.stop-log,
+.stop-prompts {
+  display: grid;
+  gap: 4px;
+}
+
+.stop-log li,
+.stop-prompts li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.stop-questions {
+  display: grid;
+  gap: 8px;
+}
+
+.stop-questions li {
+  padding: 9px 12px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--tone, var(--rule));
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.stop-question {
+  font-weight: 650;
+}
+
+.stop-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* The record: there for whoever checks the telling, closed until asked for. */
+.audit > summary {
+  display: grid;
+  gap: 1px;
+  padding: 12px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--surface-radius);
+  background: var(--panel);
+}
+
+.audit[open] > summary {
+  margin-bottom: 12px;
+}
+
+.audit-title {
+  font-weight: 650;
+}
+
+.log .said {
+  min-width: 26ch;
+  white-space: normal;
+}
+
+.happened summary {
+  white-space: normal;
+}
+
+.happened[open] summary {
+  margin-bottom: 6px;
+  font-weight: 650;
+}
+
+.happened p {
+  margin-bottom: 6px;
+}
+
+/* Home opens with a sentence, not a title. */
+.overview > .page-head h1 {
+  max-width: 30em;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.grid tbody th.is-goal {
+  max-width: 420px;
+  color: var(--ink);
+}
+
+.grid tbody th.is-goal .link {
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed li {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
 }

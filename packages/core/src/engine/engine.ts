@@ -98,13 +98,16 @@ import {
 import {runConformance} from './conformance.js';
 import {resetCursor} from './cursor.js';
 import {
+  gateHistory,
   latestGateResults,
   ledgerHead,
   listDecisions,
   listRuns,
+  type GateEvaluation,
   type LatestGateResult,
 } from './history.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
+import {tuneReport, type TuneReport} from './tuning.js';
 import {advance, checkGates} from './advance.js';
 import {breakGlassFor} from './invariants.js';
 import {observe} from './observe.js';
@@ -562,6 +565,11 @@ export class Engine {
     return latestGateResults(this.ctx.store.db, runId);
   }
 
+  /** Every evaluation of a run's gates, oldest first; see {@link gateHistory}. */
+  gateHistory(runId: RunId, gate?: string): GateEvaluation[] {
+    return gateHistory(this.ctx.store.db, runId, gate);
+  }
+
   /** Every decision recorded in a run; see {@link listDecisions}. */
   decisions(runId: RunId): DecisionRow[] {
     return listDecisions(this.ctx.store.db, runId);
@@ -570,6 +578,11 @@ export class Engine {
   /** The newest ledger event's sequence number; see {@link ledgerHead}. */
   ledgerHead(): number {
     return ledgerHead(this.ctx.store.db);
+  }
+
+  /** How attempts came out beside what was shown; see {@link tuneReport}. */
+  tuneReport(): TuneReport {
+    return tuneReport(this.ctx.store.db);
   }
 
   /** The names of the loops this engine can run, sorted. */

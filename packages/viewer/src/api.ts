@@ -293,6 +293,133 @@ export const recordsSchema = z.object({
 });
 export type RecordsView = Readonly<z.infer<typeof recordsSchema>>;
 
+/** How one line of a file stands between two versions of it. */
+export const DIFF_KINDS = ['same', 'added', 'removed'] as const;
+
+const diffLineSchema = z.object({
+  kind: z.enum(DIFF_KINDS),
+  text: z.string(),
+  /** Its line number in the earlier version; null for an added line. */
+  before: z.number().nullable(),
+  /** Its line number in the later version; null for a removed line. */
+  after: z.number().nullable(),
+});
+export type DiffLineView = Readonly<z.infer<typeof diffLineSchema>>;
+
+/**
+ * How the student stands against the teacher in a teach run:
+ *
+ *   meets       its last measurement reached the teacher's score
+ *   behind      its last measurement fell short
+ *   baseline    the teacher is measured; the student is not yet
+ *   unmeasured  no model has been run
+ */
+export const TEACH_ASSESSMENTS = [
+  'meets',
+  'behind',
+  'baseline',
+  'unmeasured',
+] as const;
+export type TeachAssessment = (typeof TEACH_ASSESSMENTS)[number];
+
+/**
+ * How the student did on one task, at its last measurement:
+ *
+ *   met         it scored at least what the teacher scored
+ *   behind      it scored less
+ *   withheld    the task is held out: its score is in the totals only
+ *   unmeasured  the student has not been measured
+ */
+export const TASK_VERDICTS = [
+  'met',
+  'behind',
+  'withheld',
+  'unmeasured',
+] as const;
+export type TaskVerdict = (typeof TASK_VERDICTS)[number];
+
+const teachTaskSchema = z.object({
+  id: z.string(),
+  /** `check`: a command decides. `rubric`: a judge model grades. */
+  scoredBy: z.enum(['check', 'rubric']),
+  holdout: z.boolean(),
+  /** Scores from 0 to 1; null where there is none to show. */
+  teacher: z.number().nullable(),
+  student: z.number().nullable(),
+  verdict: z.enum(TASK_VERDICTS),
+});
+export type TeachTaskView = Readonly<z.infer<typeof teachTaskSchema>>;
+
+const measurementSchema = z.object({
+  /** The ledger event that recorded it. */
+  seq: z.number(),
+  at: z.string(),
+  /** The phase it was made in: the teaching one, or the confirming one. */
+  phase: z.string(),
+  /** Scores from 0 to 1, over every task. */
+  student: z.number(),
+  teacher: z.number(),
+  /** What the student had to reach: the teacher's score less the margin. */
+  needed: z.number(),
+  /** The same over the held-out tasks alone; null when none is held out. */
+  studentHeldOut: z.number().nullable(),
+  teacherHeldOut: z.number().nullable(),
+  pass: z.boolean(),
+});
+export type MeasurementView = Readonly<z.infer<typeof measurementSchema>>;
+
+const teachRunSchema = z.object({
+  runId: z.string(),
+  loop: z.string(),
+  goal: z.string().nullable(),
+  status: z.string(),
+  live: z.boolean(),
+  phase: z.string(),
+  startedAt: z.string(),
+  /** The run's own name for what is taught; null before it has chosen one. */
+  slug: z.string().nullable(),
+  /** Where the run keeps its records, relative to the repository. */
+  folder: z.string().nullable(),
+  /** The instruction file being taught, relative to the repository. */
+  target: z.string().nullable(),
+  assessment: z.enum(TEACH_ASSESSMENTS),
+  /** The teacher's scores, from 0 to 1; null until it is measured. */
+  teacher: z
+    .object({all: z.number(), heldOut: z.number().nullable()})
+    .nullable(),
+  /** Every time the student was measured, oldest first. */
+  measurements: z.array(measurementSchema),
+  /** Times the measuring gate was asked and ran no model. */
+  refusals: z.number(),
+  /** The benchmark's tasks, those the student is furthest behind on first. */
+  tasks: z.array(teachTaskSchema),
+  /**
+   * The instruction file now, against how it was before the teaching. Null
+   * until the teacher has been measured, which is when the original is kept.
+   */
+  instructions: z
+    .object({
+      lines: z.array(diffLineSchema),
+      added: z.number(),
+      removed: z.number(),
+      /** True when the file is longer than what is compared. */
+      truncated: z.boolean(),
+      /**
+       * Whether the file on disk is the one the student was last measured
+       * with; null when it has not been measured.
+       */
+      asMeasured: z.boolean().nullable(),
+    })
+    .nullable(),
+  /** The notes kept round by round, cut short if long; null when none. */
+  lessons: z.string().nullable(),
+});
+export type TeachRunView = Readonly<z.infer<typeof teachRunSchema>>;
+
+/** Every run that teaches a student model, most recently started first. */
+export const teachSchema = z.object({runs: z.array(teachRunSchema)});
+export type TeachView = Readonly<z.infer<typeof teachSchema>>;
+
 /** What the server sends instead when it cannot answer. */
 export const problemSchema = z.object({error: z.string()});
 export type ProblemView = Readonly<z.infer<typeof problemSchema>>;
@@ -304,6 +431,8 @@ export const API = {
   run: '/api/runs/',
   /** The project's records by category. */
   records: '/api/records',
+  /** The runs that teach a student model, with their scores. */
+  teach: '/api/teach',
   /** A server-sent event stream: one `change` event each time `head` grows. */
   changes: '/api/changes',
 } as const;

@@ -14,6 +14,7 @@ import type {
   PromptView,
   RunDetailView,
 } from '../api.js';
+import {eventSentence} from './events.js';
 import {clockTime, fullTime} from './format.js';
 import {matches} from './workflows.js';
 
@@ -138,11 +139,15 @@ export function Decisions({
                     type="button"
                     className="link decision-origin"
                     onClick={() => {
-                      go({
-                        page: 'workflows',
-                        workflow: decision.loop,
-                        run: decision.runId,
-                      });
+                      go(
+                        decision.runId === null
+                          ? {
+                              page: 'workflows',
+                              workflow: decision.loop,
+                              run: null,
+                            }
+                          : {page: 'runs', run: decision.runId}
+                      );
                     }}
                   >
                     {decision.loop}
@@ -236,9 +241,9 @@ function LedgerRows({
         <tr>
           <th scope="col">No.</th>
           <th scope="col">Time</th>
-          <th scope="col">Event</th>
+          <th scope="col">What happened</th>
           <th scope="col">By</th>
-          <th scope="col">Recorded</th>
+          <th scope="col">As recorded</th>
         </tr>
       </thead>
       <tbody>
@@ -250,13 +255,14 @@ function LedgerRows({
               <td className="time" title={fullTime(event.createdAt)}>
                 {clockTime(event.createdAt)}
               </td>
-              <td>
-                <span className={`kind${tone === null ? '' : ` tone-${tone}`}`}>
-                  {event.kind}
-                </span>
+              <td className="said">
+                {eventSentence(event.kind, event.payload)}
               </td>
               <td className="who">{event.actor}</td>
               <td className="payload">
+                <span className={`kind${tone === null ? '' : ` tone-${tone}`}`}>
+                  {event.kind}
+                </span>{' '}
                 <Payload text={event.payload} />
               </td>
             </tr>

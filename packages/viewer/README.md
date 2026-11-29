@@ -17,6 +17,7 @@ and aborting stay with the commands a person types.
 | `src/api.ts`      | The shapes the server sends, as zod schemas the page parses with |
 | `src/snapshot.ts` | Building those shapes from an engine                             |
 | `src/server.ts`   | `startViewer`: the HTTP server                                   |
+| `src/index.ts`    | The package's exports                                            |
 | `src/web/`        | The page: React, with React Flow for the diagram                 |
 
 ## What it shows
@@ -43,8 +44,8 @@ show, across every run, newest first, each linked to the run it came from.
 
 Beside the heading: the orchestrator's cursor, its epoch and hops, and how
 many events the ledger holds. Then six figures — running, needs you, stopped,
-gate pass rate, tokens used, runs — of which the first three open the
-workflows page, filtered. The recent runs sort by any column.
+gate pass rate, tokens used, runs — of which the first three open the workflows page
+filtered to that state, and Runs opens it unfiltered. The recent runs sort by any column.
 
 ### Workflows (`#/workflows/<name>/<run>`)
 
@@ -81,6 +82,7 @@ themes; with no choice made, the page follows the system.
 ```
 page ── GET /api/state ─────────► server ── openProject ─► store
      ── GET /api/runs/<id> ─────►        ◄─ close ───────
+     ── GET /api/records ───────►
      ── GET /api/changes (stream)
                                   every second, while a page is watching:
                                   has the newest ledger event's number grown?
@@ -97,7 +99,8 @@ it never holds the store between requests.
 
 - It listens on `127.0.0.1` only.
 - It answers `GET` and nothing else.
-- It refuses a request whose `Host` header is not the address it printed,
+- It refuses a request whose `Host` header is not `127.0.0.1` or `localhost`
+  at its port,
   which is what stops a web page elsewhere from reading it by pointing a name
   of its own at your machine.
 - It reads exactly three files from disk — the page, its script, its
@@ -113,7 +116,7 @@ into the stylesheet as custom properties. To change a colour, change it there.
 ## Building and changing it
 
 `pnpm build` compiles `src/` and bundles `src/web/` into `web/` with esbuild:
-`index.html`, `app.js`, `app.css`. The CLI's own bundle copies `web/` to
+`index.html`, `app.js`, `app.css`, and the typefaces in `fonts/`. The CLI's own bundle copies `web/` to
 `dist/viewer/`, where the bundled server looks.
 
 To work on the page: `node scripts/bundle_web.mjs --watch` in one terminal,

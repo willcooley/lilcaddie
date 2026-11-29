@@ -16,7 +16,8 @@ knows where files live; everything below it is handed parsed values.
 ```
 <repository>/
   .looprig/
-    config.json             optional: policy overrides
+    config.json             optional: policy overrides and invariants
+    approvers.json          optional: the public keys whose approvals count
     loops/<name>.json       loop definitions
     orchestrator.json       optional: routes between loops
     artifacts/<name>.json   { "output": "...", "template": "<file>" }
@@ -24,6 +25,7 @@ knows where files live; everything below it is handed parsed values.
     gates/<name>.mjs        custom gates: listed at load, imported when judged
     skills/, commands/      sources for `looprig sync` (read by @looprig/harness)
     schema/                 JSON Schemas for editors (generated)
+    sync.lock.json, commands.lock.json   what sync and commands install wrote
     state/looprig.db        the store, created on first use (not committed)
 ```
 
@@ -33,12 +35,14 @@ from the repository, including its custom gates, which are only listed.
 ## Opening one
 
 ```
-openProject(cwd, {actor, gates})
+openProject(cwd, {actor, gates, signer})
   │
   ├─ findProjectRoot(cwd)        LOOPRIG_ROOT, or the nearest parent with .looprig/
   │
   ├─ loadProject                 read → strip BOM → JSON.parse → zod schema
-  │     config.json      → Policy          (defaults filled in)
+  │     config.json      → Policy          (defaults filled in), invariants
+  │     approvers.json   → the approvers   (when there is one)
+  │     gates/*.mjs      → listed and hashed, not imported
   │     loops/*.json     → Map<name, Loop> (each hashed)
   │     artifacts/*.json → Map<name, ArtifactTemplate> (compiled)
   │     orchestrator.json → Orchestrator   (routes checked against the loops)

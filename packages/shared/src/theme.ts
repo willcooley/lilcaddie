@@ -84,6 +84,20 @@ export const RUN_STATUS_TONE: Readonly<Record<string, Tone>> = {
 };
 
 /**
+ * The tone of the word `looprig advance` opens its answer with: the gates
+ * passed, they failed, or the run is now held for a person. A word not listed
+ * here is not an outcome and carries no tone.
+ */
+export const ADVANCE_OUTCOME_TONE: Readonly<Record<string, Tone>> = {
+  advanced: 'proceed',
+  completed: 'proceed',
+  retry: 'danger',
+  goto: 'danger',
+  failed: 'danger',
+  escalated: 'caution',
+};
+
+/**
  * The marks that open a line of output, and the tone each carries. The
  * viewer's signal lamps follow the same three: lit green, lit red, unlit.
  */

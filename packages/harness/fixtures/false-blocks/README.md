@@ -38,7 +38,7 @@ One JSON file per case, named `<gate>--<what-it-is>.json`:
 
 Files are written inline, not kept as files, so that neither Prettier nor
 git's line-ending conversion can change the bytes a case depends on. Write a
-character that cannot be seen as its escape (`﻿` for a byte-order mark).
+character that cannot be seen as its escape (`\uFEFF` for a byte-order mark).
 A case for a gate that runs a command gives the command a script among its
 `files`, as `tests-run--report-with-a-byte-order-mark.json` does.
 

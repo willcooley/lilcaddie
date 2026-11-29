@@ -47,6 +47,8 @@ import {ARTIFACT_COMMANDS} from './commands/artifact.js';
 import {LEDGER_COMMANDS} from './commands/ledger.js';
 import {SYNC_COMMANDS} from './commands/sync.js';
 import {HOOK_COMMANDS} from './commands/hooks.js';
+import {SANDBOX_COMMANDS} from './commands/sandbox.js';
+import {TUNE_COMMANDS} from './commands/tune.js';
 
 export {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './command.js';
 export type {CliIo} from './command.js';
@@ -64,8 +66,10 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   ...VIEW_COMMANDS,
   ...ARTIFACT_COMMANDS,
   ...LEDGER_COMMANDS,
+  ...TUNE_COMMANDS,
   ...SYNC_COMMANDS,
   ...HOOK_COMMANDS,
+  ...SANDBOX_COMMANDS,
 };
 
 /** The version in this package's own manifest: the one place it is stated. */

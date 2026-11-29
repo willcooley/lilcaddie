@@ -14,8 +14,8 @@ describe('routes', () => {
       expect(parseRoute(formatRoute(parseRoute(`#/${page}`))).page).toBe(page);
     }
     expect(parseRoute('#/inbox')).toEqual({page: 'inbox'});
-    // Only the workflows page takes anything after its name.
-    expect(parseRoute('#/runs/r_mx0abc123456')).toEqual({page: 'runs'});
+    // A page that takes nothing after its name ignores what follows it.
+    expect(parseRoute('#/inbox/r_mx0abc123456')).toEqual({page: 'inbox'});
   });
 
   it('reads the workflows page, a workflow on it, and a run of that workflow', () => {
@@ -36,11 +36,35 @@ describe('routes', () => {
     });
   });
 
+  it('reads the list of runs, and one run told from start to finish', () => {
+    expect(parseRoute('#/runs')).toEqual({page: 'runs', run: null});
+    expect(parseRoute('#/runs/r_mx0abc123456')).toEqual({
+      page: 'runs',
+      run: 'r_mx0abc123456',
+    });
+    expect(formatRoute({page: 'runs', run: 'r_mx0abc123456'})).toBe(
+      '#/runs/r_mx0abc123456'
+    );
+  });
+
+  it('reads the teach page, and one run on it', () => {
+    expect(parseRoute('#/teach')).toEqual({page: 'teach', run: null});
+    expect(parseRoute('#/teach/r_mx0abc123456')).toEqual({
+      page: 'teach',
+      run: 'r_mx0abc123456',
+    });
+    expect(formatRoute({page: 'teach', run: null})).toBe('#/teach');
+  });
+
   it('writes an address that reads back as the same route', () => {
     const routes: Route[] = [
       {page: 'overview'},
       {page: 'inbox'},
       {page: 'activity'},
+      {page: 'runs', run: null},
+      {page: 'runs', run: 'r_mx0abc123456'},
+      {page: 'teach', run: null},
+      {page: 'teach', run: 'r_mx0abc123456'},
       {page: 'workflows', workflow: null, run: null},
       {page: 'workflows', workflow: 'security-review', run: null},
       {page: 'workflows', workflow: 'bugfix', run: 'r_mx0abc123456'},

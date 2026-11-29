@@ -2,9 +2,12 @@
  * The hook configuration each harness needs in order to call looprig.
  *
  * How much to trust these: the Claude Code shape follows its documented hook
- * settings. The Codex and Gemini CLI shapes follow their vendors'
- * documentation as read on 2026-11-27 and have not been run in those
- * harnesses. OpenCode has no hook configuration file — it loads plugins,
+ * settings, and every hook in it ran in Claude Code 2.1.332 on Windows, in
+ * two headless sessions on 2026-11-28 and 2026-11-29, so it is `verified`:
+ * that says the shape has been run in the harness, not that it has been
+ * used at length. The Codex and Gemini CLI shapes follow their
+ * vendors' documentation as read on 2026-11-27 and have not been run in
+ * those harnesses. OpenCode has no hook configuration file — it loads plugins,
  * which are code — so there is nothing to generate for it here.
  */
 import {assertNever, type HarnessId} from '@looprig/shared';
@@ -71,7 +74,7 @@ export function hookConfig(
     case 'claude':
       return {
         file: '.claude/settings.json',
-        verified: false,
+        verified: true,
         content: {
           hooks: {
             SessionStart: [entry(hook('session-start'))],

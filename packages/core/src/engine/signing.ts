@@ -16,7 +16,8 @@
  *   The passphrase is asked for at a terminal and taken from nowhere else:
  *   there is no variable or flag for it, because an agent could set one.
  *   What is left is an agent that watches the person type, or replaces the
- *   program they type into. Keeping that out needs the sandbox.
+ *   program they type into. Keeping that out needs the agent kept off the
+ *   machine: `looprig sandbox run`.
  *
  *   Without a passphrase, a signature shows only that the key was used, by
  *   anything able to read it. It still makes a forgery by anyone without

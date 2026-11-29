@@ -5,8 +5,12 @@ and (with hooks installed) every tool a harness ran itself. The ledger's
 other events record what changed; this is the only place a refused, failed or
 no-op call appears at all.
 
-`activity.ts` holds the input schema, `recordActivity`, `queryActivity` and
-`summarizeActivity`.
+`activity.ts` holds the input schema, `recordActivity`, `queryActivity`,
+`summarizeActivity` and `describeFailure`. `session_records.ts` defines the
+records written as activity that are not calls: what was typed (`prompt`),
+the tokens a session has used (`tokens`), and what a status showed an agent
+(`exposure`: the phase's instructions by hash and the memories by id,
+written by `../engine/exposure.ts` and read back by `../engine/tuning.ts`).
 
 ## Where records come from
 
@@ -44,6 +48,7 @@ was live, and the error code and message if it failed.
 
 ## Reading it
 
-`looprig activity` (`--errors`, `--tool`, `--source`, `--run`),
+`looprig activity` (`--errors`, `--tool`, `--source`, `--run`, `--before`,
+`--limit`),
 `looprig activity summary`, or the `ledger_query` tool with kind
 `activity.*`.

@@ -5,7 +5,7 @@
  * `status.ts` answers "where is the run the cursor points at". This answers
  * the same for any run, which is what something watching several needs.
  */
-import {asc, desc, eq, max} from 'drizzle-orm';
+import {and, asc, desc, eq, max} from 'drizzle-orm';
 
 import {pageLimit, type RunId} from '@looprig/shared';
 
@@ -90,6 +90,57 @@ export function latestGateResults(
     });
   }
   return [...latest.values()];
+}
+
+/** One evaluation of one gate, as it was recorded. */
+export interface GateEvaluation {
+  readonly phase: string;
+  readonly gate: string;
+  readonly pass: boolean;
+  /** False when the gate could not be judged at all. */
+  readonly evaluated: boolean;
+  readonly message: string;
+  /** What the gate reported beside its verdict, as the JSON it was stored as. */
+  readonly evidence: string;
+  /** The attempt it was evaluated in, counted from 0. */
+  readonly attempt: number;
+  /** The `gates.evaluated` event it belongs to. */
+  readonly eventSeq: number;
+  readonly createdAt: string;
+}
+
+/**
+ * Every evaluation of a run's gates, oldest first: the whole history, where
+ * {@link latestGateResults} keeps only how each gate last came out. With
+ * `gate`, only that gate's.
+ */
+export function gateHistory(
+  conn: Conn,
+  runId: RunId,
+  gate?: string
+): GateEvaluation[] {
+  return conn
+    .select()
+    .from(gateResults)
+    .where(
+      gate === undefined
+        ? eq(gateResults.runId, runId)
+        : and(eq(gateResults.runId, runId), eq(gateResults.gate, gate))
+    )
+    .orderBy(asc(gateResults.eventSeq), asc(gateResults.id))
+    .limit(MAX_GATE_RESULTS)
+    .all()
+    .map(row => ({
+      phase: row.phase,
+      gate: row.gate,
+      pass: row.pass,
+      evaluated: row.evaluated,
+      message: row.message,
+      evidence: row.evidence,
+      attempt: row.attempt,
+      eventSeq: row.eventSeq,
+      createdAt: row.createdAt,
+    }));
 }
 
 /**

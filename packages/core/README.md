@@ -15,21 +15,25 @@ src/
   loop/          loop definitions, gates, the bounded-autonomy policy
   memory/        scoped memory with supersession and ranked recall
   codemap/       an index of the source tree: definitions, references, imports
+  profile/       what a session is told about the application
   activity/      the record of every tool call and command
   artifact/      the template language and deterministic rendering
   store/         SQLite via Drizzle: schema, migrations, the hash-chained ledger
 drizzle/         generated migrations, plus one hand-written
 ```
 
-Folders depend one way, and there are no cycles between them:
+Folders depend one way, with one exception: `codemap` and `profile` import
+each other (refreshing the map refreshes the profile, and the profile reports
+the map's size).
 
 ```
 project       ← engine, and everything below
-engine        ← orchestrator, loop, memory, codemap, activity, artifact, store
+engine        ← orchestrator, loop, memory, codemap, profile, activity, artifact, store
 orchestrator  ← loop, store
 loop          ← store
 memory        ← store
-codemap       ← orchestrator (git file listing), memory (types), store
+codemap       ← orchestrator (git file listing), memory (types), profile, store
+profile       ← codemap, memory, store
 activity      ← store
 artifact      ← (nothing in core)
 store         ← (nothing in core)
@@ -48,14 +52,20 @@ a running engine.
 plain functions beside it, each taking an `EngineContext`, layered one way:
 
 ```
-context        shared types, input schemas, lookups      (imports no sibling)
+context        shared types, input schemas, lookups      ← signing (types only)
+signing        signatures, keys, approvers               ← context
 cursor         the compare-and-swap pointer              ← context
-runs           start, pause, abort, end                  ← context, cursor
+invariants     protected files, break-glass              ← context, signing
+observe        evidence looprig runs itself              ← context
+runs           start, pause, abort, end                  ← context, cursor, invariants, signing
 run_artifacts  render and verify a run's artifacts       ← context
-records        evidence, outputs, decisions, approval    ← context, runs
-advance        evaluate gates, apply the policy          ← context, cursor, runs, run_artifacts
+records        evidence, outputs, decisions, approval    ← context, runs, signing
+advance        evaluate gates, apply the policy          ← context, cursor, invariants, observe, runs, run_artifacts
 routing        the orchestrator's move between runs      ← context, cursor, runs
-status         the read-only view                        ← context
+status         the read-only view                        ← context, invariants
+conformance    checks the record backs its claims        ← context, run_artifacts, signing
+history        runs and gate results, across runs        (imports no sibling)
+describe       the status as text                        ← engine
 ```
 
 To add an operation: write a function in the module it belongs to, then expose

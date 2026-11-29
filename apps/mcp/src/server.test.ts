@@ -562,7 +562,15 @@ describe('the activity record', () => {
     await call('loop_status');
     await call('loop_start', {loop: 'bugfix', goal: 'Fix login'});
     const rows = recorded();
-    expect(rows.map(row => row.name)).toEqual(['loop_start', 'loop_status']);
+    // Starting a run answers with its status, and what that status showed
+    // is recorded while the call is still being answered.
+    expect(rows.map(row => row.name)).toEqual([
+      'loop_start',
+      'exposure',
+      'loop_status',
+    ]);
+    expect(rows[1]).toMatchObject({source: 'mcp', actor: 'mcp:test-harness'});
+    expect(rows[1]?.args).toContain('"phase":"reproduce"');
     expect(rows[0]).toMatchObject({
       source: 'mcp',
       ok: true,

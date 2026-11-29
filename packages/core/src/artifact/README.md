@@ -58,8 +58,9 @@ any of them would make the output depend on something that is not recorded.
 
 - **Never add a filter or block that reads anything but its input.** No
   dates, no environment, no files.
-- **Never write into** `.git`, `.looprig/state`, `.looprig/loops`,
-  `.looprig/artifacts` or directly into `.looprig`. `isReservedPath` enforces
+- **Never write into** `.git`, into `state`, `loops`, `artifacts`, `gates`,
+  `skills`, `commands` or `schema` under `.looprig`, or directly into
+  `.looprig`. `isReservedPath` enforces
   it, without regard to case.
 - **"Unedited" ignores line endings.** Artifacts are rendered with LF, and
   git on Windows checks them out as CRLF.

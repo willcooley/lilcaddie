@@ -18,53 +18,69 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Hanken+Grotesk:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap"
       rel="stylesheet"
     />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d3a4d'/%3E%3Crect x='5' y='11' width='22' height='12' rx='6' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Ccircle cx='21' cy='11' r='5.5' fill='%232d3a4d'/%3E%3Ccircle cx='21' cy='11' r='3.5' fill='%233fbf8a'/%3E%3C/svg%3E"
+    />
     <style>
+      /*
+        The colours are looprig's own theme (packages/shared/src/theme.ts), and
+        each keeps its one meaning: proceed is passed, caution is held or not
+        yet known, danger is failed, unlit is not reached.
+      */
       :root {
-        --bg: #f9f9fb;
-        --surface: #ffffff;
-        --ink: #20123a;
-        --muted: #5b5b66;
-        --line: #e0e0e6;
-        --accent: #7542e5;
+        --paper: #f4f6f8;
+        --panel: #ffffff;
+        --ink: #18212d;
+        --soft: #5c6878;
+        --rule: #dfe4ea;
+        --track: #2d3a4d;
+        --accent: #5046e5;
         --accent-ink: #ffffff;
-        --pass: #017a40;
-        --fail: #c50042;
-        --code-bg: #20123a;
-        --code-ink: #efe9ff;
-        --code-dim: #a99fc4;
-        --code-pass: #3fe1b0;
-        --code-fail: #ff848b;
-        --code-cmd: #ffbd4f;
-        --sunset: linear-gradient(
-          120deg,
-          #ffbd4f 0%,
-          #ff7139 32%,
-          #ff298a 64%,
-          #9059ff 100%
-        );
-        --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
-        --body: 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
+        --proceed: #12805c;
+        --caution: #a96500;
+        --danger: #c0362c;
+        --unlit: #a4aebb;
+
+        /* The board: dark in both modes, like an illuminated track diagram. */
+        --board: #0f1319;
+        --board-ink: #e7ecf2;
+        --board-soft: #9aa6b5;
+        --board-rule: #262e3b;
+        --board-rail: #7d8a9c;
+        --board-accent: #8f8bff;
+        --board-proceed: #3fbf8a;
+        --board-caution: #e0a23a;
+        --board-danger: #ef6f67;
+        --board-unlit: #566273;
+
+        --sans: 'Overpass', 'Segoe UI', system-ui, sans-serif;
         --mono:
-          'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+          'Overpass Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
         --page: 72rem;
         --prose: 42rem;
+        --gap: 5rem;
       }
 
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #1c1b22;
-          --surface: #2b2a33;
-          --ink: #fbfbfe;
-          --muted: #bfbfc9;
-          --line: #42414d;
-          --accent: #c4a8ff;
-          --accent-ink: #20123a;
-          --pass: #3fe1b0;
-          --fail: #ff848b;
-          --code-bg: #15141a;
+          --paper: #0f1319;
+          --panel: #171c25;
+          --ink: #e7ecf2;
+          --soft: #9aa6b5;
+          --rule: #262e3b;
+          --track: #d3dae3;
+          --accent: #8f8bff;
+          --accent-ink: #0f1319;
+          --proceed: #3fbf8a;
+          --caution: #e0a23a;
+          --danger: #ef6f67;
+          --unlit: #566273;
+          --board: #171c25;
+          --board-rule: #303a4a;
         }
       }
 
@@ -86,9 +102,9 @@
 
       body {
         margin: 0;
-        background: var(--bg);
+        background: var(--paper);
         color: var(--ink);
-        font-family: var(--body);
+        font-family: var(--sans);
         font-size: 1.0625rem;
         line-height: 1.6;
         -webkit-font-smoothing: antialiased;
@@ -108,7 +124,8 @@
       h1,
       h2,
       h3 {
-        font-family: var(--display);
+        font-family: var(--sans);
+        font-weight: 800;
         line-height: 1.1;
         letter-spacing: -0.02em;
         margin: 0;
@@ -116,12 +133,11 @@
 
       h2 {
         font-size: clamp(1.9rem, 4vw, 2.75rem);
-        font-weight: 700;
       }
 
       h3 {
         font-size: 1.35rem;
-        font-weight: 700;
+        letter-spacing: -0.01em;
         margin-top: 3rem;
       }
 
@@ -136,9 +152,9 @@
       }
 
       :not(pre) > code {
-        background: color-mix(in srgb, var(--accent) 12%, transparent);
+        background: color-mix(in srgb, var(--track) 10%, transparent);
         padding: 0.1em 0.35em;
-        border-radius: 5px;
+        border-radius: 4px;
       }
 
       .wrap {
@@ -153,9 +169,9 @@
         position: sticky;
         top: 0;
         z-index: 10;
-        background: color-mix(in srgb, var(--bg) 85%, transparent);
+        background: color-mix(in srgb, var(--paper) 88%, transparent);
         backdrop-filter: blur(12px);
-        border-bottom: 1px solid var(--line);
+        border-bottom: 1px solid var(--rule);
       }
 
       .nav-row {
@@ -166,13 +182,30 @@
       }
 
       .wordmark {
-        font-family: var(--display);
-        font-weight: 700;
-        font-size: 1.3rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        font-weight: 800;
+        font-size: 1.35rem;
         letter-spacing: -0.03em;
         color: var(--ink);
         text-decoration: none;
         margin-right: auto;
+      }
+
+      .mark {
+        width: 2rem;
+        height: 2rem;
+        flex: none;
+        color: var(--track);
+      }
+
+      .mark .cut {
+        fill: var(--paper);
+      }
+
+      .mark .lamp {
+        fill: var(--proceed);
       }
 
       .nav-row nav {
@@ -208,19 +241,18 @@
         gap: 3.5rem;
         align-items: center;
         padding-top: 5rem;
-        padding-bottom: 5rem;
+        padding-bottom: 5.5rem;
       }
 
       .hero h1 {
-        font-size: clamp(2.6rem, 5.6vw, 4.6rem);
-        font-weight: 700;
+        font-size: clamp(2.6rem, 5.4vw, 4.4rem);
         letter-spacing: -0.035em;
         line-height: 1;
       }
 
       .hero .lede {
         font-size: 1.2rem;
-        color: var(--muted);
+        color: var(--soft);
         margin-top: 1.5rem;
       }
 
@@ -235,36 +267,191 @@
         display: inline-block;
         font-weight: 600;
         text-decoration: none;
-        padding: 0.7rem 1.2rem;
-        border-radius: 999px;
-        border: 2px solid var(--accent);
-        color: var(--accent);
+        padding: 0.7rem 1.15rem 0.6rem;
+        border-radius: 6px;
+        border: 2px solid var(--track);
+        color: var(--ink);
+      }
+
+      .button:hover {
+        background: color-mix(in srgb, var(--track) 10%, transparent);
       }
 
       .button.primary {
         background: var(--accent);
+        border-color: var(--accent);
         color: var(--accent-ink);
+      }
+
+      .button.primary:hover {
+        background: color-mix(in srgb, var(--accent) 86%, var(--ink));
       }
 
       .note {
         font-size: 0.95rem;
-        color: var(--muted);
+        color: var(--soft);
       }
 
-      /* The demo: the one loud thing on the page */
+      /*
+        The demo: the one loud thing on the page. A track diagram of the
+        example loop sits over the terminal and follows what the gate decides.
+      */
 
       .demo {
-        background: var(--sunset);
-        padding: 3px;
-        border-radius: 20px;
-        box-shadow: 0 30px 60px -30px rgb(144 89 255 / 0.55);
+        background: var(--board);
+        color: var(--board-ink);
+        border: 1px solid var(--board-rule);
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 28px 50px -30px rgb(24 33 45 / 0.6);
       }
 
-      .demo-inner {
-        background: var(--code-bg);
-        color: var(--code-ink);
-        border-radius: 17px;
-        overflow: hidden;
+      .board {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-bottom: 1px solid var(--board-rule);
+      }
+
+      .board text {
+        font-family: var(--mono);
+        font-size: 11px;
+        fill: var(--board-soft);
+      }
+
+      .board .rail,
+      .board .post,
+      .board .terminus {
+        stroke: var(--board-rail);
+        stroke-width: 3;
+        stroke-linecap: round;
+        fill: none;
+      }
+
+      .board .beyond,
+      .board .terminus {
+        stroke: var(--board-unlit);
+      }
+
+      .board .post {
+        stroke-width: 2;
+      }
+
+      .board .origin {
+        fill: var(--board-rail);
+      }
+
+      .board .retry {
+        fill: none;
+        stroke: var(--board-unlit);
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .board .retry.path {
+        stroke-dasharray: 1 6;
+      }
+
+      .board .lamp,
+      .board .pip {
+        fill: var(--board-unlit);
+      }
+
+      .board .lamp-ring {
+        fill: var(--board);
+        stroke: var(--board-rail);
+        stroke-width: 2;
+      }
+
+      .board .runner {
+        fill: var(--board-accent);
+        stroke: var(--board);
+        stroke-width: 3;
+        transform: translate(150px, 0);
+      }
+
+      .demo[data-state='failed'] .lamp,
+      .demo .pip.lit {
+        fill: var(--board-danger);
+      }
+
+      .demo[data-state='failed'] .lamp {
+        filter: drop-shadow(0 0 5px var(--board-danger));
+      }
+
+      .demo[data-state='failed'] .retry {
+        stroke: var(--board-danger);
+      }
+
+      .demo[data-state='escalated'] .lamp {
+        fill: var(--board-caution);
+        filter: drop-shadow(0 0 5px var(--board-caution));
+      }
+
+      .demo[data-state='escalated'] .runner {
+        transform: translate(372px, 0);
+      }
+
+      .demo[data-state='passed'] .lamp {
+        fill: var(--board-proceed);
+        filter: drop-shadow(0 0 5px var(--board-proceed));
+      }
+
+      .demo[data-state='passed'] .beyond,
+      .demo[data-state='passed'] .terminus {
+        stroke: var(--board-proceed);
+      }
+
+      .demo[data-state='passed'] .runner {
+        transform: translate(518px, 0);
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .board .runner {
+          transition: transform 0.7s cubic-bezier(0.6, 0, 0.3, 1);
+        }
+
+        .board .lamp,
+        .board .beyond,
+        .board .retry {
+          transition:
+            fill 0.2s,
+            stroke 0.2s;
+        }
+
+        /* Up to the signal, held, then back round the loop. */
+        .demo[data-state='failed'] .runner.sent-back {
+          animation: sent-back 1.5s linear;
+        }
+      }
+
+      @keyframes sent-back {
+        0% {
+          transform: translate(150px, 0);
+        }
+        28%,
+        42% {
+          transform: translate(360px, 0);
+        }
+        50% {
+          transform: translate(348px, 36px);
+        }
+        58% {
+          transform: translate(300px, 50px);
+        }
+        78% {
+          transform: translate(180px, 50px);
+        }
+        86% {
+          transform: translate(132px, 36px);
+        }
+        94% {
+          transform: translate(120px, 0);
+        }
+        100% {
+          transform: translate(150px, 0);
+        }
       }
 
       .demo-head {
@@ -272,32 +459,38 @@
         flex-wrap: wrap;
         justify-content: space-between;
         gap: 0.5rem 1rem;
-        padding: 0.9rem 1.1rem;
-        border-bottom: 1px solid rgb(255 255 255 / 0.12);
+        padding: 0.8rem 1.1rem 0.7rem;
+        border-bottom: 1px solid var(--board-rule);
         font-size: 0.9rem;
       }
 
       .demo-head code {
-        color: var(--code-dim);
+        color: var(--board-soft);
+        background: none;
+        padding: 0;
       }
 
       .gate-state {
         font-weight: 600;
+        color: var(--board-soft);
       }
 
-      .gate-state[data-state='failed'],
+      .gate-state[data-state='failed'] {
+        color: var(--board-danger);
+      }
+
       .gate-state[data-state='escalated'] {
-        color: var(--code-fail);
+        color: var(--board-caution);
       }
 
       .gate-state[data-state='passed'] {
-        color: var(--code-pass);
+        color: var(--board-proceed);
       }
 
       .screen {
         margin: 0;
         padding: 1.1rem;
-        height: 19rem;
+        height: 17rem;
         overflow-y: auto;
         font-family: var(--mono);
         font-size: 0.82rem;
@@ -307,19 +500,23 @@
       }
 
       .screen .cmd {
-        color: var(--code-cmd);
+        color: var(--board-accent);
       }
 
       .screen .bad {
-        color: var(--code-fail);
+        color: var(--board-danger);
       }
 
       .screen .good {
-        color: var(--code-pass);
+        color: var(--board-proceed);
+      }
+
+      .screen .held {
+        color: var(--board-caution);
       }
 
       .screen .dim {
-        color: var(--code-dim);
+        color: var(--board-soft);
       }
 
       .demo-controls {
@@ -327,22 +524,22 @@
         flex-wrap: wrap;
         gap: 0.6rem;
         padding: 0.9rem 1.1rem;
-        border-top: 1px solid rgb(255 255 255 / 0.12);
+        border-top: 1px solid var(--board-rule);
       }
 
       .demo-controls button {
         font-family: var(--mono);
         font-size: 0.8rem;
-        color: var(--code-ink);
-        background: rgb(255 255 255 / 0.1);
+        color: var(--board-ink);
+        background: rgb(255 255 255 / 0.08);
         border: 1px solid rgb(255 255 255 / 0.22);
-        border-radius: 8px;
+        border-radius: 6px;
         padding: 0.5rem 0.75rem;
         cursor: pointer;
       }
 
       .demo-controls button:hover:not(:disabled) {
-        background: rgb(255 255 255 / 0.2);
+        background: rgb(255 255 255 / 0.18);
       }
 
       .demo-controls button:disabled {
@@ -352,7 +549,7 @@
 
       .demo-controls .restart {
         margin-left: auto;
-        font-family: var(--body);
+        font-family: var(--sans);
         background: none;
       }
 
@@ -361,21 +558,84 @@
         max-width: none;
         padding: 0 1.1rem 1.1rem;
         font-size: 0.92rem;
-        color: var(--code-dim);
+        color: var(--board-soft);
         min-height: 4.2em;
+      }
+
+      .demo-hint code {
+        background: rgb(255 255 255 / 0.1);
       }
 
       /* Sections */
 
       .section {
-        padding-top: 5rem;
-        padding-bottom: 5rem;
-        border-top: 1px solid var(--line);
+        padding-top: var(--gap);
+        padding-bottom: var(--gap);
+        border-top: 1px solid var(--rule);
       }
 
-      .section > .intro {
+      .section .intro {
         font-size: 1.15rem;
-        color: var(--muted);
+        color: var(--soft);
+      }
+
+      /*
+        On a wide page the sections are stations on one line: the track runs
+        down the left from the first heading to a buffer stop after the last.
+      */
+      @media (min-width: 64rem) {
+        .section {
+          border-top: 0;
+        }
+
+        .section > .wrap {
+          position: relative;
+          padding-left: 5.5rem;
+        }
+
+        .section > .wrap::before {
+          content: '';
+          position: absolute;
+          left: 2.5rem;
+          top: calc(var(--gap) * -1);
+          bottom: calc(var(--gap) * -1);
+          width: 3px;
+          background: var(--track);
+        }
+
+        .section.first > .wrap::before {
+          top: 1rem;
+        }
+
+        .section.last > .wrap::before {
+          bottom: -1.5rem;
+        }
+
+        .section.last > .wrap::after {
+          content: '';
+          position: absolute;
+          left: calc(2.5rem - 9px);
+          bottom: -1.5rem;
+          width: 21px;
+          height: 3px;
+          background: var(--track);
+        }
+
+        .section h2 {
+          position: relative;
+        }
+
+        .section h2::before {
+          content: '';
+          position: absolute;
+          left: calc(-3rem - 8.5px);
+          top: calc(0.5em - 10px);
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          background: var(--paper);
+          border: 3px solid var(--track);
+        }
       }
 
       .points {
@@ -387,6 +647,11 @@
         list-style: none;
       }
 
+      .points > li {
+        border-top: 3px solid var(--track);
+        padding-top: 1rem;
+      }
+
       .points h3 {
         margin-top: 0;
         font-size: 1.2rem;
@@ -394,13 +659,13 @@
 
       .points p {
         margin-top: 0.5rem;
-        color: var(--muted);
+        color: var(--soft);
       }
 
-      /* Diagram */
+      /* Diagram: three lines join into one, and end at the file */
 
       .diagram {
-        margin: 3rem 0 0;
+        margin: 2rem 0 0;
         max-width: 54rem;
       }
 
@@ -411,40 +676,75 @@
       }
 
       .node {
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 12px;
+        background: var(--panel);
+        border: 1px solid var(--rule);
+        border-bottom: 3px solid var(--track);
+        border-radius: 8px;
         padding: 1rem;
       }
 
       .node strong {
         display: block;
-        font-family: var(--display);
+        font-weight: 800;
         font-size: 1.05rem;
       }
 
       .node span {
         display: block;
         font-size: 0.9rem;
-        color: var(--muted);
+        color: var(--soft);
         margin-top: 0.25rem;
       }
 
       .node.engine {
-        border: 2px solid var(--accent);
+        background: var(--track);
+        border-color: var(--track);
+        color: var(--paper);
+      }
+
+      .node.engine span {
+        color: color-mix(in srgb, var(--paper) 78%, var(--track));
+      }
+
+      .node.engine code {
+        background: color-mix(in srgb, var(--paper) 16%, transparent);
+      }
+
+      .node.store {
+        border-bottom-width: 1px;
+        border-top: 3px solid var(--track);
+      }
+
+      .node.store strong {
+        font-family: var(--mono);
+        font-weight: 600;
+        font-size: 0.95rem;
+      }
+
+      .merge {
+        display: block;
+        width: 100%;
+        height: 3.25rem;
+      }
+
+      .merge path {
+        fill: none;
+        stroke: var(--track);
+        stroke-width: 3;
+        vector-effect: non-scaling-stroke;
       }
 
       .flow {
         height: 2rem;
-        width: 2px;
+        width: 3px;
         margin: 0 auto;
-        background: var(--line);
+        background: var(--track);
       }
 
       .diagram figcaption {
         margin-top: 1rem;
         font-size: 0.95rem;
-        color: var(--muted);
+        color: var(--soft);
         max-width: var(--prose);
       }
 
@@ -461,33 +761,19 @@
       .steps > li {
         counter-increment: step;
         position: relative;
-        padding: 0 0 2.5rem 3.5rem;
+        padding: 0 0 2.5rem 3rem;
       }
 
       .steps > li::before {
         content: counter(step);
         position: absolute;
         left: 0;
-        top: -0.15rem;
-        width: 2.25rem;
-        height: 2.25rem;
-        display: grid;
-        place-items: center;
-        border-radius: 50%;
-        background: var(--accent);
-        color: var(--accent-ink);
-        font-family: var(--display);
-        font-weight: 700;
-      }
-
-      .steps > li:not(:last-child)::after {
-        content: '';
-        position: absolute;
-        left: calc(1.125rem - 1px);
-        top: 2.5rem;
-        bottom: 0.4rem;
-        width: 2px;
-        background: var(--line);
+        top: 0;
+        font-weight: 800;
+        font-size: 1.35rem;
+        line-height: 1.1;
+        color: var(--accent);
+        font-variant-numeric: tabular-nums;
       }
 
       .steps h3 {
@@ -505,9 +791,10 @@
       .code pre {
         margin: 0;
         padding: 1.1rem 4.75rem 1.1rem 1.25rem;
-        background: var(--code-bg);
-        color: var(--code-ink);
-        border-radius: 12px;
+        background: var(--board);
+        color: var(--board-ink);
+        border: 1px solid var(--board-rule);
+        border-radius: 8px;
         overflow-x: auto;
         font-family: var(--mono);
         font-size: 0.85rem;
@@ -518,7 +805,7 @@
         display: block;
         font-family: var(--mono);
         font-size: 0.8rem;
-        color: var(--muted);
+        color: var(--soft);
         margin-bottom: 0.4rem;
       }
 
@@ -526,17 +813,17 @@
         position: absolute;
         right: 0.6rem;
         bottom: 0.6rem;
-        font: 600 0.75rem var(--body);
-        color: var(--code-ink);
-        background: rgb(255 255 255 / 0.12);
+        font: 600 0.75rem var(--sans);
+        color: var(--board-ink);
+        background: rgb(255 255 255 / 0.1);
         border: 1px solid rgb(255 255 255 / 0.2);
-        border-radius: 6px;
-        padding: 0.25rem 0.6rem;
+        border-radius: 5px;
+        padding: 0.3rem 0.6rem 0.2rem;
         cursor: pointer;
       }
 
       .copy:hover {
-        background: rgb(255 255 255 / 0.24);
+        background: rgb(255 255 255 / 0.22);
       }
 
       /* Tables */
@@ -558,13 +845,14 @@
         text-align: left;
         vertical-align: top;
         padding: 0.7rem 1rem 0.7rem 0;
-        border-bottom: 1px solid var(--line);
+        border-bottom: 1px solid var(--rule);
       }
 
       th {
         font-weight: 600;
-        color: var(--muted);
+        color: var(--soft);
         font-size: 0.9rem;
+        border-bottom: 2px solid var(--track);
       }
 
       td:first-child {
@@ -572,22 +860,68 @@
       }
 
       .state-yes {
-        color: var(--pass);
+        color: var(--proceed);
         font-weight: 600;
       }
 
+      /* "Not tried" is not known, which is caution; nothing here has failed. */
       .state-no {
-        color: var(--fail);
+        color: var(--caution);
         font-weight: 600;
+      }
+
+      /* Signal lamps: the status table, its key, and the callouts */
+
+      .lamp-dot,
+      tr[data-tone] > td:first-child::before,
+      .callout::before {
+        content: '';
+        display: inline-block;
+        flex: none;
+        width: 0.7rem;
+        height: 0.7rem;
+        border-radius: 50%;
+        margin-right: 0.7rem;
+        background: var(--tone, transparent);
+        border: 2px solid var(--tone, var(--unlit));
+      }
+
+      [data-tone='proceed'] {
+        --tone: var(--proceed);
+      }
+
+      [data-tone='caution'] {
+        --tone: var(--caution);
+      }
+
+      tr[data-tone] > td:first-child {
+        padding-left: 1.4rem;
+        text-indent: -1.4rem;
+      }
+
+      .key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 1.75rem;
+        font-size: 0.92rem;
+        color: var(--soft);
+        max-width: none;
+      }
+
+      .key .lamp-dot {
+        margin-right: 0.45rem;
       }
 
       .callout {
+        --tone: var(--caution);
+        display: flex;
+        align-items: baseline;
         margin-top: 2rem;
         max-width: 50rem;
         padding: 1rem 1.25rem;
-        border-left: 4px solid #ff7139;
-        background: color-mix(in srgb, #ff7139 10%, transparent);
-        border-radius: 0 10px 10px 0;
+        border: 1px solid color-mix(in srgb, var(--caution) 45%, transparent);
+        background: color-mix(in srgb, var(--caution) 8%, transparent);
+        border-radius: 8px;
       }
 
       .callout p {
@@ -595,10 +929,21 @@
       }
 
       footer {
-        border-top: 1px solid var(--line);
+        border-top: 1px solid var(--rule);
         padding: 2.5rem 0 4rem;
-        color: var(--muted);
+        color: var(--soft);
         font-size: 0.95rem;
+      }
+
+      footer .wrap {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      footer .mark {
+        width: 1.6rem;
+        height: 1.6rem;
       }
 
       footer p {
@@ -606,6 +951,10 @@
       }
 
       @media (max-width: 56rem) {
+        :root {
+          --gap: 3.5rem;
+        }
+
         .hero {
           grid-template-columns: minmax(0, 1fr);
           padding-top: 3rem;
@@ -613,29 +962,735 @@
           gap: 2.5rem;
         }
 
-        .section {
-          padding-top: 3.5rem;
-          padding-bottom: 3.5rem;
-        }
-
         .diagram-row {
           grid-template-columns: 1fr;
+        }
+
+        .merge {
+          height: 2rem;
+        }
+
+        .merge path:not(.straight) {
+          display: none;
         }
 
         td:first-child {
           white-space: normal;
         }
       }
+
+      /*
+        Texture and layers. Everything here is drawn in the page: a paper
+        grain, a drafting grid, track line-art behind the hero, a hatched
+        plate behind the demo, and one dark band across the page.
+      */
+
+      :root {
+        --grain-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .26 0 0 0 -.09'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        --grain-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .3 0 0 0 -.11'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        --grain: var(--grain-dark);
+        --hatch: repeating-linear-gradient(
+          135deg,
+          var(--track) 0 1.5px,
+          transparent 1.5px 8px
+        );
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --grain: var(--grain-light);
+        }
+      }
+
+      body {
+        background: var(--grain), var(--paper);
+      }
+
+      /* The hero: grid, then line-art, then the words and the demo. */
+
+      .hero-band {
+        position: relative;
+        overflow: hidden;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .hero-band::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(
+          circle,
+          color-mix(in srgb, var(--track) 34%, transparent) 1px,
+          transparent 1.6px
+        );
+        background-size: 26px 26px;
+        mask-image: radial-gradient(
+          120% 95% at 85% 10%,
+          #000 0%,
+          rgb(0 0 0 / 0.35) 55%,
+          transparent 90%
+        );
+      }
+
+      .hero-art {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        color: var(--track);
+        opacity: 0.3;
+      }
+
+      .hero-art path {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 3;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .hero-art .stop {
+        fill: var(--paper);
+        stroke: currentColor;
+        stroke-width: 3;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .hero-art .go {
+        fill: var(--proceed);
+      }
+
+      .hero-art .hold {
+        fill: var(--caution);
+      }
+
+      .hero-band > .hero {
+        position: relative;
+      }
+
+      /* The demo sits on a hatched plate, offset behind it. */
+
+      .demo {
+        position: relative;
+        isolation: isolate;
+        background: none;
+        border: 0;
+        border-radius: 14px;
+        overflow: visible;
+        box-shadow: none;
+      }
+
+      .demo::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        transform: translate(18px, 18px);
+        border: 1.5px solid var(--track);
+        border-radius: inherit;
+        background: var(--hatch), var(--paper);
+        opacity: 0.55;
+      }
+
+      .demo-inner {
+        background: var(--grain-light), var(--board);
+        border: 1px solid var(--board-rule);
+        border-radius: inherit;
+        overflow: hidden;
+        box-shadow: 0 30px 50px -30px rgb(10 14 20 / 0.7);
+      }
+
+      .board {
+        background-image:
+          linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px),
+          linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+        background-size: 28px 28px;
+        background-position: -1px -1px;
+      }
+
+      /* Raised pieces get a hard, offset edge instead of a soft shadow. */
+
+      .node {
+        box-shadow: 5px 5px 0 color-mix(in srgb, var(--track) 16%, transparent);
+      }
+
+      .code pre {
+        background: var(--grain-light), var(--board);
+        box-shadow: 5px 5px 0 color-mix(in srgb, var(--track) 16%, transparent);
+      }
+
+      /*
+        The band: one section in the dark of the track diagram. It restates
+        the theme's colours, so everything inside it follows.
+      */
+
+      .band {
+        --paper: #0f1319;
+        --panel: #171c25;
+        --ink: #e7ecf2;
+        --soft: #9aa6b5;
+        --rule: #262e3b;
+        --track: #d3dae3;
+        --accent: #8f8bff;
+        --accent-ink: #0f1319;
+        --proceed: #3fbf8a;
+        --caution: #e0a23a;
+        --danger: #ef6f67;
+        --unlit: #566273;
+        position: relative;
+        color: var(--ink);
+        background:
+          var(--grain-light),
+          linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px) 0 0 /
+            52px 52px,
+          linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px) 0
+            0 / 52px 52px,
+          var(--paper);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        .band {
+          --paper: #171c25;
+          --panel: #1f2632;
+          --rule: #303a4a;
+        }
+      }
+
+      .section.band {
+        border-top: 0;
+      }
+
+      /* Four harnesses, one store */
+
+      .lines {
+        margin: 3.5rem 0 0;
+        max-width: 36rem;
+      }
+
+      .lines svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .lines text {
+        font-family: var(--sans);
+        font-size: 13px;
+        font-weight: 600;
+        fill: var(--ink);
+      }
+
+      .lines .file {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+
+      .lines path {
+        fill: none;
+        stroke: var(--track);
+        stroke-width: 3;
+        stroke-linecap: round;
+      }
+
+      .lines .untried {
+        stroke: var(--unlit);
+        stroke-dasharray: 2 7;
+      }
+
+      .lines .depot {
+        fill: var(--panel);
+        stroke: var(--track);
+        stroke-width: 2;
+      }
+
+      .lines .plate {
+        fill: none;
+        stroke: var(--unlit);
+        stroke-width: 1.5;
+      }
+
+      .lines .go {
+        fill: var(--proceed);
+      }
+
+      .lines .hold {
+        fill: var(--caution);
+      }
+
+      .lines figcaption {
+        margin-top: 1rem;
+        font-size: 0.95rem;
+        color: var(--soft);
+      }
+
+      /* Footer: the mark again, large and cut off by the edge. */
+
+      footer.band {
+        overflow: hidden;
+        border-top: 0;
+        padding: 3.5rem 0 4.5rem;
+      }
+
+      footer .ghost {
+        position: absolute;
+        right: -3rem;
+        top: -1.5rem;
+        width: 22rem;
+        height: 22rem;
+        color: var(--track);
+        opacity: 0.1;
+      }
+
+      footer.band .wrap {
+        position: relative;
+      }
+
+      @media (max-width: 56rem) {
+        .hero-art {
+          display: none;
+        }
+
+        .demo::before {
+          transform: translate(10px, 10px);
+        }
+      }
+
+      /*
+        The drafted look. Line-art is drawn twice and wobbled by a filter, the
+        way a pencil goes over a ruled line; notes on a drawing are lettered
+        by hand. The demo's diagram stays crisp: it is a lit panel, not paper.
+      */
+
+      :root {
+        --hand: 'Architects Daughter', 'Segoe Print', 'Bradley Hand', cursive;
+      }
+
+      .defs {
+        position: absolute;
+        width: 0;
+        height: 0;
+      }
+
+      .hero-art {
+        opacity: 0.68;
+        filter: url(#rough-fine);
+      }
+
+      .hero-art.top {
+        inset: 0 0 auto;
+        height: 150px;
+      }
+
+      .hero-art.bottom {
+        inset: auto 0 0;
+        height: 110px;
+      }
+
+      .hero-art path {
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        vector-effect: none;
+      }
+
+      .hero-art path.thin {
+        stroke-width: 1.2;
+      }
+
+      .hero-art .again {
+        opacity: 0.45;
+      }
+
+      .hero-art text {
+        font-family: var(--hand);
+        font-size: 15px;
+        fill: currentColor;
+      }
+
+      .hero-art .pop {
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+
+      @media (min-width: 56.01rem) {
+        .hero-band > .hero {
+          padding-bottom: 7.5rem;
+        }
+      }
+
+      .demo::before {
+        filter: url(#rough);
+      }
+
+      /* A box is a pencilled outline over a hatched shadow. */
+
+      .node,
+      .node.engine,
+      .node.store {
+        position: relative;
+        isolation: isolate;
+        background: none;
+        border-color: transparent;
+        box-shadow: none;
+      }
+
+      .node::before,
+      .node::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 8px;
+        pointer-events: none;
+        filter: url(#rough-fine);
+      }
+
+      .node::before {
+        z-index: -1;
+        background: var(--panel);
+        border: 1.75px solid var(--track);
+      }
+
+      .node.engine::before {
+        background: var(--track);
+      }
+
+      .node::after {
+        z-index: -2;
+        transform: translate(7px, 7px);
+        background: var(--hatch);
+        border: 1.25px solid var(--track);
+        opacity: 0.5;
+      }
+
+      .merge {
+        filter: url(#rough-fine);
+      }
+
+      /* A ruled line that runs a little past both ends, as a drawn one does. */
+
+      .points > li {
+        position: relative;
+        border-top-color: transparent;
+      }
+
+      .points > li::before {
+        content: '';
+        position: absolute;
+        left: -8px;
+        right: -8px;
+        top: -9px;
+        height: 14px;
+        background: linear-gradient(var(--track), var(--track)) center / 100%
+          2.5px no-repeat;
+        filter: url(#rough-fine);
+      }
+
+      .lines .ink {
+        filter: url(#rough-fine);
+      }
+
+      .lines .pulse {
+        display: none;
+        stroke: var(--proceed);
+        stroke-width: 4;
+        stroke-dasharray: 7 100;
+      }
+
+      .diagram figcaption,
+      .lines figcaption,
+      .key {
+        font-family: var(--hand);
+        font-size: 1.02rem;
+        line-height: 1.5;
+      }
+
+      /* Buttons sit on a hard edge and press into it. */
+
+      .button {
+        box-shadow: 4px 4px 0 var(--track);
+        transition:
+          transform 0.12s,
+          box-shadow 0.12s;
+      }
+
+      .button:hover {
+        transform: translate(-1px, -1px);
+        box-shadow: 5px 5px 0 var(--track);
+      }
+
+      .button:active {
+        transform: translate(3px, 3px);
+        box-shadow: 1px 1px 0 var(--track);
+      }
+
+      /* The title block, bottom right, as on a drawing sheet. */
+
+      .title-block {
+        display: flex;
+        margin: 0 0 0 auto;
+        border: 1.5px solid var(--track);
+      }
+
+      .title-block > div {
+        padding: 0.45rem 0.9rem 0.4rem;
+      }
+
+      .title-block > div + div {
+        border-left: 1.5px solid var(--track);
+      }
+
+      .title-block dt {
+        font-size: 0.72rem;
+        color: var(--soft);
+      }
+
+      .title-block dd {
+        margin: 0;
+        font-family: var(--hand);
+        font-size: 1.05rem;
+        color: var(--ink);
+      }
+
+      @media (max-width: 56rem) {
+        footer .wrap {
+          flex-wrap: wrap;
+        }
+
+        .title-block {
+          margin: 1rem 0 0;
+          width: 100%;
+        }
+      }
+
+      /*
+        Motion. On load the hero's lines are drawn and its lamps come on.
+        Further down, each drawing is drawn when it is scrolled to, and the
+        track reaches each station as its section arrives. One dot keeps
+        travelling the line that has really been driven.
+      */
+
+      @keyframes draw {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      @keyframes pop {
+        from {
+          opacity: 0;
+          transform: scale(0.4);
+        }
+      }
+
+      @keyframes travel {
+        from {
+          stroke-dashoffset: 7;
+        }
+        to {
+          stroke-dashoffset: -100;
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .hero-art .draw {
+          stroke-dasharray: 1;
+          stroke-dashoffset: 1;
+          animation: draw 1.5s cubic-bezier(0.6, 0, 0.2, 1) var(--d, 0s)
+            forwards;
+        }
+
+        .hero-art .pop {
+          animation: pop 0.45s cubic-bezier(0.3, 1.5, 0.6, 1) var(--d, 1.2s)
+            backwards;
+        }
+
+        .lines .pulse {
+          display: inline;
+          animation: travel 3.2s linear infinite;
+        }
+
+        .js .merge {
+          clip-path: inset(0 0 100% 0);
+          transition: clip-path 0.9s ease-out;
+        }
+
+        .js .lines svg {
+          clip-path: inset(0 100% 0 0);
+          transition: clip-path 1.5s ease-out;
+        }
+
+        .js .merge.in,
+        .js .lines svg.in {
+          clip-path: inset(0);
+        }
+
+        .js .flow {
+          transform: scaleY(0);
+          transform-origin: top;
+          transition: transform 0.5s ease-out 0.3s;
+        }
+
+        .js .flow.in {
+          transform: none;
+        }
+
+        .js .section > .wrap::before {
+          transform: scaleY(0);
+          transform-origin: top;
+          transition: transform 1.4s ease-out;
+        }
+
+        .js .section h2::before {
+          transform: scale(0);
+          transition: transform 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) 0.25s;
+        }
+
+        .js .section.in > .wrap::before,
+        .js .section.in h2::before {
+          transform: none;
+        }
+      }
+
+      /*
+        Pages. With the script running, the address after the # chooses which
+        sections show; without it, every section shows and the links jump.
+      */
+
+      .nav-links a[aria-current] {
+        color: var(--accent);
+        text-decoration: underline;
+        text-decoration-thickness: 3px;
+        text-underline-offset: 0.5em;
+      }
+
+      .pager {
+        display: flex;
+        justify-content: space-between;
+        gap: 1.5rem;
+        padding-top: 2.5rem;
+        padding-bottom: 4rem;
+      }
+
+      .pager a {
+        position: relative;
+        padding-top: 1.1rem;
+        border-top: 3px solid var(--track);
+        min-width: min(16rem, 45%);
+        color: var(--ink);
+        font-weight: 800;
+        font-size: 1.2rem;
+        text-decoration: none;
+      }
+
+      .pager a::before {
+        content: '';
+        position: absolute;
+        top: -11.5px;
+        left: 0;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--paper);
+        border: 3px solid var(--track);
+      }
+
+      .pager a:hover {
+        color: var(--accent);
+      }
+
+      .pager a:hover::before {
+        background: var(--proceed);
+      }
+
+      .pager a span {
+        display: block;
+        font-family: var(--hand);
+        font-size: 0.95rem;
+        font-weight: 400;
+        color: var(--soft);
+      }
+
+      .pager .next {
+        margin-left: auto;
+        text-align: right;
+      }
+
+      .pager .next::before {
+        left: auto;
+        right: 0;
+      }
+
+      @keyframes arrive {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        main.arrive {
+          animation: arrive 0.28s ease-out;
+        }
+      }
     </style>
   </head>
   <body>
+    <svg class="defs" aria-hidden="true">
+      <defs>
+        <filter id="rough" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.018"
+            numOctaves="2"
+            seed="4"
+            result="noise"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="5"
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
+        <filter id="rough-fine" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.035"
+            numOctaves="2"
+            seed="9"
+            result="noise"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="3"
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
+      </defs>
+    </svg>
     <header class="nav">
       <div class="wrap nav-row">
-        <a class="wordmark" href="#top">looprig</a>
+        <a class="wordmark" href="#top">
+          <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+            <rect
+              x="3"
+              y="10"
+              width="26"
+              height="14"
+              rx="7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+            />
+            <circle class="cut" cx="21" cy="10" r="6" />
+            <circle class="lamp" cx="21" cy="10" r="3.75" />
+          </svg>
+          looprig
+        </a>
         <nav aria-label="Sections">
           <ul class="nav-links">
-            <li><a href="#purpose">Purpose</a></li>
-            <li><a href="#portable">Portable memory</a></li>
+            <li><a href="#top">Overview</a></li>
             <li><a href="#setup">Setup</a></li>
             <li><a href="#use">Use</a></li>
             <li><a href="#agent">Connect an agent</a></li>
@@ -647,71 +1702,232 @@
     </header>
 
     <main id="top">
-      <div class="wrap hero">
-        <div>
-          <h1>A loop-engineering framework for coding agents.</h1>
-          <p class="lede">
-            An agent harness runs a loop: prompt, act, stop. looprig engineers
-            what happens around it. Gates decide when a phase is finished, not
-            the agent, and the loop's state, routing and memory live in one
-            SQLite file outside the harness, so the work continues in Claude
-            Code, Codex, OpenCode or Gemini CLI.
-          </p>
-          <div class="actions">
-            <a class="button primary" href="#setup">Set it up</a>
-            <a class="button" href="#use">See how to use it</a>
-          </div>
-          <p class="note">
-            Early, and not published: you run it from a clone.
-            <a href="#status">What is built and what is not</a>.
-          </p>
-        </div>
-
-        <div class="demo">
-          <div class="demo-inner">
-            <div class="demo-head">
-              <span>Exit gate <code>evidence:done</code></span>
-              <span class="gate-state" id="gate-state" data-state="waiting"
-                >not judged yet</span
-              >
+      <div class="hero-band" data-route="top">
+        <svg
+          class="hero-art top"
+          viewBox="0 0 1440 150"
+          preserveAspectRatio="xMidYMin slice"
+          aria-hidden="true"
+        >
+          <g>
+            <path class="draw" pathLength="1" d="M-20 34H1460" />
+            <path
+              class="draw thin"
+              pathLength="1"
+              style="--d: 0.9s"
+              d="M723 26V70"
+            />
+            <path
+              class="draw thin"
+              pathLength="1"
+              style="--d: 1s"
+              d="M1272 26V70"
+            />
+            <path
+              class="draw thin"
+              pathLength="1"
+              style="--d: 1.1s"
+              d="M723 60H1272"
+            />
+            <path
+              class="draw thin"
+              pathLength="1"
+              style="--d: 1.6s"
+              d="M717 66l12 -12M1266 66l12 -12"
+            />
+          </g>
+          <g class="again" transform="translate(3 -2)">
+            <path class="draw" pathLength="1" d="M-20 34H1460" />
+            <path
+              class="draw thin"
+              pathLength="1"
+              style="--d: 0.9s"
+              d="M723 26V70"
+            />
+            <path
+              class="draw thin"
+              pathLength="1"
+              style="--d: 1s"
+              d="M1272 26V70"
+            />
+            <path
+              class="draw thin"
+              pathLength="1"
+              style="--d: 1.1s"
+              d="M723 60H1272"
+            />
+            <path
+              class="draw thin"
+              pathLength="1"
+              style="--d: 1.6s"
+              d="M717 66l12 -12M1266 66l12 -12"
+            />
+          </g>
+          <circle class="stop pop" style="--d: 0.4s" cx="170" cy="34" r="7" />
+          <circle class="stop pop" style="--d: 0.8s" cx="723" cy="34" r="7" />
+          <circle class="go pop" style="--d: 1.4s" cx="1272" cy="34" r="6.5" />
+          <text class="pop" style="--d: 0.6s" x="186" y="22">a run starts</text>
+          <text class="pop" style="--d: 1.6s" x="1288" y="22">gate</text>
+          <text
+            class="pop"
+            style="--d: 1.8s"
+            x="997"
+            y="84"
+            text-anchor="middle"
+          >
+            one phase, entry to exit gate
+          </text>
+        </svg>
+        <svg
+          class="hero-art bottom"
+          viewBox="0 0 1440 110"
+          preserveAspectRatio="xMidYMax slice"
+          aria-hidden="true"
+        >
+          <g>
+            <path
+              class="draw"
+              pathLength="1"
+              style="--d: 0.3s"
+              d="M1460 40H-20"
+            />
+            <path
+              class="draw"
+              pathLength="1"
+              style="--d: 1.2s"
+              d="M786 40l-26 26H446l-26 -26"
+            />
+          </g>
+          <g class="again" transform="translate(-3 2)">
+            <path
+              class="draw"
+              pathLength="1"
+              style="--d: 0.3s"
+              d="M1460 40H-20"
+            />
+            <path
+              class="draw"
+              pathLength="1"
+              style="--d: 1.2s"
+              d="M786 40l-26 26H446l-26 -26"
+            />
+          </g>
+          <circle
+            class="hold pop"
+            style="--d: 0.7s"
+            cx="1150"
+            cy="40"
+            r="6.5"
+          />
+          <circle class="stop pop" style="--d: 0.9s" cx="980" cy="40" r="7" />
+          <text
+            class="pop"
+            style="--d: 1s"
+            x="1150"
+            y="70"
+            text-anchor="middle"
+          >
+            held for a person
+          </text>
+          <text class="pop" style="--d: 2s" x="603" y="96" text-anchor="middle">
+            retry loop: a failed gate sends the run back
+          </text>
+        </svg>
+        <div class="wrap hero">
+          <div>
+            <h1>A loop-engineering framework for coding agents.</h1>
+            <p class="lede">
+              An agent harness runs a loop: prompt, act, stop. looprig engineers
+              what happens around it. Gates decide when a phase is finished, not
+              the agent, and the loop's state, routing and memory live in one
+              SQLite file outside the harness, so the work continues in Claude
+              Code, Codex, OpenCode or Gemini CLI.
+            </p>
+            <div class="actions">
+              <a class="button primary" href="#setup">Set it up</a>
+              <a class="button" href="#use">See how to use it</a>
             </div>
-            <pre
-              class="screen"
-              id="screen"
-              tabindex="0"
-              aria-label="Terminal output"
-              aria-live="polite"
-            ><span class="cmd">$ looprig start example --goal "Try looprig"</span>
+            <p class="note">
+              Early, and not published: you run it from a clone.
+              <a href="#status">What is built and what is not</a>.
+            </p>
+          </div>
+
+          <div class="demo" id="demo" data-state="passed">
+            <div class="demo-inner">
+              <svg
+                class="board"
+                viewBox="0 0 560 150"
+                role="img"
+                aria-label="The example loop as a track: the run starts, travels one phase to the gate evidence:done, and is sent back round a retry loop until the gate passes."
+              >
+                <path class="rail" d="M24 62H392" />
+                <path class="rail beyond" d="M392 62H536" />
+                <path class="terminus" d="M536 52V72" />
+                <circle class="origin" cx="24" cy="62" r="6" />
+                <path
+                  class="retry path"
+                  d="M360 62C360 100 330 112 300 112H180C150 112 120 100 120 62"
+                />
+                <path class="retry" d="M246 106l-7 6 7 6" />
+                <path class="post" d="M392 62V30" />
+                <circle class="lamp-ring" cx="392" cy="21" r="10" />
+                <circle class="lamp" cx="392" cy="21" r="5.5" />
+                <text x="24" y="42">start</text>
+                <text x="208" y="42" text-anchor="middle">phase: example</text>
+                <text x="408" y="25">evidence:done</text>
+                <text x="536" y="92" text-anchor="end">completed</text>
+                <text x="232" y="138" text-anchor="end">sent back</text>
+                <circle class="pip" cx="246" cy="134" r="3.5" />
+                <circle class="pip" cx="258" cy="134" r="3.5" />
+                <circle class="pip" cx="270" cy="134" r="3.5" />
+                <circle class="pip" cx="282" cy="134" r="3.5" />
+                <circle class="runner" id="runner" cx="0" cy="62" r="7" />
+              </svg>
+              <div class="demo-head">
+                <span>Exit gate <code>evidence:done</code></span>
+                <span class="gate-state" id="gate-state" data-state="passed"
+                  >passed</span
+                >
+              </div>
+              <pre
+                class="screen"
+                id="screen"
+                tabindex="0"
+                aria-label="Terminal output"
+                aria-live="polite"
+              ><span class="cmd">$ looprig start example --goal "Try looprig"</span>
 Started r_mx0kibdq60f5e8 (example).
 
 <span class="cmd">$ looprig advance</span>
-<span class="bad">retry: Gates failed (attempt 1 of 4).</span>
-✗ evidence:done — Found 0 "done" evidence record(s) in this phase; 1 required. Do the work, then record what you observed with the evidence_add tool (kind "done"), including the actual output.
+<b class="bad">retry:</b> Gates failed (attempt 1 of 4).
+<b class="bad">✗</b> evidence:done — Found 0 "done" evidence record(s) in this phase; 1 required. Do the work, then record what you observed with the evidence_add tool (kind "done"), including the actual output.
 <span class="dim">[exit 2]</span>
 
 <span class="cmd">$ looprig evidence add done "Ran the example by hand"</span>
 Recorded "done" evidence #1.
 
 <span class="cmd">$ looprig advance</span>
-<span class="good">completed: All exit gates of the final phase passed.</span></pre>
-            <div class="demo-controls" id="demo-controls" hidden>
-              <button type="button" id="do-advance">looprig advance</button>
-              <button type="button" id="do-evidence">
-                looprig evidence add done "…"
-              </button>
-              <button type="button" class="restart" id="do-restart">
-                Start over
-              </button>
+<b class="good">completed:</b> All exit gates of the final phase passed.</pre>
+              <div class="demo-controls" id="demo-controls" hidden>
+                <button type="button" id="do-advance">looprig advance</button>
+                <button type="button" id="do-evidence">
+                  looprig evidence add done "…"
+                </button>
+                <button type="button" class="restart" id="do-restart">
+                  Start over
+                </button>
+              </div>
+              <p class="demo-hint" id="demo-hint">
+                The example loop from <code>looprig init</code>, with the output
+                the real CLI prints, shortened.
+              </p>
             </div>
-            <p class="demo-hint" id="demo-hint">
-              The example loop from <code>looprig init</code>, with the output
-              the real CLI prints.
-            </p>
           </div>
         </div>
       </div>
 
-      <section class="section" id="purpose">
+      <section class="section first" id="purpose" data-route="top">
         <div class="wrap">
           <h2>What loop engineering means here</h2>
           <p class="intro">
@@ -780,7 +1996,16 @@ Recorded "done" evidence #1.
                 <span>Lifecycle hooks. The harness calls looprig.</span>
               </div>
             </div>
-            <div class="flow" aria-hidden="true"></div>
+            <svg
+              class="merge"
+              viewBox="0 0 600 52"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M100 0C100 34 300 18 300 52" />
+              <path class="straight" d="M300 0V52" />
+              <path d="M500 0C500 34 300 18 300 52" />
+            </svg>
             <div class="node engine">
               <strong>The engine</strong>
               <span
@@ -790,7 +2015,7 @@ Recorded "done" evidence #1.
               >
             </div>
             <div class="flow" aria-hidden="true"></div>
-            <div class="node">
+            <div class="node store">
               <strong>.looprig/state/looprig.db</strong>
               <span
                 >One SQLite file: an append-only, hash-chained ledger plus
@@ -806,7 +2031,7 @@ Recorded "done" evidence #1.
         </div>
       </section>
 
-      <section class="section" id="portable">
+      <section class="section band" id="portable" data-route="top">
         <div class="wrap">
           <h2>Your work isn't tied to one harness or one subscription</h2>
           <p class="intro">
@@ -846,6 +2071,65 @@ Recorded "done" evidence #1.
             </li>
           </ul>
 
+          <figure class="lines">
+            <svg
+              viewBox="0 0 480 206"
+              role="img"
+              aria-label="Four harnesses, Claude Code, Codex, OpenCode and Gemini CLI, drawn as four lines that join and run into one file, looprig.db. The Claude Code line is solid; the other three are dotted."
+            >
+              <g class="ink">
+                <path d="M112 26H230C275 26 275 103 320 103" />
+                <path class="untried" d="M112 76H230C270 76 280 103 320 103" />
+                <path
+                  class="untried"
+                  d="M112 126H230C270 126 280 103 320 103"
+                />
+                <path
+                  class="untried"
+                  d="M112 176H230C275 176 275 103 320 103"
+                />
+                <path d="M320 103H366" />
+                <rect
+                  class="plate"
+                  x="372"
+                  y="87"
+                  width="106"
+                  height="44"
+                  rx="6"
+                />
+                <rect
+                  class="depot"
+                  x="366"
+                  y="81"
+                  width="106"
+                  height="44"
+                  rx="6"
+                />
+                <path
+                  class="pulse"
+                  pathLength="100"
+                  d="M112 26H230C275 26 275 103 320 103H366"
+                />
+              </g>
+              <circle class="go" cx="112" cy="26" r="5.5" />
+              <circle class="hold" cx="112" cy="76" r="5.5" />
+              <circle class="hold" cx="112" cy="126" r="5.5" />
+              <circle class="hold" cx="112" cy="176" r="5.5" />
+              <text x="0" y="30.5">Claude Code</text>
+              <text x="0" y="80.5">Codex</text>
+              <text x="0" y="130.5">OpenCode</text>
+              <text x="0" y="180.5">Gemini CLI</text>
+              <text class="file" x="419" y="107.5" text-anchor="middle">
+                looprig.db
+              </text>
+            </svg>
+            <figcaption>
+              Every harness reaches the one file through the same MCP tools. A
+              solid line has been driven by a model; a dotted one has not been
+              tried.
+            </figcaption>
+          </figure>
+
           <div class="callout">
             <p>
               So far a model has driven a loop through these tools in Claude
@@ -856,7 +2140,7 @@ Recorded "done" evidence #1.
         </div>
       </section>
 
-      <section class="section" id="setup">
+      <section class="section" id="setup" data-route="setup">
         <div class="wrap">
           <h2>Setup</h2>
           <p class="intro">
@@ -898,11 +2182,40 @@ pnpm build</code></pre>
                 <pre><code>looprig help</code></pre>
               </div>
             </li>
+            <li>
+              <h3>Set up a repository</h3>
+              <p>In the repository you want to work in:</p>
+              <div class="code">
+                <pre><code>looprig setup</code></pre>
+              </div>
+              <p>
+                It works out which harnesses you use and, for each, creates
+                <code>.looprig/</code>, adds the MCP server to the harness's
+                configuration, installs the hooks, writes skills and commands,
+                builds the code map and the application profile, and puts a
+                short block in <code>CLAUDE.md</code>, <code>AGENTS.md</code> or
+                <code>GEMINI.md</code>. <code>--dry-run</code> says what it
+                would do. After upgrading looprig,
+                <code>looprig update</code> brings a repository in line.
+              </p>
+            </li>
+            <li>
+              <h3>Watch it</h3>
+              <div class="code">
+                <pre><code>looprig view</code></pre>
+              </div>
+              <p>
+                A local, read-only page of the project: an inbox of what is
+                waiting on you, an overview, every run, token use, each workflow
+                as a live diagram, and the decisions, prompts and activity
+                recorded across runs.
+              </p>
+            </li>
           </ol>
         </div>
       </section>
 
-      <section class="section" id="use">
+      <section class="section" id="use" data-route="use">
         <div class="wrap">
           <h2>How to use it</h2>
           <p class="intro">
@@ -922,8 +2235,9 @@ looprig advance</code></pre>
             <code>init</code> creates <code>.looprig/loops/example.json</code>,
             a loop with one phase whose exit gate is "evidence of kind
             <code>done</code> was recorded". Nothing has been recorded, so
-            <code>advance</code> answers "not yet" and exits with code 2. Record
-            the evidence and advance again:
+            <code>advance</code> answers "not yet" and exits with code 2.
+            <code>init</code> also installs the <code>feature</code> and
+            <code>onboard</code> flows. Record the evidence and advance again:
           </p>
           <div class="code">
             <pre><code>looprig evidence add done "Ran the example by hand"
@@ -1111,10 +2425,12 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pr
           </div>
           <p>
             A run is also held to what judged it when it started: its loop, the
-            policy, the invariants and its custom gates. Change one of them
-            mid-run and the run stops, because the shortest way past a failing
-            gate would otherwise be to edit the gate. A person accepts a meant
-            change with <code>looprig repin</code>.
+            policy, the invariants, its custom gates and
+            <code>.looprig/approvers.json</code>. Change one of them mid-run and
+            the run stops, because the shortest way past a failing gate would
+            otherwise be to edit the gate. A person accepts a meant change,
+            other than to the loop, with <code>looprig repin</code>; a changed
+            loop means aborting the run and starting another.
           </p>
 
           <h3>Check the record</h3>
@@ -1141,8 +2457,8 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pr
             fourth failure escalates the run to a human. A run stops after 30
             gate evaluations in total. An escalated run waits for you: look at
             <code>looprig status</code>, then <code>looprig approve</code> to
-            let it continue or <code>looprig abort</code> to end it. Those
-            commands refuse to run inside an agent process.
+            let it continue or <code>looprig abort</code> to end it.
+            <code>approve</code> refuses to run inside an agent process.
           </p>
 
           <h3>Chain loops together</h3>
@@ -1174,7 +2490,7 @@ looprig route             # take it</code></pre>
         </div>
       </section>
 
-      <section class="section" id="agent">
+      <section class="section" id="agent" data-route="agent">
         <div class="wrap">
           <h2>Connect an agent</h2>
           <p class="intro">
@@ -1320,7 +2636,9 @@ looprig route             # take it</code></pre>
             MCP tools rely on the agent choosing to call them. Hooks make the
             harness call looprig: the status is injected when a session starts,
             the agent is sent back if it tries to stop while gates fail, and an
-            edit to a protected file is refused before it happens.
+            edit to a protected file is refused before it happens. A command a
+            gate wants observed is sent through <code>looprig observe</code>,
+            and searches are answered from the code map.
           </p>
           <div class="code">
             <pre><code>looprig hooks install claude --command "node /path/to/looprig/apps/cli/dist/looprig.js"</code></pre>
@@ -1333,21 +2651,23 @@ looprig route             # take it</code></pre>
           </p>
           <div class="callout">
             <p>
-              Know before you install them: no hook has yet run inside a real
-              harness. Each hook call starts a process and takes about 120 ms.
-              Hooks always exit 0 and fail open, so a broken hook never traps
-              the agent.
+              Know before you install them: every hook has run inside Claude
+              Code, in two short sessions, and none in Codex or Gemini CLI. Each
+              hook call starts a process and takes about 120 ms. Hooks always
+              exit 0 and fail open, so a broken hook never traps the agent.
             </p>
           </div>
         </div>
       </section>
 
-      <section class="section" id="status">
+      <section class="section last" id="status" data-route="status">
         <div class="wrap">
           <h2>What is built, and what is not</h2>
           <p class="intro">
             looprig is early. The engine and its three interfaces exist and are
-            tested; the autonomous driver and the sandbox do not exist yet.
+            tested; the sandbox is built and has served looprig's tools to one
+            real session, but no harness has run inside it; the autonomous
+            driver does not exist.
           </p>
           <div class="table">
             <table>
@@ -1358,15 +2678,15 @@ looprig route             # take it</code></pre>
                 </tr>
               </thead>
               <tbody>
-                <tr>
+                <tr data-tone="proceed">
                   <td>Store, loops, ten gate types, policy, engine</td>
                   <td><span class="state-yes">Built, tested</span></td>
                 </tr>
-                <tr>
+                <tr data-tone="proceed">
                   <td>Orchestrator, memory, deterministic artifacts</td>
                   <td><span class="state-yes">Built, tested</span></td>
                 </tr>
-                <tr>
+                <tr data-tone="proceed">
                   <td>
                     Observed evidence, observe mode, invariants and break-glass,
                     pinning, <code>conformance</code>
@@ -1376,35 +2696,79 @@ looprig route             # take it</code></pre>
                     <code>allow</code> need git; signing approvals is opt-in
                   </td>
                 </tr>
-                <tr>
+                <tr data-tone="proceed">
                   <td><code>looprig</code> CLI</td>
                   <td>
                     <span class="state-yes">Built, tested</span>; used on its
                     own repository
                   </td>
                 </tr>
-                <tr>
+                <tr data-tone="proceed">
+                  <td>Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML</td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; used on its
+                    own repository
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    <code>setup</code> and <code>update</code>: harness
+                    detection, MCP entry, hooks, commands, skills
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; run on Windows
+                    only
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    Flows: feature, bug, migration, tech-debt, product-idea,
+                    security, onboard, teach
+                  </td>
+                  <td>
+                    Built; each driven end to end in tests with stand-in tools
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    Application profile, <code>app_context</code>, context-file
+                    block
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; used on its
+                    own repository
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>Viewer (<code>looprig view</code>)</td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; used on its
+                    own repository, in Chrome on Windows only
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
                   <td>MCP server, nineteen tools</td>
                   <td>
                     <span class="state-yes">Built, tested</span>; driven by a
                     model in Claude Code
                   </td>
                 </tr>
-                <tr>
+                <tr data-tone="caution">
                   <td>MCP with Codex, Gemini CLI, OpenCode</td>
                   <td>
                     Expected from the protocol;
                     <span class="state-no">not tried</span>
                   </td>
                 </tr>
-                <tr>
+                <tr data-tone="proceed">
                   <td>Hook adapters</td>
                   <td>
-                    Built, tested with documented payloads;
-                    <span class="state-no">never run in a real harness</span>
+                    Built, tested with documented payloads; every hook run in
+                    Claude Code,
+                    <span class="state-no">none in Codex or Gemini CLI</span>
                   </td>
                 </tr>
-                <tr>
+                <tr data-tone="proceed">
                   <td>
                     Custom gates; <code>sync</code> of skills and commands
                   </td>
@@ -1414,15 +2778,19 @@ looprig route             # take it</code></pre>
                     <span class="state-no">not tried</span>
                   </td>
                 </tr>
-                <tr>
+                <tr data-tone="unlit">
                   <td>Autonomous driver (<code>looprig run</code>)</td>
                   <td>Planned</td>
                 </tr>
-                <tr>
-                  <td>Docker sandbox</td>
-                  <td>Planned</td>
+                <tr data-tone="caution">
+                  <td>Docker sandbox (<code>looprig sandbox</code>)</td>
+                  <td>
+                    Built, tested; looprig's server and record in it, used by
+                    Claude Code once;
+                    <span class="state-no">no harness has run inside it</span>
+                  </td>
                 </tr>
-                <tr>
+                <tr data-tone="unlit">
                   <td>Published packages</td>
                   <td>No; run from a clone</td>
                 </tr>
@@ -1433,6 +2801,17 @@ looprig route             # take it</code></pre>
               </tbody>
             </table>
           </div>
+          <p class="key">
+            <span
+              ><span class="lamp-dot" data-tone="proceed"></span>Built and
+              tested</span
+            >
+            <span
+              ><span class="lamp-dot" data-tone="caution"></span>Not yet proven
+              in real use</span
+            >
+            <span><span class="lamp-dot"></span>Not built</span>
+          </p>
           <p hidden>
             The design and its reasons are in
             <a data-repo-path="/blob/main/docs/ARCHITECTURE.md"
@@ -1442,11 +2821,53 @@ looprig route             # take it</code></pre>
           </p>
         </div>
       </section>
+      <nav class="pager wrap" id="pager" aria-label="Pages" hidden></nav>
     </main>
 
-    <footer>
+    <footer class="band">
+      <svg class="ghost" viewBox="0 0 32 32" aria-hidden="true">
+        <rect
+          x="3"
+          y="10"
+          width="26"
+          height="14"
+          rx="7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+        />
+        <circle cx="21" cy="10" r="3.75" fill="currentColor" />
+      </svg>
       <div class="wrap">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect
+            x="3"
+            y="10"
+            width="26"
+            height="14"
+            rx="7"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+          />
+          <circle class="cut" cx="21" cy="10" r="6" />
+          <circle class="lamp" cx="21" cy="10" r="3.75" />
+        </svg>
         <p>looprig is released under the MIT license.</p>
+        <dl class="title-block">
+          <div>
+            <dt>Project</dt>
+            <dd>looprig</dd>
+          </div>
+          <div>
+            <dt>License</dt>
+            <dd>MIT</dd>
+          </div>
+          <div>
+            <dt>State</dt>
+            <dd>Early; run from a clone</dd>
+          </div>
+        </dl>
       </div>
     </footer>
 
@@ -1498,12 +2919,34 @@ looprig route             # take it</code></pre>
         const hint = document.getElementById('demo-hint');
         const advance = document.getElementById('do-advance');
         const evidence = document.getElementById('do-evidence');
+        const demo = document.getElementById('demo');
+        const runner = document.getElementById('runner');
+        const pips = demo.querySelectorAll('.pip');
         let run;
 
+        // A line is coloured the way the command line colours it: a leading
+        // mark, or the word advance answers with, and nothing after it. The
+        // tones are ADVANCE_OUTCOME_TONE in packages/shared/src/theme.ts.
+        const LEADS = {
+          '✗': 'bad',
+          'completed:': 'good',
+          'retry:': 'bad',
+          'escalated:': 'held',
+        };
         const print = (text, kind) => {
           const line = document.createElement('span');
-          if (kind) line.className = kind;
-          line.textContent = `${text}\n`;
+          const lead = /^\S+(?= )/.exec(text)?.[0];
+          if (kind) {
+            line.className = kind;
+            line.textContent = `${text}\n`;
+          } else if (lead !== undefined && Object.hasOwn(LEADS, lead)) {
+            const word = document.createElement('b');
+            word.className = LEADS[lead];
+            word.textContent = lead;
+            line.append(word, `${text.slice(lead.length)}\n`);
+          } else {
+            line.textContent = `${text}\n`;
+          }
           screen.append(line);
           screen.scrollTop = screen.scrollHeight;
         };
@@ -1512,6 +2955,17 @@ looprig route             # take it</code></pre>
           gateState.dataset.state = state;
           gateState.textContent = label;
           hint.textContent = message;
+          // The track diagram follows the gate: the lamp, the failures so far,
+          // and the run going back round the loop each time it is refused.
+          demo.dataset.state = state;
+          pips.forEach((pip, index) =>
+            pip.classList.toggle('lit', index < run.failures)
+          );
+          runner.classList.remove('sent-back');
+          if (state === 'failed') {
+            runner.getBoundingClientRect();
+            runner.classList.add('sent-back');
+          }
           const over = state === 'passed' || state === 'escalated';
           advance.disabled = over;
           evidence.disabled = over;
@@ -1532,10 +2986,7 @@ looprig route             # take it</code></pre>
         advance.addEventListener('click', () => {
           print('\n$ looprig advance', 'cmd');
           if (run.evidence > 0) {
-            print(
-              'completed: All exit gates of the final phase passed.',
-              'good'
-            );
+            print('completed: All exit gates of the final phase passed.');
             show(
               'passed',
               'passed',
@@ -1545,7 +2996,7 @@ looprig route             # take it</code></pre>
           }
           run.failures += 1;
           if (run.failures < 4) {
-            print(`retry: Gates failed (attempt ${run.failures} of 4).`, 'bad');
+            print(`retry: Gates failed (attempt ${run.failures} of 4).`);
             print(GATE_FAILED);
             print('[exit 2]', 'dim');
             show(
@@ -1555,16 +3006,13 @@ looprig route             # take it</code></pre>
             );
             return;
           }
-          print(
-            'escalated: Gates failed 4 times; a human needs to look.',
-            'bad'
-          );
+          print('escalated: Gates failed 4 times; a human needs to look.');
           print(GATE_FAILED);
           print('[exit 2]', 'dim');
           show(
             'escalated',
             'escalated',
-            'Four failures, so the run waits for a person to run looprig approve or looprig abort. An agent can do neither.'
+            'Four failures, so the run waits for a person. looprig approve lets it continue, and refuses to run inside an agent; looprig abort ends it.'
           );
         });
 
@@ -1583,6 +3031,127 @@ looprig route             # take it</code></pre>
           .getElementById('do-restart')
           .addEventListener('click', restart);
         document.getElementById('demo-controls').hidden = false;
+
+        // Drawings are drawn, and the track reaches a station, on arrival.
+        let arrivals = null;
+        if ('IntersectionObserver' in window) {
+          document.documentElement.classList.add('js');
+          arrivals = new IntersectionObserver(
+            entries => {
+              for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                entry.target.classList.add('in');
+                arrivals.unobserve(entry.target);
+              }
+            },
+            {rootMargin: '0px 0px -15% 0px'}
+          );
+          for (const drawing of document.querySelectorAll(
+            '.section, .merge, .flow, .lines svg'
+          )) {
+            arrivals.observe(drawing);
+          }
+        }
+
+        // Pages. The address after the # names a page, or a heading inside
+        // one: #setup, #/setup and #portable all work, so a link can be
+        // shared and the back button goes where it should.
+        const PAGES = [
+          {id: 'top', name: 'Overview'},
+          {id: 'setup', name: 'Setup'},
+          {id: 'use', name: 'How to use it'},
+          {id: 'agent', name: 'Connect an agent'},
+          {id: 'status', name: 'Status'},
+        ];
+        const SITE_TITLE = document.title;
+        const main = document.querySelector('main');
+        const parts = [...document.querySelectorAll('[data-route]')];
+        const pager = document.getElementById('pager');
+        let shown = null;
+
+        const resolve = () => {
+          const target = location.hash.replace(/^#\/?/, '');
+          if (PAGES.some(page => page.id === target)) {
+            return {page: target, anchor: null};
+          }
+          const within = target
+            ? document.getElementById(target)?.closest('[data-route]')
+            : null;
+          return within
+            ? {page: within.dataset.route, anchor: target}
+            : {page: 'top', anchor: null};
+        };
+
+        const stop = (page, label, side) => {
+          const link = document.createElement('a');
+          link.className = side;
+          link.href = `#${page.id}`;
+          const small = document.createElement('span');
+          small.textContent = label;
+          link.append(small, page.name);
+          return link;
+        };
+
+        const route = () => {
+          const {page, anchor} = resolve();
+          if (page !== shown) {
+            const first = shown === null;
+            shown = page;
+            for (const part of parts) part.hidden = part.dataset.route !== page;
+            const sections = parts.filter(
+              part => !part.hidden && part.matches('.section')
+            );
+            for (const part of parts) {
+              part.classList.toggle('first', part === sections[0]);
+              part.classList.toggle('last', part === sections.at(-1));
+            }
+            // The track is drawn again each time a page is arrived at.
+            if (arrivals) {
+              for (const section of sections) {
+                section.classList.remove('in');
+                arrivals.observe(section);
+              }
+            }
+            for (const link of document.querySelectorAll('.nav-links a')) {
+              if (link.getAttribute('href') === `#${page}`) {
+                link.setAttribute('aria-current', 'page');
+              } else {
+                link.removeAttribute('aria-current');
+              }
+            }
+            const index = PAGES.findIndex(entry => entry.id === page);
+            document.title =
+              index === 0 ? SITE_TITLE : `${PAGES[index].name} – looprig`;
+            const stops = [];
+            if (index > 0) {
+              stops.push(stop(PAGES[index - 1], 'Previous stop', 'prev'));
+            }
+            if (index < PAGES.length - 1) {
+              stops.push(stop(PAGES[index + 1], 'Next stop', 'next'));
+            }
+            pager.replaceChildren(...stops);
+            pager.hidden = false;
+            if (!first) {
+              main.classList.remove('arrive');
+              main.getBoundingClientRect();
+              main.classList.add('arrive');
+            }
+            if (!anchor) {
+              window.scrollTo({top: 0, behavior: 'instant'});
+              if (!first) {
+                const heading = main.querySelector(
+                  '[data-route]:not([hidden]) :is(h1, h2)'
+                );
+                heading.tabIndex = -1;
+                heading.focus({preventScroll: true});
+              }
+            }
+          }
+          if (anchor) document.getElementById(anchor).scrollIntoView();
+        };
+
+        window.addEventListener('hashchange', route);
+        route();
         restart();
       })();
     </script>

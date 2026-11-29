@@ -201,11 +201,13 @@ function WorkflowPane({
   run,
   detail,
   onSelectRun,
+  onOpenRun,
 }: {
   readonly entry: WorkflowEntry;
   readonly run: RunView | null;
   readonly detail: RunDetailView | null;
   readonly onSelectRun: (run: string) => void;
+  readonly onOpenRun: (run: string) => void;
 }): ReactElement {
   const {workflow, runs} = entry;
   const [selectedPhase, setSelectedPhase] = useState<string | null>(null);
@@ -261,6 +263,15 @@ function WorkflowPane({
               <code>{run.id}</code>
               <span>Started {fullTime(run.startedAt)}</span>
               {run.harness !== null && <span>From {run.harness}</span>}
+              <button
+                type="button"
+                className="link card-link"
+                onClick={() => {
+                  onOpenRun(run.id);
+                }}
+              >
+                Read this run from start to finish
+              </button>
             </p>
           )}
           {run !== null && <RunFacts run={run} />}
@@ -340,6 +351,8 @@ export interface WorkflowsPageProps {
   readonly standing: Standing | null;
   readonly onStanding: (standing: Standing | null) => void;
   readonly onSelect: (workflow: string, run: string | null) => void;
+  /** Opens a run on its own page. */
+  readonly onOpenRun: (run: string) => void;
   readonly search: RefObject<HTMLInputElement | null>;
 }
 
@@ -355,6 +368,7 @@ export function WorkflowsPage({
   standing,
   onStanding,
   onSelect,
+  onOpenRun,
   search,
 }: WorkflowsPageProps): ReactElement {
   const count = (name: Standing): number =>
@@ -459,6 +473,7 @@ export function WorkflowsPage({
           onSelectRun={picked => {
             onSelect(entry.workflow.name, picked);
           }}
+          onOpenRun={onOpenRun}
         />
       )}
     </div>

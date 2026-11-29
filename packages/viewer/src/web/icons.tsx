@@ -81,30 +81,31 @@ export function StateIcon({
   }
 }
 
-/** looprig's mark: a loop with a gate across it. */
+/**
+ * looprig's mark: a loop of track with a signal lamp on it, lit green. The
+ * project's web page (site/index.html) draws the same mark.
+ */
 export function Logo(): ReactElement {
   return (
     <svg
-      width="22"
-      height="22"
-      viewBox="0 0 22 22"
+      width="24"
+      height="24"
+      viewBox="0 0 32 32"
       fill="none"
       aria-hidden="true"
       className="logo"
     >
-      <path
-        d="M11 3.5a7.5 7.5 0 1 0 7.5 7.5"
+      <rect
+        x="3"
+        y="10"
+        width="26"
+        height="14"
+        rx="7"
         stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
+        strokeWidth="3"
       />
-      <path
-        d="M14.5 2.6 19.4 7.5"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      <circle cx="11" cy="11" r="2.2" fill="currentColor" />
+      <circle className="logo-cut" cx="21" cy="10" r="6" />
+      <circle className="logo-lamp" cx="21" cy="10" r="3.75" />
     </svg>
   );
 }
@@ -337,6 +338,26 @@ export function UsageIcon(): ReactElement {
       aria-hidden="true"
     >
       <path d="M3.5 15V9.5M9 15V3M14.5 15V7" />
+    </svg>
+  );
+}
+
+/** Teach: a lower line climbing to meet a level one. */
+export function TeachIcon(): ReactElement {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.5 5h13" strokeDasharray="2 2.5" />
+      <path d="M2.5 14.5 7 11l3 1.5 5.5-7" />
     </svg>
   );
 }

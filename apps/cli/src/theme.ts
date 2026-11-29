@@ -8,6 +8,7 @@
  * `✓` — so no command can use a colour for something it does not mean.
  */
 import {
+  ADVANCE_OUTCOME_TONE,
   ENV,
   MARKS,
   MARK_TONE,
@@ -16,6 +17,7 @@ import {
   readEnv,
   type Palette,
   type ThemeMode,
+  type Tone,
 } from '@looprig/shared';
 
 /**
@@ -41,6 +43,13 @@ export function terminalMode(): ThemeMode {
 
 const MARK_NAMES = ['pass', 'fail', 'none'] as const;
 
+/** The tone of an `advance` outcome, or nothing for any other word. */
+function outcomeTone(word: string): Tone | undefined {
+  return Object.hasOwn(ADVANCE_OUTCOME_TONE, word)
+    ? ADVANCE_OUTCOME_TONE[word]
+    : undefined;
+}
+
 /**
  * Colours one line of output by what it says.
  *
@@ -49,6 +58,7 @@ const MARK_NAMES = ['pass', 'fail', 'none'] as const;
  *   # heading                 structure
  *   **Escalated… / **Paused…  held for a person
  *   looprig: …                an error
+ *   completed: / retry: / …   what `advance` decided, in its tone
  *
  * A line that is none of these is returned exactly as it came.
  */
@@ -75,6 +85,12 @@ export function paintLine(line: string, palette: Palette): string {
   }
   if (rest.startsWith('looprig: ')) {
     return `${indent}${ansiColor(palette.danger, 'looprig:', true)}${rest.slice(8)}`;
+  }
+  const outcome = /^([a-z]+): /.exec(rest)?.[1];
+  const tone = outcome === undefined ? undefined : outcomeTone(outcome);
+  if (outcome !== undefined && tone !== undefined) {
+    const word = `${outcome}:`;
+    return `${indent}${ansiColor(palette[tone], word, true)}${rest.slice(word.length)}`;
   }
   return line;
 }

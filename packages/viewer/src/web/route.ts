@@ -4,7 +4,11 @@
  *
  *   #/inbox                         what is waiting on a person
  *   #/                              the overview
- *   #/runs  #/usage                 every run; token use
+ *   #/runs                          every run
+ *   #/runs/<run id>                 one run, told from start to finish
+ *   #/usage                         token use
+ *   #/teach                         the newest run that teaches a student model
+ *   #/teach/<run id>                one such run
  *   #/workflows                     the workflows, none chosen
  *   #/workflows/<name>              one workflow, its current run
  *   #/workflows/<name>/<run id>     one workflow, one run
@@ -18,6 +22,7 @@ export const PAGES = [
   'overview',
   'runs',
   'usage',
+  'teach',
   'workflows',
   'decisions',
   'prompts',
@@ -26,7 +31,17 @@ export const PAGES = [
 export type Page = (typeof PAGES)[number];
 
 export type Route =
-  | {readonly page: Exclude<Page, 'workflows'>}
+  | {readonly page: Exclude<Page, 'workflows' | 'teach' | 'runs'>}
+  | {
+      readonly page: 'runs';
+      /** The run told, or null for the list of every run. */
+      readonly run: string | null;
+    }
+  | {
+      readonly page: 'teach';
+      /** The run shown, or null for the newest one. */
+      readonly run: string | null;
+    }
   | {
       readonly page: 'workflows';
       /** The workflow shown, or null to follow whichever is working. */
@@ -43,6 +58,13 @@ export function parseRoute(hash: string): Route {
     .map(part => decodeURIComponent(part));
   const page = PAGES.find(known => known === first);
   if (page === undefined) return {page: 'overview'};
+  if (page === 'teach' || page === 'runs') {
+    // The run follows the page directly: `#/teach/<run id>`, `#/runs/<run id>`.
+    return {
+      page,
+      run: workflow === undefined || workflow === '' ? null : workflow,
+    };
+  }
   if (page !== 'workflows') return {page};
   return {
     page,
@@ -54,6 +76,11 @@ export function parseRoute(hash: string): Route {
 /** Writes a route as the part of an address after `#`. */
 export function formatRoute(route: Route): string {
   if (route.page === 'overview') return '#/';
+  if (route.page === 'teach' || route.page === 'runs') {
+    return route.run === null
+      ? `#/${route.page}`
+      : `#/${route.page}/${encodeURIComponent(route.run)}`;
+  }
   if (route.page !== 'workflows') return `#/${route.page}`;
   const parts = ['workflows', route.workflow, route.run]
     .filter((part): part is string => part !== null)

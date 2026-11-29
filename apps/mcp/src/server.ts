@@ -36,6 +36,7 @@ import {
   gatesPass,
   memoryInputSchema,
   observeInputSchema,
+  recordExposure,
   relevantMemories,
   staleNote,
   type Engine,
@@ -144,9 +145,11 @@ export function createMcpServer(open: OpenSession): McpServer {
    */
   const status = async (engine: Engine): Promise<string> => {
     const view = engine.status();
+    const memories = relevantMemories(engine, view);
+    recordExposure(engine, view, memories, 'mcp');
     return describeStatus(
       view,
-      relevantMemories(engine, view),
+      memories,
       await codeMapBriefing(engine, view),
       describeAppBrief(engine.appContext(), isOnboarding(view.run))
     );

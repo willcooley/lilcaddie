@@ -13,6 +13,7 @@ node dist/bin.js               # a harness starts this; see .mcp.json at the roo
 | `server.ts`  | `createMcpServer`: the nineteen tools                               |
 | `observe.ts` | Watches the transport so every call is recorded, even rejected ones |
 | `serve.ts`   | `connectRecorded`: a server plus that recording                     |
+| `index.ts`   | The package's exports                                               |
 
 ## How a tool call flows
 
@@ -30,13 +31,14 @@ server.ts  run()  openProject(cwd)         definitions + store + engine, per cal
   │               close                    on every path
   │               text result, or { isError: true, text: "what happened → what to do" }
   ▼
-observe.ts        sees the reply: logActivity(name, arguments, duration, error code)
+observe.ts        sees the reply; serve.ts records it:
+                  logActivity(name, arguments, duration, error code)
   ▼
 harness
 ```
 
 The tools are workflow-shaped, not CRUD: `loop_status`, `loop_route`,
-`loop_start`, `gate_check`, `loop_advance`, `evidence_add`, `output_set`,
+`loop_start`, `gate_check`, `loop_advance`, `evidence_add`, `evidence_observe`, `output_set`,
 `decision_record`, `memory_write`, `memory_recall`, `artifact_render`,
 `ledger_query`, and the code map's `map_search`, `map_file`, `map_refs`,
 `map_affected` and `map_refresh`, and `app_context`, which says what the

@@ -1,5 +1,5 @@
 /**
- * The viewer's server: a page that shows the project's loops, and the three
+ * The viewer's server: a page that shows the project's loops, and the four
  * things that page reads.
  *
  * It is local and read-only by construction, not by convention:
@@ -34,6 +34,7 @@ import {
 
 import {API, type ProblemView} from './api.js';
 import {recordsView, runDetailView, stateView} from './snapshot.js';
+import {teachView} from './teach.js';
 
 /** The port asked for when none is given. */
 export const DEFAULT_PORT = 4747;
@@ -52,11 +53,30 @@ const MAX_WATCHERS = 32;
  */
 const ASSET_LOCATIONS = ['../web', './viewer'] as const;
 
+/**
+ * The typefaces the page is set in. The page runs with no network, so they
+ * ship with it, in `fonts/` beside the stylesheet that names them.
+ */
+const FONT_FILES = [
+  'overpass-latin-400-normal.woff2',
+  'overpass-latin-600-normal.woff2',
+  'overpass-latin-800-normal.woff2',
+  'overpass-mono-latin-400-normal.woff2',
+  'overpass-mono-latin-600-normal.woff2',
+  'architects-daughter-latin-400-normal.woff2',
+] as const;
+
 /** The files of the page, by URL path. Nothing else is ever read from disk. */
 const ASSETS: Readonly<Record<string, {file: string; type: string}>> = {
   '/': {file: 'index.html', type: 'text/html; charset=utf-8'},
   '/app.js': {file: 'app.js', type: 'text/javascript; charset=utf-8'},
   '/app.css': {file: 'app.css', type: 'text/css; charset=utf-8'},
+  ...Object.fromEntries(
+    FONT_FILES.map(file => [
+      `/fonts/${file}`,
+      {file: `fonts/${file}`, type: 'font/woff2'},
+    ])
+  ),
 };
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -245,6 +265,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     if (
       pathname === API.state ||
       pathname === API.records ||
+      pathname === API.teach ||
       pathname.startsWith(API.run)
     ) {
       const session = openProject(root, {actor: 'viewer'});
@@ -256,10 +277,12 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
             ? stateView(session.engine, root)
             : pathname === API.records
               ? recordsView(session.engine)
-              : runDetailView(
-                  session.engine,
-                  decodeURIComponent(pathname.slice(API.run.length))
-                )
+              : pathname === API.teach
+                ? teachView(session.engine, root)
+                : runDetailView(
+                    session.engine,
+                    decodeURIComponent(pathname.slice(API.run.length))
+                  )
         );
       } finally {
         session.close();

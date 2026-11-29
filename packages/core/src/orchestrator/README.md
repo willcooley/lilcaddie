@@ -3,10 +3,10 @@
 Routing rules: which loop comes next. The orchestrator does one thing, between
 runs. It never does work, never calls a model and never guesses.
 
-| Module        | Holds                                                                 |
-| ------------- | --------------------------------------------------------------------- |
-| `routes.ts`   | The schema for `orchestrator.json`, `selectRoute`, `stateFingerprint` |
-| `worktree.ts` | `worktreeFingerprint`: a hash of the git working tree's content       |
+| Module        | Holds                                                                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `routes.ts`   | The schema for `orchestrator.json`, `selectRoute`, `stateFingerprint`                                                                                         |
+| `worktree.ts` | `worktreeFingerprint`, `worktreeState`, `changedSince`: the git working tree as a hash and as changes; `listWorktreeFiles`, `changedWorktreeFiles`: its files |
 
 These are rules only. Gathering the facts and moving the cursor is
 `../engine/routing.ts`.
@@ -36,15 +36,16 @@ trace without moving anything.
 
 ## What a condition may read
 
-| Condition                                    | True when                                 |
-| -------------------------------------------- | ----------------------------------------- |
-| `{output: "triage.kind", equals: "bug"}`     | That loop recorded that output this epoch |
-| `{run: "bugfix", status: "completed"}`       | Such a run exists this epoch              |
-| `{last: "bugfix", status: "failed"}`         | The most recent run is that               |
-| `{artifact: "report"}`                       | It is rendered and unedited               |
-| `{file: "docs/adr/*.md"}`                    | A file matches                            |
-| `{gate: {type: "command", run: "npm test"}}` | That stateless gate passes                |
-| `{all: [...]}`, `{any: [...]}`, `{not: ...}` | Combinators                               |
+| Condition                                    | True when                                        |
+| -------------------------------------------- | ------------------------------------------------ |
+| `{output: "triage.kind", equals: "bug"}`     | That loop recorded that output this epoch        |
+| `{run: "bugfix", status: "completed"}`       | Such a run exists this epoch                     |
+| `{last: "bugfix", status: "failed"}`         | The most recent run is that                      |
+| `{artifact: "report"}`                       | It is rendered and unedited                      |
+| `{file: "docs/adr/*.md"}`                    | A file matches                                   |
+| `{gate: {type: "command", run: "npm test"}}` | That stateless gate passes                       |
+| `{all: [...]}`, `{any: [...]}`, `{not: ...}` | Combinators                                      |
+| `true` / `false`                             | Always / never. A route with no `when` is `true` |
 
 Only recorded facts and the repository. That is what makes routing
 deterministic: the same state always selects the same route.
@@ -53,7 +54,7 @@ deterministic: the same state always selects the same route.
 
 - **Epochs.** A cursor's epoch is one end-to-end piece of work. Facts are
   scoped to it, so last week's outputs do not steer today. `$done` and
-  `$halt` end an epoch; a human begins the next with `looprig reset`.
+  `$halt` end an epoch; `looprig reset` begins the next.
 - **No-progress halt.** Before taking a route the engine fingerprints the
   routable state (outputs, artifacts, working tree). The same route from the
   same fingerprint means nothing changed, so the cursor halts.

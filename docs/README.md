@@ -13,23 +13,28 @@
 Every package and every folder of the engine has a README beside the code,
 saying what it holds, how data moves through it and how to add to it.
 
-| To understand                                | Read                                                    |
-| -------------------------------------------- | ------------------------------------------------------- |
-| How the packages fit together                | [`../README.md`](../README.md#how-it-works)             |
-| The engine's folders and their dependencies  | `packages/core/README.md`                               |
-| The ledger and the tables                    | `packages/core/src/store/README.md`                     |
-| Loops, gates and the policy                  | `packages/core/src/loop/README.md`                      |
-| How a run moves, and `advance` step by step  | `packages/core/src/engine/README.md`                    |
-| Routing between loops                        | `packages/core/src/orchestrator/README.md`              |
-| Memory                                       | `packages/core/src/memory/README.md`                    |
-| The code map: indexing, languages, links     | `packages/core/src/codemap/README.md`                   |
-| What a session is told about the application | `packages/core/src/profile/README.md`                   |
-| Artifacts and the template language          | `packages/core/src/artifact/README.md`                  |
-| The activity record                          | `packages/core/src/activity/README.md`                  |
-| How project files become an engine           | `packages/core/src/project/README.md`                   |
-| How an MCP tool call flows                   | `apps/mcp/README.md`                                    |
-| How a command line runs; adding a command    | `apps/cli/README.md`, `apps/cli/src/commands/README.md` |
-| The built-in flows and their gates           | `packages/harness/README.md`, `packages/harness/flows/` |
-| How a harness hook flows                     | `packages/harness/README.md`                            |
-| The live viewer, and the shared theme        | `packages/viewer/README.md`                             |
-| A real project, used on this repository      | `.looprig/README.md`                                    |
+| To understand                                | Read                                                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| How the packages fit together                | [`../README.md`](../README.md#how-it-works)                                |
+| The engine's folders and their dependencies  | `packages/core/README.md`                                                  |
+| The ledger and the tables                    | `packages/core/src/store/README.md`                                        |
+| Loops, gates and the policy                  | `packages/core/src/loop/README.md`                                         |
+| How a run moves, and `advance` step by step  | `packages/core/src/engine/README.md`                                       |
+| Routing between loops                        | `packages/core/src/orchestrator/README.md`                                 |
+| Memory                                       | `packages/core/src/memory/README.md`                                       |
+| The code map: indexing, languages, links     | `packages/core/src/codemap/README.md`                                      |
+| What a session is told about the application | `packages/core/src/profile/README.md`                                      |
+| Artifacts and the template language          | `packages/core/src/artifact/README.md`                                     |
+| The activity record                          | `packages/core/src/activity/README.md`                                     |
+| How project files become an engine           | `packages/core/src/project/README.md`                                      |
+| How an MCP tool call flows                   | `apps/mcp/README.md`                                                       |
+| How a command line runs; adding a command    | `apps/cli/README.md`, `apps/cli/src/commands/README.md`                    |
+| The built-in flows and their gates           | `packages/harness/README.md`, `packages/harness/flows/`                    |
+| How a harness hook flows                     | `packages/harness/README.md`                                               |
+| The live viewer, and the shared theme        | `packages/viewer/README.md`                                                |
+| Errors, hashing, ids, env, text, the theme   | `packages/shared/README.md`                                                |
+| Helpers the test suites share                | `packages/testing/README.md`                                               |
+| The one tsconfig and the one ESLint config   | `packages/typescript-config/README.md`, `packages/eslint-config/README.md` |
+| The Kotlin grammar built here                | `packages/core/vendor/README.md`                                           |
+| Cases a gate once refused wrongly            | `packages/harness/fixtures/false-blocks/README.md`                         |
+| A real project, used on this repository      | `.looprig/README.md`                                                       |

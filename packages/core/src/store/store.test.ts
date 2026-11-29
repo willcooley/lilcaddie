@@ -11,6 +11,7 @@ import {appendEvent, queryEvents, verifyChain} from './ledger.js';
 import {events} from './schema.js';
 import {
   SANDBOX_MARKER,
+  claimStoreForSandbox,
   openStore,
   type Db,
   type Store,
@@ -297,6 +298,48 @@ describe('sandbox exclusivity', () => {
       expect(fs.existsSync(marker)).toBe(false);
     }
   );
+
+  it('claims the store for a sandbox, and gives it back', () => {
+    const stateDir = path.dirname(store.file);
+    const marker = path.join(stateDir, SANDBOX_MARKER);
+    const release = claimStoreForSandbox(stateDir, '2026-11-29T00:00:00Z');
+    expect(JSON.parse(fs.readFileSync(marker, 'utf8'))).toEqual({
+      pid: process.pid,
+      startedAt: '2026-11-29T00:00:00Z',
+    });
+    // The host is kept out, and so is a second sandbox.
+    const opened = thrownBy(() => {
+      openStore(store.file).close();
+    });
+    expect(isLooprigError(opened, 'E_SANDBOX_OWNED')).toBe(true);
+    const second = thrownBy(() => claimStoreForSandbox(stateDir, 'later'));
+    expect(isLooprigError(second, 'E_SANDBOX_OWNED')).toBe(true);
+    expect(fs.existsSync(marker)).toBe(true);
+    release();
+    expect(fs.existsSync(marker)).toBe(false);
+    openStore(store.file).close();
+  });
+
+  it('releases only its own claim, and may be released twice', () => {
+    const stateDir = path.dirname(store.file);
+    const marker = path.join(stateDir, SANDBOX_MARKER);
+    const release = claimStoreForSandbox(stateDir, '2026-11-29T00:00:00Z');
+    release();
+    release();
+    // Another sandbox's marker is not this claim's to remove.
+    const theirs = JSON.stringify({pid: 2 ** 30, startedAt: 'x'});
+    fs.writeFileSync(marker, theirs);
+    release();
+    expect(fs.readFileSync(marker, 'utf8')).toBe(theirs);
+  });
+
+  it('says why when the marker cannot be written', () => {
+    // A file where the state directory should be.
+    const blocked = path.join(path.dirname(store.file), 'not-a-directory');
+    fs.writeFileSync(blocked, '');
+    const caught = thrownBy(() => claimStoreForSandbox(blocked, 'now'));
+    expect(isLooprigError(caught, 'E_STORE')).toBe(true);
+  });
 
   it('clears a stale marker left by a crashed sandbox and opens normally', () => {
     const stateDir = path.dirname(store.file);

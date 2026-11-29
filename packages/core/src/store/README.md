@@ -21,8 +21,12 @@ When the CLI is bundled into one file they are copied beside it, and
 events        the ledger: append-only, hash-chained. The system of record.
 
 cursors  runs  gate_results  decisions  approvals  evidence
-outputs  memories  artifacts  activity
+break_glass  outputs  memories  artifacts  activity
               projections: the current state, for fast reads.
+
+indexed_files  code_symbols  code_refs  app_profile
+              caches of the working tree, not of the ledger: rebuilt
+              from the files (see ../codemap and ../profile).
 ```
 
 `events` is what happened. Every other table is a view of it that could, in

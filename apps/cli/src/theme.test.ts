@@ -52,9 +52,23 @@ describe('paintLine', () => {
     );
   });
 
+  it('colours the word advance answers with: passed, failed, or held', () => {
+    expect(paintLine('completed: All exit gates passed.', dark)).toBe(
+      `${ansiColor(dark.proceed, 'completed:', true)} All exit gates passed.`
+    );
+    expect(paintLine('retry: Gates failed (attempt 1 of 4).', dark)).toBe(
+      `${ansiColor(dark.danger, 'retry:', true)} Gates failed (attempt 1 of 4).`
+    );
+    expect(paintLine('escalated: a human needs to look.', dark)).toBe(
+      `${ansiColor(dark.caution, 'escalated:', true)} a human needs to look.`
+    );
+  });
+
   it('leaves every other line exactly as it was', () => {
     for (const line of [
       '',
+      'note: not an outcome',
+      'constructor: not an outcome either',
       'Started r_mx0abc (bugfix).',
       'a ✓ in the middle is not a mark',
       '-[x] not a checklist',

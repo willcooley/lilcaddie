@@ -43,7 +43,7 @@ describe('installHooks', () => {
       file: '.claude/settings.json',
       changed: ['SessionStart', 'UserPromptSubmit', 'Stop', 'PreToolUse'],
       unchanged: [],
-      verified: false,
+      verified: true,
       recordsToolCalls: false,
     });
     expect(commands('.claude/settings.json', 'Stop')).toEqual([

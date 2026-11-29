@@ -7,5 +7,6 @@ export * from './flows.js';
 export * from './hooks.js';
 export * from './install.js';
 export * from './install_mcp.js';
+export * from './sandbox.js';
 export * from './sync.js';
 export * from './tokens.js';

@@ -61,3 +61,59 @@ export function selfCommands(
     located: cli !== null && mcp !== null,
   };
 }
+
+/**
+ * The directory holding the bundled CLI, `looprig.js`, with the files it
+ * reads beside it: what a sandbox image is given as its looprig.
+ *
+ * @param directory Where this program's files are. Only tests pass it.
+ * @returns null when this is not the built CLI (running from source).
+ */
+export function selfDist(
+  directory: string = path.dirname(fileURLToPath(import.meta.url))
+): string | null {
+  return firstFile([path.join(directory, 'looprig.js')]) === null
+    ? null
+    : directory;
+}
+
+/**
+ * The `version` a package manifest states.
+ *
+ * @returns null when the file is missing, is not JSON, or states none.
+ */
+export function manifestVersion(file: string): string | null {
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    // Missing or unreadable: there is no version to report.
+    return null;
+  }
+  return typeof manifest === 'object' &&
+    manifest !== null &&
+    'version' in manifest &&
+    typeof manifest.version === 'string'
+    ? manifest.version
+    : null;
+}
+
+/**
+ * The executable and arguments that start looprig's MCP server in the
+ * sandbox: this CLI's `sandbox mcp`. A harness on this machine runs it and
+ * speaks to the server in the container over standard input and output.
+ *
+ * @param directory Where this program's files are. Only tests pass it.
+ */
+export function selfSandboxMcp(
+  directory: string = path.dirname(fileURLToPath(import.meta.url))
+): {readonly command: string; readonly args: readonly string[]} {
+  const cli = firstFile([
+    path.join(directory, 'looprig.js'),
+    path.join(directory, 'bin.js'),
+  ]);
+  const serve = ['sandbox', 'mcp'];
+  return cli === null
+    ? {command: 'looprig', args: serve}
+    : {command: 'node', args: [cli, ...serve]};
+}

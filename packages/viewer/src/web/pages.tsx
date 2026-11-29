@@ -23,6 +23,7 @@ import {
   latestInstant,
   whereabouts,
 } from './format.js';
+import {eventSentence, isHousekeeping} from './events.js';
 import {Decisions, Payload} from './history.js';
 import {SearchIcon} from './icons.js';
 import {
@@ -135,7 +136,7 @@ function Search({
 }
 
 /** The frame every list page sits in. */
-function PageFrame({
+export function PageFrame({
   title,
   lead,
   toolbar,
@@ -162,7 +163,7 @@ function PageFrame({
 }
 
 /** A command to run in a terminal, with a button that copies it. */
-function Command({text}: {readonly text: string}): ReactElement {
+export function Command({text}: {readonly text: string}): ReactElement {
   const [copied, setCopied] = useState(false);
   return (
     <span className="command">
@@ -205,7 +206,11 @@ function Origin({
       type="button"
       className="link"
       onClick={() => {
-        go({page: 'workflows', workflow: loop, run: runId});
+        go(
+          runId === null
+            ? {page: 'workflows', workflow: loop, run: null}
+            : {page: 'runs', run: runId}
+        );
       }}
     >
       {loop}
@@ -261,7 +266,7 @@ export function InboxPage({
 }): ReactElement {
   const {held, stopped, count} = inboxOf(state, entries);
   const openRun = (run: RunView) => (): void => {
-    go({page: 'workflows', workflow: run.loop, run: run.id});
+    go({page: 'runs', run: run.id});
   };
   const nothing = count === 0;
   return (
@@ -295,11 +300,7 @@ export function InboxPage({
                   `looprig reject ${item.id}`,
                 ]}
                 onOpen={() => {
-                  go({
-                    page: 'workflows',
-                    workflow: item.loop,
-                    run: item.runId,
-                  });
+                  go({page: 'runs', run: item.runId});
                 }}
               />
             ))}
@@ -484,7 +485,7 @@ export function RunsPage({
               <tbody>
                 {shown.map(run => {
                   const open = (): void => {
-                    go({page: 'workflows', workflow: run.loop, run: run.id});
+                    go({page: 'runs', run: run.id});
                   };
                   return (
                     <tr key={run.id} onClick={open}>
@@ -704,13 +705,20 @@ export function ActivityPage({
   const [query, setQuery] = useState('');
   const [family, setFamily] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
+  // looprig's own upkeep is in the ledger, and out of the way until asked for.
+  const [upkeep, setUpkeep] = useState(false);
+  const hidden = records.events.filter(event =>
+    isHousekeeping(event.kind)
+  ).length;
   // An event's family is the part of its kind before the dot: run, gates, …
   const familyOf = (name: string): string => name.split('.')[0] ?? name;
-  const events = records.events.filter(event =>
-    matches(
-      `${event.kind} ${event.actor} ${event.payload} ${event.loop ?? ''}`,
-      query
-    )
+  const events = records.events.filter(
+    event =>
+      (upkeep || !isHousekeeping(event.kind)) &&
+      matches(
+        `${eventSentence(event.kind, event.payload)} ${event.kind} ${event.actor} ${event.payload} ${event.loop ?? ''}`,
+        query
+      )
   );
   const calls = records.calls.filter(call =>
     matches(
@@ -729,7 +737,7 @@ export function ActivityPage({
   return (
     <PageFrame
       title="Activity"
-      lead="What was recorded and what was called, across every run, newest first."
+      lead="What happened across every run, newest first, in words; each row opens to the fields looprig recorded."
       toolbar={
         <>
           <div className="segments" role="tablist" aria-label="Kind of record">
@@ -744,7 +752,7 @@ export function ActivityPage({
                   setKind(name);
                 }}
               >
-                {name === 'ledger' ? 'Ledger events' : 'Tool calls'}
+                {name === 'ledger' ? 'What happened' : 'Tool calls'}
                 <span className="count">
                   {name === 'ledger' ? events.length : calls.length}
                 </span>
@@ -753,11 +761,25 @@ export function ActivityPage({
           </div>
           <Search
             label={
-              kind === 'ledger' ? 'Search ledger events' : 'Search tool calls'
+              kind === 'ledger' ? 'Search what happened' : 'Search tool calls'
             }
             value={query}
             onChange={setQuery}
           />
+          {kind === 'ledger' && hidden > 0 && (
+            <button
+              type="button"
+              className={upkeep ? 'chip-button is-on' : 'chip-button'}
+              aria-pressed={upkeep}
+              title="Code map refreshes, the orchestrator’s position, and logged tool calls"
+              onClick={() => {
+                setUpkeep(!upkeep);
+              }}
+            >
+              Include looprig’s own upkeep{' '}
+              <span className="count">{hidden}</span>
+            </button>
+          )}
           {kind === 'ledger' ? (
             <Chips
               label="Filter by what the event is about"
@@ -800,7 +822,7 @@ export function ActivityPage({
       }
     >
       <Card
-        title={kind === 'ledger' ? 'Ledger events' : 'Tool calls'}
+        title={kind === 'ledger' ? 'What happened' : 'Tool calls'}
         aside={`Showing ${kind === 'ledger' ? shownEvents.length : shownCalls.length}`}
       >
         {(kind === 'ledger' ? shownEvents.length : shownCalls.length) === 0 ? (
@@ -813,33 +835,37 @@ export function ActivityPage({
               <table className="grid is-records">
                 <thead>
                   <tr>
-                    <th scope="col" className="is-number">
-                      No.
-                    </th>
                     <th scope="col">Time</th>
-                    <th scope="col">Event</th>
-                    <th scope="col">Workflow</th>
+                    <th scope="col">What happened</th>
+                    <th scope="col">Run of</th>
                     <th scope="col">By</th>
-                    <th scope="col">Recorded</th>
+                    <th scope="col" className="is-number">
+                      Ledger no.
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {shownEvents.map(event => (
                     <tr key={event.seq}>
-                      <td className="is-number quiet">{event.seq}</td>
                       <td className="quiet" title={fullTime(event.createdAt)}>
-                        {clockTime(event.createdAt)}
+                        {fullTime(event.createdAt)}
                       </td>
-                      <td>
-                        <span className="kind">{event.kind}</span>
+                      <td className="payload">
+                        <details className="happened">
+                          <summary>
+                            {eventSentence(event.kind, event.payload)}
+                          </summary>
+                          <p>
+                            <span className="kind">{event.kind}</span>
+                          </p>
+                          <Payload text={event.payload} />
+                        </details>
                       </td>
                       <td>
                         <Origin loop={event.loop} runId={event.runId} go={go} />
                       </td>
                       <td className="quiet">{event.actor}</td>
-                      <td className="payload">
-                        <Payload text={event.payload} />
-                      </td>
+                      <td className="is-number quiet">{event.seq}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1027,7 +1053,7 @@ export function UsagePage({
               onOpen={id => {
                 const run = heaviest.find(found => found.id === id);
                 if (run !== undefined) {
-                  go({page: 'workflows', workflow: run.loop, run: run.id});
+                  go({page: 'runs', run: run.id});
                 }
               }}
             />

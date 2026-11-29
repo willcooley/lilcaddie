@@ -37,3 +37,13 @@ export function printEnv(name: string): string {
 export function printFile(file: string): string {
   return WINDOWS ? `type "${file}"` : `cat "${file}"`;
 }
+
+/**
+ * Exits 0 when `file` holds `text` (letters, digits and spaces only), and
+ * non-zero when it does not. Prints nothing. `file` must not contain quotes.
+ */
+export function fileContains(file: string, text: string): string {
+  return WINDOWS
+    ? `findstr /C:"${text}" "${file}" >nul`
+    : `grep -q "${text}" "${file}"`;
+}

@@ -41,3 +41,27 @@ export const tokenReadingSchema = z.object({
   delta: z.number(),
 });
 export type TokenReading = z.infer<typeof tokenReadingSchema>;
+
+/** The activity name an exposure is recorded under. */
+export const EXPOSURE_ACTIVITY = 'exposure';
+
+/**
+ * An exposure as it is stored: which text a status put in front of an agent
+ * in one attempt at one phase. It names the text by hash and the memories by
+ * id, so that how the attempt came out can later be set beside exactly what
+ * was shown (`../engine/tuning.ts`).
+ */
+export const exposureRecordSchema = z.object({
+  loop: z.string(),
+  /** The phase's id. */
+  phase: z.string(),
+  /** The attempt the status was shown in, counted from 0. */
+  attempt: z.number(),
+  /** The SHA-256 of the phase's instructions as they were shown. */
+  instructions: z.string(),
+  /** The skill the status named for the phase, if it named one. */
+  skill: z.string().nullable(),
+  /** The ids of the memories shown, in the order they were shown. */
+  memories: z.array(z.string()),
+});
+export type ExposureRecord = z.infer<typeof exposureRecordSchema>;

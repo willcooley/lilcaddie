@@ -1,11 +1,14 @@
 /**
- * The viewer's shell: a navigation grouped by what a person came to do, a
- * bar that says where they are, and the page between.
+ * The viewer's shell: a navigation ordered by what a person opens the viewer
+ * to find out, a bar that says where they are, and the page between.
  *
- *   Act       Inbox                          what is waiting on you
- *   Monitor   Overview, Runs, Usage          how things stand
- *   Build     Workflows                      what the project defines
- *   Records   Decisions, Prompts, Activity   what happened, by category
+ *   Now          Home, Runs, Teach              what needs you, what is moving
+ *   Definitions  Workflows                      what the project defines
+ *   Audit        Decisions, Prompts, Activity,  the record, by category, for
+ *                Usage                          whoever needs to verify it
+ *
+ * A run has a page of its own (`#/runs/<id>`): the one place its story is
+ * told. What waits on a person is on Home, and counted beside its name.
  */
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 
@@ -13,12 +16,12 @@ import {useWatched} from './client.js';
 import {
   ActivityIcon,
   DecisionsIcon,
-  InboxIcon,
   Logo,
   OverviewIcon,
   PromptsIcon,
   RunsIcon,
   SearchIcon,
+  TeachIcon,
   ThemeIcon,
   UsageIcon,
   WorkflowsIcon,
@@ -33,7 +36,9 @@ import {
   UsagePage,
 } from './pages.js';
 import {Palette} from './palette.js';
+import {RunPage} from './run_page.js';
 import {formatRoute, useRoute, type Page, type Route} from './route.js';
+import {TeachPage} from './teach_page.js';
 import {WorkflowsPage} from './workflow_page.js';
 import {
   filterEntries,
@@ -50,35 +55,32 @@ interface NavItem {
   readonly icon: () => ReactElement;
 }
 
-/** The navigation: each group is one reason to open the viewer. */
+/** The navigation: each group answers one question a person arrives with. */
 const NAV: ReadonlyArray<{
   readonly group: string;
   readonly items: readonly NavItem[];
 }> = [
   {
-    group: 'Act',
-    items: [{page: 'inbox', name: 'Inbox', key: 'i', icon: InboxIcon}],
-  },
-  {
-    group: 'Monitor',
+    group: 'Now',
     items: [
-      {page: 'overview', name: 'Overview', key: 'o', icon: OverviewIcon},
+      {page: 'overview', name: 'Home', key: 'h', icon: OverviewIcon},
       {page: 'runs', name: 'Runs', key: 'r', icon: RunsIcon},
-      {page: 'usage', name: 'Usage', key: 'u', icon: UsageIcon},
+      {page: 'teach', name: 'Teach', key: 't', icon: TeachIcon},
     ],
   },
   {
-    group: 'Build',
+    group: 'Definitions',
     items: [
       {page: 'workflows', name: 'Workflows', key: 'w', icon: WorkflowsIcon},
     ],
   },
   {
-    group: 'Records',
+    group: 'Audit',
     items: [
       {page: 'decisions', name: 'Decisions', key: 'd', icon: DecisionsIcon},
       {page: 'prompts', name: 'Prompts', key: 'p', icon: PromptsIcon},
       {page: 'activity', name: 'Activity', key: 'a', icon: ActivityIcon},
+      {page: 'usage', name: 'Usage', key: 'u', icon: UsageIcon},
     ],
   },
 ];
@@ -86,7 +88,8 @@ const NAV: ReadonlyArray<{
 const NAV_ITEMS = NAV.flatMap(group => group.items);
 
 function routeTo(page: Page): Route {
-  return page === 'workflows' ? {page, workflow: null, run: null} : {page};
+  if (page === 'workflows') return {page, workflow: null, run: null};
+  return page === 'teach' || page === 'runs' ? {page, run: null} : {page};
 }
 
 const THEME_KEY = 'looprig.theme';
@@ -128,7 +131,8 @@ export function App(): ReactElement {
   // The run whose history is read is known only once the state is; the
   // first read is made without one, and the id below follows.
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
-  const {state, records, detail, problem, connected} = useWatched(selectedRun);
+  const {state, records, teach, detail, problem, connected} =
+    useWatched(selectedRun);
 
   const entries = useMemo(
     () => (state === null ? [] : workflowEntries(state)),
@@ -148,7 +152,13 @@ export function App(): ReactElement {
       : (entry.runs.find(found => found.id === routeRun) ??
         entry.latest ??
         null);
-  const runId = run?.id ?? null;
+  // The run whose record is read: the one being told, or the workflow's.
+  const toldRun = route.page === 'runs' ? route.run : null;
+  const told =
+    toldRun === null
+      ? undefined
+      : state?.runs.find(found => found.id === toldRun);
+  const runId = toldRun ?? run?.id ?? null;
   useEffect(() => {
     setSelectedRun(runId);
   }, [runId]);
@@ -218,6 +228,8 @@ export function App(): ReactElement {
 
   const waiting = state === null ? 0 : inboxOf(state, entries).count;
   const current = NAV_ITEMS.find(item => item.page === route.page);
+  // Token use has a page only once there is a reading to show on it.
+  const measured = records !== null && records.tokens.length > 0;
 
   return (
     <div className="app">
@@ -229,28 +241,30 @@ export function App(): ReactElement {
         {NAV.map(({group, items}) => (
           <section key={group} className="rail-group">
             <h2>{group}</h2>
-            {items.map(item => (
-              <a
-                key={item.page}
-                className={
-                  route.page === item.page ? 'rail-link is-on' : 'rail-link'
-                }
-                aria-current={route.page === item.page ? 'page' : undefined}
-                href={formatRoute(routeTo(item.page))}
-                title={`${item.name} (G then ${item.key.toUpperCase()})`}
-              >
-                <item.icon />
-                <span className="rail-name">{item.name}</span>
-                {item.page === 'inbox' && waiting > 0 && (
-                  <span
-                    className="rail-badge"
-                    aria-label={`${waiting} waiting on you`}
-                  >
-                    {waiting}
-                  </span>
-                )}
-              </a>
-            ))}
+            {items
+              .filter(item => item.page !== 'usage' || measured)
+              .map(item => (
+                <a
+                  key={item.page}
+                  className={
+                    route.page === item.page ? 'rail-link is-on' : 'rail-link'
+                  }
+                  aria-current={route.page === item.page ? 'page' : undefined}
+                  href={formatRoute(routeTo(item.page))}
+                  title={`${item.name} (G then ${item.key.toUpperCase()})`}
+                >
+                  <item.icon />
+                  <span className="rail-name">{item.name}</span>
+                  {item.page === 'overview' && waiting > 0 && (
+                    <span
+                      className="rail-badge"
+                      aria-label={`${waiting} waiting on you`}
+                    >
+                      {waiting}
+                    </span>
+                  )}
+                </a>
+              ))}
           </section>
         ))}
         <button
@@ -270,8 +284,19 @@ export function App(): ReactElement {
       <header className="topbar">
         <ol className="crumbs" aria-label="You are here">
           <li>{state?.project ?? 'looprig'}</li>
-          {entry === undefined ? (
-            <li aria-current="page">{current?.name ?? 'Overview'}</li>
+          {toldRun !== null ? (
+            <>
+              <li>
+                <a href={formatRoute(routeTo('runs'))}>Runs</a>
+              </li>
+              <li aria-current="page">
+                {told === undefined ? toldRun : (told.goal ?? told.loop)}
+              </li>
+            </>
+          ) : entry === undefined ? (
+            <li aria-current="page">
+              {current?.name ?? (route.page === 'inbox' ? 'Inbox' : 'Home')}
+            </li>
           ) : (
             <>
               <li>
@@ -305,27 +330,24 @@ export function App(): ReactElement {
       )}
 
       <div className="page">
-        {state === null || records === null ? (
+        {state === null || records === null || teach === null ? (
           <p className="empty">
             {problem === null ? 'Reading the project…' : 'Nothing to show.'}
           </p>
         ) : route.page === 'inbox' ? (
           <InboxPage state={state} entries={entries} go={go} />
         ) : route.page === 'overview' ? (
-          <Overview
-            state={state}
-            entries={entries}
-            go={go}
-            openStanding={picked => {
-              setQuery('');
-              setStanding(picked);
-              go(routeTo('workflows'));
-            }}
-          />
+          <Overview state={state} entries={entries} go={go} />
         ) : route.page === 'runs' ? (
-          <RunsPage state={state} go={go} />
+          route.run === null ? (
+            <RunsPage state={state} go={go} />
+          ) : (
+            <RunPage run={told} detail={detail} go={go} />
+          )
         ) : route.page === 'usage' ? (
           <UsagePage state={state} records={records} go={go} />
+        ) : route.page === 'teach' ? (
+          <TeachPage teach={teach} selected={route.run} go={go} />
         ) : route.page === 'decisions' ? (
           <DecisionsPage records={records} go={go} />
         ) : route.page === 'prompts' ? (
@@ -346,6 +368,9 @@ export function App(): ReactElement {
             onSelect={(workflow, picked) => {
               go({page: 'workflows', workflow, run: picked});
             }}
+            onOpenRun={picked => {
+              go({page: 'runs', run: picked});
+            }}
             search={search}
           />
         )}
@@ -356,7 +381,12 @@ export function App(): ReactElement {
           entries={entries}
           onGo={(workflow, picked) => {
             setPaletteOpen(false);
-            go({page: 'workflows', workflow, run: picked});
+            // A run opens as its own page; a workflow, as its definition.
+            go(
+              picked === null
+                ? {page: 'workflows', workflow, run: null}
+                : {page: 'runs', run: picked}
+            );
           }}
           onClose={() => {
             setPaletteOpen(false);

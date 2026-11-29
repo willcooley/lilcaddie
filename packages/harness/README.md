@@ -3,22 +3,24 @@
 Translates one hook lifecycle for each agent harness. Depends on
 `@looprig/core` and `@looprig/shared`.
 
-| Module            | Holds                                                              |
-| ----------------- | ------------------------------------------------------------------ |
-| `hooks.ts`        | `handleHook`: session-start, stop, pre-tool, pre-search, post-tool |
-| `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript  |
-| `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs         |
-| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file |
-| `sync.ts`         | `syncHarnesses`: skills and commands written out per harness       |
-| `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust      |
-| `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares            |
-| `install_mcp.ts`  | `installMcp`: merges the MCP entry into a harness's config         |
-| `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use    |
-| `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows      |
-| `context_file.ts` | `writeContextFiles`: looprig's block in `CLAUDE.md` and the like   |
+| Module            | Holds                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `hooks.ts`        | `handleHook`: session-start, prompt, stop, pre-tool, pre-search, post-tool, post-tool-failure                 |
+| `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript                                             |
+| `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs                                                    |
+| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file; `hasLooprigHooks`, `installedHookCommand` |
+| `sync.ts`         | `syncHarnesses`: skills and commands written out per harness                                                  |
+| `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust                                                 |
+| `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares                                                       |
+| `install_mcp.ts`  | `installMcp`: merges the MCP entry into a harness's config                                                    |
+| `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use                                               |
+| `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows                                                 |
+| `context_file.ts` | `writeContextFiles`: looprig's block in `CLAUDE.md` and the like                                              |
+| `sandbox.ts`      | The sandbox image's files and the `docker` arguments; starts nothing                                          |
+| `index.ts`        | The package's exports                                                                                         |
 
-`flows/` holds the seven built-in flows, and `flows/shared/` the gates they
-use. Each flow folder is installed into a project as it is; the root README,
+`flows/` holds the eight built-in flows, and `flows/shared/` the gates and
+the commands they share. Each flow folder is installed into a project as it is; the root README,
 "Flows", says what each does. The flows are driven end to end in
 `src/flows.test.ts`.
 
@@ -32,7 +34,7 @@ pnpm --filter @looprig/harness flows:generate   # write the flows
 pnpm --filter @looprig/harness flows:check      # fail if any file has drifted
 ```
 
-`flows:check` runs before the tests, so a hand edit or a stale file fails
+The same check runs as a test (`src/flows_generated.test.ts`), so a hand edit or a stale file fails
 `pnpm verify`. `scripts/flows/generate.cjs` says what each script holds. The
 gates in `flows/shared/gates/` are ordinary hand-written source.
 
@@ -52,6 +54,8 @@ handleHook (hooks.ts)
   │  openProject(payload.cwd)
   │
   ├─ session-start  → the status text, as context for the agent
+  ├─ prompt         → record what was typed, and the tokens the session has
+  │                   used so far (activity "prompt" and "tokens"); no reply
   ├─ stop           → engine.advance()
   │                     gates failing  → "block": the reason becomes the next prompt
   │                     phase passed   → "block": go on to the next phase
@@ -60,7 +64,8 @@ handleHook (hooks.ts)
   ├─ pre-tool       → is the file the tool names under a project invariant, with
   │                   no break-glass covering it? or protected in this phase? then deny.
   │                   a shell line holding a command a gate wants observed: deny,
-  │                   and give the `looprig observe` line to run instead
+  │                   and give the `looprig observe` line to run instead, with
+  │                   looprig named as this repository's hooks run it
   ├─ pre-search     → a search for a name the map knows: add where it is defined
   │                   and used; otherwise point at the map tools, at most 3 times
   │                   in 30 minutes and never once the agent has used one.
@@ -146,5 +151,5 @@ The compiler then points at every `switch` that needs a case — the reply
 shapes in `hooks.ts`, the settings in `config.ts` and the layout in
 `sync.ts`.
 
-Nothing here has been run inside a real harness yet; see
+Every hook has run inside Claude Code and none in any other harness; see
 `docs/ARCHITECTURE.md` §8 for what is and is not established.

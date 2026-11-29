@@ -14,6 +14,10 @@ src/
   bin.ts        the executable: wires stdin/stdout to runCli
   cli.ts        finds the command, runs it, records it in the activity record
   command.ts    what a command is; exit codes; helpers commands share
+  theme.ts      colours a line on its way to a terminal
+  secret.ts     reads a passphrase at a terminal, with nothing echoed
+  self.ts       how to start this program and the MCP server, for setup
+  index.ts      the package's exports
   commands/     one file per group of commands
   testing/      test support (not built)
 ```
@@ -28,12 +32,15 @@ file, `dist/looprig.js`. That file is what `looprig` runs: it starts in about
 a quarter of the time, which matters because a harness starts it for every
 hook.
 
-| File              | Is                                                |
-| ----------------- | ------------------------------------------------- |
-| `dist/bin.js`     | The unbundled program; imports the other packages |
-| `dist/looprig.js` | The same program in one file                      |
-| `dist/drizzle/`   | The store's migrations, copied beside the bundle  |
-| `dist/grammars/`  | The code map's tree-sitter grammars, likewise     |
+| File                  | Is                                                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `dist/bin.js`         | The unbundled program; imports the other packages                                                                                      |
+| `dist/looprig.js`     | The same program in one file                                                                                                           |
+| `dist/looprig-mcp.js` | The MCP server in one file, from `apps/mcp/dist/bin.js`. Only the sandbox image runs it; the root `turbo.json` builds the server first |
+| `dist/drizzle/`       | The store's migrations, copied beside the bundle                                                                                       |
+| `dist/grammars/`      | The code map's tree-sitter grammars, likewise                                                                                          |
+| `dist/viewer/`        | The viewer's page, copied from `packages/viewer/web`                                                                                   |
+| `dist/flows/`         | The built-in flows, copied from `packages/harness/flows`                                                                               |
 
 `pnpm dev` keeps both up to date: `tsc --watch` recompiles `dist/`, and
 `scripts/bundle.mjs --watch` rewrites the bundle whenever a compiled file

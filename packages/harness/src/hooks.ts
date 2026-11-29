@@ -46,6 +46,7 @@ import {
   tokenReadingSchema,
   type PromptRecord,
   type TokenReading,
+  recordExposure,
   relevantMemories,
   wantedRunIn,
   type Engine,
@@ -66,6 +67,7 @@ import {
   type HookEvent,
 } from '@looprig/shared';
 
+import {installedHookCommand} from './install.js';
 import {readTranscriptUsage, totalTokens} from './tokens.js';
 
 /** What a hook writes to stdout: a JSON object, or nothing. */
@@ -217,11 +219,9 @@ function denyTool(harness: HarnessId, reason: string): HookReply {
 
 async function statusText(engine: Engine): Promise<string> {
   const view = engine.status();
-  return describeStatus(
-    view,
-    relevantMemories(engine, view),
-    await codeMapBriefing(engine, view)
-  );
+  const memories = relevantMemories(engine, view);
+  recordExposure(engine, view, memories, 'harness');
+  return describeStatus(view, memories, await codeMapBriefing(engine, view));
 }
 
 async function sessionStart(engine: Engine): Promise<HookReply> {
@@ -237,6 +237,7 @@ async function sessionStart(engine: Engine): Promise<HookReply> {
   if (view.run === null && memories.length === 0 && application.length === 0) {
     return NOTHING;
   }
+  recordExposure(engine, view, memories, 'harness');
   return injectContext(
     describeStatus(
       view,
@@ -369,6 +370,20 @@ function shellLine(payload: Payload): string | null {
 }
 
 /**
+ * How an agent in this repository can run looprig: the way this harness's
+ * hooks were installed to, since that is known to work here. `looprig` when
+ * the settings file holds no looprig hook or cannot be read; the hooks may
+ * then be installed in the user's own settings, which are not looked at.
+ */
+function looprigRunner(root: string, harness: HarnessId): string {
+  try {
+    return installedHookCommand(root, harness) ?? 'looprig';
+  } catch {
+    return 'looprig';
+  }
+}
+
+/**
  * A run in the agent's own shell is the agent's word: looprig does not see
  * its exit code, and a hook payload saying it passed could be written by
  * anyone. So when the agent starts a command that a gate of this phase wants
@@ -378,7 +393,8 @@ function shellLine(payload: Payload): string | null {
 function routeToObserve(
   harness: HarnessId,
   phase: Parameters<typeof wantedRunIn>[0] & {readonly id: string},
-  payload: Payload
+  payload: Payload,
+  root: string
 ): HookReply | null {
   const line = shellLine(payload);
   if (line === null) return null;
@@ -386,7 +402,7 @@ function routeToObserve(
   if (wanted === null) return null;
   return denyTool(
     harness,
-    `looprig: phase "${phase.id}" counts a run of \`${wanted.command}\` only when looprig runs it and sees the exit code itself; a run in your own shell proves nothing to its gate. Run exactly this instead: looprig observe --kind ${wanted.kind} -- ${wanted.command} (or the evidence_observe tool with kind "${wanted.kind}" and that command). You get the same output.`
+    `looprig: phase "${phase.id}" counts a run of \`${wanted.command}\` only when looprig runs it and sees the exit code itself; a run in your own shell proves nothing to its gate. Run exactly this instead: ${looprigRunner(root, harness)} observe --kind ${wanted.kind} -- ${wanted.command} (or the evidence_observe tool with kind "${wanted.kind}" and that command). You get the same output.`
   );
 }
 
@@ -399,7 +415,7 @@ function preTool(
 ): HookReply {
   const view = engine.status();
   if (view.run?.status !== 'active' || view.phase === null) return NOTHING;
-  const routed = routeToObserve(harness, view.phase, payload);
+  const routed = routeToObserve(harness, view.phase, payload, root);
   if (routed !== null) return routed;
   const {protect, id: phaseId} = view.phase;
   const {protect: invariants, excused} = view.invariants;
@@ -654,6 +670,11 @@ export async function handleHook(
   rawInput: string,
   options: HookOptions
 ): Promise<HookReply> {
+  // A harness that a gate's own command started (a model run by a benchmark
+  // gate) is not the agent doing the loop's work. It is told nothing about
+  // the run and records nothing in it, and its stop must never judge the
+  // gates: that would run the gate that started it, from inside itself.
+  if (envFlag(ENV.gate)) return NOTHING;
   const payload = parsePayload(rawInput);
   const cwd = payload.cwd ?? options.cwd;
   try {

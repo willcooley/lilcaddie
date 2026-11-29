@@ -193,6 +193,32 @@ describe('advance', () => {
     expect(engine.cursor()).toMatchObject({status: 'idle'});
   });
 
+  it('keeps every evaluation of a gate, oldest first, beside how it last came out', async () => {
+    const engine = engineFor([twoPhase]);
+    const run = engine.startRun('bugfix');
+    await engine.advance();
+    open['reproduced'] = true;
+    await engine.advance();
+    await engine.advance();
+
+    expect(
+      engine
+        .gateHistory(run.id)
+        .map(found => [found.phase, found.gate, found.pass, found.attempt])
+    ).toEqual([
+      ['reproduce', 'switch:reproduced', false, 0],
+      ['reproduce', 'switch:reproduced', true, 1],
+      ['fix', 'switch:fixed', false, 0],
+    ]);
+    const first = engine.gateHistory(run.id, 'switch:reproduced');
+    expect(first.map(found => found.message)).toEqual([
+      'Open the reproduced switch.',
+      'reproduced is open.',
+    ]);
+    expect(first[0]).toMatchObject({evaluated: true, evidence: '{}'});
+    expect(engine.gateHistory(run.id, 'no-such-gate')).toEqual([]);
+  });
+
   it('gives the failing gate messages back as the reason', async () => {
     const engine = engineFor([twoPhase]);
     engine.startRun('bugfix');

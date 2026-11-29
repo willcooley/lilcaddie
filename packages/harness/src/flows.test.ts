@@ -65,6 +65,7 @@ const FLOWS = [
   'onboard',
   'product-idea',
   'security',
+  'teach',
   'tech-debt',
 ];
 
@@ -249,7 +250,7 @@ const RESEARCH = sections(
 );
 
 describe('the flows looprig ships', () => {
-  it('are these seven; the shared gates are not a flow', () => {
+  it('are these eight; the shared gates are not a flow', () => {
     expect(listFlows().map(flow => flow.manifest.name)).toEqual(FLOWS);
     expect(listFlows().every(flow => flow.builtIn)).toBe(true);
   });
@@ -330,11 +331,15 @@ describe('the flows looprig ships', () => {
     }
   );
 
-  it('all seven install side by side: they share their gates and commands', () => {
+  it('all eight install side by side: they share their gates and commands', () => {
     for (const name of FLOWS) install(name);
     const project = loadProject(root);
     expect([...project.loops.keys()].sort()).toEqual(FLOWS);
     expect(Object.keys(project.gates).sort()).toEqual([
+      'bench-baseline',
+      'bench-defined',
+      'bench-kept',
+      'bench-met',
       'context-written',
       'doc-complete',
       'ids-traced',
@@ -347,7 +352,7 @@ describe('the flows looprig ships', () => {
       'visual-check',
     ]);
     const synced = syncHarnesses(root);
-    expect(synced.skills).toHaveLength(16 + 11 + 15 + 15 + 10 + 12 + 3);
+    expect(synced.skills).toHaveLength(16 + 11 + 15 + 15 + 10 + 12 + 3 + 5);
     expect(synced.commands).toEqual([
       'bug',
       'feature',
@@ -360,6 +365,7 @@ describe('the flows looprig ships', () => {
       'onboard',
       'product-idea',
       'security',
+      'teach',
       'tech-debt',
     ]);
     expect(read('.claude/skills/feature-plan/SKILL.md')).toContain(
@@ -372,7 +378,7 @@ describe('the flows looprig ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.looprig', 'commands'));
 
-    expect(commands).toHaveLength(12);
+    expect(commands).toHaveLength(13);
     for (const command of commands) {
       expect(read(`.looprig/commands/${command}`), command).toContain(
         'Call `app_context`.'

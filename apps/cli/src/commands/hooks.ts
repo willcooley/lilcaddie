@@ -24,6 +24,7 @@ import {
   type Command,
   type Parsed,
 } from '../command.js';
+import {selfSandboxMcp} from '../self.js';
 
 function harnessArgument(args: Parsed): HarnessId {
   const harness = required(args, 0, 'the harness');
@@ -157,21 +158,35 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'mcp config': {
-    usage: `looprig mcp config <${HARNESS_IDS.join('|')}> [--command <executable>] [--arg <argument>]...`,
-    summary: "Print the MCP server entry to add to a harness's configuration.",
+    usage: `looprig mcp config <${HARNESS_IDS.join('|')}> [--sandbox] [--command <executable>] [--arg <argument>]...`,
+    summary:
+      "Print the MCP server entry to add to a harness's configuration. --sandbox: the entry that runs the server in the sandbox, where its record is kept.",
     options: {
       command: {type: 'string'},
       arg: {type: 'string', multiple: true},
+      sandbox: {type: 'boolean'},
     },
     needs: 'nothing',
     run: ({io, args}) => {
       const harness = harnessArgument(args);
       const extra = args.values['arg'];
-      const config = mcpConfig(
-        harness,
-        text(args, 'command') ?? 'looprig-mcp',
-        Array.isArray(extra) ? extra : []
-      );
+      const sandboxed = args.values['sandbox'] === true;
+      if (
+        sandboxed &&
+        (text(args, 'command') !== undefined || extra !== undefined)
+      ) {
+        throw new UsageError(
+          '--sandbox names the server itself; leave out --command and --arg.'
+        );
+      }
+      const inSandbox = selfSandboxMcp();
+      const config = sandboxed
+        ? mcpConfig(harness, inSandbox.command, inSandbox.args)
+        : mcpConfig(
+            harness,
+            text(args, 'command') ?? 'looprig-mcp',
+            Array.isArray(extra) ? extra : []
+          );
       io.out(`Merge this into ${config.file}:`);
       io.out('');
       io.out(config.text);
@@ -182,7 +197,9 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
           : 'This shape follows the harness’s documentation and has not been run in that harness. Check it against the harness’s own docs.'
       );
       io.out(
-        'Until looprig is installed by name, pass the built server: --command node --arg <path-to>/apps/mcp/dist/bin.js'
+        sandboxed
+          ? 'The harness stays on this machine and needs nothing new: the server and its record are in the sandbox. Build the image first: looprig sandbox build. Docker must be running when the harness starts.'
+          : 'Until looprig is installed by name, pass the built server: --command node --arg <path-to>/apps/mcp/dist/bin.js'
       );
       return EXIT_OK;
     },

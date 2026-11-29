@@ -35,6 +35,10 @@ const options = {
   minify: true,
   sourcemap: false,
   define: {'process.env.NODE_ENV': '"production"'},
+  // The typefaces: copied beside the stylesheet under their own names, which
+  // are the names src/server.ts serves.
+  loader: {'.woff2': 'file'},
+  assetNames: 'fonts/[name]',
   // The colours: defined once for the page and the command line.
   banner: {css: themeStylesheet()},
   legalComments: 'none',
@@ -43,14 +47,27 @@ const options = {
 
 fs.rmSync(out, {recursive: true, force: true});
 fs.mkdirSync(out, {recursive: true});
-// The page's icon is a lamp in the theme's own green, written in here so the
-// colour is still stated only once.
+// The page's icon is looprig's mark in the theme's own colours, written in
+// here so each colour is still stated only once. It is the icon of the
+// project's web page: the track of the light palette, the lit green of the dark.
 fs.writeFileSync(
   path.join(out, 'index.html'),
   fs
     .readFileSync(path.join(source, 'index.html'), 'utf8')
-    .replaceAll('__PROCEED__', encodeURIComponent(THEME.light.proceed))
+    .replaceAll('__TRACK__', encodeURIComponent(THEME.light.track))
+    .replaceAll('__PROCEED__', encodeURIComponent(THEME.dark.proceed))
 );
+
+// Each typeface's licence asks to travel with it.
+fs.mkdirSync(path.join(out, 'fonts'), {recursive: true});
+for (const file of fs.readdirSync(path.join(source, 'fonts'))) {
+  if (file.startsWith('LICENSE-')) {
+    fs.copyFileSync(
+      path.join(source, 'fonts', file),
+      path.join(out, 'fonts', file)
+    );
+  }
+}
 
 if (process.argv.includes('--watch')) {
   const watching = await context({...options, minify: false, logLevel: 'info'});

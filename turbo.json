@@ -6,6 +6,10 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", "grammars/**", "web/**"]
     },
+    "looprig#build": {
+      "dependsOn": ["^build", "@looprig/mcp#build"],
+      "outputs": ["dist/**"]
+    },
     "typecheck": {
       "dependsOn": ["^build"],
       "outputs": []
@@ -16,6 +20,7 @@
     },
     "test": {
       "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/site/**"],
       "outputs": []
     },
     "dev": {

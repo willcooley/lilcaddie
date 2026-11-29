@@ -1,9 +1,13 @@
 /**
- * The overview: the whole project on one page, as widgets.
+ * Home: the project on one page, in the order a person asks about it.
  *
- * It answers, in order, what a person opening the viewer wants to know: how
- * things stand (the figures), what needs them (the queue), what is moving
- * (active runs), and what has happened (recent runs, activity, token use).
+ *   1. Does anything need me?   one sentence, then what is waiting, if any
+ *   2. What is moving?          the runs working now
+ *   3. What happened?           recent runs and how each ended
+ *   4. The rest                 latest events, the workflows, the figures
+ *
+ * A figure nobody measured is left off, not shown as a dash: token use
+ * appears once there is a reading.
  */
 import {RUN_STATUS_TONE} from '@looprig/shared/theme';
 import {useState, type ReactElement, type ReactNode} from 'react';
@@ -17,6 +21,7 @@ import {
   latestInstant,
   whereabouts,
 } from './format.js';
+import {eventSentence, isHousekeeping} from './events.js';
 import {StateIcon} from './icons.js';
 import type {Route} from './route.js';
 import {shortTokens, tokens} from './timeline.js';
@@ -24,6 +29,7 @@ import {
   STANDING_ICON,
   STANDING_TONE,
   STANDING_WORDS,
+  inboxOf,
   standingOf,
   type Standing,
   type WorkflowEntry,
@@ -195,22 +201,38 @@ export interface OverviewProps {
   readonly state: StateView;
   readonly entries: readonly WorkflowEntry[];
   readonly go: (route: Route) => void;
-  /** Opens the workflows page showing only those that stand a given way. */
-  readonly openStanding: (standing: Standing) => void;
 }
 
-/** The overview page. */
-export function Overview({
-  state,
-  entries,
-  go,
-  openStanding,
-}: OverviewProps): ReactElement {
+function plural(number: number, one: string, many = `${one}s`): string {
+  return `${number} ${number === 1 ? one : many}`;
+}
+
+/**
+ * The sentence the home page opens with. It answers, in the order a person
+ * asks: does anything need me, and is anything moving.
+ */
+export function homeSentence(
+  needs: number,
+  working: number,
+  runs: number
+): string {
+  if (runs === 0) return 'Nothing has been run in this project yet.';
+  const need =
+    needs === 0
+      ? 'Nothing needs you'
+      : `${plural(needs, 'thing needs', 'things need')} you`;
+  const work =
+    working === 0
+      ? 'no run is in progress'
+      : `${plural(working, 'run is', 'runs are')} working`;
+  return `${need}, and ${work}.`;
+}
+
+/** The home page. */
+export function Overview({state, entries, go}: OverviewProps): ReactElement {
   const {runs} = state;
-  const count = (standing: Standing): number =>
-    entries.filter(entry => entry.standing === standing).length;
-  const live = runs.filter(run => run.live);
-  const held = live.filter(run => standingOf(run) === 'waiting');
+  const inbox = inboxOf(state, entries);
+  const working = runs.filter(run => run.live && standingOf(run) === 'running');
   const gates = runs.flatMap(run =>
     (run.phases ?? []).flatMap(phase => phase.gates)
   );
@@ -232,6 +254,10 @@ export function Overview({
     return sort.descending ? -order : order;
   });
   const newest = state.recent[0];
+  // What happened lately, without looprig's own upkeep.
+  const latest = state.recent
+    .filter(event => !isHousekeeping(event.kind))
+    .slice(0, ROWS);
   const sortHeader = (key: SortKey, numeric = false): ReactElement => (
     <th
       scope="col"
@@ -259,148 +285,56 @@ export function Overview({
     </th>
   );
   const openRun = (run: RunView): void => {
-    go({page: 'workflows', workflow: run.loop, run: run.id});
+    go({page: 'runs', run: run.id});
   };
 
   return (
     <main className="overview">
       <header className="page-head">
         <div>
-          <h1>Overview</h1>
+          <h1>{homeSentence(inbox.count, working.length, runs.length)}</h1>
           <p>
             {state.project}
             {newest !== undefined &&
               ` · last activity ${fullTime(newest.createdAt)}`}
           </p>
         </div>
-        <dl className="system">
-          <div>
-            <dt>Cursor</dt>
-            <dd>
-              <span className={`dot is-${state.cursor.status}`} />
-              {state.cursor.status}
-            </dd>
-          </div>
-          <div>
-            <dt>Epoch</dt>
-            <dd>{state.cursor.epoch}</dd>
-          </div>
-          <div>
-            <dt>Hops</dt>
-            <dd>{state.cursor.hops}</dd>
-          </div>
-          <div>
-            <dt>Ledger</dt>
-            <dd>{state.head.toLocaleString()} events</dd>
-          </div>
-        </dl>
       </header>
       {state.cursor.status === 'halted' && (
         <p className="notice tone-caution page-notice">
-          The orchestrator has halted:{' '}
+          looprig has stopped starting new work:{' '}
           {state.cursor.reason ?? 'no reason recorded'} Nothing more will start
           until a person runs <code>looprig reset</code>.
         </p>
       )}
-      <div className="tiles">
-        <Tile
-          label="Running"
-          value={`${count('running')}`}
-          note={`${live.length} run${live.length === 1 ? '' : 's'} in progress`}
-          standing="running"
-          onOpen={() => {
-            openStanding('running');
-          }}
-        />
-        <Tile
-          label="Needs you"
-          value={`${state.waiting.length + held.length}`}
-          note={`${state.waiting.length} question${state.waiting.length === 1 ? '' : 's'}, ${held.length} run${held.length === 1 ? '' : 's'} held`}
-          standing="waiting"
-          onOpen={() => {
-            openStanding('waiting');
-          }}
-        />
-        <Tile
-          label="Stopped"
-          value={`${count('stopped')}`}
-          note="Failed or aborted last time"
-          standing="stopped"
-          onOpen={() => {
-            openStanding('stopped');
-          }}
-        />
-        <Tile
-          label="Gate pass rate"
-          value={
-            passed + failed === 0
-              ? '—'
-              : `${Math.round((passed / (passed + failed)) * 100)}%`
-          }
-          note={`${passed} passed, ${failed} failed, latest results`}
-        />
-        <Tile
-          label="Tokens used"
-          value={measured.length === 0 ? '—' : shortTokens(used)}
-          note={
-            measured.length === 0
-              ? 'Recorded by looprig’s hooks'
-              : `Across ${measured.length} run${measured.length === 1 ? '' : 's'}`
-          }
-          // Oldest first, so the newest run is the bar on the right.
-          trend={[...measured]
-            .slice(0, TREND_RUNS)
-            .reverse()
-            .map(run => run.tokens ?? 0)}
-        />
-        <Tile
-          label="Runs"
-          value={`${runs.length}`}
-          note={`Started over the last ${TREND_DAYS} days`}
-          trend={runsPerDay(runs, TREND_DAYS)}
-          onOpen={() => {
-            go({page: 'workflows', workflow: null, run: null});
-          }}
-        />
-      </div>
 
-      <Card
-        title="Needs your attention"
-        className="span-5"
-        aside={
-          <span className="count">{state.waiting.length + held.length}</span>
-        }
-      >
-        {state.waiting.length + held.length === 0 ? (
-          <p className="card-empty">
-            Nothing is waiting on you. A question an agent cannot settle on its
-            own, or a run that has spent its retries, appears here.
-          </p>
-        ) : (
+      {inbox.count > 0 && (
+        <Card
+          title="Waiting on you"
+          aside={<span className="count">{inbox.count}</span>}
+        >
           <ul className="queue">
-            {state.waiting.slice(0, ROWS).map(item => (
+            {state.waiting.map(item => (
               <li key={item.id}>
                 <button
                   type="button"
                   className="queue-item tone-caution"
                   onClick={() => {
-                    go({
-                      page: 'workflows',
-                      workflow: item.loop,
-                      run: item.runId,
-                    });
+                    go({page: 'runs', run: item.runId});
                   }}
                 >
-                  <span className="queue-kind">Question · {item.loop}</span>
+                  <span className="queue-kind">
+                    A question from the agent, in {item.loop}
+                  </span>
                   <span className="queue-title">{item.question}</span>
                   <span className="queue-note">
-                    The agent would choose “{item.chosen}”.{' '}
-                    <code>looprig approve {item.id}</code>
+                    The agent would choose “{item.chosen}”. To accept that, in a
+                    terminal: <code>looprig approve {item.id}</code>
                   </span>
                 </button>
               </li>
             ))}
-            {held.slice(0, ROWS).map(run => (
+            {inbox.held.map(run => (
               <li key={run.id}>
                 <button
                   type="button"
@@ -410,28 +344,50 @@ export function Overview({
                   }}
                 >
                   <span className="queue-kind">
-                    Run {run.status} · {run.loop}
+                    A run of {run.loop} is held for you
                   </span>
                   <span className="queue-title">
                     {run.goal ?? whereabouts(run)}
                   </span>
                   <span className="queue-note">
-                    {run.reason ?? 'Waiting for a person.'}{' '}
+                    {run.reason ?? 'It is waiting for a person.'} To let it
+                    continue, in a terminal:{' '}
                     <code>looprig approve {run.id}</code>
                   </span>
                 </button>
               </li>
             ))}
+            {inbox.stopped.map(run => (
+              <li key={run.id}>
+                <button
+                  type="button"
+                  className="queue-item tone-danger"
+                  onClick={() => {
+                    openRun(run);
+                  }}
+                >
+                  <span className="queue-kind">
+                    The last run of {run.loop} {run.status}
+                  </span>
+                  <span className="queue-title">
+                    {run.goal ?? whereabouts(run)}
+                  </span>
+                  <span className="queue-note">
+                    {run.reason ?? 'It ended without completing.'} Open it to
+                    see where and why.
+                  </span>
+                </button>
+              </li>
+            ))}
           </ul>
-        )}
-      </Card>
+        </Card>
+      )}
 
       <Card
-        title="Active runs"
-        className="span-7"
-        aside={<span className="count">{live.length}</span>}
+        title="Working now"
+        aside={<span className="count">{working.length}</span>}
       >
-        {live.length === 0 ? (
+        {working.length === 0 ? (
           <p className="card-empty">
             No run is in progress. Start one with{' '}
             <code>
@@ -441,7 +397,7 @@ export function Overview({
           </p>
         ) : (
           <ul className="rows">
-            {live.slice(0, ROWS).map(run => (
+            {working.map(run => (
               <li key={run.id}>
                 <button
                   type="button"
@@ -454,19 +410,24 @@ export function Overview({
                     <StateIcon name={STANDING_ICON[standingOf(run)]} />
                   </span>
                   <span className="row-main">
-                    <span className="row-title">{run.loop}</span>
-                    <span className="row-note">
+                    <span className="row-title">
                       {run.goal ?? 'No goal given'}
+                    </span>
+                    <span className="row-note">
+                      A run of {run.loop} · {whereabouts(run)}
                     </span>
                     <Steps run={run} />
                   </span>
                   <span className="row-side">
-                    <span>{whereabouts(run)}</span>
-                    <span className="quiet">
-                      {duration(between(run.startedAt, latestInstant(run)))}
-                      {run.tokens !== null &&
-                        ` · ${shortTokens(run.tokens)} tokens`}
+                    <span>
+                      {duration(between(run.startedAt, latestInstant(run)))} so
+                      far
                     </span>
+                    {run.tokens !== null && (
+                      <span className="quiet">
+                        {shortTokens(run.tokens)} tokens
+                      </span>
+                    )}
                   </span>
                 </button>
               </li>
@@ -476,7 +437,7 @@ export function Overview({
       </Card>
 
       <Card
-        title="Recent runs"
+        title="Recent runs and how they ended"
         aside={
           <>
             Showing {Math.min(ROWS, runs.length)} of {runs.length}
@@ -484,28 +445,34 @@ export function Overview({
               type="button"
               className="link card-link"
               onClick={() => {
-                go({page: 'workflows', workflow: null, run: null});
+                go({page: 'runs', run: null});
               }}
             >
-              View all
+              See every run
             </button>
           </>
         }
       >
         {runs.length === 0 ? (
-          <p className="card-empty">No workflow has been run here yet.</p>
+          <p className="card-empty">
+            No workflow has been run here yet. Start one with{' '}
+            <code>
+              looprig start {entries[0]?.workflow.name ?? '<workflow>'}
+            </code>
+            .
+          </p>
         ) : (
           <div className="table-wrap">
             <table className="grid">
               <thead>
                 <tr>
+                  <th scope="col">What it set out to do</th>
                   {sortHeader('workflow')}
-                  <th scope="col">Goal</th>
                   {sortHeader('status')}
-                  <th scope="col">Progress</th>
+                  <th scope="col">Phases</th>
                   {sortHeader('started', true)}
                   {sortHeader('duration', true)}
-                  {sortHeader('tokens', true)}
+                  {measured.length > 0 && sortHeader('tokens', true)}
                 </tr>
               </thead>
               <tbody>
@@ -516,7 +483,7 @@ export function Overview({
                       openRun(run);
                     }}
                   >
-                    <th scope="row">
+                    <th scope="row" className="is-goal">
                       <button
                         type="button"
                         className="link"
@@ -524,10 +491,10 @@ export function Overview({
                           openRun(run);
                         }}
                       >
-                        {run.loop}
+                        {run.goal ?? 'No goal given'}
                       </button>
                     </th>
-                    <td className="is-goal">{run.goal ?? '—'}</td>
+                    <td className="quiet">{run.loop}</td>
                     <td>
                       <span
                         className={`chip tone-${RUN_STATUS_TONE[run.status] ?? 'unlit'}`}
@@ -547,9 +514,11 @@ export function Overview({
                     <td className="is-number">
                       {duration(between(run.startedAt, latestInstant(run)))}
                     </td>
-                    <td className="is-number">
-                      {run.tokens === null ? '—' : shortTokens(run.tokens)}
-                    </td>
+                    {measured.length > 0 && (
+                      <td className="is-number">
+                        {run.tokens === null ? '—' : shortTokens(run.tokens)}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -558,15 +527,29 @@ export function Overview({
         )}
       </Card>
 
-      <Card title="Recent activity" className="span-4 is-last">
-        {state.recent.length === 0 ? (
+      <Card
+        title="Latest events"
+        className="span-7"
+        aside={
+          <button
+            type="button"
+            className="link card-link"
+            onClick={() => {
+              go({page: 'activity'});
+            }}
+          >
+            See the full record
+          </button>
+        }
+      >
+        {latest.length === 0 ? (
           <p className="card-empty">Nothing has been recorded yet.</p>
         ) : (
           <ol className="feed">
-            {state.recent.slice(0, ROWS + 2).map(event => (
+            {latest.map(event => (
               <li key={event.seq}>
                 <span className="feed-time">{clockTime(event.createdAt)}</span>
-                <span className="kind">{event.kind}</span>
+                <span>{eventSentence(event.kind, '')}</span>
                 <span className="feed-who">{event.loop ?? event.actor}</span>
               </li>
             ))}
@@ -574,48 +557,9 @@ export function Overview({
         )}
       </Card>
 
-      <Card title="Tokens by run" className="span-4">
-        {heaviest.length === 0 ? (
-          <p className="card-empty">
-            No token readings yet. looprig’s hooks record them at each prompt
-            and each stop, from the transcript Claude Code keeps;{' '}
-            <code>looprig update</code> installs them.
-          </p>
-        ) : (
-          <ul className="bars">
-            {heaviest.map(run => (
-              <li key={run.id}>
-                <button
-                  type="button"
-                  className="bar-row"
-                  title={`${tokens(run.tokens ?? 0)} tokens`}
-                  onClick={() => {
-                    openRun(run);
-                  }}
-                >
-                  <span className="bar-name">
-                    {run.loop}
-                    <span className="quiet"> · {run.goal ?? run.id}</span>
-                  </span>
-                  <span className="bar-lane">
-                    <span
-                      className="bar-fill"
-                      style={{width: `${((run.tokens ?? 0) / most) * 100}%`}}
-                    />
-                  </span>
-                  <span className="bar-value">
-                    {shortTokens(run.tokens ?? 0)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
       <Card
-        title="Workflows"
-        className="span-4"
+        title="Workflows this project defines"
+        className="span-5"
         aside={<span className="count">{entries.length}</span>}
       >
         {entries.length === 0 ? (
@@ -629,7 +573,7 @@ export function Overview({
               <thead>
                 <tr>
                   <th scope="col">Workflow</th>
-                  <th scope="col">State</th>
+                  <th scope="col">Last run</th>
                   <th scope="col" className="is-number">
                     Phases
                   </th>
@@ -674,6 +618,72 @@ export function Overview({
           </div>
         )}
       </Card>
+
+      <div className="tiles is-four">
+        <Tile
+          label="Checks passed"
+          value={
+            passed + failed === 0
+              ? '—'
+              : `${Math.round((passed / (passed + failed)) * 100)}%`
+          }
+          note={`${passed} passed and ${failed} failed, at each run’s last check`}
+        />
+        <Tile
+          label="Runs started"
+          value={`${runs.length}`}
+          note={`Over the last ${TREND_DAYS} days`}
+          trend={runsPerDay(runs, TREND_DAYS)}
+          onOpen={() => {
+            go({page: 'runs', run: null});
+          }}
+        />
+        {measured.length > 0 && (
+          <Tile
+            label="Tokens used"
+            value={shortTokens(used)}
+            note={`Across ${plural(measured.length, 'run')}`}
+            // Oldest first, so the newest run is the bar on the right.
+            trend={[...measured]
+              .slice(0, TREND_RUNS)
+              .reverse()
+              .map(run => run.tokens ?? 0)}
+          />
+        )}
+      </div>
+
+      {heaviest.length > 0 && (
+        <Card title="Tokens by run">
+          <ul className="bars">
+            {heaviest.map(run => (
+              <li key={run.id}>
+                <button
+                  type="button"
+                  className="bar-row"
+                  title={`${tokens(run.tokens ?? 0)} tokens`}
+                  onClick={() => {
+                    openRun(run);
+                  }}
+                >
+                  <span className="bar-name">
+                    {run.loop}
+                    <span className="quiet"> · {run.goal ?? run.id}</span>
+                  </span>
+                  <span className="bar-lane">
+                    <span
+                      className="bar-fill"
+                      style={{width: `${((run.tokens ?? 0) / most) * 100}%`}}
+                    />
+                  </span>
+                  <span className="bar-value">
+                    {shortTokens(run.tokens ?? 0)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </main>
   );
 }

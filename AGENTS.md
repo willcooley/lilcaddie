@@ -5,7 +5,9 @@ routing and memory held in SQLite **outside** the agent harness, so the same
 work continues across Claude Code, Codex, OpenCode and Gemini CLI.
 
 **Not all of it is built.** The engine, the MCP server, the CLI and the hook
-adapters and `sync` exist; the autonomous driver and the sandbox do not. Read the
+adapters, `sync`, `setup`, the flows and the viewer exist; the sandbox is
+built, and its MCP server has served one real session from a container, but
+no harness has run inside it; the autonomous driver does not exist. Read the
 status table in `README.md` before assuming a feature exists. Each package
 has a README saying what it is for and how to add to it, and so does each
 folder of the engine; read the one for the code you are changing.
@@ -61,13 +63,14 @@ pnpm --filter @looprig/core db:generate   # after editing src/store/schema.ts
 ```
 apps/mcp                     the MCP server (`looprig-mcp`), built on the official SDK
 apps/cli                     the command line (`looprig`); the human-only commands live here
-packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env
+packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env, text, the theme
 packages/core                the engine: store, loops, gates, orchestrator, memory, artifacts
-packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode
-packages/viewer              the live web viewer (`looprig view`): server, and a React page
+packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode; sync, setup, flows
+packages/viewer              the live web viewer (`looprig view`): server, JSON API, and a React app
 packages/testing             mechanical helpers shared by the test suites (private)
 packages/typescript-config   the one tsconfig every package extends
 packages/eslint-config       the one ESLint config every package extends
+docs/README.md               the index of every document and README
 docs/ENGINEERING.md          the rules
 docs/ARCHITECTURE.md         the design, and what is built versus only designed
 docs/ROADMAP.md              agreed work that is not built, in order

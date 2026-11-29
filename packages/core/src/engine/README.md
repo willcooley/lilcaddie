@@ -8,24 +8,28 @@ moves a run.
 single line delegating to a function in a module beside it. Those functions
 all take an `EngineContext` (the store, the loops, the policy, the actor).
 
-| Module             | Holds                                                     |
-| ------------------ | --------------------------------------------------------- |
-| `engine.ts`        | The `Engine` class                                        |
-| `context.ts`       | `EngineContext`, input schemas, lookups. The bottom layer |
-| `cursor.ts`        | The compare-and-swap pointer to "where are we"            |
-| `runs.ts`          | Start, pause, resume, abort, end; entering a phase        |
-| `records.ts`       | Evidence, outputs, decisions, human approval              |
-| `observe.ts`       | Evidence from a command looprig runs itself; freshness    |
-| `invariants.ts`    | Project-wide protected files, and the human break-glass   |
-| `advance.ts`       | Evaluate the gates and invariants, apply the policy       |
-| `conformance.ts`   | Numbered checks that the record backs what it claims      |
-| `signing.ts`       | Signatures on human-only actions; keys and approvers      |
-| `run_artifacts.ts` | Render and verify a run's artifacts                       |
-| `routing.ts`       | The orchestrator's move between runs                      |
-| `status.ts`        | The read-only view of the current run                     |
-| `describe.ts`      | That view as the text an agent or a person reads          |
+| Module             | Holds                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------- |
+| `engine.ts`        | The `Engine` class                                                                          |
+| `context.ts`       | `EngineContext`, input schemas, lookups. The bottom layer                                   |
+| `cursor.ts`        | The compare-and-swap pointer to "where are we"                                              |
+| `runs.ts`          | Start, pause, resume, abort, end; entering a phase                                          |
+| `records.ts`       | Evidence, outputs, decisions, human approval                                                |
+| `observe.ts`       | Evidence from a command looprig runs itself; freshness                                      |
+| `invariants.ts`    | Project-wide protected files, and the human break-glass                                     |
+| `advance.ts`       | Evaluate the gates and invariants, apply the policy                                         |
+| `conformance.ts`   | Numbered checks that the record backs what it claims                                        |
+| `signing.ts`       | Signatures on human-only actions; keys and approvers                                        |
+| `run_artifacts.ts` | Render and verify a run's artifacts                                                         |
+| `routing.ts`       | The orchestrator's move between runs                                                        |
+| `status.ts`        | The read-only view of the current run                                                       |
+| `history.ts`       | Read-only, across runs: the runs there are, how each phase's gates last came out, decisions |
+| `describe.ts`      | That view as the text an agent or a person reads                                            |
+| `exposure.ts`      | Records what a status showed an agent: the instructions by hash, the memories by id         |
+| `tuning.ts`        | Read-only: how phases came out, beside each version of the instructions and each memory     |
 
-Modules import downwards only; `context.ts` imports no sibling.
+Modules import downwards only; `context.ts` imports only types, from
+`signing.ts`.
 
 ## The life of a run
 
@@ -45,7 +49,7 @@ advance()                                                    see below
   ├─ goto      → the named earlier phase
   ├─ escalate  → status: escalated; only `approveRun` (a human) reactivates it
   ├─ abort     → status: failed
-  └─ complete  → status: completed; artifacts rendered once more
+  └─ complete  → status: completed; artifacts rendered once more (as on abort)
 ```
 
 ## `advance`, step by step
@@ -67,7 +71,8 @@ advance()                                                    see below
 Step 5 is why two agents advancing the same run cannot both win, and why a
 crash between steps 3 and 5 leaves the run exactly where it was.
 
-`checkGates` is steps 2 to 3 only: it reports and records nothing.
+`checkGates` is steps 2 and 3, then records the gate results
+(`gates.evaluated`); it decides nothing and never moves the run.
 
 ## Rules
 
@@ -75,8 +80,9 @@ crash between steps 3 and 5 leaves the run exactly where it was.
   `emit(ctx, tx, kind, payload, runId)`; never write a projection alone. (D8)
 - **Validate before the transaction.** Inputs from agents are parsed with the
   schemas in `context.ts` (`parseInput`), never cast.
-- **Human-only operations call `assertHuman`.** Approving, rejecting and
-  resetting refuse to run inside an agent process.
+- **Human-only operations call `assertHuman`.** Approving, rejecting,
+  break-glass, re-pinning, and creating, protecting or enrolling a signing
+  key refuse to run inside an agent process.
 - **Errors are prompts.** Throw `LooprigError` with a `code` and a `hint` that
   says what to do next; the agent reads it.
 

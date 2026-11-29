@@ -29,6 +29,7 @@ beforeEach(() => {
   writeFixture(root, 'page/index.html', '<!doctype html><title>page</title>');
   writeFixture(root, 'page/app.js', 'export {};');
   writeFixture(root, 'page/app.css', 'body{}');
+  writeFixture(root, 'page/fonts/overpass-latin-400-normal.woff2', 'font');
   writeFixture(root, '.looprig/loops/bugfix.json', {
     name: 'bugfix',
     description: 'Reproduce, then fix.',
@@ -351,7 +352,13 @@ describe('the viewer', () => {
     expect(page.headers.get('content-type')).toMatch(/^text\/html/);
     expect(await page.text()).toContain('<title>page</title>');
     expect((await fetch(`${url}app.js`)).status).toBe(200);
+    // The typefaces ship with the page: it has no network to fetch them from.
+    const font = await fetch(`${url}fonts/overpass-latin-400-normal.woff2`);
+    expect(font.status).toBe(200);
+    expect(font.headers.get('content-type')).toBe('font/woff2');
     for (const outside of [
+      'fonts/some-other-font.woff2',
+      'fonts/LICENSE-overpass.txt',
       '.looprig/loops/bugfix.json',
       '..%2f..%2fpackage.json',
     ]) {

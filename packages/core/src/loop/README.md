@@ -17,7 +17,7 @@ the engine supplies the data they need.
    │  parseLoop        unknown keys rejected, defaults filled in, definition hashed
    ▼
 Loop { name, hash, phases: [ Phase { gates, outputs, protect, onFail } ] }
-   │  evaluateGates(phase.gates, context)      every gate runs; none is skipped
+   │  evaluateGates(context, phase.gates)      every gate runs; none is skipped
    ▼
 GateResult[] { gate, pass, evaluated, enforced, message }
    │  decideAfterGates({allPass, unjudged, repeats, attempt, ...})     pure

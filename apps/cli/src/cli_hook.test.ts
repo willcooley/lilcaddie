@@ -131,7 +131,9 @@ describe('looprig hooks config', () => {
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/^Merge this into \.claude\/settings\.json:/);
     expect(result.out).toContain('"command": "looprig hook claude stop"');
-    expect(result.out).toMatch(/has not been run in that harness/);
+    expect(result.out).toMatch(/has been run in that harness/);
+    const untried = await looprig(['hooks', 'config', 'gemini']);
+    expect(untried.out).toMatch(/has not been run in that harness/);
     expect(result.out).toMatch(/changes nothing/);
     expect(fs.readdirSync(root)).toEqual([]);
   });

@@ -67,6 +67,8 @@ export function childEnv(
  */
 export const AGENT_ENV_MARKERS: readonly string[] = [
   ENV.driver,
+  // Whatever runs inside the sandbox is an agent, or was started by one.
+  ENV.sandbox,
   'CLAUDECODE',
   'GEMINI_CLI',
   'CODEX_SANDBOX',

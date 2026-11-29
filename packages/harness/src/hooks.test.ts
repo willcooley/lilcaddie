@@ -235,6 +235,17 @@ describe('stop', () => {
     // The gates were not evaluated by the hook.
     expect(withEngine(engine => engine.currentRun()?.iteration)).toBe(0);
   });
+
+  it('does nothing at all in a harness that a gate’s own command started', async () => {
+    writeProject();
+    withEngine(engine => engine.startRun('bugfix'));
+    vi.stubEnv(ENV.gate, '1');
+
+    // No context about the run, no judging of the gates from inside one.
+    expect(await hook('claude', 'session-start')).toEqual({output: null});
+    expect(await hook('claude', 'stop')).toEqual({output: null});
+    expect(withEngine(engine => engine.currentRun()?.iteration)).toBe(0);
+  });
 });
 
 describe('pre-tool', () => {
@@ -400,6 +411,52 @@ describe('pre-tool', () => {
     expect(
       withEngine(engine => engine.queryLedger({kind: 'evidence.added'}).events)
     ).toEqual([]);
+  });
+
+  it('names looprig the way this repository’s hooks run it', async () => {
+    wantingObservedTests();
+    const runner = 'node "C:/tools/looprig/bin.js"';
+    write('.claude/settings.json', {
+      hooks: {
+        PreToolUse: [
+          {hooks: [{type: 'command', command: 'other-tool check'}]},
+          {
+            matcher: 'Bash',
+            hooks: [
+              {type: 'command', command: `${runner} hook claude pre-tool`},
+            ],
+          },
+        ],
+      },
+    });
+    const run = {tool_name: 'Bash', tool_input: {command: 'npm test'}};
+    const instead = `${runner} observe --kind test-run -- npm test`;
+    expect(
+      JSON.stringify((await hook('claude', 'pre-tool', run)).output)
+    ).toContain(JSON.stringify(instead).slice(1, -1));
+    // The line it gives is itself let through.
+    expect(
+      await hook('claude', 'pre-tool', {
+        tool_name: 'Bash',
+        tool_input: {command: instead},
+      })
+    ).toEqual({output: null});
+    // Another harness's settings say nothing about this one's.
+    expect(
+      JSON.stringify(
+        (
+          await hook('gemini', 'pre-tool', {
+            tool_name: 'run_shell_command',
+            tool_input: {command: 'npm test'},
+          })
+        ).output
+      )
+    ).toContain('this instead: looprig observe');
+    // A settings file that cannot be read still gets the agent an answer.
+    write('.claude/settings.json', '{not json');
+    expect(
+      JSON.stringify((await hook('claude', 'pre-tool', run)).output)
+    ).toContain('this instead: looprig observe');
   });
 
   it('leaves alone other commands, the run through looprig, and looprig’s own tool', async () => {
@@ -725,10 +782,12 @@ describe('hookConfig', () => {
     expect(hookConfig('codex', 'looprig')?.file).toBe('.codex/hooks.json');
   });
 
-  it('claims no shape is verified, and has none for OpenCode', () => {
+  it('claims only the Claude Code shape has been run, and has none for OpenCode', () => {
     expect(hookConfig('opencode', 'looprig')).toBeNull();
     for (const harness of ['claude', 'codex', 'gemini'] as const) {
-      expect(hookConfig(harness, 'looprig')?.verified).toBe(false);
+      expect(hookConfig(harness, 'looprig')?.verified).toBe(
+        harness === 'claude'
+      );
     }
   });
 });

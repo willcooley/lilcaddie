@@ -58,6 +58,8 @@ function filesOf(directory: string): Map<string, string> {
 /** Documents a gate reads that no `doc-complete` gate names. */
 const READ_BY_OTHER_GATES: Readonly<Record<string, string>> = {
   'mutation-score': 'mutation',
+  // It measures again only when each round so far is written down there.
+  'bench-met': 'lessons',
 };
 /** Documents every flow may name: its rendered report, and a skill file. */
 const ALWAYS_KNOWN = new Set(['report', 'skill']);

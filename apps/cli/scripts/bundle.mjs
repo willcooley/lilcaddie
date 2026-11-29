@@ -12,6 +12,10 @@
  * next to the bundle, where the store looks for them. So are the tree-sitter
  * grammars the code map loads: WebAssembly files, read from disk the same way.
  * And the viewer's page, which its server reads from `dist/viewer`.
+ *
+ * ALSO BUILT: `dist/looprig-mcp.js`, the MCP server as one file. Nothing on
+ * the host starts it; the sandbox image does, where the workspace's
+ * `node_modules` does not exist.
  */
 import {spawn} from 'node:child_process';
 import * as fs from 'node:fs';
@@ -44,6 +48,13 @@ const flows = fileURLToPath(
   new URL('../flows', import.meta.resolve('@looprig/harness'))
 );
 const bundledFlows = path.join(dist, 'flows');
+// <mcp>/dist/bin.js: the MCP server, bundled beside the CLI so that the two
+// share the files above. The sandbox image is given this directory whole.
+// Found by its place in the repository, as `src/self.ts` finds it: the CLI
+// does not depend on the server, so there is no package to resolve. The
+// build order is stated in the root `turbo.json`.
+const mcpEntry = path.join(packageDir, '..', 'mcp', 'dist', 'bin.js');
+const mcpOutfile = path.join(dist, 'looprig-mcp.js');
 
 // Fail with a reason, not a stack from inside esbuild.
 for (const [what, location] of [
@@ -52,6 +63,7 @@ for (const [what, location] of [
   ['the grammars', path.join(grammars, 'web-tree-sitter.wasm')],
   ["the viewer's page", path.join(viewerPage, 'index.html')],
   ['the flows', path.join(flows, 'feature', 'flow.json')],
+  ['the compiled MCP server', mcpEntry],
 ]) {
   if (!fs.existsSync(location)) {
     console.error(
@@ -105,6 +117,8 @@ if (process.argv.includes('--watch')) {
 } else {
   await build(options);
 }
+// Not rebuilt while watching: `pnpm dev` is for the CLI and its hooks.
+await build({...options, entryPoints: [mcpEntry], outfile: mcpOutfile});
 
 fs.rmSync(bundledMigrations, {recursive: true, force: true});
 fs.cpSync(migrations, bundledMigrations, {recursive: true});

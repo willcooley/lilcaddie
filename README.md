@@ -24,8 +24,8 @@ and continues in another tool: Claude Code, Codex, OpenCode or Gemini CLI.
 
 > **Early, and not published.** You run it from a clone. The engine, the MCP
 > server, the CLI and the hook adapters are built and tested, and a model has
-> driven a loop through the MCP tools in Claude Code. The other three
-> harnesses, and hooks inside any real harness, are untested. See
+> driven a loop through the MCP tools in Claude Code. Every hook has run in
+> Claude Code, in two short sessions; the other three harnesses are untested. See
 > [Status](#status).
 
 ## Contents
@@ -34,7 +34,7 @@ and continues in another tool: Claude Code, Codex, OpenCode or Gemini CLI.
 - [Setting up a repository](#setting-up-a-repository)
 - [Your first loop](#your-first-loop)
 - [How it works](#how-it-works)
-- [Flows](#flows): feature, bug, migration, tech-debt, product-idea, security
+- [Flows](#flows): feature, bug, migration, tech-debt, product-idea, security, onboard, teach
 - [Writing loops](#writing-loops)
 - [Routing between loops](#routing-between-loops)
 - [Artifacts](#artifacts)
@@ -96,11 +96,13 @@ sections below describe by hand:
 looprig setup
 ```
 
-It works out which harnesses you use — from what is in the repository
+It takes the harnesses `agents.toml` names, if it names any; otherwise it
+works out which you use — from what is in the repository
 (`.claude/`, `GEMINI.md`, `opencode.json`…) and which programs are installed
 — and for each one:
 
-1. creates `.looprig/` with an example loop, if there is none
+1. creates `.looprig/` with an example loop and the `feature` and `onboard`
+   flows, if there is none (an existing project gets `onboard` added)
 2. creates `agents.toml`, naming the harnesses (see [below](#commands-from-agentstoml))
 3. adds the looprig MCP server to that harness's own configuration file
 4. installs the hooks that enforce gates and answer searches from the code map
@@ -163,7 +165,9 @@ its block in each context file up to date (`--no-context-files` leaves
 those alone). It never replaces a file you changed:
 where a flow's files differ from this version's, it says so and names the
 command that takes the new version deliberately. It does not turn hooks on
-where `setup --no-hooks` left them out.
+where `setup --no-hooks` left them out. It also adds the `onboard` flow to a
+project set up before that flow existed, and brings the commands
+`agents.toml` declares up to date.
 
 `setup` is safe to run again: it never replaces a project, a file it did not
 write, or a setting that is already right. It works the same on Windows,
@@ -184,7 +188,9 @@ looprig init
 This creates `.looprig/loops/example.json`, a loop with one phase whose exit
 gate is "evidence of kind `done` was recorded". It also creates a report
 template, JSON Schemas so your editor can check loop files, and a
-`.gitignore` that keeps the store out of git.
+`.gitignore` that keeps the store out of git. It also installs the `feature`
+and `onboard` flows, with the feature flow's test command taken from your
+manifests where they name one.
 
 ```sh
 looprig start example --goal "Try looprig"
@@ -250,8 +256,9 @@ phase is finished.
                  └─────────────────────┘   plus tables for the current state
 ```
 
-Three thin interfaces sit over one engine. None of them holds state: each
-command, tool call or hook opens the project, does one thing and closes it.
+Three thin interfaces sit over one engine, and a read-only viewer
+(`looprig view`) reads it. None of them holds state: each command, tool
+call, hook or page request opens the project, does one thing and closes it.
 
 ### The words
 
@@ -294,7 +301,7 @@ from [`docs/README.md`](docs/README.md).
 
 A flow is a ready-made way of working: a loop, the gates that judge each
 phase, one skill per phase telling the agent exactly what to do, the commands
-that start it, and a report template. looprig ships seven. `looprig init`
+that start it, and a report template. looprig ships eight. `looprig init`
 installs `feature` and `onboard`; install the others when you want them:
 
 ```sh
@@ -302,19 +309,21 @@ looprig flow list
 looprig flow install bug --set test_command="pnpm test"
 ```
 
-| Flow           | For                                                                  | Phases                                                                                                                                                                                           |
-| -------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `feature`      | Building something new, from an idea                                 | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → verify → audit → shipping approval                       |
-| `bug`          | Fixing something broken                                              | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → verify → audit → shipping approval                                                          |
-| `migration`    | Moving to another library, framework or version, behaviour unchanged | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → parity check → audit → shipping approval |
-| `tech-debt`    | Restructuring code, behaviour unchanged                              | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                             |
-| `product-idea` | Deciding whether an idea is worth building                           | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                          |
-| `security`     | Assessing a codebase by OWASP standards                              | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                       |
-| `onboard`      | Recording what the application is, for every later session           | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                        |
+| Flow           | For                                                                         | Phases                                                                                                                                                                                           |
+| -------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `feature`      | Building something new, from an idea                                        | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → verify → audit → shipping approval                       |
+| `bug`          | Fixing something broken                                                     | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → verify → audit → shipping approval                                                          |
+| `migration`    | Moving to another library, framework or version, behaviour unchanged        | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → parity check → audit → shipping approval |
+| `tech-debt`    | Restructuring code, behaviour unchanged                                     | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                             |
+| `product-idea` | Deciding whether an idea is worth building                                  | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                          |
+| `security`     | Assessing a codebase by OWASP standards                                     | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                       |
+| `onboard`      | Recording what the application is, for every later session                  | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                        |
+| `teach`        | Making a cheaper model follow an instruction file as well as a stronger one | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                   |
 
 Start one from the terminal, `looprig start bug --goal "<what is wrong>"`, or
-from your harness after `looprig sync`: `/feature <idea>`, `/bug`, `/migrate`,
-`/tech-debt`, `/product-idea`, `/security`, `/onboard`. `/loop-next`,
+from your harness after `looprig sync`: `/feature <idea>` (and
+`/feature-clarify`, to ask the open questions in its specification), `/bug`, `/migrate`,
+`/tech-debt`, `/product-idea`, `/security`, `/onboard`, `/teach`. `/loop-next`,
 `/loop-status` and `/loop-audit` work with any of them, and `/loop-create`
 helps you write a loop of your own. Every one of these
 commands asks looprig what the application is (`app_context`) before it acts.
@@ -349,6 +358,60 @@ that checks those documents and the code, not the agent's word:
 The skills are strict: each has the same seven parts (read first, write,
 steps, MUST, MUST NOT, when to stop and ask, and exactly what the gate
 checks), so an agent always knows what is required and where to look.
+
+### Teaching a cheaper model
+
+The `teach` flow takes an instruction file (a prompt, a skill, an agent
+definition) and rewrites it until a cheaper model does the work as well as a
+stronger one. The stronger model is the teacher, and its score on a benchmark
+is the bar. The cheaper one is the student.
+
+```sh
+looprig flow install teach \
+  --set teacher_command='claude -p --model claude-fable-5-2 --tools "" < {prompt}' \
+  --set student_command='claude -p --model claude-haiku-5-5 --tools "" < {prompt}'
+looprig start teach --goal "prompts/support-reply.md"   # or /teach prompts/support-reply.md
+```
+
+1. **Benchmark.** The agent writes `docs/teach/<slug>/bench.json`: the
+   instruction file and at least five tasks. A task is scored by a `check`
+   command (exit 0 is right) or by a judge model against a `rubric`, out of
+   ten. Some tasks are held out. You approve it before anything is run, and
+   it cannot change afterwards.
+2. **Baseline.** looprig runs the teacher on every task with the
+   instructions as they are and records its scores.
+3. **Teach.** looprig runs the student. While it is behind, the gate's
+   answer is the lesson: each task it lost on, with the student's answer,
+   the teacher's, and the judge's reasons. The agent writes what the teacher
+   did without being told into the instruction file, as a general rule,
+   notes the round in `lessons.md`, and looprig measures again. Eight
+   rewrites, then it goes to you.
+4. **Confirm.** The student is measured a second time, unchanged. A score
+   that does not hold sends the run back.
+5. **Approval.** You see both scores and what changed. The file you approve
+   is checked to be the one that was measured.
+
+What keeps the result honest:
+
+- **looprig runs the models, not the agent.** A model is a command in the
+  loop file. looprig writes the prompt to a file, runs the command once per
+  task, and reads the answer; `{prompt}` is that file (`{instructions}` and
+  `{input}` hold its two halves, and `{answer}` is where a command may write
+  its answer instead of printing it). Any CLI that takes a prompt works, so
+  the teacher and the student need not come from the same vendor.
+- **Held-out tasks.** The agent is shown only their score, and their answers
+  are deleted. Instructions that were fitted to the visible tasks fail there.
+- **The student passes when it is within 0.05 of the teacher**, of 1, over
+  all tasks and over the held-out ones. `margin` in
+  `.looprig/loops/teach.json` changes that.
+- **Nothing recorded can be edited to pass:** the benchmark, the teacher's
+  scores and answers, and the final result are protected paths.
+
+It costs model calls: one per task for the teacher, and one per task for the
+student on every measurement, plus a judge call for each rubric task. The
+default commands run the models with no tools, so a model cannot read the
+teacher's answers from the repository. The score is for those tasks and
+those two models; it does not show the student is as good in general.
 
 ### Security tools
 
@@ -720,8 +783,8 @@ escalates at once, whatever retries remain: trying again is only worth it
 while something changes. A human's approval starts the count afresh.
 
 An **escalated** run waits for you. Look at `looprig status`, then
-`looprig approve` to let it continue or `looprig abort` to end it. Those
-commands refuse to run inside an agent process.
+`looprig approve` to let it continue or `looprig abort` to end it. `approve`
+refuses to run inside an agent process.
 
 ## Routing between loops
 
@@ -847,10 +910,11 @@ the head when a person acts, and a template can put `{{ledger.head}}` in a
 report. Later:
 
 ```sh
-looprig ledger verify --expect-head 9f2c…e41a   # the first 12 characters are enough
+looprig ledger verify --expect-head 9f2c…e41a   # at least the first 12 characters
 ```
 
-exits 2 unless that hash is still in an intact chain.
+exits 2 unless that hash is still in an intact chain, and 1 if what you gave
+is not at least 12 characters of a hash.
 
 ```sh
 looprig conformance
@@ -868,8 +932,7 @@ runs nine numbered checks and exits 2 if any fails:
 | `C06` | Every rendered artifact is unedited and reproduces from its recorded data    |
 | `C07` | Every live run is still judged by the loop, policy and gates it started with |
 | `C08` | Every accepted change to an invariant file was made under a break-glass      |
-
-| `C09` | Every human-only action since an approver was enrolled is validly signed |
+| `C09` | Every human-only action since an approver was enrolled is validly signed     |
 
 `C04` reads who recorded each action. It catches an agent that got past the
 "human only" refusal; it does not authenticate the person.
@@ -915,8 +978,9 @@ running as you. So it depends on the passphrase:
   does not prove you were there.
 
 What a passphrase does not stop is an agent that watches you type it, or
-that replaces the program you type it into. Keeping that out needs the
-sandbox, which is not built. If you forget the passphrase the key is lost:
+that replaces the program you type it into. Keeping that out means keeping
+the agent off your machine: run it in [the sandbox](#the-harness-in-the-sandbox-too),
+which no harness has yet worked in. If you forget the passphrase the key is lost:
 create a new one and enroll it. The old key's signatures still verify while
 it stays in `approvers.json`.
 
@@ -985,6 +1049,8 @@ call looprig: the status is injected when a session starts, the agent is sent
 back if it tries to stop while gates fail, an edit to a protected file is
 refused before it happens, and a command a gate wants observed is sent
 through `looprig observe` instead of running where looprig cannot see it.
+Each prompt is recorded, with how many tokens the session has used so far
+(Claude Code only), and a search for a name is answered from the code map.
 
 ```sh
 looprig hooks install claude --command "node /path/to/looprig/apps/cli/dist/looprig.js"
@@ -994,82 +1060,218 @@ This merges looprig's hooks into the harness's settings file (`claude`,
 `codex` or `gemini`; OpenCode uses plugins and has no file to write). Your
 other settings and hooks are kept, running it twice changes nothing, and
 `looprig hooks uninstall claude` takes out exactly what it added.
-`looprig hooks config claude` prints the settings without writing them.
+`looprig hooks config claude` prints the settings without writing them: the
+full set, as `hooks install --all` would write it.
 
 Installing is refused inside an agent process: a stop hook governs every
 session in the repository, so a person decides.
 
-Know before you install them: **no hook has yet run inside a real harness**.
+Know before you install them: **the hooks have run inside one real harness,
+in two short sessions**. That was Claude Code 2.1.332 on Windows, headless,
+in a throwaway project. Between them every hook fired: session-start,
+prompt, pre-search, pre-tool, post-tool, post-tool-failure and stop. A shell
+run a gate wanted observed was refused and re-run through `looprig observe`,
+and the run completed. No hook has run in Codex or Gemini CLI, in an
+interactive session, on macOS or Linux, or over a long piece of work.
 Each hook call starts a process and takes about 120 ms with the bundled CLI.
-By default only the hooks that run once per turn are installed; `--all` adds
-the ones that record every tool call, at that cost per call.
+By default the session, prompt and stop hooks are installed, and the ones
+that run before an edit, a shell command or a search; `--all` adds the two
+that record every tool call, at that cost per call.
 
 Hooks always exit 0 and fail open: a broken
 hook never traps the agent.
 
+### The sandbox
+
+A Docker container that holds looprig and this repository, and nothing else
+of yours. It has two uses, and neither needs an API key.
+
+```sh
+looprig sandbox build      # once: the image (Node, git, looprig, Claude Code)
+```
+
+#### looprig's tools and record in the sandbox
+
+Your harness runs on your machine, logged in as it always is. What moves
+into the container is looprig's MCP server and the database it writes to.
+Every tool call the agent makes is served there, and the loop state,
+evidence, ledger and memory are kept in a Docker volume the agent has no
+file path to.
+
+```sh
+looprig mcp config claude --sandbox    # the entry to put in .mcp.json
+```
+
+The entry tells the harness to run `looprig sandbox mcp`, which starts the
+container and passes the protocol through. Docker has to be running when
+the harness starts.
+
+**This has been run for real, once:** a headless Claude Code 2.1.332
+session on Windows, with no API key in the environment, called
+`loop_status`, `loop_start`, `evidence_observe` and `loop_advance` on the
+server in the container and took a loop to completed. The record in the
+volume afterwards passed `ledger verify` and `conformance`. Codex, Gemini
+CLI and OpenCode have not been tried this way, nor a macOS or Linux host.
+
+What to know:
+
+- **Commands run in the container.** A gate's command, and what
+  `evidence_observe` runs, run on Linux in the image, with the repository
+  mounted. Your own toolchain is not there: a test suite needs its tools in
+  the image, and dependencies installed on Windows or macOS may not load.
+- **The record is not the repository's.** `looprig status` in your terminal
+  reads `.looprig/state/` and will not show the work. Read the sandbox's
+  with `looprig sandbox run --state volume -- looprig status`. Hooks
+  installed on your machine also read the repository's store.
+- **Nothing there can be approved.** Approving is refused inside the
+  sandbox and your signing key is not in it. A loop with an approval gate
+  cannot finish this way.
+- **It is a guardrail, not a wall.** An agent on your machine that can run
+  `docker` can reach the volume. What this stops is an agent editing the
+  database file in passing, and looprig's own processes running as you.
+- `looprig sandbox mcp --state bind` serves the repository's own store
+  instead. Every other looprig command on your machine is then refused for
+  as long as the harness is open.
+
+Each repository has its own volume, `looprig-state-<id>`, and gets it back
+every time. `docker volume rm` deletes it.
+
+#### The harness in the sandbox too
+
+An agent on your machine runs as you: it can read your signing key, watch
+your terminal and change any program you run. Running the harness itself
+in the container keeps it away from all of that, so it can be given
+permissive flags there.
+
+```sh
+looprig sandbox build --harness claude --harness codex
+looprig sandbox run -- claude            # log in once, with /login
+looprig sandbox run -- claude --mcp-config /opt/looprig/mcp.json --strict-mcp-config
+looprig sandbox run --print -- claude    # show the docker command; start nothing
+```
+
+**Know before you rely on it: no harness has worked inside the container
+yet.** The image builds, with all four harnesses if asked, and each prints
+its version there. Containers were run from it on Docker Desktop 29.9.3 on
+Windows (2026-11-29). Checked: the container has no capabilities and is
+not root; the limits and `--network none` hold; looprig reads and writes
+the store and the host reads it back intact; the host is refused the store
+meanwhile. Logging a harness in inside the container has not been done.
+
+What the container gets:
+
+- **The repository,** mounted read-write at `/workspace`. Nothing else of
+  the host: not your home directory, so not `~/.looprig/keys`, your harness
+  logins or your SSH keys.
+- **A home of its own,** the Docker volume `looprig-sandbox-home`, shared by
+  every repository. A harness you log in there stays logged in, which is
+  why no key is needed. `--home none` gives an empty home each time.
+- **Keys and tokens only if you have set them.** `ANTHROPIC_API_KEY`,
+  `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY`,
+  `GOOGLE_API_KEY` and `OPENROUTER_API_KEY` are passed in when present, and
+  anything you name with `--env NAME`. Values never appear on the command
+  line. looprig's own variables are refused.
+- **Limits.** No Linux capabilities, no gaining privileges, 4 GB of memory
+  and 512 processes unless you say otherwise (`--memory`, `--pids`), and
+  `--network none` to cut it off. It runs as a user that is not root.
+- **looprig,** as `looprig` and `looprig-mcp` on the PATH. Your
+  repository's `.mcp.json` names a path on your machine, which the
+  container does not have, so point the harness at `/opt/looprig/mcp.json`
+  as above. That flag is Claude Code's; the others take a server their own
+  way.
+
+Inside it, the human-only commands are refused, as they are for any agent.
+With the default `--state bind` the sandbox uses the repository's store, and
+every looprig command on the host is refused (`E_SANDBOX_OWNED`) until it
+exits: SQLite's locks do not hold across the container boundary. What the
+agent did is then in your record, and you approve from your own terminal.
+`--state volume` keeps the record in the sandbox's volume instead, as
+above.
+
+What it does not do:
+
+- **It does not make what the agent leaves behind safe.** Loop definitions,
+  custom gates and hook settings are files in the repository. The agent can
+  change them in the sandbox, and looprig and your harness run them on the
+  host afterwards. Read the changes (`git diff`) before you run looprig
+  there.
+- **A clone of looprig itself** gives the agent the program too.
+- **The network is open by default,** because a harness has to reach its
+  model. What is in the repository can be sent anywhere.
+- The harness command lines are installed at their newest versions when the
+  image is built.
+
 ## Command reference
 
-| Command                                      | Does                                                                                                  |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `looprig init`                               | Creates `.looprig/` with an example loop                                                              |
-| `looprig status`                             | Cursor, run, phase, gates and what is waiting                                                         |
-| `looprig loops`                              | Lists the loops and their phases                                                                      |
-| `looprig validate`                           | Checks every definition; changes nothing                                                              |
-| `looprig flow list`                          | Lists the flows looprig ships                                                                         |
-| `looprig flow install <name> [--set k=v]`    | Installs a flow; names any tool it needs that is missing. `--no-scanners` clears the scanner commands |
-| `looprig flow new <name>`                    | Starts a flow of your own                                                                             |
-| `looprig schema <kind>` / `--write`          | Prints a JSON Schema, or writes them all for editors                                                  |
-| `looprig sync [--check] [--force]`           | Writes skills and commands out for each harness; keeps its block in a context file up to date         |
-| `looprig setup [--harness] [--no-hooks]`     | Sets a repository up for the harnesses in use                                                         |
-| `looprig update [--harness]`                 | After upgrading looprig, refreshes what it wrote here                                                 |
-| `looprig index [--full]`                     | Builds or refreshes the code map of the source tree                                                   |
-| `looprig context`                            | Shows what looprig knows about the application                                                        |
-| `looprig view [--port] [--no-open]`          | Opens a live, read-only page of every workflow                                                        |
-| `looprig map search\|file\|refs\|affected`   | Asks the code map where things are and what depends                                                   |
-| `looprig commands install [--check]`         | Installs the commands `agents.toml` declares                                                          |
-| `looprig start <loop> [--goal] [--force]`    | Starts a loop. `--force` aborts a live run first                                                      |
-| `looprig route [--dry-run]`                  | Lets the orchestrator choose the next loop                                                            |
-| `looprig check`                              | Evaluates the gates without moving the run                                                            |
-| `looprig advance`                            | Evaluates the gates and applies the policy                                                            |
-| `looprig pause` / `resume`                   | Holds and releases the active run                                                                     |
-| `looprig abort [<run-id>] [--reason]`        | Ends a live run                                                                                       |
-| `looprig reset [--goal]`                     | Begins a new epoch after `$done` or a halt                                                            |
-| `looprig approve [<run-id>\|<decision-id>]`  | **Human only.** Approves a decision or a run                                                          |
-| `looprig reject <decision-id>`               | **Human only.** Rejects a pending decision                                                            |
-| `looprig break-glass --reason <text>`        | **Human only.** Allows a change to an invariant file: one run, limited time (`--path`, `--minutes`)   |
-| `looprig repin [<run-id>]`                   | **Human only.** Accepts, for one run, a change to the policy, invariants or a custom gate             |
-| `looprig evidence add <kind> <summary>`      | Records evidence                                                                                      |
-| `looprig observe --kind <kind> -- <command>` | Runs a command and records what it did: evidence looprig saw itself                                   |
-| `looprig output set <key> <value>`           | Sets an output                                                                                        |
-| `looprig decide <question> ...`              | Records a decision                                                                                    |
-| `looprig memory add <content>`               | Keeps a lesson (`--kind`, `--scope`, `--key`, `--tag`)                                                |
-| `looprig memory recall [<query>]`            | Searches memory                                                                                       |
-| `looprig artifact render <name>`             | Renders an artifact                                                                                   |
-| `looprig artifact verify`                    | Checks every artifact is unedited and reproducible                                                    |
-| `looprig ledger query`                       | Reads the history (`--kind`, `--run`, `--text`)                                                       |
-| `looprig ledger verify [--expect-head <h>]`  | Checks the ledger has not been altered, and still holds a head hash you kept                          |
-| `looprig conformance`                        | Checks the record backs what it claims: nine numbered checks                                          |
-| `looprig key init` / `show` / `enroll`       | **Human only.** Your signing key: create it, print its public half, enroll it in this repository      |
-| `looprig key protect`                        | **Human only.** Give your signing key a passphrase, or change it. Needs a terminal                    |
-| `looprig activity [--errors]`                | Every tool call and command, newest first                                                             |
-| `looprig activity summary`                   | Calls and errors per tool                                                                             |
-| `looprig hook <harness> <event>`             | Called by a harness, payload on stdin                                                                 |
-| `looprig hooks config <harness>`             | Prints hook settings for a harness                                                                    |
-| `looprig hooks install <harness> [--all]`    | **Human only.** Merges the hooks into its settings                                                    |
-| `looprig hooks uninstall <harness>`          | **Human only.** Removes them again                                                                    |
-| `looprig mcp config <harness>`               | Prints the MCP server entry for a harness                                                             |
-| `looprig --version`                          | Prints the version                                                                                    |
+| Command                                                                     | Does                                                                                                                                |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `looprig init`                                                              | Creates `.looprig/` with an example loop                                                                                            |
+| `looprig status`                                                            | Cursor, run, phase, gates and what is waiting                                                                                       |
+| `looprig loops`                                                             | Lists the loops and their phases                                                                                                    |
+| `looprig validate`                                                          | Checks every definition; changes nothing                                                                                            |
+| `looprig flow list`                                                         | Lists the flows looprig ships                                                                                                       |
+| `looprig flow install <name\|folder> [--set k=v] [--no-scanners] [--force]` | Installs a flow; names any tool it needs that is missing. `--no-scanners` clears the scanner commands                               |
+| `looprig flow new <name>`                                                   | Starts a flow of your own                                                                                                           |
+| `looprig schema <kind>` / `--write`                                         | Prints a JSON Schema, or writes them all for editors                                                                                |
+| `looprig sync [--check] [--force] [--harness]`                              | Writes skills and commands out for each harness; keeps its block in a context file up to date                                       |
+| `looprig setup [--harness] [--no-hooks] [--no-context-files] [--dry-run]`   | Sets a repository up for the harnesses in use                                                                                       |
+| `looprig update [--harness] [--no-context-files]`                           | After upgrading looprig, refreshes what it wrote here                                                                               |
+| `looprig index [--full]`                                                    | Builds or refreshes the code map of the source tree                                                                                 |
+| `looprig context`                                                           | Shows what looprig knows about the application                                                                                      |
+| `looprig view [--port] [--no-open]`                                         | Opens a live, read-only page of the project: inbox, overview, runs, usage, workflows, decisions, prompts, activity                  |
+| `looprig map search\|file\|refs\|affected`                                  | Asks the code map where things are and what depends (`--limit`; `--kind` on search, `--depth` on affected)                          | refs\|affected`                              | Asks the code map where things are and what depends |
+| `looprig commands install [--check] [--force] [--no-sync]`                  | Installs the commands `agents.toml` declares                                                                                        |
+| `looprig start <loop> [--goal] [--force]`                                   | Starts a loop. `--force` aborts a live run first                                                                                    |
+| `looprig route [--dry-run]`                                                 | Lets the orchestrator choose the next loop                                                                                          |
+| `looprig check`                                                             | Evaluates the gates without moving the run                                                                                          |
+| `looprig advance`                                                           | Evaluates the gates and applies the policy                                                                                          |
+| `looprig pause` / `resume`                                                  | Holds and releases the active run                                                                                                   |
+| `looprig abort [<run-id>] [--reason]`                                       | Ends a live run                                                                                                                     |
+| `looprig reset [--goal]`                                                    | Begins a new epoch after `$done` or a halt                                                                                          |
+| `looprig approve [<run-id>\|<decision-id>] [--note] [--by]`                 | <decision-id>]`                                                                                                                     | **Human only.** Approves a decision or a run |
+| `looprig reject <decision-id> [--note] [--by]`                              | **Human only.** Rejects a pending decision                                                                                          |
+| `looprig break-glass --reason <text> [<run-id>]`                            | **Human only.** Allows a change to an invariant file: one run, limited time (`--path`, `--minutes`, `--by`)                         |
+| `looprig repin [<run-id>] [--note] [--by]`                                  | **Human only.** Accepts, for one run, a change to the policy, invariants or a custom gate                                           |
+| `looprig evidence add <kind> <summary> [--data]`                            | Records evidence                                                                                                                    |
+| `looprig observe --kind <kind> [--cwd] [--timeout-ms] -- <command>`         | Runs a command and records what it did: evidence looprig saw itself                                                                 |
+| `looprig output set <key> <value>`                                          | Sets an output                                                                                                                      |
+| `looprig decide <question> ...`                                             | Records a decision                                                                                                                  |
+| `looprig memory add <content>`                                              | Keeps a lesson (`--kind`, `--scope`, `--key`, `--tag`)                                                                              |
+| `looprig memory recall [<query>] [--scope] [--limit]`                       | Searches memory                                                                                                                     |
+| `looprig artifact render <name>`                                            | Renders an artifact                                                                                                                 |
+| `looprig artifact verify`                                                   | Checks every artifact is unedited and reproducible                                                                                  |
+| `looprig ledger query`                                                      | Reads the history (`--kind`, `--run`, `--text`, `--after`, `--limit`)                                                               |
+| `looprig ledger verify [--expect-head <h>]`                                 | Checks the ledger has not been altered, and still holds a head hash you kept                                                        |
+| `looprig conformance`                                                       | Checks the record backs what it claims: nine numbered checks                                                                        |
+| `looprig key init [--no-passphrase]` / `enroll`                             | **Human only.** Your signing key: create it, enroll it in this repository                                                           |
+| `looprig key protect`                                                       | **Human only.** Give your signing key a passphrase, or change it. Needs a terminal                                                  |
+| `looprig key show`                                                          | Prints your public signing key                                                                                                      |
+| `looprig activity [--errors]`                                               | Every tool call and command, newest first (`--tool`, `--source`, `--run`, `--before`, `--limit`)                                    |
+| `looprig activity summary [--run]`                                          | Calls and errors per tool and command                                                                                               |
+| `looprig hook <harness> <event>`                                            | Called by a harness, payload on stdin                                                                                               |
+| `looprig hooks config <harness> [--command]`                                | Prints hook settings for a harness                                                                                                  |
+| `looprig hooks install <harness> [--command] [--all]`                       | **Human only.** Merges the hooks into its settings                                                                                  |
+| `looprig hooks uninstall <harness>`                                         | **Human only.** Removes them again                                                                                                  |
+| `looprig mcp config <harness> [--command] [--arg]`                          | Prints the MCP server entry for a harness                                                                                           |
+| `looprig sandbox build [--harness <h>]...`                                  | Builds the sandbox image. `--print` shows the Dockerfile and builds nothing                                                         |
+| `looprig sandbox run [--state volume] -- <command>`                         | Runs a command in the sandbox, with this repository and nothing else of yours. `--state volume` keeps its record in a Docker volume |
+| `looprig sandbox mcp`                                                       | Called by a harness: serves the MCP tools from the sandbox, where the record is kept                                                |
+| `looprig mcp config <harness> --sandbox`                                    | Prints the MCP entry that runs the server in the sandbox                                                                            |
+| `looprig --version`                                                         | Prints the version                                                                                                                  |
 
 `looprig <command> --help` shows a command's usage. Exit codes: `0` ok, `1`
 error, `2` "not yet" (gates or a verification failing).
 
 ### Environment variables
 
-| Variable          | Effect                                                         |
-| ----------------- | -------------------------------------------------------------- |
-| `LOOPRIG_ROOT`    | Use this directory as the project, instead of searching upward |
-| `LOOPRIG_DB`      | Use this file as the store                                     |
-| `LOOPRIG_JOURNAL` | `wal` to opt in to WAL journaling; the default is `delete`     |
+| Variable                   | Effect                                                               |
+| -------------------------- | -------------------------------------------------------------------- |
+| `LOOPRIG_ROOT`             | Use this directory as the project, instead of searching upward       |
+| `LOOPRIG_DB`               | Use this file as the store                                           |
+| `LOOPRIG_JOURNAL`          | `wal` to opt in to WAL journaling; the default is `delete`           |
+| `LOOPRIG_KEYS`             | Keep your signing key in this directory instead of `~/.looprig/keys` |
+| `NO_COLOR` / `FORCE_COLOR` | Turn the colour of the command line off, or on where it would be off |
+| `LOOPRIG_SANDBOX`          | Set to `1` inside the sandbox image. Do not set it yourself          |
 
 ## Extending looprig
 
@@ -1137,17 +1339,19 @@ A loop refers to it by the file's name:
 
 The function receives a `context` and the gate as written in the loop:
 
-| `context.`               | Gives                                                        |
-| ------------------------ | ------------------------------------------------------------ |
-| `root`                   | Absolute path of the repository                              |
-| `phase`                  | The current phase's definition                               |
-| `exec(command, options)` | Runs a shell command; resolves to `{code, timedOut, output}` |
-| `evidence(kind, scope)`  | Evidence records of that kind, in this `'phase'` or `'run'`  |
-| `outputs()`              | Outputs recorded so far in this run                          |
-| `approvals()`            | Human approvals granted in this phase                        |
-| `artifact(name)`         | The latest render of an artifact: `{path, sha256}` or null   |
-| `fingerprint()`          | The working tree's fingerprint now, or null outside git      |
-| `changes()`              | Files changed since the phase began, or null if unknowable   |
+| `context.`               | Gives                                                         |
+| ------------------------ | ------------------------------------------------------------- |
+| `root`                   | Absolute path of the repository                               |
+| `phase`                  | The current phase's definition                                |
+| `exec(command, options)` | Runs a shell command; resolves to `{code, timedOut, output}`  |
+| `evidence(kind, scope)`  | Evidence records of that kind, in this `'phase'` or `'run'`   |
+| `outputs()`              | Outputs recorded so far in this run                           |
+| `approvals()`            | Human approvals granted in this phase                         |
+| `artifact(name)`         | The latest render of an artifact: `{path, sha256}` or null    |
+| `fingerprint()`          | The working tree's fingerprint now, or null outside git       |
+| `changes()`              | Files changed since the phase began, or null if unknowable    |
+| `memories(prefix)`       | Active repository memories whose key starts with `prefix`     |
+| `phaseSnapshot()`        | The hashes taken when the phase began, by `unchanged` gate id |
 
 It returns `{pass, message}`, and may add an `evidence` object that is stored
 with the result. **The message is a prompt**: the agent reads it, so say what
@@ -1316,35 +1520,38 @@ understands JSON Schema:
 
 ## Status
 
-| Area                                                                        | State                                                                                     |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Store: SQLite, append-only hash-chained ledger                              | Built, tested                                                                             |
-| Loops, ten gate types, policy                                               | Built, tested                                                                             |
-| Observed evidence, observe mode, `allow`, the "could not be judged" outcome | Built, tested; freshness and `allow` need git                                             |
-| Invariants and break-glass; pinning of policy and custom gates              | Built, tested                                                                             |
-| Ledger head anchoring, `conformance`, signed approvals                      | Built, tested. Signing is opt-in; the passphrase prompt was run on a Windows console only |
-| Engine: runs, evidence, outputs, decisions, human approval                  | Built, tested                                                                             |
-| Orchestrator: routes, epochs, hop budget, no-progress halt                  | Built, tested                                                                             |
-| Memory and deterministic artifacts                                          | Built, tested                                                                             |
-| Activity record of every tool call and command                              | Built, tested                                                                             |
-| `looprig` CLI                                                               | Built, tested; used on this repository                                                    |
-| Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML                         | Built, tested; used on this repository                                                    |
-| MCP server, nineteen tools                                                  | Built, tested; driven by a model in Claude Code                                           |
-| MCP with Codex, Gemini CLI, OpenCode                                        | Expected from the protocol; **not tried**                                                 |
-| Hook adapters                                                               | Built, tested with documented payloads; **never run in a real harness**                   |
-| Custom gates from `.looprig/gates/`                                         | Built, tested                                                                             |
-| `sync` of skills and commands to each harness                               | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**                      |
-| JSON Schemas, `validate`, `hooks install`, `mcp config`                     | Built, tested                                                                             |
-| `setup`: harness detection, MCP entry, commands, skills                     | Built, tested; run on Windows only                                                        |
-| Commands from `agents.toml` (shared with dotagents)                         | Built, tested against local and `file://` git sources; not against GitHub                 |
-| Six flows: feature, bug, migration, tech-debt, product-idea, security       | Built; each driven end to end in tests with stand-in tools                                |
-| Application profile, `app_context`, context-file block                      | Built, tested; used on this repository. Block seen loaded by Claude Code                  |
-| `onboard` flow                                                              | Built, tested; run once from `/onboard` in Claude Code, to the human approval             |
-| Security phase in every flow; Semgrep, Trivy, Gitleaks                      | Built; tests use stand-ins. Run by hand with the real three, Windows only                 |
-| Autonomous driver (`looprig run`)                                           | Planned                                                                                   |
-| Docker sandbox                                                              | Planned                                                                                   |
-| Published packages                                                          | No; run from a clone                                                                      |
-| Tested on                                                                   | Windows 11 only. CI for Linux is written, never run                                       |
+| Area                                                                        | State                                                                                                        |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Store: SQLite, append-only hash-chained ledger                              | Built, tested                                                                                                |
+| Loops, ten gate types, policy                                               | Built, tested                                                                                                |
+| Observed evidence, observe mode, `allow`, the "could not be judged" outcome | Built, tested; freshness and `allow` need git                                                                |
+| Invariants and break-glass; pinning of policy and custom gates              | Built, tested                                                                                                |
+| Ledger head anchoring, `conformance`, signed approvals                      | Built, tested. Signing is opt-in; the passphrase prompt was run on a Windows console only                    |
+| Engine: runs, evidence, outputs, decisions, human approval                  | Built, tested                                                                                                |
+| Orchestrator: routes, epochs, hop budget, no-progress halt                  | Built, tested                                                                                                |
+| Memory and deterministic artifacts                                          | Built, tested                                                                                                |
+| Activity record of every tool call and command                              | Built, tested                                                                                                |
+| `looprig` CLI                                                               | Built, tested; used on this repository                                                                       |
+| Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML                         | Built, tested; used on this repository                                                                       |
+| MCP server, nineteen tools                                                  | Built, tested; driven by a model in Claude Code                                                              |
+| MCP with Codex, Gemini CLI, OpenCode                                        | Expected from the protocol; **not tried**                                                                    |
+| Hook adapters                                                               | Built, tested with documented payloads; every hook run in Claude Code, **none in Codex or Gemini CLI**       |
+| Custom gates from `.looprig/gates/`                                         | Built, tested                                                                                                |
+| `sync` of skills and commands to each harness                               | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**                                         |
+| JSON Schemas, `validate`, `hooks install`, `mcp config`                     | Built, tested                                                                                                |
+| `setup`: harness detection, MCP entry, commands, skills                     | Built, tested; run on Windows only                                                                           |
+| Commands from `agents.toml` (shared with dotagents)                         | Built, tested against local and `file://` git sources; not against GitHub                                    |
+| Six flows: feature, bug, migration, tech-debt, product-idea, security       | Built; each driven end to end in tests with stand-in tools                                                   |
+| Application profile, `app_context`, context-file block                      | Built, tested; used on this repository. Block seen loaded by Claude Code                                     |
+| `onboard` flow                                                              | Built, tested; run once from `/onboard` in Claude Code; approved by a person                                 |
+| `teach` flow: a student model taught to a teacher model's benchmark score   | Built; driven end to end in tests with stand-in models. No run with real models yet                          |
+| Security phase in every flow; Semgrep, Trivy, Gitleaks                      | Built; tests use stand-ins. Run by hand with the real three, Windows only                                    |
+| Viewer (`looprig view`): eight pages, live, read-only, on 127.0.0.1         | Built, tested; used on this repository, in Chrome on Windows only                                            |
+| Prompts and token use, recorded by the hooks                                | Built, tested; tokens are read for Claude Code only                                                          |
+| Autonomous driver (`looprig run`)                                           | Planned                                                                                                      |
+| Docker sandbox (`looprig sandbox`)                                          | Built, tested; looprig's server and record in it, used by Claude Code once; **no harness has run inside it** |
+| Published packages                                                          | No; run from a clone                                                                                         |
+| Tested on                                                                   | Windows 11 only. CI for Linux is written, never run                                                          |
 
 The design and its reasons are in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); the agreed order of work is
@@ -1374,7 +1581,8 @@ apps/
 packages/
   shared/              zero-dependency primitives: errors, hashing, ids, env
   core/                the engine: store, loops, gates, orchestrator, memory, artifacts
-  harness/             hook adapters for the four harnesses
+  harness/             per-harness adapters: hooks, settings, sync, setup, and the flows
+  viewer/              the read-only web page behind `looprig view`
   testing/             helpers shared by the test suites
   typescript-config/   the one tsconfig every package extends
   eslint-config/       the one ESLint config every package extends

@@ -3,11 +3,11 @@
 This document describes the whole design and is explicit about how much of it
 exists. Every section carries one of three labels:
 
-| Label        | Meaning                                                   |
-| ------------ | --------------------------------------------------------- |
-| **BUILT**    | TypeScript in `packages/`, passing build, lint and tests. |
-| **DESIGNED** | Described here; no code implements it.                    |
-| **PLANNED**  | Decided in outline only. No code, not even a draft.       |
+| Label        | Meaning                                                              |
+| ------------ | -------------------------------------------------------------------- |
+| **BUILT**    | TypeScript in `packages/` or `apps/`, passing build, lint and tests. |
+| **DESIGNED** | Described here; no code implements it.                               |
+| **PLANNED**  | Decided in outline only. No code, not even a draft.                  |
 
 Only **BUILT** sections describe behaviour you can rely on today.
 
@@ -65,7 +65,8 @@ hash(n) = sha256(hash(n-1) + "\n" + canonical({seq, run_id, kind, actor, payload
   the passphrase is taken only from a terminal (`CliIo.secret`, never an
   option or a variable): a signature shows someone typed it. Without one,
   it shows only that the key was used. Neither holds against an agent that
-  can watch the terminal or replace the program; that needs the sandbox.
+  can watch the terminal or replace the program; that needs the agent kept
+  off the machine, in the sandbox (§9).
 - The bytes that are hashed come from `canonicalJson`, pinned by golden
   vectors. It refuses a value JSON would silently change (`NaN`, `Infinity`,
   a `Map`, a `Set`) instead of hashing it as something else.
@@ -74,7 +75,7 @@ hash(n) = sha256(hash(n-1) + "\n" + canonical({seq, run_id, kind, actor, payload
   outside one. (A compile-time test proves the database handle is rejected.)
 
 **Projections.** `cursors`, `runs`, `gate_results`, `decisions`, `approvals`,
-`evidence`, `outputs`, `memories`, `artifacts` are current-state views of the
+`evidence`, `break_glass`, `outputs`, `memories`, `artifacts` are current-state views of the
 ledger. The rule: a mutation writes its event and its projection in the same
 transaction. The engine (§4) is what writes them.
 
@@ -94,8 +95,11 @@ cross-container behaviour itself has not been tested here._
 
 **Sandbox exclusivity.** While a sandbox owns the store it writes a marker
 file. A host process that finds a marker with a live owner refuses to open the
-store (`E_SANDBOX_OWNED`); a stale or malformed marker is cleared. Built and
-tested, though nothing writes the marker yet.
+store (`E_SANDBOX_OWNED`); a stale or malformed marker is cleared.
+`looprig sandbox run` writes it (`claimStoreForSandbox`) and removes it on
+every path. Built and tested. The marker guards against accidents, not
+against the agent: inside the container the owner's process id means
+nothing, so a looprig run there without `LOOPRIG_SANDBOX` set clears it.
 
 ## 2a. The activity record — BUILT
 
@@ -139,23 +143,23 @@ records carry a duration of 0.
 
 ## 3. Concepts
 
-| Concept             | What it is                                                                        | Status  |
-| ------------------- | --------------------------------------------------------------------------------- | ------- |
-| **Ledger**          | Append-only, hash-chained event log. The system of record.                        | BUILT   |
-| **Loop**            | A named, versioned, content-hashed sequence of phases.                            | BUILT   |
-| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.            | BUILT   |
-| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt. | BUILT   |
-| **Run**             | One execution of a loop. Advances a phase only when every gate passes.            | BUILT   |
-| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.    | BUILT   |
-| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.          | BUILT   |
-| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                      | BUILT   |
-| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                  | BUILT   |
-| **Output**          | A typed value a phase must record; what the orchestrator routes on.               | BUILT   |
-| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                          | BUILT   |
-| **Memory**          | Scoped lessons with supersession and full-text recall.                            | BUILT   |
-| **Code map**        | An index of the source tree: definitions, references, resolved imports.           | BUILT   |
-| **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.          | BUILT   |
-| **Sandbox**         | Docker image and runner for unattended runs.                                      | PLANNED |
+| Concept             | What it is                                                                                | Status |
+| ------------------- | ----------------------------------------------------------------------------------------- | ------ |
+| **Ledger**          | Append-only, hash-chained event log. The system of record.                                | BUILT  |
+| **Loop**            | A named, versioned, content-hashed sequence of phases.                                    | BUILT  |
+| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.                    | BUILT  |
+| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt.         | BUILT  |
+| **Run**             | One execution of a loop. Advances a phase only when every gate passes.                    | BUILT  |
+| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.            | BUILT  |
+| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.                  | BUILT  |
+| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                              | BUILT  |
+| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                          | BUILT  |
+| **Output**          | A typed value a phase must record; what the orchestrator routes on.                       | BUILT  |
+| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                                  | BUILT  |
+| **Memory**          | Scoped lessons with supersession and full-text recall.                                    | BUILT  |
+| **Code map**        | An index of the source tree: definitions, references, resolved imports.                   | BUILT  |
+| **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.                  | BUILT  |
+| **Sandbox**         | Docker image and runner: looprig's server and record, or a whole harness, in a container. | BUILT  |
 
 ## 4. Loops, phases and gates — BUILT
 
@@ -199,7 +203,8 @@ shows exactly which version of a loop executed.
 **Gate types:** `command` (exit code), `file` (glob exists or is
 absent), `grep`, `evidence` (a record of a given kind exists for this phase),
 `output` (a declared output is set and valid), `unchanged` (protected paths
-match their hashes at phase entry), `approval` (a human approved),
+match their hashes at phase entry), `scope` (no file outside the phase's
+`allow` globs changed since entry), `approval` (a human approved),
 `artifact` (rendered and unedited), and `custom` (a named gate registered with the engine; its return value is
 validated, so a gate that forgets to return a result fails).
 
@@ -230,8 +235,9 @@ validated, so a gate that forgets to return a result fails).
 ## 5. Bounded autonomy — BUILT
 
 The policy functions, decision recording and human approval are built and
-tested. A human approves, rejects and aborts with the `looprig` command line;
-those commands refuse to run inside an agent process.
+tested. A human approves and rejects with the `looprig` command line; those
+commands, with `break-glass`, `repin` and the `key` commands, refuse to run
+inside an agent process. `abort` is not restricted.
 
 Autonomy is a pure function, so every autonomous choice can be replayed from
 the ledger and explained.
@@ -397,8 +403,9 @@ the file.
 
 Details that matter in practice:
 
-- An artifact is never written into `.git`, `.looprig/state`, `.looprig/loops`,
-  `.looprig/artifacts` or directly into `.looprig`, and two artifacts may not
+- An artifact is never written into `.git`, into `state`, `loops`,
+  `artifacts`, `gates`, `skills`, `commands` or `schema` under `.looprig`, or
+  directly into `.looprig`, and two artifacts may not
   share an output path. `.looprig/reports/` and anywhere else in the
   repository is fine.
 - "Unedited" ignores line endings: artifacts are rendered with LF, and git on
@@ -447,7 +454,7 @@ carries a few lines of it, the `app_context` tool gives the whole, and
 `setup` and `update` keep a marked block in each harness's context file
 that points the agent at both.
 
-## 8. Harness compatibility — BUILT (MCP server, hooks, sync)
+## 8. Harness compatibility — BUILT (MCP server, hooks, sync, setup, flows)
 
 **The portable layer needs no adapter.** All four harnesses support MCP, Agent
 Skills (`SKILL.md`) and a context file. The MCP server (`apps/mcp`, built on
@@ -497,8 +504,10 @@ repository:
   gates/<name>.mjs        custom gates: code, run only when judged
   skills/<name>/SKILL.md  skills, written out per harness by sync
   commands/<name>.md      commands, written out per harness by sync
+  approvers.json          optional: the public keys whose approvals count
   schema/*.schema.json    JSON Schemas for editors (generated)
   sync.lock.json          what sync wrote (generated)
+  commands.lock.json      what commands install fetched (generated)
   state/looprig.db        the store, created on first use
 ```
 
@@ -518,18 +527,20 @@ does not affect a loop's hash; the schemas an editor reads are generated from
 the ones looprig parses with (`looprig schema`).
 
 **Hooks are the non-portable layer**, kept thin. One normalized lifecycle —
-`session-start`, `stop`, `pre-tool` — is translated per harness:
+`session-start`, `prompt`, `stop`, `pre-tool`, `pre-search`, `post-tool`,
+`post-tool-failure` — is translated per harness (the table shows the main
+ones):
 
-|                       | Claude Code                    | Codex CLI                                    | Gemini CLI                            | OpenCode                                               |
-| --------------------- | ------------------------------ | -------------------------------------------- | ------------------------------------- | ------------------------------------------------------ |
-| Hook config           | `.claude/settings.json`        | `.codex/hooks.json`                          | `.gemini/settings.json`               | plugin in `.opencode/plugins/`                         |
-| Agent finished a turn | `Stop`                         | `Stop`                                       | `AfterAgent`                          | `session.idle` event                                   |
-| Keep it working       | `decision: "block"` + `reason` | `decision: "block"` + `reason`               | `decision: "deny"` + `reason`         | re-prompt from the plugin                              |
-| Before a tool call    | `PreToolUse`                   | `PreToolUse`                                 | `BeforeTool`                          | `tool.execute.before` (throw)                          |
-| Skills read from      | `.claude/skills`               | `.agents/skills`                             | `.gemini/skills`, `.agents/skills`    | `.opencode/skills`, `.claude/skills`, `.agents/skills` |
-| Commands              | skills                         | —                                            | `.gemini/commands/*.toml`, `{{args}}` | `.opencode/commands/*.md`, `$ARGUMENTS`                |
-| MCP config            | `.mcp.json`                    | `[mcp_servers.<id>]` in `.codex/config.toml` | `mcpServers` in settings              | `mcp` in `opencode.json`                               |
-| Context file          | `CLAUDE.md`                    | `AGENTS.md`                                  | `GEMINI.md` (configurable)            | `AGENTS.md`                                            |
+|                       | Claude Code                           | Codex CLI                                    | Gemini CLI                            | OpenCode                                               |
+| --------------------- | ------------------------------------- | -------------------------------------------- | ------------------------------------- | ------------------------------------------------------ |
+| Hook config           | `.claude/settings.json`               | `.codex/hooks.json`                          | `.gemini/settings.json`               | plugin in `.opencode/plugins/`                         |
+| Agent finished a turn | `Stop`                                | `Stop`                                       | `AfterAgent`                          | `session.idle` event                                   |
+| Keep it working       | `decision: "block"` + `reason`        | `decision: "block"` + `reason`               | `decision: "deny"` + `reason`         | re-prompt from the plugin                              |
+| Before a tool call    | `PreToolUse`                          | `PreToolUse`                                 | `BeforeTool`                          | `tool.execute.before` (throw)                          |
+| Skills read from      | `.claude/skills`                      | `.agents/skills`                             | `.gemini/skills`, `.agents/skills`    | `.opencode/skills`, `.claude/skills`, `.agents/skills` |
+| Commands              | `.claude/commands/*.md`, `$ARGUMENTS` | —                                            | `.gemini/commands/*.toml`, `{{args}}` | `.opencode/commands/*.md`, `$ARGUMENTS`                |
+| MCP config            | `.mcp.json`                           | `[mcp_servers.<id>]` in `.codex/config.toml` | `mcpServers` in settings              | `mcp` in `opencode.json`                               |
+| Context file          | `CLAUDE.md`                           | `AGENTS.md`                                  | `GEMINI.md` (configurable)            | `AGENTS.md`                                            |
 
 **How much to trust this table.** The Codex, Gemini and OpenCode columns come
 from vendor documentation read on 2026-11-27. None of it has been exercised
@@ -587,13 +598,19 @@ against a real CLI. Three points are known to be uncertain:
   file, keeping everything else in it; `uninstall` removes exactly what was
   added. Both refuse to run inside an agent process: a stop hook affects
   every session in a repository, so installing it is a person's decision. By
-  default only the once-per-turn hooks are installed; the per-tool-call
-  recorders need `--all`, because of the latency below.
+  default every hook but the two that record each tool call is installed;
+  those recorders need `--all`, because of the latency below.
 
 **Established:** every event with payloads shaped as Claude Code documents
-them, in tests and through the built binary. **Not established:** any hook
-running inside a real harness. The Codex and Gemini CLI shapes follow their
-documentation only, and OpenCode has no hook file to generate.
+them, in tests and through the built binary; and every hook in Claude Code
+2.1.332 on Windows, in two headless sessions in throwaway projects
+(2026-11-28 and 2026-11-29). The first fired prompt, pre-tool, post-tool and
+stop; the second fired all seven, session-start, pre-search and
+post-tool-failure included. In both, a refused shell run was re-run through
+`looprig observe` and the run completed. **Not established:** an interactive
+session, macOS or Linux, a long piece of work, and any hook in Codex or
+Gemini CLI, whose shapes follow their documentation only. OpenCode has no
+hook file to generate.
 
 **Latency, measured.** A hook is a new process per call, and looprig's startup
 dominates it:
@@ -721,21 +738,26 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.looprig/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Six ship: `feature`, `bug`, `migration`, `tech-debt`, `product-idea` and
-`security`. They `include` `flows/shared`, which holds the gates they all
+Eight ship: `feature`, `bug`, `migration`, `tech-debt`, `product-idea`,
+`security`, `onboard` and `teach`. They `include` `flows/shared`, which holds the gates they all
 use:
 
-| Gate             | Passes when                                                                                                                                                                                                                                               |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doc-complete`   | A run document exists with every required section non-empty, numbered ids, cited URLs, named terms (`A01`…`A10`), and no open markers                                                                                                                     |
-| `ids-traced`     | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                            |
-| `units-isolated` | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones                                                                                                                                                   |
-| `tasks-done`     | Every task line in the plan is ticked                                                                                                                                                                                                                     |
-| `tests-run`      | The test command passes — or, for test-first, fails. With a report (JUnit, CTRF, Jest/Vitest, Playwright) it counts the tests, refuses a crash or an empty suite, and requires each test recorded as failing earlier (`proof/tests.json`) to pass by name |
-| `mutation-score` | The recorded mutation score meets a floor and has not dropped; optionally a mutation command exits 0                                                                                                                                                      |
-| `security-scan`  | Each scanner the loop file sets ran (`ran`) or found nothing (`clean`); a missing tool fails                                                                                                                                                              |
-| `visual-check`   | Work with a user interface has real screenshots: each is opened and must be an image of a minimum size that is not one flat colour. With a command, the gate runs it, reads its report, and counts only images written during that run                    |
-| `output-equals`  | A verdict output has the value that lets the phase pass                                                                                                                                                                                                   |
+| Gate              | Passes when                                                                                                                                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doc-complete`    | A run document exists with every required section non-empty, numbered ids, cited URLs, named terms (`A01`…`A10`), and no open markers                                                                                                                                     |
+| `ids-traced`      | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                                            |
+| `units-isolated`  | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones                                                                                                                                                                   |
+| `tasks-done`      | Every task line in the plan is ticked                                                                                                                                                                                                                                     |
+| `tests-run`       | The test command passes — or, for test-first, fails. With a report (JUnit, CTRF, Jest/Vitest, Playwright) it counts the tests, refuses a crash or an empty suite, and requires each test recorded as failing earlier (`proof/tests.json`) to pass by name                 |
+| `mutation-score`  | The recorded mutation score meets a floor and has not dropped; optionally a mutation command exits 0                                                                                                                                                                      |
+| `security-scan`   | Each scanner the loop file sets ran (`ran`) or found nothing (`clean`); a missing tool fails                                                                                                                                                                              |
+| `visual-check`    | Work with a user interface has real screenshots: each is opened and must be an image of a minimum size that is not one flat colour. With a command, the gate runs it, reads its report, and counts only images written during that run                                    |
+| `output-equals`   | A verdict output has the value that lets the phase pass                                                                                                                                                                                                                   |
+| `context-written` | Each named note about the application was written to memory during this run and is at least 80 characters (used by `onboard`)                                                                                                                                             |
+| `bench-defined`   | The run's benchmark names an instruction file and enough tasks, each scored by a command or a rubric, some held out. Runs nothing (the four `bench-` gates are used by `teach`)                                                                                           |
+| `bench-baseline`  | looprig ran the teacher model's command on every task and scored each answer; the scores are recorded as the bar                                                                                                                                                          |
+| `bench-met`       | looprig ran the student model's command on every task with the instruction file as it is now, and its score is within a margin of the teacher's, over all tasks and over the held-out ones. When it fails, its message names each task lost and where the two answers are |
+| `bench-kept`      | The instruction file still has the hash it was last measured with, and that measurement passed. Runs nothing                                                                                                                                                              |
 
 - **A run's documents live in `docs/<area>/<slug>/`**, the slug being the run's
   own output, so a document left by another run never satisfies a gate.
@@ -750,30 +772,122 @@ use:
   runs.
 - **Installed files belong to the project.** Installing again never replaces a
   file that differs from the flow's, unless forced.
+- **A model is a command, and looprig still calls none.** The `teach` flow
+  measures a model by running a command from the loop file once per task,
+  with the prompt in a file, and reading what comes back
+  (`flows/shared/gates/lib/bench.mjs`). Which model, and which vendor's
+  program, is the person's choice. A harness started this way has
+  `LOOPRIG_GATE` set, and every looprig hook does nothing in it: its stop
+  would otherwise judge the gate that started it, from inside itself.
+- **A judge model scores, and a number decides.** A task with a rubric is
+  graded by a model, out of ten. That is the one place a model's opinion
+  enters a gate, and it enters as a recorded number: the gate compares the
+  student's with the teacher's, and passes on the arithmetic. A judge that
+  gives no score makes the gate not judged, never passed.
 
 **Established:** each flow driven from its first phase to approval in tests,
 with shell built-ins standing in for test runners and scanners; the bundled
-CLI installs, validates and syncs all six. **Not established:** a run with a
-real model, or with the real Semgrep, Trivy and Gitleaks, which are not
-installed on the development machine.
+CLI installs, validates and syncs all eight. **Not established** in the test suite: a run with a real model, or with the
+real Semgrep, Trivy and Gitleaks. Those were run by hand only; ROADMAP.md
+says which and when. The `teach` flow has been driven only with shell
+commands standing in for its models (`src/flows_teach.test.ts`). Its default
+student command was run once by hand, the way a gate runs it, on Windows
+(2026-11-29); no teach run has been made with real models.
 
-## 9. The Docker sandbox — PLANNED
+## 9. The Docker sandbox — BUILT, NO HARNESS HAS RUN INSIDE IT
 
 Unattended runs need permissive harness flags, and those belong in a container.
+The container is also what keeps an agent away from the person's signing key,
+terminal and programs (§2).
 
 - An image with Node, looprig and the chosen harness CLIs. `better-sqlite3`
   ships Linux glibc and musl binaries, so the image needs no compiler.
 - The repository is bind-mounted; the process runs as a non-root user.
-- No host credentials are mounted. API keys pass through an explicit allow-list
-  of environment variables.
+- No host credentials are mounted, and none is needed. A harness logged in
+  inside the sandbox keeps that login in the sandbox's home, a Docker
+  volume. Keys and tokens that are set on the host pass through an explicit
+  allow-list of environment variables.
 - Network policy and memory/PID limits are configuration.
 - "Skip permissions" style flags are used **only** when `LOOPRIG_SANDBOX=1`.
 - The store's sandbox marker (§2) keeps host processes from writing while the
   container owns it.
 
-Two parts of this already exist in the store: DELETE journaling and the
-exclusivity marker. Nothing else is written, and none of it has been run under
-Docker.
+**Built:** `packages/harness/src/sandbox.ts` writes the image's Dockerfile and
+build context (the bundled CLI, and a manifest naming `better-sqlite3` at
+the version the host runs) and the `docker run` arguments: removed on exit,
+no capabilities, no new privileges, memory and process limits, `bridge` or
+`none` networking, the repository as the only mount, and variables passed by
+name from an allow-list. `looprig sandbox build` and `looprig sandbox run`
+(`apps/cli/src/commands/sandbox.ts`) run `docker` with them; `--print` shows
+what would run. `LOOPRIG_SANDBOX` counts as an agent marker, so the
+human-only commands are refused inside. Options that would weaken the
+container are refused before anything starts.
+
+**Established,** once, on Docker Desktop 29.9.3 (WSL 2) on Windows 11, in a
+throwaway project (2026-11-29):
+
+- The image builds, with Claude Code in it.
+- looprig's MCP server runs in a container (`looprig-mcp`, a second bundle
+  built beside the CLI's). Driven over stdio from the host, it listed its
+  19 tools, started a loop, observed a command and advanced the run to
+  completed, against the repository's store and against a volume.
+- With `--state volume`, the store is a Docker volume of the sandbox's own
+  (`LOOPRIG_DB=/looprig-state/looprig.db`). A later container found the run
+  there, with `ledger verify` and `conformance` passing; the repository's
+  store was not created, and the host was not kept out.
+- A container runs as uid 1000 with every capability set empty, `HOME` at
+  `/home/agent`, and only the repository mounted.
+- looprig in the container opens the bind-mounted store, records an
+  observed run, and the host afterwards advances the run on that evidence;
+  `ledger verify` and `conformance` pass.
+- While a container runs, the host is refused the store and a second
+  sandbox is refused; the marker is gone afterwards.
+- `--network none` cuts the network; `--memory` and `--pids` reach the
+  container's cgroup; the command's exit code comes back; standard input
+  is passed in; a variable named with `--env` arrives.
+- The human-only commands are refused inside. `claude` starts, and says it
+  is not logged in.
+
+The tests check the text of the Dockerfile and the arguments, and the
+hand-over of the store with a stand-in for `docker`; none of them starts a
+container.
+
+An image with all four harnesses builds too (about 2.5 GB, against 1.1 GB
+with Claude Code alone), and in it `claude` 2.1.332, `codex` 0.172.0,
+`gemini` 0.71.1 and `opencode` 1.19.6 each print their version.
+
+**The server in the sandbox, the harness outside.** `looprig sandbox mcp`
+runs the MCP server in a container with standard input and output passed
+through, its store in a volume unless told otherwise, no home and no
+terminal. `looprig mcp config <harness> --sandbox` prints the entry that
+makes a harness start it. The harness stays on the host under its own
+login; looprig's processes and its database are what move. Run once: a
+headless Claude Code 2.1.332 session, with no API key set, took a loop to
+completed through it, and the volume's record passed `ledger verify` and
+`conformance`. In this arrangement gate commands and observed runs execute
+in the container, not with the host's toolchain; the host's CLI and hooks
+read the repository's store, not the volume; and nothing in the volume can
+be approved.
+
+**Not established:** a harness working inside the sandbox (none has been
+logged in there); Codex, Gemini CLI or OpenCode against the server in the
+sandbox; a macOS or Linux host, where the container runs
+as the host user; a long run; and the store under concurrent use from the
+container.
+
+**Not built:** the "skip permissions" switch, which belongs to the
+autonomous driver; the person passes the harness's own flags after `--`.
+Network policy is `bridge` or `none`, with no allow-list of hosts. Nothing
+moves a record from a volume into the repository's store, and nothing in a
+volume can be approved: approval is refused inside the sandbox, and the
+signing key is not there. No harness has been pointed at
+`/opt/looprig/mcp.json`; only a stand-in client has spoken to the server.
+
+**What it does not protect.** The repository is mounted read-write, and
+looprig's definitions, custom gates and the harness's hook settings live in
+it. An agent in the sandbox can change them, and the host runs them
+afterwards. Run pins catch a changed policy, invariant or custom gate for a
+run already started; they do not cover hook settings.
 
 ## 10. Decisions
 
@@ -809,7 +923,8 @@ left is Node starting at all.
 
 What keeps a later rewrite cheap:
 
-- Nothing installs the per-tool-call hooks. Protected paths are still enforced
+- The per-tool-call recorders are installed only with `hooks install --all`.
+  Protected paths are still enforced
   deterministically by the `unchanged` gate when the agent stops, so the
   guard is an early warning, not the enforcement.
 - A hook's contract is a JSON payload on stdin and a JSON reply on stdout, so
@@ -824,23 +939,27 @@ the measured problem.
 
 ## 11. Packages and port order
 
-| Package                             | Contents                                                     | Status   |
-| ----------------------------------- | ------------------------------------------------------------ | -------- |
-| `@looprig/shared`                   | errors, hashing, canonical JSON, globbing, ids, env registry | BUILT    |
-| `@looprig/core` — store             | Drizzle schema, migrations, ledger                           | BUILT    |
-| `@looprig/core` — loops             | definitions, gates, policy                                   | BUILT    |
-| `@looprig/core` — engine            | runs, phases, cursor, evidence, outputs, decisions, approval | BUILT    |
-| `@looprig/core` — orchestrator      | route conditions, selection, epochs, hop budget              | BUILT    |
-| `@looprig/core` — memory, artifacts | memory, template language, rendering, verification           | BUILT    |
-| `@looprig/core` — project           | loading and validating `.looprig/*.json`                     | BUILT    |
-| `@looprig/core` — custom gates      | gates loaded from `.looprig/gates/*.mjs`                     | BUILT    |
-| `@looprig/core` — rest              | run leases                                                   | DESIGNED |
-| `@looprig/harness`                  | hook adapters and per-harness hook settings                  | BUILT    |
-| `sync` (in `@looprig/harness`)      | skills and commands written out per harness, with a lockfile | BUILT    |
-| `@looprig/mcp` (`apps/mcp`)         | MCP server over stdio                                        | BUILT    |
-| `looprig` (`apps/cli`)              | commands, including human-only approval                      | BUILT    |
-| autonomous driver                   | `looprig run`: drive a harness headlessly                    | PLANNED  |
-| sandbox                             | Docker image and runner                                      | PLANNED  |
+| Package                             | Contents                                                                                                                | Status   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------- |
+| `@looprig/shared`                   | errors, hashing, canonical JSON, globbing, ids, env registry                                                            | BUILT    |
+| `@looprig/core` — store             | Drizzle schema, migrations, ledger                                                                                      | BUILT    |
+| `@looprig/core` — loops             | definitions, gates, policy                                                                                              | BUILT    |
+| `@looprig/core` — engine            | runs, phases, cursor, evidence, outputs, decisions, approval                                                            | BUILT    |
+| `@looprig/core` — orchestrator      | route conditions, selection, epochs, hop budget                                                                         | BUILT    |
+| `@looprig/core` — memory, artifacts | memory, template language, rendering, verification                                                                      | BUILT    |
+| `@looprig/core` — project           | loading and validating `.looprig/*.json`                                                                                | BUILT    |
+| `@looprig/core` — custom gates      | gates loaded from `.looprig/gates/*.mjs`                                                                                | BUILT    |
+| `@looprig/core` — code map          | tree-sitter index of the source tree: symbols, references, affected files                                               | BUILT    |
+| `@looprig/core` — profile, activity | what a session is told about the application; the record of every tool call and command                                 | BUILT    |
+| `@looprig/core` — rest              | run leases                                                                                                              | DESIGNED |
+| `@looprig/harness`                  | hook adapters, hook and MCP settings, flows, setup, `agents.toml` commands, context files                               | BUILT    |
+| `sync` (in `@looprig/harness`)      | skills and commands written out per harness, with a lockfile                                                            | BUILT    |
+| `@looprig/mcp` (`apps/mcp`)         | MCP server over stdio                                                                                                   | BUILT    |
+| `looprig` (`apps/cli`)              | commands, including human-only approval                                                                                 | BUILT    |
+| `@looprig/viewer`                   | `looprig view`: a local, read-only web page of runs, decisions, prompts, activity and token use                         | BUILT    |
+| `@looprig/testing`                  | mechanical helpers shared by the test suites (private)                                                                  | BUILT    |
+| autonomous driver                   | `looprig run`: drive a harness headlessly                                                                               | PLANNED  |
+| sandbox                             | `looprig sandbox`: Docker image and runner; the MCP server in it used by Claude Code once; no harness has run inside it | BUILT    |
 
 Suggested order, each step ending green before the next begins: loops and
 gates → policy → engine and cursor → orchestrator → memory and artifacts → MCP

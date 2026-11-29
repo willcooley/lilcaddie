@@ -240,6 +240,60 @@ function assertNoSandboxOwner(stateDir: string): void {
 }
 
 /**
+ * Claims the store in `stateDir` for a sandbox this process is about to
+ * start: writes the marker that makes every other host process refuse to
+ * open the store until the returned function is called.
+ *
+ * The marker is this process's, so if it dies without releasing, the marker
+ * is stale and the next open clears it.
+ *
+ * @param startedAt When the sandbox was started, as `nowIso()` gives it.
+ * @returns What releases the claim. Safe to call more than once; it removes
+ *     the marker only while it is still this process's.
+ * @throws LooprigError `E_SANDBOX_OWNED` if another live sandbox owns the
+ *     store, and `E_STORE` if the marker cannot be written.
+ */
+export function claimStoreForSandbox(
+  stateDir: string,
+  startedAt: string
+): () => void {
+  // Refuses a second sandbox, and clears a marker a crashed one left.
+  assertNoSandboxOwner(stateDir);
+  const markerPath = path.join(stateDir, SANDBOX_MARKER);
+  const marker: SandboxMarker = {pid: process.pid, startedAt};
+  let created = false;
+  try {
+    fs.mkdirSync(stateDir, {recursive: true});
+    created = true;
+    // `wx`: a sandbox started between the check and here keeps its claim.
+    fs.writeFileSync(markerPath, JSON.stringify(marker), {flag: 'wx'});
+  } catch (error) {
+    // Only the marker already being there means another sandbox has it.
+    const taken = created && errorCode(error) === 'EEXIST';
+    throw new LooprigError(
+      `Could not claim the state store in ${stateDir} for a sandbox: ${errorChain(error)}`,
+      {
+        code: taken ? 'E_SANDBOX_OWNED' : 'E_STORE',
+        hint: 'If another sandbox has just started here, wait for it to finish. Otherwise check that this user may write to that directory.',
+        cause: error,
+      }
+    );
+  }
+  return () => {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(markerPath, 'utf8');
+    } catch {
+      // Already gone: released before, or cleared as stale.
+      return;
+    }
+    if (parseSandboxMarker(raw)?.pid === process.pid) {
+      fs.rmSync(markerPath, {force: true});
+    }
+  };
+}
+
+/**
  * Parses marker file contents. The file is external input — anything can be
  * in it — so it is parsed against the schema, never cast to the type.
  */

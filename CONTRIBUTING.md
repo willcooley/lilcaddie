@@ -17,11 +17,13 @@ pnpm verify      # build, typecheck, lint, test, format check
 
 ```
 apps/        things that run          cli, mcp
-packages/    libraries and config     shared, core, harness, testing,
+packages/    libraries and config     shared, core, harness, viewer, testing,
                                       typescript-config, eslint-config
 docs/        ENGINEERING (the rules), ARCHITECTURE (the design and its
              build status), ROADMAP (agreed work not yet built)
 .looprig/    this repository's own looprig project
+site/        the project's web page (GitHub Pages)
+.github/     CI (`pnpm verify` on Linux and Windows) and the Pages deploy
 ```
 
 Each package has a README saying what it is for and how to extend it, and so

@@ -1,6 +1,6 @@
 /**
- * How the page talks to its server: two reads, and a stream that says when to
- * read again.
+ * How the page talks to its server: a few reads, and a stream that says when
+ * to read them again.
  */
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {z} from 'zod';
@@ -11,9 +11,11 @@ import {
   recordsSchema,
   runDetailSchema,
   stateSchema,
+  teachSchema,
   type RecordsView,
   type RunDetailView,
   type StateView,
+  type TeachView,
 } from '../api.js';
 
 /** Reads one answer and parses it; a refusal becomes an Error with its text. */
@@ -36,6 +38,8 @@ export interface Watched {
   readonly state: StateView | null;
   /** The project's records by category, or null before the first answer. */
   readonly records: RecordsView | null;
+  /** The runs that teach a student model, or null before the first answer. */
+  readonly teach: TeachView | null;
   /** The selected run's history, or null while none is selected or loaded. */
   readonly detail: RunDetailView | null;
   /** Why the last read failed, or null when it worked. */
@@ -53,6 +57,7 @@ export interface Watched {
 export function useWatched(selectedRun: string | null): Watched {
   const [state, setState] = useState<StateView | null>(null);
   const [records, setRecords] = useState<RecordsView | null>(null);
+  const [teach, setTeach] = useState<TeachView | null>(null);
   const [detail, setDetail] = useState<RunDetailView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [connected, setConnected] = useState(true);
@@ -63,15 +68,19 @@ export function useWatched(selectedRun: string | null): Watched {
   const refresh = useCallback(async (): Promise<void> => {
     try {
       const run = selected.current;
-      const [nextState, nextRecords, nextDetail] = await Promise.all([
-        read(API.state, stateSchema),
-        read(API.records, recordsSchema),
-        run === null
-          ? Promise.resolve(null)
-          : read(`${API.run}${encodeURIComponent(run)}`, runDetailSchema),
-      ]);
+      const [nextState, nextRecords, nextTeach, nextDetail] = await Promise.all(
+        [
+          read(API.state, stateSchema),
+          read(API.records, recordsSchema),
+          read(API.teach, teachSchema),
+          run === null
+            ? Promise.resolve(null)
+            : read(`${API.run}${encodeURIComponent(run)}`, runDetailSchema),
+        ]
+      );
       setState(nextState);
       setRecords(nextRecords);
+      setTeach(nextTeach);
       // A slow answer for a run the reader has since left is dropped.
       if (selected.current === run) setDetail(nextDetail);
       setProblem(null);
@@ -105,5 +114,5 @@ export function useWatched(selectedRun: string | null): Watched {
     };
   }, [refresh]);
 
-  return {state, records, detail, problem, connected};
+  return {state, records, teach, detail, problem, connected};
 }

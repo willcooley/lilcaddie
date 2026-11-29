@@ -3,17 +3,19 @@
 Primitives every other looprig package builds on. No runtime dependencies, and
 it imports nothing else from this repository.
 
-| Module           | Holds                                                           |
-| ---------------- | --------------------------------------------------------------- |
-| `errors.ts`      | `LooprigError` (code + hint), `errorChain`, `assertNever`       |
-| `hash.ts`        | `sha256`, `canonicalJson` (stable bytes for hashing)            |
-|                  | `describeValue`: a value as text for a message; never hashed    |
-| `ids.ts`         | Branded ids: `newId`, `parseId`                                 |
-| `env.ts`         | The one registry of environment variables, and the clock        |
-| `glob.ts`        | Globbing, file hashing, `isInside` (path-escape check)          |
-| `text.ts`        | `truncate`, `tailLines`, `firstLine`, `stripBom`                |
-| `numbers.ts`     | `requireWhole`, `pageLimit`: checked page sizes and positions   |
-| `harness_ids.ts` | The supported harnesses and the hook events looprig understands |
+| Module           | Holds                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `errors.ts`      | `LooprigError` (code + hint), `errorChain`, `assertNever`                                     |
+| `hash.ts`        | `sha256`, `canonicalJson` (stable bytes for hashing)                                          |
+|                  | `describeValue`: a value as text for a message; never hashed                                  |
+| `ids.ts`         | Branded ids: `newId`, `parseId`                                                               |
+| `env.ts`         | The one registry of environment variables, and the clock                                      |
+| `glob.ts`        | Globbing, file hashing, `isInside` (path-escape check)                                        |
+| `text.ts`        | `truncate`, `tailLines`, `firstLine`, `stripBom`                                              |
+| `numbers.ts`     | `requireWhole`, `pageLimit`: checked page sizes and positions                                 |
+| `harness_ids.ts` | The supported harnesses, the hook events looprig understands, `PROJECT_DIR`, `NAME_PATTERN`   |
+| `theme.ts`       | The theme the command line and the viewer share: colours, what each means, as CSS and as ANSI |
+| `index.ts`       | The package's exports (the theme has its own entry, `@looprig/shared/theme`)                  |
 
 `canonicalJson` is what every ledger hash is made from, so its output is
 pinned by golden vectors in `vectors/canonical_json.json`: each input, the

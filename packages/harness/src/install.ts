@@ -254,6 +254,36 @@ export function hasLooprigHooks(root: string, harness: HarnessId): boolean {
 }
 
 /**
+ * How the hooks in a harness's settings file run looprig: what stands in
+ * front of ` hook <harness> <event>` in the first looprig hook found there.
+ * It is what a person chose with `--command` when installing, so it is how
+ * an agent in that repository can run looprig too.
+ *
+ * @returns null when the file holds no looprig hook, or the harness has no
+ *     settings file. Hooks installed somewhere else, such as the user's own
+ *     settings, are not looked for.
+ * @throws LooprigError `E_INVALID_INPUT` for a settings file that cannot be
+ *     read as one.
+ */
+export function installedHookCommand(
+  root: string,
+  harness: HarnessId
+): string | null {
+  const config = hookConfig(harness, 'looprig');
+  if (config === null) return null;
+  const settings = readSettings(path.join(root, config.file), config.file);
+  const ours = oursPattern(harness);
+  for (const command of Object.values(settings.hooks)
+    .flat()
+    .flatMap(commandsOf)) {
+    const match = ours.exec(command);
+    const runner = match === null ? '' : command.slice(0, match.index).trim();
+    if (runner !== '') return runner;
+  }
+  return null;
+}
+
+/**
  * Removes looprig's hooks for one harness from its settings file, leaving
  * every other hook and setting as it was.
  *

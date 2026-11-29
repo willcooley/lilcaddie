@@ -26,6 +26,7 @@ import {
 } from '../store/ledger.js';
 import type {ActivityRow} from '../store/schema.js';
 import {ledgerHead} from '../engine/history.js';
+import {tuneReport, type TuneReport} from '../engine/tuning.js';
 import {openStore} from '../store/store.js';
 import {findProjectRoot, resolveStoreFile} from './locate.js';
 
@@ -44,6 +45,8 @@ export interface ProjectRecord {
   activitySummary(runId?: RunId): ActivityCount[];
   /** The newest ledger event's number; see {@link ledgerHead}. */
   ledgerHead(): number;
+  /** How attempts came out beside what was shown; see {@link tuneReport}. */
+  tuneReport(): TuneReport;
   /** Releases the store. Call it when done; safe to call twice. */
   close(): void;
 }
@@ -63,6 +66,7 @@ export function openRecord(start: string): ProjectRecord {
     activity: query => queryActivity(store.db, query),
     activitySummary: runId => summarizeActivity(store.db, runId),
     ledgerHead: () => ledgerHead(store.db),
+    tuneReport: () => tuneReport(store.db),
     close: () => {
       store.close();
     },
