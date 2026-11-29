@@ -1,12 +1,25 @@
 # looprig
 
-A loop-engineering framework for coding agents.
+A harness extension for memory, context, and loop-engineering.
 
-An agent harness runs a loop: prompt, act, stop. looprig decides what happens
-around that loop — what the agent is told on entry, what must be true before
-it may stop, what happens when it is not, and what comes next — and keeps all
-of it in one SQLite file **outside** the harness. The work survives a session
-and continues in another tool: Claude Code, Codex, OpenCode or Gemini CLI.
+looprig plugs into the harness you already use — Claude Code, Codex, OpenCode
+or Gemini CLI — through MCP, hooks, skills and commands. The harness still
+runs the model. looprig keeps three things the harness does not keep for you,
+in one SQLite file **outside** it. The work survives a session and continues
+in another tool.
+
+- **Memory.** Lessons, decisions and the full history of every run, in a
+  tamper-evident ledger any harness can read.
+- **Context.** Where the work stands, what the application is, and where the
+  names in the task are defined, given to the agent before it reads a file.
+  The code map and the manifests supply the derived facts. A person approves
+  the notes that say what the application is for.
+- **Loop-engineering.** An agent harness runs a loop: prompt, act, stop.
+  looprig decides what happens around that loop — what the agent is told on
+  entry, what must be true before it may stop, what happens when it is not,
+  and what comes next.
+
+The loop is data, and looprig enforces it:
 
 - **Gates.** A phase ends only when deterministic checks pass: a command's
   exit code, a file, recorded evidence, protected paths left untouched. A
@@ -17,8 +30,6 @@ and continues in another tool: Claude Code, Codex, OpenCode or Gemini CLI.
 - **An orchestrator that only routes.** Between loops it reads recorded
   outputs, artifacts and gate results and picks the next loop. It never asks
   a model what to do next.
-- **External memory.** Lessons, decisions and the full history of every run,
-  in a tamper-evident ledger any harness can read.
 - **Deterministic artifacts.** Reports rendered from the ledger: the same
   records give the same bytes, and an edited report fails its gate.
 
@@ -28,8 +39,59 @@ and continues in another tool: Claude Code, Codex, OpenCode or Gemini CLI.
 > Claude Code, in two short sessions; the other three harnesses are untested. See
 > [Status](#status).
 
+## How this differs from a Ralph loop
+
+A [Ralph loop](https://ghuntley.com/ralph/) is a small outer program around one
+coding agent. In the form Geoffrey Huntley published, it is a Bash loop: feed
+one prompt file to the agent, wait for that process to exit, and feed the same
+file again.
+
+```sh
+while :; do cat PROMPT.md | claude ; done
+```
+
+Each pass starts with an empty context. What survives is what the pass left on
+disk: the code, the git history, and the files the prompt tells the next pass
+to read. The loop ends when a person stops it. Huntley's point is the
+repetition. The same prompt, applied again to the files, is the whole
+technique, and he describes it as deterministically bad in an undeterministic
+world.
+
+The form most often installed in Claude Code is a plugin that repeats inside
+one session. A stop hook blocks the agent from leaving and feeds the same
+prompt back. The agent is let out when its own text contains an agreed
+completion promise, or when an iteration cap is reached. The plugin's notes
+treat the cap as the safety mechanism, because the promise is a string the
+model prints. The passes share one context window. Huntley's loop gives each
+pass a fresh one.
+
+Both keep one agent on one task by repeating one prompt. looprig leaves that
+agent in its harness and extends the harness: memory of what earlier sessions
+recorded, context for the session that is starting, and loop-engineering that
+judges the work. It applies the same way whichever of the four harnesses is
+doing the work.
+
+|                          | Ralph loop                                                                    | looprig                                                                                                                                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What repeats             | One prompt, for the whole job                                                 | A named sequence of phases. Each phase has its own instructions, in `.looprig/loops/*.json`                                                                                                   |
+| When a pass ends         | The agent exits, or its text contains the completion promise                  | Every exit gate of the current phase passes. looprig runs the checks and records the verdict. The agent is told that verdict                                                                  |
+| Where the work is kept   | The session, plus the files and commits the agent can rewrite                 | One SQLite file outside the harness: an append-only, hash-chained ledger, and tables for the current phase. Claude Code, Codex, OpenCode and Gemini CLI read that file                        |
+| What comes next          | Whatever the same prompt leads the model to do                                | Between loops, an orchestrator reads recorded outputs, artifacts and gate results and picks the next loop. It never asks a model                                                              |
+| How long it runs         | Until a person stops the Bash loop, or until the promise or the iteration cap | A policy: retry a set number of times, go back to a phase, escalate to a person, or abort. The same failure, unchanged, escalates early. Irreversible decisions wait for a person             |
+| What the result rests on | The files on disk, and the model's account of them. A promise matches as text | A command looprig ran itself, against the tree as it stands now. A test report carried forward, so a deleted or renamed test fails a later phase. A report rendered from the ledger, unedited |
+
+looprig's own stop hook is the same kind of harness event, and it does a
+different job. It evaluates the current phase's gates. When they fail it
+sends the agent back with the failure. When the budget is spent it escalates
+the run and releases the agent.
+
+A Ralph loop can still be the thing that keeps a harness turning. looprig is
+the extension that harness is held to while it turns: the memory, the
+context, the phase, the gates, the budget, and the record.
+
 ## Contents
 
+- [How this differs from a Ralph loop](#how-this-differs-from-a-ralph-loop)
 - [Setup](#setup)
 - [Setting up a repository](#setting-up-a-repository)
 - [Your first loop](#your-first-loop)
@@ -51,7 +113,7 @@ Requires **Node 22.18 or newer** and **pnpm 10**. No C++ toolchain is needed:
 the SQLite driver ships prebuilt binaries.
 
 ```sh
-git clone <this repository> looprig
+git clone https://github.com/willcooley/looprig.git
 cd looprig
 pnpm install
 pnpm build
@@ -1219,7 +1281,7 @@ What it does not do:
 | `looprig index [--full]`                                                    | Builds or refreshes the code map of the source tree                                                                                 |
 | `looprig context`                                                           | Shows what looprig knows about the application                                                                                      |
 | `looprig view [--port] [--no-open]`                                         | Opens a live, read-only page of the project: inbox, overview, runs, usage, workflows, decisions, prompts, activity                  |
-| `looprig map search\|file\|refs\|affected`                                  | Asks the code map where things are and what depends (`--limit`; `--kind` on search, `--depth` on affected)                          | refs\|affected`                              | Asks the code map where things are and what depends |
+| `looprig map search\|file\|refs\|affected`                                  | Asks the code map where things are and what depends (`--limit`; `--kind` on search, `--depth` on affected)                          |
 | `looprig commands install [--check] [--force] [--no-sync]`                  | Installs the commands `agents.toml` declares                                                                                        |
 | `looprig start <loop> [--goal] [--force]`                                   | Starts a loop. `--force` aborts a live run first                                                                                    |
 | `looprig route [--dry-run]`                                                 | Lets the orchestrator choose the next loop                                                                                          |
@@ -1228,7 +1290,7 @@ What it does not do:
 | `looprig pause` / `resume`                                                  | Holds and releases the active run                                                                                                   |
 | `looprig abort [<run-id>] [--reason]`                                       | Ends a live run                                                                                                                     |
 | `looprig reset [--goal]`                                                    | Begins a new epoch after `$done` or a halt                                                                                          |
-| `looprig approve [<run-id>\|<decision-id>] [--note] [--by]`                 | <decision-id>]`                                                                                                                     | **Human only.** Approves a decision or a run |
+| `looprig approve [<run-id>\|<decision-id>] [--note] [--by]`                 | **Human only.** Approves a decision or a run                                                                                        |
 | `looprig reject <decision-id> [--note] [--by]`                              | **Human only.** Rejects a pending decision                                                                                          |
 | `looprig break-glass --reason <text> [<run-id>]`                            | **Human only.** Allows a change to an invariant file: one run, limited time (`--path`, `--minutes`, `--by`)                         |
 | `looprig repin [<run-id>] [--note] [--by]`                                  | **Human only.** Accepts, for one run, a change to the policy, invariants or a custom gate                                           |
