@@ -40,6 +40,7 @@ import {
 } from '@looprig/shared';
 
 import type {EvidenceSource} from '../store/schema.js';
+import {commandRunner, execOnRunner} from './remote_exec.js';
 import {
   DEFAULT_GATE_TIMEOUT_MS,
   checkOutput,
@@ -240,6 +241,9 @@ function killProcessTree(child: ChildProcess): void {
  * Resolves for a failing command; a non-zero exit is a result, not an error.
  * On timeout the command's whole process tree is killed before resolving.
  *
+ * Where a runner is named (looprig in the sandbox), the command is run by
+ * the runner, on the person's machine, and its result is given here.
+ *
  * @throws LooprigError `E_INVALID_INPUT` if `cwd` escapes the repository or
  *     is not a directory.
  */
@@ -248,6 +252,26 @@ export async function execCommand(
   command: string,
   options: ExecOptions = {}
 ): Promise<ExecResult> {
+  const runner = commandRunner();
+  if (runner === undefined) return execCommandHere(root, command, options);
+  // Checked here as well as there: a gate with a bad `cwd` is told so the
+  // same way wherever its command runs.
+  assertCwdInside(root, options);
+  return execOnRunner(
+    runner,
+    command,
+    options,
+    options.timeoutMs ?? DEFAULT_GATE_TIMEOUT_MS
+  );
+}
+
+/**
+ * The directory a command runs in.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` if it escapes the repository or is
+ *     not a directory.
+ */
+function assertCwdInside(root: string, options: ExecOptions): string {
   // Validate before spawning anything (ENGINEERING.md D2).
   const cwd = path.resolve(root, options.cwd ?? '.');
   if (cwd !== path.resolve(root) && !isInside(root, cwd)) {
@@ -269,6 +293,22 @@ export async function execCommand(
       }
     );
   }
+  return cwd;
+}
+
+/**
+ * {@link execCommand}, always in this process's own machine: what a runner
+ * does with the commands it is sent.
+ *
+ * @throws LooprigError as `execCommand` does.
+ */
+export async function execCommandHere(
+  root: string,
+  command: string,
+  options: ExecOptions = {}
+): Promise<ExecResult> {
+  // Validate before spawning anything (ENGINEERING.md D2).
+  const cwd = assertCwdInside(root, options);
   const timeoutMs = options.timeoutMs ?? DEFAULT_GATE_TIMEOUT_MS;
   return new Promise<ExecResult>(resolve => {
     // A gate IS a shell command, written in the loop file by a person. It is

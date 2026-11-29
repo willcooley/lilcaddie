@@ -28,6 +28,11 @@ const MIN_TASKS = 5;
 const MIN_HOLDOUT = 1;
 /** How far under the teacher the student may score, of 1. */
 const MARGIN = 0.05;
+/**
+ * The same for the held-out tasks alone. Wider, because they are few: over
+ * two of them, one mark out of ten from a judge is 0.05.
+ */
+const HELD_OUT_MARGIN = 0.1;
 /** Rewrites of the instructions before the run goes to a person. */
 const ROUNDS = 8;
 
@@ -42,6 +47,7 @@ const MEASURED = custom('bench-met', {
   teacher: '__TEACHER_COMMAND__',
   judge: '__JUDGE_COMMAND__',
   margin: MARGIN,
+  heldOutMargin: HELD_OUT_MARGIN,
 });
 /** What no phase after the benchmark is agreed may change. */
 const BENCHMARK = [`docs/${AREA}/*/bench.json`];
@@ -139,6 +145,7 @@ const PHASES = [
       must: [
         'Give every task an §id§ in lower case, digits and hyphens, used once.',
         'Write each §prompt§ so that it stands alone with the instructions: name every fact the answer needs.',
+        'Make a §check§ accept every right answer, not one way of writing it. Where two different texts can both be right (the same value written two ways, the same items in another order, an answer with or without a code block around it), accept each of them, or score the task with a §rubric§ instead. A check that fails a right answer teaches the student the teacher’s habits, not the work, and it cannot be corrected once the benchmark is approved.',
         'Write a §rubric§ as things to look for, not as praise. "Names the 30-day limit" can be graded; "is helpful" cannot.',
         'Write a §check§ that fails for a wrong answer, using only programs this machine has: looprig runs it in the same shell as every gate command (§cmd§ on Windows, §sh§ elsewhere). Try it by hand on a right answer and on a wrong one before you rely on it.',
       ],
@@ -271,7 +278,7 @@ const PHASES = [
       ],
       done: [
         `looprig ran the student command for every task with the instruction file as it is now, and the student’s score over all the tasks is within ${MARGIN.toFixed(2)} of the teacher’s.`,
-        `Its score over the held-out tasks alone is within ${MARGIN.toFixed(2)} of the teacher’s over those tasks.`,
+        `Its score over the held-out tasks alone is within ${HELD_OUT_MARGIN.toFixed(2)} of the teacher’s over those tasks. That margin is wider because they are few.`,
         `After each measurement that found the student behind, §${F}/lessons.md§ has a §## Round <n>§ heading for it before the next one.`,
         'The benchmark, the baseline and the teacher’s answers are unchanged.',
       ],
@@ -311,7 +318,7 @@ const PHASES = [
       stop: [NOT_JUDGED],
       done: [
         'looprig ran the student command for every task once more, with the instruction file unchanged.',
-        `The student’s score is again within ${MARGIN.toFixed(2)} of the teacher’s, over all the tasks and over the held-out ones.`,
+        `The student’s score is again within ${MARGIN.toFixed(2)} of the teacher’s over all the tasks, and within ${HELD_OUT_MARGIN.toFixed(2)} over the held-out ones.`,
       ],
       handoff:
         'The ship phase asks a person to approve the instructions as they were measured here. Changing them after this sends the run back to be measured again.',

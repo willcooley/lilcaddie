@@ -116,6 +116,11 @@ export type WorkflowView = Readonly<z.infer<typeof workflowSchema>>;
 export const stateSchema = z.object({
   /** The repository's folder name. */
   project: z.string(),
+  /**
+   * The server's clock when this was read. The page has none of its own, and
+   * says "today" and "yesterday" against this one.
+   */
+  now: z.string(),
   /** The newest ledger event's number; grows whenever anything happens. */
   head: z.number(),
   cursor: z.object({
@@ -154,6 +159,8 @@ export const stateSchema = z.object({
       runId: z.string().nullable(),
       /** The run's workflow, when the event belongs to a run shown. */
       loop: z.string().nullable(),
+      /** The payload as compact JSON, cut short if long. */
+      payload: z.string(),
     })
   ),
 });
@@ -369,6 +376,8 @@ const measurementSchema = z.object({
   /** The same over the held-out tasks alone; null when none is held out. */
   studentHeldOut: z.number().nullable(),
   teacherHeldOut: z.number().nullable(),
+  /** What the student had to reach over the held-out tasks. */
+  neededHeldOut: z.number().nullable(),
   pass: z.boolean(),
 });
 export type MeasurementView = Readonly<z.infer<typeof measurementSchema>>;
@@ -440,6 +449,8 @@ const agentMessageSchema = z.object({
   taskId: z.string().nullable(),
   /** The number of the message it answers, if it said. */
   replyTo: z.number().nullable(),
+  /** The interface that recorded it and the caller it knew. */
+  sentBy: z.string(),
   createdAt: z.string(),
 });
 export type AgentMessageView = Readonly<z.infer<typeof agentMessageSchema>>;
@@ -503,6 +514,105 @@ export const agentsSchema = z.object({
 });
 export type AgentsView = Readonly<z.infer<typeof agentsSchema>>;
 
+/**
+ * Whether a checkout holds a looprig project:
+ *
+ *   ready       it does, and has a record to read
+ *   unused      it does, and nothing has been run in it yet
+ *   absent      it does not, or its folder is gone
+ *   unreadable  it does, and its definitions or record could not be read
+ */
+export const WORK_STATES = ['ready', 'unused', 'absent', 'unreadable'] as const;
+export type WorkState = (typeof WORK_STATES)[number];
+
+const workItemSchema = z.object({
+  /** What the page names this checkout by when it asks about it. */
+  id: z.string(),
+  /** Where it is on disk. */
+  path: z.string(),
+  /** The branch checked out; null when detached. */
+  branch: z.string().nullable(),
+  /** True for the repository's main checkout. */
+  main: z.boolean(),
+  /** True for the checkout the viewer was started in. */
+  here: z.boolean(),
+  /** True for the checkout this answer was asked about. */
+  viewing: z.boolean(),
+  locked: z.boolean(),
+  /** True when its folder is gone and git would prune it. */
+  missing: z.boolean(),
+  /** Files that differ from the last commit; null when that cannot be told. */
+  changes: z.number().nullable(),
+  project: z.enum(WORK_STATES),
+  /** Why it could not be read, when it could not. */
+  problem: z.string().nullable(),
+  /** The run that says how the work stands: the live one, else the newest. */
+  run: runSchema.nullable(),
+  /** How many runs its record holds. */
+  runs: z.number(),
+  /** Questions and held runs waiting on a person there. */
+  waiting: z.number(),
+  /** What Worktrunk adds about its branch; null without Worktrunk. */
+  forge: z
+    .object({
+      pr: z.object({number: z.number(), url: z.string().nullable()}).nullable(),
+      checks: z.string().nullable(),
+      marker: z.string().nullable(),
+      ahead: z.number().nullable(),
+      behind: z.number().nullable(),
+    })
+    .nullable(),
+});
+export type WorkItemView = Readonly<z.infer<typeof workItemSchema>>;
+
+/** Every checkout of the repository and the work going on in each. */
+export const workSchema = z.object({
+  /** The repository's name: its main checkout's folder. */
+  application: z.string(),
+  /** False when the folder is not in a git repository. */
+  git: z.boolean(),
+  /** True when Worktrunk answered, so pull requests and checks are known. */
+  worktrunk: z.boolean(),
+  /** The main checkout first. */
+  items: z.array(workItemSchema),
+});
+export type WorkView = Readonly<z.infer<typeof workSchema>>;
+
+const applicationSchema = z.object({
+  /** What the page names its main checkout by. */
+  id: z.string(),
+  /** The repository's name: its main checkout's folder. */
+  name: z.string(),
+  /** Where its main checkout is. */
+  path: z.string(),
+  /** True for the repository the viewer was started in. */
+  here: z.boolean(),
+  /** Why it could not be read, when it could not. */
+  problem: z.string().nullable(),
+  /** Its checkouts and the work in each, the main one first. */
+  items: z.array(workItemSchema),
+});
+export type ApplicationView = Readonly<z.infer<typeof applicationSchema>>;
+
+/**
+ * The applications a person works on: the repository the viewer was started
+ * in, then those they added to their list.
+ */
+export const applicationsSchema = z.object({
+  /** Where the list is kept. */
+  file: z.string(),
+  /** Why the list could not be read, when it could not. */
+  problem: z.string().nullable(),
+  applications: z.array(applicationSchema),
+});
+export type ApplicationsView = Readonly<z.infer<typeof applicationsSchema>>;
+
+/**
+ * The name of the query parameter that says which checkout a request is
+ * about. Without it, a request is about the one the viewer was started in.
+ */
+export const CHECKOUT_PARAM = 'w';
+
 /** What the server sends instead when it cannot answer. */
 export const problemSchema = z.object({error: z.string()});
 export type ProblemView = Readonly<z.infer<typeof problemSchema>>;
@@ -516,6 +626,10 @@ export const API = {
   records: '/api/records',
   /** The runs that teach a student model, with their scores. */
   teach: '/api/teach',
+  /** The applications on a person's list and the work in each. */
+  applications: '/api/applications',
+  /** Every checkout of the repository and the work in each. */
+  work: '/api/work',
   /** The agents, who sent what to whom, and the tasks handed over. */
   agents: '/api/agents',
   /** A server-sent event stream: one `change` event each time `head` grows. */

@@ -10,10 +10,18 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {openProject} from '@looprig/core';
-import {exitWith, printThenExit, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  exitWith,
+  printThenExit,
+  writeFixture,
+} from '@looprig/testing';
 
 import {connectRecorded} from './serve.js';
 import {createMcpServer} from './server.js';
+
+// evidence_observe runs shell commands, in a git repository each test builds.
+allowLongTests();
 
 let root: string;
 let client: Client;

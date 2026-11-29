@@ -12,8 +12,16 @@ import {worktreeFingerprint} from '../orchestrator/worktree.js';
 import {appendEvent, queryEvents, verifyChain} from '../store/ledger.js';
 import {artifacts} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
-import {exitWith, sleepFor, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  exitWith,
+  sleepFor,
+  writeFixture,
+} from '@looprig/testing';
 import {Engine} from './engine.js';
+
+// Routes and fingerprints run shell commands and git.
+allowLongTests();
 
 let root: string;
 let store: Store;

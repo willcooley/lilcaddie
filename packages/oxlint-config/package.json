@@ -1,0 +1,25 @@
+{
+  "name": "@looprig/oxlint-config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The one Oxlint configuration every looprig package extends. Enforces docs/ENGINEERING.md.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./plugin": "./plugin.js"
+  },
+  "files": [
+    "index.js",
+    "plugin.js"
+  ],
+  "dependencies": {
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:"
+  },
+  "peerDependencies": {
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

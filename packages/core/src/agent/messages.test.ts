@@ -44,6 +44,10 @@ describe('agent messages', () => {
       const page = record.queryLedger({kind: MESSAGE_EVENT});
       expect(page.events).toHaveLength(1);
       expect(page.events[0]?.seq).toBe(sent.seq);
+      // Who looprig saw send it is the event's actor, not part of what
+      // the message says.
+      expect(page.events[0]?.actor).toBe('test');
+      expect(sent.sentBy).toBe('test');
       expect(page.events[0]?.payload).toEqual({
         from: 'orchestrator',
         to: 'codex',

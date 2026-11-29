@@ -14,6 +14,15 @@ export const HUB_PATHS = {
   stream: '/stream',
 } as const;
 
+/**
+ * The header a client names itself in: the actor recorded on the ledger
+ * event, so that a message sent through the hub says which interface sent
+ * it just as one recorded without a hub does.
+ */
+export const ACTOR_HEADER = 'x-looprig-actor';
+/** What an actor may be: short, and nothing that could break a header. */
+export const ACTOR_PATTERN = /^[\w:.@ -]{1,120}$/;
+
 /** The name of the event a streamed message is sent as. */
 export const MESSAGE_STREAM_EVENT = 'message';
 

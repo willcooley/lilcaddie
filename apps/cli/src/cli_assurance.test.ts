@@ -9,6 +9,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV} from '@looprig/shared';
 import {
+  allowLongTests,
   clearLooprigEnv,
   exitWith,
   printThenExit,
@@ -17,6 +18,9 @@ import {
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
+
+// observe and the gates run shell commands, in a git repository each test builds.
+allowLongTests();
 
 let root: string;
 

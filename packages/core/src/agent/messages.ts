@@ -57,10 +57,19 @@ export const messageInputSchema = z.strictObject({
 });
 export type MessageInput = z.infer<typeof messageInputSchema>;
 
-/** A recorded message: what was sent, its number in the ledger, and when. */
+/**
+ * A recorded message: what was sent, its number in the ledger, when, and
+ * which interface recorded it.
+ */
 export const agentMessageSchema = messageInputSchema.extend({
   seq: z.number().int().positive(),
   createdAt: z.string().min(1),
+  /**
+   * The ledger event's actor: the interface that recorded the message and
+   * the caller it knew, e.g. `mcp:claude-code` or `cli:alice`. `from` is
+   * what the message says; this is who looprig saw send it.
+   */
+  sentBy: z.string(),
 });
 export type AgentMessage = z.infer<typeof agentMessageSchema>;
 
@@ -89,7 +98,12 @@ export function recordMessage(
     actor,
     payload: parsed,
   });
-  return {...parsed, seq: event.seq, createdAt: event.createdAt};
+  return {
+    ...parsed,
+    seq: event.seq,
+    createdAt: event.createdAt,
+    sentBy: actor,
+  };
 }
 
 /**
@@ -115,6 +129,7 @@ export function messagesAfter(
       seq: events.seq,
       payload: events.payload,
       createdAt: events.createdAt,
+      actor: events.actor,
     })
     .from(events)
     .where(and(...filters))
@@ -129,12 +144,14 @@ function toMessage(row: {
   readonly seq: number;
   readonly payload: string;
   readonly createdAt: string;
+  readonly actor: string;
 }): AgentMessage {
   // Our own database is still outside the process (ENGINEERING.md D1).
   return agentMessageSchema.parse({
     ...parsePayload(row.payload),
     seq: row.seq,
     createdAt: row.createdAt,
+    sentBy: row.actor,
   });
 }
 
@@ -151,6 +168,7 @@ export function latestMessages(conn: Conn, limit?: number): AgentMessage[] {
       seq: events.seq,
       payload: events.payload,
       createdAt: events.createdAt,
+      actor: events.actor,
     })
     .from(events)
     .where(eq(events.kind, MESSAGE_EVENT))

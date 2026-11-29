@@ -165,6 +165,9 @@ describe('a teach run, as the page is given it', () => {
       ['teach', 0.4, 0.85, 0, false],
       ['teach', 0.9, 0.85, 1, true],
     ]);
+    // Recorded without a held-out bar of its own: the margin over every
+    // task, 0.05 here, is what applied.
+    expect(run.measurements[0]?.neededHeldOut).toBeCloseTo(0.95);
   });
 
   it('assesses each task against the teacher, the furthest behind first, and shows no score for a held-out one', async () => {
@@ -249,6 +252,7 @@ describe('a teach run, as the page is given it', () => {
       expect(view.runs[0]?.measurements[0]).toMatchObject({
         studentHeldOut: null,
         teacherHeldOut: null,
+        neededHeldOut: null,
       });
     } finally {
       session.close();

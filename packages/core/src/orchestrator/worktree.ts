@@ -207,3 +207,65 @@ export function changedWorktreeFiles(root: string): string[] | null {
     ),
   ].sort();
 }
+
+/**
+ * One checkout of a repository: its main one, or one added beside it with
+ * `git worktree add` (which is what tools such as Worktrunk do).
+ */
+export interface GitWorktree {
+  /** Where it is, as git prints it: absolute, with forward slashes. */
+  readonly path: string;
+  /** The commit checked out, or null before the first commit. */
+  readonly head: string | null;
+  /** The branch checked out, without `refs/heads/`; null when detached. */
+  readonly branch: string | null;
+  /** True for the repository's main checkout, which git lists first. */
+  readonly main: boolean;
+  /** True when it is locked against being pruned or moved. */
+  readonly locked: boolean;
+  /** True when its folder is gone, so `git worktree prune` would drop it. */
+  readonly prunable: boolean;
+}
+
+const BRANCH_PREFIX = 'refs/heads/';
+
+/**
+ * Lists every checkout of the repository `root` is in, the main one first.
+ * A bare repository's own entry is left out: nothing is checked out there.
+ *
+ * @returns null when `root` is not in a git repository or git is unavailable.
+ */
+export function listGitWorktrees(root: string): GitWorktree[] | null {
+  const listed = git(root, ['worktree', 'list', '--porcelain']);
+  if (listed === null) return null;
+  const worktrees: GitWorktree[] = [];
+  // One block of `name value` lines per checkout, blocks parted by a blank line.
+  for (const [index, block] of listed.split(/\r?\n\r?\n/).entries()) {
+    const fields = new Map<string, string>();
+    for (const line of block.split(/\r?\n/)) {
+      if (line === '') continue;
+      const space = line.indexOf(' ');
+      fields.set(
+        space < 0 ? line : line.slice(0, space),
+        space < 0 ? '' : line.slice(space + 1)
+      );
+    }
+    const where = fields.get('worktree');
+    if (where === undefined || fields.has('bare')) continue;
+    const branch = fields.get('branch');
+    worktrees.push({
+      path: where,
+      head: fields.get('HEAD') ?? null,
+      branch:
+        branch === undefined
+          ? null
+          : branch.startsWith(BRANCH_PREFIX)
+            ? branch.slice(BRANCH_PREFIX.length)
+            : branch,
+      main: index === 0,
+      locked: fields.has('locked'),
+      prunable: fields.has('prunable'),
+    });
+  }
+  return worktrees;
+}

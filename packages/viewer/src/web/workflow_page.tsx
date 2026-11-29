@@ -1,26 +1,21 @@
 /**
  * The workflows page: what this project defines. Every workflow on the left,
- * searchable and filterable; the selected one in the middle, as it is
- * written, with its phases in order and the runs made of it; and one phase
- * opened on the right.
+ * searchable and filterable; the selected one beside it, as it is written:
+ * what it is for, how to start it, its phases in order with what each asks
+ * and what each checks, and the runs made of it.
  *
- * A run is not told here. Each run listed opens on its own page.
+ * Nothing has to be clicked to learn what a phase does. A run is not told
+ * here; each one listed opens on its own page.
  */
 import {RUN_STATUS_TONE} from '@looprig/shared/theme';
-import {useEffect, useState, type ReactElement, type RefObject} from 'react';
+import type {ReactElement, RefObject} from 'react';
 
 import type {PhaseView} from '../api.js';
-import {
-  between,
-  duration,
-  fullTime,
-  latestInstant,
-  whereabouts,
-} from './format.js';
-import {CloseIcon, SearchIcon, StateIcon} from './icons.js';
+import {Command} from './command.js';
+import {between, duration, fullTime, latestInstant} from './format.js';
+import {SearchIcon, StateIcon} from './icons.js';
 import {Card, Steps} from './overview.js';
-import {Command} from './pages.js';
-import {GATE_MARK, Track} from './track.js';
+import {plainCheck, runTitle, statusWords, whenWords} from './plain.js';
 import {
   STANDINGS,
   STANDING_ICON,
@@ -67,7 +62,7 @@ function WorkflowRow({
         <span className="workflow-note">
           {latest === undefined
             ? workflow.description || 'No description.'
-            : (latest.goal ?? whereabouts(latest))}
+            : runTitle(latest.goal, latest.loop)}
         </span>
         {latest !== undefined && <Steps run={latest} />}
       </button>
@@ -75,220 +70,183 @@ function WorkflowRow({
   );
 }
 
-/** One phase as it is defined: what it asks, what it checks, what follows failure. */
-function Inspector({
-  phase,
-  onClose,
-}: {
-  readonly phase: PhaseView;
-  readonly onClose: () => void;
-}): ReactElement {
+/** What a phase does once its checks keep failing, as a sentence. */
+function fallback(phase: PhaseView): string {
   const failures = phase.retries + 1;
-  return (
-    <aside className="inspector" aria-label={`Phase ${phase.title}`}>
-      <header className="inspector-head">
-        <span className="quiet">Phase</span>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Close phase details"
-          onClick={onClose}
-        >
-          <CloseIcon />
-        </button>
-      </header>
-      <h2>{phase.title}</h2>
-      {phase.instructions !== '' && (
-        <section>
-          <h3>What the agent is asked to do</h3>
-          <p className="instructions">{phase.instructions}</p>
-        </section>
-      )}
-      <section>
-        <h3>What has to be true to leave it</h3>
-        {phase.gates.length === 0 ? (
-          <p className="quiet">
-            Nothing is checked. This phase passes when the agent says so.
-          </p>
-        ) : (
-          <ul className="gate-list">
-            {phase.gates.map(gate => (
-              <li key={gate.id} className="gate is-unknown">
-                <span className="mark" aria-hidden="true">
-                  {GATE_MARK.unknown}
-                </span>
-                <div>
-                  <p className="gate-what">{gate.description}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section>
-        <h3>If the checks keep failing</h3>
-        <p className="quiet">
-          {phase.onFail === 'goto'
-            ? `After ${failures} failed checks, the work goes back to “${phase.goto ?? ''}”.`
-            : phase.onFail === 'abort'
-              ? `After ${failures} failed checks, the run is ended.`
-              : `After ${failures} failed checks, a person is asked.`}
-        </p>
-      </section>
-    </aside>
-  );
+  const after = `If they fail ${failures} time${failures === 1 ? '' : 's'}`;
+  if (phase.onFail === 'goto') {
+    return `${after}, the work goes back to “${phase.goto ?? ''}”.`;
+  }
+  return phase.onFail === 'abort'
+    ? `${after}, the run is ended.`
+    : `${after}, a person is asked.`;
 }
 
 function WorkflowPane({
   entry,
+  now,
   onOpenRun,
 }: {
   readonly entry: WorkflowEntry;
+  readonly now: string;
   readonly onOpenRun: (run: string) => void;
 }): ReactElement {
   const {workflow, runs, standing} = entry;
-  const [selectedPhase, setSelectedPhase] = useState<string | null>(null);
   const phases = workflow.phases;
-  const phase = phases?.find(candidate => candidate.id === selectedPhase);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setSelectedPhase(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, []);
-
   return (
-    <>
-      <main className="main">
-        <section className="card head">
-          <div className="head-title">
-            <h1>{workflow.name}</h1>
-            <span className={`state tone-${STANDING_TONE[standing]}`}>
-              <StateIcon name={STANDING_ICON[standing]} />
-              {runs.length === 0
-                ? 'Not run yet'
-                : `Last run: ${STANDING_WORDS[standing].toLowerCase()}`}
-            </span>
-          </div>
-          <p className="head-note">
-            {workflow.description || 'No description.'}
+    <main className="main">
+      <section className="card head">
+        <p className="run-kind">A workflow this project defines</p>
+        <div className="head-title">
+          <h1>{workflow.name}</h1>
+          <span className={`state tone-${STANDING_TONE[standing]}`}>
+            <StateIcon name={STANDING_ICON[standing]} />
+            {runs.length === 0
+              ? 'Not run yet'
+              : `Its latest run: ${STANDING_WORDS[standing].toLowerCase()}`}
+          </span>
+        </div>
+        <p className="head-note">{workflow.description || 'No description.'}</p>
+        {phases !== null && (
+          <p className="run-act">
+            To start a run of it, in a terminal:{' '}
+            <Command
+              text={`looprig start ${workflow.name} --goal "<what you want done>"`}
+            />
           </p>
-          {phases !== null && (
-            <p className="run-act">
-              To start a run of it, in a terminal:{' '}
-              <Command
-                text={`looprig start ${workflow.name} --goal "<what you want done>"`}
-              />
-            </p>
-          )}
-        </section>
+        )}
+      </section>
 
-        <Card
-          title={
-            phases === null
-              ? 'Phases'
-              : `Its ${phases.length} phase${phases.length === 1 ? '' : 's'}, in order`
-          }
-          className="diagram-card"
-          aside={
-            phases === null
-              ? undefined
-              : 'Select a phase for what it asks and what it checks'
-          }
-        >
-          <div className="diagram">
-            {phases === null ? (
-              <p className="card-empty">
-                “{workflow.name}” is no longer defined in this project, so it
-                cannot be drawn. Its runs below are still complete.
-              </p>
-            ) : (
-              <Track
-                id={`${workflow.name}:definition`}
-                label={`The phases of ${workflow.name}, in order`}
-                phases={phases}
-                until={null}
-                selectedPhase={selectedPhase}
-                onSelectPhase={setSelectedPhase}
-              />
-            )}
+      <section className="card story" aria-label="Its phases, in order">
+        <header className="card-head">
+          <h2>
+            {phases === null
+              ? 'Its phases'
+              : `What a run of it goes through: ${phases.length} phase${phases.length === 1 ? '' : 's'}, in order`}
+          </h2>
+          <div className="card-aside">
+            A run cannot leave a phase until its checks pass
           </div>
-        </Card>
+        </header>
+        {phases === null ? (
+          <p className="card-empty">
+            “{workflow.name}” is no longer defined in this project, so its
+            phases cannot be listed. Its runs below are still complete.
+          </p>
+        ) : (
+          <ol className="stops is-definition">
+            {phases.map((phase, index) => (
+              <li key={phase.id} className="stop is-ahead">
+                <span className="stop-mark">{index + 1}</span>
+                <div className="stop-body">
+                  <header className="stop-head">
+                    <h3>{phase.title}</h3>
+                  </header>
+                  {phase.instructions !== '' && (
+                    <section>
+                      <h4>What the agent is asked to do</h4>
+                      <p className="instructions">{phase.instructions}</p>
+                    </section>
+                  )}
+                  <section>
+                    <h4>What has to be true to finish it</h4>
+                    {phase.gates.length === 0 ? (
+                      <p className="quiet">
+                        Nothing is checked. This phase is finished when the
+                        agent says so.
+                      </p>
+                    ) : (
+                      <ul className="checks">
+                        {phase.gates.map(gate => {
+                          const check = plainCheck(gate.description);
+                          return (
+                            <li
+                              key={gate.id}
+                              title={`As the workflow writes it: ${check.written}`}
+                            >
+                              {check.text}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {phase.gates.length > 0 && (
+                      <p className="quiet stop-rule">{fallback(phase)}</p>
+                    )}
+                  </section>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
 
-        <Card
-          title="Runs of this workflow"
-          aside={<span className="count">{runs.length}</span>}
-        >
-          {runs.length === 0 ? (
-            <p className="card-empty">
-              It has not been run yet. A run appears here as soon as one
-              starts.
-            </p>
-          ) : (
-            <div className="table-wrap">
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th scope="col">What it set out to do</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Phases</th>
-                    <th scope="col">Where it is</th>
-                    <th scope="col" className="is-number">
-                      Started
-                    </th>
-                    <th scope="col" className="is-number">
-                      Duration
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {runs.map(run => {
-                    const open = (): void => {
-                      onOpenRun(run.id);
-                    };
-                    return (
-                      <tr key={run.id} onClick={open}>
-                        <th scope="row" className="is-goal">
-                          <button type="button" className="link" onClick={open}>
-                            {run.goal ?? 'No goal given'}
-                          </button>
-                        </th>
-                        <td>
-                          <span className={`chip ${toneOf(run.status)}`}>
-                            {run.status}
-                          </span>
-                        </td>
-                        <td className="is-steps">
-                          <Steps run={run} />
-                        </td>
-                        <td className="quiet">{whereabouts(run)}</td>
-                        <td className="is-number quiet">
-                          {fullTime(run.startedAt)}
-                        </td>
-                        <td className="is-number">
-                          {duration(between(run.startedAt, latestInstant(run)))}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      </main>
-      {phase !== undefined && (
-        <Inspector
-          phase={phase}
-          onClose={() => {
-            setSelectedPhase(null);
-          }}
-        />
-      )}
-    </>
+      <Card
+        title="Runs of this workflow"
+        aside={<span className="count">{runs.length}</span>}
+      >
+        {runs.length === 0 ? (
+          <p className="card-empty">
+            It has not been run yet. A run appears here as soon as one starts.
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th scope="col">Run</th>
+                  <th scope="col">How it stands</th>
+                  <th scope="col">Phases</th>
+                  <th scope="col" className="is-number">
+                    Started
+                  </th>
+                  <th scope="col" className="is-number">
+                    Took
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.map(run => {
+                  const open = (): void => {
+                    onOpenRun(run.id);
+                  };
+                  return (
+                    <tr key={run.id} onClick={open}>
+                      <th
+                        scope="row"
+                        className="is-goal"
+                        title={run.goal ?? undefined}
+                      >
+                        <button type="button" className="link" onClick={open}>
+                          {runTitle(run.goal, run.loop)}
+                        </button>
+                      </th>
+                      <td>
+                        <span className={`chip ${toneOf(run.status)}`}>
+                          {statusWords(run.status)}
+                        </span>
+                      </td>
+                      <td className="is-steps">
+                        <Steps run={run} />
+                      </td>
+                      <td
+                        className="is-number quiet"
+                        title={fullTime(run.startedAt)}
+                      >
+                        {whenWords(run.startedAt, now)}
+                      </td>
+                      <td className="is-number">
+                        {duration(between(run.startedAt, latestInstant(run)))}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </main>
   );
 }
 
@@ -298,6 +256,8 @@ export interface WorkflowsPageProps {
   /** Those the search and the filter leave. */
   readonly shown: readonly WorkflowEntry[];
   readonly entry: WorkflowEntry | undefined;
+  /** The server's clock, for calling a day today or yesterday. */
+  readonly now: string;
   readonly query: string;
   readonly onQuery: (query: string) => void;
   readonly standing: Standing | null;
@@ -313,6 +273,7 @@ export function WorkflowsPage({
   entries,
   shown,
   entry,
+  now,
   query,
   onQuery,
   standing,
@@ -401,9 +362,6 @@ export function WorkflowsPage({
           <span>
             <kbd>/</kbd> search
           </span>
-          <span>
-            <kbd>Esc</kbd> close
-          </span>
         </p>
       </nav>
       {entry === undefined ? (
@@ -418,6 +376,7 @@ export function WorkflowsPage({
         <WorkflowPane
           key={entry.workflow.name}
           entry={entry}
+          now={now}
           onOpenRun={onOpenRun}
         />
       )}

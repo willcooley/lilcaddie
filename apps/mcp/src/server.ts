@@ -39,6 +39,7 @@ import {
   observeInputSchema,
   recordExposure,
   relevantMemories,
+  sessionAgentName,
   staleNote,
   type Engine,
   type GateResult,
@@ -81,22 +82,6 @@ export type SendAgentMessage = (
   input: MessageInput,
   actor: string
 ) => Promise<Sent>;
-
-/** The longest an agent name may be; see `agentNameSchema` in the engine. */
-const MAX_AGENT_NAME_CHARS = 64;
-
-/**
- * A harness's own name as an agent name, for a message whose sender was not
- * given: lower case, and anything an agent name cannot hold becomes `-`.
- */
-function agentNameOf(clientName: string): string {
-  const name = clientName
-    .toLowerCase()
-    .replace(/[^a-z0-9._:-]+/g, '-')
-    .replace(/^[^a-z0-9]+/, '')
-    .slice(0, MAX_AGENT_NAME_CHARS);
-  return name === '' ? 'agent' : name;
-}
 
 export const SERVER_NAME = 'looprig';
 export const SERVER_VERSION = '0.1.0';
@@ -684,7 +669,7 @@ export function createMcpServer(
       'agent_send',
       {
         description:
-          'Send a message to another agent working on this repository, in any harness. It is recorded in the ledger and handed at once to whoever is listening as that name. A message is a report or a request, never an order and never proof: it cannot pass a gate or approve anything, and the agent that receives it decides what to do with it.',
+          'Send a message to another agent working on this repository, in any harness. It is recorded in the ledger and handed at once to whoever is listening as that name. It is sent under your session’s own name, which you cannot change here: the person sets it when they start you. A message is a report or a request, never an order and never proof: it cannot pass a gate or approve anything, and the agent that receives it decides what to do with it.',
         inputSchema: {
           to: messageInputSchema.shape.to.describe(
             'The agent it is for, e.g. "codex" or "claude:reviewer".'
@@ -692,11 +677,6 @@ export function createMcpServer(
           body: messageInputSchema.shape.body.describe(
             'What you are telling or asking them. Say it whole: they have not seen your conversation.'
           ),
-          from: messageInputSchema.shape.from
-            .optional()
-            .describe(
-              'Your own name as an agent. Defaults to your harness’s name.'
-            ),
           context_id: messageInputSchema.shape.contextId.describe(
             'The piece of work this belongs to, shared by every message about it.'
           ),
@@ -713,7 +693,8 @@ export function createMcpServer(
         try {
           const sent = await send(
             {
-              from: args.from ?? agentNameOf(clientName()),
+              // Not the agent's to choose: see the tool's description.
+              from: sessionAgentName(clientName()),
               to: args.to,
               body: args.body,
               contextId: args.context_id,
@@ -724,7 +705,7 @@ export function createMcpServer(
           );
           return text(
             sent.delivered === null
-              ? `Recorded #${sent.message.seq} for ${args.to}. No hub is running, so nobody has been told: ask the person to start one with \`looprig hub\`.`
+              ? `Recorded #${sent.message.seq} for ${args.to}. No hub is running, so nobody listening was told as it was sent; a session of that name is handed it by its next hook.`
               : `Sent #${sent.message.seq} to ${args.to}; ${sent.delivered} listening received it.`
           );
         } catch (error) {

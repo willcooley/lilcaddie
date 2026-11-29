@@ -21,6 +21,8 @@ import {findProjectRoot} from '../project/locate.js';
 import {postMessage} from '../project/message_log.js';
 import {readHubInfo, type HubInfo} from './endpoint.js';
 import {
+  ACTOR_HEADER,
+  ACTOR_PATTERN,
   HUB_PATHS,
   MESSAGE_STREAM_EVENT,
   healthSchema,
@@ -54,7 +56,8 @@ function call(
   info: HubInfo,
   method: 'GET' | 'POST',
   path: string,
-  body?: string
+  body?: string,
+  actor?: string
 ): Promise<Answer> {
   return new Promise<Answer>((resolve, reject) => {
     const request = http.request(
@@ -67,6 +70,9 @@ function call(
           ...(body === undefined
             ? {}
             : {'content-type': 'application/json; charset=utf-8'}),
+          ...(actor !== undefined && ACTOR_PATTERN.test(actor)
+            ? {[ACTOR_HEADER]: actor}
+            : {}),
         },
         timeout: REQUEST_TIMEOUT_MS,
       },
@@ -150,8 +156,9 @@ export interface Sent {
  * Sends one message for the project at or above `cwd`: recorded in the
  * ledger, then handed at once to everyone subscribed to its `to` name.
  *
- * @param actor Who is calling, recorded on the ledger event when no hub is
- *     running. The hub records its own.
+ * @param actor Who is calling: the interface and the caller it knows, e.g.
+ *     `mcp:claude-code`. Recorded on the ledger event, through the hub or
+ *     without one, and shown with the message as who sent it.
  * @throws LooprigError `E_INVALID_INPUT` when `input` is not a message,
  *     `E_NOT_INITIALIZED` when there is no project, and `E_STORE` when the
  *     hub could not record it.
@@ -180,7 +187,8 @@ export async function sendMessage(
         info,
         'POST',
         HUB_PATHS.messages,
-        JSON.stringify(parsed.data)
+        JSON.stringify(parsed.data),
+        actor
       );
     } catch (error) {
       if (!(error instanceof Unreachable)) throw error;

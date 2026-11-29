@@ -226,6 +226,46 @@ describe('the hub', () => {
     expect(status).toBe(401);
   });
 
+  it('records which interface sent a message, as it would without a hub', async () => {
+    await start();
+
+    const sent = await sendMessage(
+      root,
+      {from: 'codex', to: 'claude', body: 'hello'},
+      'mcp:codex-cli'
+    );
+
+    expect(sent.message.sentBy).toBe('mcp:codex-cli');
+    expect(readMessages(root)[0]?.sentBy).toBe('mcp:codex-cli');
+  });
+
+  it('records a sender that does not name itself as unnamed', async () => {
+    const started = await start();
+    const token = readHubInfo(root)?.token ?? '';
+
+    await new Promise<void>((resolve, reject) => {
+      const request = http.request(
+        {
+          socketPath: started.endpoint,
+          method: 'POST',
+          path: HUB_PATHS.messages,
+          headers: {
+            authorization: `Bearer ${token}`,
+            'content-type': 'application/json',
+          },
+        },
+        response => {
+          response.resume();
+          response.on('end', resolve);
+        }
+      );
+      request.on('error', reject);
+      request.end(JSON.stringify({from: 'codex', to: 'claude', body: 'hi'}));
+    });
+
+    expect(readMessages(root)[0]?.sentBy).toBe('hub:unnamed');
+  });
+
   it('refuses a message that is not one, and records nothing', async () => {
     await start();
 

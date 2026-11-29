@@ -23,6 +23,8 @@ import {
   latestInstant,
   whereabouts,
 } from './format.js';
+import {LedgerGroups} from './activity_groups.js';
+import {Command} from './command.js';
 import {eventSentence, isHousekeeping} from './events.js';
 import {Decisions, Payload} from './history.js';
 import {SearchIcon} from './icons.js';
@@ -35,6 +37,7 @@ import {
   sortValue,
   type SortKey,
 } from './overview.js';
+import {familyWords, runTitle, statusWords, whenWords} from './plain.js';
 import type {Route} from './route.js';
 import {shortTokens, tokens} from './timeline.js';
 import {
@@ -46,6 +49,9 @@ import {
   type Standing,
   type WorkflowEntry,
 } from './workflows.js';
+
+// The command block began here; pages written since import it from here.
+export {Command};
 
 type Go = (route: Route) => void;
 
@@ -159,34 +165,6 @@ export function PageFrame({
       {toolbar !== undefined && <div className="toolbar">{toolbar}</div>}
       {children}
     </main>
-  );
-}
-
-/** A command to run in a terminal, with a button that copies it. */
-export function Command({text}: {readonly text: string}): ReactElement {
-  const [copied, setCopied] = useState(false);
-  return (
-    <span className="command">
-      <code>{text}</code>
-      <button
-        type="button"
-        className="copy"
-        onClick={() => {
-          // Where the clipboard is not allowed, the command is still on
-          // screen to select by hand.
-          void navigator.clipboard
-            .writeText(text)
-            .then(() => {
-              setCopied(true);
-            })
-            .catch(() => {
-              setCopied(false);
-            });
-        }}
-      >
-        {copied ? 'Copied' : 'Copy'}
-      </button>
-    </span>
   );
 }
 
@@ -442,6 +420,7 @@ export function RunsPage({
             <table className="grid">
               <thead>
                 <tr>
+                  <th scope="col">Run</th>
                   {SORT_KEYS.map(key => (
                     <th
                       key={key}
@@ -475,8 +454,7 @@ export function RunsPage({
                       </button>
                     </th>
                   ))}
-                  <th scope="col">Goal</th>
-                  <th scope="col">Progress</th>
+                  <th scope="col">Phases</th>
                   <th scope="col" className="is-number">
                     Questions
                   </th>
@@ -489,20 +467,28 @@ export function RunsPage({
                   };
                   return (
                     <tr key={run.id} onClick={open}>
-                      <th scope="row">
+                      <th
+                        scope="row"
+                        className="is-goal"
+                        title={run.goal ?? undefined}
+                      >
                         <button type="button" className="link" onClick={open}>
-                          {run.loop}
+                          {runTitle(run.goal, run.loop)}
                         </button>
                       </th>
+                      <td className="quiet">{run.loop}</td>
                       <td>
                         <span
                           className={`chip tone-${RUN_STATUS_TONE[run.status] ?? 'unlit'}`}
                         >
-                          {run.status}
+                          {statusWords(run.status)}
                         </span>
                       </td>
-                      <td className="is-number quiet">
-                        {fullTime(run.startedAt)}
+                      <td
+                        className="is-number quiet"
+                        title={fullTime(run.startedAt)}
+                      >
+                        {whenWords(run.startedAt, state.now)}
                       </td>
                       <td className="is-number">
                         {duration(between(run.startedAt, latestInstant(run)))}
@@ -510,7 +496,6 @@ export function RunsPage({
                       <td className="is-number">
                         {run.tokens === null ? '—' : shortTokens(run.tokens)}
                       </td>
-                      <td className="is-goal">{run.goal ?? '—'}</td>
                       <td className="is-steps">
                         <Steps run={run} />
                       </td>
@@ -695,9 +680,11 @@ type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 
 /** Ledger events and tool calls across the project, by category. */
 export function ActivityPage({
+  state,
   records,
   go,
 }: {
+  readonly state: StateView;
   readonly records: RecordsView;
   readonly go: Go;
 }): ReactElement {
@@ -737,7 +724,7 @@ export function ActivityPage({
   return (
     <PageFrame
       title="Activity"
-      lead="What happened across every run, newest first, in words; each row opens to the fields looprig recorded."
+      lead="Everything looprig wrote down, newest first, gathered by day and by run. Open a group to read it; open a line to see exactly what was recorded."
       toolbar={
         <>
           <div className="segments" role="tablist" aria-label="Kind of record">
@@ -790,7 +777,7 @@ export function ActivityPage({
                 .sort()
                 .map(name => ({
                   value: name,
-                  label: name,
+                  label: familyWords(name),
                   count: events.filter(event => familyOf(event.kind) === name)
                     .length,
                 }))}
@@ -832,44 +819,12 @@ export function ActivityPage({
         ) : (
           <div className="table-wrap">
             {kind === 'ledger' ? (
-              <table className="grid is-records">
-                <thead>
-                  <tr>
-                    <th scope="col">Time</th>
-                    <th scope="col">What happened</th>
-                    <th scope="col">Run of</th>
-                    <th scope="col">By</th>
-                    <th scope="col" className="is-number">
-                      Ledger no.
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shownEvents.map(event => (
-                    <tr key={event.seq}>
-                      <td className="quiet" title={fullTime(event.createdAt)}>
-                        {fullTime(event.createdAt)}
-                      </td>
-                      <td className="payload">
-                        <details className="happened">
-                          <summary>
-                            {eventSentence(event.kind, event.payload)}
-                          </summary>
-                          <p>
-                            <span className="kind">{event.kind}</span>
-                          </p>
-                          <Payload text={event.payload} />
-                        </details>
-                      </td>
-                      <td>
-                        <Origin loop={event.loop} runId={event.runId} go={go} />
-                      </td>
-                      <td className="quiet">{event.actor}</td>
-                      <td className="is-number quiet">{event.seq}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <LedgerGroups
+                events={shownEvents}
+                runs={state.runs}
+                now={state.now}
+                go={go}
+              />
             ) : (
               <table className="grid is-records">
                 <thead>

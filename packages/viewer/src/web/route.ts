@@ -4,6 +4,8 @@
  *
  *   #/inbox                         what is waiting on a person
  *   #/                              the overview
+ *   #/apps                          every application on the person's list
+ *   #/work                          work in progress, by checkout of the repository
  *   #/runs                          every run
  *   #/runs/<run id>                 one run, told from start to finish
  *   #/usage                         token use
@@ -22,6 +24,8 @@ import {useCallback, useEffect, useState} from 'react';
 export const PAGES = [
   'inbox',
   'overview',
+  'apps',
+  'work',
   'runs',
   'usage',
   'teach',

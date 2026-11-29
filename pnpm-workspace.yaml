@@ -13,11 +13,13 @@ catalog:
   esbuild: ^0.28.2
   eslint: ^10.16.0
   eslint-config-prettier: ^10.1.8
+  oxlint: ^1.94.0
+  oxlint-tsgolint: ^7.0.2008
   prettier: ^3.6.2
   smol-toml: ^1.9.1
   typescript: ~6.0.3
   typescript-eslint: ^8.74.0
-  vitest: ^5.1.0
+  vitest: ~5.1.1
   zod: ^4.1.0
 
 # pnpm 10 blocks dependency install scripts unless a package is listed here.
@@ -51,6 +53,14 @@ ignoredBuiltDependencies:
 # Wait seven days before a newly published version may be installed: most
 # malicious releases are found and withdrawn within days.
 minimumReleaseAge: 10080
+# Two exceptions, allowed by the repository's owner on 2026-11-29 so that a
+# dependency could be added: vite 8.4.0 (2026-11-26) and eslint 10.16.0
+# (2026-11-27) were already in the lockfile from before the wait was turned
+# on, and adding anything re-checks them. Both are a week old by 2026-12-04;
+# remove this list then.
+minimumReleaseAgeExclude:
+  - eslint
+  - vite
 # Refuse a version that drops the provenance or trusted publishing an earlier
 # version of the same package had.
 trustPolicy: no-downgrade

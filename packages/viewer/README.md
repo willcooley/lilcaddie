@@ -48,37 +48,72 @@ you"; the count beside Home is that list's length.
 The Audit pages read `/api/records`: the same records a run's own page
 shows, across every run, newest first, each linked to the run it came from.
 
+### Words before terms
+
+Every page leads with ordinary words and keeps looprig's own terms a hover
+or a click away. `src/web/plain.ts` is where that is done, and the one place
+to change it:
+
+| What the engine says                   | What the page says                                                                     |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| A status: `escalated`                  | "Waiting on you"                                                                       |
+| A gate: `command: pnpm verify exits 0` | "The command "pnpm verify" runs without an error" (the gate as written is the tooltip) |
+| A goal of several sentences            | A short title: the goal up to its first colon or full stop                             |
+| A timestamp                            | "Today 14:42", "Yesterday 10:59", then a date, against the server's clock              |
+
+**What the words mean**, in the bar at the top of every page, opens a short
+glossary: workflow, run, phase, check, evidence, decision, the record.
+
+Wherever a page asks a person to do something, it shows the command the same
+way, as a terminal line with a Copy button (`src/web/command.tsx`). The
+viewer never acts itself.
+
 ### Home (`#/`)
 
-It opens with a sentence, not a title: "Nothing needs you, and 1 run is
-working." Below it, in order: what is waiting on a person (shown only when
-something is), the runs working now, recent runs sorted by any column, the
-latest events in words, the workflows, and two or three figures. A figure
-nobody measured is left off: token use appears once there is a reading.
+Three things and nothing else, under a sentence that says how things stand
+("Nothing needs you, and 1 run is working."):
+
+| Part                      | Shows                                                                                                                 |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Waiting on you            | Only when something is: each question, held run or run that did not finish, with why, and the command that settles it |
+| Working now               | Each run an agent is working on, as a card: its title, the phase it is in, when it started                            |
+| How the latest runs ended | The last six runs that ended, as cards that lead with how each came out                                               |
 
 ### A run (`#/runs/<id>`)
 
 The one place a run's story is told, top to bottom:
 
-| Part           | Shows                                                                                                                                                                                                                                                                                              |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Heading        | What the run set out to do, one sentence on how it stands, and, when it waits on a person, the command that lets it continue                                                                                                                                                                       |
-| Phase by phase | Each phase in order as a stop on one line: how it stands and how long it took, what the agent was asked to do, what had to be true to leave it and what each gate said, what looprig did each time the gates were checked, the questions the agent raised there, and what a person typed during it |
-| The record     | Closed until opened: every ledger event and tool call of the run, as recorded, behind the same tabs the workflow page has                                                                                                                                                                          |
+| Part             | Shows                                                                                                                                                                                                                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Heading          | A short title, one sentence on how it stands, and, when it waits on a person, the commands that continue or end it. The goal in full opens beneath                                                                                                                                            |
+| What it produced | The outputs the run wrote down and the report it rendered, read from the checks that asked for them                                                                                                                                                                                           |
+| Step by step     | Each phase in order as a stop on one line: how it stands and how long it took, what the agent was asked to do, what had to be true to finish it and what each check found, what looprig did each time the checks ran, the questions the agent raised there, and what a person typed during it |
+| The record       | Closed until opened: every ledger event and tool call of the run, as recorded                                                                                                                                                                                                                 |
+| Other runs       | The run before this one and the run after                                                                                                                                                                                                                                                     |
 
 The words for an event are in `src/web/events.ts`, and what is worked out
 for a run's story in `src/web/story.ts`; add a new event kind's sentence in
 the first.
 
-### Workflows (`#/workflows/<name>/<run>`)
+### Workflows (`#/workflows/<name>`)
 
-Three panes:
+What the project defines, not what has run. Two panes:
 
-| Pane   | Shows                                                                                                                                                                                                                                                                                           |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Left   | Every workflow the project defines, run or not, grouped by how it stands. Five counters double as the filter; the search looks at names, descriptions, goals, run ids and phase names.                                                                                                          |
-| Middle | The selected workflow as a column of cards: its run at a glance; a timeline with the phases it was in, the tokens each turn used, when prompts and decisions happened, and where the cursor is now; its phases as a React Flow diagram; and four tabs — Decisions, Prompts, Ledger, Tool calls. |
-| Right  | One phase, opened by selecting it in the diagram: its instructions, what each gate said, and what happens if it keeps failing.                                                                                                                                                                  |
+| Pane  | Shows                                                                                                                                                                                                                                                       |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Left  | Every workflow the project defines, run or not, grouped by how its latest run stands. Five counters double as the filter; the search looks at names, descriptions, goals, run ids and phase names                                                           |
+| Right | The selected workflow as it is written: what it is for, the command that starts a run of it, its phases in order with what each asks and what each checks, and every run made of it. Nothing has to be clicked to read a phase; a run opens on its own page |
+
+An address that names a run here (`#/workflows/<name>/<run>`), as links
+written before runs had their own page do, goes on to `#/runs/<run>`.
+
+### Activity (`#/activity`)
+
+What happened is gathered by day and, within a day, by run: one line per
+group until opened, the newest open to begin with. Each event is a sentence
+that opens to exactly what was recorded. The filters are named for what an
+event is about ("Checks", "Notes kept"), and looprig's own upkeep is left
+out until asked for.
 
 **Decisions** are the questions an agent raised with `decision_record`: what
 it asked, the answers it considered, the one it chose and why. Each says how

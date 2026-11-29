@@ -29,7 +29,8 @@ import type {
 } from '../api.js';
 import {fullTime} from './format.js';
 import {Card} from './overview.js';
-import {Command, PageFrame} from './pages.js';
+import {Command} from './command.js';
+import {PageFrame} from './pages.js';
 import type {Route} from './route.js';
 
 type Go = (route: Route) => void;
@@ -225,6 +226,9 @@ function Message({
         </span>
         <span>
           {agentLink(message.from)} → {agentLink(message.to)}
+        </span>
+        <span title="The interface that recorded it, and the caller it knew">
+          through {message.sentBy}
         </span>
         {message.taskId !== null && <span>task {message.taskId}</span>}
         {message.contextId !== null && <span>context {message.contextId}</span>}

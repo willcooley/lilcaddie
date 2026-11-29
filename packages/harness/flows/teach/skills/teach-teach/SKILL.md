@@ -70,7 +70,7 @@ Do not guess and continue.
 The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - looprig ran the student command for every task with the instruction file as it is now, and the student’s score over all the tasks is within 0.05 of the teacher’s.
-- Its score over the held-out tasks alone is within 0.05 of the teacher’s over those tasks.
+- Its score over the held-out tasks alone is within 0.10 of the teacher’s over those tasks. That margin is wider because they are few.
 - After each measurement that found the student behind, `docs/teach/<slug>/lessons.md` has a `## Round <n>` heading for it before the next one.
 - The benchmark, the baseline and the teacher’s answers are unchanged.
 

@@ -12,10 +12,11 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {openProject, type Engine, type OpenProject} from '@looprig/core';
 import {
+  allowLongTests,
   clearLooprigEnv,
   exitWith,
   fileContains,
@@ -26,10 +27,8 @@ import {
 import {findFlow, installFlow} from './flows.js';
 
 // One measurement starts a shell command per task for the model and another
-// to score it, and a run is measured four times: about forty commands. On
-// Windows, with the other suites running beside this one, that passes the
-// five seconds a test gets by default.
-vi.setConfig({testTimeout: 60_000});
+// to score it, and a run is measured four times: about forty commands a test.
+allowLongTests();
 
 let root: string;
 const sessions: OpenProject[] = [];
@@ -437,7 +436,7 @@ describe('held-out tasks', () => {
 
     expect(lesson.outcome).toBe('retry');
     expect(lesson.refused).toContain(
-      'over the 1 held-out task(s) it scores 0.00 against 1.00 and needs 0.95'
+      'over the 1 held-out task(s) it scores 0.00 against 1.00 and needs 0.90'
     );
     expect(lesson.refused).toContain('Their answers are withheld');
     expect(lesson.refused).toContain('No task that is not held out is behind.');
@@ -454,6 +453,55 @@ describe('held-out tasks', () => {
     expect(exists(`${FOLDER}/runs/student/renewal.answer.md`)).toBe(false);
     expect(exists(`${FOLDER}/runs/student/renewal.prompt.md`)).toBe(false);
     expect(read(`${FOLDER}/results.json`)).not.toContain('renewal');
+  });
+});
+
+describe('the held-out tasks', () => {
+  it('have a margin of their own, read from the loop file', async () => {
+    install();
+    // A person widens both margins in the loop file, as it is theirs to edit.
+    write(
+      '.looprig/loops/teach.json',
+      read('.looprig/loops/teach.json')
+        .replaceAll('"margin": 0.05', '"margin": 0.2')
+        .replaceAll('"heldOutMargin": 0.1', '"heldOutMargin": 0.5')
+    );
+    write(TARGET, 'Answer politely. Refunds are given within thirty days.\n');
+    write(
+      'KNOWLEDGE',
+      'Refunds are given within thirty days. Renewal is on the first of March.\n'
+    );
+    const run = engine();
+    run.startRun('teach', {goal: `Teach ${TARGET} to the student`});
+    run.setOutput('slug', 'replies');
+    write(
+      `${FOLDER}/bench.json`,
+      bench([
+        ...CHECKED,
+        {
+          id: 'renewal',
+          check: fileContains('{answer}', 'first of March'),
+          holdout: true,
+        },
+      ])
+    );
+    expect((await advance(run)).outcome).toBe('escalated');
+    run.approveRun(undefined, {by: 'chris'});
+    await advanceTo(run, 'baseline');
+    await advanceTo(run, 'teach');
+
+    // One of the two held-out tasks is lost: 0.50 against 1.00, which the
+    // wider margin allows and the margin over every task would not.
+    await advanceTo(run, 'confirm');
+
+    const measurement = run
+      .gateHistory(run.status().run?.id ?? never(), 'custom:bench-met')
+      .at(-1);
+    expect(measurement?.evidence).toContain('"neededHeldOut":0.5');
+    expect(measurement?.evidence).toContain('"studentHeldOut":0.5');
+    expect(measurement?.message).toContain(
+      'Over the 2 held-out task(s): 0.50 against 1.00, needing 0.50.'
+    );
   });
 });
 

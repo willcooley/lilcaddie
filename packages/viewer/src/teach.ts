@@ -80,6 +80,7 @@ const measuredSchema = z.object({
   needed: z.number(),
   studentHeldOut: z.number().optional(),
   teacherHeldOut: z.number().optional(),
+  neededHeldOut: z.number().optional(),
   /** The student's score on each task that is not held out. */
   scores: z.record(z.string(), z.number()).optional(),
 });
@@ -216,6 +217,14 @@ function runView(
         needed: measured.data.needed,
         studentHeldOut: measured.data.studentHeldOut ?? null,
         teacherHeldOut: measured.data.teacherHeldOut ?? null,
+        neededHeldOut:
+          measured.data.neededHeldOut ??
+          // A measurement recorded before the held-out tasks had a margin
+          // of their own: the margin over every task applied to them too.
+          (measured.data.teacherHeldOut === undefined
+            ? null
+            : measured.data.teacherHeldOut -
+              (measured.data.teacher - measured.data.needed)),
         pass: row.pass,
       },
     ];

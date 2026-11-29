@@ -3,10 +3,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
+
+// Each test runs whole commands, and their gates run shell commands.
+allowLongTests();
 
 let root: string;
 

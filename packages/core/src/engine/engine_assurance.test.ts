@@ -12,6 +12,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV, errorChain, isLooprigError, type ErrorCode} from '@looprig/shared';
 import {
+  allowLongTests,
   clearLooprigEnv,
   exitWith,
   printThenExit,
@@ -31,6 +32,9 @@ import {evidence, events, gateResults} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {Engine, type Invariants} from './engine.js';
 import {weakness} from './observe.js';
+
+// Observed evidence and scope are judged with git, in a repository each test builds.
+allowLongTests();
 
 let root: string;
 let store: Store;

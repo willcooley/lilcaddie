@@ -12,4 +12,5 @@
 export * from './env.js';
 export * from './files.js';
 export * from './shell.js';
+export * from './slow.js';
 export * from './thrown.js';

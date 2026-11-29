@@ -13,10 +13,11 @@
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 
 import {AgentsPage} from './agents_page.js';
-import {useWatched} from './client.js';
+import {addressOf, checkoutScope, useWatched} from './client.js';
 import {
   ActivityIcon,
   AgentsIcon,
+  AppsIcon,
   DecisionsIcon,
   Logo,
   OverviewIcon,
@@ -26,8 +27,11 @@ import {
   TeachIcon,
   ThemeIcon,
   UsageIcon,
+  WorkIcon,
   WorkflowsIcon,
 } from './icons.js';
+import {AppsPage} from './apps_page.js';
+import {Glossary} from './glossary.js';
 import {Overview} from './overview.js';
 import {
   ActivityPage,
@@ -38,9 +42,11 @@ import {
   UsagePage,
 } from './pages.js';
 import {Palette} from './palette.js';
+import {runTitle} from './plain.js';
 import {RunPage} from './run_page.js';
 import {formatRoute, useRoute, type Page, type Route} from './route.js';
 import {TeachPage} from './teach_page.js';
+import {WorkPage} from './work_page.js';
 import {WorkflowsPage} from './workflow_page.js';
 import {
   filterEntries,
@@ -63,7 +69,14 @@ const NAV: ReadonlyArray<{
   readonly items: readonly NavItem[];
 }> = [
   {
-    group: 'Now',
+    group: 'Everything you work on',
+    items: [
+      {page: 'apps', name: 'Applications', key: 'e', icon: AppsIcon},
+      {page: 'work', name: 'Work in this one', key: 'i', icon: WorkIcon},
+    ],
+  },
+  {
+    group: 'This checkout, now',
     items: [
       {page: 'overview', name: 'Home', key: 'h', icon: OverviewIcon},
       {page: 'runs', name: 'Runs', key: 'r', icon: RunsIcon},
@@ -123,6 +136,7 @@ export function App(): ReactElement {
   const [query, setQuery] = useState('');
   const [standing, setStanding] = useState<Standing | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark' | null>(storedTheme);
   const search = useRef<HTMLInputElement>(null);
   // `G` then a letter goes to a page; this is whether `G` was just pressed.
@@ -135,8 +149,17 @@ export function App(): ReactElement {
   // The run whose history is read is known only once the state is; the
   // first read is made without one, and the id below follows.
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
-  const {state, records, teach, agents, detail, problem, connected} =
-    useWatched(selectedRun);
+  const {
+    state,
+    records,
+    teach,
+    agents,
+    work,
+    applications,
+    detail,
+    problem,
+    connected,
+  } = useWatched(selectedRun);
 
   const entries = useMemo(
     () => (state === null ? [] : workflowEntries(state)),
@@ -230,6 +253,11 @@ export function App(): ReactElement {
 
   const waiting = state === null ? 0 : inboxOf(state, entries).count;
   const current = NAV_ITEMS.find(item => item.page === route.page);
+  // The checkout being looked at, when it is not the one this was started in.
+  const viewed =
+    checkoutScope() === null
+      ? undefined
+      : work?.items.find(item => item.viewing);
   // Token use has a page only once there is a reading to show on it.
   const measured = records !== null && records.tokens.length > 0;
 
@@ -292,7 +320,7 @@ export function App(): ReactElement {
                 <a href={formatRoute(routeTo('runs'))}>Runs</a>
               </li>
               <li aria-current="page">
-                {told === undefined ? toldRun : (told.goal ?? told.loop)}
+                {told === undefined ? toldRun : runTitle(told.goal, told.loop)}
               </li>
             </>
           ) : entry === undefined ? (
@@ -320,11 +348,40 @@ export function App(): ReactElement {
           <span>Go to a workflow or a run</span>
           <kbd>Ctrl K</kbd>
         </button>
-        <span className={connected ? 'live' : 'live is-down'} role="status">
+        <button
+          type="button"
+          className="button help"
+          onClick={() => {
+            setGlossaryOpen(true);
+          }}
+        >
+          What the words mean
+        </button>
+        <span
+          className={connected ? 'live' : 'live is-down'}
+          role="status"
+          title={
+            connected
+              ? 'This page updates by itself as things happen'
+              : 'The viewer has stopped answering. Start `looprig view` again.'
+          }
+        >
           {connected ? 'Live' : 'Disconnected'}
         </span>
       </header>
 
+      {viewed !== undefined && !viewed.here && (
+        <p className="scope" role="status">
+          <span>
+            You are looking at another checkout of this repository:{' '}
+            <strong>{viewed.branch ?? 'no branch'}</strong> in{' '}
+            <code>{viewed.path}</code>
+          </span>
+          <a className="button" href={addressOf(null, '#/work')}>
+            Back to the checkout this viewer was started in
+          </a>
+        </p>
+      )}
       {problem !== null && (
         <p className="problem" role="alert">
           {problem}
@@ -335,7 +392,9 @@ export function App(): ReactElement {
         {state === null ||
         records === null ||
         teach === null ||
-        agents === null ? (
+        agents === null ||
+        work === null ||
+        applications === null ? (
           <p className="empty">
             {problem === null ? 'Reading the project…' : 'Nothing to show.'}
           </p>
@@ -343,11 +402,21 @@ export function App(): ReactElement {
           <InboxPage state={state} entries={entries} go={go} />
         ) : route.page === 'overview' ? (
           <Overview state={state} entries={entries} go={go} />
+        ) : route.page === 'apps' ? (
+          <AppsPage applications={applications} />
+        ) : route.page === 'work' ? (
+          <WorkPage work={work} now={state.now} />
         ) : route.page === 'runs' ? (
           route.run === null ? (
             <RunsPage state={state} go={go} />
           ) : (
-            <RunPage run={told} detail={detail} go={go} />
+            <RunPage
+              run={told}
+              runs={state.runs}
+              detail={detail}
+              now={state.now}
+              go={go}
+            />
           )
         ) : route.page === 'usage' ? (
           <UsagePage state={state} records={records} go={go} />
@@ -360,12 +429,13 @@ export function App(): ReactElement {
         ) : route.page === 'prompts' ? (
           <PromptsPage records={records} go={go} />
         ) : route.page === 'activity' ? (
-          <ActivityPage records={records} go={go} />
+          <ActivityPage state={state} records={records} go={go} />
         ) : (
           <WorkflowsPage
             entries={entries}
             shown={shown}
             entry={entry}
+            now={state.now}
             query={query}
             onQuery={setQuery}
             standing={standing}
@@ -381,6 +451,13 @@ export function App(): ReactElement {
         )}
       </div>
 
+      {glossaryOpen && (
+        <Glossary
+          onClose={() => {
+            setGlossaryOpen(false);
+          }}
+        />
+      )}
       {paletteOpen && (
         <Palette
           entries={entries}

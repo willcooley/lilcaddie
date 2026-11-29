@@ -4,6 +4,10 @@ import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {afterEach, describe, expect, it} from 'vitest';
 
 import {observeToolCalls, type ObservedCall} from './observe.js';
+import {allowLongTests} from '@looprig/testing';
+
+// Observed evidence runs shell commands, in a git repository each test builds.
+allowLongTests();
 
 let client: Client | undefined;
 

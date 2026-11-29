@@ -18,12 +18,13 @@ import {startViewer, type Viewer} from './server.js';
 
 /** Messages as `recentMessages` returns them: newest first. */
 function newestFirst(
-  ...sent: ReadonlyArray<Omit<AgentMessage, 'seq' | 'createdAt'>>
+  ...sent: ReadonlyArray<Omit<AgentMessage, 'seq' | 'createdAt' | 'sentBy'>>
 ): AgentMessage[] {
   return sent
     .map((message, index) => ({
       ...message,
       seq: index + 1,
+      sentBy: 'mcp:test',
       createdAt: `2026-01-01T00:00:0${index}.000Z`,
     }))
     .toReversed();

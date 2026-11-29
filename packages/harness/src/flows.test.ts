@@ -20,6 +20,7 @@ import {
 } from '@looprig/core';
 import {isLooprigError} from '@looprig/shared';
 import {
+  allowLongTests,
   clearLooprigEnv,
   printFile,
   thrownBy,
@@ -35,6 +36,9 @@ import {
   scaffoldFlow,
 } from './flows.js';
 import {syncHarnesses} from './sync.js';
+
+// Each flow is driven through its gates, which run shell commands: dozens a test.
+allowLongTests();
 
 let root: string;
 const sessions: OpenProject[] = [];

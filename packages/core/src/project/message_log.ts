@@ -9,6 +9,11 @@
  * store between calls, however long the caller lives.
  */
 import {
+  takeUndelivered,
+  undelivered,
+  type DeliveryInput,
+} from '../agent/delivery.js';
+import {
   latestMessages,
   messagesAfter,
   recordMessage,
@@ -66,6 +71,29 @@ export function recentMessages(start: string, limit?: number): AgentMessage[] {
   const store = openStore(resolveStoreFile(findProjectRoot(start)));
   try {
     return latestMessages(store.db, limit);
+  } finally {
+    store.close();
+  }
+}
+
+/**
+ * Hands a session the messages sent to its agent that it has not had, for
+ * the project at or above `start`, and records that it did; see
+ * {@link takeUndelivered}. The store is written to only when there is
+ * something to hand over, so a hook that runs on every tool call costs one
+ * read when nothing is new.
+ *
+ * @throws LooprigError `E_NOT_INITIALIZED` when there is no project.
+ */
+export function takeMessages(
+  start: string,
+  input: DeliveryInput,
+  actor: string
+): AgentMessage[] {
+  const store = openStore(resolveStoreFile(findProjectRoot(start)));
+  try {
+    if (undelivered(store.db, input).length === 0) return [];
+    return store.write(tx => takeUndelivered(tx, input, actor));
   } finally {
     store.close();
   }

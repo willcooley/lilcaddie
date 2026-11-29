@@ -51,7 +51,7 @@ Do not guess and continue.
 The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - looprig ran the student command for every task once more, with the instruction file unchanged.
-- The student’s score is again within 0.05 of the teacher’s, over all the tasks and over the held-out ones.
+- The student’s score is again within 0.05 of the teacher’s over all the tasks, and within 0.10 over the held-out ones.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

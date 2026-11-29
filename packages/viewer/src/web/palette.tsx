@@ -5,6 +5,7 @@
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 
 import {fullTime} from './format.js';
+import {runTitle} from './plain.js';
 import {StateIcon, SearchIcon} from './icons.js';
 import {
   STANDING_ICON,
@@ -46,7 +47,7 @@ function destinations(entries: readonly WorkflowEntry[]): Destination[] {
       key: run.id,
       workflow: entry.workflow.name,
       run: run.id,
-      title: run.goal ?? run.id,
+      title: runTitle(run.goal, run.loop),
       note: `${entry.workflow.name} · ${fullTime(run.startedAt)}`,
       standing: standingOf(run),
       text: `${entry.workflow.name} ${run.goal ?? ''} ${run.id} ${run.status}`,

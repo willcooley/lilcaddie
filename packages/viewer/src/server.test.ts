@@ -6,7 +6,7 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {PROMPT_ACTIVITY, TOKENS_ACTIVITY, openProject} from '@looprig/core';
 import {isLooprigError} from '@looprig/shared';
-import {writeFixture} from '@looprig/testing';
+import {allowLongTests, writeFixture} from '@looprig/testing';
 
 import {
   API,
@@ -17,6 +17,9 @@ import {
   type StateView,
 } from './api.js';
 import {startViewer, type Viewer} from './server.js';
+
+// Each test starts a server and reads a store it has just filled.
+allowLongTests();
 
 let root: string;
 let assets: string;
@@ -309,6 +312,9 @@ describe('the viewer', () => {
     ]);
     // Newest first, tool calls left out, each tied to its workflow.
     expect(state.recent.length).toBeGreaterThan(0);
+    // Each comes with what it recorded, so the page can say what happened.
+    const started = state.recent.find(event => event.kind === 'run.started');
+    expect(started?.payload).toContain('"goal":"Login fails"');
     expect(state.recent.map(event => event.seq)).toEqual(
       [...state.recent.map(event => event.seq)].sort((a, b) => b - a)
     );

@@ -12,11 +12,15 @@ import {
   SANDBOX_HOME_VOLUME,
   SANDBOX_IMAGE,
   SANDBOX_MCP_CONFIG,
+  adoptRepositoryRecord,
   clearSandboxSetting,
+  repositoryStoreFile,
   readSandboxSetting,
   runInSandbox,
   sandboxBuildArgs,
   sandboxDockerfile,
+  sandboxExecArgs,
+  sandboxHelperName,
   sandboxRunArgs,
   sandboxStateVolume,
   toSandboxPaths,
@@ -496,5 +500,236 @@ describe('toSandboxPaths', () => {
       a: '/workspace/src/a.ts',
       b: '/home/sam/Repo/x',
     });
+  });
+});
+
+describe('a repository’s helper container', () => {
+  it('is started in the background under the repository’s name, confined as any other', () => {
+    const name = sandboxHelperName(root);
+    expect(name).toMatch(/^looprig-sandbox-[0-9a-f]{16}$/);
+    expect(sandboxHelperName(path.join(root, 'other'))).not.toBe(name);
+    const list = args({
+      command: ['sleep', 'infinity'],
+      state: 'volume',
+      home: 'none',
+      detach: {name},
+    });
+    expect(list.slice(0, 6)).toEqual([
+      'run',
+      '--detach',
+      '--name',
+      name,
+      '--label',
+      'looprig.sandbox=helper',
+    ]);
+    expect(list).toContain('--rm');
+    expect(valuesOf(list, '--cap-drop')).toEqual(['ALL']);
+    expect(list.slice(-2)).toEqual(['sleep', 'infinity']);
+    // The same record its commands would have had.
+    expect(valuesOf(list, '--mount').join(' ')).toContain(
+      sandboxStateVolume(root)
+    );
+  });
+
+  it('has commands run inside it', () => {
+    expect(
+      sandboxExecArgs({
+        name: 'looprig-sandbox-abc',
+        command: ['looprig', 'hook', 'claude', 'stop'],
+        interactive: true,
+      })
+    ).toEqual([
+      'exec',
+      '--interactive',
+      'looprig-sandbox-abc',
+      'looprig',
+      'hook',
+      'claude',
+      'stop',
+    ]);
+    // Who it is run for goes in as one argument, spaces and all.
+    expect(
+      sandboxExecArgs({name: 'n', command: ['looprig'], actor: 'Sam Lee'})
+    ).toEqual(['exec', '--env', `${ENV.user}=Sam Lee`, 'n', 'looprig']);
+    expect(valuesOf(args({actor: 'Sam Lee'}), '--env')).toContain(
+      `${ENV.user}=Sam Lee`
+    );
+    expect(args({actor: '  '}).join(' ')).not.toContain(ENV.user);
+    const none = thrown(() => sandboxExecArgs({name: 'x', command: []}));
+    expect(isLooprigError(none, 'E_INVALID_INPUT')).toBe(true);
+  });
+});
+
+describe('a person’s own command in the sandbox', () => {
+  const keys = () => path.join(root, 'keys');
+
+  it('is marked as a person’s, and given their keys to read and nothing to write', () => {
+    const list = args({human: true, keys: keys(), network: 'none'});
+    expect(valuesOf(list, '--env')).toEqual([
+      `${ENV.sandbox}=1`,
+      `${ENV.sandboxHuman}=1`,
+      `${ENV.keys}=/looprig-keys`,
+    ]);
+    expect(valuesOf(list, '--mount')).toContain(
+      `type=bind,source=${path.resolve(keys())},target=/looprig-keys,readonly`
+    );
+    expect(valuesOf(list, '--network')).toEqual(['none']);
+  });
+
+  it('is not marked, and gets no keys, unless asked', () => {
+    const list = args();
+    expect(list.join(' ')).not.toContain(ENV.sandboxHuman);
+    expect(list.join(' ')).not.toContain('looprig-keys');
+  });
+
+  it.each([
+    ['a command that is not a person’s', {keys: 'k'}],
+    [
+      'a container that is left running',
+      {keys: 'k', human: true, detach: {name: 'n'}},
+    ],
+    ['a directory Docker cannot mount', {keys: 'a,b', human: true}],
+  ])('never gives the keys to %s', (_, options) => {
+    expect(
+      isLooprigError(
+        thrown(() => args(options)),
+        'E_INVALID_INPUT'
+      )
+    ).toBe(true);
+  });
+});
+
+describe('the host’s command runner', () => {
+  it('is named to looprig by a variable docker reads itself, never by value', () => {
+    vi.stubEnv(ENV.runner, 'http://host.docker.internal:1/secret');
+    const list = args({command: ['looprig-mcp'], runner: true});
+    expect(valuesOf(list, '--env')).toContain(ENV.runner);
+    expect(list.join(' ')).not.toContain('secret');
+    expect(valuesOf(list, '--add-host')).toEqual([
+      'host.docker.internal:host-gateway',
+    ]);
+    expect(
+      sandboxExecArgs({
+        name: 'n',
+        command: ['looprig', 'hook', 'claude', 'stop'],
+        runner: true,
+      })
+    ).toEqual([
+      'exec',
+      '--env',
+      ENV.runner,
+      'n',
+      'looprig',
+      'hook',
+      'claude',
+      'stop',
+    ]);
+  });
+
+  it('is never given to anything but looprig: not a harness, not a shell', () => {
+    for (const command of [
+      ['claude'],
+      ['sh', '-c', 'looprig status'],
+      ['node'],
+    ]) {
+      expect(
+        isLooprigError(
+          thrown(() => args({command, runner: true})),
+          'E_INVALID_INPUT'
+        )
+      ).toBe(true);
+      expect(
+        isLooprigError(
+          thrown(() => sandboxExecArgs({name: 'n', command, runner: true})),
+          'E_INVALID_INPUT'
+        )
+      ).toBe(true);
+    }
+    // And is not offered unless asked for.
+    expect(args().join(' ')).not.toContain(ENV.runner);
+    expect(args()).not.toContain('--add-host');
+  });
+
+  it('can be reached from a helper, whose commands are each given one', () => {
+    const list = args({
+      command: ['sleep', 'infinity'],
+      detach: {name: 'looprig-sandbox-x'},
+    });
+    expect(list).toContain('--add-host');
+    expect(list.join(' ')).not.toContain(ENV.runner);
+  });
+});
+
+describe('a published port', () => {
+  it('is published on this machine’s loopback address only, at the same number', () => {
+    expect(valuesOf(args({publish: 4747}), '--publish')).toEqual([
+      '127.0.0.1:4747:4747',
+    ]);
+    expect(args()).not.toContain('--publish');
+  });
+
+  it.each([0, 80, 70_000, 4747.5])('refuses %d', port => {
+    expect(
+      isLooprigError(
+        thrown(() => args({publish: port})),
+        'E_INVALID_INPUT'
+      )
+    ).toBe(true);
+  });
+});
+
+describe('taking a repository’s record into the sandbox', () => {
+  let volume: string;
+  const record = () => repositoryStoreFile(root);
+  const taken = () => path.join(volume, 'looprig.db');
+
+  beforeEach(() => {
+    volume = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-volume-'));
+    vi.stubEnv(ENV.db, taken());
+  });
+  afterEach(() => {
+    fs.rmSync(volume, {recursive: true, force: true});
+  });
+
+  const write = (file: string, content: string): void => {
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.writeFileSync(file, content);
+  };
+
+  it('copies it, and leaves the repository’s as it was', () => {
+    write(record(), 'the history');
+    expect(adoptRepositoryRecord(root)).toBe('moved');
+    expect(fs.readFileSync(taken(), 'utf8')).toBe('the history');
+    expect(fs.readFileSync(record(), 'utf8')).toBe('the history');
+  });
+
+  it('has nothing to do for a repository with no record', () => {
+    expect(adoptRepositoryRecord(root)).toBe('none');
+    expect(fs.existsSync(taken())).toBe(false);
+  });
+
+  it('never replaces a record the sandbox already has', () => {
+    write(record(), 'older');
+    write(taken(), 'the sandbox’s own');
+    expect(adoptRepositoryRecord(root)).toBe('kept');
+    expect(fs.readFileSync(taken(), 'utf8')).toBe('the sandbox’s own');
+  });
+
+  it.each(['-journal', '-wal'])(
+    'refuses a record with a %s beside it, and copies nothing',
+    suffix => {
+      write(record(), 'half');
+      write(`${record()}${suffix}`, '');
+      const caught = thrown(() => adoptRepositoryRecord(root));
+      expect(isLooprigError(caught, 'E_STORE')).toBe(true);
+      expect(fs.existsSync(taken())).toBe(false);
+    }
+  );
+
+  it('refuses where the record is the repository’s own', () => {
+    vi.stubEnv(ENV.db, undefined);
+    write(record(), 'x');
+    const caught = thrown(() => adoptRepositoryRecord(root));
+    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
 });

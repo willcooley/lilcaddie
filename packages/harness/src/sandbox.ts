@@ -31,6 +31,7 @@
  * outside the mount) is refused before anything is started.
  */
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import {z} from 'zod';
 
@@ -75,6 +76,12 @@ export const SANDBOX_HOME_VOLUME = 'looprig-sandbox-home';
  */
 export const SANDBOX_HOMES = ['volume', 'none'] as const;
 export type SandboxHome = (typeof SANDBOX_HOMES)[number];
+/** Where a person's signing keys are mounted, for a command that signs. */
+const SANDBOX_KEYS_DIR = '/looprig-keys';
+/** The port the helper's hook server listens on, inside the container. */
+export const SANDBOX_HELPER_PORT = 4860;
+/** The label on a repository's helper container, by which all are found. */
+export const SANDBOX_HELPER_LABEL = 'looprig.sandbox=helper';
 /** Where a sandbox that keeps its own record keeps it. */
 export const SANDBOX_STATE_DIR = '/looprig-state';
 
@@ -315,6 +322,45 @@ export interface SandboxRunOptions {
   readonly interactive?: boolean | undefined;
   readonly terminal?: boolean | undefined;
   /**
+   * Start the container in the background under this name and leave it
+   * running: a repository's helper, which later commands are run inside
+   * instead of each starting a container of its own.
+   */
+  readonly detach?: {readonly name: string} | undefined;
+  /**
+   * With `detach`: the container serves hooks. Its port is published on
+   * this machine's loopback address, at a port Docker chooses, and it is
+   * given the secret requests must carry, which `docker` reads from its own
+   * environment (`LOOPRIG_HELPER_TOKEN`).
+   */
+  readonly serve?: boolean | undefined;
+  /** Who the command is run for: the name the record gives. */
+  readonly actor?: string | undefined;
+  /**
+   * A port of the container to publish at the same number on this machine's
+   * loopback address, and nowhere else: the viewer's.
+   */
+  readonly publish?: number | undefined;
+  /**
+   * Send the commands looprig has run (gates, observed runs) to the host's
+   * runner, whose address `docker` reads from its own environment
+   * (`LOOPRIG_RUNNER`), never from these arguments. Only for looprig's own
+   * programs: a harness in the sandbox must never be able to run commands
+   * on the host.
+   */
+  readonly runner?: boolean | undefined;
+  /**
+   * The command is a person's own, checked on the host: human-only commands
+   * are not refused for being in the sandbox.
+   */
+  readonly human?: boolean | undefined;
+  /**
+   * The person's signing-key directory on the host, mounted read-only, for
+   * a command that signs. Only with `human`, and never in a container that
+   * is left running.
+   */
+  readonly keys?: string | undefined;
+  /**
    * The user and group ids to run as, where the host has them (not on
    * Windows). Only tests pass it.
    */
@@ -371,13 +417,87 @@ function sandboxState(state: string | undefined): SandboxState {
  * repository's path, so each repository has its own and gets it back.
  */
 export function sandboxStateVolume(root: string): string {
+  return `looprig-state-${repositoryId(root)}`;
+}
+
+/** A short name for a repository, the same every time, from its path. */
+function repositoryId(root: string): string {
   const resolved = path.resolve(root);
   // Windows and macOS name one directory in more than one case.
   const key =
     process.platform === 'win32' || process.platform === 'darwin'
       ? resolved.toLowerCase()
       : resolved;
-  return `looprig-state-${sha256(key).slice(0, 16)}`;
+  return sha256(key).slice(0, 16);
+}
+
+/**
+ * The name of a repository's helper container: one that is left running so
+ * that a command or a hook is run inside it, which takes a fraction of the
+ * time starting a container does.
+ */
+export function sandboxHelperName(root: string): string {
+  return `looprig-sandbox-${repositoryId(root)}`;
+}
+
+/** looprig's own programs in the image: the only ones given a runner. */
+const LOOPRIG_PROGRAMS: ReadonlySet<string> = new Set([
+  'looprig',
+  'looprig-mcp',
+]);
+/** How a container names its host, on every Docker. */
+const HOST_ALIAS = ['--add-host', 'host.docker.internal:host-gateway'];
+
+/**
+ * The arguments that pass the host runner's address in, by name.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` for a program that is not looprig's.
+ */
+function runnerEnv(runner: boolean | undefined, program: string): string[] {
+  if (runner !== true) return [];
+  if (!LOOPRIG_PROGRAMS.has(program)) {
+    throw invalid(
+      `"${program}" may not be given the host's command runner.`,
+      'Only looprig itself is. This is a fault in looprig, not in what you typed.'
+    );
+  }
+  return ['--env', ENV.runner];
+}
+
+/** The variable that names who a command is run for, when anyone is named. */
+function actorEnv(actor: string | undefined): string[] {
+  const name = actor?.trim() ?? '';
+  // One argument to `docker`, never a shell's: any text is a name.
+  return name === '' ? [] : ['--env', `${ENV.user}=${name}`];
+}
+
+/** The `docker` arguments that run a command inside a running container. */
+export function sandboxExecArgs(options: {
+  readonly name: string;
+  readonly command: readonly string[];
+  /** Who the command is run for: the name the record gives. */
+  readonly actor?: string | undefined;
+  /** As {@link SandboxRunOptions.runner}. */
+  readonly runner?: boolean | undefined;
+  readonly interactive?: boolean | undefined;
+  readonly terminal?: boolean | undefined;
+}): string[] {
+  const [program] = options.command;
+  if (program === undefined || program === '') {
+    throw invalid(
+      'There is no command to run in the sandbox.',
+      'Give a program and its arguments.'
+    );
+  }
+  return [
+    'exec',
+    ...(options.interactive === true ? ['--interactive'] : []),
+    ...(options.terminal === true ? ['--tty'] : []),
+    ...actorEnv(options.actor),
+    ...runnerEnv(options.runner, program),
+    options.name,
+    ...options.command,
+  ];
 }
 
 function hostUser(): {uid: number; gid: number} | undefined {
@@ -446,6 +566,40 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
           env: ['--env', `${ENV.db}=${SANDBOX_STATE_DIR}/looprig.db`],
         }
       : {mount: [], env: []};
+  if (options.keys !== undefined) {
+    if (options.human !== true || options.detach !== undefined) {
+      throw invalid(
+        'Signing keys are given only to a person’s own command, in a container that ends with it.',
+        'This is a fault in looprig, not in what you typed.'
+      );
+    }
+    if (options.keys.includes(',')) {
+      throw invalid(
+        `The signing-key directory ${options.keys} contains a comma, which Docker cannot mount.`,
+        `Point ${ENV.keys} at a directory without one.`
+      );
+    }
+  }
+  const keyMount =
+    options.keys === undefined
+      ? {mount: [], env: []}
+      : {
+          mount: [
+            '--mount',
+            `type=bind,source=${path.resolve(options.keys)},target=${SANDBOX_KEYS_DIR},readonly`,
+          ],
+          env: ['--env', `${ENV.keys}=${SANDBOX_KEYS_DIR}`],
+        };
+  const {publish} = options;
+  if (
+    publish !== undefined &&
+    (!Number.isInteger(publish) || publish < 1024 || publish > 65_535)
+  ) {
+    throw invalid(
+      `${publish} is not a port the sandbox can publish.`,
+      'Give a whole number from 1024 to 65535.'
+    );
+  }
   const keptHome =
     sandboxHome(options.home) === 'volume'
       ? [
@@ -455,6 +609,23 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
       : [];
   return [
     'run',
+    ...(options.detach === undefined
+      ? []
+      : [
+          '--detach',
+          '--name',
+          options.detach.name,
+          '--label',
+          SANDBOX_HELPER_LABEL,
+          ...(options.serve === true
+            ? [
+                '--publish',
+                `127.0.0.1::${SANDBOX_HELPER_PORT}`,
+                '--env',
+                ENV.helperToken,
+              ]
+            : []),
+        ]),
     '--rm',
     '--init',
     ...(options.interactive === true ? ['--interactive'] : []),
@@ -469,16 +640,28 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
     memory,
     '--network',
     network,
+    // A helper is reached by commands that are each given a runner.
+    ...(options.runner === true || options.detach !== undefined
+      ? HOST_ALIAS
+      : []),
     ...(user === undefined ? [] : ['--user', `${user.uid}:${user.gid}`]),
     '--mount',
     `type=bind,source=${root},target=${SANDBOX_WORKDIR}`,
     ...keptHome,
     ...ownStore.mount,
+    ...keyMount.mount,
+    ...(publish === undefined
+      ? []
+      : ['--publish', `127.0.0.1:${publish}:${publish}`]),
     '--workdir',
     SANDBOX_WORKDIR,
     '--env',
     `${ENV.sandbox}=1`,
+    ...(options.human === true ? ['--env', `${ENV.sandboxHuman}=1`] : []),
+    ...actorEnv(options.actor),
+    ...runnerEnv(options.runner, program),
     ...ownStore.env,
+    ...keyMount.env,
     ...passedEnv(options.env ?? []).flatMap(name => ['--env', name]),
     image,
     ...options.command,
@@ -659,4 +842,116 @@ export function toSandboxPaths(
     return item;
   };
   return rewrite(value);
+}
+
+/** Where a repository's helper answers hooks, and what a request must carry. */
+const helperEndpointSchema = z.strictObject({
+  port: z.number().int().min(1).max(65_535),
+  token: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type HelperEndpoint = z.infer<typeof helperEndpointSchema>;
+
+/**
+ * The file that remembers a repository's helper endpoint between commands,
+ * so that a hook can ask the helper without first asking Docker where it is.
+ * It is in the user's temporary directory, readable by them alone: it is as
+ * secret as the helper is, which runs hooks and nothing more.
+ */
+function helperEndpointPath(root: string): string {
+  return path.join(os.tmpdir(), `${sandboxHelperName(root)}.json`);
+}
+
+/** The address a helper's hook server is asked at, secret included. */
+export function helperAddress(endpoint: HelperEndpoint): string {
+  return `http://127.0.0.1:${endpoint.port}/${endpoint.token}`;
+}
+
+/**
+ * Reads the remembered endpoint of a repository's helper.
+ *
+ * @returns null when none is remembered, or what is there is not one: the
+ *     caller then finds the helper again, or starts it.
+ */
+export function readHelperEndpoint(root: string): HelperEndpoint | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(fs.readFileSync(helperEndpointPath(root), 'utf8'));
+  } catch {
+    // Missing, or cut short by a crash: nothing is remembered.
+    return null;
+  }
+  const parsed = helperEndpointSchema.safeParse(json);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Remembers a repository's helper endpoint. */
+export function writeHelperEndpoint(
+  root: string,
+  endpoint: HelperEndpoint
+): void {
+  fs.writeFileSync(
+    helperEndpointPath(root),
+    JSON.stringify(helperEndpointSchema.parse(endpoint)),
+    {mode: 0o600}
+  );
+}
+
+/** Forgets a repository's helper endpoint. Safe when none is remembered. */
+export function clearHelperEndpoint(root: string): void {
+  fs.rmSync(helperEndpointPath(root), {force: true});
+}
+
+/** Where a repository keeps its own record, whatever `LOOPRIG_DB` says. */
+export function repositoryStoreFile(root: string): string {
+  return path.join(root, PROJECT_DIR, 'state', 'looprig.db');
+}
+
+/** What became of a repository's record when the sandbox was asked to take it. */
+export type RecordAdoption = 'moved' | 'none' | 'kept';
+
+/**
+ * Copies a repository's own record to where this process keeps its record
+ * (`LOOPRIG_DB`): run in the sandbox, when a repository starts keeping its
+ * record there, so that its history comes with it. The repository's file is
+ * left as it is.
+ *
+ * @returns `moved`; `none` when the repository has no record; `kept` when
+ *     the sandbox already has one, which is then left alone.
+ * @throws LooprigError `E_INVALID_INPUT` when this process keeps its record
+ *     in the repository, and `E_STORE` when the repository's record is in
+ *     the middle of being written, or cannot be copied.
+ */
+export function adoptRepositoryRecord(root: string): RecordAdoption {
+  const from = repositoryStoreFile(root);
+  const to = resolveStoreFile(root);
+  if (path.resolve(from) === path.resolve(to)) {
+    throw invalid(
+      'This looprig keeps its record in the repository, so there is nowhere to move it to.',
+      'The host’s `looprig sandbox on` runs this in the sandbox. There is nothing to run by hand.'
+    );
+  }
+  if (!fs.existsSync(from)) return 'none';
+  if (fs.existsSync(to)) return 'kept';
+  // A journal beside it is a write in progress, or one a crash cut short:
+  // the file alone is then not the whole record.
+  if (fs.existsSync(`${from}-journal`) || fs.existsSync(`${from}-wal`)) {
+    throw new LooprigError(
+      `The record at ${from} is being written, or was left half-written.`,
+      {
+        code: 'E_STORE',
+        hint: 'Close the harness and any looprig still running here, run `looprig status` once to let the store recover, then try again.',
+      }
+    );
+  }
+  try {
+    fs.mkdirSync(path.dirname(to), {recursive: true});
+    // Fails rather than replace a record that appeared meanwhile.
+    fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+  } catch (error) {
+    throw new LooprigError(
+      `The record could not be copied to ${to}: ${errorChain(error)}`,
+      {code: 'E_STORE', hint: 'Nothing was changed. Try again.', cause: error}
+    );
+  }
+  return 'moved';
 }

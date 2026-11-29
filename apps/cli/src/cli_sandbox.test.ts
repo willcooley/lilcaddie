@@ -4,11 +4,14 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv} from '@looprig/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {type SandboxRequest} from './command.js';
 import {runIn} from './testing/run.js';
+
+// Each test runs whole commands against a project it has just set up.
+allowLongTests();
 
 let root: string;
 
@@ -290,20 +293,111 @@ describe('a repository that keeps its record in the sandbox', () => {
     expect(there.asked).toEqual([]);
   });
 
+  it('takes the record so far along when it is switched on', async () => {
+    // A record here first: a command run before the switch.
+    await looprig('loops');
+    expect(fs.existsSync(path.join(stateDir(), 'looprig.db'))).toBe(true);
+    // With nothing to start the sandbox, it says so and changes nothing.
+    const stuck = await looprig('sandbox', 'on');
+    expect(stuck.code).toBe(EXIT_ERROR);
+    expect(stuck.err).toMatch(/could not be taken into the sandbox/);
+    expect(stuck.err).toMatch(/--fresh/);
+    expect(fs.existsSync(setting())).toBe(false);
+    // A sandbox that refuses leaves it unchanged too.
+    const refusing = sandbox(1);
+    expect((await refusing.run(['sandbox', 'on'])).code).toBe(EXIT_ERROR);
+    expect(fs.existsSync(setting())).toBe(false);
+    // One that takes it: asked to adopt, then the switch is made.
+    const there = sandbox();
+    const on = await there.run(['sandbox', 'on']);
+    expect(on.code).toBe(EXIT_OK);
+    expect(on.out).toMatch(/history comes with it/);
+    expect(there.asked.map(request => request.argv)).toEqual([
+      ['sandbox', 'adopt'],
+    ]);
+    expect(fs.existsSync(setting())).toBe(true);
+    // Switching on again asks for nothing.
+    await there.run(['sandbox', 'on']);
+    expect(there.asked).toHaveLength(1);
+  });
+
+  it('--fresh leaves the record behind, and setup will not do so silently', async () => {
+    await looprig('loops');
+    const there = sandbox();
+    const setup = await there.run([
+      'setup',
+      '--sandbox',
+      '--harness',
+      'claude',
+      '--no-hooks',
+    ]);
+    expect(setup.code).toBe(EXIT_ERROR);
+    expect(setup.err).toMatch(/looprig sandbox on/);
+    expect(fs.existsSync(setting())).toBe(false);
+    const on = await there.run(['sandbox', 'on', '--fresh']);
+    expect(on.code).toBe(EXIT_OK);
+    expect(there.asked).toEqual([]);
+    expect(fs.existsSync(setting())).toBe(true);
+  });
+
+  it('adopting is the sandbox’s to do, not a person’s', async () => {
+    const result = await looprig('sandbox', 'adopt');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/not the sandbox/);
+  });
+
+  it('runs the viewer there, with its port published here', async () => {
+    await looprig('sandbox', 'on');
+    const there = sandbox();
+    await there.run(['view', '--no-open']);
+    await there.run(['view', '--no-open', '--port', '5005']);
+    expect(there.asked.map(({argv, publish}) => ({argv, publish}))).toEqual([
+      {
+        argv: ['view', '--port', '4747', '--no-open', '--listen', '0.0.0.0'],
+        publish: 4747,
+      },
+      {
+        argv: ['view', '--port', '5005', '--no-open', '--listen', '0.0.0.0'],
+        publish: 5005,
+      },
+    ]);
+  });
+
   it('uses the repository’s own store when it has no such setting', async () => {
     const there = sandbox();
     expect((await there.run(['loops'])).code).toBe(EXIT_OK);
     expect(there.asked).toEqual([]);
   });
 
-  it('refuses a command that signs, and says how to get approvals back', async () => {
+  it('sends a person’s approval there as a person’s, with their keys', async () => {
     await looprig('sandbox', 'on');
     const there = sandbox();
-    const result = await there.run(['approve']);
-    expect(result.code).toBe(EXIT_ERROR);
-    expect(result.err).toMatch(/signs with a key that is not there/);
-    expect(result.err).toMatch(/looprig sandbox off/);
-    expect(there.asked).toEqual([]);
+    expect((await there.run(['approve', '--note', 'looks right'])).code).toBe(
+      EXIT_OK
+    );
+    await there.run(['status']);
+    expect(
+      there.asked.map(({argv, human, keys}) => ({argv, human, keys}))
+    ).toEqual([
+      {argv: ['approve', '--note', 'looks right'], human: true, keys: true},
+      // A person's, but with no use for a key.
+      {argv: ['status'], human: true, keys: false},
+    ]);
+  });
+
+  it('sends an agent’s commands there as an agent’s, and never with keys', async () => {
+    await looprig('sandbox', 'on');
+    vi.stubEnv('CLAUDECODE', '1');
+    const there = sandbox();
+    await there.run(['approve']);
+    await there.run(['status']);
+    expect(
+      there.asked.map(({argv, human, keys}) => ({argv, human, keys}))
+    ).toEqual([
+      // Refused there, as it is here: the sandbox is told it is no person's.
+      {argv: ['approve'], human: false, keys: false},
+      {argv: ['status'], human: false, keys: false},
+    ]);
   });
 
   it('sends a hook there with the repository’s paths as the container has them', async () => {

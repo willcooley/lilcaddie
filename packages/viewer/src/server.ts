@@ -39,9 +39,12 @@ import {
 } from '@looprig/shared';
 
 import {agentsView} from './agents.js';
-import {API, type AgentsView, type ProblemView} from './api.js';
+import {applicationsView, readableRoots} from './applications.js';
+import {API, CHECKOUT_PARAM, type AgentsView, type ProblemView} from './api.js';
 import {recordsView, runDetailView, stateView} from './snapshot.js';
 import {teachView} from './teach.js';
+import {resolveCheckout, workView} from './work.js';
+import {readWorktrunk} from './worktrunk.js';
 
 /** The port asked for when none is given. */
 export const DEFAULT_PORT = 4747;
@@ -102,6 +105,13 @@ export interface ViewerOptions {
   readonly cwd: string;
   /** The port to listen on; 0 lets the system choose. Defaults to 4747. */
   readonly port?: number | undefined;
+  /**
+   * The address to listen on. Defaults to this machine's loopback address.
+   * In the sandbox it is every address of the container, whose port Docker
+   * publishes on the host's loopback address only; requests are still held
+   * to the loopback names they must be asked for by.
+   */
+  readonly listen?: string | undefined;
   /** Where the built page is. Only tests pass it. */
   readonly assetsDir?: string | undefined;
 }
@@ -193,14 +203,18 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   const root = findProjectRoot(options.cwd);
   const assets = options.assetsDir ?? assetsDir();
 
-  /** Open event streams, each a response that is never ended by us. */
-  const watchers = new Set<http.ServerResponse>();
-  let lastHead = -1;
+  /**
+   * Open event streams, each a response that is never ended by us, with the
+   * checkout it watches.
+   */
+  const watchers = new Map<http.ServerResponse, string>();
+  /** The newest ledger event last seen in each checkout being watched. */
+  const lastHeads = new Map<string, number>();
   let allowedHosts: ReadonlySet<string> = new Set();
 
-  const readHead = (): number | null => {
+  const readHead = (watched: string): number | null => {
     try {
-      const record = openRecord(root);
+      const record = openRecord(watched);
       try {
         return record.ledgerHead();
       } finally {
@@ -213,16 +227,22 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   };
 
   const poll = setInterval(() => {
-    if (watchers.size === 0) return;
-    const head = readHead();
-    if (head === null || head === lastHead) return;
-    lastHead = head;
-    for (const watcher of watchers) {
-      watcher.write(`event: change\ndata: ${JSON.stringify({head})}\n\n`);
+    for (const watched of new Set(watchers.values())) {
+      const head = readHead(watched);
+      if (head === null || head === lastHeads.get(watched)) continue;
+      lastHeads.set(watched, head);
+      for (const [watcher, checkout] of watchers) {
+        if (checkout !== watched) continue;
+        watcher.write(`event: change\ndata: ${JSON.stringify({head})}\n\n`);
+      }
+    }
+    // A checkout nobody watches any more is forgotten.
+    for (const watched of lastHeads.keys()) {
+      if (![...watchers.values()].includes(watched)) lastHeads.delete(watched);
     }
   }, POLL_MS);
   const keepalive = setInterval(() => {
-    for (const watcher of watchers) watcher.write(': still here\n\n');
+    for (const watcher of watchers.keys()) watcher.write(': still here\n\n');
   }, KEEPALIVE_MS);
   // Neither timer should keep the process alive once the server has closed.
   poll.unref();
@@ -245,7 +265,20 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       } satisfies ProblemView);
       return;
     }
-    const {pathname} = new URL(request.url ?? '/', `http://${HOST}`);
+    const {pathname, searchParams} = new URL(
+      request.url ?? '/',
+      `http://${HOST}`
+    );
+    /**
+     * The checkout this request is about: the one named, which has to be one
+     * git lists for this repository, or the one the viewer was started in.
+     */
+    const asked = (): string => {
+      const id = searchParams.get(CHECKOUT_PARAM);
+      return id === null || id === ''
+        ? root
+        : resolveCheckout(readableRoots(root), id);
+    };
 
     const asset = Object.hasOwn(ASSETS, pathname)
       ? ASSETS[pathname]
@@ -261,6 +294,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     }
 
     if (pathname === API.changes) {
+      const watched = asked();
       if (watchers.size >= MAX_WATCHERS) {
         sendJson(response, 503, {
           error: 'Too many pages are watching. Close one and reload.',
@@ -273,17 +307,34 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
         connection: 'keep-alive',
       });
       response.write(': watching\n\n');
-      watchers.add(response);
+      watchers.set(response, watched);
       request.on('close', () => {
         watchers.delete(response);
       });
       return;
     }
 
+    if (pathname === API.work) {
+      // The checkouts of the repository being looked at, which is another
+      // application's when the page has gone to one.
+      const checkout = asked();
+      sendJson(
+        response,
+        200,
+        workView(checkout, checkout, readWorktrunk(checkout), root)
+      );
+      return;
+    }
+
+    if (pathname === API.applications) {
+      sendJson(response, 200, applicationsView(root));
+      return;
+    }
+
     if (pathname === API.agents) {
       // Asking the hub how it is takes a moment; everything else here is
       // read at once. A hub that does not answer counts as none running.
-      void readAgents(root)
+      void readAgents(asked())
         .then(view => {
           sendJson(response, 200, view);
         })
@@ -300,17 +351,18 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       pathname === API.teach ||
       pathname.startsWith(API.run)
     ) {
-      const session = openProject(root, {actor: 'viewer'});
+      const checkout = asked();
+      const session = openProject(checkout, {actor: 'viewer'});
       try {
         sendJson(
           response,
           200,
           pathname === API.state
-            ? stateView(session.engine, root)
+            ? stateView(session.engine, checkout)
             : pathname === API.records
               ? recordsView(session.engine)
               : pathname === API.teach
-                ? teachView(session.engine, root)
+                ? teachView(session.engine, checkout)
                 : runDetailView(
                     session.engine,
                     decodeURIComponent(pathname.slice(API.run.length))
@@ -344,7 +396,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   try {
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
-      server.listen(port, HOST, () => {
+      server.listen(port, options.listen ?? HOST, () => {
         server.off('error', reject);
         resolve();
       });
@@ -375,7 +427,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       closed = true;
       clearInterval(poll);
       clearInterval(keepalive);
-      for (const watcher of watchers) watcher.end();
+      for (const watcher of watchers.keys()) watcher.end();
       watchers.clear();
       await new Promise<void>(resolve => {
         server.close(() => {

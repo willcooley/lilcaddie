@@ -9,6 +9,10 @@
 import {expect, it} from 'vitest';
 
 import {drift} from '../scripts/flows/generate.cjs';
+import {allowLongTests} from '@looprig/testing';
+
+// The check generates every flow and formats each file before comparing.
+allowLongTests();
 
 /**
  * It writes and formats over a hundred files. That takes a second or two on

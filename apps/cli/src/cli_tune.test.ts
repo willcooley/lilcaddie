@@ -5,10 +5,13 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {openProject, recordExposure, relevantMemories} from '@looprig/core';
 import {sha256} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
+
+// Each test runs whole commands, and their gates run shell commands.
+allowLongTests();
 
 let root: string;
 

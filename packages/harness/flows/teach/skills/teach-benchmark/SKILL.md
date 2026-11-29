@@ -57,6 +57,7 @@ Exactly one file: `docs/teach/<slug>/bench.json`, in this form:
 
 - Give every task an `id` in lower case, digits and hyphens, used once.
 - Write each `prompt` so that it stands alone with the instructions: name every fact the answer needs.
+- Make a `check` accept every right answer, not one way of writing it. Where two different texts can both be right (the same value written two ways, the same items in another order, an answer with or without a code block around it), accept each of them, or score the task with a `rubric` instead. A check that fails a right answer teaches the student the teacher’s habits, not the work, and it cannot be corrected once the benchmark is approved.
 - Write a `rubric` as things to look for, not as praise. "Names the 30-day limit" can be graded; "is helpful" cannot.
 - Write a `check` that fails for a wrong answer, using only programs this machine has: looprig runs it in the same shell as every gate command (`cmd` on Windows, `sh` elsewhere). Try it by hand on a right answer and on a wrong one before you rely on it.
 

@@ -31,6 +31,7 @@ function messageView(message: AgentMessage): AgentMessageView {
     contextId: message.contextId ?? null,
     taskId: message.taskId ?? null,
     replyTo: message.replyTo ?? null,
+    sentBy: message.sentBy,
     createdAt: message.createdAt,
   };
 }

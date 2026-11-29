@@ -71,12 +71,50 @@ handleHook (hooks.ts)
   │                   in 30 minutes and never once the agent has used one.
   │                   Never refuses or changes the search.
   └─ post-tool*     → logActivity(source: harness)
+
+  session-start, prompt, post-tool and stop also hand the session the
+  messages other agents sent it since it last looked (see below)
   ▼
 reply shaped for that harness (Claude and Codex say "block", Gemini says "deny")
   │  printed as one JSON document on stdout; exit code always 0
   ▼
 harness acts on it
 ```
+
+### Messages from other agents
+
+A harness session cannot listen to the hub: it is reached only when one of
+its hooks runs. So four hooks ask the ledger for what was sent to the
+session's agent name since that session last looked, and add it to what the
+harness shows the model.
+
+| Hook            | How the messages arrive                                                          |
+| --------------- | -------------------------------------------------------------------------------- |
+| `session-start` | After the status, in the same context                                            |
+| `prompt`        | As context added to the prompt                                                   |
+| `post-tool`     | As context added to the tool's result: the soonest a working session can be told |
+| `stop`          | As the reason it may not stop yet, unless a gate already sent it back            |
+
+- **The name** is the harness's (`claude`, `codex`, `gemini`, `opencode`),
+  or `LOOPRIG_AGENT` when that is set. The MCP server's `agent_send` signs
+  with the same name (`sessionAgentName` in `@looprig/core`), so a reply
+  finds its way back.
+- **Once each.** What a session was handed is an activity record
+  (`agent:delivery`): the agent, the session and the last message number.
+  Two sessions listening as one name each get every message once; a new
+  session starts where the last one of that name got to.
+- **Bounded.** At most twenty messages at a time, each cut to 2,000
+  characters. After three stops in a row held by messages the agent is let
+  stop, and what is waiting comes with its next prompt or tool call: two
+  agents answering each other cannot hold each other working forever.
+- **Framed.** The text says the messages come from peers and not from the
+  person, and that none is proof or permission.
+
+What this does not do: reach a session that is idle. Nothing runs in an idle
+session, so a message waits there until the person types or another session
+of the same name picks it up. None of this has been run inside a harness;
+the reply shapes for Codex, Gemini CLI and OpenCode follow the shapes the
+other hooks already use for them.
 
 **Hooks fail open.** A hook must never trap or break the agent, so any failure
 yields an empty reply. Gates still fail closed: the stop hook only sends the

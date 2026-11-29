@@ -18,7 +18,13 @@ import {
   type Loop,
   type RunRow,
 } from '@looprig/core';
-import {LooprigError, assertNever, parseId, truncate} from '@looprig/shared';
+import {
+  LooprigError,
+  assertNever,
+  nowIso,
+  parseId,
+  truncate,
+} from '@looprig/shared';
 
 import {z} from 'zod';
 
@@ -47,7 +53,7 @@ const MAX_INSTRUCTION_CHARS = 1_200;
 const DEFAULT_RETRIES = 2;
 const MAX_PROMPTS = 200;
 /** Events shown as recent, and how far back is read to find them. */
-const MAX_RECENT = 20;
+const MAX_RECENT = 40;
 const RECENT_SCANNED = 400;
 /** How far back the ledger is read for the project's list of events. */
 const PROJECT_EVENTS_SCANNED = 2_000;
@@ -231,6 +237,7 @@ export function stateView(engine: Engine, root: string): StateView {
   const loopOf = new Map(runs.map(run => [run.id as string, run.loop]));
   return {
     project: path.basename(root),
+    now: nowIso(),
     head,
     waiting: runs.flatMap(run =>
       engine
@@ -264,6 +271,7 @@ export function stateView(engine: Engine, root: string): StateView {
         createdAt: event.createdAt,
         runId: event.runId,
         loop: event.runId === null ? null : (loopOf.get(event.runId) ?? null),
+        payload: truncate(JSON.stringify(event.payload), MAX_PAYLOAD_CHARS),
       })),
     cursor: {
       status: cursor.status,

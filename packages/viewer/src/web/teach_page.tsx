@@ -59,6 +59,22 @@ const VERDICT_MARK: Readonly<Record<TaskVerdict, Mark>> = {
   unmeasured: {tone: 'unlit', icon: 'idle', label: 'Not measured'},
 };
 
+/**
+ * What a measurement that fell short fell short on, in words that follow
+ * "Behind"; undefined for one that passed, or that was behind over every
+ * task. A student level with the teacher overall can still be sent back by
+ * the held-out tasks, and the line on the chart does not show that.
+ */
+function shortfall(measurement: MeasurementView): string | undefined {
+  if (measurement.pass) return undefined;
+  const overall = measurement.student + EPSILON >= measurement.needed;
+  const heldOut =
+    measurement.studentHeldOut === null ||
+    measurement.neededHeldOut === null ||
+    measurement.studentHeldOut + EPSILON >= measurement.neededHeldOut;
+  return overall && !heldOut ? 'on the held-out tasks alone' : undefined;
+}
+
 /** A verdict as an icon and words: never a colour alone. */
 function Verdict({
   mark,
@@ -384,6 +400,7 @@ function ScoreChart({
               mark={
                 at.measurement.pass ? VERDICT_MARK.met : VERDICT_MARK.behind
               }
+              detail={shortfall(at.measurement)}
             />
           </div>
         )}
@@ -450,6 +467,7 @@ function MeasurementTable({
                   mark={
                     measurement.pass ? VERDICT_MARK.met : VERDICT_MARK.behind
                   }
+                  detail={shortfall(measurement)}
                 />
               </td>
             </tr>
@@ -668,12 +686,9 @@ function RunDashboard({
   const heldOutMet =
     last === undefined ||
     last.studentHeldOut === null ||
-    last.teacherHeldOut === null
+    last.neededHeldOut === null
       ? null
-      : // The same margin as over every task: the teacher's score less what
-        // was needed.
-        last.studentHeldOut + EPSILON >=
-        last.teacherHeldOut - (last.teacher - last.needed);
+      : last.studentHeldOut + EPSILON >= last.neededHeldOut;
   return (
     <>
       <p className="teach-run">

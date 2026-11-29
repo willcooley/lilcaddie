@@ -8,14 +8,22 @@
 //     "judge": "",          the model that grades rubric tasks; empty means
 //                           the teacher's command
 //     "margin": 0.05,       how far under the teacher still counts, of 1
+//     "heldOutMargin": 0.1, the same for the held-out tasks alone; without
+//                           it, `margin`
 //     "timeoutMs": 600000   optional, for one model call
 //   }}
 //
 // looprig runs the student itself, once per task, and scores each answer the
 // way the teacher's was scored. A rubric task's judge is also shown the
 // teacher's answer. It passes when the student's score over every task is
-// within `margin` of the teacher's, and so is its score over the held-out
-// tasks alone.
+// within `margin` of the teacher's, and its score over the held-out tasks
+// alone is within `heldOutMargin` of the teacher's over those.
+//
+// THE HELD-OUT TASKS HAVE A MARGIN OF THEIR OWN because they are few. Over
+// two tasks, one mark out of ten from a judge moves the score by 0.05, so a
+// margin that suits twenty tasks fails two of them by chance. Found in the
+// first run with real models: a student level with the teacher on every
+// task that was shown was sent back twice for one such mark.
 //
 // WHEN IT FAILS, THE MESSAGE IS THE LESSON: each task the student is behind
 // on, with where its answer, the teacher's answer and the judge's reasons
@@ -154,7 +162,7 @@ export default async (context, gate) => {
   const heldNeeded =
     scores.held === null || typeof baseline.held !== 'number'
       ? null
-      : baseline.held - margin;
+      : baseline.held - numberOption(gate, 'heldOutMargin', margin);
   const meetsAll = reaches(scores.all, needed);
   const meetsHeld = heldNeeded === null || reaches(scores.held, heldNeeded);
   const pass = meetsAll && meetsHeld;
@@ -167,6 +175,7 @@ export default async (context, gate) => {
     target: bench.target,
     command: student.command,
     margin,
+    heldOutMargin: numberOption(gate, 'heldOutMargin', margin),
     student: {all: scores.all, held: scores.held},
     teacher: {all: baseline.all, held: baseline.held ?? null},
     scores: Object.fromEntries(open.map(task => [task.id, task.score])),
@@ -181,6 +190,7 @@ export default async (context, gate) => {
       : {
           studentHeldOut: scores.held,
           teacherHeldOut: baseline.held,
+          neededHeldOut: heldNeeded,
           heldOut: scores.heldCount,
         }),
     instructionsSha256: instructions.sha256,
@@ -193,7 +203,7 @@ export default async (context, gate) => {
   const heldOut =
     heldNeeded === null
       ? ''
-      : ` Over the ${scores.heldCount} held-out task(s): ${shown(scores.held)} against ${shown(baseline.held)}.`;
+      : ` Over the ${scores.heldCount} held-out task(s): ${shown(scores.held)} against ${shown(baseline.held)}, needing ${shown(heldNeeded)}.`;
   if (pass) {
     return {
       pass: true,

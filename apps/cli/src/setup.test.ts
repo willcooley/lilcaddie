@@ -7,10 +7,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
+
+// setup and update each detect harnesses, install flows, build the code map and write settings: seconds of work a command.
+allowLongTests();
 
 let root: string;
 

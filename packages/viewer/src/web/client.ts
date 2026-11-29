@@ -7,18 +7,49 @@ import type {z} from 'zod';
 
 import {
   API,
+  CHECKOUT_PARAM,
   agentsSchema,
+  applicationsSchema,
   problemSchema,
   recordsSchema,
   runDetailSchema,
   stateSchema,
   teachSchema,
+  workSchema,
   type AgentsView,
+  type ApplicationsView,
   type RecordsView,
   type RunDetailView,
   type StateView,
   type TeachView,
+  type WorkView,
 } from '../api.js';
+
+/**
+ * The checkout this page is looking at: the one named in its address
+ * (`?w=<id>`), or null for the one the viewer was started in.
+ */
+export function checkoutScope(): string | null {
+  const id = new URLSearchParams(window.location.search).get(CHECKOUT_PARAM);
+  return id === null || id === '' ? null : id;
+}
+
+/** The address of a page of the viewer, in a checkout of the repository. */
+export function addressOf(checkout: string | null, hash: string): string {
+  const query =
+    checkout === null
+      ? ''
+      : `?${CHECKOUT_PARAM}=${encodeURIComponent(checkout)}`;
+  return `${window.location.pathname}${query}${hash}`;
+}
+
+/** A place to read from, in the checkout this page is looking at. */
+function scoped(url: string): string {
+  const checkout = checkoutScope();
+  return checkout === null
+    ? url
+    : `${url}?${CHECKOUT_PARAM}=${encodeURIComponent(checkout)}`;
+}
 
 /** Reads one answer and parses it; a refusal becomes an Error with its text. */
 async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
@@ -32,7 +63,17 @@ async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
         : `The viewer answered ${response.status}.`
     );
   }
-  return schema.parse(body);
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    // Almost always a viewer started before an upgrade, still serving the
+    // answers of the version it was started as. Said in words: the list of
+    // fields that did not match is no use to the person reading the page.
+    throw new Error(
+      'This page and the viewer serving it are different versions. Stop `looprig view` and start it again.',
+      {cause: parsed.error}
+    );
+  }
+  return parsed.data;
 }
 
 export interface Watched {
@@ -44,6 +85,10 @@ export interface Watched {
   readonly teach: TeachView | null;
   /** The agents and their messages, or null before the first answer. */
   readonly agents: AgentsView | null;
+  /** The applications on the person's list; null before the first answer. */
+  readonly applications: ApplicationsView | null;
+  /** The repository's checkouts and the work in each; null before the first answer. */
+  readonly work: WorkView | null;
   /** The selected run's history, or null while none is selected or loaded. */
   readonly detail: RunDetailView | null;
   /** Why the last read failed, or null when it worked. */
@@ -63,6 +108,10 @@ export function useWatched(selectedRun: string | null): Watched {
   const [records, setRecords] = useState<RecordsView | null>(null);
   const [teach, setTeach] = useState<TeachView | null>(null);
   const [agents, setAgents] = useState<AgentsView | null>(null);
+  const [work, setWork] = useState<WorkView | null>(null);
+  const [applications, setApplications] = useState<ApplicationsView | null>(
+    null
+  );
   const [detail, setDetail] = useState<RunDetailView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [connected, setConnected] = useState(true);
@@ -73,20 +122,34 @@ export function useWatched(selectedRun: string | null): Watched {
   const refresh = useCallback(async (): Promise<void> => {
     try {
       const run = selected.current;
-      const [nextState, nextRecords, nextTeach, nextAgents, nextDetail] =
-        await Promise.all([
-          read(API.state, stateSchema),
-          read(API.records, recordsSchema),
-          read(API.teach, teachSchema),
-          read(API.agents, agentsSchema),
-          run === null
-            ? Promise.resolve(null)
-            : read(`${API.run}${encodeURIComponent(run)}`, runDetailSchema),
-        ]);
+      const [
+        nextState,
+        nextRecords,
+        nextTeach,
+        nextAgents,
+        nextWork,
+        nextApplications,
+        nextDetail,
+      ] = await Promise.all([
+        read(scoped(API.state), stateSchema),
+        read(scoped(API.records), recordsSchema),
+        read(scoped(API.teach), teachSchema),
+        read(scoped(API.agents), agentsSchema),
+        read(scoped(API.work), workSchema),
+        read(API.applications, applicationsSchema),
+        run === null
+          ? Promise.resolve(null)
+          : read(
+              scoped(`${API.run}${encodeURIComponent(run)}`),
+              runDetailSchema
+            ),
+      ]);
       setState(nextState);
       setRecords(nextRecords);
       setTeach(nextTeach);
       setAgents(nextAgents);
+      setWork(nextWork);
+      setApplications(nextApplications);
       // A slow answer for a run the reader has since left is dropped.
       if (selected.current === run) setDetail(nextDetail);
       setProblem(null);
@@ -101,7 +164,7 @@ export function useWatched(selectedRun: string | null): Watched {
   }, [refresh, selectedRun]);
 
   useEffect(() => {
-    const stream = new EventSource(API.changes);
+    const stream = new EventSource(scoped(API.changes));
     const onChange = (): void => {
       void refresh();
     };
@@ -120,5 +183,15 @@ export function useWatched(selectedRun: string | null): Watched {
     };
   }, [refresh]);
 
-  return {state, records, teach, agents, detail, problem, connected};
+  return {
+    state,
+    records,
+    teach,
+    agents,
+    work,
+    applications,
+    detail,
+    problem,
+    connected,
+  };
 }

@@ -53,6 +53,8 @@ import {
   writeHubInfo,
 } from './endpoint.js';
 import {
+  ACTOR_HEADER,
+  ACTOR_PATTERN,
   HUB_PATHS,
   MAX_REQUEST_BYTES,
   MESSAGE_STREAM_EVENT,
@@ -61,6 +63,8 @@ import {
   type Published,
 } from './wire.js';
 
+/** The actor recorded for a message whose sender did not name itself. */
+const UNNAMED_CALLER = 'hub:unnamed';
 /** A comment line this often keeps an idle stream from being closed. */
 const KEEPALIVE_MS = 20_000;
 /** Streams open at once; more are refused (ENGINEERING.md D10). */
@@ -318,7 +322,16 @@ export async function startHub(options: HubOptions): Promise<Hub> {
       }
       // Recorded first. If this throws, nobody is told of a message that
       // the ledger does not hold.
-      const message = postMessage(root, parsed.data, `hub:${parsed.data.from}`);
+      const caller = request.headers[ACTOR_HEADER];
+      const message = postMessage(
+        root,
+        parsed.data,
+        // A caller that does not say who it is, or says it oddly, is
+        // recorded as just that: someone holding the token.
+        typeof caller === 'string' && ACTOR_PATTERN.test(caller)
+          ? caller
+          : UNNAMED_CALLER
+      );
       const delivered = bus.publish(message);
       sendJson(response, 201, {message, delivered} satisfies Published);
       return;

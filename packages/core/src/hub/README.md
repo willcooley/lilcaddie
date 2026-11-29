@@ -60,8 +60,40 @@ With no hub running, `sendMessage` still records the message and returns
   stream may fall are all limited; a stream past its limit is closed and
   resumes from its last number.
 
-What it does not do yet: tell one sender from another. Anything holding the
-project's token can send as any name.
+A harness session does not subscribe: its hooks read the ledger for what is
+new (`../agent/delivery.ts`), so it is handed messages whether or not a hub
+is running. The hub is for things that can hold a stream open.
+
+## Who a message is from
+
+Two things are recorded, and they are different:
+
+- **`from`** is what the message says: an agent name.
+- **`sentBy`** is what looprig saw: the interface that recorded it and the
+  caller that interface knew (`mcp:claude-code`, `cli:alice`,
+  `cli:agent:claude`). It is the ledger event's actor, so it is under the
+  hash chain with the rest. A client names itself to the hub in the
+  `x-looprig-actor` header; one that does not is recorded as `hub:unnamed`.
+
+`from` is set by the interface, not by whoever is sending:
+
+| Sent with                    | `from` is                                                             |
+| ---------------------------- | --------------------------------------------------------------------- |
+| The `agent_send` MCP tool    | The session's own name (`sessionAgentName`). The tool takes no `from` |
+| `looprig hub send`, a person | `--from`, or `human`                                                  |
+| `looprig hub send`, an agent | The session's own name; `--from` naming another is refused            |
+
+The session's name is its harness's, or `LOOPRIG_AGENT`, which the person
+sets when they start the harness.
+
+This is a guardrail, not a security boundary, like the refusal to approve
+from inside an agent process. It stops an agent sending as another through
+the ways it is meant to send, including one talked into it by something it
+read. It does not stop a process that can write the project's files: every
+agent here runs as the same user, can read the hub's token, can unset the
+variable that marks it as an agent, and can write the store itself. Telling
+agents apart for certain needs each one kept where it cannot reach the
+others' secrets, which is what the sandbox is for; nothing here does that.
 
 ## Which way it fails
 

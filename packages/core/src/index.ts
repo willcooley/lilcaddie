@@ -1,5 +1,7 @@
 export * from './activity/activity.js';
 export * from './activity/session_records.js';
+export * from './agent/delivery.js';
+export * from './agent/identity.js';
 export * from './agent/messages.js';
 export * from './artifact/artifact.js';
 export * from './artifact/template.js';
@@ -19,6 +21,8 @@ export * from './hub/server.js';
 export * from './hub/wire.js';
 export * from './loop/definition.js';
 export * from './loop/gates.js';
+export * from './loop/remote_exec.js';
+export * from './loop/runner.js';
 export * from './loop/policy.js';
 export * from './memory/memory.js';
 export * from './orchestrator/routes.js';

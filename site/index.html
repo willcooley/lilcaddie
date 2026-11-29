@@ -2629,8 +2629,8 @@ looprig route             # take it</code></pre>
                 <tr>
                   <td><code>agent_send</code></td>
                   <td>
-                    Sends a message to another agent, in any harness, through
-                    the hub
+                    Sends a message to another agent, in any harness, under the
+                    session's own name
                   </td>
                 </tr>
               </tbody>
@@ -2777,9 +2777,41 @@ looprig route             # take it</code></pre>
                     then handed at once to subscribers
                   </td>
                   <td>
-                    <span class="state-yes">Built, tested</span> on Windows
-                    only; <strong>no harness receives from it yet</strong>, and
-                    it does not tell one sender from another
+                    <span class="state-yes">Built, tested</span> on Windows only
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Who a message is from: set by the interface, not by the
+                    agent, and recorded with which interface sent it
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>. A guardrail,
+                    <strong>not a security boundary</strong>: a process that can
+                    write the project's files can still forge a message
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    A2A server (<code>looprig a2a</code>): each agent reachable
+                    over Agent2Agent v1.0
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span> with the
+                    protocol SDK's own client on Windows;
+                    <strong>no outside agent has called it</strong>, v0.3
+                    callers are refused, and tasks are kept in memory
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Messages handed to a session by its hooks: at start, with a
+                    prompt, after a tool call, before it stops
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span> with documented
+                    payloads; <strong>not run in any harness</strong>, and a
+                    session that is idle is not reached
                   </td>
                 </tr>
                 <tr data-tone="caution">

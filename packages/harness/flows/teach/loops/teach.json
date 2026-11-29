@@ -74,7 +74,8 @@
             "command": "__STUDENT_COMMAND__",
             "teacher": "__TEACHER_COMMAND__",
             "judge": "__JUDGE_COMMAND__",
-            "margin": 0.05
+            "margin": 0.05,
+            "heldOutMargin": 0.1
           }
         }
       ],
@@ -102,7 +103,8 @@
             "command": "__STUDENT_COMMAND__",
             "teacher": "__TEACHER_COMMAND__",
             "judge": "__JUDGE_COMMAND__",
-            "margin": 0.05
+            "margin": 0.05,
+            "heldOutMargin": 0.1
           }
         }
       ],

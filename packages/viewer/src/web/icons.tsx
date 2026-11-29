@@ -440,3 +440,46 @@ export function ActivityIcon(): ReactElement {
     </svg>
   );
 }
+
+/** Work: one line that branches into two, each with a stop at its end. */
+export function WorkIcon(): ReactElement {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4.5 3v12" />
+      <path d="M4.5 9.5c0-3 4-2 7.5-4" />
+      <circle cx="13.5" cy="4.5" r="1.75" />
+      <circle cx="4.5" cy="15" r="1.75" />
+    </svg>
+  );
+}
+
+/** Applications: three of them, side by side. */
+export function AppsIcon(): ReactElement {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="3" width="13" height="3.5" rx="1" />
+      <rect x="2.5" y="8" width="13" height="3.5" rx="1" />
+      <rect x="2.5" y="13" width="8" height="2.5" rx="1" />
+    </svg>
+  );
+}

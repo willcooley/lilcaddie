@@ -14,6 +14,7 @@ import {
   type AgentMessage,
   type Hub,
 } from '@looprig/core';
+import {ENV} from '@looprig/shared';
 import {clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {createMcpServer} from './server.js';
@@ -88,7 +89,12 @@ describe('agent_send', () => {
     expect(result.isError).toBe(false);
     expect(result.text).toMatch(/^Recorded #\d+ for codex\. No hub is running/);
     expect(readMessages(root)).toMatchObject([
-      {from: 'test-harness', to: 'codex', body: 'Review the parser.'},
+      {
+        from: 'test-harness',
+        to: 'codex',
+        body: 'Review the parser.',
+        sentBy: 'mcp:Test Harness',
+      },
     ]);
   });
 
@@ -110,7 +116,6 @@ describe('agent_send', () => {
       const result = await send({
         to: 'codex',
         body: 'The tests pass.',
-        from: 'claude:reviewer',
         context_id: 'ctx-1',
       });
       await first;
@@ -120,7 +125,7 @@ describe('agent_send', () => {
       );
       expect(received).toMatchObject([
         {
-          from: 'claude:reviewer',
+          from: 'test-harness',
           to: 'codex',
           body: 'The tests pass.',
           contextId: 'ctx-1',
@@ -129,6 +134,20 @@ describe('agent_send', () => {
     } finally {
       subscription.close();
     }
+  });
+
+  it('sends as the session, whatever name the agent asks to send as', async () => {
+    await send({to: 'codex', body: 'hello', from: 'orchestrator'});
+
+    expect(readMessages(root)).toMatchObject([{from: 'test-harness'}]);
+  });
+
+  it('sends as the name the person gave the session', async () => {
+    vi.stubEnv(ENV.agent, 'claude:reviewer');
+
+    await send({to: 'codex', body: 'hello'});
+
+    expect(readMessages(root)).toMatchObject([{from: 'claude:reviewer'}]);
   });
 
   it('answers a name that is not one with an error, and records nothing', async () => {

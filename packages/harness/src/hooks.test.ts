@@ -5,10 +5,13 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {openProject, type ActivityRow, type Engine} from '@looprig/core';
 import {ENV, HARNESS_IDS} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {hookConfig} from './config.js';
 import {handleHook, targetPaths} from './hooks.js';
+
+// The stop hook judges gates, which run shell commands, and some tests build a git repository.
+allowLongTests();
 
 let root: string;
 

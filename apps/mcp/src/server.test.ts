@@ -6,10 +6,13 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {openProject, type ActivityRow} from '@looprig/core';
-import {writeFixture} from '@looprig/testing';
+import {allowLongTests, writeFixture} from '@looprig/testing';
 
 import {connectRecorded} from './serve.js';
 import {createMcpServer} from './server.js';
+
+// A whole run is driven through the tools, and its gates run shell commands.
+allowLongTests();
 
 let root: string;
 let client: Client;

@@ -24,6 +24,7 @@ import {
   installHooks,
   installMcp,
   readSandboxSetting,
+  repositoryStoreFile,
   writeSandboxSetting,
   readAgentsToml,
   syncHarnesses,
@@ -36,6 +37,7 @@ import {
   errorChain,
   firstLine,
   isHarnessId,
+  LooprigError,
   isLooprigError,
   type HarnessId,
 } from '@looprig/shared';
@@ -333,8 +335,18 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
     run: async ({io, args}) => {
       const root = repositoryRoot(io.cwd);
       // Asked for now, or chosen before: setup does not undo that choice.
-      const sandboxed =
-        args.values['sandbox'] === true || readSandboxSetting(root) !== null;
+      const already = readSandboxSetting(root) !== null;
+      const sandboxed = args.values['sandbox'] === true || already;
+      if (sandboxed && !already && fs.existsSync(repositoryStoreFile(root))) {
+        // Moving a record is a step of its own, with its own ways to fail.
+        throw new LooprigError(
+          'This repository already has a record in .looprig/state/, which --sandbox would leave behind.',
+          {
+            code: 'E_INVALID_INPUT',
+            hint: 'Run `looprig sandbox on` first: it takes the record into the sandbox (or `looprig sandbox on --fresh` to start a new one). Then run `looprig setup` again.',
+          }
+        );
+      }
       const mcpStart = mcpStartFor(sandboxed);
       const harnesses = chooseHarnesses(io, root, harnessesIn(args));
       // Hooks are the default. `--hooks` says they are required, so being

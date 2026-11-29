@@ -17,7 +17,7 @@ import {
   type GateResult,
   type ProjectRecord,
 } from '@looprig/core';
-import {firstLine} from '@looprig/shared';
+import {ENV, firstLine, readEnv} from '@looprig/shared';
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
@@ -62,6 +62,18 @@ export interface SandboxRequest {
   readonly argv: readonly string[];
   /** What the command reads from standard input, when it reads any. */
   readonly input?: string | undefined;
+  /**
+   * The command comes from a person, not an agent: nothing on this machine
+   * says a harness started it. Human-only commands are then allowed there.
+   */
+  readonly human?: boolean | undefined;
+  /**
+   * A port the command listens on, to be reachable at the same number on
+   * this machine: the viewer's.
+   */
+  readonly publish?: number | undefined;
+  /** The command signs, so it is given the person's keys to read. */
+  readonly keys?: boolean | undefined;
 }
 
 export type Options = NonNullable<ParseArgsConfig['options']>;
@@ -188,6 +200,9 @@ export function required(args: Parsed, index: number, what: string): string {
 }
 
 export function whoami(): string {
+  // Run in the sandbox for someone: the host's looprig says who.
+  const named = readEnv(ENV.user);
+  if (named !== undefined) return named;
   try {
     return os.userInfo().username;
   } catch {

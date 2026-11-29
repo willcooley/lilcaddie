@@ -42,6 +42,7 @@ function state(
 ): StateView {
   return {
     project: 'demo',
+    now: '2026-11-29T12:00:00.000Z',
     head: 1,
     cursor: {status: 'idle', epoch: 1, hops: 0, runId: null, reason: null},
     workflows: [...workflows],

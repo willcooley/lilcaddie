@@ -14,16 +14,50 @@ export const ENV = {
   journal: 'LOOPRIG_JOURNAL',
   /** Set to `1` inside the Docker sandbox image. */
   sandbox: 'LOOPRIG_SANDBOX',
+  /**
+   * Set to `1`, with `LOOPRIG_SANDBOX`, when the host's looprig runs a
+   * person's own command in the sandbox for them: the person was checked on
+   * the host, so being in the sandbox does not make the command an agent's.
+   */
+  sandboxHuman: 'LOOPRIG_SANDBOX_HUMAN',
+  /**
+   * Who a command is run for, when the host's looprig runs it in the
+   * sandbox: the name the record gives, in place of the container's user.
+   * A label, not proof of anything; a signature is the proof.
+   */
+  user: 'LOOPRIG_USER',
+  /**
+   * Where commands are sent to be run, instead of being run here: the
+   * address of the runner the host's looprig started, for looprig in the
+   * sandbox. Set by looprig itself.
+   */
+  runner: 'LOOPRIG_RUNNER',
+  /**
+   * The secret a request to the sandbox helper's hook server must carry.
+   * Given to the helper by the host's looprig when it starts it.
+   */
+  helperToken: 'LOOPRIG_HELPER_TOKEN',
   /** Set to `1` in harness processes spawned by `looprig run`. */
   driver: 'LOOPRIG_DRIVER',
   /** The run a driver iteration belongs to. */
   run: 'LOOPRIG_RUN',
+  /**
+   * Overrides where a person's list of applications is kept (by default
+   * `~/.looprig/applications.json`): the repositories the viewer shows
+   * together.
+   */
+  applications: 'LOOPRIG_APPLICATIONS',
   /** Fixed ISO timestamp for reproducible tests. */
   now: 'LOOPRIG_NOW',
   /** Escape hatch for tests: allow approvals from agent processes. */
   allowAgentApproval: 'LOOPRIG_ALLOW_AGENT_APPROVAL',
   /** Set to `1` while gate commands run. */
   gate: 'LOOPRIG_GATE',
+  /**
+   * The agent name a harness session sends and listens as, instead of its
+   * harness's name: `claude:reviewer` rather than `claude`.
+   */
+  agent: 'LOOPRIG_AGENT',
   /** Where this user's signing key is kept, instead of `~/.looprig/keys`. */
   keys: 'LOOPRIG_KEYS',
   /** The convention for switching colour off: set to anything. */
@@ -76,7 +110,12 @@ export const AGENT_ENV_MARKERS: readonly string[] = [
 ];
 
 export function agentEnvMarker(): string | undefined {
-  return AGENT_ENV_MARKERS.find(name => readEnv(name) !== undefined);
+  return AGENT_ENV_MARKERS.find(
+    name =>
+      readEnv(name) !== undefined &&
+      // In the sandbox on a person's behalf: see `ENV.sandboxHuman`.
+      !(name === ENV.sandbox && envFlag(ENV.sandboxHuman))
+  );
 }
 
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;

@@ -864,9 +864,7 @@ makes a harness start it. The harness stays on the host under its own
 login; looprig's processes and its database are what move. Run once: a
 headless Claude Code 2.1.332 session, with no API key set, took a loop to
 completed through it, and the volume's record passed `ledger verify` and
-`conformance`. In this arrangement gate commands and observed runs execute
-in the container, not with the host's toolchain, and nothing in the volume
-can be approved.
+`conformance`.
 
 **One record for a sandboxed repository.** `.looprig/sandbox.json`
 (`looprig sandbox on`, or `looprig setup --sandbox`) says a repository keeps
@@ -875,17 +873,74 @@ project or its record, and every hook, as `looprig <the same arguments>` in
 a container (`CliIo.inSandbox`), and writes nothing to the store on the
 host, not even that the command ran. A hook's payload is rewritten first
 (`toSandboxPaths`): a path under the repository becomes the same place
-under `/workspace`. Commands that sign are refused with the reason. `setup`
+under `/workspace`. `setup`
 and `update` write the MCP entry for the server in the sandbox and build
 the code map there. A setting that cannot be read stops a command rather
 than letting it use the host's store; a hook still exits 0. Run once, in a
 second headless Claude Code session: the pre-tool hook refused a protected
 edit from the sandbox, the loop completed through the MCP tools, the host's
-`looprig status` showed it, and the repository held no store. A hook took
-about 1.1 s this way, against about 0.25 s on the host. Not carried over:
-`view`, which reads the host's store; options that name host paths; the
-harness's transcript, so token readings; and whatever was already in the
-repository's store.
+`looprig status` showed it, and the repository held no store.
+
+_Commands run on the host._ What looprig in the sandbox has run (a gate's
+command, an observed run) goes through one function, `execCommand`. Where a
+runner is named it does not start the command: it asks the runner to
+(`loop/remote_exec.ts`) and takes the result as its own. The runner
+(`loop/runner.ts`) is a small HTTP server the host's looprig starts for as
+long as it has work in the sandbox: it listens on the loopback address
+only, answers one request, and needs a 256-bit secret that is in its
+address. The address reaches the container in `LOOPRIG_RUNNER`, which
+`docker` reads from its own environment, so it is never on a command line.
+Only looprig's own programs are ever given it: the arguments are refused
+for anything else, and a harness run with `sandbox run` gets none, since a
+runner is a way to run commands on the host. A runner that cannot be
+reached is a command that failed; nothing is run in the sandbox instead.
+Run: a command gate that passes only on Windows passed, and an observed
+`node -p process.platform` recorded `win32`, from the command line and
+through the MCP server. Not routed: `git`, which looprig calls directly
+for the working tree's fingerprint, and whatever a custom gate starts
+itself. On a Linux Docker engine without Docker Desktop the container
+cannot reach the host's loopback address, and this has not been run there.
+
+_The helper._ Starting a container for each command made a hook take about
+1.1 s, against 0.22 s on the host. So one container per repository,
+`looprig-sandbox-<id>`, is started on first use and left running. Its main
+process is a hook server (`hook_server.ts`, `looprig sandbox serve`), with
+its port published on the host's loopback address at a port Docker picks
+and a secret of its own; where it answers is remembered in a file in the
+user's temporary directory. The host's `looprig hook` sends the payload,
+its runner's address and the session's token count, which only the host can
+read, and prints the reply. No container and no program is started: a
+pre-tool hook measured about 0.30 s (0.22 s on the host), a session-start
+hook about 0.69 s (0.35 s), the difference there being `git` over the bind
+mount. Other commands are run inside the helper with `docker exec`. A
+helper that is absent, or does not answer, is started or replaced; four
+hooks doing so at once all succeeded, twice over. `sandbox build` stops
+every helper, so none goes on running an old image; `sandbox stop` and
+`sandbox off` stop the repository's.
+
+_Approvals._ The host decides whether a command is a person's by the rule
+the engine uses (no agent marker in the environment) and tells the sandbox.
+A person's command that signs (`approve`, `reject`, `break-glass`, `repin`)
+does not use the helper. It gets a container of its own that ends with it,
+with `LOOPRIG_SANDBOX_HUMAN=1`, which stops `LOOPRIG_SANDBOX` counting as an
+agent marker; the person's key directory mounted read-only, and
+`LOOPRIG_KEYS` pointing at it; and no network. Keys are refused to any
+container that is left running. The record names the person
+(`LOOPRIG_USER`), not the container's user. Run: a one-way decision
+approved from the host was signed, and `conformance` C09 accepted it; the
+same command with `CLAUDECODE` set was refused. With a key that has a
+passphrase, at a real Windows console: no terminal, refused; a wrong
+passphrase, refused; the right one, a signed approval. Like the host's
+check, this is a guardrail: whoever can set those variables can claim to
+be a person, and what stands behind an approval is the signature and the
+key's passphrase.
+
+_What else comes along._ `sandbox on` has the sandbox copy the repository's
+record into the volume (`looprig sandbox adopt`) before the setting is
+written, and does not switch if that fails; a record with a journal beside
+it is refused, and one already in the volume is never replaced. `view`
+runs in a container of its own with its port published on the host's
+loopback address. Not carried over: options that name host paths.
 
 **Not established:** a harness working inside the sandbox (none has been
 logged in there); Codex, Gemini CLI or OpenCode against the server in the
@@ -896,9 +951,7 @@ container.
 **Not built:** the "skip permissions" switch, which belongs to the
 autonomous driver; the person passes the harness's own flags after `--`.
 Network policy is `bridge` or `none`, with no allow-list of hosts. Nothing
-moves a record from a volume into the repository's store, and nothing in a
-volume can be approved: approval is refused inside the sandbox, and the
-signing key is not there. No harness has been pointed at
+moves a record from a volume into the repository's store. No harness has been pointed at
 `/opt/looprig/mcp.json`; only a stand-in client has spoken to the server.
 
 **What it does not protect.** The repository is mounted read-write, and
@@ -957,28 +1010,29 @@ the measured problem.
 
 ## 11. Packages and port order
 
-| Package                             | Contents                                                                                                                                                           | Status   |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
-| `@looprig/shared`                   | errors, hashing, canonical JSON, globbing, ids, env registry                                                                                                       | BUILT    |
-| `@looprig/core` — store             | Drizzle schema, migrations, ledger                                                                                                                                 | BUILT    |
-| `@looprig/core` — loops             | definitions, gates, policy                                                                                                                                         | BUILT    |
-| `@looprig/core` — engine            | runs, phases, cursor, evidence, outputs, decisions, approval                                                                                                       | BUILT    |
-| `@looprig/core` — orchestrator      | route conditions, selection, epochs, hop budget                                                                                                                    | BUILT    |
-| `@looprig/core` — memory, artifacts | memory, template language, rendering, verification                                                                                                                 | BUILT    |
-| `@looprig/core` — project           | loading and validating `.looprig/*.json`                                                                                                                           | BUILT    |
-| `@looprig/core` — custom gates      | gates loaded from `.looprig/gates/*.mjs`                                                                                                                           | BUILT    |
-| `@looprig/core` — code map          | tree-sitter index of the source tree: symbols, references, affected files                                                                                          | BUILT    |
-| `@looprig/core` — profile, activity | what a session is told about the application; the record of every tool call and command                                                                            | BUILT    |
-| `@looprig/core` — rest              | run leases                                                                                                                                                         | DESIGNED |
-| `@looprig/harness`                  | hook adapters, hook and MCP settings, flows, setup, `agents.toml` commands, context files                                                                          | BUILT    |
-| `sync` (in `@looprig/harness`)      | skills and commands written out per harness, with a lockfile                                                                                                       | BUILT    |
-| `@looprig/mcp` (`apps/mcp`)         | MCP server over stdio                                                                                                                                              | BUILT    |
-| `looprig` (`apps/cli`)              | commands, including human-only approval                                                                                                                            | BUILT    |
-| `@looprig/viewer`                   | `looprig view`: a local, read-only web page of runs, decisions, prompts, activity and token use                                                                    | BUILT    |
-| `@looprig/testing`                  | mechanical helpers shared by the test suites (private)                                                                                                             | BUILT    |
-| hub (in `@looprig/core`)            | `looprig hub`: records agents' messages in the ledger and hands each at once to its subscribers, over a named pipe or Unix socket; no harness receives from it yet | BUILT    |
-| autonomous driver                   | `looprig run`: drive a harness headlessly                                                                                                                          | PLANNED  |
-| sandbox                             | `looprig sandbox`: Docker image and runner; the MCP server in it used by Claude Code once; no harness has run inside it                                            | BUILT    |
+| Package                                        | Contents                                                                                                                                                                                                                                                         | Status   |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `@looprig/shared`                              | errors, hashing, canonical JSON, globbing, ids, env registry                                                                                                                                                                                                     | BUILT    |
+| `@looprig/core` — store                        | Drizzle schema, migrations, ledger                                                                                                                                                                                                                               | BUILT    |
+| `@looprig/core` — loops                        | definitions, gates, policy                                                                                                                                                                                                                                       | BUILT    |
+| `@looprig/core` — engine                       | runs, phases, cursor, evidence, outputs, decisions, approval                                                                                                                                                                                                     | BUILT    |
+| `@looprig/core` — orchestrator                 | route conditions, selection, epochs, hop budget                                                                                                                                                                                                                  | BUILT    |
+| `@looprig/core` — memory, artifacts            | memory, template language, rendering, verification                                                                                                                                                                                                               | BUILT    |
+| `@looprig/core` — project                      | loading and validating `.looprig/*.json`                                                                                                                                                                                                                         | BUILT    |
+| `@looprig/core` — custom gates                 | gates loaded from `.looprig/gates/*.mjs`                                                                                                                                                                                                                         | BUILT    |
+| `@looprig/core` — code map                     | tree-sitter index of the source tree: symbols, references, affected files                                                                                                                                                                                        | BUILT    |
+| `@looprig/core` — profile, activity            | what a session is told about the application; the record of every tool call and command                                                                                                                                                                          | BUILT    |
+| `@looprig/core` — rest                         | run leases                                                                                                                                                                                                                                                       | DESIGNED |
+| `@looprig/harness`                             | hook adapters, hook and MCP settings, flows, setup, `agents.toml` commands, context files                                                                                                                                                                        | BUILT    |
+| `sync` (in `@looprig/harness`)                 | skills and commands written out per harness, with a lockfile                                                                                                                                                                                                     | BUILT    |
+| `@looprig/mcp` (`apps/mcp`)                    | MCP server over stdio                                                                                                                                                                                                                                            | BUILT    |
+| `looprig` (`apps/cli`)                         | commands, including human-only approval                                                                                                                                                                                                                          | BUILT    |
+| `@looprig/viewer`                              | `looprig view`: a local, read-only web page of runs, decisions, prompts, activity and token use                                                                                                                                                                  | BUILT    |
+| `@looprig/testing`                             | mechanical helpers shared by the test suites (private)                                                                                                                                                                                                           | BUILT    |
+| hub (in `@looprig/core`)                       | `looprig hub`: records agents' messages in the ledger and hands each at once to its subscribers, over a named pipe or Unix socket. A harness session is handed its messages by its hooks, which read the ledger, not the hub; that has not been run in a harness | BUILT    |
+| A2A server (in `@looprig/core`, entry `./a2a`) | `looprig a2a`: each agent reachable over the Agent2Agent protocol (v1.0, JSON-RPC, `@a2a-js/sdk`) on loopback with a token; no outside agent has called it                                                                                                       | BUILT    |
+| autonomous driver                              | `looprig run`: drive a harness headlessly                                                                                                                                                                                                                        | PLANNED  |
+| sandbox                                        | `looprig sandbox`: Docker image and runner; the MCP server in it used by Claude Code once; no harness has run inside it                                                                                                                                          | BUILT    |
 
 Suggested order, each step ending green before the next begins: loops and
 gates → policy → engine and cursor → orchestrator → memory and artifacts → MCP

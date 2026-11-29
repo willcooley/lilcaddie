@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {isLooprigError} from '@looprig/shared';
-import {thrownBy, writeFixture} from '@looprig/testing';
+import {allowLongTests, thrownBy, writeFixture} from '@looprig/testing';
 
 import {
   distrust,
@@ -16,6 +16,9 @@ import {
   type TrustRules,
 } from './agents_toml.js';
 import {installCommands, type CommandsResult} from './commands.js';
+
+// Commands are fetched with git, from repositories each test builds.
+allowLongTests();
 
 let root: string;
 /** A second directory, standing in for somewhere commands are published. */

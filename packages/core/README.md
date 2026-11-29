@@ -19,6 +19,7 @@ src/
   activity/      the record of every tool call and command
   agent/         messages between agents, as ledger events
   hub/           the process that publishes those messages to subscribers
+  a2a/           the same agents over the Agent2Agent protocol (its own entry: `@looprig/core/a2a`)
   artifact/      the template language and deterministic rendering
   store/         SQLite via Drizzle: schema, migrations, the hash-chained ledger
 drizzle/         generated migrations, plus one hand-written

@@ -2,9 +2,11 @@
 
 Messages between agents, as the ledger records them.
 
-| Module        | Holds                                                                                        |
-| ------------- | -------------------------------------------------------------------------------------------- |
-| `messages.ts` | The message schema, `recordMessage` (one ledger event), `messagesAfter` and `latestMessages` |
+| Module        | Holds                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------- |
+| `delivery.ts` | `undelivered` and `takeUndelivered`: what a session has not been handed, and the record that it now has |
+| `identity.ts` | `sessionAgentName`: the one name a harness session sends and listens as                                 |
+| `messages.ts` | The message schema, `recordMessage` (one ledger event), `messagesAfter` and `latestMessages`            |
 
 `../project/message_log.ts` wraps both for a directory: `postMessage` and
 `readMessages` find the project, open its store, do one thing and close it.
@@ -23,8 +25,15 @@ of a queue someone has to drain.
 
 ## What this folder does not do
 
-It does not deliver. The hub (`../hub`) records a message here and then hands it
-at once to every subscriber of the `to` name; see that folder's README.
+It does not publish. The hub (`../hub`) records a message here and then
+hands it at once to every subscriber of the `to` name; see that folder's
+README.
+
+A harness session is not a subscriber: it is reached only when one of its
+hooks runs. `delivery.ts` is what those hooks ask. What a session was handed
+is an `agent:delivery` activity record (agent, session, last message
+number), so the next hook reads on from there. `takeMessages` in
+`../project/message_log.ts` wraps it for a directory.
 
 A message is a claim by its sender, like any other text an agent writes. It
 cannot pass a gate, approve a decision or complete a run.

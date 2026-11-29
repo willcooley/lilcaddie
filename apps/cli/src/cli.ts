@@ -28,7 +28,7 @@ import {
 import {readSandboxSetting, toSandboxPaths} from '@looprig/harness';
 import {
   ENV,
-  LooprigError,
+  agentEnvMarker,
   assertNever,
   envFlag,
   errorChain,
@@ -58,6 +58,7 @@ import {HOOK_COMMANDS} from './commands/hooks.js';
 import {SANDBOX_COMMANDS} from './commands/sandbox.js';
 import {TUNE_COMMANDS} from './commands/tune.js';
 import {HUB_COMMANDS} from './commands/hub.js';
+import {A2A_COMMANDS} from './commands/a2a.js';
 
 export {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './command.js';
 export type {CliIo} from './command.js';
@@ -74,6 +75,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   ...MAP_COMMANDS,
   ...VIEW_COMMANDS,
   ...HUB_COMMANDS,
+  ...A2A_COMMANDS,
   ...ARTIFACT_COMMANDS,
   ...LEDGER_COMMANDS,
   ...TUNE_COMMANDS,
@@ -278,8 +280,6 @@ function hookPayloadForSandbox(raw: string, root: string): string {
  * run here as always.
  *
  * @returns undefined when the command is to run here.
- * @throws LooprigError `E_INVALID_INPUT` for a command that signs: the
- *     record is in the sandbox and the signing key is not.
  */
 async function runInItsSandbox(
   found: {name: string; command: Command; rest: string[]},
@@ -298,17 +298,20 @@ async function runInItsSandbox(
     return EXIT_OK;
   }
   if (project === null || io.inSandbox === undefined) return undefined;
-  if (command.signs === true) {
-    throw new LooprigError(
-      `This repository keeps its record in the sandbox, and \`looprig ${found.name}\` signs with a key that is not there.`,
-      {
-        code: 'E_INVALID_INPUT',
-        hint: 'Nothing in the sandbox’s record can be approved yet. To use approvals, keep the record in the repository: `looprig sandbox off`.',
-      }
-    );
-  }
   const argv = [...found.name.split(' '), ...found.rest];
-  if (!isHook) return io.inSandbox({...project, argv});
+  // A harness that a gate's own command started is not the agent doing the
+  // loop's work: its hooks do nothing, here as in `handleHook`, which the
+  // sandbox could not tell.
+  if (isHook && envFlag(ENV.gate)) return EXIT_OK;
+  if (!isHook) {
+    // The rule the engine applies here, applied here: a person is whoever
+    // no harness started. The sandbox is told, and a command that signs is
+    // given the person's keys to read.
+    const human =
+      agentEnvMarker() === undefined || envFlag(ENV.allowAgentApproval);
+    const keys = human && command.signs === true;
+    return io.inSandbox({...project, argv, human, keys});
+  }
   try {
     const raw = io.stdin === undefined ? '' : await io.stdin();
     await io.inSandbox({

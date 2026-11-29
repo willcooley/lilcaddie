@@ -9,11 +9,12 @@ import {
   ALL_TOPICS,
   hubHealth,
   sendMessage,
+  sessionAgentName,
   startHub,
   subscribeMessages,
   type AgentMessage,
 } from '@looprig/core';
-import {MARKS} from '@looprig/shared';
+import {LooprigError, MARKS, agentEnvMarker} from '@looprig/shared';
 
 import {
   EXIT_NOT_YET,
@@ -34,7 +35,7 @@ function line(message: AgentMessage): string {
     message.taskId === undefined ? null : `task ${message.taskId}`,
     message.replyTo === undefined ? null : `answers #${message.replyTo}`,
   ].filter(part => part !== null);
-  return `#${message.seq} ${message.createdAt} ${message.from} → ${message.to}${about.length === 0 ? '' : ` (${about.join(', ')})`}: ${message.body}`;
+  return `#${message.seq} ${message.createdAt} ${message.from} → ${message.to}, through ${message.sentBy}${about.length === 0 ? '' : ` (${about.join(', ')})`}: ${message.body}`;
 }
 
 export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
@@ -102,21 +103,36 @@ export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
       const to = required(args, 0, 'the agent to send to');
       const body = args.positionals.slice(1).join(' ');
       if (body.trim() === '') required(args, 1, 'the text to send');
+      // A person may send as anyone. An agent with a shell sends as itself:
+      // the same name its MCP tool signs with, and never one it picked. A
+      // guardrail, not a security boundary: an agent can unset a variable.
+      const marker = agentEnvMarker();
+      const own = marker === undefined ? null : sessionAgentName(marker);
+      const asked = nonEmpty(args, 'from');
+      if (own !== null && asked !== undefined && asked !== own) {
+        throw new LooprigError(
+          `Refusing to send as "${asked}" from inside an agent process (${marker ?? ''} is set).`,
+          {
+            code: 'E_HUMAN_ONLY',
+            hint: `Leave --from out: the message is sent as "${own}", the name your session goes by. Only a person chooses another.`,
+          }
+        );
+      }
       const sent = await sendMessage(
         io.cwd,
         {
-          from: nonEmpty(args, 'from') ?? DEFAULT_SENDER,
+          from: own ?? asked ?? DEFAULT_SENDER,
           to,
           body,
           contextId: nonEmpty(args, 'context'),
           taskId: nonEmpty(args, 'task'),
           replyTo: whole(args, 'reply-to'),
         },
-        `cli:${whoami()}`
+        own === null ? `cli:${whoami()}` : `cli:agent:${own}`
       );
       io.out(
         sent.delivered === null
-          ? `Recorded #${sent.message.seq} for ${to}. No hub is running, so nobody was told: start one with \`looprig hub\`.`
+          ? `Recorded #${sent.message.seq} for ${to}. No hub is running, so nobody listening was told as it was sent; a session of that name is handed it by its next hook. Start a hub with \`looprig hub\`.`
           : `Sent #${sent.message.seq} to ${to}; ${sent.delivered} listening received it.`
       );
       return EXIT_OK;

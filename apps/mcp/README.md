@@ -42,7 +42,8 @@ The tools are workflow-shaped, not CRUD: `loop_status`, `loop_route`,
 `decision_record`, `memory_write`, `memory_recall`, `artifact_render`,
 `ledger_query`, and the code map's `map_search`, `map_file`, `map_refs`,
 `map_affected` and `map_refresh`, and `app_context`, which says what the
-application is. `agent_send` sends a message to another agent through the
+application is. `agent_send` sends a message to another agent, under the session's own
+name and never one the agent picks, through the
 hub; it opens no engine, so it works while a definition is broken, and it is
 offered only when the server is given a way to send. The map tools and `app_context` refresh the map before they
 answer, so they are not marked read-only. There is no tool for approving anything: approval is
