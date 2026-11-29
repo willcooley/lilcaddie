@@ -69,6 +69,23 @@ describe('findProjectRoot', () => {
     expect(failure(() => findProjectRoot(root)).code).toBe('E_NOT_INITIALIZED');
   });
 
+  it('does not take the .looprig in the home directory for a project', () => {
+    // Where a person's key and their own skills are kept, not a repository.
+    write('.looprig/keys/key.json', '{}');
+    const repository = path.join(root, 'work', 'repository');
+    fs.mkdirSync(repository, {recursive: true});
+    vi.stubEnv(ENV.home, path.join(root, '.looprig'));
+    expect(failure(() => findProjectRoot(repository)).code).toBe(
+      'E_NOT_INITIALIZED'
+    );
+    // A project below the home directory is still found.
+    fs.mkdirSync(path.join(repository, '.looprig'));
+    expect(findProjectRoot(repository)).toBe(repository);
+    // And the home directory can be named as a root on purpose.
+    vi.stubEnv(ENV.root, root);
+    expect(findProjectRoot(repository)).toBe(root);
+  });
+
   it('does not mistake a file named .looprig for a project', () => {
     write('.looprig', 'just a file');
     expect(failure(() => findProjectRoot(root)).code).toBe('E_NOT_INITIALIZED');

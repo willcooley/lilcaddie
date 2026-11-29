@@ -356,7 +356,8 @@ describe('the flows looprig ships', () => {
       'visual-check',
     ]);
     const synced = syncHarnesses(root);
-    expect(synced.skills).toHaveLength(16 + 11 + 15 + 15 + 10 + 12 + 3 + 5);
+    // One skill per phase of each flow, and the one every flow shares.
+    expect(synced.skills).toHaveLength(16 + 11 + 15 + 15 + 10 + 12 + 3 + 5 + 1);
     expect(synced.commands).toEqual([
       'bug',
       'feature',
@@ -365,6 +366,7 @@ describe('the flows looprig ships', () => {
       'loop-create',
       'loop-next',
       'loop-status',
+      'looprig-help',
       'migrate',
       'onboard',
       'product-idea',
@@ -382,7 +384,7 @@ describe('the flows looprig ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.looprig', 'commands'));
 
-    expect(commands).toHaveLength(13);
+    expect(commands).toHaveLength(14);
     for (const command of commands) {
       expect(read(`.looprig/commands/${command}`), command).toContain(
         'Call `app_context`.'

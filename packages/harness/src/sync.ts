@@ -20,6 +20,13 @@
  * others follow their vendors' documentation as read on 2026-11-27 and have
  * not been run in those harnesses.
  *
+ * The same is done for the person instead of a repository: `~/.looprig/skills`
+ * and `~/.looprig/commands` are written into each harness's own folders in
+ * the home directory, which it reads in every repository. The layouts are
+ * the ones above, except that OpenCode keeps a person's commands in
+ * `~/.config/opencode/commands`. None of the home layouts has been run in
+ * its harness.
+ *
  * FAILURE DIRECTION: closed, and all or nothing. Every problem is found
  * before the first file is written. sync never overwrites or deletes a file
  * it did not write, or one that was edited since it wrote it, unless forced.
@@ -44,6 +51,8 @@ import {
   walkFiles,
   type HarnessId,
 } from '@looprig/shared';
+
+import {type InstallScope} from './scope.js';
 
 export const SKILLS_DIR = 'skills';
 export const COMMANDS_DIR = 'commands';
@@ -99,6 +108,16 @@ export interface SyncOptions {
   readonly check?: boolean;
   /** Replace or remove files sync did not write, or that were edited. */
   readonly force?: boolean;
+  /**
+   * Whose folders `root` holds: a repository's, or the home directory's.
+   * Defaults to the repository's.
+   */
+  readonly scope?: InstallScope;
+  /**
+   * The folder holding `skills/`, `commands/` and the lockfile, when it is
+   * not `<root>/.looprig`: the person's own looprig directory, for `user`.
+   */
+  readonly sources?: string;
 }
 
 /**
@@ -176,7 +195,10 @@ function geminiCommand(description: string, prompt: string): string {
 }
 
 /** Where each harness reads skills and commands from. */
-function targetsOf(harness: HarnessId): {
+function targetsOf(
+  harness: HarnessId,
+  scope: InstallScope
+): {
   skills: string;
   /** The directory its commands are written to, or null if it has none. */
   commands: string | null;
@@ -218,12 +240,11 @@ function targetsOf(harness: HarnessId): {
           };
         },
       };
-    case 'opencode':
-      return {
-        skills: '.agents/skills',
-        commands: '.opencode/commands',
-        command: verbatim('.opencode/commands'),
-      };
+    case 'opencode': {
+      const commands =
+        scope === 'user' ? '.config/opencode/commands' : '.opencode/commands';
+      return {skills: '.agents/skills', commands, command: verbatim(commands)};
+    }
     default:
       return assertNever(harness, 'harness');
   }
@@ -291,11 +312,12 @@ function readSources(projectDir: string): Sources {
 /** Every file sync should produce: repository-relative path → content. */
 function plan(
   sources: Sources,
-  harnesses: readonly HarnessId[]
+  harnesses: readonly HarnessId[],
+  scope: InstallScope
 ): Map<string, string> {
   const files = new Map<string, string>();
   for (const harness of harnesses) {
-    const targets = targetsOf(harness);
+    const targets = targetsOf(harness, scope);
     for (const [name, skillFiles] of sources.skills) {
       for (const [relative, content] of skillFiles) {
         files.set(`${targets.skills}/${name}/${relative}`, content);
@@ -390,7 +412,8 @@ function pruneEmptyDirectories(
  * Compares the harness layouts with their source and, unless `check` is set,
  * brings them into line.
  *
- * @param root The repository root (the parent of `.looprig`).
+ * @param root The repository root (the parent of `.looprig`), or the home
+ *     directory with `scope: 'user'`.
  * @throws LooprigError `E_INVALID_DEFINITION` for a source that cannot be
  *     used, and `E_SYNC_CONFLICT` when applying would overwrite or delete a
  *     file sync does not own. Nothing is written in either case.
@@ -399,21 +422,22 @@ export function syncHarnesses(
   root: string,
   options: SyncOptions = {}
 ): SyncResult {
-  const projectDir = path.join(root, PROJECT_DIR);
+  const projectDir = options.sources ?? path.join(root, PROJECT_DIR);
   const lockFile = path.join(projectDir, LOCK_FILE);
   const sources = readSources(projectDir);
-  const wanted = plan(sources, options.harnesses ?? HARNESS_IDS);
+  const scope = options.scope ?? 'project';
+  const wanted = plan(sources, options.harnesses ?? HARNESS_IDS, scope);
   // The directories this call answers for. A file anywhere else belongs to a
   // harness it was not asked about, and is neither checked nor removed. Asked
   // about every harness, it answers for everything the lockfile records.
   const skillDirs = [
-    ...new Set(HARNESS_IDS.map(harness => targetsOf(harness).skills)),
+    ...new Set(HARNESS_IDS.map(harness => targetsOf(harness, scope).skills)),
   ];
   const ownDirs =
     options.harnesses === undefined
       ? null
       : options.harnesses.flatMap(harness => {
-          const targets = targetsOf(harness);
+          const targets = targetsOf(harness, scope);
           return targets.commands === null
             ? [targets.skills]
             : [targets.skills, targets.commands];

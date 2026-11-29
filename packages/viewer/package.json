@@ -1,9 +1,10 @@
 {
   "name": "@looprig/viewer",
   "version": "0.1.0",
+  "private": true,
   "description": "looprig viewer: a local, read-only web page that shows loops in progress, their gates, and each run's ledger and activity, live.",
   "type": "module",
-  "license": "MIT",
+  "license": "PolyForm-Strict-1.0.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

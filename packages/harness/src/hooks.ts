@@ -72,6 +72,7 @@ import {
   nowIso,
   stripBom,
   toPosix,
+  userHome,
   truncate,
   type HarnessId,
   type HookEvent,
@@ -474,13 +475,17 @@ function shellLine(payload: Payload): string | null {
 
 /**
  * How an agent in this repository can run looprig: the way this harness's
- * hooks were installed to, since that is known to work here. `looprig` when
- * the settings file holds no looprig hook or cannot be read; the hooks may
- * then be installed in the user's own settings, which are not looked at.
+ * hooks were installed to, since that is known to work here: the
+ * repository's settings first, then the user's own, which serve every
+ * repository. `looprig` when neither holds a looprig hook or can be read.
  */
 function looprigRunner(root: string, harness: HarnessId): string {
   try {
-    return installedHookCommand(root, harness) ?? 'looprig';
+    return (
+      installedHookCommand(root, harness) ??
+      installedHookCommand(userHome(), harness) ??
+      'looprig'
+    );
   } catch {
     return 'looprig';
   }

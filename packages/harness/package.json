@@ -1,9 +1,10 @@
 {
   "name": "@looprig/harness",
   "version": "0.1.0",
+  "private": true,
   "description": "looprig harness adapters: one hook lifecycle translated for Claude Code, Codex, Gemini CLI and OpenCode.",
   "type": "module",
-  "license": "MIT",
+  "license": "PolyForm-Strict-1.0.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

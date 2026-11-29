@@ -1,9 +1,10 @@
 {
   "name": "@looprig/mcp",
   "version": "0.1.0",
+  "private": true,
   "description": "looprig MCP server: loop state, gates, routing and memory exposed to any MCP-capable agent harness over stdio.",
   "type": "module",
-  "license": "MIT",
+  "license": "PolyForm-Strict-1.0.0",
   "bin": {
     "looprig-mcp": "dist/bin.js"
   },

@@ -1,9 +1,10 @@
 {
   "name": "looprig",
   "version": "0.1.0",
+  "private": true,
   "description": "looprig command line: start and inspect loops, and the human-only commands that approve, reject and abort them.",
   "type": "module",
-  "license": "MIT",
+  "license": "PolyForm-Strict-1.0.0",
   "bin": {
     "looprig": "dist/looprig.js"
   },

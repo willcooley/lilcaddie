@@ -15,6 +15,8 @@ option parsing and the activity record all work from that table.
 | `ledger.ts`   | `ledger query`, `ledger verify`, `conformance`, `activity`, `activity summary`                                                                                      |
 | `tune.ts`     | `tune report`: how phases came out, beside what the agent was shown                                                                                                 |
 | `setup.ts`    | `setup`, `commands install`                                                                                                                                         |
+| `install.ts`  | `install`, `uninstall`: looprig in a person's own harness settings, for every repository                                                                            |
+| `wiring.ts`   | What `install`, `setup`, `update` and `hooks` share: `--user`/`--project`, and connecting a harness in either place                                                 |
 | `flow.ts`     | `flow list`, `flow install`, `flow new`                                                                                                                             |
 | `update.ts`   | `update`: refresh what looprig wrote, after an upgrade                                                                                                              |
 | `view.ts`     | `view`: serve the live viewer until stopped                                                                                                                         |

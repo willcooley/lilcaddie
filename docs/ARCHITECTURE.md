@@ -722,13 +722,26 @@ harness's program on the PATH; on Windows a program may carry any extension
 in PATHEXT. It runs nothing. `AGENTS.md` is not a sign: two harnesses and
 people all read it.
 
+**`install`** connects a harness for the person and not for one repository:
+the MCP entry and the hooks go into the harness's own settings in the home
+directory, looprig's own commands and skill are written out to its folders
+there, and launchers go into `~/.looprig/bin`. It is the default: `setup`
+runs it first and then writes only the repository's own part into the
+repository. `setup --project` writes the entry and the hooks into the
+repository's files instead, and nothing outside it. A flow's skills are
+never installed for the person, because they hold a repository's values.
+`~/.looprig` is not a project, and `findProjectRoot` passes over the home
+directory.
+
 The MCP entry is merged like hooks are: one key set, everything else kept in
 order. Codex's configuration is TOML, which is appended to and never
 rewritten, so a different existing entry is reported and left alone.
 
 **Established:** all of the above in tests, including fetching from a real
 git repository over `file://`, and `setup` through the built binary on
-Windows. **Not established:** fetching from GitHub or GitLab over the
+Windows; `install` in tests and, for its launchers, through the built binary
+on Windows against a stand-in home directory. **Not established:** any
+harness reading the settings `install` writes into the home directory; fetching from GitHub or GitLab over the
 network, behaviour on macOS or Linux, and that dotagents 3.5.0 itself runs
 cleanly against a file with looprig's tables (that conclusion comes from
 reading its source, not from running it).

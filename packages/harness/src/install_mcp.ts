@@ -28,6 +28,7 @@ import {
 } from '@looprig/shared';
 
 import {mcpEntry, tomlTable, type McpEntry} from './config.js';
+import {type InstallScope} from './scope.js';
 
 const tableSchema = z.record(z.string(), z.unknown());
 
@@ -36,7 +37,7 @@ export const MCP_CHANGES = ['added', 'updated', 'unchanged', 'kept'] as const;
 export type McpChangeKind = (typeof MCP_CHANGES)[number];
 
 export interface McpChange {
-  /** The configuration file, relative to the repository root. */
+  /** The configuration file, relative to the base it was written under. */
   readonly file: string;
   readonly change: McpChangeKind;
   /** Whether this shape has been run in the harness it is for. */
@@ -156,27 +157,30 @@ function sameEntry(existing: unknown, wanted: unknown, root: string): boolean {
 /**
  * Sets looprig's MCP server entry in a harness's configuration file.
  *
- * @param root The repository root.
+ * @param root The repository root, or the home directory for `user`.
  * @param command The executable that starts the server.
  * @param args Its arguments.
+ * @param scope Whose configuration `root` holds.
  * @throws LooprigError `E_INVALID_INPUT` when the file cannot be merged into.
  */
 export function installMcp(
   root: string,
   harness: HarnessId,
   command: string,
-  args: readonly string[]
+  args: readonly string[],
+  scope: InstallScope = 'project'
 ): McpChange {
-  const entry = mcpEntry(harness, command, args);
+  const entry = mcpEntry(harness, command, args, scope);
   const file = path.join(root, entry.file);
   // OpenCode also reads a commented variant, which cannot be merged as JSON.
+  const commented = `${entry.file}c`;
   if (
     harness === 'opencode' &&
     !fs.existsSync(file) &&
-    fs.existsSync(path.join(root, 'opencode.jsonc'))
+    fs.existsSync(path.join(root, commented))
   ) {
     unusable(
-      {...entry, file: 'opencode.jsonc'},
+      {...entry, file: commented},
       'may hold comments, which merging would lose.'
     );
   }
@@ -204,4 +208,69 @@ export function installMcp(
     `${JSON.stringify(withValueAt(table, entry.path, entry.value, entry), null, 2)}\n`
   );
   return done(existing === undefined ? 'added' : 'updated');
+}
+
+/**
+ * Whether a harness's configuration already has an entry named `looprig`,
+ * whatever it starts. False where there is no file.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` for a file that cannot be read.
+ */
+export function hasMcpEntry(
+  root: string,
+  harness: HarnessId,
+  scope: InstallScope = 'project'
+): boolean {
+  const entry = mcpEntry(harness, 'looprig-mcp', [], scope);
+  const table = readTable(path.join(root, entry.file), entry);
+  return tableAt(table, entry.path, entry) !== undefined;
+}
+
+/** `root` without what is at `keys`, every other key kept where it was. */
+function withoutValueAt(
+  root: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
+  entry: McpEntry
+): Record<string, unknown> {
+  const [first, ...rest] = keys;
+  if (first === undefined) return {...root};
+  if (rest.length === 0) {
+    return Object.fromEntries(
+      Object.entries(root).filter(([key]) => key !== first)
+    );
+  }
+  const inner = tableAt(root, [first], entry);
+  return inner === undefined
+    ? {...root}
+    : {...root, [first]: withoutValueAt(inner, rest, entry)};
+}
+
+/** What {@link uninstallMcp} did. `kept`: there, and not safely removable. */
+export const MCP_REMOVALS = ['removed', 'absent', 'kept'] as const;
+export type McpRemoval = (typeof MCP_REMOVALS)[number];
+
+/**
+ * Takes looprig's entry out of a harness's configuration, leaving every
+ * other key and server as it was. Codex's TOML is never rewritten, so an
+ * entry there is reported as `kept`, for a person to remove.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` for a file that cannot be read.
+ */
+export function uninstallMcp(
+  root: string,
+  harness: HarnessId,
+  scope: InstallScope = 'project'
+): {readonly file: string; readonly change: McpRemoval} {
+  const entry = mcpEntry(harness, 'looprig-mcp', [], scope);
+  const file = path.join(root, entry.file);
+  const table = readTable(file, entry);
+  if (tableAt(table, entry.path, entry) === undefined) {
+    return {file: entry.file, change: 'absent'};
+  }
+  if (entry.format === 'toml') return {file: entry.file, change: 'kept'};
+  fs.writeFileSync(
+    file,
+    `${JSON.stringify(withoutValueAt(table, entry.path, entry), null, 2)}\n`
+  );
+  return {file: entry.file, change: 'removed'};
 }

@@ -49,6 +49,7 @@ import {
   whoami,
 } from './command.js';
 import {PROJECT_COMMANDS} from './commands/project.js';
+import {INSTALL_COMMANDS} from './commands/install.js';
 import {SETUP_COMMANDS} from './commands/setup.js';
 import {UPDATE_COMMANDS} from './commands/update.js';
 import {VIEW_COMMANDS} from './commands/view.js';
@@ -63,32 +64,90 @@ import {SYNC_COMMANDS} from './commands/sync.js';
 import {HOOK_COMMANDS} from './commands/hooks.js';
 import {SANDBOX_COMMANDS} from './commands/sandbox.js';
 import {TUNE_COMMANDS} from './commands/tune.js';
+import {askCommands} from './commands/ask.js';
+import {DOCTOR_COMMANDS} from './commands/doctor.js';
 import {HUB_COMMANDS} from './commands/hub.js';
 import {A2A_COMMANDS} from './commands/a2a.js';
 
 export {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './command.js';
 export type {CliIo} from './command.js';
 
-/** Every command, in the order `looprig help` lists them. */
-const COMMANDS: Readonly<Record<string, Command>> = {
-  ...SETUP_COMMANDS,
-  ...UPDATE_COMMANDS,
-  ...FLOW_COMMANDS,
-  ...PROJECT_COMMANDS,
-  ...RUN_COMMANDS,
-  ...APPROVAL_COMMANDS,
-  ...RECORD_COMMANDS,
-  ...MAP_COMMANDS,
-  ...VIEW_COMMANDS,
-  ...HUB_COMMANDS,
-  ...A2A_COMMANDS,
-  ...ARTIFACT_COMMANDS,
-  ...LEDGER_COMMANDS,
-  ...TUNE_COMMANDS,
-  ...SYNC_COMMANDS,
-  ...HOOK_COMMANDS,
-  ...SANDBOX_COMMANDS,
-};
+/**
+ * The commands as `looprig help` lists them: grouped by what a person is
+ * trying to do, the everyday ones first.
+ */
+const GROUPS: ReadonlyArray<
+  readonly [title: string, commands: Readonly<Record<string, Command>>]
+> = [
+  [
+    'Install looprig, set a repository up, and keep both working',
+    {
+      ...INSTALL_COMMANDS,
+      ...SETUP_COMMANDS,
+      ...DOCTOR_COMMANDS,
+      // Given the commands when it runs: they are assembled just below.
+      ...askCommands(() => COMMANDS),
+      ...UPDATE_COMMANDS,
+    },
+  ],
+  ['Flows: ready-made ways of working, and your own', FLOW_COMMANDS],
+  ['Definitions, and where things stand', PROJECT_COMMANDS],
+  ['Run a loop', RUN_COMMANDS],
+  ['What only a person decides', APPROVAL_COMMANDS],
+  ['Record what happened', RECORD_COMMANDS],
+  ['Know the code', MAP_COMMANDS],
+  [
+    'Watch the work, and let agents talk',
+    {
+      ...VIEW_COMMANDS,
+      ...HUB_COMMANDS,
+      ...A2A_COMMANDS,
+    },
+  ],
+  [
+    'Check the record',
+    {
+      ...ARTIFACT_COMMANDS,
+      ...LEDGER_COMMANDS,
+      ...TUNE_COMMANDS,
+    },
+  ],
+  [
+    'Wire a harness in, and the sandbox',
+    {
+      ...SYNC_COMMANDS,
+      ...HOOK_COMMANDS,
+      ...SANDBOX_COMMANDS,
+    },
+  ],
+];
+
+/** Every command, by name. */
+const COMMANDS: Readonly<Record<string, Command>> = Object.fromEntries(
+  GROUPS.flatMap(([, commands]) => Object.entries(commands))
+);
+
+/** A command a harness or looprig itself runs: named in help, not explained. */
+function isPlumbing(command: Command): boolean {
+  return /Called by a harness|Not for a person/.test(command.summary);
+}
+
+/** A summary's opening, enough to choose a command by: `--help` has the rest. */
+function opening(summary: string): string {
+  // A sentence ends at a full stop that a space follows: the dot in
+  // `agents.toml` or `.looprig/` ends nothing.
+  const sentences = summary.split(/(?<=[.!?])\s+/);
+  let shown = '';
+  for (const sentence of sentences) {
+    shown += `${shown === '' ? '' : ' '}${sentence}`;
+    // "Human only." alone says who, not what; take the sentence after it too.
+    if (shown.trim().length >= HELP_OPENING_CHARS) break;
+  }
+  return shown.trim() || summary;
+}
+
+/** A summary's opening is at least this long before help stops reading it. */
+const HELP_OPENING_CHARS = 28;
 
 /** The version in this package's own manifest: the one place it is stated. */
 function cliVersion(): string {
@@ -106,9 +165,39 @@ function cliVersion(): string {
 function help(io: CliIo): void {
   io.out('looprig — loops, gates and memory for coding agents');
   io.out('');
+  io.out('Start here:');
+  io.out(
+    '  looprig install                    install looprig for you, in every repository'
+  );
+  io.out('  looprig setup                      set this repository up');
+  io.out('  looprig doctor                     check it is set up to work');
+  io.out('  looprig start <loop> --goal "…"    start a piece of work');
+  io.out(
+    '  looprig status                     where it stands, and what to do now'
+  );
+  io.out('  looprig view                       watch it in a browser');
+  io.out(
+    '  looprig ask "<question>"           how to do something with looprig'
+  );
   const width = Math.max(...Object.keys(COMMANDS).map(name => name.length));
-  for (const [name, command] of Object.entries(COMMANDS)) {
-    io.out(`  ${name.padEnd(width)}  ${command.summary}`);
+  const plumbing: string[] = [];
+  for (const [title, commands] of GROUPS) {
+    const shown = Object.entries(commands).filter(([name, command]) => {
+      if (isPlumbing(command)) plumbing.push(name);
+      return !isPlumbing(command);
+    });
+    if (shown.length === 0) continue;
+    io.out('');
+    io.out(`${title}:`);
+    for (const [name, command] of shown) {
+      io.out(`  ${name.padEnd(width)}  ${opening(command.summary)}`);
+    }
+  }
+  if (plumbing.length > 0) {
+    io.out('');
+    io.out(
+      `Run by a harness or by looprig itself, not by you: ${plumbing.join(', ')}.`
+    );
   }
   io.out('');
   io.out(

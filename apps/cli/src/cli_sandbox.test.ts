@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv, stubHome} from '@looprig/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {type SandboxRequest} from './command.js';
@@ -14,16 +14,20 @@ import {runIn} from './testing/run.js';
 allowLongTests();
 
 let root: string;
+/** Stands in for the home directory: nothing here may touch the real one. */
+let home: string;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-sandbox-'));
   clearLooprigEnv();
+  home = stubHome();
   fs.mkdirSync(path.join(root, '.looprig', 'loops'), {recursive: true});
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
   fs.rmSync(root, {recursive: true, force: true});
+  fs.rmSync(home, {recursive: true, force: true});
 });
 
 const looprig = (...argv: string[]) => runIn(root, argv);

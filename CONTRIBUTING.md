@@ -52,3 +52,17 @@ taken from the `catalog` in `pnpm-workspace.yaml`.
 - Changing the `events` table.
 - Adding an exception to a lint rule.
 - Committing, pushing or publishing.
+
+## Who owns a contribution
+
+looprig is not open source ([`LICENSE`](LICENSE)); Chris Cooley owns it. A
+change is accepted only on these terms, and offering one means you agree to
+them:
+
+- You wrote it, or have the right to offer it, and it holds nothing that
+  belongs to an employer or anyone else who has not agreed.
+- You assign your rights in it to Chris Cooley. Where the law does not allow
+  that, you give Chris Cooley a perpetual, worldwide, irrevocable,
+  royalty-free licence to use, change, distribute and relicense it on any
+  terms.
+- You get no right in looprig beyond what `LICENSE` gives everyone.

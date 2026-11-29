@@ -4,7 +4,7 @@
   "private": true,
   "description": "Mechanical helpers shared by looprig's test suites. Not shipped.",
   "type": "module",
-  "license": "MIT",
+  "license": "PolyForm-Strict-1.0.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

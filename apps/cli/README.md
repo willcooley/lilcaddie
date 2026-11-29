@@ -16,7 +16,7 @@ src/
   command.ts    what a command is; exit codes; helpers commands share
   theme.ts      colours a line on its way to a terminal
   secret.ts     reads a passphrase at a terminal, with nothing echoed
-  self.ts       how to start this program and the MCP server, for setup
+  self.ts       how to start this program and the MCP server, for install and setup
   index.ts      the package's exports
   commands/     one file per group of commands
   testing/      test support (not built)

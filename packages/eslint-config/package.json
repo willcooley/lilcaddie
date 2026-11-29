@@ -4,7 +4,7 @@
   "private": true,
   "description": "The one ESLint configuration every looprig package extends. Enforces docs/ENGINEERING.md.",
   "type": "module",
-  "license": "MIT",
+  "license": "PolyForm-Strict-1.0.0",
   "exports": {
     ".": "./index.js"
   },

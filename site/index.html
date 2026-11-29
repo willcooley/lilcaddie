@@ -3149,19 +3149,27 @@ pnpm build</code></pre>
               </p>
             </li>
             <li>
-              <h3>Give the CLI a short name</h3>
-              <p>Nothing is installed on your <code>PATH</code>.</p>
+              <h3>Install it for yourself</h3>
+              <p>Once, for every repository on your machine:</p>
               <div class="code">
-                <span class="label">bash / zsh</span>
-                <pre><code>alias looprig='node /path/to/looprig/apps/cli/dist/looprig.js'</code></pre>
+                <pre><code>node apps/cli/dist/looprig.js install</code></pre>
               </div>
-              <div class="code">
-                <span class="label">PowerShell</span>
-                <pre><code>function looprig { node "C:\path\to\looprig\apps\cli\dist\looprig.js" @args }</code></pre>
-              </div>
+              <p>
+                It finds the harnesses you have and, for each, adds the MCP
+                server and the hooks to that harness's own settings in your home
+                directory, writes out looprig's own commands and help skill, and
+                puts launchers named <code>looprig</code> and
+                <code>looprig-mcp</code> in <code>~/.looprig/bin</code>. It
+                tells you the one line that puts that folder on your
+                <code>PATH</code>. <code>--dry-run</code> says what it would do;
+                <code>looprig uninstall</code> takes it out again. These
+                settings follow each harness's documentation and have not been
+                run in a real harness from the home directory.
+              </p>
             </li>
             <li>
               <h3>Check it</h3>
+              <p>In a new terminal:</p>
               <div class="code">
                 <pre><code>looprig help</code></pre>
               </div>
@@ -3174,13 +3182,16 @@ pnpm build</code></pre>
               </div>
               <p>
                 It works out which harnesses you use and, for each, creates
-                <code>.looprig/</code>, adds the MCP server to the harness's
-                configuration, installs the hooks, writes skills and commands,
-                builds the code map and the application profile, and puts a
-                short block in <code>CLAUDE.md</code>, <code>AGENTS.md</code> or
-                <code>GEMINI.md</code>. <code>--dry-run</code> says what it
-                would do. After upgrading looprig,
-                <code>looprig update</code> brings a repository in line.
+                <code>.looprig/</code>, connects the harness as
+                <code>install</code> does, writes the repository's skills and
+                commands, builds the code map and the application profile, and
+                puts a short block in <code>CLAUDE.md</code>,
+                <code>AGENTS.md</code> or <code>GEMINI.md</code>.
+                <code>--project</code> writes the MCP entry and the hooks into
+                the repository's own files instead of your settings, for a team
+                that commits them. <code>--dry-run</code> says what it would do.
+                After upgrading looprig, <code>looprig update</code> brings a
+                repository, and your own installation, in line.
               </p>
             </li>
             <li>
@@ -4023,7 +4034,11 @@ looprig route             # take it</code></pre>
           <circle class="cut" cx="21" cy="10" r="6" />
           <circle class="lamp" cx="21" cy="10" r="3.75" />
         </svg>
-        <p>looprig is released under the MIT license.</p>
+        <p>
+          looprig is released under the PolyForm Strict License 1.0.0: free to
+          use for noncommercial purposes, and not to be changed or distributed
+          without permission. It is not open source.
+        </p>
         <dl class="title-block">
           <div>
             <dt>Project</dt>
@@ -4031,7 +4046,7 @@ looprig route             # take it</code></pre>
           </div>
           <div>
             <dt>License</dt>
-            <dd>MIT</dd>
+            <dd>PolyForm Strict 1.0.0</dd>
           </div>
           <div>
             <dt>State</dt>

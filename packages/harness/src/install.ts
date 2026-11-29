@@ -23,6 +23,7 @@ import {
 } from '@looprig/shared';
 
 import {hookConfig} from './config.js';
+import {type InstallScope} from './scope.js';
 
 /** One entry of a harness's hook list, as far as looprig needs to read it. */
 const hookEntrySchema = z.looseObject({
@@ -39,8 +40,20 @@ interface Settings {
   readonly hooks: Readonly<Record<string, unknown[]>>;
 }
 
+/**
+ * What installing takes. Each harness keeps its hooks at the same relative
+ * path in a repository and in the home directory, so the scope moves no
+ * file: the caller names the base directory, and the scope says which it is.
+ */
+export interface HooksOptions {
+  /** Add the hooks that record every tool call. */
+  readonly perToolCall?: boolean | undefined;
+  /** Whose settings `root` holds. Defaults to the repository's. */
+  readonly scope?: InstallScope | undefined;
+}
+
 export interface HooksChange {
-  /** The settings file, relative to the repository root. */
+  /** The settings file, relative to the base it was written under. */
   readonly file: string;
   /** Harness events whose list was changed. */
   readonly changed: readonly string[];
@@ -87,9 +100,10 @@ function assertHumanChangesHooks(action: string): void {
 function requireConfig(
   harness: HarnessId,
   command: string,
-  perToolCall: boolean
+  perToolCall: boolean,
+  scope?: InstallScope
 ): NonNullable<ReturnType<typeof hookConfig>> {
-  const config = hookConfig(harness, command, {perToolCall});
+  const config = hookConfig(harness, command, {perToolCall, scope});
   if (config === null) {
     throw new LooprigError(
       `${harness} has no hook settings file: it loads plugins, which are code.`,
@@ -154,7 +168,8 @@ function writeSettings(file: string, settings: unknown): void {
  * hook already there under another invocation is rewritten to this one, not
  * joined by a second: two would run looprig twice per event.
  *
- * @param root The repository root.
+ * @param root The repository root, or the home directory for the user's
+ *     own settings, which every repository on the machine then runs.
  * @param command How the harness should invoke looprig.
  * @throws LooprigError `E_HUMAN_ONLY` inside an agent process, and
  *     `E_INVALID_INPUT` for a harness without a settings file or a settings
@@ -164,10 +179,15 @@ export function installHooks(
   root: string,
   harness: HarnessId,
   command: string,
-  options: {readonly perToolCall?: boolean} = {}
+  options: HooksOptions = {}
 ): HooksInstalled {
   assertHumanChangesHooks('install');
-  const config = requireConfig(harness, command, options.perToolCall === true);
+  const config = requireConfig(
+    harness,
+    command,
+    options.perToolCall === true,
+    options.scope
+  );
   const file = path.join(root, config.file);
   const settings = readSettings(file, config.file);
   const wanted = z.object({hooks: hookMapSchema}).parse(config.content).hooks;
@@ -325,6 +345,15 @@ export function uninstallHooks(root: string, harness: HarnessId): HooksChange {
     // An event left with no hooks is removed rather than kept as an empty list.
     if (kept.length > 0) hooks[event] = kept;
   }
-  if (changed.length > 0) writeSettings(file, {...settings.all, hooks});
+  if (changed.length > 0) {
+    // With no hook left, the "hooks" key goes too: installing made it.
+    const rest = Object.fromEntries(
+      Object.entries(settings.all).filter(([key]) => key !== 'hooks')
+    );
+    writeSettings(
+      file,
+      Object.keys(hooks).length === 0 ? rest : {...settings.all, hooks}
+    );
+  }
   return {file: config.file, changed, unchanged};
 }

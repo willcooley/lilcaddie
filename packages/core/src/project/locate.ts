@@ -12,21 +12,44 @@ import {
   PROJECT_DIR,
   isDirectory,
   readEnv,
+  userDirectory,
 } from '@looprig/shared';
 
 export {PROJECT_DIR};
+
+/** Whether two directories are one, as the platform compares paths. */
+function sameDirectory(a: string, b: string): boolean {
+  const [left, right] = [path.resolve(a), path.resolve(b)];
+  return process.platform === 'win32'
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
+}
 
 /**
  * Finds the project root: the nearest directory at or above `start` that
  * contains `.looprig`, or `LOOPRIG_ROOT` when set.
  *
+ * The person's own looprig directory (`~/.looprig`) is not a project: it is
+ * where looprig keeps what belongs to the person and not to a repository
+ * (their signing key, the skills and commands installed for every
+ * repository). Taking it for one would make every folder under the home
+ * directory part of a project rooted there. Only `LOOPRIG_ROOT` can name
+ * the directory that holds it.
+ *
  * @throws LooprigError `E_NOT_INITIALIZED` when there is none.
  */
 export function findProjectRoot(start: string): string {
   const override = readEnv(ENV.root);
+  const own = userDirectory();
   let directory = path.resolve(override ?? start);
   for (;;) {
-    if (isDirectory(path.join(directory, PROJECT_DIR))) return directory;
+    if (
+      isDirectory(path.join(directory, PROJECT_DIR)) &&
+      (override !== undefined ||
+        !sameDirectory(path.join(directory, PROJECT_DIR), own))
+    ) {
+      return directory;
+    }
     const parent = path.dirname(directory);
     // An explicit override names the root itself; do not search above it.
     if (parent === directory || override !== undefined) break;

@@ -22,6 +22,11 @@ export interface SelfCommands {
   readonly mcp: {readonly command: string; readonly args: readonly string[]};
   /** False when the built files were not found and names on the PATH are assumed. */
   readonly located: boolean;
+  /**
+   * The built files themselves, with forward slashes: what a launcher on
+   * the PATH starts. Null when they were not found.
+   */
+  readonly scripts: {readonly cli: string; readonly mcp: string} | null;
 }
 
 /** The first of `candidates` that is a file, with forward slashes. */
@@ -59,6 +64,7 @@ export function selfCommands(
         ? {command: 'looprig-mcp', args: []}
         : {command: 'node', args: [mcp]},
     located: cli !== null && mcp !== null,
+    scripts: cli !== null && mcp !== null ? {cli, mcp} : null,
   };
 }
 

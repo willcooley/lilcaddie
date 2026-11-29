@@ -130,11 +130,15 @@ describe('looprig hook', () => {
 
 describe('looprig hooks config', () => {
   it('prints settings for a harness and changes nothing', async () => {
-    const result = await looprig(['hooks', 'config', 'claude']);
+    const result = await looprig(['hooks', 'config', 'claude', '--project']);
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/^Merge this into \.claude\/settings\.json:/);
     expect(result.out).toContain('"command": "looprig hook claude stop"');
     expect(result.out).toMatch(/has been run in that harness/);
+    // Without --project it is the person's own settings, not yet run there.
+    const mine = await looprig(['hooks', 'config', 'claude']);
+    expect(mine.out).toMatch(/^Merge this into ~\/\.claude\/settings\.json:/);
+    expect(mine.out).toMatch(/has not been run in that harness/);
     const untried = await looprig(['hooks', 'config', 'gemini']);
     expect(untried.out).toMatch(/has not been run in that harness/);
     expect(result.out).toMatch(/changes nothing/);

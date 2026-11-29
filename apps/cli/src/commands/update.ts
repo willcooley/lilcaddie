@@ -8,6 +8,10 @@
  * rebuilds what is derived from the repository: the code map and the
  * application profile. Where it would have to, it says so and
  * names the command that does it deliberately.
+ *
+ * It refreshes looprig where it is installed and adds it nowhere new: the
+ * person's own settings when `looprig install` put it there, the
+ * repository's files where they hold it.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -16,35 +20,45 @@ import {PROJECT_DIR, findProjectRoot} from '@looprig/core';
 import {
   AGENTS_TOML,
   hasLooprigHooks,
+  hasMcpEntry,
   installCommands,
   installFlow,
-  installMcp,
   readSandboxSetting,
+  userInstallPresent,
   listFlows,
   readAgentsToml,
   syncHarnesses,
 } from '@looprig/harness';
-import {HARNESS_IDS, isLooprigError, type HarnessId} from '@looprig/shared';
+import {
+  HARNESS_IDS,
+  isLooprigError,
+  userDirectory,
+  userHome,
+  type HarnessId,
+} from '@looprig/shared';
 
 import {EXIT_OK, type Command} from '../command.js';
 import {mcpStartFor, selfCommands} from '../self.js';
 import {
-  HARNESS_NAME,
   chooseHarnesses,
-  harnessesIn,
   indexWhereTheRecordIs,
-  installHooksFor,
   onboardHint,
   printCommands,
   reportOnboardFlow,
   writeContextFilesFor,
 } from './setup.js';
+import {
+  harnessesIn,
+  installForUser,
+  installHooksFor,
+  installMcpFor,
+} from './wiring.js';
 
 export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
   update: {
     usage: `looprig update [--harness <${HARNESS_IDS.join('|')}>]... [--no-context-files]`,
     summary:
-      'After upgrading looprig, or when the repository has changed: refresh its MCP entry, hooks, flows, skills, commands, code map, application profile and its block in each context file. Leaves your edits alone.',
+      'After upgrading looprig, or when the repository has changed: refresh its MCP entry, hooks, flows, skills, commands, code map, application profile and its block in each context file, in your own settings and in this repository, wherever looprig is installed. Leaves your edits alone.',
     options: {
       harness: {type: 'string', multiple: true},
       'no-context-files': {type: 'boolean'},
@@ -56,28 +70,43 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
       const harnesses = chooseHarnesses(io, root, harnessesIn(args));
       const self = selfCommands();
       // Where the repository keeps its record is where its server runs.
-      const mcpStart = mcpStartFor(readSandboxSetting(root) !== null);
+      const sandboxed = readSandboxSetting(root) !== null;
+      const mcpStart = mcpStartFor(sandboxed);
+      const home = userHome();
+      const userWide = userInstallPresent(userDirectory());
 
-      for (const harness of harnesses) {
-        const mcp = installMcp(root, harness, mcpStart.command, mcpStart.args);
-        io.out(
-          mcp.change === 'kept'
-            ? `· ${HARNESS_NAME[harness]}: ${mcp.file} has a different looprig entry, and rewriting that file would lose its comments; left as it is. \`looprig mcp config ${harness}\` prints the current one.`
-            : `✓ ${HARNESS_NAME[harness]}: MCP server ${mcp.change} in ${mcp.file}.`
-        );
+      // The person's own installation first: it serves this repository too.
+      // Hooks only where they already are, as below.
+      if (userWide) {
+        installForUser(io, harnesses, {hooks: 'existing', repository: root});
       }
+
+      // The repository's own entry: refreshed where there is one. Where
+      // looprig is not installed for the person, the repository's entry is
+      // the only one there can be, so it is added if it is missing.
+      installMcpFor(
+        io,
+        root,
+        harnesses.filter(
+          harness => !userWide || sandboxed || hasMcpEntry(root, harness)
+        ),
+        mcpStart,
+        'project',
+        harness =>
+          `Rewriting that file would lose its comments. \`looprig mcp config ${harness} --project\` prints the current one.`
+      );
 
       // Only where hooks are already installed: update does not turn on what
       // setup was told to leave out.
       const hooked: HarnessId[] = harnesses.filter(harness =>
         hasLooprigHooks(root, harness)
       );
-      if (hooked.length === 0) {
+      if (hooked.length > 0) {
+        installHooksFor(io, root, hooked, self.cli, false);
+      } else if (!harnesses.some(harness => hasLooprigHooks(home, harness))) {
         io.out(
           '· No looprig hooks are installed here, so none were refreshed. `looprig setup` adds them.'
         );
-      } else {
-        installHooksFor(io, root, hooked, self.cli, false);
       }
 
       // A flow counts as installed when its loop is here. Its files are taken
@@ -128,9 +157,12 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
       const onboard = onboardHint(context, self.cli);
       if (onboard !== null) io.out(`Next:\n${onboard}`);
 
-      if (self.located) {
+      if (
+        self.located &&
+        harnesses.some(harness => hasMcpEntry(root, harness))
+      ) {
         io.out(
-          'Note: the settings name this checkout by its full path, so they suit this machine.'
+          'Note: the settings in this repository name this checkout by its full path, so they suit this machine.'
         );
       }
       return EXIT_OK;

@@ -7,7 +7,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  clearLooprigEnv,
+  stubHome,
+  writeFixture,
+} from '@looprig/testing';
 
 import {EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -16,16 +21,20 @@ import {runIn} from './testing/run.js';
 allowLongTests();
 
 let root: string;
+/** Stands in for the home directory: nothing here may touch the real one. */
+let home: string;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-context-'));
   clearLooprigEnv();
+  home = stubHome();
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
   // Fails on Windows if any command left the store open.
   fs.rmSync(root, {recursive: true, force: true});
+  fs.rmSync(home, {recursive: true, force: true});
 });
 
 const looprig = (...argv: string[]) => runIn(root, argv);

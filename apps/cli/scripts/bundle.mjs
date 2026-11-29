@@ -48,6 +48,9 @@ const flows = fileURLToPath(
   new URL('../flows', import.meta.resolve('@looprig/harness'))
 );
 const bundledFlows = path.join(dist, 'flows');
+// The repository's README, which is looprig's guide.
+const guide = path.join(packageDir, '..', '..', 'README.md');
+const bundledGuide = path.join(dist, 'guide.md');
 // <mcp>/dist/bin.js: the MCP server, bundled beside the CLI so that the two
 // share the files above. The sandbox image is given this directory whole.
 // Found by its place in the repository, as `src/self.ts` finds it: the CLI
@@ -128,3 +131,6 @@ fs.rmSync(bundledViewerPage, {recursive: true, force: true});
 fs.cpSync(viewerPage, bundledViewerPage, {recursive: true});
 fs.rmSync(bundledFlows, {recursive: true, force: true});
 fs.cpSync(flows, bundledFlows, {recursive: true});
+// The guide `looprig ask` answers from: the README, beside the bundle, so
+// that an installation without the repository around it still has one.
+if (fs.existsSync(guide)) fs.copyFileSync(guide, bundledGuide);

@@ -7,7 +7,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  clearLooprigEnv,
+  stubHome,
+  writeFixture,
+} from '@looprig/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -16,16 +21,20 @@ import {runIn} from './testing/run.js';
 allowLongTests();
 
 let root: string;
+/** Stands in for the home directory: nothing here may touch the real one. */
+let home: string;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-setup-'));
   clearLooprigEnv();
+  home = stubHome();
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
   // Fails on Windows if any command left the store open.
   fs.rmSync(root, {recursive: true, force: true});
+  fs.rmSync(home, {recursive: true, force: true});
 });
 
 const looprig = (...argv: string[]) => runIn(root, argv);
@@ -174,14 +183,14 @@ describe('sync', () => {
 describe('hooks install', () => {
   it('merges the hooks, and uninstall takes them out again', async () => {
     writeProject();
-    const installed = await looprig('hooks', 'install', 'claude');
+    const installed = await looprig('hooks', 'install', 'claude', '--project');
     expect(installed.code).toBe(EXIT_OK);
     expect(installed.out).toMatch(
       /Added hooks to \.claude\/settings\.json: SessionStart, UserPromptSubmit, Stop, PreToolUse/
     );
     expect(read('.claude/settings.json')).toContain('looprig hook claude stop');
 
-    const removed = await looprig('hooks', 'uninstall', 'claude');
+    const removed = await looprig('hooks', 'uninstall', 'claude', '--project');
     expect(removed.out).toMatch(/Removed hooks from \.claude\/settings\.json/);
     expect(read('.claude/settings.json')).not.toContain('looprig hook');
   });
@@ -189,7 +198,7 @@ describe('hooks install', () => {
   it('is refused inside an agent process', async () => {
     writeProject();
     vi.stubEnv('CLAUDECODE', '1');
-    const result = await looprig('hooks', 'install', 'claude');
+    const result = await looprig('hooks', 'install', 'claude', '--project');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/Refusing to install hooks/);
     expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
@@ -217,6 +226,7 @@ describe('setup', () => {
   it('takes an empty repository to one an agent can run a loop in', async () => {
     const result = await looprig(
       'setup',
+      '--project',
       '--harness',
       'claude',
       '--harness',
@@ -245,9 +255,9 @@ describe('setup', () => {
   });
 
   it('changes nothing the second time', async () => {
-    await looprig('setup', '--harness', 'claude');
+    await looprig('setup', '--project', '--harness', 'claude');
     const before = [read('agents.toml'), read('.mcp.json')];
-    const again = await looprig('setup');
+    const again = await looprig('setup', '--project', '--project');
     expect(again.code).toBe(EXIT_OK);
     expect(again.out).toMatch(/Harnesses, from agents\.toml: claude/);
     expect(again.out).toMatch(/MCP server unchanged/);
@@ -255,7 +265,13 @@ describe('setup', () => {
   });
 
   it('--dry-run says what it would do and does none of it', async () => {
-    const result = await looprig('setup', '--harness', 'codex', '--dry-run');
+    const result = await looprig(
+      'setup',
+      '--project',
+      '--harness',
+      'codex',
+      '--dry-run'
+    );
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/create \.looprig\/ with an example loop/);
     expect(result.out).toMatch(/Codex CLI: add the looprig MCP server/);
@@ -266,7 +282,7 @@ describe('setup', () => {
   it('finds the harness from what is in the repository', async () => {
     write('GEMINI.md', '# notes');
     vi.stubEnv('PATH', '');
-    const result = await looprig('setup');
+    const result = await looprig('setup', '--project', '--project');
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/Gemini CLI — GEMINI\.md is in this repository/);
     expect(read('agents.toml')).toContain('harnesses = ["gemini"]');
@@ -274,7 +290,7 @@ describe('setup', () => {
 
   it('asks which harness when it cannot tell', async () => {
     vi.stubEnv('PATH', '');
-    const result = await looprig('setup');
+    const result = await looprig('setup', '--project', '--project');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/No harness was named and none was found here/);
     expect(fs.existsSync(path.join(root, 'agents.toml'))).toBe(false);
@@ -283,6 +299,7 @@ describe('setup', () => {
   it('--hooks installs hooks, skipping a harness that has no settings file', async () => {
     const result = await looprig(
       'setup',
+      '--project',
       '--harness',
       'claude',
       '--harness',
@@ -298,7 +315,13 @@ describe('setup', () => {
   });
 
   it('--no-hooks leaves hooks out and says what that costs', async () => {
-    const result = await looprig('setup', '--harness', 'claude', '--no-hooks');
+    const result = await looprig(
+      'setup',
+      '--project',
+      '--harness',
+      'claude',
+      '--no-hooks'
+    );
     expect(result.code).toBe(EXIT_OK);
     expect(fs.existsSync(path.join(root, '.claude/settings.json'))).toBe(false);
     expect(result.out).toMatch(/Hooks were left out/);
@@ -307,6 +330,7 @@ describe('setup', () => {
   it('refuses --hooks together with --no-hooks', async () => {
     const result = await looprig(
       'setup',
+      '--project',
       '--harness',
       'claude',
       '--hooks',
@@ -319,7 +343,7 @@ describe('setup', () => {
 
   it('inside an agent, does everything but the hooks, and says who installs them', async () => {
     vi.stubEnv('CLAUDECODE', '1');
-    const result = await looprig('setup', '--harness', 'claude');
+    const result = await looprig('setup', '--project', '--harness', 'claude');
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(
       /hooks not installed, because this is running inside an agent/
@@ -333,7 +357,7 @@ describe('setup', () => {
 
   it('builds the code map, so the first question an agent asks has an answer', async () => {
     write('src/store.ts', 'export function openStore() {}\n');
-    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    await looprig('setup', '--project', '--harness', 'claude', '--no-hooks');
 
     const found = await looprig('map', 'search', 'openStore');
 
@@ -342,7 +366,13 @@ describe('setup', () => {
 
   it('--hooks is refused inside an agent process', async () => {
     vi.stubEnv('CLAUDECODE', '1');
-    const result = await looprig('setup', '--harness', 'claude', '--hooks');
+    const result = await looprig(
+      'setup',
+      '--project',
+      '--harness',
+      'claude',
+      '--hooks'
+    );
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/Refusing to install hooks/);
   });
@@ -355,6 +385,7 @@ describe('setup', () => {
     );
     const result = await looprig(
       'setup',
+      '--project',
       '--harness',
       'claude',
       '--harness',
@@ -462,7 +493,7 @@ describe('update', () => {
   });
 
   it('straight after setup, finds everything current and changes nothing', async () => {
-    await looprig('setup', '--harness', 'claude');
+    await looprig('setup', '--project', '--harness', 'claude');
     const before = [
       read('.mcp.json'),
       read('.claude/settings.json'),
@@ -484,7 +515,7 @@ describe('update', () => {
   });
 
   it('rewrites an MCP entry and hooks left by an earlier looprig, and adds a hook that is new', async () => {
-    await looprig('setup', '--harness', 'claude');
+    await looprig('setup', '--project', '--harness', 'claude');
     // As an older looprig, installed somewhere else, would have left them.
     write('.mcp.json', {
       mcpServers: {
@@ -523,7 +554,7 @@ describe('update', () => {
   });
 
   it('does not turn hooks on where setup left them out', async () => {
-    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    await looprig('setup', '--project', '--harness', 'claude', '--no-hooks');
 
     const result = await looprig('update');
 
@@ -532,7 +563,7 @@ describe('update', () => {
   });
 
   it('leaves a flow you edited alone, and says how to take the new version', async () => {
-    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    await looprig('setup', '--project', '--harness', 'claude', '--no-hooks');
     const skill = fs
       .readdirSync(path.join(root, '.looprig/skills'))
       .find(name => name.startsWith('feature-'));
@@ -549,7 +580,7 @@ describe('update', () => {
   });
 
   it('picks up source written since the map was last built', async () => {
-    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    await looprig('setup', '--project', '--harness', 'claude', '--no-hooks');
     write('src/late.ts', 'export class Latecomer {}\n');
 
     const result = await looprig('update');
@@ -558,7 +589,7 @@ describe('update', () => {
   });
 
   it('inside an agent, refreshes everything but the hooks', async () => {
-    await looprig('setup', '--harness', 'claude');
+    await looprig('setup', '--project', '--harness', 'claude');
     const hooks = read('.claude/settings.json');
     vi.stubEnv('CLAUDECODE', '1');
 

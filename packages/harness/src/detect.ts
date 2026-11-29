@@ -29,7 +29,8 @@ const SIGNS: Readonly<Record<HarnessId, Signs>> = {
   codex: {files: ['.codex'], program: 'codex'},
   gemini: {files: ['.gemini', 'GEMINI.md'], program: 'gemini'},
   opencode: {
-    files: ['.opencode', 'opencode.json', 'opencode.jsonc'],
+    // The last is where it keeps a person's own settings, in their home.
+    files: ['.opencode', 'opencode.json', 'opencode.jsonc', '.config/opencode'],
     program: 'opencode',
   },
 };
@@ -93,19 +94,26 @@ export function findProgram(
 /**
  * Finds the harnesses in use, repository signs first.
  *
- * @param root The repository root.
+ * @param root The repository root, or the home directory: a harness keeps
+ *     its own folder there under the same name.
+ * @param options.place What `root` is called in what was found. Defaults to
+ *     "this repository".
  */
 export function detectHarnesses(
   root: string,
-  options: {readonly searchPath?: string | undefined} = {}
+  options: {
+    readonly searchPath?: string | undefined;
+    readonly place?: string | undefined;
+  } = {}
 ): DetectedHarness[] {
+  const place = options.place ?? 'this repository';
   return HARNESS_IDS.flatMap((harness): DetectedHarness[] => {
     const signs = SIGNS[harness];
     const file = signs.files.find(candidate =>
       fs.existsSync(path.join(root, candidate))
     );
     if (file !== undefined) {
-      return [{harness, because: `${file} is in this repository`}];
+      return [{harness, because: `${file} is in ${place}`}];
     }
     const program = findProgram(signs.program, options);
     return program === null

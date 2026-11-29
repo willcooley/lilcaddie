@@ -2,6 +2,12 @@
  * One command that takes a repository from nothing to "an agent can run a
  * loop here", for whichever harnesses are in use — and the command that
  * installs what `agents.toml` declares.
+ *
+ * What belongs to the repository is always written into it: `.looprig/`,
+ * `agents.toml`, its flows' skills and commands, the code map. What connects
+ * a harness to looprig (the MCP entry and the hooks) goes into the person's
+ * own settings, for every repository, unless `--project` asks for this
+ * repository's files.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -19,10 +25,9 @@ import {
   CONTEXT_FILE,
   detectHarnesses,
   ensureAgentsToml,
+  hasLooprigHooks,
   hookConfig,
   installCommands,
-  installHooks,
-  installMcp,
   readSandboxImage,
   readSandboxSetting,
   repositoryStoreFile,
@@ -37,9 +42,9 @@ import {
   HARNESS_IDS,
   errorChain,
   firstLine,
-  isHarnessId,
   LooprigError,
   isLooprigError,
+  userHome,
   type HarnessId,
 } from '@looprig/shared';
 
@@ -49,7 +54,6 @@ import {
   UsageError,
   type CliIo,
   type Command,
-  type Parsed,
   whoami,
 } from '../command.js';
 import {mcpStartFor, selfCommands} from '../self.js';
@@ -61,32 +65,16 @@ import {
   scaffoldProject,
 } from './project.js';
 import {DONE, FOUND} from './sync.js';
-
-/** What each harness is called when talking to a person. */
-export const HARNESS_NAME: Readonly<Record<HarnessId, string>> = {
-  claude: 'Claude Code',
-  codex: 'Codex CLI',
-  gemini: 'Gemini CLI',
-  opencode: 'OpenCode',
-};
-
-/** The harnesses named with `--harness`, or undefined when none were. */
-export function harnessesIn(args: Parsed): HarnessId[] | undefined {
-  const given = args.values['harness'];
-  if (!Array.isArray(given) || given.length === 0) return undefined;
-  return [
-    ...new Set(
-      given.map(name => {
-        if (!isHarnessId(name)) {
-          throw new UsageError(
-            `Unknown harness "${name}". Use one of: ${HARNESS_IDS.join(', ')}.`
-          );
-        }
-        return name;
-      })
-    ),
-  ];
-}
+import {
+  HARNESS_NAME,
+  SCOPE_OPTIONS,
+  SCOPE_USAGE,
+  harnessesIn,
+  installForUser,
+  installHooksFor,
+  installMcpFor,
+  scopeIn,
+} from './wiring.js';
 
 /** The repository `setup` acts on: an existing project's root, else here. */
 function repositoryRoot(cwd: string): string {
@@ -198,47 +186,6 @@ export function onboardHint(
   return `  ${context.knowledge === 'missing' ? 'First, have an agent record what this application is' : 'The notes about this application are out of date; have an agent rewrite them'}: /${ONBOARD_LOOP} in your harness  (or: ${cli} start ${ONBOARD_LOOP})`;
 }
 
-/**
- * Installs or refreshes hooks for the harnesses that take them.
- *
- * @param required True when the user asked for hooks by name: then a refusal
- *     (inside an agent process) is an error. Otherwise it is reported and
- *     skipped, because hooks were only the default.
- * @returns The harnesses whose hook settings were written.
- */
-export function installHooksFor(
-  io: CliIo,
-  root: string,
-  harnesses: readonly HarnessId[],
-  command: string,
-  required: boolean
-): HarnessId[] {
-  const done: HarnessId[] = [];
-  for (const harness of harnesses) {
-    if (hookConfig(harness, command) === null) {
-      io.out(
-        `· ${HARNESS_NAME[harness]}: no hooks. It loads plugins, and looprig does not generate one.`
-      );
-      continue;
-    }
-    try {
-      const hooks = installHooks(root, harness, command);
-      done.push(harness);
-      io.out(
-        hooks.changed.length === 0
-          ? `✓ ${HARNESS_NAME[harness]}: hooks already in ${hooks.file}.`
-          : `✓ ${HARNESS_NAME[harness]}: hooks added to ${hooks.file} (${hooks.changed.join(', ')}).`
-      );
-    } catch (error) {
-      if (required || !isLooprigError(error, 'E_HUMAN_ONLY')) throw error;
-      io.out(
-        `· ${HARNESS_NAME[harness]}: hooks not installed, because this is running inside an agent. A person installs them: looprig hooks install ${harness}`
-      );
-    }
-  }
-  return done;
-}
-
 /** Decides which harnesses to set up, and says how it decided. */
 export function chooseHarnesses(
   io: CliIo,
@@ -321,10 +268,12 @@ export async function indexWhereTheRecordIs(
 
 export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
   setup: {
-    usage: `looprig setup [--harness <${HARNESS_IDS.join('|')}>]... [--no-hooks] [--no-context-files] [--sandbox] [--dry-run]`,
+    usage: `looprig setup ${SCOPE_USAGE} [--harness <${HARNESS_IDS.join('|')}>]... [--no-hooks] [--no-context-files] [--sandbox] [--force] [--dry-run]`,
     summary:
-      'Set this repository up for the harnesses in use: project, MCP entry, hooks, commands, skills, code map, application profile, and looprig’s block in each context file. --no-hooks leaves hooks out; --no-context-files leaves CLAUDE.md, AGENTS.md and GEMINI.md alone. --sandbox keeps the record in the sandbox: the MCP entry starts the server there, and commands and hooks follow it.',
+      'Set this repository up for the harnesses in use: project, MCP entry, hooks, commands, skills, code map, application profile, and looprig’s block in each context file. The MCP entry and hooks go into your own harness settings, for every repository, as `looprig install` does; --project writes them into this repository instead, and nothing outside it. --no-hooks leaves hooks out; --no-context-files leaves CLAUDE.md, AGENTS.md and GEMINI.md alone. --sandbox keeps the record in the sandbox: the MCP entry starts the server there, and commands and hooks follow it.',
     options: {
+      ...SCOPE_OPTIONS,
+      force: {type: 'boolean'},
       harness: {type: 'string', multiple: true},
       hooks: {type: 'boolean'},
       'no-hooks': {type: 'boolean'},
@@ -349,6 +298,10 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
         );
       }
       const mcpStart = mcpStartFor(sandboxed);
+      // A record in the sandbox is one repository's, and so is the server
+      // that reads it: its entry belongs in that repository's files.
+      const scope = sandboxed ? 'project' : scopeIn(args);
+      const home = userHome();
       const harnesses = chooseHarnesses(io, root, harnessesIn(args));
       // Hooks are the default. `--hooks` says they are required, so being
       // unable to install them is then an error and not a line of output.
@@ -370,15 +323,24 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
             : `· create ${PROJECT_DIR}/ with an example loop`
         );
         io.out(`· make sure ${AGENTS_TOML} names these harnesses`);
+        const where =
+          scope === 'user'
+            ? 'in your own settings, for every repository'
+            : 'in this repository';
+        if (scope === 'user') {
+          io.out(
+            '· copy looprig’s own commands and skill to ~/.looprig, write them out for each harness in your home directory, and write launchers to ~/.looprig/bin'
+          );
+        }
         for (const harness of harnesses) {
           io.out(
-            `· ${HARNESS_NAME[harness]}: add the looprig MCP server (${[mcpStart.command, ...mcpStart.args].join(' ')})`
+            `· ${HARNESS_NAME[harness]}: add the looprig MCP server ${where} (${[mcpStart.command, ...mcpStart.args].join(' ')})`
           );
           if (withHooks) {
             io.out(
               hookConfig(harness, self.cli) === null
                 ? `· ${HARNESS_NAME[harness]}: no hooks (it has no hook settings file)`
-                : `· ${HARNESS_NAME[harness]}: install hooks that run ${self.cli}`
+                : `· ${HARNESS_NAME[harness]}: install hooks ${where} that run ${self.cli}`
             );
           }
         }
@@ -426,25 +388,51 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       }
 
       const untried = new Set<HarnessId>();
-      for (const harness of harnesses) {
-        const mcp = installMcp(root, harness, mcpStart.command, mcpStart.args);
-        if (!mcp.verified) untried.add(harness);
-        io.out(
-          mcp.change === 'kept'
-            ? `· ${HARNESS_NAME[harness]}: ${mcp.file} already has a different looprig entry; left as it is. \`looprig mcp config ${harness}\` prints the one setup would write.`
-            : `✓ ${HARNESS_NAME[harness]}: MCP server ${mcp.change} in ${mcp.file}.`
-        );
-      }
-
-      if (withHooks) {
-        for (const harness of installHooksFor(
+      if (scope === 'user') {
+        for (const harness of installForUser(io, harnesses, {
+          hooks: !withHooks ? 'none' : hooksRequired ? 'required' : 'install',
+          force: args.values['force'] === true,
+          repository: root,
+        })) {
+          untried.add(harness);
+        }
+      } else {
+        if (sandboxed && args.values['project'] !== true) {
+          io.out(
+            '· The record is kept in the sandbox, so the MCP entry and hooks are written into this repository, not your own settings.'
+          );
+        }
+        for (const harness of installMcpFor(
           io,
           root,
           harnesses,
-          self.cli,
-          hooksRequired
+          mcpStart,
+          'project',
+          harness =>
+            `\`looprig mcp config ${harness} --project\` prints the one setup would write.`
         )) {
           untried.add(harness);
+        }
+        if (withHooks) {
+          // The person's own hooks already run here: a second set in the
+          // repository would run looprig twice for every event.
+          const served = hooksRequired
+            ? []
+            : harnesses.filter(harness => hasLooprigHooks(home, harness));
+          for (const harness of served) {
+            io.out(
+              `· ${HARNESS_NAME[harness]}: hooks are already in your own settings, which serve every repository; not added here as well. --hooks adds them all the same.`
+            );
+          }
+          for (const harness of installHooksFor(
+            io,
+            root,
+            harnesses.filter(harness => !served.includes(harness)),
+            self.cli,
+            hooksRequired
+          )) {
+            untried.add(harness);
+          }
         }
       }
 
@@ -457,7 +445,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       io.out(
         synced.entries.length === 0
           ? '· No skills or commands to write out yet.'
-          : `✓ ${synced.skills.length} skill(s) and ${synced.commands.length} command(s) written out for each harness.`
+          : `✓ ${synced.skills.length} skill(s) and ${synced.commands.length} command(s) of this repository written out for each harness.`
       );
       const context = await indexWhereTheRecordIs(io, root);
       if (withContextFiles) writeContextFilesFor(io, root, harnesses, context);
@@ -482,9 +470,14 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
         io.out(
           'Note: the built programs were not found beside this one, so the settings name `looprig` and `looprig-mcp`. They must be on the PATH.'
         );
-      } else {
+      } else if (scope === 'project') {
         io.out(
           'Note: the settings written name this checkout by its full path, so they suit this machine. Review them before committing.'
+        );
+      }
+      if (scope === 'user') {
+        io.out(
+          'Note: the MCP entry and hooks are in your own harness settings, so they work in every repository here and nothing machine-specific was written into this one. `looprig setup --project` writes them into the repository instead.'
         );
       }
       if (untried.size > 0) {

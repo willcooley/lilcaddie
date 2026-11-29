@@ -5,7 +5,7 @@ knows where files live; everything below it is handed parsed values.
 
 | Module            | Holds                                                                                              |
 | ----------------- | -------------------------------------------------------------------------------------------------- |
-| `locate.ts`       | `findProjectRoot`: walk up to the directory holding `.looprig/`                                    |
+| `locate.ts`       | `findProjectRoot`: walk up to the directory holding `.looprig/`, never the home directory's        |
 | `project.ts`      | `loadProject` (read and validate), `openProject` (plus store and engine)                           |
 | `custom_gates.ts` | `loadCustomGates`: gates from `.looprig/gates/`, imported lazily                                   |
 | `record.ts`       | `openRecord`: the store alone, for reading history                                                 |
@@ -29,6 +29,12 @@ knows where files live; everything below it is handed parsed values.
     sync.lock.json, commands.lock.json   what sync and commands install wrote
     state/looprig.db        the store, created on first use (not committed)
 ```
+
+`~/.looprig` is not a project. It holds what belongs to a person and not to
+a repository: their signing key, their list of applications, and the
+commands, skill and launchers `looprig install` puts there. `findProjectRoot`
+passes over the home directory for that reason; only `LOOPRIG_ROOT` can name
+it.
 
 Definitions are JSON: data, never code. Loading a project executes nothing
 from the repository, including its custom gates, which are only listed.

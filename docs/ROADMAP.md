@@ -71,8 +71,16 @@ Known rough edges:
 - Commands from `agents.toml` have only been fetched from local and
   `file://` sources. Fetch one from GitHub, and run dotagents itself against
   a file that carries looprig's tables.
-- `setup` writes this checkout's full path into harness settings, because
-  nothing is published. Once it is, those should name `looprig`.
+- `install` and `setup` write this checkout's full path into harness
+  settings and into the launchers in `~/.looprig/bin`, because nothing is
+  published. Once it is, those should name `looprig`.
+- `looprig install` connects each harness in the person's own settings, for
+  every repository. Those settings are covered by tests only: run each
+  harness with them, Claude Code first, and mark the shapes `verified`.
+  Two things to look at when that is done: Claude Code rewrites
+  `~/.claude.json` while it runs, so an install during a session may be
+  overwritten; and OpenCode's settings are assumed to be under
+  `~/.config/opencode` on every platform.
 
 - The MCP server is bundled for the sandbox image only
   (`apps/cli/dist/looprig-mcp.js`). On the host it still runs unbundled; it

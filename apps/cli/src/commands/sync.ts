@@ -12,7 +12,7 @@ import {
 } from '@looprig/harness';
 import {HARNESS_IDS, type HarnessId} from '@looprig/shared';
 import {EXIT_NOT_YET, EXIT_OK, whoami, type Command} from '../command.js';
-import {harnessesIn} from './setup.js';
+import {harnessesIn} from './wiring.js';
 
 /** What `sync` did, or `--check` found, for a file in each state. */
 export const DONE: Readonly<Record<SyncState, string>> = {

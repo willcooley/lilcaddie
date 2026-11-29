@@ -8,17 +8,47 @@ Translates one hook lifecycle for each agent harness. Depends on
 | `hooks.ts`        | `handleHook`: session-start, prompt, stop, pre-tool, pre-search, post-tool, post-tool-failure                     |
 | `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript                                                 |
 | `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs                                                        |
+| `scope.ts`        | `INSTALL_SCOPES`: `user` (the home directory, every repository) or `project` (one repository's files)             |
+| `user_install.ts` | `installSharedFiles`, `writeLaunchers` and their removal: what looprig keeps in `~/.looprig`                      |
 | `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file; `hasLooprigHooks`, `installedHookCommand`     |
 | `sync.ts`         | `syncHarnesses`: skills and commands written out per harness                                                      |
 | `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust                                                     |
 | `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares                                                           |
-| `install_mcp.ts`  | `installMcp`: merges the MCP entry into a harness's config                                                        |
+| `install_mcp.ts`  | `installMcp`, `uninstallMcp`, `hasMcpEntry`: the MCP entry in a harness's config                                  |
 | `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use                                                   |
 | `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows                                                     |
 | `context_file.ts` | `writeContextFiles`: looprig's block in `CLAUDE.md` and the like                                                  |
 | `sandbox.ts`      | The sandbox image's files and the `docker` arguments; starts nothing                                              |
 | `hook_server.ts`  | `startHookServer`, `askHookServer`: answers hooks from a process that stays up, in the sandbox's helper container |
 | `index.ts`        | The package's exports                                                                                             |
+
+## Two places to install
+
+Every installer here takes a base directory and writes paths relative to it.
+For a repository that is its root. For a person it is their home directory
+(`userHome()`, which `LOOPRIG_USER_HOME` overrides), with `scope: 'user'`:
+
+| What                | In a repository        | In the home directory (`user`)                                   |
+| ------------------- | ---------------------- | ---------------------------------------------------------------- |
+| MCP entry, Claude   | `.mcp.json`            | `.claude.json`                                                   |
+| MCP entry, OpenCode | `opencode.json`        | `.config/opencode/opencode.json`                                 |
+| OpenCode commands   | `.opencode/commands`   | `.config/opencode/commands`                                      |
+| Everything else     | the same relative path | the same relative path                                           |
+| Sources for `sync`  | `<root>/.looprig`      | `userDirectory()` (`~/.looprig`), filled by `installSharedFiles` |
+
+To support a harness, give both columns in `mcpEntry`, `hookConfig` and
+`targetsOf` (`sync.ts`), and mark a shape `verified` only for the scope it
+has been run in. No `user` shape has been run in its harness yet.
+
+`~/.looprig` has a project's layout and is never one: `findProjectRoot`
+skips the home directory, or every folder below it would belong to a project
+rooted there. Only `flows/shared`'s commands and skills are installed for a
+person. A flow's own skills hold one repository's values (its test command),
+so they are installed into that repository alone.
+
+Tests never touch the real home directory: `clearLooprigEnv()` points
+`LOOPRIG_USER_HOME` where nothing can be written, and a test that installs for
+the user calls `stubHome()` from `@looprig/testing`.
 
 `flows/` holds the eight built-in flows, and `flows/shared/` the gates and
 the commands they share. Each flow folder is installed into a project as it is; the root README,

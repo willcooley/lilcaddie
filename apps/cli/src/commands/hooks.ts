@@ -1,18 +1,26 @@
-/** What a harness calls, and the settings that make it call. */
+/**
+ * What a harness calls, and the settings that make it call.
+ *
+ * The settings commands act on the person's own harness settings, which
+ * serve every repository, unless `--project` names this repository's.
+ */
 import {findProjectRoot} from '@looprig/core';
 import {
   handleHook,
   hookConfig,
   installHooks,
   mcpConfig,
+  shownPath,
   uninstallHooks,
   type HooksChange,
+  type InstallScope,
 } from '@looprig/harness';
 import {
   HARNESS_IDS,
   HOOK_EVENTS,
   isHarnessId,
   isHookEvent,
+  userHome,
   type HarnessId,
 } from '@looprig/shared';
 import {
@@ -24,7 +32,8 @@ import {
   type Command,
   type Parsed,
 } from '../command.js';
-import {selfSandboxMcp} from '../self.js';
+import {selfCommands, selfSandboxMcp} from '../self.js';
+import {SCOPE_OPTIONS, SCOPE_USAGE, scopeFlag, scopeIn} from './wiring.js';
 
 function harnessArgument(args: Parsed): HarnessId {
   const harness = required(args, 0, 'the harness');
@@ -36,12 +45,23 @@ function harnessArgument(args: Parsed): HarnessId {
   return harness;
 }
 
-function reportChange(io: CliIo, change: HooksChange, verb: string): void {
+/** Where a scope's settings are: the home directory, or this repository. */
+function baseOf(scope: InstallScope, cwd: string): string {
+  return scope === 'user' ? userHome() : findProjectRoot(cwd);
+}
+
+function reportChange(
+  io: CliIo,
+  change: HooksChange,
+  verb: string,
+  scope: InstallScope
+): void {
+  const file = shownPath(scope, change.file);
   if (change.changed.length === 0) {
-    io.out(`${change.file} needed no change.`);
+    io.out(`${file} needed no change.`);
     return;
   }
-  io.out(`${verb} ${change.file}: ${change.changed.join(', ')}.`);
+  io.out(`${verb} ${file}: ${change.changed.join(', ')}.`);
   if (change.unchanged.length > 0) {
     io.out(`Left as they were: ${change.unchanged.join(', ')}.`);
   }
@@ -79,20 +99,24 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'hooks config': {
-    usage: `looprig hooks config <${HARNESS_IDS.join('|')}> [--command <how to run looprig>]`,
-    summary: "Print the hook settings to add to a harness's configuration.",
-    options: {command: {type: 'string'}},
+    usage: `looprig hooks config <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE} [--command <how to run looprig>]`,
+    summary:
+      "Print the hook settings to add to a harness's configuration: your own, or with --project this repository's.",
+    options: {...SCOPE_OPTIONS, command: {type: 'string'}},
     needs: 'nothing',
     run: ({io, args}) => {
       const harness = harnessArgument(args);
-      const config = hookConfig(harness, text(args, 'command') ?? 'looprig');
+      const scope = scopeIn(args);
+      const config = hookConfig(harness, text(args, 'command') ?? 'looprig', {
+        scope,
+      });
       if (config === null) {
         io.out(
           `${harness} has no hook configuration file: it loads plugins, which are code. looprig does not generate one yet. Its MCP tools work there without hooks.`
         );
         return EXIT_OK;
       }
-      io.out(`Merge this into ${config.file}:`);
+      io.out(`Merge this into ${shownPath(scope, config.file)}:`);
       io.out('');
       io.out(JSON.stringify(config.content, null, 2));
       io.out('');
@@ -109,25 +133,31 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'hooks install': {
-    usage: `looprig hooks install <${HARNESS_IDS.join('|')}> [--command <how to run looprig>] [--all]`,
+    usage: `looprig hooks install <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE} [--command <how to run looprig>] [--all]`,
     summary:
-      "Human only. Merge looprig's hooks into a harness's settings. --all adds the per-tool-call recorders.",
-    options: {command: {type: 'string'}, all: {type: 'boolean'}},
+      "Human only. Merge looprig's hooks into a harness's settings: your own, for every repository, or with --project this repository's. --all adds the per-tool-call recorders.",
+    options: {
+      ...SCOPE_OPTIONS,
+      command: {type: 'string'},
+      all: {type: 'boolean'},
+    },
     needs: 'nothing',
     humanOnly: true,
     run: ({io, args}) => {
       const harness = harnessArgument(args);
+      const scope = scopeIn(args);
       const all = args.values['all'] === true;
       const change = installHooks(
-        findProjectRoot(io.cwd),
+        baseOf(scope, io.cwd),
         harness,
-        text(args, 'command') ?? 'looprig',
-        {perToolCall: all}
+        // As `install` and `setup` write it: by this program's own path
+        // where that is known, so it runs without being on the PATH.
+        text(args, 'command') ?? selfCommands().cli,
+        {perToolCall: all, scope}
       );
-      reportChange(io, change, 'Added hooks to');
+      reportChange(io, change, 'Added hooks to', scope);
       io.out(
-        'From now on, sessions in this repository are sent back to work while gates fail. Undo with: looprig hooks uninstall ' +
-          harness
+        `From now on, sessions in ${scope === 'user' ? 'every repository that has a looprig project' : 'this repository'} are sent back to work while gates fail. Undo with: looprig hooks uninstall ${harness}${scopeFlag(scope)}`
       );
       if (!change.recordsToolCalls) {
         io.out(
@@ -144,26 +174,31 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'hooks uninstall': {
-    usage: `looprig hooks uninstall <${HARNESS_IDS.join('|')}>`,
-    summary: "Human only. Remove looprig's hooks from a harness's settings.",
+    usage: `looprig hooks uninstall <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE}`,
+    summary:
+      "Human only. Remove looprig's hooks from a harness's settings: your own, or with --project this repository's.",
+    options: {...SCOPE_OPTIONS},
     needs: 'nothing',
     humanOnly: true,
     run: ({io, args}) => {
       const harness = harnessArgument(args);
+      const scope = scopeIn(args);
       reportChange(
         io,
-        uninstallHooks(findProjectRoot(io.cwd), harness),
-        'Removed hooks from'
+        uninstallHooks(baseOf(scope, io.cwd), harness),
+        'Removed hooks from',
+        scope
       );
       return EXIT_OK;
     },
   },
 
   'mcp config': {
-    usage: `looprig mcp config <${HARNESS_IDS.join('|')}> [--sandbox] [--command <executable>] [--arg <argument>]...`,
+    usage: `looprig mcp config <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE} [--sandbox] [--command <executable>] [--arg <argument>]...`,
     summary:
-      "Print the MCP server entry to add to a harness's configuration. --sandbox: the entry that runs the server in the sandbox, where its record is kept.",
+      "Print the MCP server entry to add to a harness's configuration: your own, or with --project this repository's. --sandbox: the entry that runs the server in the sandbox, where its record is kept; that one is always a repository's.",
     options: {
+      ...SCOPE_OPTIONS,
       command: {type: 'string'},
       arg: {type: 'string', multiple: true},
       sandbox: {type: 'boolean'},
@@ -182,14 +217,17 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
         );
       }
       const inSandbox = selfSandboxMcp();
+      // A record in the sandbox is one repository's, and so is its server.
+      const scope = sandboxed ? 'project' : scopeIn(args);
       const config = sandboxed
-        ? mcpConfig(harness, inSandbox.command, inSandbox.args)
+        ? mcpConfig(harness, inSandbox.command, inSandbox.args, scope)
         : mcpConfig(
             harness,
             text(args, 'command') ?? 'looprig-mcp',
-            Array.isArray(extra) ? extra : []
+            Array.isArray(extra) ? extra : [],
+            scope
           );
-      io.out(`Merge this into ${config.file}:`);
+      io.out(`Merge this into ${shownPath(scope, config.file)}:`);
       io.out('');
       io.out(config.text);
       io.out('');
@@ -201,7 +239,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
       io.out(
         sandboxed
           ? 'The harness stays on this machine and needs nothing new: the server and its record are in the sandbox. Build the image first: looprig sandbox build. Docker must be running when the harness starts.'
-          : 'Until looprig is installed by name, pass the built server: --command node --arg <path-to>/apps/mcp/dist/bin.js'
+          : '`looprig install` writes this for you, and puts `looprig-mcp` in ~/.looprig/bin. Without that folder on the PATH, pass the built server: --command node --arg <path-to>/apps/mcp/dist/bin.js'
       );
       return EXIT_OK;
     },

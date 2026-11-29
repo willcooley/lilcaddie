@@ -12,8 +12,14 @@
  */
 import {assertNever, type HarnessId} from '@looprig/shared';
 
+import {type InstallScope} from './scope.js';
+
 export interface HookConfig {
-  /** Where the harness reads it, relative to the repository root. */
+  /**
+   * Where the harness reads it, relative to the repository root, or to the
+   * home directory for the user's own settings: each harness keeps its
+   * hooks at the same relative path in both.
+   */
   readonly file: string;
   /** Whether this shape has been run in the harness it is for. */
   readonly verified: boolean;
@@ -61,12 +67,17 @@ function entry(command: string, matcher?: string): Record<string, unknown> {
  * @param options.perToolCall Include the hooks that run after every tool
  *     call and record it. Each is a new process per call; leave them out
  *     where that cost matters. Defaults to true.
+ * @param options.scope Whose settings the hooks go into. Defaults to the
+ *     repository's.
  * @returns null for a harness that takes no hook configuration file.
  */
 export function hookConfig(
   harness: HarnessId,
   command: string,
-  options: {readonly perToolCall?: boolean} = {}
+  options: {
+    readonly perToolCall?: boolean | undefined;
+    readonly scope?: InstallScope | undefined;
+  } = {}
 ): HookConfig | null {
   const hook = (event: string): string => `${command} hook ${harness} ${event}`;
   const recording = options.perToolCall !== false;
@@ -74,7 +85,8 @@ export function hookConfig(
     case 'claude':
       return {
         file: '.claude/settings.json',
-        verified: true,
+        // Run from a repository's settings; not yet from the user's own.
+        verified: options.scope !== 'user',
         content: {
           hooks: {
             SessionStart: [entry(hook('session-start'))],
@@ -143,7 +155,7 @@ export function hookConfig(
 }
 
 export interface McpConfig {
-  /** Where the harness reads it, relative to the repository root. */
+  /** Where the harness reads it, relative to the base of its scope. */
   readonly file: string;
   /** Whether this shape has been run in the harness it is for. */
   readonly verified: boolean;
@@ -153,6 +165,7 @@ export interface McpConfig {
 
 /** The same entry as data, for merging into a file instead of printing. */
 export interface McpEntry {
+  /** Relative to the repository root, or to the home directory. */
   readonly file: string;
   readonly verified: boolean;
   readonly format: 'json' | 'toml';
@@ -172,17 +185,23 @@ function tomlString(value: string): string {
  *
  * @param command The executable, e.g. `looprig-mcp` or `node`.
  * @param args Its arguments, e.g. the path to `apps/mcp/dist/bin.js`.
+ * @param scope Whose configuration: the repository's, or the user's own,
+ *     which serves every repository. Claude Code and OpenCode keep the two
+ *     in differently named files; Codex and Gemini CLI use one name.
  */
 export function mcpEntry(
   harness: HarnessId,
   command: string,
-  args: readonly string[]
+  args: readonly string[],
+  scope: InstallScope = 'project'
 ): McpEntry {
+  const user = scope === 'user';
   switch (harness) {
     case 'claude':
       return {
-        file: '.mcp.json',
-        verified: true,
+        file: user ? '.claude.json' : '.mcp.json',
+        // Run from a repository's `.mcp.json`; not yet from the user's file.
+        verified: !user,
         format: 'json',
         path: ['mcpServers', 'looprig'],
         value: {command, args: [...args]},
@@ -205,7 +224,7 @@ export function mcpEntry(
       };
     case 'opencode':
       return {
-        file: 'opencode.json',
+        file: user ? '.config/opencode/opencode.json' : 'opencode.json',
         verified: false,
         format: 'json',
         path: ['mcp', 'looprig'],
@@ -231,9 +250,10 @@ export function tomlTable(entry: McpEntry): string {
 export function mcpConfig(
   harness: HarnessId,
   command: string,
-  args: readonly string[]
+  args: readonly string[],
+  scope: InstallScope = 'project'
 ): McpConfig {
-  const entry = mcpEntry(harness, command, args);
+  const entry = mcpEntry(harness, command, args, scope);
   const nested = entry.path.reduceRight<unknown>(
     (inner, key) => ({[key]: inner}),
     entry.value

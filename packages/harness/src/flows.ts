@@ -102,7 +102,7 @@ function invalid(label: string, problem: string, hint: string): never {
 }
 
 /** The folder of built-in flows, or null if this installation has none. */
-function builtInFlowsDir(): string | null {
+export function builtInFlowsDir(): string | null {
   const found = FLOW_LOCATIONS.map(location =>
     fileURLToPath(new URL(location, import.meta.url))
   ).find(isDirectory);

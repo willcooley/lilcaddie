@@ -3,6 +3,8 @@
  * Reading env through `readEnv` keeps names in one place and makes the
  * full surface greppable.
  */
+import * as os from 'node:os';
+
 import {LooprigError} from './errors.js';
 
 export const ENV = {
@@ -61,6 +63,13 @@ export const ENV = {
    * harness's name: `claude:reviewer` rather than `claude`.
    */
   agent: 'LOOPRIG_AGENT',
+  /**
+   * Stands in for the user's home directory: where each harness's own
+   * settings are, for an installation that serves every repository on the
+   * machine. For tests, and for a machine whose harnesses keep their
+   * settings somewhere else. looprig's own folder is `home`, above.
+   */
+  userHome: 'LOOPRIG_USER_HOME',
   /** Where this user's signing key is kept, instead of `~/.looprig/keys`. */
   keys: 'LOOPRIG_KEYS',
   /** The convention for switching colour off: set to anything. */
@@ -81,6 +90,11 @@ export type EnvName = (typeof ENV)[keyof typeof ENV];
 export function readEnv(name: string): string | undefined {
   const value = process.env[name];
   return value === undefined || value === '' ? undefined : value;
+}
+
+/** The user's home directory, or `LOOPRIG_USER_HOME` when that is set. */
+export function userHome(): string {
+  return readEnv(ENV.userHome) ?? os.homedir();
 }
 
 export function envFlag(name: EnvName): boolean {
