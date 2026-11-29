@@ -2,7 +2,7 @@
  * The viewer's shell: a navigation ordered by what a person opens the viewer
  * to find out, a bar that says where they are, and the page between.
  *
- *   Now          Home, Runs, Teach              what needs you, what is moving
+ *   Now          Home, Runs, Teach, Agents      what needs you, what is moving
  *   Definitions  Workflows                      what the project defines
  *   Audit        Decisions, Prompts, Activity,  the record, by category, for
  *                Usage                          whoever needs to verify it
@@ -12,9 +12,11 @@
  */
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 
+import {AgentsPage} from './agents_page.js';
 import {useWatched} from './client.js';
 import {
   ActivityIcon,
+  AgentsIcon,
   DecisionsIcon,
   Logo,
   OverviewIcon,
@@ -66,6 +68,7 @@ const NAV: ReadonlyArray<{
       {page: 'overview', name: 'Home', key: 'h', icon: OverviewIcon},
       {page: 'runs', name: 'Runs', key: 'r', icon: RunsIcon},
       {page: 'teach', name: 'Teach', key: 't', icon: TeachIcon},
+      {page: 'agents', name: 'Agents', key: 'm', icon: AgentsIcon},
     ],
   },
   {
@@ -89,6 +92,7 @@ const NAV_ITEMS = NAV.flatMap(group => group.items);
 
 function routeTo(page: Page): Route {
   if (page === 'workflows') return {page, workflow: null, run: null};
+  if (page === 'agents') return {page, agent: null};
   return page === 'teach' || page === 'runs' ? {page, run: null} : {page};
 }
 
@@ -131,7 +135,7 @@ export function App(): ReactElement {
   // The run whose history is read is known only once the state is; the
   // first read is made without one, and the id below follows.
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
-  const {state, records, teach, detail, problem, connected} =
+  const {state, records, teach, agents, detail, problem, connected} =
     useWatched(selectedRun);
 
   const entries = useMemo(
@@ -146,19 +150,17 @@ export function App(): ReactElement {
     ? (entries.find(found => found.workflow.name === routeWorkflow) ??
       (routeWorkflow === null ? shown[0] : undefined))
     : undefined;
-  const run =
-    entry === undefined
-      ? null
-      : (entry.runs.find(found => found.id === routeRun) ??
-        entry.latest ??
-        null);
-  // The run whose record is read: the one being told, or the workflow's.
+  // An address from before runs had a page of their own still arrives.
+  useEffect(() => {
+    if (routeRun !== null) go({page: 'runs', run: routeRun});
+  }, [go, routeRun]);
+  // The run whose record is read: the one being told.
   const toldRun = route.page === 'runs' ? route.run : null;
   const told =
     toldRun === null
       ? undefined
       : state?.runs.find(found => found.id === toldRun);
-  const runId = toldRun ?? run?.id ?? null;
+  const runId = toldRun;
   useEffect(() => {
     setSelectedRun(runId);
   }, [runId]);
@@ -330,7 +332,10 @@ export function App(): ReactElement {
       )}
 
       <div className="page">
-        {state === null || records === null || teach === null ? (
+        {state === null ||
+        records === null ||
+        teach === null ||
+        agents === null ? (
           <p className="empty">
             {problem === null ? 'Reading the project…' : 'Nothing to show.'}
           </p>
@@ -348,6 +353,8 @@ export function App(): ReactElement {
           <UsagePage state={state} records={records} go={go} />
         ) : route.page === 'teach' ? (
           <TeachPage teach={teach} selected={route.run} go={go} />
+        ) : route.page === 'agents' ? (
+          <AgentsPage agents={agents} selected={route.agent} go={go} />
         ) : route.page === 'decisions' ? (
           <DecisionsPage records={records} go={go} />
         ) : route.page === 'prompts' ? (
@@ -359,14 +366,12 @@ export function App(): ReactElement {
             entries={entries}
             shown={shown}
             entry={entry}
-            run={run}
-            detail={detail}
             query={query}
             onQuery={setQuery}
             standing={standing}
             onStanding={setStanding}
-            onSelect={(workflow, picked) => {
-              go({page: 'workflows', workflow, run: picked});
+            onSelect={workflow => {
+              go({page: 'workflows', workflow, run: null});
             }}
             onOpenRun={picked => {
               go({page: 'runs', run: picked});

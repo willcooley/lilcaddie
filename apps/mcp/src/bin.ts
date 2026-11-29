@@ -7,7 +7,7 @@
  */
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 
-import {openProject} from '@looprig/core';
+import {openProject, sendMessage} from '@looprig/core';
 
 import {connectRecorded} from './serve.js';
 import {createMcpServer} from './server.js';
@@ -17,7 +17,10 @@ import {createMcpServer} from './server.js';
 // what is wrong the moment it calls a tool, instead of the server failing to
 // start with an error nobody sees.
 const cwd = process.cwd();
-const server = createMcpServer(actor => openProject(cwd, {actor}));
+const server = createMcpServer(
+  actor => openProject(cwd, {actor}),
+  (input, actor) => sendMessage(cwd, input, actor)
+);
 await connectRecorded(server, new StdioServerTransport(), {
   cwd,
   warn: line => {

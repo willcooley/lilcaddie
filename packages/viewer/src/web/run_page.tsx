@@ -20,9 +20,7 @@ import type {
 import {
   PHASE_ICON,
   PHASE_WORDS,
-  between,
   clockTime,
-  duration,
   fullTime,
   latestInstant,
 } from './format.js';
@@ -30,47 +28,9 @@ import {History} from './history.js';
 import {StateIcon} from './icons.js';
 import {Command} from './pages.js';
 import type {Route} from './route.js';
+import {checksOf, count, phaseAt, runSentence, type Check} from './story.js';
 import {RunTimeline} from './timeline.js';
 import {GATE_MARK, timeIn} from './track.js';
-
-/** Who raised a decision when it was the loop's own policy, not an agent. */
-const POLICY = 'policy';
-
-function count(number: number, one: string, many = `${one}s`): string {
-  return `${number} ${number === 1 ? one : many}`;
-}
-
-/** How a run stands, as the one sentence the page opens with. */
-export function runSentence(run: RunView): string {
-  const phases = run.phases ?? [];
-  const title =
-    phases.find(phase => phase.id === run.phase)?.title ?? run.phase;
-  const took = duration(between(run.startedAt, latestInstant(run)));
-  const because = run.reason === null ? '' : ` ${run.reason}`;
-  switch (run.status) {
-    case 'completed':
-      return `Completed in ${took}. Every phase passed its checks.`;
-    case 'active': {
-      const where =
-        phases.length === 0
-          ? `Working on “${title}”`
-          : `Working on “${title}”, phase ${run.phaseIndex + 1} of ${phases.length}`;
-      return run.attempt > 0
-        ? `${where}. Its checks have failed ${count(run.attempt, 'time')} so far.`
-        : `${where}.`;
-    }
-    case 'escalated':
-      return `Waiting on you in “${title}”.${because}`;
-    case 'paused':
-      return `Paused in “${title}”.${because}`;
-    case 'failed':
-      return `Failed in “${title}” after ${took}.${because}`;
-    case 'aborted':
-      return `Ended early in “${title}” after ${took}.${because}`;
-    default:
-      return `${run.status} in “${title}”.${because}`;
-  }
-}
 
 /** What a phase does once its checks keep failing, as a sentence. */
 function fallback(phase: PhaseView): string {
@@ -84,28 +44,6 @@ function fallback(phase: PhaseView): string {
     : `${after}, a person is asked.`;
 }
 
-/**
- * The phase a moment belongs to: the last one entered at or before it. A run
- * sent back to an earlier phase is credited to the phase it was first in.
- */
-export function phaseAt(
-  phases: readonly PhaseView[],
-  at: string
-): string | null {
-  const moment = Date.parse(at);
-  let found: string | null = null;
-  let latest = -Infinity;
-  for (const phase of phases) {
-    if (phase.enteredAt === null) continue;
-    const entered = Date.parse(phase.enteredAt);
-    if (entered <= moment && entered >= latest) {
-      latest = entered;
-      found = phase.id;
-    }
-  }
-  return found;
-}
-
 const SETTLED: Readonly<Record<DecisionView['status'], string>> = {
   applied: 'decided on its own',
   'pending-approval': 'waiting for you',
@@ -117,18 +55,20 @@ function Stop({
   phase,
   index,
   until,
-  decisions,
+  checks,
+  questions,
   prompts,
 }: {
   readonly phase: PhaseView;
   readonly index: number;
   readonly until: string;
-  readonly decisions: readonly DecisionView[];
+  /** Each time this phase's gates were checked, oldest first. */
+  readonly checks: readonly Check[];
+  /** The questions the agent raised in this phase. */
+  readonly questions: readonly DecisionView[];
   readonly prompts: readonly PromptView[];
 }): ReactElement {
   const spent = timeIn(phase, until);
-  const checks = decisions.filter(decision => decision.source === POLICY);
-  const questions = decisions.filter(decision => decision.source !== POLICY);
   const reached = phase.state !== 'ahead';
   return (
     <li className={`stop is-${phase.state}`}>
@@ -197,12 +137,19 @@ function Stop({
           <section aria-label="What happened after each check">
             <h4>What happened each time the checks ran</h4>
             <ol className="stop-log">
-              {checks.map(decision => (
-                <li key={decision.id}>
-                  <span className="quiet">{clockTime(decision.createdAt)}</span>
+              {checks.map((check, attempt) => (
+                <li
+                  key={check.seq}
+                  className={check.passed ? 'tone-proceed' : 'tone-danger'}
+                >
+                  <span className="quiet">{clockTime(check.at)}</span>
                   <span>
-                    {decision.rationale}{' '}
-                    <strong>Outcome: {decision.chosen}.</strong>
+                    <strong className="stop-verdict">
+                      Check {attempt + 1}: {check.passed ? 'passed' : 'failed'}.
+                    </strong>{' '}
+                    {check.failing.length > 0 &&
+                      `Failing: ${check.failing.join(', ')}. `}
+                    {check.outcome}
                   </span>
                 </li>
               ))}
@@ -291,6 +238,7 @@ export function RunPage({run, detail, go}: RunPageProps): ReactElement {
   const tone = `tone-${RUN_STATUS_TONE[run.status] ?? 'unlit'}`;
   const decisions = detail?.decisions ?? [];
   const prompts = detail?.prompts ?? [];
+  const checks = checksOf(detail?.events ?? []);
   const held = run.status === 'escalated' || run.status === 'paused';
   return (
     <main className="list-page run-page">
@@ -365,7 +313,8 @@ export function RunPage({run, detail, go}: RunPageProps): ReactElement {
                 phase={phase}
                 index={index}
                 until={until}
-                decisions={decisions.filter(
+                checks={checks.filter(check => check.phase === phase.id)}
+                questions={decisions.filter(
                   decision => decision.phase === phase.id
                 )}
                 prompts={prompts.filter(

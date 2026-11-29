@@ -362,6 +362,27 @@ export function TeachIcon(): ReactElement {
   );
 }
 
+/** Agents: two of them, and a line each way between. */
+export function AgentsIcon(): ReactElement {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="4" cy="9" r="2.25" />
+      <circle cx="14" cy="9" r="2.25" />
+      <path d="M7 7.5h4M9.5 6l1.5 1.5M11 10.5H7M8.5 12 7 10.5" />
+    </svg>
+  );
+}
+
 /** Decisions: one path that becomes two. */
 export function DecisionsIcon(): ReactElement {
   return (

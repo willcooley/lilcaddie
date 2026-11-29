@@ -10,7 +10,7 @@
  * {@link recordMessage} and then hands it to whoever is listening; a listener
  * that was away reads what it missed with {@link messagesAfter}.
  */
-import {and, asc, eq, gt, sql} from 'drizzle-orm';
+import {and, asc, desc, eq, gt, sql} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {pageLimit, requireWhole} from '@looprig/shared';
@@ -121,12 +121,41 @@ export function messagesAfter(
     .orderBy(asc(events.seq))
     .limit(limit)
     .all()
-    .map(row =>
-      // Our own database is still outside the process (ENGINEERING.md D1).
-      agentMessageSchema.parse({
-        ...parsePayload(row.payload),
-        seq: row.seq,
-        createdAt: row.createdAt,
-      })
-    );
+    .map(toMessage);
+}
+
+/** A ledger row as the message it records. */
+function toMessage(row: {
+  readonly seq: number;
+  readonly payload: string;
+  readonly createdAt: string;
+}): AgentMessage {
+  // Our own database is still outside the process (ENGINEERING.md D1).
+  return agentMessageSchema.parse({
+    ...parsePayload(row.payload),
+    seq: row.seq,
+    createdAt: row.createdAt,
+  });
+}
+
+/**
+ * The most recently recorded messages, newest first: what a page showing
+ * "what is being said" reads. At most {@link MAX_MESSAGE_PAGE}.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` for a `limit` that is not a whole
+ *     number.
+ */
+export function latestMessages(conn: Conn, limit?: number): AgentMessage[] {
+  return conn
+    .select({
+      seq: events.seq,
+      payload: events.payload,
+      createdAt: events.createdAt,
+    })
+    .from(events)
+    .where(eq(events.kind, MESSAGE_EVENT))
+    .orderBy(desc(events.seq))
+    .limit(pageLimit(limit, DEFAULT_MESSAGE_PAGE, MAX_MESSAGE_PAGE))
+    .all()
+    .map(toMessage);
 }

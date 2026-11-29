@@ -7,7 +7,11 @@ import {ZodError} from 'zod';
 import {isLooprigError} from '@looprig/shared';
 import {clearLooprigEnv, thrownBy, writeFixture} from '@looprig/testing';
 
-import {postMessage, readMessages} from '../project/message_log.js';
+import {
+  postMessage,
+  readMessages,
+  recentMessages,
+} from '../project/message_log.js';
 import {openRecord} from '../project/record.js';
 import {MAX_MESSAGE_CHARS, MESSAGE_EVENT} from './messages.js';
 
@@ -69,6 +73,22 @@ describe('agent messages', () => {
     ]);
     expect(readMessages(root, {after: first.seq})).toEqual([second]);
     expect(readMessages(root, {after: second.seq})).toEqual([]);
+  });
+
+  it('reads the newest messages first, as many as asked for', () => {
+    postMessage(root, {from: 'a', to: 'b', body: 'one'}, 'test');
+    postMessage(root, {from: 'b', to: 'a', body: 'two'}, 'test');
+    postMessage(root, {from: 'a', to: 'c', body: 'three'}, 'test');
+
+    expect(recentMessages(root).map(message => message.body)).toEqual([
+      'three',
+      'two',
+      'one',
+    ]);
+    expect(recentMessages(root, 2).map(message => message.body)).toEqual([
+      'three',
+      'two',
+    ]);
   });
 
   it('narrows to the messages for one agent', () => {

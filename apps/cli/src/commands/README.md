@@ -18,6 +18,7 @@ option parsing and the activity record all work from that table.
 | `flow.ts`     | `flow list`, `flow install`, `flow new`                                                                       |
 | `update.ts`   | `update`: refresh what looprig wrote, after an upgrade                                                        |
 | `view.ts`     | `view`: serve the live viewer until stopped                                                                   |
+| `hub.ts`      | `hub`: run the hub until stopped; `hub status`, `hub send`, `hub listen`                                      |
 | `sync.ts`     | `sync`                                                                                                        |
 | `hooks.ts`    | `hook`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`                                      |
 | `sandbox.ts`  | `sandbox build`, `sandbox run`: the only commands that start `docker`                                         |

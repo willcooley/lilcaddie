@@ -117,3 +117,11 @@ export function selfSandboxMcp(
     ? {command: 'looprig', args: serve}
     : {command: 'node', args: [cli, ...serve]};
 }
+
+/**
+ * The MCP server entry a repository should have: the server in the sandbox
+ * when the repository keeps its record there, and this machine's otherwise.
+ */
+export function mcpStartFor(sandboxed: boolean): SelfCommands['mcp'] {
+  return sandboxed ? selfSandboxMcp() : selfCommands().mcp;
+}

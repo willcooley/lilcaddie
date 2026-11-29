@@ -53,6 +53,11 @@ const read = (relative: string): string =>
 const exists = (relative: string): boolean =>
   fs.existsSync(path.join(root, relative));
 
+/** Stops a test whose run has gone missing. */
+const never = (): never => {
+  throw new Error('no run');
+};
+
 /** The student answers with its prompt: the instructions, then the task. */
 const STUDENT = printFile('{prompt}');
 /** The teacher answers with its prompt, and with what it knows besides. */
@@ -437,6 +442,14 @@ describe('held-out tasks', () => {
     expect(lesson.refused).toContain('Their answers are withheld');
     expect(lesson.refused).toContain('No task that is not held out is behind.');
     expect(lesson.refused).not.toContain('renewal.answer.md');
+    // Each task's score is kept with the measurement, the held-out one's not.
+    const measurement = run
+      .gateHistory(run.status().run?.id ?? never(), 'custom:bench-met')
+      .at(-1);
+    expect(measurement?.evidence).toContain(
+      '"scores":{"early-refund":1,"gift-refund":1,"late-refund":1,"partial-refund":1}'
+    );
+    expect(measurement?.evidence).not.toContain('renewal');
     expect(exists(`${FOLDER}/runs/student/late-refund.answer.md`)).toBe(true);
     expect(exists(`${FOLDER}/runs/student/renewal.answer.md`)).toBe(false);
     expect(exists(`${FOLDER}/runs/student/renewal.prompt.md`)).toBe(false);

@@ -2901,6 +2901,16 @@ kbd {
   cursor: default;
 }
 
+/* Six columns in a narrow card: closer together, so none is cut off. */
+.grid.is-close th,
+.grid.is-close td {
+  padding-inline: 10px;
+}
+
+.grid.is-close th:first-child {
+  padding-left: 16px;
+}
+
 .grid.is-static tbody tr:hover {
   background: none;
 }
@@ -2960,7 +2970,7 @@ kbd {
   max-width: 980px;
 }
 
-.score-plot svg {
+.score-plot > svg {
   display: block;
   width: 100%;
   height: auto;
@@ -3093,53 +3103,6 @@ kbd {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   text-align: right;
-}
-
-/* A task's lane, from 0 to 1: the student's bar and the teacher's tick. */
-.score-lane {
-  position: relative;
-  display: block;
-  width: 140px;
-  height: 10px;
-  border-radius: 4px;
-  background: var(--hover);
-}
-
-.score-fill {
-  display: block;
-  height: 100%;
-  border-radius: 0 4px 4px 0;
-  background: var(--accent);
-}
-
-.score-tick {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--track);
-  box-shadow: 0 0 0 1px var(--panel);
-}
-
-.lane-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 500;
-}
-
-.lane-key .score-fill {
-  width: 14px;
-  height: 8px;
-  border-radius: 2px;
-}
-
-.lane-key .score-tick {
-  position: static;
-  height: 12px;
-  margin-left: 8px;
-  box-shadow: none;
 }
 
 .lessons {
@@ -3524,4 +3487,117 @@ kbd {
 
 .feed li {
   grid-template-columns: 64px minmax(0, 1fr) auto;
+}
+
+/* A link in a sentence, though it is a button: it goes to another page. */
+.teach-run .card-link {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.teach-run .card-link:hover {
+  text-decoration: underline;
+}
+
+/* A task's score at each measurement: the line in looprig's colour, the
+   teacher's level in the ink of structure, as on the chart above. */
+.trend {
+  display: block;
+  overflow: visible;
+}
+
+.trend-level {
+  stroke: var(--track);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  opacity: 0.7;
+}
+
+.trend-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trend-end {
+  fill: var(--accent);
+}
+
+.stop-verdict {
+  color: var(--tone);
+}
+
+/* ------------------------------------------------------- the agents */
+
+.agents-diagram {
+  height: clamp(300px, 46vh, 460px);
+}
+
+.agent {
+  width: 196px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--surface-radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.agent:hover {
+  border-color: var(--unlit);
+}
+
+.agent.is-selected {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--selected),
+    var(--shadow);
+}
+
+.agent-name {
+  overflow: hidden;
+  font-family: var(--code);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-counts {
+  margin-top: 2px;
+  color: var(--soft);
+  font-size: 12px;
+}
+
+/* A line between two agents that have exchanged messages. */
+.react-flow__edge.talk .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.react-flow__edge.talk .react-flow__arrowhead polyline {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.react-flow__edge.talk .react-flow__edge-textbg {
+  fill: var(--panel);
+}
+
+.react-flow__edge.talk .react-flow__edge-text {
+  fill: var(--ink);
+  font-size: 12px;
+}
+
+/* With one agent chosen, the lines that do not reach it step back. */
+.react-flow__edge.talk.is-quiet {
+  opacity: 0.25;
+}
+
+/* The agent or task whose messages are shown below. */
+.grid tbody tr[aria-selected='true'] {
+  background: var(--selected);
 }

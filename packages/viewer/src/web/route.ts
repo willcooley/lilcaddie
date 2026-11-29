@@ -9,6 +9,8 @@
  *   #/usage                         token use
  *   #/teach                         the newest run that teaches a student model
  *   #/teach/<run id>                one such run
+ *   #/agents                        the agents and what they said to each other
+ *   #/agents/<name>                 the messages to and from one agent
  *   #/workflows                     the workflows, none chosen
  *   #/workflows/<name>              one workflow, its current run
  *   #/workflows/<name>/<run id>     one workflow, one run
@@ -23,6 +25,7 @@ export const PAGES = [
   'runs',
   'usage',
   'teach',
+  'agents',
   'workflows',
   'decisions',
   'prompts',
@@ -31,7 +34,12 @@ export const PAGES = [
 export type Page = (typeof PAGES)[number];
 
 export type Route =
-  | {readonly page: Exclude<Page, 'workflows' | 'teach' | 'runs'>}
+  | {readonly page: Exclude<Page, 'workflows' | 'teach' | 'runs' | 'agents'>}
+  | {
+      readonly page: 'agents';
+      /** The agent whose messages are shown, or null for all of them. */
+      readonly agent: string | null;
+    }
   | {
       readonly page: 'runs';
       /** The run told, or null for the list of every run. */
@@ -65,6 +73,12 @@ export function parseRoute(hash: string): Route {
       run: workflow === undefined || workflow === '' ? null : workflow,
     };
   }
+  if (page === 'agents') {
+    return {
+      page,
+      agent: workflow === undefined || workflow === '' ? null : workflow,
+    };
+  }
   if (page !== 'workflows') return {page};
   return {
     page,
@@ -80,6 +94,11 @@ export function formatRoute(route: Route): string {
     return route.run === null
       ? `#/${route.page}`
       : `#/${route.page}/${encodeURIComponent(route.run)}`;
+  }
+  if (route.page === 'agents') {
+    return route.agent === null
+      ? '#/agents'
+      : `#/agents/${encodeURIComponent(route.agent)}`;
   }
   if (route.page !== 'workflows') return `#/${route.page}`;
   const parts = ['workflows', route.workflow, route.run]

@@ -131,6 +131,26 @@ const xOf = (index: number, count: number): number =>
   CHART.left +
   (count === 1 ? PLOT_WIDTH / 2 : (index / (count - 1)) * PLOT_WIDTH);
 
+/** Room a label needs to clear a line or a point beside it. */
+const LABEL_CLEARANCE = 20;
+
+/**
+ * Where the last point's value is written: under the point, or under the two
+ * level lines when they are in the way, or above everything when that would
+ * run into the axis.
+ */
+function labelY(pointY: number, last: MeasurementView): number {
+  const lines = [yOf(last.teacher), yOf(last.needed)];
+  const under =
+    Math.max(
+      pointY,
+      ...lines.filter(line => Math.abs(line - pointY) < LABEL_CLEARANCE)
+    ) + LABEL_CLEARANCE;
+  return under < CHART.top + PLOT_HEIGHT - 4
+    ? under
+    : Math.min(pointY, ...lines) - 10;
+}
+
 /** A short stroke that keys a line in the legend and the readout. */
 function LineKey({
   kind,
@@ -272,9 +292,9 @@ function ScoreChart({
           ))}
           <text
             className="point-label"
-            x={(points.at(-1)?.x ?? 0) - 9}
-            y={(points.at(-1)?.y ?? 0) - 9}
-            textAnchor="end"
+            x={points.at(-1)?.x ?? 0}
+            y={labelY(points.at(-1)?.y ?? 0, last)}
+            textAnchor={count === 1 ? 'middle' : 'end'}
           >
             {shown(last.student)}
           </text>
@@ -442,30 +462,64 @@ function MeasurementTable({
 
 // ------------------------------------------------------------- the tasks
 
+/** The trend's own units. */
+const TREND = {width: 76, height: 22, pad: 4} as const;
+
 /**
- * One task's two scores on a lane from 0 to 1: the student's as a bar, the
- * teacher's as a tick it has to reach.
+ * One task's score at each measurement, as a small line with no axis: its
+ * shape only. The figures it is drawn from are in the readout it carries,
+ * and the latest one is written out in the column beside it.
  */
-function ScoreLane({task}: {readonly task: TeachTaskView}): ReactElement {
+function Trend({task}: {readonly task: TeachTaskView}): ReactElement {
+  const scores = task.history;
+  const known = scores.flatMap((score, index) =>
+    score === null ? [] : [{score, index}]
+  );
+  if (known.length === 0) return <span className="quiet">—</span>;
+  const x = (index: number): number =>
+    TREND.pad +
+    (scores.length === 1
+      ? (TREND.width - 2 * TREND.pad) / 2
+      : (index / (scores.length - 1)) * (TREND.width - 2 * TREND.pad));
+  const y = (score: number): number =>
+    TREND.pad +
+    (1 - Math.min(1, Math.max(0, score))) * (TREND.height - 2 * TREND.pad);
+  const told = `Student, measurement by measurement: ${scores.map(score => (score === null ? 'not recorded' : shown(score))).join(', ')}`;
+  const last = known.at(-1);
   return (
-    <span
-      className="score-lane"
+    <svg
+      className="trend"
+      width={TREND.width}
+      height={TREND.height}
+      viewBox={`0 0 ${TREND.width} ${TREND.height}`}
       role="img"
-      aria-label={`Student ${task.student === null ? 'not shown' : shown(task.student)}, teacher ${task.teacher === null ? 'not measured' : shown(task.teacher)}`}
+      aria-label={told}
     >
-      {task.student !== null && (
-        <span
-          className="score-fill"
-          style={{width: `${Math.min(1, Math.max(0, task.student)) * 100}%`}}
-        />
-      )}
+      <title>{told}</title>
       {task.teacher !== null && (
-        <span
-          className="score-tick"
-          style={{left: `${Math.min(1, Math.max(0, task.teacher)) * 100}%`}}
+        <path
+          className="trend-level"
+          d={`M0 ${y(task.teacher)}H${TREND.width}`}
         />
       )}
-    </span>
+      <path
+        className="trend-line"
+        d={known
+          .map(
+            (point, at) =>
+              `${at === 0 ? 'M' : 'L'}${x(point.index)} ${y(point.score)}`
+          )
+          .join('')}
+      />
+      {last !== undefined && (
+        <circle
+          className="trend-end"
+          cx={x(last.index)}
+          cy={y(last.score)}
+          r="2.5"
+        />
+      )}
+    </svg>
   );
 }
 
@@ -476,7 +530,7 @@ function TaskTable({
 }): ReactElement {
   return (
     <div className="table-wrap">
-      <table className="grid is-static">
+      <table className="grid is-static is-close">
         <thead>
           <tr>
             <th scope="col">Task</th>
@@ -487,11 +541,11 @@ function TaskTable({
             <th scope="col" className="is-number">
               Student
             </th>
-            <th scope="col">
-              <span className="lane-key">
-                <span className="score-fill" /> student
-                <span className="score-tick" /> teacher
-              </span>
+            <th
+              scope="col"
+              title="The student's score at each measurement, against the teacher's"
+            >
+              Each measurement
             </th>
             <th scope="col">Assessment</th>
           </tr>
@@ -501,7 +555,7 @@ function TaskTable({
             <tr key={task.id}>
               <th scope="row">{task.id}</th>
               <td className="quiet">
-                {task.scoredBy === 'check' ? 'A command' : 'A judge model'}
+                {task.scoredBy === 'check' ? 'Command' : 'Judge'}
               </td>
               <td className="is-number">
                 {task.teacher === null ? '—' : shown(task.teacher)}
@@ -510,7 +564,7 @@ function TaskTable({
                 {task.student === null ? '—' : shown(task.student)}
               </td>
               <td>
-                <ScoreLane task={task} />
+                <Trend task={task} />
               </td>
               <td>
                 <Verdict
@@ -643,7 +697,7 @@ function RunDashboard({
 
       <div className="tiles is-four">
         <Figure
-          label="Assessment"
+          label="Student against teacher"
           value={
             last === undefined
               ? '—'
@@ -653,7 +707,7 @@ function RunDashboard({
           note={
             last === undefined
               ? assessment.label
-              : `${assessment.label}: the student's score less the teacher's`
+              : `${assessment.label} · needed within ${shown(last.teacher - last.needed)}`
           }
         />
         <Figure

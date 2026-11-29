@@ -17,6 +17,7 @@ import * as fs from 'node:fs';
 import {parseArgs} from 'node:util';
 import {
   describeFailure,
+  findProjectRoot,
   loadSigner,
   logActivity,
   openProject,
@@ -24,7 +25,14 @@ import {
   signingKeyLocked,
   type Signer,
 } from '@looprig/core';
-import {assertNever, errorChain} from '@looprig/shared';
+import {readSandboxSetting, toSandboxPaths} from '@looprig/harness';
+import {
+  ENV,
+  LooprigError,
+  assertNever,
+  envFlag,
+  errorChain,
+} from '@looprig/shared';
 import {
   EXIT_ERROR,
   EXIT_OK,
@@ -49,6 +57,7 @@ import {SYNC_COMMANDS} from './commands/sync.js';
 import {HOOK_COMMANDS} from './commands/hooks.js';
 import {SANDBOX_COMMANDS} from './commands/sandbox.js';
 import {TUNE_COMMANDS} from './commands/tune.js';
+import {HUB_COMMANDS} from './commands/hub.js';
 
 export {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './command.js';
 export type {CliIo} from './command.js';
@@ -64,6 +73,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   ...RECORD_COMMANDS,
   ...MAP_COMMANDS,
   ...VIEW_COMMANDS,
+  ...HUB_COMMANDS,
   ...ARTIFACT_COMMANDS,
   ...LEDGER_COMMANDS,
   ...TUNE_COMMANDS,
@@ -160,7 +170,11 @@ export async function runCli(
   } else {
     ended = await execute(found, io);
   }
-  if (ended.record && found?.command.unrecorded !== true) {
+  if (
+    ended.record &&
+    found?.command.unrecorded !== true &&
+    !recordIsElsewhere(io)
+  ) {
     const outcome = logActivity(
       io.cwd,
       {
@@ -203,6 +217,114 @@ async function unlockedSigner(
   return () => signer;
 }
 
+/**
+ * Where a command's project keeps its record, when that is the sandbox and
+ * this process is not already in it.
+ *
+ * @returns null for a repository that uses its own store, where there is no
+ *     project, and where nothing here can start the sandbox.
+ * @throws LooprigError `E_INVALID_INPUT` for a sandbox setting that cannot
+ *     be read: using the repository's store instead would split the record.
+ */
+function sandboxedProject(
+  io: CliIo
+): {root: string; image: string | undefined} | null {
+  if (io.inSandbox === undefined || envFlag(ENV.sandbox)) return null;
+  let root: string;
+  try {
+    root = findProjectRoot(io.cwd);
+  } catch {
+    // No project: the command says so itself, if it needs one.
+    return null;
+  }
+  const setting = readSandboxSetting(root);
+  return setting === null ? null : {root, image: setting.image};
+}
+
+/**
+ * Whether this repository's record is kept in the sandbox, so that nothing
+ * may be written to the store here: not even that a command ran. True for a
+ * sandbox setting that cannot be read, too. Never throws.
+ */
+function recordIsElsewhere(io: CliIo): boolean {
+  try {
+    return sandboxedProject(io) !== null;
+  } catch {
+    // An unreadable setting: where the record belongs is not known.
+    return true;
+  }
+}
+
+/**
+ * A hook payload as the sandbox can read it: the repository's paths moved
+ * to where it is mounted. Anything that is not JSON is passed on as it is,
+ * for the hook to ignore.
+ */
+function hookPayloadForSandbox(raw: string, root: string): string {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    // Not JSON: the hook treats it as an empty payload either way.
+    return raw;
+  }
+  return JSON.stringify(toSandboxPaths(payload, root));
+}
+
+/**
+ * Runs a command in the sandbox instead of here, for a repository that
+ * keeps its record there: every command that reads or writes the record,
+ * and the hooks. Commands that set a repository up, and the sandbox's own,
+ * run here as always.
+ *
+ * @returns undefined when the command is to run here.
+ * @throws LooprigError `E_INVALID_INPUT` for a command that signs: the
+ *     record is in the sandbox and the signing key is not.
+ */
+async function runInItsSandbox(
+  found: {name: string; command: Command; rest: string[]},
+  io: CliIo
+): Promise<number | undefined> {
+  const {command} = found;
+  const isHook = found.name === 'hook';
+  if (command.needs === 'nothing' && !isHook) return undefined;
+  let project: ReturnType<typeof sandboxedProject>;
+  try {
+    project = sandboxedProject(io);
+  } catch (error) {
+    // A hook must never trap the agent: say why on stderr and let it go on.
+    if (!isHook) throw error;
+    io.err(`looprig: ${errorChain(error)}`);
+    return EXIT_OK;
+  }
+  if (project === null || io.inSandbox === undefined) return undefined;
+  if (command.signs === true) {
+    throw new LooprigError(
+      `This repository keeps its record in the sandbox, and \`looprig ${found.name}\` signs with a key that is not there.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Nothing in the sandbox’s record can be approved yet. To use approvals, keep the record in the repository: `looprig sandbox off`.',
+      }
+    );
+  }
+  const argv = [...found.name.split(' '), ...found.rest];
+  if (!isHook) return io.inSandbox({...project, argv});
+  try {
+    const raw = io.stdin === undefined ? '' : await io.stdin();
+    await io.inSandbox({
+      ...project,
+      argv,
+      input: hookPayloadForSandbox(raw, project.root),
+    });
+  } catch (error) {
+    io.err(
+      `looprig: the hook could not run in the sandbox: ${errorChain(error)}`
+    );
+  }
+  // Always 0, as the hook itself does: its reply has said all there is.
+  return EXIT_OK;
+}
+
 /** Runs a resolved command and reports how it ended. Never throws. */
 async function execute(
   found: {name: string; command: Command; rest: string[]},
@@ -227,6 +349,9 @@ async function execute(
       io.out(`${command.summary}\n\n  ${command.usage}`);
       return {code: EXIT_OK, record: false};
     }
+    const elsewhere = await runInItsSandbox(found, io);
+    // Recorded there, by the looprig that ran it.
+    if (elsewhere !== undefined) return {code: elsewhere, record: false};
     switch (command.needs) {
       case 'nothing':
         return {code: await command.run({io, args: parsed}), record: true};

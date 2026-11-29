@@ -7,11 +7,13 @@ import type {z} from 'zod';
 
 import {
   API,
+  agentsSchema,
   problemSchema,
   recordsSchema,
   runDetailSchema,
   stateSchema,
   teachSchema,
+  type AgentsView,
   type RecordsView,
   type RunDetailView,
   type StateView,
@@ -40,6 +42,8 @@ export interface Watched {
   readonly records: RecordsView | null;
   /** The runs that teach a student model, or null before the first answer. */
   readonly teach: TeachView | null;
+  /** The agents and their messages, or null before the first answer. */
+  readonly agents: AgentsView | null;
   /** The selected run's history, or null while none is selected or loaded. */
   readonly detail: RunDetailView | null;
   /** Why the last read failed, or null when it worked. */
@@ -58,6 +62,7 @@ export function useWatched(selectedRun: string | null): Watched {
   const [state, setState] = useState<StateView | null>(null);
   const [records, setRecords] = useState<RecordsView | null>(null);
   const [teach, setTeach] = useState<TeachView | null>(null);
+  const [agents, setAgents] = useState<AgentsView | null>(null);
   const [detail, setDetail] = useState<RunDetailView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [connected, setConnected] = useState(true);
@@ -68,19 +73,20 @@ export function useWatched(selectedRun: string | null): Watched {
   const refresh = useCallback(async (): Promise<void> => {
     try {
       const run = selected.current;
-      const [nextState, nextRecords, nextTeach, nextDetail] = await Promise.all(
-        [
+      const [nextState, nextRecords, nextTeach, nextAgents, nextDetail] =
+        await Promise.all([
           read(API.state, stateSchema),
           read(API.records, recordsSchema),
           read(API.teach, teachSchema),
+          read(API.agents, agentsSchema),
           run === null
             ? Promise.resolve(null)
             : read(`${API.run}${encodeURIComponent(run)}`, runDetailSchema),
-        ]
-      );
+        ]);
       setState(nextState);
       setRecords(nextRecords);
       setTeach(nextTeach);
+      setAgents(nextAgents);
       // A slow answer for a run the reader has since left is dropped.
       if (selected.current === run) setDetail(nextDetail);
       setProblem(null);
@@ -114,5 +120,5 @@ export function useWatched(selectedRun: string | null): Watched {
     };
   }, [refresh]);
 
-  return {state, records, teach, detail, problem, connected};
+  return {state, records, teach, agents, detail, problem, connected};
 }

@@ -346,6 +346,11 @@ const teachTaskSchema = z.object({
   /** Scores from 0 to 1; null where there is none to show. */
   teacher: z.number().nullable(),
   student: z.number().nullable(),
+  /**
+   * The student's score at each measurement, in the order of the run's
+   * measurements; null where that measurement did not record it.
+   */
+  history: z.array(z.number().nullable()),
   verdict: z.enum(TASK_VERDICTS),
 });
 export type TeachTaskView = Readonly<z.infer<typeof teachTaskSchema>>;
@@ -420,6 +425,84 @@ export type TeachRunView = Readonly<z.infer<typeof teachRunSchema>>;
 export const teachSchema = z.object({runs: z.array(teachRunSchema)});
 export type TeachView = Readonly<z.infer<typeof teachSchema>>;
 
+const agentMessageSchema = z.object({
+  /** Its number in the ledger: the order messages were sent in. */
+  seq: z.number(),
+  from: z.string(),
+  to: z.string(),
+  /** What was said, cut short if long. */
+  body: z.string(),
+  /** How long it was before any cut. */
+  chars: z.number(),
+  /** The piece of work it belongs to, if it said. */
+  contextId: z.string().nullable(),
+  /** The task it is about, if it said. */
+  taskId: z.string().nullable(),
+  /** The number of the message it answers, if it said. */
+  replyTo: z.number().nullable(),
+  createdAt: z.string(),
+});
+export type AgentMessageView = Readonly<z.infer<typeof agentMessageSchema>>;
+
+const agentSchema = z.object({
+  name: z.string(),
+  sent: z.number(),
+  received: z.number(),
+  /** When it last sent or was sent something. */
+  lastAt: z.string(),
+});
+export type AgentView = Readonly<z.infer<typeof agentSchema>>;
+
+/** One direction between two agents: everything `from` sent `to`. */
+const agentLinkSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  messages: z.number(),
+  /** The tasks those messages were about. */
+  tasks: z.array(z.string()),
+  lastSeq: z.number(),
+  lastAt: z.string(),
+});
+export type AgentLinkView = Readonly<z.infer<typeof agentLinkSchema>>;
+
+/** A task one agent handed another: the messages that share a task id. */
+const agentTaskSchema = z.object({
+  id: z.string(),
+  contextId: z.string().nullable(),
+  /** Who sent the first message about it: the one that handed it over. */
+  from: z.string(),
+  /** Who it was handed to. */
+  to: z.string(),
+  messages: z.number(),
+  /**
+   * Whether the agent it was handed to has sent anything back about it.
+   * Answered is not done: only a gate says that.
+   */
+  answered: z.boolean(),
+  openedAt: z.string(),
+  lastSeq: z.number(),
+  lastAt: z.string(),
+});
+export type AgentTaskView = Readonly<z.infer<typeof agentTaskSchema>>;
+
+/**
+ * The agents and what they have said to each other, read from the newest
+ * messages in the ledger. Counts are over the messages sent here.
+ */
+export const agentsSchema = z.object({
+  /** How many are subscribed to the hub; null when no hub is running. */
+  listening: z.number().nullable(),
+  /** By name. */
+  agents: z.array(agentSchema),
+  /** Most recently used first. */
+  links: z.array(agentLinkSchema),
+  /** Most recently mentioned first. */
+  tasks: z.array(agentTaskSchema),
+  /** Newest first. */
+  messages: z.array(agentMessageSchema),
+});
+export type AgentsView = Readonly<z.infer<typeof agentsSchema>>;
+
 /** What the server sends instead when it cannot answer. */
 export const problemSchema = z.object({error: z.string()});
 export type ProblemView = Readonly<z.infer<typeof problemSchema>>;
@@ -433,6 +516,8 @@ export const API = {
   records: '/api/records',
   /** The runs that teach a student model, with their scores. */
   teach: '/api/teach',
+  /** The agents, who sent what to whom, and the tasks handed over. */
+  agents: '/api/agents',
   /** A server-sent event stream: one `change` event each time `head` grows. */
   changes: '/api/changes',
 } as const;

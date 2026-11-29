@@ -469,6 +469,12 @@ What keeps the result honest:
 - **Nothing recorded can be edited to pass:** the benchmark, the teacher's
   scores and answers, and the final result are protected paths.
 
+`looprig view` has a **Teach** page for a run: the student's score at
+every measurement as a line climbing toward the teacher's, each task marked
+met or behind, and the instruction file compared line by line with how it
+was before, with a marker saying whether the file on disk is the one that
+was measured.
+
 It costs model calls: one per task for the teacher, and one per task for the
 student on every measurement, plus a judge call for each rubric task. The
 default commands run the models with no tools, so a model cannot read the
@@ -1078,7 +1084,7 @@ prints that entry for any of the four harnesses, in the format each one reads.
 | Gemini CLI  | `mcpServers` in `.gemini/settings.json`         | No          |
 | OpenCode    | `mcp` in `opencode.json`                        | No          |
 
-The agent then has nineteen tools:
+The agent then has twenty tools:
 
 | Tool               | Does                                                                   |
 | ------------------ | ---------------------------------------------------------------------- |
@@ -1101,6 +1107,7 @@ The agent then has nineteen tools:
 | `app_context`      | What the application is: packages, commands, structure, written notes  |
 | `artifact_render`  | Renders an artifact                                                    |
 | `ledger_query`     | Reads the history                                                      |
+| `agent_send`       | Sends a message to another agent, in any harness, through the hub      |
 
 There is deliberately no tool for approving anything.
 
@@ -1161,15 +1168,23 @@ evidence, ledger and memory are kept in a Docker volume the agent has no
 file path to.
 
 ```sh
-looprig mcp config claude --sandbox    # the entry to put in .mcp.json
+looprig setup --sandbox     # or, in a repository already set up:
+looprig sandbox on && looprig update
 ```
 
-The entry tells the harness to run `looprig sandbox mcp`, which starts the
-container and passes the protocol through. Docker has to be running when
-the harness starts.
+Either writes `.looprig/sandbox.json`, which says the record is kept in the
+sandbox, and an MCP entry that makes the harness run `looprig sandbox mcp`:
+that starts the container and passes the protocol through. From then on
+looprig's commands and hooks on your machine go to the sandbox as well, so
+`looprig status` in your terminal, the stop hook and the agent's tools all
+read one record. `looprig sandbox off` goes back. Docker has to be running.
 
-**This has been run for real, once:** a headless Claude Code 2.1.332
-session on Windows, with no API key in the environment, called
+**This has been run for real, twice,** in headless Claude Code 2.1.332
+sessions on Windows with no API key in the environment. In the second, set
+up with `looprig setup --sandbox`, the pre-tool hook refused an edit to a
+protected file from inside the sandbox, the agent's tools took the loop to
+completed there, `looprig status` on the host showed it, and no store was
+created in the repository. In the first, the session called
 `loop_status`, `loop_start`, `evidence_observe` and `loop_advance` on the
 server in the container and took a loop to completed. The record in the
 volume afterwards passed `ledger verify` and `conformance`. Codex, Gemini
@@ -1181,10 +1196,18 @@ What to know:
   `evidence_observe` runs, run on Linux in the image, with the repository
   mounted. Your own toolchain is not there: a test suite needs its tools in
   the image, and dependencies installed on Windows or macOS may not load.
-- **The record is not the repository's.** `looprig status` in your terminal
-  reads `.looprig/state/` and will not show the work. Read the sandbox's
-  with `looprig sandbox run --state volume -- looprig status`. Hooks
-  installed on your machine also read the repository's store.
+- **Every command and hook starts a container.** Measured here, a hook
+  takes about 1.1 s this way against about 0.25 s on the host. The hooks
+  installed by default run once per turn or per edit; think before adding
+  the per-tool-call ones with `--all`.
+- **Hooks see the repository's files only.** A hook's paths are translated
+  to the container's. The harness's transcript is outside the repository,
+  so the tokens a session has used are not recorded.
+- **`looprig view` and paths you pass yourself are not translated.** The
+  viewer still reads `.looprig/state/`, and an option such as `--cwd` has to
+  name a path as the container sees it, under `/workspace`.
+- **What was in `.looprig/state/` is left behind,** not moved into the
+  volume. Switching on starts a new record.
 - **Nothing there can be approved.** Approving is refused inside the
   sandbox and your signing key is not in it. A loop with an approval gate
   cannot finish this way.
@@ -1280,7 +1303,8 @@ What it does not do:
 | `looprig update [--harness] [--no-context-files]`                           | After upgrading looprig, refreshes what it wrote here                                                                               |
 | `looprig index [--full]`                                                    | Builds or refreshes the code map of the source tree                                                                                 |
 | `looprig context`                                                           | Shows what looprig knows about the application                                                                                      |
-| `looprig view [--port] [--no-open]`                                         | Opens a live, read-only page of the project: inbox, overview, runs, usage, workflows, decisions, prompts, activity                  |
+| `looprig view [--port] [--no-open]`                                         | Opens a live, read-only page of the project: inbox, overview, runs, usage, workflows, agents, decisions, prompts, activity          |
+| `looprig hub`, `hub status`, `hub send <to> <text>`, `hub listen`           | Runs the hub that carries agents' messages; says whether it is running; sends a message; prints messages as they are sent           |
 | `looprig map search\|file\|refs\|affected`                                  | Asks the code map where things are and what depends (`--limit`; `--kind` on search, `--depth` on affected)                          |
 | `looprig commands install [--check] [--force] [--no-sync]`                  | Installs the commands `agents.toml` declares                                                                                        |
 | `looprig start <loop> [--goal] [--force]`                                   | Starts a loop. `--force` aborts a live run first                                                                                    |
@@ -1318,6 +1342,8 @@ What it does not do:
 | `looprig sandbox build [--harness <h>]...`                                  | Builds the sandbox image. `--print` shows the Dockerfile and builds nothing                                                         |
 | `looprig sandbox run [--state volume] -- <command>`                         | Runs a command in the sandbox, with this repository and nothing else of yours. `--state volume` keeps its record in a Docker volume |
 | `looprig sandbox mcp`                                                       | Called by a harness: serves the MCP tools from the sandbox, where the record is kept                                                |
+| `looprig sandbox on` / `off`                                                | Keeps this repository's record in the sandbox, so commands and hooks here run there too; or stops                                   |
+| `looprig setup --sandbox`                                                   | Sets a repository up with its record, and looprig's MCP server, in the sandbox                                                      |
 | `looprig mcp config <harness> --sandbox`                                    | Prints the MCP entry that runs the server in the sandbox                                                                            |
 | `looprig --version`                                                         | Prints the version                                                                                                                  |
 
@@ -1582,38 +1608,40 @@ understands JSON Schema:
 
 ## Status
 
-| Area                                                                        | State                                                                                                        |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Store: SQLite, append-only hash-chained ledger                              | Built, tested                                                                                                |
-| Loops, ten gate types, policy                                               | Built, tested                                                                                                |
-| Observed evidence, observe mode, `allow`, the "could not be judged" outcome | Built, tested; freshness and `allow` need git                                                                |
-| Invariants and break-glass; pinning of policy and custom gates              | Built, tested                                                                                                |
-| Ledger head anchoring, `conformance`, signed approvals                      | Built, tested. Signing is opt-in; the passphrase prompt was run on a Windows console only                    |
-| Engine: runs, evidence, outputs, decisions, human approval                  | Built, tested                                                                                                |
-| Orchestrator: routes, epochs, hop budget, no-progress halt                  | Built, tested                                                                                                |
-| Memory and deterministic artifacts                                          | Built, tested                                                                                                |
-| Activity record of every tool call and command                              | Built, tested                                                                                                |
-| `looprig` CLI                                                               | Built, tested; used on this repository                                                                       |
-| Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML                         | Built, tested; used on this repository                                                                       |
-| MCP server, nineteen tools                                                  | Built, tested; driven by a model in Claude Code                                                              |
-| MCP with Codex, Gemini CLI, OpenCode                                        | Expected from the protocol; **not tried**                                                                    |
-| Hook adapters                                                               | Built, tested with documented payloads; every hook run in Claude Code, **none in Codex or Gemini CLI**       |
-| Custom gates from `.looprig/gates/`                                         | Built, tested                                                                                                |
-| `sync` of skills and commands to each harness                               | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**                                         |
-| JSON Schemas, `validate`, `hooks install`, `mcp config`                     | Built, tested                                                                                                |
-| `setup`: harness detection, MCP entry, commands, skills                     | Built, tested; run on Windows only                                                                           |
-| Commands from `agents.toml` (shared with dotagents)                         | Built, tested against local and `file://` git sources; not against GitHub                                    |
-| Six flows: feature, bug, migration, tech-debt, product-idea, security       | Built; each driven end to end in tests with stand-in tools                                                   |
-| Application profile, `app_context`, context-file block                      | Built, tested; used on this repository. Block seen loaded by Claude Code                                     |
-| `onboard` flow                                                              | Built, tested; run once from `/onboard` in Claude Code; approved by a person                                 |
-| `teach` flow: a student model taught to a teacher model's benchmark score   | Built; driven end to end in tests with stand-in models. No run with real models yet                          |
-| Security phase in every flow; Semgrep, Trivy, Gitleaks                      | Built; tests use stand-ins. Run by hand with the real three, Windows only                                    |
-| Viewer (`looprig view`): eight pages, live, read-only, on 127.0.0.1         | Built, tested; used on this repository, in Chrome on Windows only                                            |
-| Prompts and token use, recorded by the hooks                                | Built, tested; tokens are read for Claude Code only                                                          |
-| Autonomous driver (`looprig run`)                                           | Planned                                                                                                      |
-| Docker sandbox (`looprig sandbox`)                                          | Built, tested; looprig's server and record in it, used by Claude Code once; **no harness has run inside it** |
-| Published packages                                                          | No; run from a clone                                                                                         |
-| Tested on                                                                   | Windows 11 only. CI for Linux is written, never run                                                          |
+| Area                                                                               | State                                                                                                                   |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Store: SQLite, append-only hash-chained ledger                                     | Built, tested                                                                                                           |
+| Loops, ten gate types, policy                                                      | Built, tested                                                                                                           |
+| Observed evidence, observe mode, `allow`, the "could not be judged" outcome        | Built, tested; freshness and `allow` need git                                                                           |
+| Invariants and break-glass; pinning of policy and custom gates                     | Built, tested                                                                                                           |
+| Ledger head anchoring, `conformance`, signed approvals                             | Built, tested. Signing is opt-in; the passphrase prompt was run on a Windows console only                               |
+| Engine: runs, evidence, outputs, decisions, human approval                         | Built, tested                                                                                                           |
+| Orchestrator: routes, epochs, hop budget, no-progress halt                         | Built, tested                                                                                                           |
+| Memory and deterministic artifacts                                                 | Built, tested                                                                                                           |
+| Activity record of every tool call and command                                     | Built, tested                                                                                                           |
+| `looprig` CLI                                                                      | Built, tested; used on this repository                                                                                  |
+| Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML                                | Built, tested; used on this repository                                                                                  |
+| MCP server, twenty tools                                                           | Built, tested; driven by a model in Claude Code                                                                         |
+| Hub (`looprig hub`): agents' messages recorded, then handed at once to subscribers | Built, tested on Windows only; **no harness receives from it yet**, and it does not tell one sender from another        |
+| MCP with Codex, Gemini CLI, OpenCode                                               | Expected from the protocol; **not tried**                                                                               |
+| Hook adapters                                                                      | Built, tested with documented payloads; every hook run in Claude Code, **none in Codex or Gemini CLI**                  |
+| Custom gates from `.looprig/gates/`                                                | Built, tested                                                                                                           |
+| `sync` of skills and commands to each harness                                      | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**                                                    |
+| JSON Schemas, `validate`, `hooks install`, `mcp config`                            | Built, tested                                                                                                           |
+| `setup`: harness detection, MCP entry, commands, skills                            | Built, tested; run on Windows only                                                                                      |
+| Commands from `agents.toml` (shared with dotagents)                                | Built, tested against local and `file://` git sources; not against GitHub                                               |
+| Six flows: feature, bug, migration, tech-debt, product-idea, security              | Built; each driven end to end in tests with stand-in tools                                                              |
+| Application profile, `app_context`, context-file block                             | Built, tested; used on this repository. Block seen loaded by Claude Code                                                |
+| `onboard` flow                                                                     | Built, tested; run once from `/onboard` in Claude Code; approved by a person                                            |
+| `teach` flow: a student model taught to a teacher model's benchmark score          | Built; driven end to end in tests with stand-in models. No run with real models yet                                     |
+| Security phase in every flow; Semgrep, Trivy, Gitleaks                             | Built; tests use stand-ins. Run by hand with the real three, Windows only                                               |
+| Viewer (`looprig view`): nine pages, live, read-only, on 127.0.0.1                 | Built, tested; used on this repository, in Chrome on Windows only                                                       |
+| Viewer's Agents page: who is talking to whom, tasks handed over, the messages      | Built, tested; seen once in headless Edge on Windows with messages sent by hand, **none sent by an agent in a harness** |
+| Prompts and token use, recorded by the hooks                                       | Built, tested; tokens are read for Claude Code only                                                                     |
+| Autonomous driver (`looprig run`)                                                  | Planned                                                                                                                 |
+| Docker sandbox (`looprig sandbox`)                                                 | Built, tested; looprig's server and record in it, used by Claude Code once; **no harness has run inside it**            |
+| Published packages                                                                 | No; run from a clone                                                                                                    |
+| Tested on                                                                          | Windows 11 only. CI for Linux is written, never run                                                                     |
 
 The design and its reasons are in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); the agreed order of work is

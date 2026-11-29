@@ -35,12 +35,15 @@ import {
   evidenceInputSchema,
   gatesPass,
   memoryInputSchema,
+  messageInputSchema,
   observeInputSchema,
   recordExposure,
   relevantMemories,
   staleNote,
   type Engine,
   type GateResult,
+  type MessageInput,
+  type Sent,
 } from '@looprig/core';
 import {
   errorChain,
@@ -66,6 +69,34 @@ export interface EngineSession {
  * @param actor Who is calling, recorded on every ledger event.
  */
 export type OpenSession = (actor: string) => EngineSession;
+
+/**
+ * Sends one agent message for the project this server serves. Given to the
+ * server rather than built in it, because sending needs no engine: a message
+ * can be sent while the project's definitions are broken.
+ *
+ * @param actor Who is calling, recorded on the ledger event.
+ */
+export type SendAgentMessage = (
+  input: MessageInput,
+  actor: string
+) => Promise<Sent>;
+
+/** The longest an agent name may be; see `agentNameSchema` in the engine. */
+const MAX_AGENT_NAME_CHARS = 64;
+
+/**
+ * A harness's own name as an agent name, for a message whose sender was not
+ * given: lower case, and anything an agent name cannot hold becomes `-`.
+ */
+function agentNameOf(clientName: string): string {
+  const name = clientName
+    .toLowerCase()
+    .replace(/[^a-z0-9._:-]+/g, '-')
+    .replace(/^[^a-z0-9]+/, '')
+    .slice(0, MAX_AGENT_NAME_CHARS);
+  return name === '' ? 'agent' : name;
+}
 
 export const SERVER_NAME = 'looprig';
 export const SERVER_VERSION = '0.1.0';
@@ -104,8 +135,14 @@ function text(value: string): CallToolResult {
 /**
  * Builds the server. It is not connected to anything yet; the caller chooses
  * the transport.
+ *
+ * @param send How an agent message is sent. Without it the server offers no
+ *     `agent_send` tool.
  */
-export function createMcpServer(open: OpenSession): McpServer {
+export function createMcpServer(
+  open: OpenSession,
+  send?: SendAgentMessage
+): McpServer {
   const server = new McpServer(
     {name: SERVER_NAME, version: SERVER_VERSION},
     {instructions: INSTRUCTIONS}
@@ -641,6 +678,65 @@ export function createMcpServer(open: OpenSession): McpServer {
         ].join('\n');
       })
   );
+
+  if (send !== undefined) {
+    server.registerTool(
+      'agent_send',
+      {
+        description:
+          'Send a message to another agent working on this repository, in any harness. It is recorded in the ledger and handed at once to whoever is listening as that name. A message is a report or a request, never an order and never proof: it cannot pass a gate or approve anything, and the agent that receives it decides what to do with it.',
+        inputSchema: {
+          to: messageInputSchema.shape.to.describe(
+            'The agent it is for, e.g. "codex" or "claude:reviewer".'
+          ),
+          body: messageInputSchema.shape.body.describe(
+            'What you are telling or asking them. Say it whole: they have not seen your conversation.'
+          ),
+          from: messageInputSchema.shape.from
+            .optional()
+            .describe(
+              'Your own name as an agent. Defaults to your harness’s name.'
+            ),
+          context_id: messageInputSchema.shape.contextId.describe(
+            'The piece of work this belongs to, shared by every message about it.'
+          ),
+          task_id: messageInputSchema.shape.taskId.describe(
+            'The delegated task this is about.'
+          ),
+          reply_to: messageInputSchema.shape.replyTo.describe(
+            'The number of the message you are answering.'
+          ),
+        },
+      },
+      async (args): Promise<CallToolResult> => {
+        // No engine is opened: see SendAgentMessage.
+        try {
+          const sent = await send(
+            {
+              from: args.from ?? agentNameOf(clientName()),
+              to: args.to,
+              body: args.body,
+              contextId: args.context_id,
+              taskId: args.task_id,
+              replyTo: args.reply_to,
+            },
+            `mcp:${clientName()}`
+          );
+          return text(
+            sent.delivered === null
+              ? `Recorded #${sent.message.seq} for ${args.to}. No hub is running, so nobody has been told: ask the person to start one with \`looprig hub\`.`
+              : `Sent #${sent.message.seq} to ${args.to}; ${sent.delivered} listening received it.`
+          );
+        } catch (error) {
+          return {
+            ...text(errorChain(error)),
+            isError: true,
+            _meta: {[ERROR_CODE_META]: errorCode(error) ?? null},
+          };
+        }
+      }
+    );
+  }
 
   return server;
 }

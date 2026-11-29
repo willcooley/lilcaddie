@@ -102,11 +102,17 @@ Known rough edges:
   repository's store.
 - `looprig sandbox mcp` puts looprig's MCP server and its record in the
   sandbox while the harness stays on the host, with no API key. One headless
-  Claude Code session has used it. Open: the host's CLI and hooks read the
-  repository's store and so do not see that work; gate commands run in the
-  container, without the host's toolchain; `setup` does not offer it, so the
-  entry is added by hand from `looprig mcp config <harness> --sandbox`; and
-  an agent on the host that runs `docker` can still reach the volume.
+  Claude Code session has used it, and a second one with the host's
+  commands and hooks sent to the sandbox as well (`looprig setup --sandbox`).
+  Open: each command and hook starts a container, about 1.1 s against
+  0.25 s, and a long-lived helper in the sandbox would remove that; gate
+  commands run in the container, without the host's toolchain; `view` reads
+  the host's store; token readings are lost, because the transcript is
+  outside the repository; nothing moves an existing record into the volume;
+  nothing there can be approved; and an agent on the host that runs `docker`
+  can still reach the volume. Codex, Gemini CLI and OpenCode are not
+  installed on the machine this was written on, so only Claude Code has
+  been tried.
 - OpenCode gets no hooks: it loads plugins, and looprig does not generate one.
 - `setup` and `update` keep a block in each harness's context file
   (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`), and `sync` keeps a block that

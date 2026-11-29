@@ -10,7 +10,7 @@ node dist/bin.js               # a harness starts this; see .mcp.json at the roo
 | Module       | Holds                                                               |
 | ------------ | ------------------------------------------------------------------- |
 | `bin.ts`     | The executable: serves the project in the current directory         |
-| `server.ts`  | `createMcpServer`: the nineteen tools                               |
+| `server.ts`  | `createMcpServer`: the twenty tools                                 |
 | `observe.ts` | Watches the transport so every call is recorded, even rejected ones |
 | `serve.ts`   | `connectRecorded`: a server plus that recording                     |
 | `index.ts`   | The package's exports                                               |
@@ -42,7 +42,9 @@ The tools are workflow-shaped, not CRUD: `loop_status`, `loop_route`,
 `decision_record`, `memory_write`, `memory_recall`, `artifact_render`,
 `ledger_query`, and the code map's `map_search`, `map_file`, `map_refs`,
 `map_affected` and `map_refresh`, and `app_context`, which says what the
-application is. The map tools and `app_context` refresh the map before they
+application is. `agent_send` sends a message to another agent through the
+hub; it opens no engine, so it works while a definition is broken, and it is
+offered only when the server is given a way to send. The map tools and `app_context` refresh the map before they
 answer, so they are not marked read-only. There is no tool for approving anything: approval is
 human-only, and an MCP server runs inside the agent's process tree.
 

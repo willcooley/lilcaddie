@@ -12,12 +12,16 @@ import {
   SANDBOX_HOME_VOLUME,
   SANDBOX_IMAGE,
   SANDBOX_MCP_CONFIG,
+  clearSandboxSetting,
+  readSandboxSetting,
   runInSandbox,
   sandboxBuildArgs,
   sandboxDockerfile,
   sandboxRunArgs,
   sandboxStateVolume,
+  toSandboxPaths,
   writeSandboxContext,
+  writeSandboxSetting,
 } from './sandbox.js';
 
 let root: string;
@@ -403,5 +407,94 @@ describe('runInSandbox', () => {
     } finally {
       fs.rmSync(elsewhere, {recursive: true, force: true});
     }
+  });
+});
+
+describe('a repository that keeps its record in the sandbox', () => {
+  const file = () => path.join(root, '.looprig', 'sandbox.json');
+
+  it('has no setting until one is written, and none after it is cleared', () => {
+    expect(readSandboxSetting(root)).toBeNull();
+    expect(clearSandboxSetting(root)).toBe(false);
+    expect(writeSandboxSetting(root, {state: 'volume'})).toBe(true);
+    expect(readSandboxSetting(root)).toEqual({state: 'volume'});
+    // Writing the same again changes nothing.
+    expect(writeSandboxSetting(root, {state: 'volume'})).toBe(false);
+    expect(
+      writeSandboxSetting(root, {state: 'volume', image: 'team/box:2'})
+    ).toBe(true);
+    expect(readSandboxSetting(root)?.image).toBe('team/box:2');
+    expect(clearSandboxSetting(root)).toBe(true);
+    expect(readSandboxSetting(root)).toBeNull();
+  });
+
+  it.each([
+    ['not JSON', '{state'],
+    ['another state', '{"state":"bind"}'],
+    [
+      'an image that reads as an option',
+      '{"state":"volume","image":"--privileged"}',
+    ],
+    ['a key it does not know', '{"state":"volume","network":"host"}'],
+    ['JSON null', 'null'],
+  ])('refuses a setting file that is %s, and does not fall back', (_, body) => {
+    fs.mkdirSync(path.dirname(file()), {recursive: true});
+    fs.writeFileSync(file(), body);
+    const caught = thrown(() => readSandboxSetting(root));
+    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+  });
+});
+
+describe('toSandboxPaths', () => {
+  it('moves Windows paths under the repository to the mount, wherever they sit', () => {
+    const repo = 'C:\\Users\\Sam Lee\\repo';
+    expect(
+      toSandboxPaths(
+        {
+          cwd: 'C:\\Users\\Sam Lee\\repo',
+          tool_input: {
+            file_path: 'c:/users/sam lee/REPO/src\\a.ts',
+            edits: [{file_path: 'C:\\Users\\Sam Lee\\repo\\test\\b.ts'}],
+            command: 'npm test',
+          },
+          transcript_path: 'C:\\Users\\Sam Lee\\.claude\\t.jsonl',
+          sibling: 'C:\\Users\\Sam Lee\\repository\\x.ts',
+          count: 3,
+          none: null,
+        },
+        repo,
+        path.win32
+      )
+    ).toEqual({
+      cwd: '/workspace',
+      tool_input: {
+        file_path: '/workspace/src/a.ts',
+        edits: [{file_path: '/workspace/test/b.ts'}],
+        command: 'npm test',
+      },
+      // Outside the repository, and a folder that only starts the same.
+      transcript_path: 'C:\\Users\\Sam Lee\\.claude\\t.jsonl',
+      sibling: 'C:\\Users\\Sam Lee\\repository\\x.ts',
+      count: 3,
+      none: null,
+    });
+  });
+
+  it('moves POSIX paths too, and is exact about case there', () => {
+    expect(
+      toSandboxPaths(
+        {
+          cwd: '/home/sam/repo',
+          a: '/home/sam/repo/src/a.ts',
+          b: '/home/sam/Repo/x',
+        },
+        '/home/sam/repo',
+        path.posix
+      )
+    ).toEqual({
+      cwd: '/workspace',
+      a: '/workspace/src/a.ts',
+      b: '/home/sam/Repo/x',
+    });
   });
 });

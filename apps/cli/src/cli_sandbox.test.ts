@@ -7,6 +7,7 @@ import {ENV} from '@looprig/shared';
 import {clearLooprigEnv} from '@looprig/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
+import {type SandboxRequest} from './command.js';
 import {runIn} from './testing/run.js';
 
 let root: string;
@@ -212,5 +213,206 @@ describe('looprig sandbox run', () => {
     const key = await looprig('key', 'init', '--no-passphrase');
     expect(key.code).toBe(EXIT_ERROR);
     expect(key.err).toContain(ENV.sandbox);
+  });
+});
+
+describe('a repository that keeps its record in the sandbox', () => {
+  /** A sandbox that notes what it was asked to run and exits as told. */
+  function sandbox(exit = 0): {
+    readonly asked: SandboxRequest[];
+    run(argv: string[], stdin?: string): ReturnType<typeof runIn>;
+  } {
+    const asked: SandboxRequest[] = [];
+    return {
+      asked,
+      run: (argv, stdin) =>
+        runIn(root, argv, stdin, undefined, request => {
+          asked.push(request);
+          return Promise.resolve(exit);
+        }),
+    };
+  }
+  const stateDir = () => path.join(root, '.looprig', 'state');
+  const setting = () => path.join(root, '.looprig', 'sandbox.json');
+
+  it('is switched on and off, and says where the record is', async () => {
+    const on = await looprig('sandbox', 'on');
+    expect(on.code).toBe(EXIT_OK);
+    expect(on.out).toMatch(/Docker volume looprig-state-[0-9a-f]{16}/);
+    expect(JSON.parse(fs.readFileSync(setting(), 'utf8'))).toEqual({
+      state: 'volume',
+    });
+    expect((await looprig('sandbox', 'on')).out).toMatch(/nothing changed/);
+    const off = await looprig('sandbox', 'off');
+    expect(off.out).toMatch(/repository’s own store again/);
+    expect(fs.existsSync(setting())).toBe(false);
+    expect((await looprig('sandbox', 'off')).out).toMatch(/nothing changed/);
+  });
+
+  it('runs the commands that use the record there, and never opens the store here', async () => {
+    await looprig('sandbox', 'on');
+    fs.rmSync(stateDir(), {recursive: true, force: true});
+    const there = sandbox(2);
+    const status = await there.run(['status']);
+    const added = await there.run([
+      'evidence',
+      'add',
+      'note',
+      'seen it',
+      '--data',
+      'more',
+    ]);
+    // Its exit code is the command's.
+    expect(status.code).toBe(2);
+    expect(added.code).toBe(2);
+    expect(there.asked.map(request => request.argv)).toEqual([
+      ['status'],
+      ['evidence', 'add', 'note', 'seen it', '--data', 'more'],
+    ]);
+    expect(there.asked[0]?.image).toBeUndefined();
+    expect(there.asked[0]?.input).toBeUndefined();
+    expect(path.resolve(there.asked[0]?.root ?? '')).toBe(path.resolve(root));
+    expect(fs.existsSync(stateDir())).toBe(false);
+  });
+
+  it('runs here what sets a repository up, and what is asked from inside the sandbox', async () => {
+    await looprig('sandbox', 'on');
+    const there = sandbox();
+    expect((await there.run(['mcp', 'config', 'claude'])).code).toBe(EXIT_OK);
+    expect(
+      (await there.run(['sandbox', 'run', '--print', '--', 'sh'])).out
+    ).toMatch(/^docker run/);
+    expect((await there.run(['status', '--help'])).out).toMatch(
+      /looprig status/
+    );
+    vi.stubEnv(ENV.sandbox, '1');
+    await there.run(['loops']);
+    expect(there.asked).toEqual([]);
+  });
+
+  it('uses the repository’s own store when it has no such setting', async () => {
+    const there = sandbox();
+    expect((await there.run(['loops'])).code).toBe(EXIT_OK);
+    expect(there.asked).toEqual([]);
+  });
+
+  it('refuses a command that signs, and says how to get approvals back', async () => {
+    await looprig('sandbox', 'on');
+    const there = sandbox();
+    const result = await there.run(['approve']);
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/signs with a key that is not there/);
+    expect(result.err).toMatch(/looprig sandbox off/);
+    expect(there.asked).toEqual([]);
+  });
+
+  it('sends a hook there with the repository’s paths as the container has them', async () => {
+    await looprig('sandbox', 'on');
+    const there = sandbox(1);
+    const result = await there.run(
+      ['hook', 'claude', 'pre-tool'],
+      JSON.stringify({
+        cwd: root,
+        tool_name: 'Edit',
+        tool_input: {file_path: path.join(root, 'src', 'a.ts')},
+      })
+    );
+    // A hook exits 0 whatever happened.
+    expect(result.code).toBe(EXIT_OK);
+    expect(there.asked).toHaveLength(1);
+    expect(there.asked[0]?.argv).toEqual(['hook', 'claude', 'pre-tool']);
+    expect(JSON.parse(there.asked[0]?.input ?? '')).toEqual({
+      cwd: '/workspace',
+      tool_name: 'Edit',
+      tool_input: {file_path: '/workspace/src/a.ts'},
+    });
+  });
+
+  it('never lets a hook fail: not when the sandbox cannot start, nor on a broken setting', async () => {
+    await looprig('sandbox', 'on');
+    const failed = await runIn(
+      root,
+      ['hook', 'claude', 'stop'],
+      '{}',
+      undefined,
+      () => Promise.reject(new Error('docker is not running'))
+    );
+    expect(failed.code).toBe(EXIT_OK);
+    expect(failed.err).toMatch(
+      /could not run in the sandbox: docker is not running/
+    );
+
+    // Switching it on was recorded here, by a command line with no sandbox
+    // to run in. From now on nothing may be.
+    fs.rmSync(stateDir(), {recursive: true, force: true});
+    fs.writeFileSync(setting(), '{"state":"somewhere"}');
+    const there = sandbox();
+    const hook = await there.run(['hook', 'claude', 'stop'], '{}');
+    expect(hook.code).toBe(EXIT_OK);
+    expect(hook.err).toMatch(/not a sandbox setting/);
+    // Any other command stops instead of using the wrong store.
+    const status = await there.run(['status']);
+    expect(status.code).toBe(EXIT_ERROR);
+    expect(status.err).toMatch(/not a sandbox setting/);
+    expect(there.asked).toEqual([]);
+    expect(fs.existsSync(stateDir())).toBe(false);
+  });
+
+  it('setup --sandbox points the harness at the server there, and update keeps it so', async () => {
+    const setup = await looprig(
+      'setup',
+      '--sandbox',
+      '--harness',
+      'claude',
+      '--no-hooks'
+    );
+    expect(setup.code).toBe(EXIT_OK);
+    expect(setup.out).toMatch(/record is kept in the sandbox/);
+    expect(JSON.parse(fs.readFileSync(setting(), 'utf8'))).toEqual({
+      state: 'volume',
+    });
+    const entry = (): unknown =>
+      JSON.parse(fs.readFileSync(path.join(root, '.mcp.json'), 'utf8'));
+    const wanted = {
+      mcpServers: {
+        looprig: {
+          args: expect.arrayContaining(['sandbox', 'mcp']) as string[],
+        },
+      },
+    };
+    expect(entry()).toMatchObject(wanted);
+    // Neither a later update nor a plain setup moves the server back.
+    await looprig('update', '--harness', 'claude');
+    expect(entry()).toMatchObject(wanted);
+    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    expect(entry()).toMatchObject(wanted);
+  });
+
+  it('setup builds the code map in the sandbox, and writes no store here', async () => {
+    const there = sandbox();
+    const setup = await there.run([
+      'setup',
+      '--sandbox',
+      '--harness',
+      'claude',
+      '--no-hooks',
+    ]);
+    expect(setup.code).toBe(EXIT_OK);
+    expect(setup.out).toMatch(/Code map: built in the sandbox/);
+    expect(there.asked.map(request => request.argv)).toEqual([['index']]);
+    expect(fs.existsSync(stateDir())).toBe(false);
+    // A sandbox that cannot start is said, and does not fail the setup.
+    const failing = await runIn(
+      root,
+      ['update', '--harness', 'claude'],
+      undefined,
+      undefined,
+      () => Promise.reject(new Error('docker is not running'))
+    );
+    expect(failing.code).toBe(EXIT_OK);
+    expect(failing.out).toMatch(
+      /Code map not built in the sandbox: docker is not running/
+    );
+    expect(fs.existsSync(stateDir())).toBe(false);
   });
 });

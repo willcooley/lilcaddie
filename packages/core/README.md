@@ -17,6 +17,8 @@ src/
   codemap/       an index of the source tree: definitions, references, imports
   profile/       what a session is told about the application
   activity/      the record of every tool call and command
+  agent/         messages between agents, as ledger events
+  hub/           the process that publishes those messages to subscribers
   artifact/      the template language and deterministic rendering
   store/         SQLite via Drizzle: schema, migrations, the hash-chained ledger
 drizzle/         generated migrations, plus one hand-written

@@ -39,10 +39,29 @@ export interface CliIo {
    */
   readonly secret?: (prompt: string) => Promise<string>;
   /**
+   * Runs a looprig command line in the sandbox, for a repository that keeps
+   * its record there, and gives its exit code. What it prints goes straight
+   * to this process's output. Absent where nothing can be started (the
+   * tests' default): commands then use the repository's own store.
+   */
+  readonly inSandbox?: (request: SandboxRequest) => Promise<number>;
+  /**
    * Resolves when the person asks a command that keeps running to stop
    * (Ctrl+C). Only `view` uses it; without it, `view` stops at once.
    */
   untilStopped?(): Promise<void>;
+}
+
+/** One looprig command line to run in the sandbox. */
+export interface SandboxRequest {
+  /** The repository root on this machine. */
+  readonly root: string;
+  /** The image to run, when the repository names one. */
+  readonly image: string | undefined;
+  /** The command line, without `looprig` itself. */
+  readonly argv: readonly string[];
+  /** What the command reads from standard input, when it reads any. */
+  readonly input?: string | undefined;
 }
 
 export type Options = NonNullable<ParseArgsConfig['options']>;

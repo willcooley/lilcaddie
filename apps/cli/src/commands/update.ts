@@ -19,6 +19,7 @@ import {
   installCommands,
   installFlow,
   installMcp,
+  readSandboxSetting,
   listFlows,
   readAgentsToml,
   syncHarnesses,
@@ -26,12 +27,12 @@ import {
 import {HARNESS_IDS, isLooprigError, type HarnessId} from '@looprig/shared';
 
 import {EXIT_OK, type Command} from '../command.js';
-import {selfCommands} from '../self.js';
+import {mcpStartFor, selfCommands} from '../self.js';
 import {
   HARNESS_NAME,
   chooseHarnesses,
   harnessesIn,
-  indexCodeMap,
+  indexWhereTheRecordIs,
   installHooksFor,
   onboardHint,
   printCommands,
@@ -54,9 +55,11 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
       const root = findProjectRoot(io.cwd);
       const harnesses = chooseHarnesses(io, root, harnessesIn(args));
       const self = selfCommands();
+      // Where the repository keeps its record is where its server runs.
+      const mcpStart = mcpStartFor(readSandboxSetting(root) !== null);
 
       for (const harness of harnesses) {
-        const mcp = installMcp(root, harness, self.mcp.command, self.mcp.args);
+        const mcp = installMcp(root, harness, mcpStart.command, mcpStart.args);
         io.out(
           mcp.change === 'kept'
             ? `· ${HARNESS_NAME[harness]}: ${mcp.file} has a different looprig entry, and rewriting that file would lose its comments; left as it is. \`looprig mcp config ${harness}\` prints the current one.`
@@ -118,7 +121,7 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
           : '✓ Skills and commands for each harness are current.'
       );
 
-      const context = await indexCodeMap(io, root);
+      const context = await indexWhereTheRecordIs(io, root);
       if (args.values['no-context-files'] !== true) {
         writeContextFilesFor(io, root, harnesses, context);
       }

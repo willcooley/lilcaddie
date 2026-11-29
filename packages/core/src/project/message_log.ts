@@ -9,6 +9,7 @@
  * store between calls, however long the caller lives.
  */
 import {
+  latestMessages,
   messagesAfter,
   recordMessage,
   type AgentMessage,
@@ -50,6 +51,21 @@ export function readMessages(
   const store = openStore(resolveStoreFile(findProjectRoot(start)));
   try {
     return messagesAfter(store.db, query);
+  } finally {
+    store.close();
+  }
+}
+
+/**
+ * Reads the newest messages recorded for the project at or above `start`,
+ * newest first; see {@link latestMessages}.
+ *
+ * @throws LooprigError `E_NOT_INITIALIZED` when there is no project.
+ */
+export function recentMessages(start: string, limit?: number): AgentMessage[] {
+  const store = openStore(resolveStoreFile(findProjectRoot(start)));
+  try {
+    return latestMessages(store.db, limit);
   } finally {
     store.close();
   }

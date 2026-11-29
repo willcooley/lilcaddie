@@ -23,6 +23,8 @@ import {
   installCommands,
   installHooks,
   installMcp,
+  readSandboxSetting,
+  writeSandboxSetting,
   readAgentsToml,
   syncHarnesses,
   writeContextFiles,
@@ -47,7 +49,7 @@ import {
   type Parsed,
   whoami,
 } from '../command.js';
-import {selfCommands} from '../self.js';
+import {mcpStartFor, selfCommands} from '../self.js';
 import {
   DEFAULT_FLOW,
   ensureOnboardFlow,
@@ -277,21 +279,63 @@ export function printCommands(
   }
 }
 
+/**
+ * Builds the code map where the repository keeps its record. For one that
+ * keeps it in the sandbox, that is `looprig index` run there: building it
+ * here would write to a store nothing reads. Never fails the command.
+ *
+ * @returns What is now known about the application; null when the map was
+ *     built in the sandbox, or could not be built.
+ */
+export async function indexWhereTheRecordIs(
+  io: CliIo,
+  root: string
+): Promise<AppContext | null> {
+  const setting = readSandboxSetting(root);
+  if (setting === null || io.inSandbox === undefined) {
+    return indexCodeMap(io, root);
+  }
+  const retry =
+    'Build the image with `looprig sandbox build`, with Docker running, then run `looprig index`.';
+  try {
+    const code = await io.inSandbox({
+      root,
+      image: setting.image,
+      argv: ['index'],
+    });
+    io.out(
+      code === EXIT_OK
+        ? '✓ Code map: built in the sandbox, where the record is.'
+        : `· Code map not built in the sandbox (exit ${code}). ${retry}`
+    );
+  } catch (error) {
+    io.out(
+      `· Code map not built in the sandbox: ${firstLine(errorChain(error), 300)} ${retry}`
+    );
+  }
+  return null;
+}
+
 export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
   setup: {
-    usage: `looprig setup [--harness <${HARNESS_IDS.join('|')}>]... [--no-hooks] [--no-context-files] [--dry-run]`,
+    usage: `looprig setup [--harness <${HARNESS_IDS.join('|')}>]... [--no-hooks] [--no-context-files] [--sandbox] [--dry-run]`,
     summary:
-      'Set this repository up for the harnesses in use: project, MCP entry, hooks, commands, skills, code map, application profile, and looprig’s block in each context file. --no-hooks leaves hooks out; --no-context-files leaves CLAUDE.md, AGENTS.md and GEMINI.md alone.',
+      'Set this repository up for the harnesses in use: project, MCP entry, hooks, commands, skills, code map, application profile, and looprig’s block in each context file. --no-hooks leaves hooks out; --no-context-files leaves CLAUDE.md, AGENTS.md and GEMINI.md alone. --sandbox keeps the record in the sandbox: the MCP entry starts the server there, and commands and hooks follow it.',
     options: {
       harness: {type: 'string', multiple: true},
       hooks: {type: 'boolean'},
       'no-hooks': {type: 'boolean'},
       'no-context-files': {type: 'boolean'},
+      sandbox: {type: 'boolean'},
       'dry-run': {type: 'boolean'},
     },
     needs: 'nothing',
     run: async ({io, args}) => {
       const root = repositoryRoot(io.cwd);
+      // Asked for now, or chosen before: setup does not undo that choice.
+      const sandboxed =
+        args.values['sandbox'] === true || readSandboxSetting(root) !== null;
+      const mcpStart = mcpStartFor(sandboxed);
       const harnesses = chooseHarnesses(io, root, harnessesIn(args));
       // Hooks are the default. `--hooks` says they are required, so being
       // unable to install them is then an error and not a line of output.
@@ -315,7 +359,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
         io.out(`· make sure ${AGENTS_TOML} names these harnesses`);
         for (const harness of harnesses) {
           io.out(
-            `· ${HARNESS_NAME[harness]}: add the looprig MCP server (${[self.mcp.command, ...self.mcp.args].join(' ')})`
+            `· ${HARNESS_NAME[harness]}: add the looprig MCP server (${[mcpStart.command, ...mcpStart.args].join(' ')})`
           );
           if (withHooks) {
             io.out(
@@ -360,9 +404,17 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
             : `✓ ${AGENTS_TOML} already has a [looprig] table; left as it is.`
       );
 
+      if (sandboxed) {
+        io.out(
+          writeSandboxSetting(root, {state: 'volume'})
+            ? '✓ The record is kept in the sandbox: commands and hooks here run there. Build its image once with `looprig sandbox build`; Docker must be running when your harness starts.'
+            : '· The record is already kept in the sandbox.'
+        );
+      }
+
       const untried = new Set<HarnessId>();
       for (const harness of harnesses) {
-        const mcp = installMcp(root, harness, self.mcp.command, self.mcp.args);
+        const mcp = installMcp(root, harness, mcpStart.command, mcpStart.args);
         if (!mcp.verified) untried.add(harness);
         io.out(
           mcp.change === 'kept'
@@ -394,7 +446,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
           ? '· No skills or commands to write out yet.'
           : `✓ ${synced.skills.length} skill(s) and ${synced.commands.length} command(s) written out for each harness.`
       );
-      const context = await indexCodeMap(io, root);
+      const context = await indexWhereTheRecordIs(io, root);
       if (withContextFiles) writeContextFilesFor(io, root, harnesses, context);
 
       io.out('');

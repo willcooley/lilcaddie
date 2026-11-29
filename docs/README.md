@@ -26,6 +26,8 @@ saying what it holds, how data moves through it and how to add to it.
 | What a session is told about the application | `packages/core/src/profile/README.md`                                      |
 | Artifacts and the template language          | `packages/core/src/artifact/README.md`                                     |
 | The activity record                          | `packages/core/src/activity/README.md`                                     |
+| Messages between agents                      | `packages/core/src/agent/README.md`                                        |
+| The hub: publishing messages to subscribers  | `packages/core/src/hub/README.md`                                          |
 | How project files become an engine           | `packages/core/src/project/README.md`                                      |
 | How an MCP tool call flows                   | `apps/mcp/README.md`                                                       |
 | How a command line runs; adding a command    | `apps/cli/README.md`, `apps/cli/src/commands/README.md`                    |

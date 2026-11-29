@@ -2,9 +2,9 @@
 
 Messages between agents, as the ledger records them.
 
-| Module        | Holds                                                                      |
-| ------------- | -------------------------------------------------------------------------- |
-| `messages.ts` | The message schema, `recordMessage` (one ledger event) and `messagesAfter` |
+| Module        | Holds                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `messages.ts` | The message schema, `recordMessage` (one ledger event), `messagesAfter` and `latestMessages` |
 
 `../project/message_log.ts` wraps both for a directory: `postMessage` and
 `readMessages` find the project, open its store, do one thing and close it.

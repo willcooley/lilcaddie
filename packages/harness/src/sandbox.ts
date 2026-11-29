@@ -32,16 +32,20 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import {z} from 'zod';
 
 import {claimStoreForSandbox, resolveStoreFile} from '@looprig/core';
 import {
   ENV,
   LooprigError,
+  PROJECT_DIR,
   envFlag,
+  errorChain,
   isInside,
   nowIso,
   readEnv,
   sha256,
+  stripBom,
   type HarnessId,
 } from '@looprig/shared';
 
@@ -522,4 +526,137 @@ export async function runInSandbox(
   } finally {
     release();
   }
+}
+
+/**
+ * A repository's choice to keep its record in the sandbox, in
+ * `.looprig/sandbox.json`. While it is there, looprig's commands and hooks
+ * on the host are run in the sandbox too, so that they read the same record
+ * the MCP server writes.
+ */
+const sandboxSettingSchema = z.strictObject({
+  /** Only a record of the sandbox's own is a reason to send commands there. */
+  state: z.literal('volume'),
+  /** The image to run, when it is not {@link SANDBOX_IMAGE}. */
+  image: z.string().regex(IMAGE_NAME).optional(),
+});
+export type SandboxSetting = z.infer<typeof sandboxSettingSchema>;
+
+const SANDBOX_SETTING_FILE = 'sandbox.json';
+
+function sandboxSettingPath(root: string): string {
+  return path.join(root, PROJECT_DIR, SANDBOX_SETTING_FILE);
+}
+
+/**
+ * Reads a repository's sandbox setting.
+ *
+ * FAILURE DIRECTION: closed. A file that is there but cannot be read as a
+ * setting is an error: quietly using the repository's own store instead
+ * would split the record in two.
+ *
+ * @returns null when the repository has none.
+ * @throws LooprigError `E_INVALID_INPUT` for a file that is not a setting.
+ */
+export function readSandboxSetting(root: string): SandboxSetting | null {
+  const file = sandboxSettingPath(root);
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch {
+    // No file: the repository keeps its record in its own store.
+    return null;
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(stripBom(raw));
+  } catch (error) {
+    throw new LooprigError(
+      `${file} is not valid JSON (${errorChain(error)}).`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Write it again with `looprig sandbox on`, or remove it with `looprig sandbox off`.',
+        cause: error,
+      }
+    );
+  }
+  const parsed = sandboxSettingSchema.safeParse(json);
+  if (!parsed.success) {
+    throw invalid(
+      `${file} is not a sandbox setting: ${z.prettifyError(parsed.error)}`,
+      'Write it again with `looprig sandbox on`, or remove it with `looprig sandbox off`.'
+    );
+  }
+  return parsed.data;
+}
+
+/**
+ * Records that this repository keeps its record in the sandbox.
+ *
+ * @returns false when the setting was already exactly this.
+ */
+export function writeSandboxSetting(
+  root: string,
+  setting: SandboxSetting
+): boolean {
+  const wanted = sandboxSettingSchema.parse(setting);
+  const text = `${JSON.stringify(wanted, null, 2)}\n`;
+  const file = sandboxSettingPath(root);
+  if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) {
+    return false;
+  }
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  fs.writeFileSync(file, text);
+  return true;
+}
+
+/**
+ * Removes a repository's sandbox setting, whatever it holds.
+ *
+ * @returns false when there was none.
+ */
+export function clearSandboxSetting(root: string): boolean {
+  const file = sandboxSettingPath(root);
+  if (!fs.existsSync(file)) return false;
+  fs.rmSync(file);
+  return true;
+}
+
+/**
+ * Rewrites the paths in a value that is about to be read inside the
+ * sandbox: a string that is the repository root, or a path under it, becomes
+ * the same place under {@link SANDBOX_WORKDIR}. A harness's hook payload
+ * names files as the host knows them, and the container knows none of those.
+ * Everything else is returned as it was.
+ *
+ * @param flavour The host's path rules. Only tests pass it.
+ */
+export function toSandboxPaths(
+  value: unknown,
+  root: string,
+  flavour: typeof path.win32 = path
+): unknown {
+  const windows = flavour.sep === '\\';
+  const base = flavour.resolve(root);
+  const fold = (text: string): string =>
+    windows ? text.replaceAll('/', '\\').toLowerCase() : text;
+  const prefix = fold(base);
+  const rewrite = (item: unknown): unknown => {
+    if (typeof item === 'string') {
+      const folded = fold(item);
+      const under =
+        folded === prefix || folded.startsWith(`${prefix}${flavour.sep}`);
+      if (!under) return item;
+      const rest = item.slice(base.length);
+      return `${SANDBOX_WORKDIR}${windows ? rest.replaceAll('\\', '/') : rest}`;
+    }
+    if (Array.isArray(item)) return item.map(rewrite);
+    if (typeof item === 'object' && item !== null) {
+      return Object.fromEntries(
+        Object.entries(item).map(([key, inner]) => [key, rewrite(inner)])
+      );
+    }
+    return item;
+  };
+  return rewrite(value);
 }

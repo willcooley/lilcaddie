@@ -1,5 +1,5 @@
 /**
- * The viewer's server: a page that shows the project's loops, and the four
+ * The viewer's server: a page that shows the project's loops, and the few
  * things that page reads.
  *
  * It is local and read-only by construction, not by convention:
@@ -24,7 +24,13 @@ import type {AddressInfo} from 'node:net';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {findProjectRoot, openProject, openRecord} from '@looprig/core';
+import {
+  findProjectRoot,
+  hubHealth,
+  openProject,
+  openRecord,
+  recentMessages,
+} from '@looprig/core';
 import {
   LooprigError,
   errorChain,
@@ -32,7 +38,8 @@ import {
   isLooprigError,
 } from '@looprig/shared';
 
-import {API, type ProblemView} from './api.js';
+import {agentsView} from './agents.js';
+import {API, type AgentsView, type ProblemView} from './api.js';
 import {recordsView, runDetailView, stateView} from './snapshot.js';
 import {teachView} from './teach.js';
 
@@ -43,6 +50,8 @@ const HOST = '127.0.0.1';
 const POLL_MS = 1_000;
 /** A comment line this often keeps an idle stream from being closed. */
 const KEEPALIVE_MS = 20_000;
+/** The newest messages the Agents page is built from (ENGINEERING.md D10). */
+const AGENT_MESSAGES = 300;
 /** Pages watching at once; more are refused (ENGINEERING.md D10). */
 const MAX_WATCHERS = 32;
 
@@ -156,6 +165,15 @@ function problem(error: unknown): {status: number; body: ProblemView} {
   return {status, body: {error: errorChain(error)}};
 }
 
+/** The Agents page's view of the project at `root`, as it is now. */
+async function readAgents(root: string): Promise<AgentsView> {
+  const health = await hubHealth(root);
+  return agentsView(
+    recentMessages(root, AGENT_MESSAGES),
+    health === null ? null : health.subscribers
+  );
+}
+
 /**
  * Starts the viewer.
  *
@@ -259,6 +277,20 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       request.on('close', () => {
         watchers.delete(response);
       });
+      return;
+    }
+
+    if (pathname === API.agents) {
+      // Asking the hub how it is takes a moment; everything else here is
+      // read at once. A hub that does not answer counts as none running.
+      void readAgents(root)
+        .then(view => {
+          sendJson(response, 200, view);
+        })
+        .catch((error: unknown) => {
+          const {status, body} = problem(error);
+          sendJson(response, status, body);
+        });
       return;
     }
 

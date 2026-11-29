@@ -106,6 +106,22 @@ describe('foldUnchanged', () => {
     ).toEqual([false]);
   });
 
+  it('shows a stretch too short to be worth folding', () => {
+    // One unchanged line before the context of a change on line 5.
+    const before = numbered(12);
+    const after = before.replace('line 5\n', 'line five\n');
+
+    const stretches = foldUnchanged(diffLines(before, after).lines);
+
+    expect(
+      stretches.map(stretch => [stretch.folded, stretch.lines.length])
+    ).toEqual([
+      // Line 1, lines 2 to 4, the two changed lines, lines 6 to 8.
+      [false, 9],
+      [true, 4],
+    ]);
+  });
+
   it('folds a whole file in which nothing changed', () => {
     const stretches = foldUnchanged(diffLines(numbered(5), numbered(5)).lines);
 

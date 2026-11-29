@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {runCli} from './cli.js';
+import {runLooprigInSandbox} from './commands/sandbox.js';
 import {readSecret} from './secret.js';
 import {colorWanted, paint, terminalMode} from './theme.js';
 
@@ -54,6 +55,7 @@ process.exitCode = await runCli(process.argv.slice(2), {
     write(process.stderr, text);
   },
   stdin: readStdin,
+  inSandbox: runLooprigInSandbox,
   untilStopped,
   // Only where a person can be asked, and see that they are being asked.
   ...(process.stdin.isTTY && process.stderr.isTTY

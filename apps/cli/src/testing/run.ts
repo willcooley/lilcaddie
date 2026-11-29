@@ -3,6 +3,7 @@
  * Excluded from the package build.
  */
 import {runCli} from '../cli.js';
+import {type SandboxRequest} from '../command.js';
 
 export interface CliResult {
   readonly code: number;
@@ -17,12 +18,15 @@ export interface CliResult {
  *     command is given no stdin at all.
  * @param typed What a person at the terminal types when asked for a secret,
  *     one entry per question; omitted means there is no terminal.
+ * @param inSandbox Stands in for the sandbox: given each command line that
+ *     would be run there; omitted means nothing can be started.
  */
 export async function runIn(
   cwd: string,
   argv: readonly string[],
   stdin?: string,
-  typed?: readonly string[]
+  typed?: readonly string[],
+  inSandbox?: (request: SandboxRequest) => Promise<number>
 ): Promise<CliResult> {
   const answers = [...(typed ?? [])];
   const out: string[] = [];
@@ -32,6 +36,7 @@ export async function runIn(
     out: line => out.push(line),
     err: line => err.push(line),
     ...(stdin === undefined ? {} : {stdin: () => Promise.resolve(stdin)}),
+    ...(inSandbox === undefined ? {} : {inSandbox}),
     ...(typed === undefined
       ? {}
       : {

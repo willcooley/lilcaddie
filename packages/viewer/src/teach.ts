@@ -80,6 +80,8 @@ const measuredSchema = z.object({
   needed: z.number(),
   studentHeldOut: z.number().optional(),
   teacherHeldOut: z.number().optional(),
+  /** The student's score on each task that is not held out. */
+  scores: z.record(z.string(), z.number()).optional(),
 });
 
 /** A file of the repository as text, or null when it cannot be shown. */
@@ -139,7 +141,9 @@ const VERDICT_ORDER: Readonly<Record<TaskVerdict, number>> = {
 function taskViews(
   bench: z.infer<typeof benchSchema>,
   baseline: z.infer<typeof baselineSchema> | null,
-  results: z.infer<typeof resultsSchema> | null
+  results: z.infer<typeof resultsSchema> | null,
+  /** Each measurement's scores by task, oldest first. */
+  rounds: ReadonlyArray<Readonly<Record<string, number>> | undefined>
 ): TeachTaskView[] {
   return bench.tasks
     .map((task): TeachTaskView => {
@@ -152,6 +156,7 @@ function taskViews(
         holdout,
         teacher,
         student,
+        history: holdout ? [] : rounds.map(scores => scores?.[task.id] ?? null),
         verdict: holdout
           ? 'withheld'
           : student === null
@@ -189,6 +194,7 @@ function runView(
   const results = inFolder('results.json', resultsSchema);
 
   const asked = history.filter(row => row.gate === MEASURING_GATE_ID);
+  const rounds: Array<Readonly<Record<string, number>> | undefined> = [];
   const measurements = asked.flatMap(row => {
     let evidence: unknown;
     try {
@@ -199,6 +205,7 @@ function runView(
     }
     const measured = measuredSchema.safeParse(evidence);
     if (!measured.success) return [];
+    rounds.push(measured.data.scores);
     return [
       {
         seq: row.eventSeq,
@@ -246,7 +253,7 @@ function runView(
         : {all: baseline.all, heldOut: baseline.held ?? null},
     measurements,
     refusals: asked.length - measurements.length,
-    tasks: bench === null ? [] : taskViews(bench, baseline, results),
+    tasks: bench === null ? [] : taskViews(bench, baseline, results, rounds),
     instructions:
       original === null || current === null
         ? null

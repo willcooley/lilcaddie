@@ -110,11 +110,21 @@ async function taught(): Promise<TeachView> {
     session.engine.setOutput('slug', 'replies');
     await session.engine.advance();
     const scores = {teacher: 0.9, needed: 0.85, teacherHeldOut: 1};
-    measure({...scores, student: 0.4, studentHeldOut: 0});
+    measure({
+      ...scores,
+      student: 0.4,
+      studentHeldOut: 0,
+      scores: {tone: 0.8, window: 0},
+    });
     await session.engine.advance();
     measure(null);
     await session.engine.advance();
-    measure({...scores, student: 0.9, studentHeldOut: 1});
+    measure({
+      ...scores,
+      student: 0.9,
+      studentHeldOut: 1,
+      scores: {tone: 0.9, window: 0},
+    });
     await session.engine.advance();
     return teachView(session.engine, root);
   } finally {
@@ -173,6 +183,13 @@ describe('a teach run, as the page is given it', () => {
       ['window', 'check', 1, 0, 'behind'],
       ['tone', 'rubric', 0.9, 0.9, 'met'],
       ['renewal', 'check', 1, null, 'withheld'],
+    ]);
+    // How each task moved, measurement by measurement; nothing for the
+    // held-out one.
+    expect(run.tasks.map(task => task.history)).toEqual([
+      [0, 0],
+      [0.8, 0.9],
+      [],
     ]);
   });
 

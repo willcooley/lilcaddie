@@ -18,11 +18,15 @@ import {
   SANDBOX_NETWORKS,
   SANDBOX_HOMES,
   SANDBOX_STATES,
+  clearSandboxSetting,
   runInSandbox,
   sandboxBuildArgs,
   sandboxDockerfile,
+  sandboxImage,
   sandboxRunArgs,
+  sandboxStateVolume,
   writeSandboxContext,
+  writeSandboxSetting,
   type SandboxRunOptions,
 } from '@looprig/harness';
 import {
@@ -42,6 +46,7 @@ import {
   type CliIo,
   type Command,
   type Parsed,
+  type SandboxRequest,
 } from '../command.js';
 import {manifestVersion, selfDist} from '../self.js';
 
@@ -73,11 +78,14 @@ function shown(argument: string): string {
  * Runs the container program with the terminal handed to it, and resolves
  * with its exit code.
  *
+ * @param input Given to the program as its standard input, in place of
+ *     this process's own.
  * @throws LooprigError (as a rejection) `E_NOT_FOUND` when the program
  *     cannot be started.
  */
 function startDocker(
-  program: string
+  program: string,
+  input?: string
 ): (dockerArgs: readonly string[]) => Promise<number> {
   return dockerArgs =>
     new Promise((resolve, reject) => {
@@ -92,9 +100,14 @@ function startDocker(
       // @looprig/harness.
       // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
       const child = spawn(program, [...dockerArgs], {
-        stdio: 'inherit',
+        stdio: [input === undefined ? 'inherit' : 'pipe', 'inherit', 'inherit'],
         windowsHide: true,
       });
+      // The container may exit without reading it; that is not a failure.
+      child.stdin?.on('error', () => {
+        // Nothing to do: the command's exit code says how it went.
+      });
+      child.stdin?.end(input);
       child.once('error', error => {
         process.off('SIGINT', wait);
         reject(
@@ -173,7 +186,71 @@ function runOptions(io: CliIo, args: Parsed): SandboxRunOptions {
   };
 }
 
+/**
+ * Runs a looprig command line in the sandbox of a repository that keeps its
+ * record there. What `CliIo.inSandbox` is, for the real command line.
+ */
+export function runLooprigInSandbox(request: SandboxRequest): Promise<number> {
+  return runInSandbox(
+    {
+      root: request.root,
+      image: request.image,
+      command: ['looprig', ...request.argv],
+      state: 'volume',
+      // looprig logs in to nothing, so it keeps no home.
+      home: 'none',
+      interactive: true,
+      terminal:
+        request.input === undefined &&
+        process.stdin.isTTY &&
+        process.stdout.isTTY,
+    },
+    startDocker('docker', request.input)
+  );
+}
+
 export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
+  'sandbox on': {
+    usage: 'looprig sandbox on [--image <name>]',
+    summary:
+      'Keep this repository’s record in the sandbox: from now on looprig’s commands and hooks here run there too, and read what the MCP server in the sandbox writes. Nothing in that record can be approved yet.',
+    options: {image: {type: 'string'}},
+    needs: 'nothing',
+    run: ({io, args}) => {
+      const root = findProjectRoot(io.cwd);
+      const image = text(args, 'image');
+      const changed = writeSandboxSetting(root, {
+        state: 'volume',
+        ...(image === undefined ? {} : {image: sandboxImage(image)}),
+      });
+      io.out(
+        changed
+          ? `This repository’s record is now kept in the sandbox, in the Docker volume ${sandboxStateVolume(root)}. Commands and hooks run there from now on.`
+          : 'This repository already keeps its record in the sandbox; nothing changed.'
+      );
+      io.out(
+        'What is in .looprig/state/ stays where it is and is no longer read. Point your harness at the server in the sandbox too: looprig mcp config <harness> --sandbox, or looprig setup --sandbox.'
+      );
+      return EXIT_OK;
+    },
+  },
+
+  'sandbox off': {
+    usage: 'looprig sandbox off',
+    summary:
+      'Keep this repository’s record in the repository again. The sandbox’s volume is left as it is.',
+    needs: 'nothing',
+    run: ({io}) => {
+      const root = findProjectRoot(io.cwd);
+      io.out(
+        clearSandboxSetting(root)
+          ? `Commands and hooks here use the repository’s own store again. The sandbox’s record is still in the Docker volume ${sandboxStateVolume(root)}; \`docker volume rm\` deletes it. Your harness’s MCP entry is not changed: \`looprig update\` rewrites it.`
+          : 'This repository does not keep its record in the sandbox; nothing changed.'
+      );
+      return EXIT_OK;
+    },
+  },
+
   'sandbox build': {
     usage: `looprig sandbox build [--harness <${HARNESS_IDS.join('|')}>]... [--image <name>] [--docker <program>] [--print]`,
     summary:

@@ -184,6 +184,10 @@ export default async (context, gate) => {
           heldOut: scores.heldCount,
         }),
     instructionsSha256: instructions.sha256,
+    // Kept with every measurement, where results.json holds only the last:
+    // how each task moved from round to round. Held-out tasks are left out
+    // here as everywhere.
+    scores: Object.fromEntries(open.map(task => [task.id, task.score])),
   };
   const overall = `${shown(scores.all)} against the teacher's ${shown(baseline.all)} over ${scores.count} task(s)`;
   const heldOut =

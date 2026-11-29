@@ -47,6 +47,18 @@ describe('routes', () => {
     );
   });
 
+  it('reads the agents page, and one agent on it', () => {
+    expect(parseRoute('#/agents')).toEqual({page: 'agents', agent: null});
+    expect(parseRoute('#/agents/claude%3Areviewer')).toEqual({
+      page: 'agents',
+      agent: 'claude:reviewer',
+    });
+    expect(formatRoute({page: 'agents', agent: null})).toBe('#/agents');
+    expect(formatRoute({page: 'agents', agent: 'claude:reviewer'})).toBe(
+      '#/agents/claude%3Areviewer'
+    );
+  });
+
   it('reads the teach page, and one run on it', () => {
     expect(parseRoute('#/teach')).toEqual({page: 'teach', run: null});
     expect(parseRoute('#/teach/r_mx0abc123456')).toEqual({

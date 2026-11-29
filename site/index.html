@@ -1989,7 +1989,7 @@ Recorded "done" evidence #1.
               </div>
               <div class="node">
                 <strong>looprig-mcp</strong>
-                <span>The MCP server. An agent calls its nineteen tools.</span>
+                <span>The MCP server. An agent calls its twenty tools.</span>
               </div>
               <div class="node">
                 <strong>looprig hook</strong>
@@ -2521,7 +2521,7 @@ looprig route             # take it</code></pre>
             <pre><code>looprig mcp config claude --command node --arg /path/to/looprig/apps/mcp/dist/bin.js</code></pre>
           </div>
 
-          <p>The agent then has nineteen tools:</p>
+          <p>The agent then has twenty tools:</p>
           <div class="table">
             <table>
               <thead>
@@ -2625,6 +2625,13 @@ looprig route             # take it</code></pre>
                 <tr>
                   <td><code>ledger_query</code></td>
                   <td>Reads the history</td>
+                </tr>
+                <tr>
+                  <td><code>agent_send</code></td>
+                  <td>
+                    Sends a message to another agent, in any harness, through
+                    the hub
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -2746,11 +2753,33 @@ looprig route             # take it</code></pre>
                     own repository, in Chrome on Windows only
                   </td>
                 </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Viewer's Agents page: who is talking to whom, tasks handed
+                    over, the messages
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; seen once in
+                    headless Edge on Windows with messages sent by hand,
+                    <strong>none sent by an agent in a harness</strong>
+                  </td>
+                </tr>
                 <tr data-tone="proceed">
-                  <td>MCP server, nineteen tools</td>
+                  <td>MCP server, twenty tools</td>
                   <td>
                     <span class="state-yes">Built, tested</span>; driven by a
                     model in Claude Code
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Hub (<code>looprig hub</code>): agents' messages recorded,
+                    then handed at once to subscribers
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span> on Windows
+                    only; <strong>no harness receives from it yet</strong>, and
+                    it does not tell one sender from another
                   </td>
                 </tr>
                 <tr data-tone="caution">
