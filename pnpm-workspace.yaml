@@ -44,3 +44,16 @@ ignoredBuiltDependencies:
   - tree-sitter-javascript
   - tree-sitter-rust
   - tree-sitter-typescript
+
+# Supply-chain settings. They need pnpm 10.26 or later; `packageManager` in
+# package.json names the version this repository is installed with.
+#
+# Wait seven days before a newly published version may be installed: most
+# malicious releases are found and withdrawn within days.
+minimumReleaseAge: 10080
+# Refuse a version that drops the provenance or trusted publishing an earlier
+# version of the same package had.
+trustPolicy: no-downgrade
+# A dependency of a dependency may come only from the registry, never from a
+# git repository or a tarball URL.
+blockExoticSubdeps: true
