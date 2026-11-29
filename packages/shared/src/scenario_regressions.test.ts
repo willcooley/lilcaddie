@@ -11,7 +11,7 @@ import {
   ENV,
   LooprigError,
   errorChain,
-  globToRegExp,
+  compileGlob,
   hashTextFile,
   isDirectory,
   isLooprigError,
@@ -82,13 +82,13 @@ describe('errorChain', () => {
   });
 });
 
-describe('globToRegExp', () => {
+describe('compileGlob', () => {
   it('matches case exactly unless asked not to', () => {
-    expect(globToRegExp('test/**').test('TEST/a.js')).toBe(false);
-    expect(globToRegExp('test/**', {ignoreCase: true}).test('TEST/A.js')).toBe(
+    expect(compileGlob('test/**').test('TEST/a.js')).toBe(false);
+    expect(compileGlob('test/**', {ignoreCase: true}).test('TEST/A.js')).toBe(
       true
     );
-    expect(globToRegExp('test.js', {ignoreCase: true}).test('testXjs')).toBe(
+    expect(compileGlob('test.js', {ignoreCase: true}).test('testXjs')).toBe(
       false
     );
   });

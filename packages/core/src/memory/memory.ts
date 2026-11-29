@@ -27,7 +27,7 @@ import {z} from 'zod';
 import {
   LooprigError,
   canonicalJson,
-  globToRegExp,
+  compileGlob,
   newId,
   pageLimit,
   toPosix,
@@ -59,6 +59,13 @@ const PATH_SCOPE_PREFIX = 'path:';
 const REPO_SCOPE = 'repo';
 /** What a memory's key looks like, and so what the start of one looks like. */
 const KEY_PATTERN = /^[a-z][a-z0-9-]*$/;
+/**
+ * Full-text matches taken from one query, best first, before the other
+ * filters are applied. Bounded because each becomes a variable of the next
+ * statement, of which SQLite allows only so many: without it, a word in
+ * enough memories made every recall of it fail.
+ */
+const MAX_RANKED = 2_000;
 /** Words taken from a recall query; bounds the full-text expression. */
 const MAX_QUERY_TERMS = 24;
 /** Files whose content one memory records; bounds what a broad glob stores. */
@@ -66,8 +73,12 @@ const MAX_MEMORY_FILES = 200;
 /** Paths looked up in one query; SQLite limits the variables in a statement. */
 const LOOKUP_CHUNK = 500;
 
+/** The longest scope accepted: a glob no longer than any path. */
+const MAX_SCOPE_CHARS = 300;
+
 const scopeSchema = z
   .string()
+  .max(MAX_SCOPE_CHARS)
   .regex(
     /^(repo|loop:[a-z][a-z0-9-]*|path:.+)$/,
     'must be "repo", "loop:<name>" or "path:<glob>"'
@@ -331,7 +342,8 @@ export function recallMemories(
   const ranked = conn.all<{memory_id: string}>(
     sql`SELECT memory_id FROM memories_fts
         WHERE memories_fts MATCH ${match}
-        ORDER BY bm25(memories_fts)`
+        ORDER BY bm25(memories_fts)
+        LIMIT ${MAX_RANKED}`
   );
   if (ranked.length === 0) return [];
   const rank = new Map(ranked.map((row, index) => [row.memory_id, index]));
@@ -401,7 +413,7 @@ export function recallByKeyPrefix(
  */
 function scopeCovers(glob: string, file: string): boolean {
   const pattern = toPosix(glob).replace(/^\.\//, '').replace(/\/+$/, '');
-  return file.startsWith(`${pattern}/`) || globToRegExp(pattern).test(file);
+  return file.startsWith(`${pattern}/`) || compileGlob(pattern).test(file);
 }
 
 /** Whether any active memory is attached to a path. One indexed lookup. */

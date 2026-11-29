@@ -8,7 +8,7 @@ import {
   describeValue,
   errorChain,
   errorCode,
-  globToRegExp,
+  compileGlob,
   invariant,
   isIdOf,
   isInside,
@@ -129,18 +129,18 @@ describe('describeValue', () => {
   });
 });
 
-describe('globToRegExp', () => {
+describe('compileGlob', () => {
   it('matches ** across directories and * within one segment', () => {
-    expect(globToRegExp('test/**').test('test/a/b.ts')).toBe(true);
-    expect(globToRegExp('**/*.test.ts').test('a/b/c.test.ts')).toBe(true);
-    expect(globToRegExp('**/*.test.ts').test('c.test.ts')).toBe(true);
-    expect(globToRegExp('src/*.ts').test('src/a/b.ts')).toBe(false);
+    expect(compileGlob('test/**').test('test/a/b.ts')).toBe(true);
+    expect(compileGlob('**/*.test.ts').test('a/b/c.test.ts')).toBe(true);
+    expect(compileGlob('**/*.test.ts').test('c.test.ts')).toBe(true);
+    expect(compileGlob('src/*.ts').test('src/a/b.ts')).toBe(false);
   });
 
   it('supports brace alternatives and escapes regex characters', () => {
-    expect(globToRegExp('src/*.{ts,tsx}').test('src/a.tsx')).toBe(true);
-    expect(globToRegExp('src/*.{ts,tsx}').test('src/a.js')).toBe(false);
-    expect(globToRegExp('a.b').test('axb')).toBe(false);
+    expect(compileGlob('src/*.{ts,tsx}').test('src/a.tsx')).toBe(true);
+    expect(compileGlob('src/*.{ts,tsx}').test('src/a.js')).toBe(false);
+    expect(compileGlob('a.b').test('axb')).toBe(false);
   });
 });
 

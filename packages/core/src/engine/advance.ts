@@ -84,17 +84,99 @@ async function judge(
   phase: Phase
 ): Promise<Judgement> {
   renderPhaseArtifacts(ctx, run, phase);
-  const results = await evaluateGates(
+  // Before anything of the phase's is run. A command gate runs what the
+  // agent wrote; were the files it may not touch looked at only afterwards,
+  // a script could change one, pass, and put it back.
+  const before = await guardsOf(ctx, run, phase);
+  const judged = await evaluateGates(
     gateContext(ctx, run, phase),
     phase.gates,
     ctx.gates
   );
+  // A guard that held afterwards and not before did not hold.
+  const results = judged.map(result => brokenBefore(before, result) ?? result);
   const invariants = evaluateInvariants(ctx, run);
   if (invariants === null) return {results, acceptance: null};
+  const early =
+    before.invariants === null
+      ? null
+      : brokenBefore([before.invariants.result], invariants.result);
+  if (early !== null) return {results: [...results, early], acceptance: null};
   return {
     results: [...results, invariants.result],
     acceptance: invariants.acceptance,
   };
+}
+
+/** The gates that say what may not have changed, and the invariants. */
+interface Guards {
+  readonly results: readonly GateResult[];
+  readonly invariants: ReturnType<typeof evaluateInvariants>;
+}
+
+/** A phase's guards, judged now: its `protect` and `allow`, and the invariants. */
+async function guardsOf(
+  ctx: EngineContext,
+  run: RunRow,
+  phase: Phase
+): Promise<Guards> {
+  const guards = phase.gates.filter(
+    gate => gate.type === 'unchanged' || gate.type === 'scope'
+  );
+  return {
+    results:
+      guards.length === 0
+        ? []
+        : await evaluateGates(gateContext(ctx, run, phase), guards, ctx.gates),
+    invariants: evaluateInvariants(ctx, run),
+  };
+}
+
+/**
+ * The earlier result of a guard, when it failed then and passes now: what
+ * it guards was changed while the phase's own commands ran, and restored.
+ * Null when the later result stands.
+ */
+function brokenBefore(
+  before: Guards | readonly GateResult[],
+  after: GateResult
+): GateResult | null {
+  const earlier = ('results' in before ? before.results : before).find(
+    result => result.gate === after.gate
+  );
+  if (earlier === undefined || earlier.pass || !after.pass) return null;
+  return {
+    ...earlier,
+    message: `${earlier.message}\nThis was so before the phase's commands ran, and no longer is: what they ran put it back. A check that is only met afterwards is not met.`,
+  };
+}
+
+/**
+ * Refuses when a file the current phase may not touch has been touched:
+ * before looprig runs a command for the agent, whose result would otherwise
+ * be of a tree the command itself could put back in order.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` naming what was changed.
+ */
+export async function assertGuardsHold(
+  ctx: EngineContext,
+  runId?: RunId
+): Promise<void> {
+  const run = resolveRun(ctx, runId);
+  // Not active: what is asked next says so, in its own words.
+  if (run.status !== 'active') return;
+  const {phase} = positionOf(ctx, run);
+  const guards = await guardsOf(ctx, run, phase);
+  const broken = [
+    ...guards.results,
+    ...(guards.invariants === null ? [] : [guards.invariants.result]),
+  ].filter(blocks);
+  const [first] = broken;
+  if (first === undefined) return;
+  throw new LooprigError(`Nothing was run: ${first.message}`, {
+    code: 'E_INVALID_INPUT',
+    hint: 'Put it right first. A command is observed only on a tree in which nothing the phase protects has been touched, so that its result cannot be of files that were changed for the run and restored after it.',
+  });
 }
 
 /** Implements `Engine.checkGates`. */

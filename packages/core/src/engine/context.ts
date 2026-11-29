@@ -215,6 +215,12 @@ export const pinsSchema = z.object({
   policy: z.string(),
   /** Null when the run's loop uses no custom gate. */
   gates: z.string().nullable(),
+  /**
+   * The artifact templates the run's loop renders: where each writes and
+   * what. Null when it renders none; absent for a run that started before
+   * templates were pinned, which is then not held to them.
+   */
+  artifacts: z.string().nullable().optional(),
 });
 export type Pins = z.infer<typeof pinsSchema>;
 
@@ -582,7 +588,26 @@ export function currentPins(ctx: EngineContext, loop: Loop): Pins {
       ...(ctx.approvers.length === 0 ? {} : {approvers: ctx.approvers}),
     }),
     gates: usesCustomGates(loop) ? short(ctx.gateFiles()) : null,
+    artifacts: renderedTemplates(ctx, loop),
   };
+}
+
+/**
+ * The templates a loop renders, as one hash, or null when it renders none.
+ * A template says where looprig writes and what; a file it wrote is left out
+ * when the tree is checked for changes. So a template is part of what judges
+ * a run, and is held as the run found it.
+ */
+function renderedTemplates(ctx: EngineContext, loop: Loop): string | null {
+  const names = [...new Set(loop.phases.flatMap(phase => phase.artifacts))];
+  if (names.length === 0) return null;
+  return sha256(
+    canonicalJson(
+      names
+        .sort()
+        .map(name => [name, ctx.artifactTemplates.get(name)?.sha256 ?? null])
+    )
+  ).slice(0, 16);
 }
 
 /** The pins a run recorded when it started, or null if it recorded none. */
@@ -609,6 +634,10 @@ export function pinDrift(
       ? ''
       : 'the policy or the invariants in .looprig/config.json',
     recorded.gates === now.gates ? '' : 'a custom gate under .looprig/gates/',
+    // A run from before templates were pinned recorded none to compare.
+    recorded.artifacts === undefined || recorded.artifacts === now.artifacts
+      ? ''
+      : 'an artifact template under .looprig/artifacts/',
   ].filter(part => part !== '');
   if (changed.length === 0) return null;
   return `What judges run ${run.id} changed while it was in progress: ${changed.join(', and ')}. A run is held to the rules it started under, so that nothing it is checked by can be edited to let it pass.`;

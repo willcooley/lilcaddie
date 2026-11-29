@@ -108,7 +108,7 @@ import {
 } from './history.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
 import {tuneReport, type TuneReport} from './tuning.js';
-import {advance, checkGates} from './advance.js';
+import {advance, assertGuardsHold, checkGates} from './advance.js';
 import {breakGlassFor} from './invariants.js';
 import {observe} from './observe.js';
 import {
@@ -276,8 +276,11 @@ export class Engine {
    * phase: the exit code looprig saw, and how the working tree stood. This
    * is the only evidence a gate with `"observed": true` counts.
    */
-  readonly observe: Bound<typeof observe> = (...args) =>
-    observe(this.ctx, ...args);
+  readonly observe: Bound<typeof observe> = async (input, runId) => {
+    // First: nothing is run on a tree where a protected file was touched.
+    await assertGuardsHold(this.ctx, runId);
+    return observe(this.ctx, input, runId);
+  };
 
   /**
    * A human overrides the project's invariants for one live run, for a

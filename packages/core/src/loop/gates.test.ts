@@ -187,6 +187,35 @@ describe('command gate', () => {
     expect((await only(gates(0))).pass).toBe(false);
   });
 
+  it('a command that never started does not meet a gate that expects a failing exit', async () => {
+    // "The test fails first", "the scanner finds nothing": each would be
+    // met by a missing program, which also does not exit 0.
+    const gates = {
+      gates: [
+        {type: 'command', run: 'looprig-no-such-program-xyz', expectExit: 1},
+      ],
+    };
+    const missing = await only(gates);
+    expect(missing).toMatchObject({pass: false, evaluated: false});
+    expect(missing.message).toContain('could not be run');
+    // The same for a runner that did not answer, and a shell's own code.
+    for (const result of [
+      {code: 1, timedOut: false, output: '[could not run]', ran: false},
+      {code: 127, timedOut: false, output: 'sh: 1: nosuch: not found'},
+    ]) {
+      const unreached = await only(
+        {gates: [{type: 'command', run: 'x', expectExit: result.code}]},
+        {exec: () => Promise.resolve(result)}
+      );
+      expect(unreached).toMatchObject({pass: false, evaluated: false});
+    }
+    // A command that ran and failed is still what such a gate asks for.
+    expect(
+      (await only({gates: [{type: 'command', run: exit(1), expectExit: 1}]}))
+        .pass
+    ).toBe(true);
+  });
+
   it('a timeout fails the gate even when the expected exit matches', async () => {
     const result = await only({
       gates: [

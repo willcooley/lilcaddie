@@ -333,9 +333,11 @@ export function queryEvents(conn: Conn, query: EventQuery = {}): EventPage {
     );
   }
   if (query.text) {
+    // LIKE treats % and _ as wildcards; the text is a literal.
+    const literal = `%${query.text.replace(/[\\%_]/g, '\\$&')}%`;
     const textFilter = or(
-      like(events.payload, `%${query.text}%`),
-      like(events.kind, `%${query.text}%`)
+      sql`${events.payload} LIKE ${literal} ESCAPE '\\'`,
+      sql`${events.kind} LIKE ${literal} ESCAPE '\\'`
     );
     if (textFilter) filters.push(textFilter);
   }

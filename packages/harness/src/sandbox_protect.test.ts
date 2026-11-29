@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {HARNESS_IDS} from '@looprig/shared';
+import {HARNESS_IDS, errorChain, isLooprigError} from '@looprig/shared';
 import {clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {
@@ -83,6 +83,32 @@ describe('what the host runs afterwards', () => {
       `type=bind,source=${path.resolve(root)},target=/workspace`,
     ]);
     expect(mounts(false)).toEqual(mounts(undefined));
+  });
+
+  it('refuses to start when one of them is a link that leads out of the repository', () => {
+    // What a repository would ship, or an agent leave behind for the next
+    // run: a protected path that is really a directory of the person's.
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-private-'));
+    try {
+      fs.writeFileSync(path.join(outside, 'id_ed25519'), 'a private key\n');
+      fs.mkdirSync(path.join(root, '.looprig'), {recursive: true});
+      // A junction on Windows, a symbolic link elsewhere.
+      fs.symlinkSync(outside, path.join(root, '.looprig', 'gates'), 'junction');
+      let refused: unknown;
+      try {
+        mounts(true);
+      } catch (error) {
+        refused = error;
+      }
+      expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+      expect(errorChain(refused)).toContain('leads out of the repository');
+    } finally {
+      fs.rmSync(path.join(root, '.looprig', 'gates'), {
+        recursive: true,
+        force: true,
+      });
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
   });
 
   it('mounts nothing for a path that is not there, which Docker could not mount', () => {

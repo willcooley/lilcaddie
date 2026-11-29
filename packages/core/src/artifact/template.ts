@@ -48,7 +48,21 @@ const FILTERS: Readonly<Record<string, (value: unknown) => unknown>> = {
 /** A parsed template. Rendering it cannot fail. */
 export type CompiledTemplate = (data: unknown) => string;
 
-const TOKEN = /\{\{\s*([#/]?)\s*([^}]*?)\s*\}\}/g;
+/**
+ * One `{{…}}`, with what is between the braces taken whole and split
+ * afterwards. Written so that no two parts of it can match the same
+ * character: a template is a repository's file, and a pattern that tried
+ * the spaces after `{{` several ways took seconds on a long run of them.
+ */
+const TOKEN = /\{\{([^{}]*)\}\}/g;
+
+/** What is between a token's braces: its sigil, and the rest, trimmed. */
+function tokenParts(inner: string): {sigil: string; body: string} {
+  const trimmed = inner.trim();
+  const sigil =
+    trimmed.startsWith('#') || trimmed.startsWith('/') ? trimmed.charAt(0) : '';
+  return {sigil, body: trimmed.slice(sigil.length).trim()};
+}
 
 function isBlockKind(value: string): value is BlockKind {
   return (BLOCK_KINDS as readonly string[]).includes(value);
@@ -186,8 +200,7 @@ export function compileTemplate(
       target().push({kind: 'text', value: source.slice(consumed, token.index)});
     }
     consumed = token.index + token[0].length;
-    const sigil = token[1] ?? '';
-    const body = token[2] ?? '';
+    const {sigil, body} = tokenParts(token[1] ?? '');
     if (sigil === '#') {
       const [name = '', ...rest] = body.split(/\s+/);
       if (!isBlockKind(name)) {

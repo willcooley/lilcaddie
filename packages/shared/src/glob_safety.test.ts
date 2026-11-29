@@ -1,0 +1,141 @@
+/**
+ * Globs and containment as an adversary would use them: both the pattern
+ * and the path can come from an agent, and a path can be a link.
+ */
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+
+import {isLooprigError} from './errors.js';
+import {MAX_GLOB_CHARS, compileGlob, isInside} from './glob.js';
+import {canonicalJson} from './hash.js';
+
+function thrown(work: () => unknown): unknown {
+  try {
+    work();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+describe('compileGlob', () => {
+  it('matches what the globs in use have always matched', () => {
+    const cases: ReadonlyArray<readonly [string, string, boolean]> = [
+      ['test/**', 'test/a/b.ts', true],
+      ['test/**', 'test', false],
+      ['**/*.test.ts', 'a/b/c.test.ts', true],
+      ['**/*.test.ts', 'c.test.ts', true],
+      ['**/*.test.ts', 'c.test.tsx', false],
+      ['src/*.ts', 'src/a.ts', true],
+      ['src/*.ts', 'src/a/b.ts', false],
+      ['src/*.{ts,tsx}', 'src/a.tsx', true],
+      ['src/*.{ts,tsx}', 'src/a.js', false],
+      ['a.b', 'axb', false],
+      ['./docs/*.md', 'docs/a.md', true],
+      ['docs/**/notes.md', 'docs/notes.md', true],
+      ['docs/**/notes.md', 'docs/a/b/notes.md', true],
+      ['docs/**/notes.md', 'docsnotes.md', false],
+      ['**', 'anything/at/all', true],
+      ['a?c', 'abc', true],
+      ['a?c', 'a/c', false],
+      ['{unclosed', '{unclosed', true],
+    ];
+    for (const [glob, file, expected] of cases) {
+      expect(compileGlob(glob).test(file), `${glob} on ${file}`).toBe(expected);
+    }
+  });
+
+  it('reads ? inside a brace group as one character, where it used to be an error', () => {
+    // `{?x,y}` was turned into a regular expression that could not be
+    // built, and the hook that asked was then switched off by the error.
+    expect(compileGlob('{?x,y}').test('ax')).toBe(true);
+    expect(compileGlob('{?x,y}').test('y')).toBe(true);
+    expect(compileGlob('{?x,y}').test('x')).toBe(false);
+    expect(compileGlob('{a?,b}').test('ac')).toBe(true);
+    expect(compileGlob('{a?,b}').test('a')).toBe(false);
+  });
+
+  it('answers at once for many wildcards against a long name', () => {
+    // A regular expression for this glob takes minutes on forty letters.
+    const glob = `${'*a'.repeat(24)}*b`;
+    expect(compileGlob(glob).test('a'.repeat(20_000))).toBe(false);
+    expect(compileGlob(glob).test(`${'a'.repeat(20_000)}b`)).toBe(true);
+    const deep = `${'**/'.repeat(12)}x`;
+    expect(compileGlob(deep).test(`${'d/'.repeat(4_000)}y`)).toBe(false);
+  });
+
+  it('refuses a glob too long, or one that stands for too many patterns', () => {
+    for (const glob of ['a'.repeat(MAX_GLOB_CHARS + 1), '{a,b}'.repeat(7)]) {
+      expect(
+        isLooprigError(
+          thrown(() => compileGlob(glob)),
+          'E_INVALID_INPUT'
+        )
+      ).toBe(true);
+    }
+  });
+
+  it('matches case as asked', () => {
+    expect(compileGlob('test/**').test('TEST/a.js')).toBe(false);
+    expect(compileGlob('test/**', {ignoreCase: true}).test('TEST/A.js')).toBe(
+      true
+    );
+  });
+});
+
+describe('isInside', () => {
+  let scratch: string;
+  let root: string;
+  let outside: string;
+
+  beforeEach(() => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-inside-'));
+    root = path.join(scratch, 'repo');
+    outside = path.join(scratch, 'elsewhere');
+    fs.mkdirSync(root);
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, 'secret.txt'), 'secret\n');
+  });
+
+  afterEach(() => {
+    // The link first: removing a tree through one is not relied on.
+    fs.rmSync(path.join(root, 'link'), {recursive: true, force: true});
+    fs.rmSync(scratch, {recursive: true, force: true});
+  });
+
+  it('holds for a path below, one not yet there, and not for the root itself', () => {
+    fs.mkdirSync(path.join(root, 'src'));
+    expect(isInside(root, path.join(root, 'src'))).toBe(true);
+    expect(isInside(root, path.join(root, 'src', 'new', 'file.ts'))).toBe(true);
+    expect(isInside(root, root)).toBe(false);
+    expect(isInside(root, path.join(root, '..', 'elsewhere'))).toBe(false);
+    expect(isInside(root, outside)).toBe(false);
+  });
+
+  it('takes a name that begins with two dots for the ordinary name it is', () => {
+    expect(isInside(root, path.join(root, '..cfg', 'prod.env'))).toBe(true);
+  });
+
+  it('is false for a path that reads as inside and leads out through a link', () => {
+    // A junction on Windows, a symbolic link elsewhere: neither needs
+    // more than an ordinary user may do.
+    fs.symlinkSync(outside, path.join(root, 'link'), 'junction');
+    expect(isInside(root, path.join(root, 'link', 'secret.txt'))).toBe(false);
+    // A file to be created through the link would land outside too.
+    expect(isInside(root, path.join(root, 'link', 'new.txt'))).toBe(false);
+  });
+});
+
+describe('canonicalJson', () => {
+  it('keeps a key named __proto__, so two different values never share a form', () => {
+    const parsed: unknown = JSON.parse('{"__proto__":{"x":1},"a":1}');
+    expect(canonicalJson(parsed)).toBe('{"__proto__":{"x":1},"a":1}');
+    expect(canonicalJson(parsed)).not.toBe(canonicalJson({a: 1}));
+    // And nothing else about the object changed.
+    expect(canonicalJson({b: 2, a: {d: 1, c: undefined}})).toBe(
+      '{"a":{"d":1},"b":2}'
+    );
+  });
+});

@@ -695,6 +695,24 @@ compare against. The third still fails. What differs is what happens next:
 doing the work again cannot install a scanner, so no retry is spent and the
 run goes straight to a person.
 
+**A command that never started is not a result.** A `command` gate that
+expects a failing exit (`"expectExit": 1`: the test fails first, the scanner
+finds nothing) is not met by a program that is missing or a runner that did
+not answer, though neither exits 0. It could not be judged. `looprig observe`
+records nothing for such a command.
+
+**What may not change is checked before a phase's commands run, and again
+after.** `protect`, `allow` and the project's invariants are judged first, so
+a command cannot change a protected file, pass, and put it back: a check that
+is only met afterwards is not met. For the same reason `looprig observe`
+runs nothing while a protected file stands changed.
+
+**What looprig renders is the loop's to say.** An artifact is rendered for a
+run only if its loop lists it, its template is held as the run found it
+(changing one stops the run, like a changed gate), and a rendered file is
+left out of "has the tree changed?" only while it is still exactly what was
+rendered.
+
 ### Evidence looprig saw itself
 
 Evidence recorded with `evidence add` is the agent's word: "the tests pass" is
@@ -1409,13 +1427,13 @@ What it does not do:
 | `looprig a2a [--port]`                                                      | Serves the project's agents over the Agent2Agent protocol on this machine, until stopped                                                                  |
 | `looprig map search\|file\|refs\|affected`                                  | Asks the code map where things are and what depends (`--limit`; `--kind` on search, `--depth` on affected)                                                |
 | `looprig commands install [--check] [--force] [--no-sync]`                  | Installs the commands `agents.toml` declares                                                                                                              |
-| `looprig start <loop> [--goal] [--force]`                                   | Starts a loop. `--force` aborts a live run first                                                                                                          |
+| `looprig start <loop> [--goal] [--force]`                                   | Starts a loop. `--force` aborts a live run first, which only a person may do                                                                              |
 | `looprig route [--dry-run]`                                                 | Lets the orchestrator choose the next loop                                                                                                                |
 | `looprig check`                                                             | Evaluates the gates without moving the run                                                                                                                |
 | `looprig advance`                                                           | Evaluates the gates and applies the policy                                                                                                                |
-| `looprig pause` / `resume`                                                  | Holds and releases the active run                                                                                                                         |
-| `looprig abort [<run-id>] [--reason]`                                       | Ends a live run                                                                                                                                           |
-| `looprig reset [--goal]`                                                    | Begins a new epoch after `$done` or a halt                                                                                                                |
+| `looprig pause` / `resume`                                                  | Holds the active run; releasing it is **human only**                                                                                                      |
+| `looprig abort [<run-id>] [--reason]`                                       | **Human only.** Ends a live run                                                                                                                           |
+| `looprig reset [--goal]`                                                    | **Human only.** Begins a new epoch after `$done` or a halt                                                                                                |
 | `looprig approve [<run-id>\|<decision-id>] [--note] [--by]`                 | **Human only.** Approves a decision or a run                                                                                                              |
 | `looprig reject <decision-id> [--note] [--by]`                              | **Human only.** Rejects a pending decision                                                                                                                |
 | `looprig break-glass --reason <text> [<run-id>]`                            | **Human only.** Allows a change to an invariant file: one run, limited time (`--path`, `--minutes`, `--by`)                                               |

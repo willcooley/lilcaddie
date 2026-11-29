@@ -176,6 +176,8 @@ describe('a run and its custom gates', () => {
     expect(evaluated?.payload['pins']).toEqual({
       policy: expect.stringMatching(/^[0-9a-f]{16}$/) as unknown,
       gates: expect.stringMatching(/^[0-9a-f]{16}$/) as unknown,
+      // This loop renders no artifact.
+      artifacts: null,
     });
     expect(evaluated?.payload['pins']).toEqual(started?.payload['pins']);
   });

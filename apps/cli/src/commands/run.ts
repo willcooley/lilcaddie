@@ -1,5 +1,5 @@
 /** Starting, moving and ending runs. */
-import {parseId} from '@looprig/shared';
+import {LooprigError, parseId} from '@looprig/shared';
 import {gatesPass} from '@looprig/core';
 import {
   EXIT_NOT_YET,
@@ -19,9 +19,21 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     options: {goal: {type: 'string'}, force: {type: 'boolean'}},
     needs: 'project',
     run: async ({io, args, engine}) => {
+      const force = args.values['force'] === true;
+      if (force && io.attended !== true) {
+        // Ending a run early is how its budgets would be got round: the
+        // run that ran out is aborted and a new one starts at nought.
+        throw new LooprigError(
+          '`looprig start --force` ends a live run, and only a person may end one early. Nobody is at a terminal here.',
+          {
+            code: 'E_HUMAN_ONLY',
+            hint: 'If you are an agent: say why the run should end and stop; the person decides. If you are the person: run it in your own terminal.',
+          }
+        );
+      }
       const run = engine.startRun(required(args, 0, 'the loop name'), {
         goal: nonEmpty(args, 'goal'),
-        force: args.values['force'] === true,
+        force,
         harness: 'cli',
       });
       io.out(`Started ${run.id} (${run.loop}).`);
@@ -121,8 +133,9 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
 
   resume: {
     usage: 'looprig resume',
-    summary: 'Resume a paused run.',
+    summary: 'Human only. Resume a paused run.',
     needs: 'project',
+    humanOnly: true,
     run: ({io, engine}) => {
       io.out(`Resumed run ${engine.resume().id}.`);
       return EXIT_OK;
@@ -131,9 +144,10 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
 
   abort: {
     usage: 'looprig abort [<run-id>] [--reason <text>]',
-    summary: 'End a live run without completing it.',
+    summary: 'Human only. End a live run without completing it.',
     options: {reason: {type: 'string'}},
     needs: 'project',
+    humanOnly: true,
     run: ({io, args, engine}) => {
       const target = args.positionals[0];
       const run = engine.abort(
@@ -147,9 +161,11 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
 
   reset: {
     usage: 'looprig reset [--goal <text>]',
-    summary: 'Begin a new epoch: clear the cursor after done or halted.',
+    summary:
+      'Human only. Begin a new epoch: clear the cursor after done or halted.',
     options: {goal: {type: 'string'}},
     needs: 'project',
+    humanOnly: true,
     run: ({io, args, engine}) => {
       const cursor = engine.resetCursor({goal: nonEmpty(args, 'goal')});
       io.out(`Cursor ${cursor.id} is idle at epoch ${cursor.epoch}.`);

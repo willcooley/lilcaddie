@@ -29,7 +29,7 @@ import {
   childEnv,
   describeValue,
   errorChain,
-  globToRegExp,
+  compileGlob,
   hashFiles,
   hashTextFile,
   isDirectory,
@@ -78,6 +78,39 @@ export interface ExecResult {
   readonly timedOut: boolean;
   /** stdout and stderr in arrival order, bounded to its tail. */
   readonly output: string;
+  /**
+   * False when the command was never started: the shell could not be
+   * spawned, it found no such program, or the runner it was sent to did not
+   * answer. `code` is then not an exit code of the command, and must not be
+   * compared with one a gate expects. Absent means it ran.
+   */
+  readonly ran?: boolean | undefined;
+}
+
+/**
+ * What a shell exits with when it found no program by the name it was
+ * given: 127 from a POSIX shell, 9009 from `cmd.exe`. A program may exit
+ * with either itself; treating that as "did not run" only ever sends a gate
+ * to a person, never past one.
+ */
+const NOT_FOUND_EXIT_CODES: ReadonlySet<number> = new Set([127, 9009]);
+
+/**
+ * What `cmd.exe` prints when it found no program by the name it was given.
+ * It then exits 1, like any failing command, so the words are the only
+ * sign. They are English: under another display language a missing program
+ * is not told apart from a failing one, as it was not before.
+ */
+const WINDOWS_NOT_FOUND =
+  'is not recognized as an internal or external command';
+
+/** Whether a result is of a command that ran at all. */
+export function didRun(result: ExecResult): boolean {
+  return (
+    result.ran !== false &&
+    !NOT_FOUND_EXIT_CODES.has(result.code) &&
+    !(result.code === 1 && result.output.includes(WINDOWS_NOT_FOUND))
+  );
 }
 
 /** What a gate reports. */
@@ -356,7 +389,7 @@ export async function execCommandHere(
     child.stdout.on('data', capture);
     child.stderr.on('data', capture);
 
-    const finish = (code: number, note?: string): void => {
+    const finish = (code: number, note?: string, ran = true): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timeoutTimer);
@@ -366,7 +399,7 @@ export async function execCommandHere(
         text = `${OUTPUT_DROPPED_NOTE}\n${text.slice(-OUTPUT_KEEP_CHARS)}`;
       }
       if (note !== undefined) text = text === '' ? note : `${text}\n${note}`;
-      resolve({code, timedOut, output: text});
+      resolve({code, timedOut, output: text, ...(ran ? {} : {ran})});
     };
 
     const timeoutTimer = setTimeout(() => {
@@ -382,7 +415,7 @@ export async function execCommandHere(
     }, timeoutMs);
 
     child.on('error', error => {
-      finish(1, `[could not run: ${errorChain(error)}]`);
+      finish(1, `[could not run: ${errorChain(error)}]`, false);
     });
     child.on('close', code => {
       if (timedOut) {
@@ -403,10 +436,19 @@ async function commandGate(
     cwd: gate.cwd,
     timeoutMs: gate.timeoutMs,
   });
-  // A killed command proves nothing, whatever exit code was expected.
-  const pass = !result.timedOut && result.code === gate.expectExit;
   const output = tailLines(result.output, gate.tailLines);
   const evidence = {exit: result.code, timedOut: result.timedOut, output};
+  if (gate.expectExit !== 0 && !didRun(result)) {
+    // A gate that hopes for a failing exit ("the test fails first", "the
+    // scanner finds nothing") would be met by a command that never started:
+    // a missing program or an unreachable runner also "exits" non-zero.
+    return unjudged(
+      `\`${gate.run}\` could not be run, so its exit code says nothing about what this gate checks (it expects ${gate.expectExit}). Stop and tell the user: the program it names is not installed or not on the PATH, or the machine that runs commands did not answer.\n--- output ---\n${output}`,
+      evidence
+    );
+  }
+  // A killed command proves nothing, whatever exit code was expected.
+  const pass = !result.timedOut && result.code === gate.expectExit;
   if (pass) {
     return {pass, message: `\`${gate.run}\` exited ${result.code}.`, evidence};
   }
@@ -632,7 +674,11 @@ function unchangedGate(
   if (changed.length === 0) {
     return {
       pass: true,
-      message: `${Object.keys(after).length} protected file(s) unchanged.`,
+      message:
+        Object.keys(after).length === 0
+          ? // Said plainly: "0 unchanged" would read as protection.
+            `No file matches ${gate.paths.join(', ')}, then or now, so there was nothing to protect. A file added there would be caught; files under node_modules, .git and other skipped folders are never looked at.`
+          : `${Object.keys(after).length} protected file(s) unchanged.`,
       evidence: {changed},
     };
   }
@@ -654,7 +700,7 @@ function scopeGate(ctx: GateContext, gate: GateOf<'scope'>): GateOutcome {
       `What changed since phase "${ctx.phase.id}" began cannot be told, so "only ${globs} changed" cannot be proven. That needs a git working tree and a record of how it stood when the phase was entered. Stop and tell the user; a person can run \`git init\` and start the run again, or remove \`allow\` from the phase.`
     );
   }
-  const allowed = gate.paths.map(glob => globToRegExp(glob));
+  const allowed = gate.paths.map(glob => compileGlob(glob));
   const outside = changed.filter(
     file => !allowed.some(pattern => pattern.test(file))
   );

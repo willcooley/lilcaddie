@@ -14,9 +14,11 @@
  */
 import * as path from 'node:path';
 
+import {desc} from 'drizzle-orm';
+
 import {LooprigError, tailLines, truncate, type RunId} from '@looprig/shared';
 import {observableRun} from '../loop/definition.js';
-import {execCommand} from '../loop/gates.js';
+import {didRun, execCommand} from '../loop/gates.js';
 import {worktreeFingerprint} from '../orchestrator/worktree.js';
 import {artifacts, evidence} from '../store/schema.js';
 import {
@@ -24,6 +26,7 @@ import {
   MAX_OBSERVED_OUTPUT_LINES,
   MAX_SUMMARY_CHARS,
   emit,
+  fileMatches,
   findRun,
   observeInputSchema,
   parseInput,
@@ -73,14 +76,28 @@ export function weakness(command: string, output: string): string | null {
   return null;
 }
 
-/** Every path looprig rendered an artifact to: its own writing, not the user's. */
+/**
+ * Every path that holds, now, exactly what looprig last rendered there: its
+ * own writing, not the user's.
+ *
+ * A path is left out of the tree's fingerprint only while that is true. One
+ * that was rendered to once and has since been edited is the user's (or the
+ * agent's) again, and counts as a change like any other: otherwise having
+ * something rendered over a file would hide every later edit to it.
+ */
 function writtenPaths(ctx: EngineContext): string[] {
-  return ctx.store.db
-    .selectDistinct({path: artifacts.path})
+  const latest = new Map<string, string>();
+  for (const row of ctx.store.db
+    .select({path: artifacts.path, sha256: artifacts.sha256})
     .from(artifacts)
+    .orderBy(desc(artifacts.id))
     .limit(MAX_WRITTEN_PATHS)
-    .all()
-    .map(row => row.path);
+    .all()) {
+    if (!latest.has(row.path)) latest.set(row.path, row.sha256);
+  }
+  return [...latest]
+    .filter(([file, sha]) => fileMatches(ctx.root, file, sha))
+    .map(([file]) => file);
 }
 
 /**
@@ -161,6 +178,16 @@ export async function observe(
     cwd: wanted.cwd,
     timeoutMs: parsed.timeoutMs,
   });
+  if (!didRun(result)) {
+    // Not recorded: a gate that expects a failing exit would count it.
+    throw new LooprigError(
+      `\`${parsed.command}\` could not be run, so there is no result to record.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: `Stop and tell the user: the program it names is not installed or not on the PATH, or the machine that runs commands did not answer. It said: ${tailLines(result.output, 5)}`,
+      }
+    );
+  }
   // Taken after the command, so files the command itself wrote are part of
   // the tree the run is evidence for.
   const fingerprint = freshnessFingerprint(ctx);

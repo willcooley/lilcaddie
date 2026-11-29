@@ -350,7 +350,14 @@ describe('routing, memory, artifacts and the ledger', () => {
   });
 
   it('renders and verifies artifacts, and notices a hand edit', async () => {
-    writeProject();
+    // A loop that renders the note: only what a run's loop lists is rendered.
+    write('.looprig/loops/release.json', {
+      name: 'release',
+      phases: [
+        {id: 'prepare', gates: [{type: 'evidence', kind: 'checked'}]},
+        {id: 'ship', artifacts: ['note'], gates: [{type: 'approval'}]},
+      ],
+    });
     write('.looprig/artifacts/note.json', {
       output: 'notes/{{run.id}}.md',
       template: 'note.md',

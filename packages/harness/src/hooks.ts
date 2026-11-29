@@ -67,7 +67,7 @@ import {
   envFlag,
   errorChain,
   firstLine,
-  globToRegExp,
+  compileGlob,
   isInside,
   nowIso,
   stripBom,
@@ -527,7 +527,7 @@ function preTool(
   const ignoreCase =
     process.platform === 'win32' || process.platform === 'darwin';
   const matcher = (globs: readonly string[]) => {
-    const patterns = globs.map(glob => globToRegExp(glob, {ignoreCase}));
+    const patterns = globs.map(glob => compileGlob(glob, {ignoreCase}));
     return (target: string): boolean =>
       patterns.some(pattern => pattern.test(target));
   };

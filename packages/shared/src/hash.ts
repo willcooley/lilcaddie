@@ -78,7 +78,16 @@ function normalize(value: unknown, where: string): unknown {
       ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
     );
     for (const [key, v] of entries) {
-      if (v !== undefined) out[key] = normalize(v, `${where}.${key}`);
+      if (v === undefined) continue;
+      // Defined, not assigned: assigning to `__proto__` would set the
+      // object's prototype and the key would be gone from what is hashed,
+      // so two different values would have the same canonical form.
+      Object.defineProperty(out, key, {
+        value: normalize(v, `${where}.${key}`),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     return out;
   }

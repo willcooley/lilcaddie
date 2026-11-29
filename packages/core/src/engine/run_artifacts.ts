@@ -35,6 +35,21 @@ export function renderRunArtifact(
 ): {name: string; path: string; sha256: string; unchanged: boolean} {
   const template = artifactTemplate(ctx, name);
   const run = resolveRun(ctx, runId);
+  // Only what the run's loop asks for. A file looprig rendered is its own
+  // writing and is left out when the tree is checked for changes, so what
+  // may be rendered, and where to, is the loop's to say and not a caller's.
+  const declared = ctx.loops
+    .get(run.loop)
+    ?.phases.some(phase => phase.artifacts.includes(name));
+  if (declared !== true) {
+    throw new LooprigError(
+      `Loop "${run.loop}" does not render an artifact "${name}", so it is not rendered for run ${run.id}.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'An artifact is rendered for a run whose loop lists it under a phase\'s "artifacts". Adding it there is a change to the loop, made between runs.',
+      }
+    );
+  }
   const data = artifactData(ctx, run);
   const rendered = renderArtifact(ctx.root, template, data);
   const previous = ctx.store.db

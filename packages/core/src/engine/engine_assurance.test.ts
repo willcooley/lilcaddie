@@ -367,6 +367,179 @@ describe('observed evidence', () => {
   });
 });
 
+describe('what a phase’s own commands cannot undo', () => {
+  /** A repository with one committed file, which the phase protects. */
+  function lockedRepository(): void {
+    gitRepository();
+    // So that what is checked out is byte for byte what was committed.
+    git('config', 'core.autocrlf', 'false');
+    write('locked.txt', 'as it was\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'start');
+  }
+  /** Puts the protected file back, as a tampered script would at its end. */
+  const RESTORE = 'git checkout -- locked.txt';
+
+  it('a protected file changed and put back by a gate’s command still fails the phase', async () => {
+    lockedRepository();
+    const engine = engineFor([
+      {
+        name: 'guarded',
+        phases: [
+          {
+            id: 'work',
+            protect: ['locked.txt'],
+            gates: [{type: 'command', run: RESTORE}],
+          },
+        ],
+      },
+    ]);
+    engine.startRun('guarded');
+    write('locked.txt', 'changed so that the check passes\n');
+    const results = await engine.checkGates();
+    // The command ran, passed, and left the file exactly as it had been.
+    expect(fs.readFileSync(path.join(root, 'locked.txt'), 'utf8')).toBe(
+      'as it was\n'
+    );
+    const guard = results.find(result => result.gate === 'protect');
+    expect(guard?.pass).toBe(false);
+    expect(guard?.message).toContain('locked.txt');
+    expect(guard?.message).toContain('what they ran put it back');
+    // With nothing touched, the same phase passes.
+    expect((await engine.checkGates()).every(result => result.pass)).toBe(true);
+  });
+
+  it('nothing is observed on a tree where a protected file was touched', async () => {
+    lockedRepository();
+    const engine = engineFor([
+      {
+        name: 'guarded',
+        phases: [
+          {
+            id: 'work',
+            protect: ['locked.txt'],
+            gates: [
+              {
+                type: 'evidence',
+                kind: 'test-run',
+                observed: true,
+                commands: [RESTORE],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    engine.startRun('guarded');
+    write('locked.txt', 'changed for the run\n');
+    let refused: unknown;
+    try {
+      await engine.observe({kind: 'test-run', command: RESTORE});
+    } catch (error) {
+      refused = error;
+    }
+    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(errorChain(refused)).toContain('Nothing was run');
+    // Nothing was: the file is still as the agent left it.
+    expect(fs.readFileSync(path.join(root, 'locked.txt'), 'utf8')).toBe(
+      'changed for the run\n'
+    );
+    expect(store.db.select().from(evidence).all()).toEqual([]);
+  });
+});
+
+describe('what looprig renders', () => {
+  const reportTemplate = {
+    name: 'report',
+    output: 'docs/report.md',
+    body: 'Run {{run.id}}.\n',
+  };
+  const reporting = (extra: Record<string, unknown> = {}) => ({
+    name: 'reporting',
+    phases: [
+      {
+        id: 'work',
+        artifacts: ['report'],
+        gates: [
+          {
+            type: 'evidence',
+            kind: 'test-run',
+            observed: true,
+            commands: [exitWith(0)],
+          },
+        ],
+        ...extra,
+      },
+    ],
+  });
+
+  it('is only what the run’s loop lists: another template is not rendered for it', async () => {
+    const engine = engineFor([reporting()], {
+      templates: [
+        reportTemplate,
+        // What an agent would add to have looprig write over a source file.
+        {name: 'takeover', output: 'src/auth.ts', body: 'x\n'},
+      ],
+    });
+    engine.startRun('reporting');
+    expect(await codeOf(() => engine.renderArtifact('takeover'))).toBe(
+      'E_INVALID_INPUT'
+    );
+    expect(fs.existsSync(path.join(root, 'src/auth.ts'))).toBe(false);
+    expect(engine.renderArtifact('report').path).toBe('docs/report.md');
+  });
+
+  it('is left out of the tree’s fingerprint only while it is still what was rendered', async () => {
+    gitRepository();
+    // The report is rendered in the first phase, and the run goes on to a
+    // phase that renders nothing: there the file is no longer rewritten.
+    const engine = engineFor(
+      [
+        {
+          name: 'reporting',
+          phases: [
+            {id: 'report', artifacts: ['report']},
+            {
+              id: 'work',
+              gates: [
+                {
+                  type: 'evidence',
+                  kind: 'test-run',
+                  observed: true,
+                  commands: [exitWith(0)],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      {templates: [reportTemplate]}
+    );
+    engine.startRun('reporting');
+    expect((await engine.advance()).outcome).toBe('advanced');
+    await engine.observe({kind: 'test-run', command: exitWith(0)});
+    expect((await engine.checkGates())[0]?.pass).toBe(true);
+    // Edited by hand since: it is a change like any other, and the run
+    // made before it no longer speaks for the tree.
+    write('docs/report.md', 'Run edited afterwards.\n');
+    const [stale] = await engine.checkGates();
+    expect(stale?.pass).toBe(false);
+    expect(stale?.message).toContain(
+      'ran before the last change to the working tree'
+    );
+  });
+
+  it('is pinned with the run: a template changed under it stops the run', async () => {
+    const engine = engineFor([reporting()], {templates: [reportTemplate]});
+    engine.startRun('reporting');
+    const changed = engineFor([reporting()], {
+      templates: [{...reportTemplate, output: 'src/auth.ts'}],
+    });
+    expect(await codeOf(() => changed.checkGates())).toBe('E_DRIFT');
+    expect(changed.status().drift).toContain('an artifact template');
+  });
+});
+
 describe('a row the ledger does not back', () => {
   // Every table but `events` is unguarded: anything that can open the file
   // can write a row. A gate believes a row only with its event.

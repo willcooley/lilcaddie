@@ -39,6 +39,7 @@ const execResultSchema = z.object({
   code: z.number().int(),
   timedOut: z.boolean(),
   output: z.string(),
+  ran: z.boolean().optional(),
 });
 
 /** How long past a command's own time limit an answer is waited for. */
@@ -66,7 +67,10 @@ export function commandRunner(): string | undefined {
  * Asks a runner to run a command, and gives its result.
  *
  * Never throws and never rejects: a runner that fails is a command that
- * failed, and its output says why.
+ * did not run (`ran: false`), and its output says why.
+ *
+ * FAILURE DIRECTION: closed. A command that did not run is never a result a
+ * gate may count, whatever exit code the gate was hoping for.
  *
  * @param timeoutMs The command's own time limit, which the runner enforces.
  */
@@ -79,6 +83,9 @@ export async function execOnRunner(
   const failed = (why: string): ExecResult => ({
     code: 1,
     timedOut: false,
+    // Not a command that failed: one that was never started. A gate that
+    // expects a failing exit must not take this for it.
+    ran: false,
     output: `[could not run on the host: ${why}]`,
   });
   const request: ExecRequest = {

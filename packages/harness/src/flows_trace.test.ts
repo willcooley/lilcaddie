@@ -17,7 +17,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {loadProject} from '@looprig/core';
-import {globToRegExp} from '@looprig/shared';
+import {compileGlob} from '@looprig/shared';
 import {clearLooprigEnv} from '@looprig/testing';
 
 import {installFlow, listFlows, type Flow} from './flows.js';
@@ -163,7 +163,7 @@ function trace(flow: Flow): string[] {
         // A phase must be able to write what its own gate requires.
         const file = `docs/${text(options['area'])}/a-run/${doc}.md`;
         for (const pattern of phase.protect) {
-          if (globToRegExp(pattern).test(file)) {
+          if (compileGlob(pattern).test(file)) {
             problems.push(
               `${at}: must write ${doc}.md but protects ${pattern}`
             );

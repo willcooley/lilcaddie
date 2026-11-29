@@ -62,6 +62,50 @@ function writeObservedProject(): void {
   });
 }
 
+describe('a command only a person may run', () => {
+  /** As an agent's shell tool runs it: nobody at a terminal. */
+  const piped = (...argv: string[]) =>
+    runIn(root, argv, undefined, undefined, undefined, true);
+
+  it('is refused where nobody is at a terminal, whatever the environment says', async () => {
+    write('.looprig/loops/ship.json', {
+      name: 'ship',
+      phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+    });
+    await looprig('start', 'ship');
+    await looprig('advance');
+    // No harness marker is set here: the environment alone would let these
+    // through. What stops them is that both streams are pipes.
+    for (const argv of [
+      ['approve'],
+      ['break-glass', '--reason', 'An agent would like the rule set aside.'],
+      ['repin'],
+      ['abort'],
+      ['reset'],
+      ['resume'],
+      ['start', 'ship', '--force'],
+      ['key', 'init', '--no-passphrase'],
+      ['key', 'enroll'],
+      ['hooks', 'install', 'claude'],
+      ['hooks', 'uninstall', 'claude'],
+    ]) {
+      const refused = await piped(...argv);
+      expect(refused.code, argv.join(' ')).toBe(EXIT_ERROR);
+      expect(refused.err, argv.join(' ')).toMatch(
+        /nobody is at a terminal|Nobody is at a terminal/
+      );
+    }
+    // Nothing was done: the run still waits, and it is the same run.
+    const status = await looprig('status');
+    expect(status.out).toContain('its run is escalated');
+    expect(
+      (await looprig('ledger', '--kind', 'approval.granted')).out
+    ).not.toContain('approval.granted');
+    // What an agent may do is unaffected.
+    expect((await piped('status')).code).toBe(EXIT_OK);
+  });
+});
+
 describe('observe', () => {
   it('runs the command after --, records what it did, and satisfies the gate', async () => {
     writeObservedProject();

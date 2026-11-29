@@ -219,9 +219,21 @@ function kindOf(file: string): 'file' | 'directory' | null {
  * {@link surfaceChanges} is what reports it.
  */
 function protectedMounts(root: string): string[] {
-  return SANDBOX_PROTECTED_PATHS.filter(
-    relative => kindOf(path.join(root, relative)) !== null
-  ).flatMap(relative => [
+  return SANDBOX_PROTECTED_PATHS.filter(relative => {
+    const file = path.join(root, relative);
+    if (kindOf(file) === null) return false;
+    // Docker mounts what a link points at. A repository that ships one of
+    // these paths as a link to `~/.ssh`, or an agent that left one behind
+    // in an earlier run, would have that directory mounted into a
+    // container that has the network.
+    if (!isInside(root, file)) {
+      throw invalid(
+        `${file} is a link, or lies behind one, that leads out of the repository, so it is not mounted into the sandbox.`,
+        'Look at where it points and remove it: nothing looprig or a harness writes there is a link. If you did not put it there, treat the repository as tampered with.'
+      );
+    }
+    return true;
+  }).flatMap(relative => [
     '--mount',
     `type=bind,source=${path.join(root, relative)},target=${SANDBOX_WORKDIR}/${relative},readonly`,
   ]);

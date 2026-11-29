@@ -14,12 +14,12 @@
  * FAILURE DIRECTION: CLOSED. With no record of how the files stood at the
  * start, "unchanged" cannot be proven and the invariant is not passed.
  */
-import {and, asc, eq, inArray} from 'drizzle-orm';
+import {and, asc, desc, eq, inArray} from 'drizzle-orm';
 import {z} from 'zod';
 import {
   LooprigError,
   canonicalJson,
-  globToRegExp,
+  compileGlob,
   hashFiles,
   nowIso,
   type RunId,
@@ -100,7 +100,20 @@ function coveredGlobs(row: BreakGlassRow): string[] {
 
 /** The break-glass records of a run that have not expired, oldest first. */
 export function activeBreakGlass(conn: Conn, runId: RunId): BreakGlassRow[] {
-  const now = Date.parse(nowIso());
+  // Time does not run backwards. The clock can be set from the environment
+  // (`LOOPRIG_NOW`, for tests), and one set back to inside the window would
+  // bring an expired override to life: so "now" is never earlier than the
+  // newest thing the ledger has recorded.
+  const newest = conn
+    .select({at: events.createdAt})
+    .from(events)
+    .orderBy(desc(events.seq))
+    .limit(1)
+    .get();
+  const now = Math.max(
+    Date.parse(nowIso()),
+    newest === undefined ? 0 : Date.parse(newest.at)
+  );
   return conn
     .select()
     .from(breakGlass)
@@ -193,7 +206,7 @@ export function evaluateInvariants(
   }
   const excusedBy = new Map<string, BreakGlassRow>();
   for (const row of activeBreakGlass(ctx.store.db, run.id)) {
-    const patterns = coveredGlobs(row).map(glob => globToRegExp(glob));
+    const patterns = coveredGlobs(row).map(glob => compileGlob(glob));
     for (const file of changed) {
       if (!excusedBy.has(file) && patterns.some(p => p.test(file))) {
         excusedBy.set(file, row);

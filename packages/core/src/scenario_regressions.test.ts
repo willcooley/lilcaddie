@@ -68,14 +68,14 @@ async function failure(
 }
 
 const BOM = '\uFEFF';
-const evidenceLoop = (name: string) => ({
+const evidenceLoop = (name: string, artifacts: readonly string[] = []) => ({
   name,
-  phases: [{id: 'work', gates: [{type: 'evidence', kind: 'done'}]}],
+  phases: [{id: 'work', artifacts, gates: [{type: 'evidence', kind: 'done'}]}],
 });
 
 describe('definition files as Windows editors write them', () => {
   it('loads a loop, a config and a template that start with a byte-order mark', () => {
-    const loopJson = JSON.stringify(evidenceLoop('bom'), null, 2);
+    const loopJson = JSON.stringify(evidenceLoop('bom', ['rep']), null, 2);
     write('.looprig/loops/bom.json', BOM + loopJson.replace(/\n/g, '\r\n'));
     write('.looprig/config.json', `${BOM}{"policy": {"retry": 1}}`);
     write(
@@ -246,6 +246,7 @@ describe('an artifact checked out with CRLF line endings', () => {
       phases: [
         {
           id: 'work',
+          artifacts: ['report'],
           gates: [
             {type: 'artifact', name: 'report'},
             {type: 'evidence', kind: 'done'},

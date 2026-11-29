@@ -14,10 +14,17 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {globToRegExp, stripBom} from '@looprig/shared';
+import {compileGlob, stripBom} from '@looprig/shared';
 
 /** A larger manifest is not read: it names its package and nothing else. */
 export const MAX_MANIFEST_BYTES = 512_000;
+/**
+ * A longer line is passed over. No name, description or folder pattern is
+ * that long, and the patterns below are tried against every line of a file
+ * a stranger may have written: on one line of thousands of spaces they take
+ * seconds.
+ */
+const MAX_MANIFEST_LINE_CHARS = 2_000;
 /** Folder patterns taken from one workspace definition (ENGINEERING.md D10). */
 const MAX_WORKSPACE_PATTERNS = 200;
 
@@ -63,6 +70,7 @@ function tomlTables(text: string): Map<string, Map<string, string>> {
   let current = new Map<string, string>();
   tables.set('', current);
   for (const line of text.split(/\r?\n/)) {
+    if (line.length > MAX_MANIFEST_LINE_CHARS) continue;
     const table = TOML_TABLE.exec(line);
     if (table?.[1] !== undefined) {
       current = tables.get(table[1]) ?? new Map<string, string>();
@@ -100,6 +108,20 @@ function fromToml(
     }
   }
   return {name: null, description: null};
+}
+
+/**
+ * `xml` without the first `element` and what it holds. Found by position,
+ * not by pattern: a manifest is a repository's file, and a pattern that
+ * looked for the closing tag from every opening one took seconds on a file
+ * made of opening tags.
+ */
+function withoutElement(xml: string, element: string): string {
+  const from = xml.indexOf(`<${element}>`);
+  if (from === -1) return xml;
+  const close = `</${element}>`;
+  const to = xml.indexOf(close, from);
+  return to === -1 ? xml : xml.slice(0, from) + xml.slice(to + close.length);
 }
 
 /** An XML element's text, where it holds nothing but text. */
@@ -159,7 +181,7 @@ export function readManifestFacts(
       };
     case 'maven': {
       // The parent has an artifactId of its own, and it comes first.
-      const own = text.replace(/<parent>[\s\S]*?<\/parent>/, '');
+      const own = withoutElement(text, 'parent');
       return {
         name: xmlText(own, 'artifactId'),
         description: xmlText(own, 'description'),
@@ -177,6 +199,7 @@ function pnpmPatterns(text: string): string[] {
   const patterns: string[] = [];
   let inPackages = false;
   for (const line of text.split(/\r?\n/)) {
+    if (line.length > MAX_MANIFEST_LINE_CHARS) continue;
     if (/^\s*(?:#.*)?$/.test(line)) continue;
     if (/^\S/.test(line)) {
       inPackages = /^packages\s*:\s*(?:#.*)?$/.test(line);
@@ -211,11 +234,11 @@ export function workspaceMembers(
     .slice(0, MAX_WORKSPACE_PATTERNS);
   const include = patterns
     .filter(pattern => !pattern.startsWith('!'))
-    .map(pattern => globToRegExp(pattern));
+    .map(pattern => compileGlob(pattern));
   if (include.length === 0) return null;
   const exclude = patterns
     .filter(pattern => pattern.startsWith('!'))
-    .map(pattern => globToRegExp(pattern.slice(1)));
+    .map(pattern => compileGlob(pattern.slice(1)));
   return dir =>
     include.some(pattern => pattern.test(dir)) &&
     !exclude.some(pattern => pattern.test(dir));
