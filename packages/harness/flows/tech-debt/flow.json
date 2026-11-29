@@ -44,5 +44,5 @@
       "default": "gitleaks dir ."
     }
   },
-  "next": "Start it with: looprig start tech-debt --goal \"<the debt>\"  (or /tech-debt <the debt> in your harness)"
+  "next": "Start it with: looprig start tech-debt --goal \"<the debt>\"  (or /looprig-tech-debt <the debt> in your harness)"
 }

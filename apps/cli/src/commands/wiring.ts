@@ -238,7 +238,9 @@ export function installForUser(
     force,
   });
   io.out(
-    shared.written.length === 0 && !synced.applied
+    shared.written.length === 0 &&
+      shared.retired.length === 0 &&
+      !synced.applied
       ? `✓ looprig’s own commands and skill are current in your home directory (${synced.commands.length} command(s), ${synced.skills.length} skill(s)).`
       : `✓ looprig’s own commands and skill written out for each harness in your home directory (${synced.commands.length} command(s), ${synced.skills.length} skill(s)). Their source is ~/.looprig.`
   );

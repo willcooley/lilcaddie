@@ -44,5 +44,5 @@
       "default": "gitleaks dir ."
     }
   },
-  "next": "Start it with: looprig start migration --goal \"<from what, to what>\"  (or /migrate <from what, to what> in your harness)"
+  "next": "Start it with: looprig start migration --goal \"<from what, to what>\"  (or /looprig-migrate <from what, to what> in your harness)"
 }

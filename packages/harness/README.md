@@ -55,6 +55,15 @@ the commands they share. Each flow folder is installed into a project as it is; 
 "Flows", says what each does. The flows are driven end to end in
 `src/flows.test.ts`.
 
+**Every shipped skill and command is named `looprig-<name>`.** They are
+written into people's own harness folders, beside their skills and other
+tools', so a bare `feature` would take someone else's name. `named()` in
+`scripts/flows/lib.cjs` gives the prefix and `out()` refuses a skill or
+command without it; `SHIPPED_PREFIX` in `src/flows.ts` is the same fact for
+the TypeScript side, and `flows_generated.test.ts` holds both to it. Loop
+names are not prefixed. `earlierName` knows what each file was called
+before, so a forced install can take the old ones out.
+
 **The flows are generated.** Everything under `flows/` except
 `flows/shared/gates/` is written by `scripts/flows/`, because the flows
 share most of their wording: a rule is written once there and each flow says

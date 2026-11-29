@@ -210,7 +210,7 @@ describe('installSharedFiles', () => {
 
     const first = installSharedFiles(own);
 
-    expect(first.written).toContain('.looprig/commands/loop-status.md');
+    expect(first.written).toContain('.looprig/commands/looprig-status.md');
     expect(first.written).toContain('.looprig/skills/looprig-help/SKILL.md');
     // Gates belong to a repository's loops; a flow's skills hold its values.
     expect(exists('.looprig/gates')).toBe(false);
@@ -227,37 +227,62 @@ describe('installSharedFiles', () => {
     const lock = lockedFiles();
 
     // As an earlier looprig would have left it: an old copy, recorded as such.
-    write('.looprig/commands/loop-status.md', 'old text\n');
+    write('.looprig/commands/looprig-status.md', 'old text\n');
     write('.looprig/shared.lock.json', {
       version: 1,
-      files: {...lock, 'commands/loop-status.md': sha256('old text\n')},
+      files: {...lock, 'commands/looprig-status.md': sha256('old text\n')},
     });
     expect(installSharedFiles(own).written).toEqual([
-      '.looprig/commands/loop-status.md',
+      '.looprig/commands/looprig-status.md',
     ]);
-    expect(read('.looprig/commands/loop-status.md')).not.toBe('old text\n');
+    expect(read('.looprig/commands/looprig-status.md')).not.toBe('old text\n');
 
     // Changed by a person since: not looprig's to replace.
-    write('.looprig/commands/loop-status.md', 'mine\n');
+    write('.looprig/commands/looprig-status.md', 'mine\n');
     const error = thrownBy(() => installSharedFiles(own));
     expect(isLooprigError(error, 'E_SYNC_CONFLICT')).toBe(true);
-    expect(read('.looprig/commands/loop-status.md')).toBe('mine\n');
+    expect(read('.looprig/commands/looprig-status.md')).toBe('mine\n');
 
     expect(installSharedFiles(own, {force: true}).written).toEqual([
-      '.looprig/commands/loop-status.md',
+      '.looprig/commands/looprig-status.md',
     ]);
+  });
+
+  it('takes out a file an earlier looprig copied under a name it no longer ships, unless it was changed', () => {
+    installSharedFiles(own);
+    // As an earlier looprig left it: two files under names since changed,
+    // one of them edited by the person afterwards.
+    write('.looprig/commands/loop-next.md', 'Continue.\n');
+    write('.looprig/commands/loop-status.md', 'mine now\n');
+    write('.looprig/shared.lock.json', {
+      version: 1,
+      files: {
+        ...lockedFiles(),
+        'commands/loop-next.md': sha256('Continue.\n'),
+        'commands/loop-status.md': sha256('as shipped\n'),
+      },
+    });
+
+    const result = installSharedFiles(own);
+
+    expect(result.retired).toEqual(['.looprig/commands/loop-next.md']);
+    expect(exists('.looprig/commands/loop-next.md')).toBe(false);
+    expect(read('.looprig/commands/loop-status.md')).toBe('mine now\n');
+    // Still recorded as looprig's, so uninstalling knows it.
+    expect(lockedFiles()).toHaveProperty(['commands/loop-status.md']);
+    expect(lockedFiles()).not.toHaveProperty(['commands/loop-next.md']);
   });
 
   it('is removed again, except what a person changed or added', () => {
     installSharedFiles(own);
-    write('.looprig/commands/loop-next.md', 'mine now\n');
+    write('.looprig/commands/looprig-next.md', 'mine now\n');
     write('.looprig/commands/own.md', 'My own command.\n');
 
     const result = removeSharedFiles(own);
 
-    expect(result.kept).toEqual(['.looprig/commands/loop-next.md']);
-    expect(result.removed).toContain('.looprig/commands/loop-status.md');
-    expect(exists('.looprig/commands/loop-status.md')).toBe(false);
+    expect(result.kept).toEqual(['.looprig/commands/looprig-next.md']);
+    expect(result.removed).toContain('.looprig/commands/looprig-status.md');
+    expect(exists('.looprig/commands/looprig-status.md')).toBe(false);
     expect(exists('.looprig/skills')).toBe(false);
     expect(read('.looprig/commands/own.md')).toBe('My own command.\n');
     expect(userInstallPresent(own)).toBe(false);

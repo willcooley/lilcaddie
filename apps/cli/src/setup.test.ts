@@ -566,7 +566,7 @@ describe('update', () => {
     await looprig('setup', '--project', '--harness', 'claude', '--no-hooks');
     const skill = fs
       .readdirSync(path.join(root, '.looprig/skills'))
-      .find(name => name.startsWith('feature-'));
+      .find(name => name.startsWith('looprig-feature-'));
     const file = `.looprig/skills/${skill ?? ''}/SKILL.md`;
     write(file, 'ours\n');
 
@@ -652,16 +652,20 @@ describe('flow', () => {
   it('install keeps your edits, says which files differ, and --force replaces them', async () => {
     writeProject();
     await looprig('flow', 'install', 'security');
-    write('.looprig/skills/security-scope/SKILL.md', 'ours\n');
+    write('.looprig/skills/looprig-security-scope/SKILL.md', 'ours\n');
     const refused = await looprig('flow', 'install', 'security');
     expect(refused.code).toBe(EXIT_ERROR);
-    expect(refused.err).toContain('.looprig/skills/security-scope/SKILL.md');
-    expect(read('.looprig/skills/security-scope/SKILL.md')).toBe('ours\n');
+    expect(refused.err).toContain(
+      '.looprig/skills/looprig-security-scope/SKILL.md'
+    );
+    expect(read('.looprig/skills/looprig-security-scope/SKILL.md')).toBe(
+      'ours\n'
+    );
     expect((await looprig('flow', 'install', 'security', '--force')).code).toBe(
       EXIT_OK
     );
-    expect(read('.looprig/skills/security-scope/SKILL.md')).toContain(
-      'name: security-scope'
+    expect(read('.looprig/skills/looprig-security-scope/SKILL.md')).toContain(
+      'name: looprig-security-scope'
     );
   });
 

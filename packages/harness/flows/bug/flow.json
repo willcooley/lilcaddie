@@ -40,5 +40,5 @@
       "default": "gitleaks dir ."
     }
   },
-  "next": "Start it with: looprig start bug --goal \"<what is wrong>\"  (or /bug <what is wrong> in your harness)"
+  "next": "Start it with: looprig start bug --goal \"<what is wrong>\"  (or /looprig-bug <what is wrong> in your harness)"
 }

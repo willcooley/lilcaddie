@@ -22,6 +22,7 @@ import {
   hasLooprigHooks,
   hasMcpEntry,
   installCommands,
+  hasEarlierNames,
   installFlow,
   readSandboxSetting,
   userInstallPresent,
@@ -123,10 +124,17 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
               ? `✓ Flow "${name}" is current.`
               : `✓ Flow "${name}": ${installed.written.length} new file(s) added.`
           );
+          if (installed.earlier.length > 0) {
+            io.out(
+              `· Flow "${name}": ${installed.earlier.length} file(s) under the names an earlier looprig used, before skills and commands were named looprig-<name>, are still here. \`looprig flow install ${name} --force\` takes them out.`
+            );
+          }
         } catch (error) {
           if (!isLooprigError(error, 'E_SYNC_CONFLICT')) throw error;
           io.out(
-            `· Flow "${name}" differs from this looprig's version, in files that may hold your changes or a value you set; left as it is. To take this version: looprig flow install ${name} --force (add --set for each value you changed).`
+            hasEarlierNames(root, flow)
+              ? `· Flow "${name}" is as an earlier looprig installed it: its skills and commands are now named looprig-<name>, and its loop names them so. Left as it is, because its files may hold your changes or a value you set. To take this version: looprig flow install ${name} --force (add --set for each value you changed). That also takes out the files under the earlier names.`
+              : `· Flow "${name}" differs from this looprig's version, in files that may hold your changes or a value you set; left as it is. To take this version: looprig flow install ${name} --force (add --set for each value you changed).`
           );
         }
       }

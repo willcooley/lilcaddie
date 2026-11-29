@@ -16,5 +16,5 @@
       "default": ""
     }
   },
-  "next": "Start it with: looprig start teach --goal \"<the instruction file to teach>\"  (or /teach <the instruction file> in your harness). looprig runs the teacher and student commands itself, once per task: check both in .looprig/loops/teach.json first."
+  "next": "Start it with: looprig start teach --goal \"<the instruction file to teach>\"  (or /looprig-teach <the instruction file> in your harness). looprig runs the teacher and student commands itself, once per task: check both in .looprig/loops/teach.json first."
 }

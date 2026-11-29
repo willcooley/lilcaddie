@@ -7,7 +7,7 @@
 // This flow writes the part no parser can: what the application is for, how
 // it is put together, and how it is worked on.
 // In the text below, § stands for a backtick.
-const {out, renderSkill, APP_CONTEXT_STEP} = require('./lib.cjs');
+const {out, named, renderSkill, APP_CONTEXT_STEP} = require('./lib.cjs');
 
 const FLOW = 'onboard';
 /** The notes the flow writes, as memory keys: this prefix, then the name. */
@@ -181,7 +181,7 @@ const PHASES = [
 for (const phase of PHASES) {
   out(
     FLOW,
-    `skills/${FLOW}-${phase.id}/SKILL.md`,
+    `skills/${named(`${FLOW}-${phase.id}`)}/SKILL.md`,
     renderSkill(FLOW, phase.id, phase.description, phase.spec)
   );
 }
@@ -198,7 +198,7 @@ out(
       phases: PHASES.map(phase => ({
         id: phase.id,
         title: phase.spec.title,
-        skill: `${FLOW}-${phase.id}`,
+        skill: named(`${FLOW}-${phase.id}`),
         ...phase.loop,
       })),
     },
@@ -216,7 +216,7 @@ out(
         'Record what the application is: survey it, write its purpose, architecture, conventions, workflow and pitfalls as memory, and have a person approve them.',
       include: ['../shared'],
       variables: {},
-      next: 'Start it with: looprig start onboard  (or /onboard in your harness)',
+      next: 'Start it with: looprig start onboard  (or /looprig-onboard in your harness)',
     },
     null,
     2
@@ -224,7 +224,7 @@ out(
 );
 out(
   FLOW,
-  `commands/${FLOW}.md`,
+  `commands/${named(FLOW)}.md`,
   `
 ---
 description: "Survey this application and record what it is, through looprig"

@@ -29,6 +29,7 @@ import {
   hookConfig,
   installCommands,
   readSandboxImage,
+  shippedCommand,
   readSandboxSetting,
   repositoryStoreFile,
   writeSandboxSetting,
@@ -183,7 +184,7 @@ export function onboardHint(
   cli: string
 ): string | null {
   if (context === null || context.knowledge === 'current') return null;
-  return `  ${context.knowledge === 'missing' ? 'First, have an agent record what this application is' : 'The notes about this application are out of date; have an agent rewrite them'}: /${ONBOARD_LOOP} in your harness  (or: ${cli} start ${ONBOARD_LOOP})`;
+  return `  ${context.knowledge === 'missing' ? 'First, have an agent record what this application is' : 'The notes about this application are out of date; have an agent rewrite them'}: ${shippedCommand(ONBOARD_LOOP)} in your harness  (or: ${cli} start ${ONBOARD_LOOP})`;
 }
 
 /** Decides which harnesses to set up, and says how it decided. */
@@ -456,7 +457,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       if (onboard !== null) io.out(onboard);
       io.out(`  ${self.cli} start example --goal "Try looprig"`);
       io.out(
-        `  Or build something real: ${self.cli} start ${DEFAULT_FLOW} --goal "<your idea>"  (in your harness: /${DEFAULT_FLOW} <your idea>)`
+        `  Or build something real: ${self.cli} start ${DEFAULT_FLOW} --goal "<your idea>"  (in your harness: ${shippedCommand(DEFAULT_FLOW)} <your idea>)`
       );
       io.out(
         '  Then open the repository in your harness and ask it to call loop_status.'

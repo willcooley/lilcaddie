@@ -147,8 +147,8 @@ the programs on your `PATH`, and for each one:
 2. adds the looprig MCP server to that harness's **own** settings, which it
    reads in every repository
 3. installs the hooks there too
-4. copies looprig's own commands (`/loop-status`, `/loop-next`,
-   `/loop-audit`, `/loop-create`, `/looprig-help`) and its help skill to
+4. copies looprig's own commands (`/looprig-status`, `/looprig-next`,
+   `/looprig-audit`, `/looprig-create`, `/looprig-help`) and its help skill to
    `~/.looprig`, and writes them out in that harness's layout
 
 | Harness     | MCP entry                          | Hooks                     | Commands and skills                               |
@@ -268,7 +268,7 @@ fact that it keeps apart:
 | Derived | Packages, entry points, commands, what imports what, central files | Your manifests and the code map. Never a model  |
 | Judged  | Purpose, architecture, conventions, workflow, pitfalls             | An agent, in the `onboard` flow; you approve it |
 
-`setup` builds the derived part. For the judged part, run `/onboard` in
+`setup` builds the derived part. For the judged part, run `/looprig-onboard` in
 your harness (or `looprig start onboard`): the agent surveys the repository,
 writes five notes as memory, and shows them to you to correct or approve.
 
@@ -278,7 +278,7 @@ ships calls `app_context` before it acts.
 
 It is rebuilt whenever the code map is: `setup`, `update`, `index`, and
 every map tool. When your packages or commands change after the notes were
-written, looprig says the notes are out of date, and `/onboard` rewrites
+written, looprig says the notes are out of date, and `/looprig-onboard` rewrites
 them. It never rewrites them itself.
 
 **What an agent wrote is shown to the next agent as that, and nothing more.**
@@ -465,12 +465,21 @@ looprig flow install bug --set test_command="pnpm test"
 | `teach`        | Making a cheaper model follow an instruction file as well as a stronger one | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                   |
 
 Start one from the terminal, `looprig start bug --goal "<what is wrong>"`, or
-from your harness after `looprig sync`: `/feature <idea>` (and
-`/feature-clarify`, to ask the open questions in its specification), `/bug`, `/migrate`,
-`/tech-debt`, `/product-idea`, `/security`, `/onboard`, `/teach`. `/loop-next`,
-`/loop-status` and `/loop-audit` work with any of them, and `/loop-create`
+from your harness after `looprig sync`: `/looprig-feature <idea>` (and
+`/looprig-feature-clarify`, to ask the open questions in its specification), `/looprig-bug`, `/looprig-migrate`,
+`/looprig-tech-debt`, `/looprig-product-idea`, `/looprig-security`, `/looprig-onboard`, `/looprig-teach`. `/looprig-next`,
+`/looprig-status` and `/looprig-audit` work with any of them, and `/looprig-create`
 helps you write a loop of your own. Every one of these
 commands asks looprig what the application is (`app_context`) before it acts.
+
+Every command and skill looprig ships is named `looprig-<name>`, so none of
+them takes a name you or another tool already use: a flow's skills are
+`looprig-<flow>-<phase>` (`looprig-feature-spec`). Loops keep their plain
+names (`looprig start feature`), and so does anything you write yourself. A
+project set up before the prefix still has the earlier names (`/feature`,
+`/loop-next`): `looprig update` says so for each flow, and
+`looprig flow install <flow> --force` followed by `looprig sync` replaces
+them.
 
 Every run writes its documents into its own folder, `docs/<area>/<slug>/`
 (`docs/features/csv-export/`, `docs/bugs/...`), and every phase ends at a gate
@@ -514,7 +523,7 @@ is the bar. The cheaper one is the student.
 looprig flow install teach \
   --set teacher_command='claude -p --model claude-fable-5-2 --tools "" < {prompt}' \
   --set student_command='claude -p --model claude-haiku-5-5 --tools "" < {prompt}'
-looprig start teach --goal "prompts/support-reply.md"   # or /teach prompts/support-reply.md
+looprig start teach --goal "prompts/support-reply.md"   # or /looprig-teach prompts/support-reply.md
 ```
 
 1. **Benchmark.** The agent writes `docs/teach/<slug>/bench.json`: the
@@ -659,7 +668,7 @@ looprig flow new release
 
 writes a three-phase loop, a skill and a command to edit.
 
-Or have an agent write it with you: `/loop-create` in your harness. It asks
+Or have an agent write it with you: `/looprig-create` in your harness. It asks
 what the stages of the work are and what must be true to leave each one,
 proposes the phases and their gates as a table, and writes the loop, its
 skills and its start command only after you agree. It uses the commands your
@@ -1868,7 +1877,7 @@ understands JSON Schema:
 | Commands from `agents.toml` (shared with dotagents)                                                      | Built, tested against local and `file://` git sources; not against GitHub                                                                                    |
 | Six flows: feature, bug, migration, tech-debt, product-idea, security                                    | Built; each driven end to end in tests with stand-in tools                                                                                                   |
 | Application profile, `app_context`, context-file block                                                   | Built, tested; used on this repository. Block seen loaded by Claude Code                                                                                     |
-| `onboard` flow                                                                                           | Built, tested; run once from `/onboard` in Claude Code; approved by a person                                                                                 |
+| `onboard` flow                                                                                           | Built, tested; run once from `/looprig-onboard` in Claude Code; approved by a person                                                                         |
 | `teach` flow: a student model taught to a teacher model's benchmark score                                | Built; driven end to end in tests with stand-in models. No run with real models yet                                                                          |
 | Security phase in every flow; Semgrep, Trivy, Gitleaks                                                   | Built; tests use stand-ins. Run by hand with the real three, Windows only                                                                                    |
 | Viewer (`looprig view`): eleven pages, live, read-only, on 127.0.0.1                                     | Built, tested; used on this repository, in Chrome on Windows only                                                                                            |

@@ -54,6 +54,11 @@ export interface SharedInstall {
   readonly written: readonly string[];
   /** Files that were already as this looprig ships them. */
   readonly unchanged: readonly string[];
+  /**
+   * Files an earlier looprig copied that this one does not ship, removed
+   * because nobody had changed them.
+   */
+  readonly retired: readonly string[];
 }
 
 function contentHash(content: string): string {
@@ -181,17 +186,39 @@ export function installSharedFiles(
     fs.mkdirSync(path.dirname(file), {recursive: true});
     fs.writeFileSync(file, shipped.get(relative) ?? '');
   }
-  if (shipped.size > 0) {
+  // A file an earlier looprig shipped and this one does not, such as one
+  // under a name it has since changed, is removed if nobody changed it. A
+  // changed one is a person's now: it stays, and stays recorded, so that
+  // removing looprig later still knows it was looprig's.
+  const recorded = new Map(Object.entries(lock));
+  const retired: string[] = [];
+  for (const [relative, hash] of Object.entries(lock)) {
+    if (shipped.has(relative)) continue;
+    const file = path.join(directory, relative);
+    let onDisk: string | null;
+    try {
+      onDisk = fs.readFileSync(file, 'utf8');
+    } catch {
+      onDisk = null;
+    }
+    if (onDisk !== null && contentHash(onDisk) !== hash) continue;
+    fs.rmSync(file, {force: true});
+    removeEmptyParents(directory, file);
+    recorded.delete(relative);
+    if (onDisk !== null) retired.push(relative);
+  }
+  if (shipped.size > 0 || recorded.size > 0) {
     fs.mkdirSync(directory, {recursive: true});
-    // A file an earlier looprig shipped and this one does not stays recorded,
-    // so that removing still knows it for looprig's.
-    const recorded = new Map(Object.entries(lock));
     for (const [relative, content] of shipped) {
       recorded.set(relative, contentHash(content));
     }
     writeLock(directory, recorded);
   }
-  return {written: written.map(shown), unchanged: unchanged.map(shown)};
+  return {
+    written: written.map(shown),
+    unchanged: unchanged.map(shown),
+    retired: retired.map(shown),
+  };
 }
 
 /**
@@ -222,20 +249,24 @@ export function removeSharedFiles(directory: string): {
     }
     fs.rmSync(file, {force: true});
     removed.push(`${SHOWN_DIR}/${relative}`);
-    // A skill's folder, once its last file is gone.
-    let folder = path.dirname(file);
-    while (isInside(directory, folder) && folder !== directory) {
-      try {
-        fs.rmdirSync(folder);
-      } catch {
-        // Still holds something.
-        break;
-      }
-      folder = path.dirname(folder);
-    }
+    removeEmptyParents(directory, file);
   }
   fs.rmSync(path.join(directory, SHARED_LOCK), {force: true});
   return {removed, kept};
+}
+
+/** Removes the folders below `directory` that `file`'s removal left empty. */
+function removeEmptyParents(directory: string, file: string): void {
+  let folder = path.dirname(file);
+  while (isInside(directory, folder) && folder !== directory) {
+    try {
+      fs.rmdirSync(folder);
+    } catch {
+      // Still holds something.
+      return;
+    }
+    folder = path.dirname(folder);
+  }
 }
 
 /** One of looprig's programs, and the built file that is it. */

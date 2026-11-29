@@ -40,5 +40,5 @@
       "default": "gitleaks dir ."
     }
   },
-  "next": "Start it with: looprig start feature --goal \"<the idea>\"  (or /feature <the idea> in your harness)"
+  "next": "Start it with: looprig start feature --goal \"<the idea>\"  (or /looprig-feature <the idea> in your harness)"
 }

@@ -18,6 +18,7 @@ const {
   startCommand,
   shipLoop,
   REPORT_TAIL,
+  named,
 } = require('./lib.cjs');
 
 const FLOW = 'teach';
@@ -390,7 +391,7 @@ const PHASES = [
 for (const phase of PHASES) {
   out(
     FLOW,
-    `skills/${FLOW}-${phase.id}/SKILL.md`,
+    `skills/${named(`${FLOW}-${phase.id}`)}/SKILL.md`,
     renderSkill(FLOW, phase.id, phase.description, phase.spec)
   );
 }
@@ -406,7 +407,7 @@ out(
       phases: PHASES.map(phase => ({
         id: phase.id,
         title: phase.spec.title,
-        skill: `${FLOW}-${phase.id}`,
+        skill: named(`${FLOW}-${phase.id}`),
         ...phase.loop,
       })),
     },
@@ -424,7 +425,7 @@ out(
         'Teach a cheaper model to match a stronger one: benchmark an instruction file with a teacher model, then rewrite it until a student model scores the same.',
       include: ['../shared'],
       variables: VARIABLES,
-      next: 'Start it with: looprig start teach --goal "<the instruction file to teach>"  (or /teach <the instruction file> in your harness). looprig runs the teacher and student commands itself, once per task: check both in .looprig/loops/teach.json first.',
+      next: 'Start it with: looprig start teach --goal "<the instruction file to teach>"  (or /looprig-teach <the instruction file> in your harness). looprig runs the teacher and student commands itself, once per task: check both in .looprig/loops/teach.json first.',
     },
     null,
     2
@@ -465,7 +466,7 @@ ${REPORT_TAIL}`
 );
 out(
   FLOW,
-  `commands/${FLOW}.md`,
+  `commands/${named(FLOW)}.md`,
   `\n---\ndescription: "Teach a cheaper model to follow an instruction file as well as a stronger one, through looprig"\n---\n${startCommand(
     FLOW,
     'the instruction file to teach, and what it is for,'

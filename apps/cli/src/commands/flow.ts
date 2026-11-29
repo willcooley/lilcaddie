@@ -125,6 +125,13 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
       for (const [key, value] of Object.entries(result.variables)) {
         io.out(`  ${key} = ${value}`);
       }
+      if (result.earlier.length > 0) {
+        io.out(
+          args.values['force'] === true
+            ? `Removed ${result.earlier.length} file(s) an earlier looprig installed under the names it used before skills and commands were named looprig-<name>. \`looprig sync\` takes their copies out of each harness.`
+            : `${result.earlier.length} file(s) an earlier looprig installed under the names it used before skills and commands were named looprig-<name> are still here. --force takes them out.`
+        );
+      }
       reportMissingPrograms(io, result.flow.name, result.variables, root);
       // A flow that does not load is worse than no flow: say so now.
       const project = loadProject(root);

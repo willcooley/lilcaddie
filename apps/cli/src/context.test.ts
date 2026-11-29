@@ -105,7 +105,7 @@ describe('setup', () => {
       '✓ CLAUDE.md: looprig’s block added at the end; the rest is as it was.'
     );
     expect(result.out).toContain(
-      'First, have an agent record what this application is: /onboard in your harness'
+      'First, have an agent record what this application is: /looprig-onboard in your harness'
     );
     const file = read('CLAUDE.md');
     expect(file.startsWith('# Acme\n\nOur rules.\n\n<!-- looprig:begin')).toBe(
@@ -113,7 +113,7 @@ describe('setup', () => {
     );
     expect(file).toContain('2. Call `app_context` before working on the code.');
     expect(file).toContain('- test: `pnpm run test`');
-    expect(exists('.claude/commands/onboard.md')).toBe(true);
+    expect(exists('.claude/commands/looprig-onboard.md')).toBe(true);
   });
 
   it('a second run finds the block current and leaves the file as it is', async () => {
@@ -216,7 +216,7 @@ describe('update', () => {
     expect(result.out).toContain(
       '✓ CLAUDE.md: created, holding looprig’s block.'
     );
-    expect(result.out).toContain('/onboard in your harness');
+    expect(result.out).toContain('/looprig-onboard in your harness');
   });
 
   it('--no-context-files leaves the context files alone', async () => {

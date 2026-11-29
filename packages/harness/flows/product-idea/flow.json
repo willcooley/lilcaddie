@@ -3,5 +3,5 @@
   "description": "Take a product idea to a decision: the problem and who has it, what already exists, the solution, a first version as a list of features, the riskiest assumptions, a one-page brief, an audit, and a human go or no-go.",
   "include": ["../shared"],
   "variables": {},
-  "next": "Start it with: looprig start product-idea --goal \"<the idea>\"  (or /product-idea <the idea> in your harness)"
+  "next": "Start it with: looprig start product-idea --goal \"<the idea>\"  (or /looprig-product-idea <the idea> in your harness)"
 }

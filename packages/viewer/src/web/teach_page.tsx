@@ -929,7 +929,7 @@ export function TeachPage({
             giving it the command that runs the teacher model and the one that
             runs the student. Then start a run on an instruction file:{' '}
             <code>looprig start teach --goal "&lt;the file&gt;"</code>, or{' '}
-            <code>/teach &lt;the file&gt;</code> in your harness.
+            <code>/looprig-teach &lt;the file&gt;</code> in your harness.
           </p>
         </Card>
       ) : (

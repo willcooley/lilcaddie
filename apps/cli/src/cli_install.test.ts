@@ -73,11 +73,11 @@ describe('install', () => {
       mcpServers: {looprig: {}},
     });
     expect(readHome('.claude/settings.json')).toContain('hook claude stop');
-    expect(readHome('.claude/commands/loop-status.md')).toContain(
+    expect(readHome('.claude/commands/looprig-status.md')).toContain(
       'loop_status'
     );
     expect(inHome('.claude/skills/looprig-help/SKILL.md')).toBe(true);
-    expect(inHome('.config/opencode/commands/loop-status.md')).toBe(true);
+    expect(inHome('.config/opencode/commands/looprig-status.md')).toBe(true);
     // A flow's skills hold one repository's values; they are not installed here.
     expect(
       fs
@@ -165,18 +165,20 @@ describe('install', () => {
   });
 
   it('refuses to replace a command a person keeps under the same name, before connecting anything', async () => {
-    writeFixture(home, '.claude/commands/loop-status.md', 'mine\n');
+    writeFixture(home, '.claude/commands/looprig-status.md', 'mine\n');
 
     const refused = await looprig('install', '--harness', 'claude');
 
     expect(refused.code).toBe(EXIT_ERROR);
-    expect(refused.err).toContain('.claude/commands/loop-status.md (foreign)');
-    expect(readHome('.claude/commands/loop-status.md')).toBe('mine\n');
+    expect(refused.err).toContain(
+      '.claude/commands/looprig-status.md (foreign)'
+    );
+    expect(readHome('.claude/commands/looprig-status.md')).toBe('mine\n');
     expect(inHome('.claude.json')).toBe(false);
 
     const forced = await looprig('install', '--harness', 'claude', '--force');
     expect(forced.code).toBe(EXIT_OK);
-    expect(readHome('.claude/commands/loop-status.md')).not.toBe('mine\n');
+    expect(readHome('.claude/commands/looprig-status.md')).not.toBe('mine\n');
   });
 
   it('--project installs into this repository, as setup --project does', async () => {
@@ -228,7 +230,7 @@ describe('setup, where looprig is installed for the person', () => {
 
     // The repository's own: its project, and its flows' skills and commands.
     expect(read('agents.toml')).toContain('harnesses = ["claude"]');
-    expect(inRoot('.claude/commands/feature.md')).toBe(true);
+    expect(inRoot('.claude/commands/looprig-feature.md')).toBe(true);
     // Nothing that names this machine was written into it.
     expect(inRoot('.mcp.json')).toBe(false);
     expect(inRoot('.claude/settings.json')).toBe(false);
@@ -320,12 +322,12 @@ describe('uninstall', () => {
     expect(JSON.parse(readHome('.claude/settings.json'))).toEqual({
       model: 'opus',
     });
-    expect(inHome('.claude/commands/loop-status.md')).toBe(false);
+    expect(inHome('.claude/commands/looprig-status.md')).toBe(false);
     expect(inHome('.claude/skills/looprig-help')).toBe(false);
     expect(readHome('.claude/commands/mine.md')).toBe('My own.\n');
     // The repository keeps its project and its own commands.
     expect(inRoot('.looprig/loops/example.json')).toBe(true);
-    expect(inRoot('.claude/commands/feature.md')).toBe(true);
+    expect(inRoot('.claude/commands/looprig-feature.md')).toBe(true);
   });
 
   it('for one harness, leaves the files the others still use', async () => {
@@ -337,7 +339,7 @@ describe('uninstall', () => {
       /MCP server removed from ~\/\.gemini\/settings\.json/
     );
     expect(readHome('.claude.json')).toContain('looprig');
-    expect(inHome('.claude/commands/loop-status.md')).toBe(true);
+    expect(inHome('.claude/commands/looprig-status.md')).toBe(true);
   });
 });
 

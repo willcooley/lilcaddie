@@ -123,7 +123,7 @@ emit({
     'Assess the security of a codebase, or a part of it, by OWASP standards: scope and ASVS level, threat model, automated scans (Semgrep, Trivy, Gitleaks, optionally OSV-Scanner and ZAP), a manual OWASP Top 10 review, triage, remediation behind failing regression tests, a clean re-scan, review, audit and sign-off.',
   loopDescription:
     'A security assessment from scope to sign-off, following the OWASP Top 10:2025 and ASVS 5.0. Documents and scan reports live in docs/security/<slug>/.',
-  next: 'Start it with: looprig start security --goal "<what to assess>"  (or /security <what to assess> in your harness). It needs semgrep, trivy and gitleaks installed, or their commands cleared in .looprig/loops/security.json.',
+  next: 'Start it with: looprig start security --goal "<what to assess>"  (or /looprig-security <what to assess> in your harness). It needs semgrep, trivy and gitleaks installed, or their commands cleared in .looprig/loops/security.json.',
   variables: VARIABLES,
   replacements: [['§implement§ phase', '§fix§ phase']],
   report: `

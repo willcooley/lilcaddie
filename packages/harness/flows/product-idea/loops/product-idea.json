@@ -9,7 +9,7 @@
     {
       "id": "idea",
       "title": "Idea",
-      "skill": "product-idea-idea",
+      "skill": "looprig-product-idea-idea",
       "instructions": "Capture the idea in one page: what it is, who has the problem, what they do today, and why now. Choose a slug and set it as the `slug` output first: every later document lives in docs/products/<slug>/. Do not improve or judge the idea yet.",
       "outputs": {
         "slug": {
@@ -37,7 +37,7 @@
     {
       "id": "problem",
       "title": "Problem",
-      "skill": "product-idea-problem",
+      "skill": "looprig-product-idea-problem",
       "instructions": "Write problem.md: the problem in one sentence, the users, what is actually known with its source, and every unproven belief the idea rests on as numbered assumptions (A-1, ...). Keep belief and evidence apart.",
       "gates": [
         {
@@ -61,7 +61,7 @@
     {
       "id": "research",
       "title": "Market research",
-      "skill": "product-idea-research",
+      "skill": "looprig-product-idea-research",
       "instructions": "Find out what already solves this problem. Search online; list the options including \"do nothing\"; compare them with evidence; and write research.md with the page each claim comes from. Record what you searched and found as evidence of kind `research`. If something already solves it well, say so.",
       "gates": [
         {
@@ -91,7 +91,7 @@
     {
       "id": "solution",
       "title": "Solution",
-      "skill": "product-idea-solution",
+      "skill": "looprig-product-idea-solution",
       "instructions": "Write solution.md from the user's side: the value proposition, how it works step by step, how it differs from every option the research found (name each OPT id), and what it will not do. No technology choices.",
       "gates": [
         {
@@ -124,7 +124,7 @@
     {
       "id": "scope",
       "title": "First version",
-      "skill": "product-idea-scope",
+      "skill": "looprig-product-idea-scope",
       "instructions": "Cut the solution to the smallest first version: features numbered F-1, F-2, ... (seven at most), each naming the user it serves and the assumption it tests; what is left out; success measures as numbers with dates; and the order to build in.",
       "gates": [
         {
@@ -147,7 +147,7 @@
     {
       "id": "risks",
       "title": "Risks and tests",
-      "skill": "product-idea-risks",
+      "skill": "looprig-product-idea-risks",
       "instructions": "Write risks.md: for every assumption (each A id), what happens if it is false, the cheapest test that needs no product built, and the result that would stop the idea, decided now. Add feasibility, costs, and which assumption to test first.",
       "gates": [
         {
@@ -180,7 +180,7 @@
     {
       "id": "security",
       "title": "Security and privacy",
-      "skill": "product-idea-security",
+      "skill": "looprig-product-idea-security",
       "instructions": "Write security.md: the data the product would hold and how sensitive it is, the privacy and legal duties that brings, how it could be abused (numbered AB-1, ...), and the security the first version would need, related to the OWASP Top 10:2025 where one applies.",
       "gates": [
         {
@@ -203,7 +203,7 @@
     {
       "id": "brief",
       "title": "Brief",
-      "skill": "product-idea-brief",
+      "skill": "looprig-product-idea-brief",
       "instructions": "Write brief.md: the one page a person decides from, drawn only from the earlier documents, listing every feature of the first version (each F id), the riskiest assumption and its test, and the open questions. Set `recommendation` to go, no-go or more-research.",
       "outputs": {
         "recommendation": {
@@ -257,7 +257,7 @@
     {
       "id": "audit",
       "title": "Audit",
-      "skill": "product-idea-audit",
+      "skill": "looprig-product-idea-audit",
       "instructions": "Read-only: change no other document. Check the brief against the documents behind it: every assumption tested, every option answered, every feature listed, every claim sourced. Write audit.md and set `audit_verdict`.",
       "protect": [
         "docs/products/*/idea.md",
@@ -303,7 +303,7 @@
     {
       "id": "decision",
       "title": "Decision",
-      "skill": "product-idea-decision",
+      "skill": "looprig-product-idea-decision",
       "instructions": "The idea is written up and audited. Give the person deciding the recommendation, the strongest reason for and against, and the first assumption to test, pointing at brief.md. Then end your turn. Only a human decides: approval is a \"go\".",
       "artifacts": ["product-idea-report"],
       "gates": [

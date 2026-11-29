@@ -49,6 +49,54 @@ const NOT_INSTALLED: ReadonlySet<string> = new Set([MANIFEST, 'README.md']);
 const FLOW_FOLDERS = ['loops', 'gates', 'skills', 'commands', 'artifacts'];
 
 /**
+ * What every skill and command looprig ships is named with: `looprig-<name>`.
+ * They are written into a person's own harness folders, beside their skills
+ * and commands and other tools', so a bare `feature` or `bug` would take a
+ * name that is someone else's. The flow scripts apply the same prefix
+ * (`scripts/flows/lib.cjs`), and `flows_generated.test.ts` holds them to it.
+ */
+export const SHIPPED_PREFIX = 'looprig-';
+
+/** The slash command a harness runs a shipped command by: `/looprig-<name>`. */
+export function shippedCommand(name: string): string {
+  return `/${SHIPPED_PREFIX}${name}`;
+}
+
+/**
+ * Shipped commands whose name changed with more than the prefix: the name
+ * each had before, when it was `/loop-next` and so on.
+ */
+const RENAMED: Readonly<Record<string, string>> = {
+  'looprig-next': 'loop-next',
+  'looprig-status': 'loop-status',
+  'looprig-audit': 'loop-audit',
+  'looprig-create': 'loop-create',
+};
+
+/**
+ * Where an earlier looprig installed a shipped file, before skills and
+ * commands carried the prefix: `skills/looprig-feature-spec/SKILL.md` was
+ * `skills/feature-spec/SKILL.md`. Null for a file that never moved.
+ *
+ * @param relative A path inside a project's `.looprig/`, forward slashes.
+ */
+export function earlierName(relative: string): string | null {
+  const [folder, name, ...rest] = relative.split('/');
+  if (
+    (folder !== 'skills' && folder !== 'commands') ||
+    name?.startsWith(SHIPPED_PREFIX) !== true
+  ) {
+    return null;
+  }
+  const extension = folder === 'commands' ? '.md' : '';
+  const bare = name.slice(0, name.length - extension.length);
+  // looprig's help was always called this.
+  if (bare === `${SHIPPED_PREFIX}help`) return null;
+  const before = RENAMED[bare] ?? bare.slice(SHIPPED_PREFIX.length);
+  return [folder, `${before}${extension}`, ...rest].join('/');
+}
+
+/**
  * Where the built-in flows may be, relative to this file: beside the package
  * when it runs from its own files, or beside the file when everything has
  * been bundled into one.
@@ -92,6 +140,12 @@ export interface FlowInstall {
   readonly unchanged: readonly string[];
   /** The value each variable took. */
   readonly variables: Readonly<Record<string, string>>;
+  /**
+   * Files an earlier looprig installed under a name without the prefix,
+   * relative to the repository root. Removed when the install was forced;
+   * otherwise still there, beside the new ones.
+   */
+  readonly earlier: readonly string[];
 }
 
 function invalid(label: string, problem: string, hint: string): never {
@@ -180,7 +234,9 @@ function tokenOf(variable: string): string {
  * @param root The repository root.
  * @param options.variables Values for the flow's variables; the rest take
  *     their defaults.
- * @param options.force Replace files that differ from the flow's.
+ * @param options.force Replace files that differ from the flow's, and
+ *     remove the files an earlier looprig installed for a built-in flow
+ *     under its names before they carried the prefix.
  * @throws LooprigError `E_INVALID_INPUT` for a variable the flow does not
  *     have, `E_INVALID_DEFINITION` for a flow that holds something it may
  *     not install, and `E_SYNC_CONFLICT` when files already there differ.
@@ -292,12 +348,84 @@ export function installFlow(
       }
     );
   }
+  const earlier = earlierFiles(root, flow, [...planned.keys()]);
   for (const relative of written) {
     const file = path.join(root, relative);
     fs.mkdirSync(path.dirname(file), {recursive: true});
     fs.writeFileSync(file, planned.get(relative) ?? '');
   }
-  return {flow: flow.manifest, written, unchanged, variables};
+  if (options.force === true) {
+    for (const relative of earlier) {
+      fs.rmSync(path.join(root, relative), {force: true});
+      removeEmptyFolders(root, relative);
+    }
+  }
+  return {flow: flow.manifest, written, unchanged, variables, earlier};
+}
+
+/**
+ * The files of `flow` that an earlier looprig installed into this project
+ * under their names before the prefix, and that are still there. Only
+ * looprig's own flows ever had such names.
+ *
+ * @param planned The flow's files, as paths relative to the repository
+ *     root; every file it holds when not given.
+ */
+function earlierFiles(
+  root: string,
+  flow: Flow,
+  planned?: readonly string[]
+): string[] {
+  if (!flow.builtIn) return [];
+  const paths =
+    planned ??
+    [
+      ...flow.manifest.include.map(included =>
+        path.resolve(flow.directory, included)
+      ),
+      flow.directory,
+    ].flatMap(source =>
+      isDirectory(source)
+        ? walkFiles(source).map(
+            relative => `${PROJECT_DIR}/${toPosix(relative)}`
+          )
+        : []
+    );
+  return [
+    ...new Set(
+      paths.flatMap(relative => {
+        const before = earlierName(relative.slice(PROJECT_DIR.length + 1));
+        return before === null ? [] : [`${PROJECT_DIR}/${before}`];
+      })
+    ),
+  ]
+    .filter(relative => fs.existsSync(path.join(root, relative)))
+    .sort();
+}
+
+/**
+ * Whether this project still holds `flow` as an earlier looprig installed
+ * it, with its skills and commands under their names before the prefix.
+ */
+export function hasEarlierNames(root: string, flow: Flow): boolean {
+  return earlierFiles(root, flow).length > 0;
+}
+
+/**
+ * Removes the folders a removed file leaves empty, up to the folder of
+ * skills or commands it was in.
+ */
+function removeEmptyFolders(root: string, relative: string): void {
+  let folder = path.posix.dirname(relative);
+  while (folder.split('/').length > 2) {
+    try {
+      // Refuses a folder that still holds something, which ends the walk.
+      fs.rmdirSync(path.join(root, folder));
+    } catch {
+      return;
+    }
+    folder = path.posix.dirname(folder);
+  }
 }
 
 /** A program a flow's gates will run that is not on this machine. */

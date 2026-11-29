@@ -267,7 +267,7 @@ describe('the flows looprig ships', () => {
       const loop = project.loops.get(name);
       expect(loop).toBeDefined();
       for (const phase of loop?.phases ?? []) {
-        expect(phase.skill, phase.id).toBe(`${name}-${phase.id}`);
+        expect(phase.skill, phase.id).toBe(`looprig-${name}-${phase.id}`);
         expect(exists(`.looprig/skills/${phase.skill ?? ''}/SKILL.md`)).toBe(
           true
         );
@@ -303,12 +303,12 @@ describe('the flows looprig ships', () => {
       install(name);
       const skills = fs
         .readdirSync(path.join(root, '.looprig/skills'))
-        .filter(skill => skill.startsWith(`${name}-`));
+        .filter(skill => skill.startsWith(`looprig-${name}-`));
       // One skill per phase: none missing, and none left over.
       const phases = loadProject(root).loops.get(name)?.phases ?? [];
       expect(phases.length).toBeGreaterThan(2);
       expect(skills.sort()).toEqual(
-        phases.map(phase => `${name}-${phase.id}`).sort()
+        phases.map(phase => `looprig-${name}-${phase.id}`).sort()
       );
       for (const skill of skills) {
         const text = read(`.looprig/skills/${skill}/SKILL.md`);
@@ -329,7 +329,7 @@ describe('the flows looprig ships', () => {
           'You MUST NOT declare this phase finished'
         );
         // The first step names the phase the skill is for.
-        const phase = skill.slice(name.length + 1);
+        const phase = skill.slice(`looprig-${name}-`.length);
         expect(text, skill).toContain(`Confirm the phase is \`${phase}\``);
       }
     }
@@ -359,25 +359,28 @@ describe('the flows looprig ships', () => {
     // One skill per phase of each flow, and the one every flow shares.
     expect(synced.skills).toHaveLength(16 + 11 + 15 + 15 + 10 + 12 + 3 + 5 + 1);
     expect(synced.commands).toEqual([
-      'bug',
-      'feature',
-      'feature-clarify',
-      'loop-audit',
-      'loop-create',
-      'loop-next',
-      'loop-status',
+      'looprig-audit',
+      'looprig-bug',
+      'looprig-create',
+      'looprig-feature',
+      'looprig-feature-clarify',
       'looprig-help',
-      'migrate',
-      'onboard',
-      'product-idea',
-      'security',
-      'teach',
-      'tech-debt',
+      'looprig-migrate',
+      'looprig-next',
+      'looprig-onboard',
+      'looprig-product-idea',
+      'looprig-security',
+      'looprig-status',
+      'looprig-teach',
+      'looprig-tech-debt',
     ]);
-    expect(read('.claude/skills/feature-plan/SKILL.md')).toContain(
-      'name: feature-plan'
+    expect(
+      synced.skills.filter(skill => !skill.startsWith('looprig-'))
+    ).toEqual([]);
+    expect(read('.claude/skills/looprig-feature-plan/SKILL.md')).toContain(
+      'name: looprig-feature-plan'
     );
-    expect(read('.gemini/commands/migrate.toml')).toContain('{{args}}');
+    expect(read('.gemini/commands/looprig-migrate.toml')).toContain('{{args}}');
   });
 
   it('every command asks looprig what the application is before it acts', () => {
@@ -394,7 +397,7 @@ describe('the flows looprig ships', () => {
 
   it('the create command teaches gates the loop schema accepts, each one as written', () => {
     install('feature');
-    const command = read('.looprig/commands/loop-create.md');
+    const command = read('.looprig/commands/looprig-create.md');
     const gates = [...command.matchAll(/`(\{"type": "[^`]+\})`/g)].map(
       found => found[1] ?? ''
     );
@@ -432,7 +435,7 @@ describe('the flows looprig ships', () => {
 
   it('the create command says of grep, timeouts and failure what the engine does', async () => {
     install('feature');
-    const command = read('.looprig/commands/loop-create.md');
+    const command = read('.looprig/commands/looprig-create.md');
     write(
       '.looprig/loops/made.json',
       JSON.stringify({
@@ -470,7 +473,7 @@ describe('the flows looprig ships', () => {
 
   it('the create command’s start-command template is one sync accepts, and never names a run’s arguments itself', () => {
     install('feature');
-    const command = read('.looprig/commands/loop-create.md');
+    const command = read('.looprig/commands/looprig-create.md');
     const template = /```markdown\n([\s\S]*?)\n {3}```/.exec(command)?.[1];
 
     expect(template).toBeDefined();
@@ -497,7 +500,7 @@ describe('the flows looprig ships', () => {
 
   it('the create command writes nothing before the person agrees, and never starts a run', () => {
     install('feature');
-    const command = read('.looprig/commands/loop-create.md');
+    const command = read('.looprig/commands/looprig-create.md');
 
     expect(command).toContain(
       'You MUST NOT write any file before I agree to the proposal in step 6.'
@@ -546,7 +549,7 @@ describe('the flows looprig ships', () => {
 
   it('is the project’s own once installed: edits are kept unless forced', () => {
     install('feature');
-    const file = '.looprig/skills/feature-idea/SKILL.md';
+    const file = '.looprig/skills/looprig-feature-idea/SKILL.md';
     write(file, 'our own version\n');
     const error = thrownBy(() => {
       install('feature');
@@ -559,7 +562,49 @@ describe('the flows looprig ships', () => {
       variables: testVariables('feature'),
       force: true,
     });
-    expect(read(file)).toContain('name: feature-idea');
+    expect(read(file)).toContain('name: looprig-feature-idea');
+  });
+
+  it('takes out what an earlier looprig installed under the names before the prefix, only when forced', () => {
+    // As an earlier looprig left it: the same flow, its files unprefixed.
+    write(
+      '.looprig/skills/feature-idea/SKILL.md',
+      '---\nname: feature-idea\n---\n'
+    );
+    write('.looprig/commands/feature.md', 'Start a feature.\n');
+    write('.looprig/commands/loop-next.md', 'Continue.\n');
+    // Never looprig's: a skill of the person's own is not touched.
+    write('.looprig/skills/our-review/SKILL.md', '# ours\n');
+
+    const kept = installFlow(root, findFlow('feature', root), {
+      variables: testVariables('feature'),
+    });
+    expect(kept.earlier).toEqual([
+      '.looprig/commands/feature.md',
+      '.looprig/commands/loop-next.md',
+      '.looprig/skills/feature-idea/SKILL.md',
+    ]);
+    expect(fs.existsSync(path.join(root, '.looprig/commands/feature.md'))).toBe(
+      true
+    );
+
+    const forced = installFlow(root, findFlow('feature', root), {
+      variables: testVariables('feature'),
+      force: true,
+    });
+    expect(forced.earlier).toHaveLength(3);
+    for (const file of forced.earlier) {
+      expect(fs.existsSync(path.join(root, file)), file).toBe(false);
+    }
+    expect(fs.existsSync(path.join(root, '.looprig/skills/feature-idea'))).toBe(
+      false
+    );
+    expect(read('.looprig/skills/our-review/SKILL.md')).toBe('# ours\n');
+    expect(
+      installFlow(root, findFlow('feature', root), {
+        variables: testVariables('feature'),
+      }).earlier
+    ).toEqual([]);
   });
 
   it('installing twice changes nothing', () => {
@@ -1512,7 +1557,7 @@ describe('the migration flow, run', () => {
       'audit',
       'ship',
     ]);
-    expect(read('.looprig/skills/tech-debt-scope/SKILL.md')).toContain(
+    expect(read('.looprig/skills/looprig-tech-debt-scope/SKILL.md')).toContain(
       '## Why now'
     );
     expect(read('.looprig/loops/tech-debt.json')).toContain('"area": "debt"');

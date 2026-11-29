@@ -133,10 +133,10 @@ Known rough edges:
   is there in line with the recorded commands (`sync --check` reports one
   that is not). Claude Code has been seen to load the block, on this
   repository; the other three harnesses have not.
-- `/onboard` and `/loop-create` have each been run from their slash
-  commands in Claude Code, headless, with the MCP tools: `/onboard` on this
+- `/looprig-onboard` and `/looprig-create` have each been run from their slash
+  commands in Claude Code, headless, with the MCP tools: `/looprig-onboard` on this
   repository, where a person then approved its notes and the run completed,
-  and `/loop-create` on a copy of it,
+  and `/looprig-create` on a copy of it,
   over three turns, with the person's answers typed in by the agent that
   was testing it. Before that, each was followed once through the CLI by a
   model that had not seen the repository, and what those found unclear was

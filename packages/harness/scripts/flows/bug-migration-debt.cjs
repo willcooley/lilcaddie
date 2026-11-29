@@ -26,7 +26,7 @@ const {
 // ------------------------------------------------------------------ shared
 out(
   'shared',
-  'commands/loop-next.md',
+  'commands/looprig-next.md',
   `
 ---
 description: "Continue the current looprig run: do the current phase and advance"
@@ -64,7 +64,7 @@ Rules:
 );
 out(
   'shared',
-  'commands/loop-status.md',
+  'commands/looprig-status.md',
   `
 ---
 description: "Show where the current looprig run stands, changing nothing"
@@ -95,7 +95,7 @@ Rules:
 );
 out(
   'shared',
-  'commands/loop-audit.md',
+  'commands/looprig-audit.md',
   `
 ---
 description: "Audit the current looprig run for gaps and contradictions, changing nothing"
@@ -209,7 +209,7 @@ Rules:
 
 out(
   'shared',
-  'commands/loop-create.md',
+  'commands/looprig-create.md',
   `
 ---
 description: "Create a loop of your own: answer a few questions, agree the design, and get its phases, gates, skills and start command written"
@@ -417,7 +417,7 @@ const fresh = (description, spec) => ({description, spec});
       'Fix a bug: report it precisely, reproduce it with a failing test, find the root cause, plan, fix, and prove it is gone.',
     loopDescription:
       'A bug from report to shipping approval. Every phase leaves a document in docs/bugs/<slug>/ and ends at a gate.',
-    next: 'Start it with: looprig start bug --goal "<what is wrong>"  (or /bug <what is wrong> in your harness)',
+    next: 'Start it with: looprig start bug --goal "<what is wrong>"  (or /looprig-bug <what is wrong> in your harness)',
     variables: {...VARIABLES, ...SECURITY_VARIABLES},
     replacements,
     report: `
@@ -1486,7 +1486,7 @@ preserving({
     "Move code from one library, framework, version or pattern to another without changing behaviour: scope, investigation, research, impact, tests that pin today's behaviour, mutation testing to prove them, plan, migrate, re-test, review, parity verification, audit.",
   loopDescription:
     'A migration from scope to shipping approval. Behaviour is pinned by tests, and the tests are proven by mutation testing, before anything is moved. Documents live in docs/migrations/<slug>/.',
-  next: 'Start it with: looprig start migration --goal "<from what, to what>"  (or /migrate <from what, to what> in your harness)',
+  next: 'Start it with: looprig start migration --goal "<from what, to what>"  (or /looprig-migrate <from what, to what> in your harness)',
   scopeDescription:
     'Use when a looprig migration run is in its scope phase: stating what moves from what to what, and which behaviours must be exactly the same afterwards.',
   scopePurpose:
@@ -1575,7 +1575,7 @@ preserving({
     "Pay down technical debt without changing behaviour: scope and the cost of leaving it, investigation, research, impact, tests that pin today's behaviour, mutation testing to prove them, plan, refactor, re-test, review, parity verification, audit.",
   loopDescription:
     'A piece of technical debt from scope to shipping approval. Behaviour is pinned by tests, and the tests are proven by mutation testing, before anything is restructured. Documents live in docs/debt/<slug>/.',
-  next: 'Start it with: looprig start tech-debt --goal "<the debt>"  (or /tech-debt <the debt> in your harness)',
+  next: 'Start it with: looprig start tech-debt --goal "<the debt>"  (or /looprig-tech-debt <the debt> in your harness)',
   scopeDescription:
     'Use when a looprig tech-debt run is in its scope phase: stating which debt is being paid down, why now, and which behaviours must be exactly the same afterwards.',
   scopePurpose:

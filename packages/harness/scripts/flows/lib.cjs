@@ -25,7 +25,30 @@ SPECS.audit.spec.read = SPECS.audit.spec.read.map(line =>
 const FLOWS =
   process.env.LOOPRIG_FLOWS_OUT || path.join(__dirname, '..', '..', 'flows');
 const tick = text => text.replaceAll('§', '`');
+
+/**
+ * Every skill and command looprig ships starts with this. They are written
+ * into a person's own harness folders too, beside skills and commands of
+ * theirs and of other tools, so a name such as `feature` or `bug` would
+ * take one that is theirs. `out` refuses a skill or command without it.
+ */
+const PREFIX = 'looprig-';
+/** `name` with looprig's prefix, given once. */
+const named = name => (name.startsWith(PREFIX) ? name : `${PREFIX}${name}`);
+/** Whether `rel` is a skill or a command whose name lacks looprig's prefix. */
+function unprefixed(rel) {
+  const [folder, name = ''] = rel.split('/');
+  return (
+    (folder === 'skills' || folder === 'commands') && !name.startsWith(PREFIX)
+  );
+}
+
 function out(flow, rel, text) {
+  if (unprefixed(rel)) {
+    throw new Error(
+      `${flow}/${rel}: a skill or command looprig ships is named ${PREFIX}<name>`
+    );
+  }
   // `flow` and `rel` are written in these scripts, never read from outside,
   // and the check below refuses a path that leaves the folder anyway.
   // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
@@ -52,7 +75,7 @@ const ALWAYS_NOT = [
 function renderSkill(flow, id, description, spec) {
   return `
 ---
-name: ${flow}-${id}
+name: ${named(`${flow}-${id}`)}
 description: ${JSON.stringify(description)}
 ---
 
@@ -651,13 +674,13 @@ function emit(cfg) {
     const description = phase.description ?? adapted.description;
     out(
       cfg.flow,
-      `skills/${cfg.flow}-${phase.id}/SKILL.md`,
+      `skills/${named(`${cfg.flow}-${phase.id}`)}/SKILL.md`,
       renderSkill(cfg.flow, phase.id, description, spec)
     );
     return {
       id: phase.id,
       title: spec.title,
-      skill: `${cfg.flow}-${phase.id}`,
+      skill: named(`${cfg.flow}-${phase.id}`),
       ...phase.loop,
     };
   });
@@ -705,7 +728,7 @@ function emit(cfg) {
   for (const [name, description, body] of cfg.commands) {
     out(
       cfg.flow,
-      `commands/${name}.md`,
+      `commands/${named(name)}.md`,
       `\n---\ndescription: ${JSON.stringify(description)}\n---\n${body.trim()}\n`
     );
   }
@@ -789,7 +812,7 @@ const shipLoop = (g, flow) => ({
       'Build a feature from an idea to shipping approval: spec, investigation, research, impact, plan, architecture, audit, tests first, build, review, verification, final audit.',
     loopDescription:
       'A feature from idea to shipping approval. Every phase leaves a document in docs/features/<slug>/ and ends at a gate.',
-    next: 'Start it with: looprig start feature --goal "<the idea>"  (or /feature <the idea> in your harness)',
+    next: 'Start it with: looprig start feature --goal "<the idea>"  (or /looprig-feature <the idea> in your harness)',
     variables: {...VARIABLES, ...SECURITY_VARIABLES},
     replacements: [],
     report: `
@@ -1127,6 +1150,8 @@ function auditLoop(g, flow, source, ids, instructions) {
 }
 
 module.exports = {
+  PREFIX,
+  named,
   APP_CONTEXT_STEP,
   renderSkill,
   securityLoop,
