@@ -55,19 +55,27 @@ function projectState(tree: GitWorktree): WorkState {
  * The repository's checkouts, the main one first. A folder that is not in a
  * git repository is its own, only, checkout.
  */
-function checkouts(root: string): readonly GitWorktree[] {
-  return (
-    listGitWorktrees(root) ?? [
-      {
-        path: root,
-        head: null,
-        branch: null,
-        main: true,
-        locked: false,
-        prunable: false,
-      },
-    ]
-  );
+function checkouts(root: string): {
+  readonly trees: readonly GitWorktree[];
+  /** False when `root` is not in a git repository. */
+  readonly git: boolean;
+} {
+  const listed = listGitWorktrees(root);
+  return listed === null
+    ? {
+        git: false,
+        trees: [
+          {
+            path: root,
+            head: null,
+            branch: null,
+            main: true,
+            locked: false,
+            prunable: false,
+          },
+        ],
+      }
+    : {git: true, trees: listed};
 }
 
 /**
@@ -80,7 +88,7 @@ function checkouts(root: string): readonly GitWorktree[] {
  */
 export function resolveCheckout(roots: readonly string[], id: string): string {
   const tree = roots
-    .flatMap(root => (fs.existsSync(root) ? checkouts(root) : []))
+    .flatMap(root => (fs.existsSync(root) ? checkouts(root).trees : []))
     .find(found => checkoutId(found.path) === id);
   if (tree === undefined || projectState(tree) !== 'ready') {
     throw new LooprigError(
@@ -165,11 +173,11 @@ export function workView(
   forges: ReadonlyMap<string, Forge> | null,
   started: string = root
 ): WorkView {
-  const trees = checkouts(root);
+  const {trees, git} = checkouts(root);
   const main = trees.find(tree => tree.main) ?? trees[0];
   return {
     application: path.basename(main?.path ?? root),
-    git: listGitWorktrees(root) !== null,
+    git,
     worktrunk: forges !== null,
     items: trees.map(tree =>
       itemView(

@@ -6,6 +6,7 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {hashFiles, isLooprigError, sha256} from '@looprig/shared';
 
 import {
+  allowLongTests,
   exitWith,
   printEnv,
   printFile,
@@ -22,6 +23,9 @@ import {
   type GateRegistry,
   type GateResult,
 } from './gates.js';
+
+// Command gates run shell commands, some of them until they are timed out.
+allowLongTests();
 
 let root: string;
 

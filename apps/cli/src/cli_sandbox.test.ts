@@ -42,8 +42,8 @@ describe('looprig sandbox build', () => {
     );
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/^FROM node:/);
-    expect(result.out).toContain(
-      'npm install -g @anthropic-ai/claude-code @openai/codex'
+    expect(result.out).toMatch(
+      /npm install -g --before=\S+ @anthropic-ai\/claude-code@\S+ @openai\/codex@\S+ /
     );
     expect(result.out).toMatch(
       /docker build --tag looprig-sandbox:local "<context>"$/

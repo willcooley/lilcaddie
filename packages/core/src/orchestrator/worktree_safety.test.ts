@@ -1,0 +1,105 @@
+import {execFileSync} from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
+
+import {allowLongTests} from '@looprig/testing';
+
+import {
+  SAFE_GIT_OPTIONS,
+  changedSince,
+  gitHere,
+  worktreeFingerprint,
+  worktreeState,
+} from './worktree.js';
+
+// One repository, built once with git, is enough for everything asked
+// here: starting git is slow enough on Windows to weigh on the whole suite.
+allowLongTests();
+
+let root: string;
+
+/** What a hostile configuration leaves behind when git runs its program. */
+const FSMONITOR_RAN = 'FSMONITOR_RAN';
+const HOOK_RAN = 'HOOK_RAN';
+
+function git(...args: string[]): void {
+  execFileSync(
+    'git',
+    ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args],
+    {cwd: root, stdio: 'ignore'}
+  );
+}
+
+const ran = (marker: string): boolean => fs.existsSync(path.join(root, marker));
+
+/**
+ * A repository as an agent with write access could leave it: its
+ * configuration names a program for git to run whenever it looks at the
+ * working tree, and a hook that runs whenever a status refreshes the index.
+ * Each only writes a file, so the test can see that it ran.
+ */
+function hostileRepository(): void {
+  git('init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(root, 'a.txt'), 'a\n');
+  git('add', 'a.txt');
+  git('commit', '-q', '-m', 'first');
+  // git runs both through a shell of its own, on every platform.
+  git('config', 'core.fsmonitor', `echo ran > ${FSMONITOR_RAN}; false`);
+  const hook = path.join(root, '.git', 'hooks', 'post-index-change');
+  fs.writeFileSync(hook, `#!/bin/sh\necho ran > ${HOOK_RAN}\n`);
+  fs.chmodSync(hook, 0o755);
+  // Something for a status to find, so that the index is refreshed.
+  fs.appendFileSync(path.join(root, 'a.txt'), 'more\n');
+}
+
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-git-safety-'));
+  hostileRepository();
+});
+
+beforeEach(() => {
+  // Whatever an earlier test let run, this one starts without.
+  for (const marker of [FSMONITOR_RAN, HOOK_RAN]) {
+    fs.rmSync(path.join(root, marker), {force: true});
+  }
+});
+
+afterAll(() => {
+  fs.rmSync(root, {recursive: true, force: true});
+});
+
+describe('git, as looprig runs it', () => {
+  it('is given a repository whose configuration does run programs: the premise', () => {
+    // git as anyone would run it, without looprig's options.
+    execFileSync('git', ['status', '--porcelain'], {
+      cwd: root,
+      stdio: 'ignore',
+    });
+
+    expect(ran(FSMONITOR_RAN)).toBe(true);
+    expect(ran(HOOK_RAN)).toBe(true);
+  });
+
+  it('runs neither the repository’s fsmonitor nor its hooks when asked how the tree stands', () => {
+    expect(gitHere(root, ['status', '--porcelain'])).toContain('a.txt');
+    expect(worktreeFingerprint(root)).not.toBeNull();
+    const state = worktreeState(root);
+    expect(state).not.toBeNull();
+    if (state !== null) expect(changedSince(root, state)).not.toBeNull();
+
+    expect(ran(FSMONITOR_RAN)).toBe(false);
+    expect(ran(HOOK_RAN)).toBe(false);
+  });
+
+  it('switches both off by option, ahead of whatever is asked', () => {
+    expect(SAFE_GIT_OPTIONS).toEqual([
+      '-c',
+      'core.fsmonitor=false',
+      '-c',
+      `core.hooksPath=${os.devNull}`,
+    ]);
+  });
+});

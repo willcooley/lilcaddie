@@ -10,12 +10,17 @@
  * on the allow-list. The container's own home is a Docker volume, so a
  * harness logged in there once stays logged in; no API key is needed.
  *
- * WHAT IT DOES NOT DO: it does not make what the agent leaves in the
- * repository safe. Loop definitions, custom gates and hook settings are files
- * in the repository; the agent can change them in the sandbox, and looprig on
- * the host runs them afterwards. Read the changes before running looprig on
- * the host. And a repository that holds looprig itself (a clone of looprig)
- * gives the agent the program too.
+ * WHAT THE AGENT CANNOT WRITE: the files the host runs afterwards. Loop
+ * definitions, custom gates, the harnesses' hook and MCP settings, and
+ * git's configuration and hooks are mounted read-only for a harness run
+ * in the sandbox ({@link SANDBOX_PROTECTED_PATHS}), and what such a run
+ * created among them is reported when it ends.
+ *
+ * WHAT IT DOES NOT DO: it does not make everything the agent leaves in the
+ * repository safe. The agent's own work is run on the host by design: a
+ * gate's command (`npm test`) runs the tests and scripts it wrote. A
+ * protected file that did not exist can be created. And a repository that
+ * holds looprig itself (a clone of looprig) gives the agent the program too.
  *
  * WHERE THE RECORD IS KEPT: by default in the repository's own store, which
  * the host is then kept out of while the container runs. With `state:
@@ -92,8 +97,15 @@ export const SANDBOX_STATE_DIR = '/looprig-state';
 export const SANDBOX_STATES = ['bind', 'volume'] as const;
 export type SandboxState = (typeof SANDBOX_STATES)[number];
 
-/** The base image: Debian, so `better-sqlite3`'s glibc binary is used. */
-export const SANDBOX_BASE_IMAGE = 'node:22-bookworm-slim';
+/**
+ * The base image: Debian, so `better-sqlite3`'s glibc binary is used. Named
+ * by its digest as well as its tag, so that the image built next month is
+ * built on the same bytes as the one built today; the tag is there for a
+ * person to read. Move it deliberately: `docker buildx imagetools inspect
+ * node:22-bookworm-slim` prints the current digest.
+ */
+export const SANDBOX_BASE_IMAGE =
+  'node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb';
 
 /**
  * The environment variables passed into the container when they are set on
@@ -118,6 +130,163 @@ export const SANDBOX_HARNESS_PACKAGES: Readonly<Record<HarnessId, string>> = {
   gemini: '@google/gemini-cli',
   opencode: 'opencode-ai',
 };
+
+/**
+ * The version of each harness the image holds: the newest that was at
+ * least a week old on {@link SANDBOX_RESOLVED_BEFORE}, the same wait this
+ * repository puts on its own dependencies, because most malicious releases
+ * are found and withdrawn within days. An image is what an agent is given
+ * a shell in; what goes into it is chosen, not whatever was newest on the
+ * day it happened to be built. To move one: change it and the date here
+ * together, and build.
+ */
+export const SANDBOX_HARNESS_VERSIONS: Readonly<Record<HarnessId, string>> = {
+  claude: '2.1.330',
+  codex: '0.171.0',
+  gemini: '0.70.0',
+  opencode: '1.19.6',
+};
+
+/**
+ * No package published on or after this instant goes into the image: not a
+ * harness, and not anything a harness depends on. npm resolves every
+ * dependency as the registry stood then (`--before`), so two builds of the
+ * same looprig install the same versions throughout.
+ */
+export const SANDBOX_RESOLVED_BEFORE = '2026-11-22T00:00:00.000Z';
+
+/**
+ * The files in a repository that are run on the person's machine: by
+ * looprig, by a harness, or by git. An agent that could write them in the
+ * sandbox would be choosing what runs outside it afterwards, which is the
+ * one thing a sandbox is for preventing.
+ *
+ *   looprig   loop definitions (a gate's command), custom gates (code looprig
+ *             imports), the policy and invariants, the routes, who may
+ *             approve, and whether the repository is sandboxed at all
+ *   harness   the settings that hold hooks and MCP servers, each of which
+ *             names a command the harness starts
+ *   git       its configuration, which can name programs git runs for any
+ *             command, and its hooks
+ *
+ * Paths are relative to the repository root, with forward slashes. A
+ * directory stands for everything under it.
+ */
+export const SANDBOX_PROTECTED_PATHS: readonly string[] = [
+  `${PROJECT_DIR}/loops`,
+  `${PROJECT_DIR}/gates`,
+  `${PROJECT_DIR}/artifacts`,
+  `${PROJECT_DIR}/config.json`,
+  `${PROJECT_DIR}/orchestrator.json`,
+  `${PROJECT_DIR}/approvers.json`,
+  `${PROJECT_DIR}/sandbox.json`,
+  '.claude/settings.json',
+  '.claude/settings.local.json',
+  '.mcp.json',
+  '.codex/config.toml',
+  '.codex/hooks.json',
+  '.gemini/settings.json',
+  'opencode.json',
+  '.opencode/plugins',
+  'agents.toml',
+  '.git/config',
+  '.git/hooks',
+];
+
+/** Files hashed under one protected directory before the rest are left out. */
+const MAX_SURFACE_FILES = 2_000;
+
+/** What is at `file`: a file, a directory, or nothing that can be mounted. */
+function kindOf(file: string): 'file' | 'directory' | null {
+  try {
+    const stat = fs.statSync(file);
+    return stat.isFile() ? 'file' : stat.isDirectory() ? 'directory' : null;
+  } catch {
+    // Absent, or not readable: there is nothing here to protect or to hash.
+    return null;
+  }
+}
+
+/**
+ * The `docker` arguments that mount every protected path that exists
+ * read-only, over the repository's own read-write mount. The kernel then
+ * refuses a write to one, a file created in one, and a rename or removal
+ * that would replace one, whoever in the container asks.
+ *
+ * A path that does not exist cannot be mounted, so a file an agent creates
+ * where there was none (a first `.claude/settings.json`) is not prevented:
+ * {@link surfaceChanges} is what reports it.
+ */
+function protectedMounts(root: string): string[] {
+  return SANDBOX_PROTECTED_PATHS.filter(
+    relative => kindOf(path.join(root, relative)) !== null
+  ).flatMap(relative => [
+    '--mount',
+    `type=bind,source=${path.join(root, relative)},target=${SANDBOX_WORKDIR}/${relative},readonly`,
+  ]);
+}
+
+/**
+ * A fingerprint of each protected path that exists in the repository at
+ * `root`: the hash of a file, or of every file under a directory with its
+ * name. Take one before a sandboxed run and one after, and
+ * {@link surfaceChanges} says what the run left for the host to execute.
+ */
+export function executableSurface(root: string): ReadonlyMap<string, string> {
+  const surface = new Map<string, string>();
+  for (const relative of SANDBOX_PROTECTED_PATHS) {
+    const file = path.join(root, relative);
+    const kind = kindOf(file);
+    if (kind === null) continue;
+    try {
+      if (kind === 'file') {
+        surface.set(relative, sha256(fs.readFileSync(file)));
+        continue;
+      }
+      const entries = fs
+        .readdirSync(file, {recursive: true, withFileTypes: true})
+        .filter(entry => entry.isFile())
+        .map(entry => path.join(entry.parentPath, entry.name))
+        .sort()
+        .slice(0, MAX_SURFACE_FILES);
+      surface.set(
+        relative,
+        sha256(
+          entries
+            .map(
+              entry =>
+                `${path.relative(file, entry).split(path.sep).join('/')}\0${sha256(fs.readFileSync(entry))}`
+            )
+            .join('\n')
+        )
+      );
+    } catch (error) {
+      // What cannot be read cannot be vouched for: it counts as changed.
+      surface.set(relative, `unreadable: ${errorChain(error)}`);
+    }
+  }
+  return surface;
+}
+
+/**
+ * What differs between two fingerprints of the executable surface, as lines
+ * a person can read: each path that was created, changed or removed.
+ */
+export function surfaceChanges(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>
+): string[] {
+  const changes: string[] = [];
+  for (const relative of SANDBOX_PROTECTED_PATHS) {
+    const was = before.get(relative);
+    const is = after.get(relative);
+    if (was === is) continue;
+    changes.push(
+      `${relative} (${was === undefined ? 'created' : is === undefined ? 'removed' : 'changed'})`
+    );
+  }
+  return changes;
+}
 
 export const SANDBOX_NETWORKS = ['bridge', 'none'] as const;
 export type SandboxNetwork = (typeof SANDBOX_NETWORKS)[number];
@@ -161,9 +330,11 @@ export interface SandboxImageSpec {
  * The Dockerfile of the sandbox image. It expects a build context holding
  * `looprig/`, as {@link writeSandboxContext} lays it out.
  *
- * The harness packages are installed at their latest versions when the image
- * is built, and may run their own install scripts; that happens inside the
- * build, not on the host.
+ * The harness packages are installed at the versions looprig names
+ * ({@link SANDBOX_HARNESS_VERSIONS}), with their dependencies as the registry
+ * stood on {@link SANDBOX_RESOLVED_BEFORE}, on a base image named by digest.
+ * They may run their own install scripts; that happens inside the build,
+ * not on the host.
  */
 export function sandboxDockerfile(spec: SandboxImageSpec): string {
   if (!SEMVER.test(spec.sqliteVersion)) {
@@ -173,7 +344,8 @@ export function sandboxDockerfile(spec: SandboxImageSpec): string {
     );
   }
   const packages = [...new Set(spec.harnesses)].map(
-    harness => SANDBOX_HARNESS_PACKAGES[harness]
+    harness =>
+      `${SANDBOX_HARNESS_PACKAGES[harness]}@${SANDBOX_HARNESS_VERSIONS[harness]}`
   );
   return [
     `FROM ${SANDBOX_BASE_IMAGE}`,
@@ -186,7 +358,10 @@ export function sandboxDockerfile(spec: SandboxImageSpec): string {
     ...(packages.length === 0
       ? []
       : [
-          `RUN npm install -g ${packages.join(' ')} && npm cache clean --force`,
+          '# The harnesses, at chosen versions, with nothing newer beneath them.',
+          `RUN npm install -g --before=${SANDBOX_RESOLVED_BEFORE} ${packages.join(' ')} && npm cache clean --force`,
+          '# A harness that replaced itself with a newer one would undo that.',
+          'ENV DISABLE_AUTOUPDATER=1',
         ]),
     '',
     '# looprig: its command line and its MCP server, one bundled file each,',
@@ -360,6 +535,13 @@ export interface SandboxRunOptions {
    * is left running.
    */
   readonly keys?: string | undefined;
+  /**
+   * Mount the files the host later runs read-only
+   * ({@link SANDBOX_PROTECTED_PATHS}). For a container an agent has a
+   * shell in. Off unless asked, because looprig's own commands run in a
+   * container too, and some of them write those files for a person.
+   */
+  readonly protect?: boolean | undefined;
   /**
    * The user and group ids to run as, where the host has them (not on
    * Windows). Only tests pass it.
@@ -647,6 +829,8 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
     ...(user === undefined ? [] : ['--user', `${user.uid}:${user.gid}`]),
     '--mount',
     `type=bind,source=${root},target=${SANDBOX_WORKDIR}`,
+    // After the repository's own mount, which these lie over.
+    ...(options.protect === true ? protectedMounts(root) : []),
     ...keptHome,
     ...ownStore.mount,
     ...keyMount.mount,

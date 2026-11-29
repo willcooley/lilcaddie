@@ -122,37 +122,41 @@ export function useWatched(selectedRun: string | null): Watched {
   const refresh = useCallback(async (): Promise<void> => {
     try {
       const run = selected.current;
-      const [
-        nextState,
-        nextRecords,
-        nextTeach,
-        nextAgents,
-        nextWork,
-        nextApplications,
-        nextDetail,
-      ] = await Promise.all([
-        read(scoped(API.state), stateSchema),
-        read(scoped(API.records), recordsSchema),
-        read(scoped(API.teach), teachSchema),
-        read(scoped(API.agents), agentsSchema),
-        read(scoped(API.work), workSchema),
-        read(API.applications, applicationsSchema),
-        run === null
-          ? Promise.resolve(null)
-          : read(
-              scoped(`${API.run}${encodeURIComponent(run)}`),
-              runDetailSchema
-            ),
-      ]);
+      const [nextState, nextRecords, nextTeach, nextAgents, nextDetail] =
+        await Promise.all([
+          read(scoped(API.state), stateSchema),
+          read(scoped(API.records), recordsSchema),
+          read(scoped(API.teach), teachSchema),
+          read(scoped(API.agents), agentsSchema),
+          run === null
+            ? Promise.resolve(null)
+            : read(
+                scoped(`${API.run}${encodeURIComponent(run)}`),
+                runDetailSchema
+              ),
+        ]);
       setState(nextState);
       setRecords(nextRecords);
       setTeach(nextTeach);
       setAgents(nextAgents);
-      setWork(nextWork);
-      setApplications(nextApplications);
       // A slow answer for a run the reader has since left is dropped.
       if (selected.current === run) setDetail(nextDetail);
       setProblem(null);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    }
+  }, []);
+
+  // The checkouts and the applications are asked for apart from the rest:
+  // they take git a moment, and no other page should wait on them.
+  const refreshWide = useCallback(async (): Promise<void> => {
+    try {
+      const [nextWork, nextApplications] = await Promise.all([
+        read(scoped(API.work), workSchema),
+        read(API.applications, applicationsSchema),
+      ]);
+      setWork(nextWork);
+      setApplications(nextApplications);
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
     }
@@ -167,12 +171,14 @@ export function useWatched(selectedRun: string | null): Watched {
     const stream = new EventSource(scoped(API.changes));
     const onChange = (): void => {
       void refresh();
+      void refreshWide();
     };
     stream.addEventListener('change', onChange);
     stream.onopen = () => {
       setConnected(true);
       // Whatever happened while disconnected is caught up on here.
       void refresh();
+      void refreshWide();
     };
     stream.onerror = () => {
       setConnected(false);
@@ -181,7 +187,7 @@ export function useWatched(selectedRun: string | null): Watched {
       stream.removeEventListener('change', onChange);
       stream.close();
     };
-  }, [refresh]);
+  }, [refresh, refreshWide]);
 
   return {
     state,

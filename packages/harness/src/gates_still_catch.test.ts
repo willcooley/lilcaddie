@@ -14,7 +14,10 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {z} from 'zod';
 
 import {execCommand} from '@looprig/core';
-import {writeFixture} from '@looprig/testing';
+import {allowLongTests, writeFixture} from '@looprig/testing';
+
+// The gates are run against each case, and some run shell commands.
+allowLongTests();
 
 const GATES = fileURLToPath(new URL('../flows/shared/gates/', import.meta.url));
 const FOLDER = 'docs/features/csv-export';

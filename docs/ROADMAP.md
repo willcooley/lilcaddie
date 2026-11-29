@@ -106,13 +106,14 @@ Known rough edges:
   commands and hooks sent to the sandbox as well (`looprig setup --sandbox`).
   Commands and hooks run in a helper container that is left running, a
   person's approvals in a container of their own with the key mounted
-  read-only, and gate commands on the host through a runner. Open: `git`
-  still runs in the container over the bind mount, which is what makes a
-  session-start hook take about 0.69 s against 0.35 s on the host; a custom
+  read-only, and gate commands and `git` on the host through a runner.
+  Open: a session-start hook still takes about 0.55 s against 0.35 s on the
+  host; a custom
   gate that starts programs itself runs them in the container; the runner
   cannot be reached on a Linux engine without Docker Desktop; an agent on
-  the host that runs `docker` can still reach the volume; and no harness
-  session has been run since the runner and the hook server were added.
+  the host that runs `docker` can still reach the volume; and the one harness
+  session run since the runner and the hook server were added did not
+  exercise the pre-tool refusal.
   Codex, Gemini CLI and OpenCode are not installed on the machine this was
   written on, so only Claude Code has been tried.
 - OpenCode gets no hooks: it loads plugins, and looprig does not generate one.

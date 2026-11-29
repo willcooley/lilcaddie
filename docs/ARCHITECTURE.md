@@ -896,9 +896,20 @@ runner is a way to run commands on the host. A runner that cannot be
 reached is a command that failed; nothing is run in the sandbox instead.
 Run: a command gate that passes only on Windows passed, and an observed
 `node -p process.platform` recorded `win32`, from the command line and
-through the MCP server. Not routed: `git`, which looprig calls directly
-for the working tree's fingerprint, and whatever a custom gate starts
-itself. On a Linux Docker engine without Docker Desktop the container
+through the MCP server; and in a third headless Claude Code session.
+
+`git` goes the same way, to a second request the runner answers
+(`gitOnRunner`, `gitHere`). It has to: the answer depends on the host's
+configuration. On a Windows checkout with `core.autocrlf`, `git` in the
+container reported an unchanged file as modified, which would have made an
+`allow` gate name files nobody touched. looprig asks git from code that is
+not asynchronous, so the asking side waits on a worker thread that makes
+the request; a runner must therefore be another process, which it always
+is. Run: the fingerprint an observed run recorded in the sandbox equalled
+the one the host computes itself, an `allow` gate passed on an untouched
+CRLF checkout, and named exactly the one file changed afterwards. Not
+routed: whatever a custom gate starts itself, and `git` in the container a
+person's signing command gets, which has no network to ask through. On a Linux Docker engine without Docker Desktop the container
 cannot reach the host's loopback address, and this has not been run there.
 
 _The helper._ Starting a container for each command made a hook take about
@@ -910,9 +921,9 @@ and a secret of its own; where it answers is remembered in a file in the
 user's temporary directory. The host's `looprig hook` sends the payload,
 its runner's address and the session's token count, which only the host can
 read, and prints the reply. No container and no program is started: a
-pre-tool hook measured about 0.30 s (0.22 s on the host), a session-start
-hook about 0.69 s (0.35 s), the difference there being `git` over the bind
-mount. Other commands are run inside the helper with `docker exec`. A
+pre-tool hook measured 0.30 to 0.37 s (0.22 s on the host), a
+session-start hook 0.55 to 0.69 s (0.35 s), on a machine that was busy
+both times. Other commands are run inside the helper with `docker exec`. A
 helper that is absent, or does not answer, is started or replaced; four
 hooks doing so at once all succeeded, twice over. `sandbox build` stops
 every helper, so none goes on running an old image; `sandbox stop` and
@@ -954,11 +965,36 @@ Network policy is `bridge` or `none`, with no allow-list of hosts. Nothing
 moves a record from a volume into the repository's store. No harness has been pointed at
 `/opt/looprig/mcp.json`; only a stand-in client has spoken to the server.
 
-**What it does not protect.** The repository is mounted read-write, and
-looprig's definitions, custom gates and the harness's hook settings live in
-it. An agent in the sandbox can change them, and the host runs them
-afterwards. Run pins catch a changed policy, invariant or custom gate for a
-run already started; they do not cover hook settings.
+**What the host runs afterwards.** The repository is mounted read-write, and
+files in it are run on the person's machine later: looprig's definitions and
+custom gates, each harness's hook and MCP settings, and git's configuration
+and hooks. `sandbox run` mounts each of those that exists read-only over the
+repository (`SANDBOX_PROTECTED_PATHS`, `protect` in `sandboxRunArgs`), so
+the kernel refuses the write; `--writable-definitions` leaves them
+writable. A path that does not exist cannot be mounted, so the command
+fingerprints the same list before and after (`executableSurface`) and names
+what was created or changed when the run ends. looprig's own git calls are
+given `-c core.fsmonitor=false -c core.hooksPath=<null>`
+(`SAFE_GIT_OPTIONS`), because git runs both for commands that only read.
+Run on Docker Desktop on Windows (2026-11-29): a container was refused
+each of a loop file, a custom gate, `.mcp.json`, `git config` and a git
+hook, committed its own work, and its new `.claude/settings.json` was
+named afterwards; a repository whose configuration ran a program on a
+plain `git status` ran nothing under looprig's calls.
+
+**The image is chosen, not whatever is newest.** Each harness is installed
+at an exact version (`SANDBOX_HARNESS_VERSIONS`) with `npm install
+--before` a fixed instant, so its dependencies are resolved as the registry
+stood then; the base image is named by digest; `DISABLE_AUTOUPDATER=1` is
+set. Built once with Claude Code: it reported the pinned version.
+
+**What it still does not protect.** The agent's own work is run on the host
+by design: a gate's command runs the tests it wrote, through the host's
+runner. The read-only mounts are for `sandbox run` only; the helper has
+them writable. Run pins catch a changed policy, invariant or custom gate
+for a run already started, and nothing yet asks a person to accept a
+change to these files between runs. A git filter still runs when a person
+runs git. Only Claude Code's updater is known to honour the switch.
 
 ## 10. Decisions
 

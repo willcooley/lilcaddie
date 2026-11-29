@@ -41,6 +41,7 @@ import {
   SANDBOX_HOMES,
   SANDBOX_STATES,
   clearSandboxSetting,
+  executableSurface,
   runInSandbox,
   sandboxBuildArgs,
   sandboxDockerfile,
@@ -48,6 +49,7 @@ import {
   sandboxHelperName,
   sandboxImage,
   sandboxRunArgs,
+  surfaceChanges,
   sandboxStateVolume,
   writeSandboxContext,
   writeSandboxSetting,
@@ -214,6 +216,9 @@ function runOptions(io: CliIo, args: Parsed): SandboxRunOptions {
     network: text(args, 'network'),
     memory: text(args, 'memory'),
     pids: whole(args, 'pids'),
+    // An agent is given a shell here: what the host runs afterwards is
+    // read-only to it unless the person says otherwise.
+    protect: args.values['writable-definitions'] !== true,
     // Standard input is always passed on, so a prompt can be piped in. A
     // terminal is given only when this process has one to give.
     interactive: true,
@@ -874,7 +879,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'sandbox run': {
-    usage: `looprig sandbox run [--state <${SANDBOX_STATES.join('|')}>] [--home <${SANDBOX_HOMES.join('|')}>] [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--memory <4g>] [--pids <n>] [--docker <program>] [--print] -- <command>`,
+    usage: `looprig sandbox run [--state <${SANDBOX_STATES.join('|')}>] [--home <${SANDBOX_HOMES.join('|')}>] [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--memory <4g>] [--pids <n>] [--writable-definitions] [--docker <program>] [--print] -- <command>`,
     summary: `Run a command in the sandbox: a container that holds this repository and nothing else of yours. Only ${SANDBOX_ENV_ALLOWED.join(', ')} and what --env names are passed in. Other looprig commands here are refused until it ends, unless --state volume keeps the sandbox’s record in a Docker volume of its own. In the container, ${SANDBOX_MCP_CONFIG} starts looprig’s MCP server. No API key is needed: log the harness in once inside the sandbox, and its home, a Docker volume, remembers it (--home none does not).`,
     options: {
       image: {type: 'string'},
@@ -886,6 +891,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       pids: {type: 'string'},
       docker: {type: 'string'},
       print: {type: 'boolean'},
+      'writable-definitions': {type: 'boolean'},
     },
     needs: 'nothing',
     run: async ({io, args}) => {
@@ -895,7 +901,23 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         io.out([program, ...sandboxRunArgs(options)].map(shown).join(' '));
         return EXIT_OK;
       }
-      return runInSandbox(options, startDocker(program));
+      const before = executableSurface(options.root);
+      try {
+        return await runInSandbox(options, startDocker(program));
+      } finally {
+        // Said however the run ended: this is what the person must read
+        // before anything here is run on their own machine.
+        const left = surfaceChanges(before, executableSurface(options.root));
+        if (left.length > 0) {
+          io.err(
+            `looprig: the sandboxed run left files that are run on this machine, by looprig, your harness or git:`
+          );
+          for (const change of left) io.err(`  ${change}`);
+          io.err(
+            'Read them (`git status`, `git diff`) before you run looprig, a harness or git here.'
+          );
+        }
+      }
     },
   },
 };

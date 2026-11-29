@@ -36,6 +36,7 @@ import {
   errorChain,
   errorCode,
   isLooprigError,
+  nowIso,
 } from '@looprig/shared';
 
 import {agentsView} from './agents.js';
@@ -99,6 +100,11 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'content-security-policy':
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
 };
+
+/** How long what was worked out about checkouts is given again. */
+const CHECKOUTS_FRESH_MS = 8_000;
+/** Answers kept at once, before they are all let go (ENGINEERING.md D10). */
+const MAX_KEPT = 64;
 
 export interface ViewerOptions {
   /** A directory in the project to show. */
@@ -248,6 +254,26 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   poll.unref();
   keepalive.unref();
 
+  /**
+   * What was last worked out about checkouts, and when. Asking git about
+   * each checkout of each repository takes a second or more, and the page
+   * asks again whenever anything happens; an answer a few seconds old is
+   * given again instead.
+   */
+  const kept = new Map<string, {readonly at: number; readonly view: unknown}>();
+  const lately = <T>(key: string, work: () => T): T => {
+    const now = Date.parse(nowIso());
+    const found = kept.get(key);
+    if (found !== undefined && now - found.at < CHECKOUTS_FRESH_MS) {
+      // Kept under this key by the call below, so it is a T.
+      return found.view as T;
+    }
+    const view = work();
+    if (kept.size >= MAX_KEPT) kept.clear();
+    kept.set(key, {at: now, view});
+    return view;
+  };
+
   const answer = (
     request: http.IncomingMessage,
     response: http.ServerResponse
@@ -321,13 +347,19 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       sendJson(
         response,
         200,
-        workView(checkout, checkout, readWorktrunk(checkout), root)
+        lately(`work:${checkout}`, () =>
+          workView(checkout, checkout, readWorktrunk(checkout), root)
+        )
       );
       return;
     }
 
     if (pathname === API.applications) {
-      sendJson(response, 200, applicationsView(root));
+      sendJson(
+        response,
+        200,
+        lately('applications', () => applicationsView(root))
+      );
       return;
     }
 

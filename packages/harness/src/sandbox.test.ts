@@ -240,8 +240,8 @@ describe('the sandbox image', () => {
   it('installs the harnesses named, looprig, and runs as a user that is not root', () => {
     const dockerfile = sandboxDockerfile(spec);
     expect(dockerfile).toMatch(/^FROM node:22-/);
-    expect(dockerfile).toContain(
-      'npm install -g @anthropic-ai/claude-code @google/gemini-cli'
+    expect(dockerfile).toMatch(
+      /npm install -g --before=\S+ @anthropic-ai\/claude-code@\S+ @google\/gemini-cli@\S+ /
     );
     expect(dockerfile).not.toContain('@openai/codex');
     expect(dockerfile).toContain('COPY looprig /opt/looprig');

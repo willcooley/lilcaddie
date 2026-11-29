@@ -144,13 +144,17 @@ export function readableRoots(started: string): string[] {
   }
 }
 
-function applicationView(root: string, started: string): ApplicationView {
-  const main = mainCheckout(root);
+function applicationView(
+  root: string,
+  main: string,
+  started: string,
+  here: boolean
+): ApplicationView {
   const base = {
     id: checkoutId(main),
     name: path.basename(main),
     path: main,
-    here: canonical(main) === canonical(mainCheckout(started)),
+    here,
   };
   if (!fs.existsSync(root)) {
     return {
@@ -187,10 +191,15 @@ export function applicationsView(started: string): ApplicationsView {
   const seen = new Set<string>();
   const applications: ApplicationView[] = [];
   for (const root of [started, ...listed].slice(0, MAX_APPLICATIONS + 1)) {
-    const key = canonical(mainCheckout(root));
+    // git is asked once for each: it is the slow part of this page.
+    const main = mainCheckout(root);
+    const key = canonical(main);
     if (seen.has(key)) continue;
     seen.add(key);
-    applications.push(applicationView(root, started));
+    // The first is the repository the viewer was started in.
+    applications.push(
+      applicationView(root, main, started, applications.length === 0)
+    );
   }
   return {file: applicationsFile(), problem, applications};
 }

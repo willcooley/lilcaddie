@@ -392,9 +392,7 @@ export function App(): ReactElement {
         {state === null ||
         records === null ||
         teach === null ||
-        agents === null ||
-        work === null ||
-        applications === null ? (
+        agents === null ? (
           <p className="empty">
             {problem === null ? 'Reading the project…' : 'Nothing to show.'}
           </p>
@@ -403,9 +401,19 @@ export function App(): ReactElement {
         ) : route.page === 'overview' ? (
           <Overview state={state} entries={entries} go={go} />
         ) : route.page === 'apps' ? (
-          <AppsPage applications={applications} />
+          applications === null ? (
+            <p className="empty">Reading your applications…</p>
+          ) : (
+            <AppsPage applications={applications} />
+          )
         ) : route.page === 'work' ? (
-          <WorkPage work={work} now={state.now} />
+          work === null ? (
+            <p className="empty">
+              Asking git about this repository’s checkouts…
+            </p>
+          ) : (
+            <WorkPage work={work} now={state.now} />
+          )
         ) : route.page === 'runs' ? (
           route.run === null ? (
             <RunsPage state={state} go={go} />

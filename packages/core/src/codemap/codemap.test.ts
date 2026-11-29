@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {isLooprigError} from '@looprig/shared';
-import {thrownBy, writeFixture} from '@looprig/testing';
+import {allowLongTests, thrownBy, writeFixture} from '@looprig/testing';
 
 import {
   codeMapBriefing,
@@ -17,6 +17,9 @@ import {parseLoop} from '../loop/definition.js';
 import {CODE_LANGUAGES} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {canParse} from './extract.js';
+
+// Each test indexes a source tree, and some build a git repository.
+allowLongTests();
 
 let root: string;
 let store: Store;

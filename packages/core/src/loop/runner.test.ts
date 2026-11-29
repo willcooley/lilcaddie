@@ -1,14 +1,23 @@
+import {spawnSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {Worker} from 'node:worker_threads';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv} from '@looprig/testing';
 
 import {execCommand} from './gates.js';
-import {commandRunner, withCommandRunner} from './remote_exec.js';
+import {
+  changedWorktreeFiles,
+  worktreeFingerprint,
+} from '../orchestrator/worktree.js';
+import {commandRunner, gitOnRunner, withCommandRunner} from './remote_exec.js';
 import {startCommandRunner, type CommandRunner} from './runner.js';
+
+// Each test runs git or a shell command through a runner.
+allowLongTests();
 
 /** Where the asking side is, and where the runner is: two repositories. */
 let here: string;
@@ -156,5 +165,137 @@ describe('a runner', () => {
   it('may be closed twice', async () => {
     await runner.close();
     await runner.close();
+  });
+});
+
+describe('git, asked of a runner', () => {
+  const run = (cwd: string, ...args: string[]): void => {
+    const done = spawnSync('git', args, {cwd, encoding: 'utf8'});
+    if (done.status !== 0) {
+      throw new Error(`git ${args.join(' ')}: ${done.stderr}`);
+    }
+  };
+
+  /** Makes `directory` a repository with one committed file. */
+  function repository(directory: string, file: string): void {
+    run(directory, 'init', '-q');
+    run(directory, 'config', 'user.email', 'test@example.com');
+    run(directory, 'config', 'user.name', 'test');
+    fs.writeFileSync(path.join(directory, file), 'one\n');
+    run(directory, 'add', file);
+    run(directory, 'commit', '-q', '-m', 'first');
+  }
+
+  const ask = async (args: unknown): Promise<unknown> => {
+    const answer = await post(
+      `${runner.localAddress}/git`,
+      JSON.stringify({args})
+    );
+    return answer.json();
+  };
+
+  it('is answered by the runner’s git, about the runner’s repository', async () => {
+    repository(there, 'there.txt');
+    expect(await ask(['ls-files'])).toEqual({stdout: 'there.txt\n'});
+    // A question git cannot answer is "cannot tell", not a failure.
+    expect(await ask(['no-such-command'])).toEqual({stdout: null});
+  });
+
+  it('is refused unless it is a list of arguments, and needs the secret', async () => {
+    for (const body of [
+      '{}',
+      '{"args":[]}',
+      '{"args":"status"}',
+      '{"args":[1]}',
+    ]) {
+      const answer = await post(`${runner.localAddress}/git`, body);
+      expect(answer.status).toBe(400);
+    }
+    const base = runner.localAddress.slice(
+      0,
+      runner.localAddress.lastIndexOf('/')
+    );
+    const wrong = await post(
+      `${base}/${'0'.repeat(64)}/git`,
+      '{"args":["status"]}'
+    );
+    expect(wrong.status).toBe(404);
+  });
+
+  /**
+   * The asking side waits without returning to the event loop, so what it
+   * asks must be another thread or process, as a runner always is in use.
+   * This one speaks the runner's protocol about `directory`.
+   */
+  function runnerElsewhere(directory: string): {
+    readonly address: string;
+    stop(): Promise<number>;
+  } {
+    const ready = new Int32Array(new SharedArrayBuffer(8));
+    const worker = new Worker(
+      `
+      const {workerData} = require('node:worker_threads');
+      const {spawnSync} = require('node:child_process');
+      const server = require('node:http').createServer((request, response) => {
+        let body = '';
+        request.on('data', chunk => (body += chunk));
+        request.on('end', () => {
+          const done = spawnSync('git', JSON.parse(body).args, {
+            cwd: workerData.directory,
+            encoding: 'utf8',
+          });
+          response.end(
+            JSON.stringify({stdout: done.status === 0 ? done.stdout : null})
+          );
+        });
+      });
+      server.listen(0, '127.0.0.1', () => {
+        Atomics.store(workerData.ready, 1, server.address().port);
+        Atomics.store(workerData.ready, 0, 1);
+        Atomics.notify(workerData.ready, 0);
+      });
+      `,
+      {eval: true, workerData: {directory, ready}}
+    );
+    Atomics.wait(ready, 0, 0, 10_000);
+    return {
+      address: `http://127.0.0.1:${Atomics.load(ready, 1)}/secret`,
+      stop: () => worker.terminate(),
+    };
+  }
+
+  it('is what looprig’s questions about the working tree go to', async () => {
+    repository(here, 'here.txt');
+    repository(there, 'there.txt');
+    fs.writeFileSync(path.join(there, 'there.txt'), 'two\n');
+    const elsewhere = runnerElsewhere(there);
+    try {
+      expect(gitOnRunner(elsewhere.address, ['ls-files'])).toBe('there.txt\n');
+      expect(gitOnRunner(elsewhere.address, ['no-such-command'])).toBeNull();
+      expect(changedWorktreeFiles(here)).toEqual([]);
+      // Asked through the runner, `here` is not looked at: the answer is
+      // about where the runner is, as it is for a repository in the sandbox.
+      withCommandRunner(elsewhere.address, () => {
+        expect(changedWorktreeFiles(here)).toEqual(['there.txt']);
+      });
+      const own = worktreeFingerprint(there);
+      expect(own).toMatch(/^[0-9a-f]{16}$/);
+      expect(
+        withCommandRunner(elsewhere.address, () => worktreeFingerprint(there))
+      ).toBe(own);
+    } finally {
+      await elsewhere.stop();
+    }
+  });
+
+  it('is "cannot tell" when the runner is gone, never an answer made here', async () => {
+    repository(here, 'here.txt');
+    const elsewhere = runnerElsewhere(here);
+    await elsewhere.stop();
+    expect(gitOnRunner(elsewhere.address, ['ls-files'])).toBeNull();
+    withCommandRunner(elsewhere.address, () => {
+      expect(worktreeFingerprint(here)).toBeNull();
+      expect(changedWorktreeFiles(here)).toBeNull();
+    });
   });
 });

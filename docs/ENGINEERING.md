@@ -598,6 +598,15 @@ under parallel load. That made the suite fail roughly one run in six until the
 tests stopped launching it. A flaky test is a bug in the test: find the cause,
 do not retry it away.
 
+A test file whose tests run shell commands, git or whole looprig commands
+calls `allowLongTests()` from `@looprig/testing` once, at the top, with a
+comment saying what its tests run. Such a test takes three to six seconds on
+its own and passes the five a test gets by default whenever the machine is
+busy. A test that times out is not only one failure: what it started goes on
+running, and can write into the directory of the test after it. Never give a
+single test a limit of its own, and never raise the limit to hide a test that
+hangs: a hang still fails, a minute later.
+
 ### T6 — Assert on the cause, not the wrapper
 
 When asserting that something was refused, assert **why**, via `errorChain` or

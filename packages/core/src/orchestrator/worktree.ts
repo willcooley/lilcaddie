@@ -1,17 +1,56 @@
 import {spawnSync} from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 import {sha256} from '@looprig/shared';
 
+import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
+
 const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
+/**
+ * Given to every git this module starts, before its command.
+ *
+ * A repository's own `.git/config` can name programs for git to run, and
+ * git runs them for commands that only read: `core.fsmonitor` on any look
+ * at the working tree, and the `post-index-change` hook whenever a status
+ * refreshes the index. An agent that can write the repository (the
+ * sandbox mounts it) could have looprig start a program of its choosing on
+ * the person's machine merely by being asked how the tree stands. looprig
+ * needs neither, so both are switched off for its own calls.
+ *
+ * It does not cover everything a configuration can make git run: a clean
+ * filter named in `.gitattributes` still runs. That needs the
+ * configuration itself kept from being written (the sandbox mounts
+ * `.git/config` read-only) or checked before it is trusted.
+ */
+export const SAFE_GIT_OPTIONS: readonly string[] = [
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  `core.hooksPath=${os.devNull}`,
+];
+
 /** looprig's own state must not count as a change to the working tree. */
 const EXCLUDE_STATE = ':(exclude).looprig/state';
 
-/** Runs git in `root`; returns stdout, or null if it failed for any reason. */
+/**
+ * Runs git in `root`; returns stdout, or null if it failed for any reason.
+ * Where a runner is named (looprig in the sandbox), the host's git is asked
+ * instead: see `gitOnRunner`.
+ */
 function git(root: string, args: readonly string[]): string | null {
-  const result = spawnSync('git', args, {
+  const runner = commandRunner();
+  return runner === undefined ? gitHere(root, args) : gitOnRunner(runner, args);
+}
+
+/**
+ * git, always this machine's: what a runner does with the questions it is
+ * sent. Returns stdout, or null if it failed for any reason.
+ */
+export function gitHere(root: string, args: readonly string[]): string | null {
+  const result = spawnSync('git', [...SAFE_GIT_OPTIONS, ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: GIT_TIMEOUT_MS,

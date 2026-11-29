@@ -29,24 +29,63 @@ with: does anything need me and what is moving (Now), what does the project
 define (Definitions), and what exactly was recorded (Audit). Every page has
 its own address, so it can be linked to, reloaded, and left with Back.
 
-| Group       | Page      | Address       | Shows                                                                                                                                                                                |
-| ----------- | --------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Now         | Home      | `#/`          | One sentence on how things stand, then what is waiting on a person, the runs working now, and recent runs with how each ended                                                        |
-|             | Runs      | `#/runs`      | Every run, sortable, narrowed by state, workflow and search                                                                                                                          |
-|             | A run     | `#/runs/<id>` | One run told from start to finish: see below                                                                                                                                         |
-|             | Teach     | `#/teach`     | A run that teaches a student model                                                                                                                                                   |
-|             | Agents    | `#/agents`    | What agents said to each other: who is talking to whom, the tasks handed over, the messages                                                                                          |
-| Definitions | Workflows | `#/workflows` | Every workflow the project defines, and one of them in full                                                                                                                          |
-| Audit       | Decisions | `#/decisions` | Every question an agent raised, narrowed by how it was answered                                                                                                                      |
-|             | Prompts   | `#/prompts`   | Everything typed into a harness                                                                                                                                                      |
-|             | Activity  | `#/activity`  | What happened, as sentences, each opening to the fields recorded; looprig's own upkeep is left out until asked for. Tool calls, narrowed by where they came from, or to the failures |
-|             | Usage     | `#/usage`     | Tokens: in total, by workflow, by run, and reading by reading. Listed only once there is a reading                                                                                   |
+| Group                  | Page             | Address       | Shows                                                                                                                                                                                |
+| ---------------------- | ---------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Everything you work on | Applications     | `#/apps`      | Every repository on your list, each with one sentence on how its work stands and the items under way in it                                                                           |
+|                        | Work in this one | `#/work`      | This repository checkout by checkout: the branch each is on and the run going on in it                                                                                               |
+| Now                    | Home             | `#/`          | One sentence on how things stand, then what is waiting on a person, the runs working now, and recent runs with how each ended                                                        |
+|                        | Runs             | `#/runs`      | Every run, sortable, narrowed by state, workflow and search                                                                                                                          |
+|                        | A run            | `#/runs/<id>` | One run told from start to finish: see below                                                                                                                                         |
+|                        | Teach            | `#/teach`     | A run that teaches a student model                                                                                                                                                   |
+|                        | Agents           | `#/agents`    | What agents said to each other: who is talking to whom, the tasks handed over, the messages                                                                                          |
+| Definitions            | Workflows        | `#/workflows` | Every workflow the project defines, and one of them in full                                                                                                                          |
+| Audit                  | Decisions        | `#/decisions` | Every question an agent raised, narrowed by how it was answered                                                                                                                      |
+|                        | Prompts          | `#/prompts`   | Everything typed into a harness                                                                                                                                                      |
+|                        | Activity         | `#/activity`  | What happened, as sentences, each opening to the fields recorded; looprig's own upkeep is left out until asked for. Tool calls, narrowed by where they came from, or to the failures |
+|                        | Usage            | `#/usage`     | Tokens: in total, by workflow, by run, and reading by reading. Listed only once there is a reading                                                                                   |
 
 `#/inbox` still answers, with the same list Home shows under "Waiting on
 you"; the count beside Home is that list's length.
 
 The Audit pages read `/api/records`: the same records a run's own page
 shows, across every run, newest first, each linked to the run it came from.
+
+### From every application down to one run
+
+The viewer is read at three widths, each a click from the next:
+
+| Width                  | Page                    | Shows                                                                                                                                                                                                                |
+| ---------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everything you work on | Applications (`#/apps`) | Each repository on your list: how its work stands in a sentence, and one line per item under way (a bug, a feature) with its branch                                                                                  |
+| One repository         | Work (`#/work`)         | Each of its checkouts (git worktrees): its branch, the run going on there, how many files are changed and not committed, and, with [Worktrunk](https://worktrunk.dev) installed, its pull request, checks and marker |
+| One piece of work      | A run (`#/runs/<id>`)   | The run, told from start to finish                                                                                                                                                                                   |
+
+looprig keeps its record inside a working copy (`.looprig/state/`), so each
+checkout has its own. `src/work.ts` reads them side by side.
+
+**Your list of applications** is yours, kept outside every repository in
+`~/.looprig/applications.json` (`LOOPRIG_APPLICATIONS` moves it):
+
+```sh
+looprig view --add <path to a repository>      # put a repository on the list
+looprig view --forget <path to a repository>   # take it off; its record is untouched
+```
+
+**Looking at another checkout.** An address with `?w=<id>` before the `#`
+shows that checkout instead of the one the viewer was started in: every page
+then reads its record, and a strip across the top says so. The id is worked
+out from the checkout's path and looked up again on every request among the
+checkouts git lists for the repository the viewer was started in and for
+those on the list. The viewer reads nowhere else, and never searches the
+disk for projects.
+
+Asking git about every checkout takes a second or more, so these two lists
+are fetched apart from the rest of a page and an answer is kept for eight
+seconds (`CHECKOUTS_FRESH_MS` in `src/server.ts`).
+
+Not handled yet: in the sandbox, questions about a checkout other than the
+sandbox's own go to the host's git about the runner's repository, so the
+Work page there lists only that one correctly.
 
 ### Words before terms
 

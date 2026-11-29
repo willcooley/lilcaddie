@@ -11,7 +11,10 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {z} from 'zod';
 
 import {execCommand} from '@looprig/core';
-import {writeFixture} from '@looprig/testing';
+import {allowLongTests, writeFixture} from '@looprig/testing';
+
+// The gates are run against each case, and some run shell commands.
+allowLongTests();
 
 const CORPUS = fileURLToPath(
   new URL('../fixtures/false-blocks/', import.meta.url)

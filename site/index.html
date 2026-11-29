@@ -2805,6 +2805,18 @@ looprig route             # take it</code></pre>
                 </tr>
                 <tr data-tone="caution">
                   <td>
+                    Sandbox: the files your machine runs afterwards are
+                    read-only to the agent, and the image holds chosen versions
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; run once in a
+                    real container on Windows.
+                    <strong>The network is still open</strong>, and a gate's
+                    command still runs the agent's own tests on your machine
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
                     Messages handed to a session by its hooks: at start, with a
                     prompt, after a tool call, before it stops
                   </td>

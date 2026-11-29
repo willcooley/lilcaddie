@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV, errorChain, isLooprigError, type ErrorCode} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {parseArtifactTemplate, renderArtifact} from './artifact/artifact.js';
 import {describeStatus} from './engine/describe.js';
@@ -22,6 +22,9 @@ import {openRecord} from './project/record.js';
 import {queryActivity} from './activity/activity.js';
 import {queryEvents} from './store/ledger.js';
 import {openStore} from './store/store.js';
+
+// The scenarios run gates' shell commands and git.
+allowLongTests();
 
 let root: string;
 const sessions: OpenProject[] = [];

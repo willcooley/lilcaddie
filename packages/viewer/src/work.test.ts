@@ -5,9 +5,15 @@ import * as path from 'node:path';
 
 import {openProject} from '@looprig/core';
 import {allowLongTests, writeFixture} from '@looprig/testing';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 
-import {CHECKOUT_PARAM, stateSchema, workSchema} from './api.js';
+import {
+  CHECKOUT_PARAM,
+  stateSchema,
+  workSchema,
+  type WorkItemView,
+  type WorkView,
+} from './api.js';
 import {startViewer, type Viewer} from './server.js';
 import {checkoutId, resolveCheckout, workView} from './work.js';
 
@@ -15,9 +21,12 @@ import {checkoutId, resolveCheckout, workView} from './work.js';
 allowLongTests();
 
 let base: string;
+/** The main checkout, on `main`, with a run of its own. */
 let root: string;
+/** A checkout on `fix/login`, with a run and one uncommitted file. */
 let fix: string;
-let viewer: Viewer | undefined;
+let mainRun: string;
+let fixRun: string;
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync(
@@ -37,11 +46,15 @@ function startRun(checkout: string, goal: string): string {
   }
 }
 
-beforeEach(() => {
+/** The checkout on a branch, among those listed. */
+function on(work: WorkView, branch: string): WorkItemView | undefined {
+  return work.items.find(item => item.branch === branch);
+}
+
+beforeAll(() => {
   base = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-work-'));
   root = path.join(base, 'app');
   fix = path.join(base, 'app.fix-login');
-  fs.mkdirSync(root);
   // A project whose definitions are committed and whose record is not, as
   // `looprig init` leaves one: so every checkout has the first, and its own
   // of the second.
@@ -62,62 +75,99 @@ beforeEach(() => {
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'first');
   git(root, 'worktree', 'add', '-q', '-b', 'fix/login', '../app.fix-login');
+  // Three more, each a different way a checkout can have no run to show.
+  git(root, 'worktree', 'add', '-q', '-b', 'spike', '../app.spike');
+  git(root, 'worktree', 'add', '-q', '-b', 'plain', '../app.plain');
+  git(root, 'worktree', 'add', '-q', '-b', 'gone', '../app.gone');
+  fs.rmSync(path.join(base, 'app.plain', '.looprig'), {
+    recursive: true,
+    force: true,
+  });
+  fs.rmSync(path.join(base, 'app.gone'), {recursive: true, force: true});
+
+  mainRun = startRun(root, 'Something on main');
+  fixRun = startRun(fix, 'Login fails for emails with a plus sign');
+  fs.writeFileSync(path.join(fix, 'login.ts'), 'export {};');
+
   // A stand-in page: these tests are about the server, not the bundle.
   writeFixture(base, 'page/index.html', '<!doctype html><title>page</title>');
   writeFixture(base, 'page/app.js', 'export {};');
   writeFixture(base, 'page/app.css', 'body{}');
 });
 
-afterEach(async () => {
-  await viewer?.close();
-  viewer = undefined;
+afterAll(() => {
   fs.rmSync(base, {recursive: true, force: true});
 });
 
 describe('workView', () => {
   it('lists each checkout with its branch and the run going on in it', () => {
-    const runId = startRun(fix, 'Login fails for emails with a plus sign');
-
     const work = workSchema.parse(workView(root, root, null));
     expect(work.application).toBe('app');
     expect(work.git).toBe(true);
     expect(work.worktrunk).toBe(false);
-    expect(work.items.map(item => item.branch)).toEqual(['main', 'fix/login']);
+    // The main checkout first; git chooses the order of the rest.
+    expect(work.items[0]?.branch).toBe('main');
+    expect(work.items.map(item => item.branch).sort()).toEqual([
+      'fix/login',
+      'gone',
+      'main',
+      'plain',
+      'spike',
+    ]);
 
-    const [main, added] = work.items;
-    // Defined everywhere; nothing has run in the main checkout, and reading
-    // it did not make it a record.
-    expect(main).toMatchObject({
+    expect(on(work, 'main')).toMatchObject({
       main: true,
       here: true,
       viewing: true,
-      project: 'unused',
-      run: null,
-      runs: 0,
+      project: 'ready',
+      runs: 1,
     });
-    expect(fs.existsSync(path.join(root, '.looprig', 'state'))).toBe(false);
-    expect(added).toMatchObject({
+    expect(on(work, 'main')?.run?.id).toBe(mainRun);
+    expect(on(work, 'fix/login')).toMatchObject({
       main: false,
       here: false,
       viewing: false,
       project: 'ready',
       runs: 1,
       waiting: 0,
-      changes: 0,
+      // The one file written there and not committed.
+      changes: 1,
       forge: null,
     });
-    expect(added?.run).toMatchObject({
-      id: runId,
+    expect(on(work, 'fix/login')?.run).toMatchObject({
+      id: fixRun,
       loop: 'bugfix',
       goal: 'Login fails for emails with a plus sign',
       live: true,
     });
   });
 
-  it('counts the files changed in a checkout, and adds what Worktrunk knows of its branch', () => {
-    startRun(fix, 'Login fails');
-    fs.writeFileSync(path.join(fix, 'login.ts'), 'export {};');
+  it('says why a checkout has no run, and does not make it a record by looking', () => {
+    const work = workView(root, root, null);
+    // Defined there, never run: reading it leaves it that way.
+    expect(on(work, 'spike')).toMatchObject({
+      project: 'unused',
+      run: null,
+      runs: 0,
+    });
+    expect(
+      fs.existsSync(path.join(base, 'app.spike', '.looprig', 'state'))
+    ).toBe(false);
+    // No looprig project in it.
+    expect(on(work, 'plain')).toMatchObject({
+      project: 'absent',
+      missing: false,
+      run: null,
+    });
+    // Its folder is gone; git still lists it.
+    expect(on(work, 'gone')).toMatchObject({
+      project: 'absent',
+      missing: true,
+      changes: null,
+    });
+  });
 
+  it('adds what Worktrunk knows of a branch, and marks the checkout being looked at', () => {
     const work = workView(
       root,
       fix,
@@ -134,41 +184,24 @@ describe('workView', () => {
         ],
       ])
     );
-    const added = work.items.find(item => item.branch === 'fix/login');
     expect(work.worktrunk).toBe(true);
-    expect(added?.changes).toBe(1);
-    expect(added?.viewing).toBe(true);
-    expect(added?.forge).toMatchObject({pr: {number: 7}, checks: 'running'});
-    // A branch Worktrunk said nothing about has nothing added.
-    expect(work.items.find(item => item.main)?.forge).toBeNull();
-  });
-
-  it('says a checkout has no looprig project, and one whose folder is gone', () => {
-    git(root, 'worktree', 'add', '-q', '-b', 'gone', '../app.gone');
-    fs.rmSync(path.join(base, 'app.gone'), {recursive: true, force: true});
-    git(root, 'rm', '-q', '-r', '--cached', '.looprig');
-    git(root, 'commit', '-q', '-m', 'stop tracking the project');
-    git(root, 'worktree', 'add', '-q', '-b', 'bare-of-it', '../app.plain');
-
-    const work = workView(root, root, null);
-    expect(work.items.find(item => item.branch === 'gone')).toMatchObject({
-      project: 'absent',
-      missing: true,
-      changes: null,
+    expect(on(work, 'fix/login')).toMatchObject({
+      viewing: true,
+      here: false,
+      forge: {pr: {number: 7}, checks: 'running'},
     });
-    expect(work.items.find(item => item.branch === 'bare-of-it')).toMatchObject(
-      {project: 'absent', missing: false, run: null}
-    );
+    // A branch Worktrunk said nothing about has nothing added.
+    expect(on(work, 'main')?.forge).toBeNull();
   });
 
   it('treats a folder outside git as its own only checkout', () => {
-    const plain = path.join(base, 'plain');
-    writeFixture(plain, '.looprig/loops/bugfix.json', {
+    const outside = path.join(base, 'outside');
+    writeFixture(outside, '.looprig/loops/bugfix.json', {
       name: 'bugfix',
       description: 'Reproduce, then fix.',
       phases: [{id: 'reproduce', gates: []}],
     });
-    const work = workView(plain, plain, null);
+    const work = workView(outside, outside, null);
     expect(work.git).toBe(false);
     expect(work.items).toHaveLength(1);
     expect(work.items[0]).toMatchObject({main: true, here: true, branch: null});
@@ -177,7 +210,6 @@ describe('workView', () => {
 
 describe('resolveCheckout', () => {
   it('finds a checkout of this repository by its id, and no other folder', () => {
-    startRun(fix, 'Login fails');
     expect(path.basename(resolveCheckout([root], checkoutId(fix)))).toBe(
       'app.fix-login'
     );
@@ -186,17 +218,20 @@ describe('resolveCheckout', () => {
       /not one of this repository/
     );
     // One of git's, with no record to read yet.
-    expect(() => resolveCheckout([root], checkoutId(root))).toThrow(
-      /no looprig record/
-    );
+    expect(() =>
+      resolveCheckout([root], checkoutId(path.join(base, 'app.spike')))
+    ).toThrow(/no looprig record/);
   });
 });
 
 describe('the viewer, asked about another checkout', () => {
+  let viewer: Viewer | undefined;
+
+  afterAll(async () => {
+    await viewer?.close();
+  });
+
   it('answers with that checkout’s runs, and refuses one it does not know', async () => {
-    const runId = startRun(fix, 'Login fails');
-    // The viewer is started in the main checkout, which needs a record too.
-    startRun(root, 'Something on main');
     viewer = await startViewer({
       cwd: root,
       port: 0,
@@ -206,8 +241,8 @@ describe('the viewer, asked about another checkout', () => {
     const work = workSchema.parse(
       await (await fetch(`${viewer.url}api/work`)).json()
     );
-    const added = work.items.find(item => item.branch === 'fix/login');
-    expect(added?.run?.id).toBe(runId);
+    const added = on(work, 'fix/login');
+    expect(added?.run?.id).toBe(fixRun);
 
     const there = stateSchema.parse(
       await (
@@ -217,7 +252,9 @@ describe('the viewer, asked about another checkout', () => {
       ).json()
     );
     expect(there.project).toBe('app.fix-login');
-    expect(there.runs.map(run => run.goal)).toEqual(['Login fails']);
+    expect(there.runs.map(run => run.goal)).toEqual([
+      'Login fails for emails with a plus sign',
+    ]);
 
     const here = stateSchema.parse(
       await (await fetch(`${viewer.url}api/state`)).json()

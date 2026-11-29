@@ -5,6 +5,9 @@
  * sandbox, and stops it afterwards. While it is up, the sandbox's gates and
  * observed runs are run here, in the repository, with this machine's tools.
  *
+ * It also answers looprig's questions about the working tree with this
+ * machine's `git`, whose configuration is what the checkout was made with.
+ *
  * WHAT IT WILL RUN: any command, as the user, in the repository. That is
  * what a gate is, and exactly what looprig does when it is not sandboxed.
  * It is why the address carries a secret, the runner listens on this
@@ -20,8 +23,9 @@ import * as http from 'node:http';
 
 import {LooprigError, errorChain, isLooprigError} from '@looprig/shared';
 
+import {gitHere} from '../orchestrator/worktree.js';
 import {execCommandHere} from './gates.js';
-import {execRequestSchema} from './remote_exec.js';
+import {execRequestSchema, gitRequestSchema} from './remote_exec.js';
 
 /** A request body is a command line and two settings; anything larger is not one. */
 const MAX_REQUEST_BYTES = 64 * 1024;
@@ -74,6 +78,7 @@ function readBody(request: http.IncomingMessage): Promise<string | null> {
 export async function startCommandRunner(root: string): Promise<CommandRunner> {
   const secret = randomBytes(32).toString('hex');
   const wanted = `/${secret}/exec`;
+  const wantedGit = `/${secret}/git`;
   const reply = (
     response: http.ServerResponse,
     status: number,
@@ -84,9 +89,11 @@ export async function startCommandRunner(root: string): Promise<CommandRunner> {
   };
   const server = http.createServer((request, response) => {
     void (async () => {
-      // One answer for everything that is not this runner's one request, so
-      // that nothing about the address can be learned by trying.
-      if (request.method !== 'POST' || !sameSecret(request.url ?? '', wanted)) {
+      // One answer for everything that is not one of this runner's two
+      // requests, so that nothing about the address can be learned by trying.
+      const url = request.url ?? '';
+      const isGit = sameSecret(url, wantedGit);
+      if (request.method !== 'POST' || !(isGit || sameSecret(url, wanted))) {
         reply(response, 404, {error: 'not found'});
         return;
       }
@@ -97,6 +104,17 @@ export async function startCommandRunner(root: string): Promise<CommandRunner> {
       } catch {
         // Too large, cut short, or not JSON: not a request.
         reply(response, 400, {error: 'the request was not JSON'});
+        return;
+      }
+      if (isGit) {
+        // looprig's questions about the working tree, answered by this
+        // machine's git, with this machine's configuration.
+        const question = gitRequestSchema.safeParse(json);
+        if (!question.success) {
+          reply(response, 400, {error: 'the request was not a git question'});
+          return;
+        }
+        reply(response, 200, {stdout: gitHere(root, question.data.args)});
         return;
       }
       const asked = execRequestSchema.safeParse(json);

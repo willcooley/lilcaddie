@@ -15,6 +15,11 @@
  * reason as its output. Nothing is ever run here instead.
  */
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {
+  MessageChannel,
+  Worker,
+  receiveMessageOnPort,
+} from 'node:worker_threads';
 import {z} from 'zod';
 
 import {ENV, errorChain, readEnv} from '@looprig/shared';
@@ -106,4 +111,109 @@ export async function execOnRunner(
   }
   const result = execResultSchema.safeParse(body);
   return result.success ? result.data : failed('its answer was not a result');
+}
+
+/** What a runner is asked when it is `git` that is to be run. */
+export const gitRequestSchema = z.strictObject({
+  args: z.array(z.string().max(8_000)).min(1).max(500),
+});
+
+/** What it answers: git's standard output, or null when git failed. */
+const gitAnswerSchema = z.object({stdout: z.string().nullable()});
+
+/** As long as git is given where it runs, and a little for the answer. */
+const GIT_ANSWER_MS = 45_000;
+
+/**
+ * A thread that makes requests, so that this one can wait for the answer
+ * without returning to the event loop: looprig asks git questions from
+ * code that is not asynchronous, and cannot be made so cheaply. Written
+ * out as text because the program is bundled into one file, which leaves
+ * no second file to start a thread from.
+ */
+const ASKER = `
+const {parentPort} = require('node:worker_threads');
+parentPort.on('message', async ({url, body, timeoutMs, signal, port}) => {
+  let answer;
+  try {
+    const reply = await fetch(url, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    answer = {ok: reply.ok, text: await reply.text()};
+  } catch (error) {
+    answer = {ok: false, text: ''};
+  }
+  port.postMessage(answer);
+  port.close();
+  Atomics.store(signal, 0, 1);
+  Atomics.notify(signal, 0);
+});
+`;
+
+const askedSchema = z.object({ok: z.boolean(), text: z.string()});
+let asker: Worker | undefined;
+
+/** Posts `body` to `url` and waits here for the answer's text. Never throws. */
+function postAndWait(
+  url: string,
+  body: string,
+  timeoutMs: number
+): string | null {
+  try {
+    if (asker === undefined) {
+      asker = new Worker(ASKER, {eval: true});
+      // It must never be what keeps the process from ending.
+      asker.unref();
+      asker.on('error', () => {
+        asker = undefined;
+      });
+    }
+    const signal = new Int32Array(new SharedArrayBuffer(4));
+    const {port1, port2} = new MessageChannel();
+    asker.postMessage({url, body, timeoutMs, signal, port: port2}, [port2]);
+    // A little longer than the request is given, so that it ends first.
+    Atomics.wait(signal, 0, 0, timeoutMs + 5_000);
+    const received = receiveMessageOnPort(port1);
+    port1.close();
+    const answer = askedSchema.safeParse(received?.message);
+    return answer.success && answer.data.ok ? answer.data.text : null;
+  } catch {
+    // No thread could be started, or it died: there is no answer.
+    return null;
+  }
+}
+
+/**
+ * Asks a runner to run `git` in the repository, and waits for its output.
+ *
+ * git is asked on the host, not in the sandbox, because the answer depends
+ * on the host's configuration: on Windows, git in a Linux container does
+ * not know the checkout's line endings were converted, and calls every
+ * such file changed.
+ *
+ * @returns git's standard output; null when git failed or the runner could
+ *     not be asked. Callers treat null as "cannot tell".
+ */
+export function gitOnRunner(
+  address: string,
+  args: readonly string[]
+): string | null {
+  const text = postAndWait(
+    `${address}/git`,
+    JSON.stringify({args}),
+    GIT_ANSWER_MS
+  );
+  if (text === null) return null;
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // Not an answer: git's output is then not known.
+    return null;
+  }
+  const answer = gitAnswerSchema.safeParse(json);
+  return answer.success ? answer.data.stdout : null;
 }
