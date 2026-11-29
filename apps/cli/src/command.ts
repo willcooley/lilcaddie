@@ -39,6 +39,14 @@ export interface CliIo {
    */
   readonly secret?: (prompt: string) => Promise<string>;
   /**
+   * True when a person is at a terminal: standard input and the error
+   * stream are both one. A command only a person may run is refused
+   * without it. An agent's shell tool pipes both, and a variable cannot
+   * make a pipe a terminal, which is why this is asked of the streams and
+   * not of the environment.
+   */
+  readonly attended?: boolean;
+  /**
    * Runs a looprig command line in the sandbox, for a repository that keeps
    * its record there, and gives its exit code. What it prints goes straight
    * to this process's output. Absent where nothing can be started (the
@@ -100,6 +108,17 @@ export interface CommandBase {
    * it. The person is asked for their key's passphrase before it runs.
    */
   readonly signs?: true;
+  /**
+   * True for a command only a person may run although it signs nothing:
+   * making a key, enrolling one, installing the hooks. Like a command that
+   * signs, it is refused where nobody is at a terminal.
+   */
+  readonly humanOnly?: true;
+}
+
+/** Whether only a person, at a terminal, may run this command. */
+export function isHumanOnly(command: CommandBase): boolean {
+  return command.signs === true || command.humanOnly === true;
 }
 
 /**

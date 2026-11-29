@@ -157,13 +157,22 @@ const gateSchema = z.discriminatedUnion('type', [
      */
     rejectWeak: z.boolean().optional(),
     /**
-     * With `observed`: the commands whose run this gate asks for. Only a run
-     * of exactly one of them counts, so `true` exiting 0 does not stand in
-     * for the tests. The pre-tool hook also sends an agent that starts one
-     * of them in its own shell back to run it through looprig. Absent: any
-     * observed command of the kind counts.
+     * With `observed`, and required by it: the commands whose run this gate
+     * asks for. They are the only commands looprig will observe for the
+     * phase, and only a run of exactly one of them counts, so `true` exiting
+     * 0 does not stand in for the tests. A person writes them here; an agent
+     * never chooses what looprig runs. The pre-tool hook also sends an agent
+     * that starts one of them in its own shell back to run it through
+     * looprig.
      */
     commands: z.array(z.string().trim().min(1)).min(1).optional(),
+    /**
+     * With `observed`: the directory the commands are run in, relative to
+     * the repository root. Absent: the root. Named here, and not by whoever
+     * asks for the run, so that a command cannot be pointed at a directory
+     * made to answer for it.
+     */
+    cwd: z.string().min(1).optional(),
   }),
   z.strictObject({
     ...gateBase,
@@ -386,6 +395,53 @@ export function wantedRunIn(
   return null;
 }
 
+/** A run looprig may observe for a phase, or why it may not. */
+export type ObservableRun =
+  | {
+      readonly allowed: true;
+      /** Where the gate says the command runs; undefined is the root. */
+      readonly cwd: string | undefined;
+    }
+  | {readonly allowed: false; readonly why: string; readonly hint: string};
+
+/**
+ * Says whether looprig may run `command` as observed evidence of `kind` for
+ * a phase: only when a gate of the phase asks for observed evidence of that
+ * kind and names that command. What looprig runs for an agent is therefore
+ * always a command a person wrote into the loop, in the directory they
+ * named, never one the agent composed.
+ */
+export function observableRun(
+  phase: {readonly id: string; readonly gates: readonly GateSpec[]},
+  kind: string,
+  command: string
+): ObservableRun {
+  const wanted = normalizeCommand(command);
+  const asked: string[] = [];
+  for (const gate of phase.gates) {
+    if (gate.type !== 'evidence' || gate.observed !== true) continue;
+    for (const declared of gate.commands ?? []) {
+      const named = normalizeCommand(declared);
+      if (gate.kind === kind && named === wanted) {
+        return {allowed: true, cwd: gate.cwd};
+      }
+      asked.push(`\`${named}\` (kind ${gate.kind})`);
+    }
+  }
+  if (asked.length === 0) {
+    return {
+      allowed: false,
+      why: `Phase "${phase.id}" has no gate that asks looprig to observe a command, so there is nothing for it to run.`,
+      hint: 'Run the command yourself if you need its output, and record what you saw with evidence_add. looprig runs only the commands a gate of the current phase names.',
+    };
+  }
+  return {
+    allowed: false,
+    why: `Phase "${phase.id}" does not ask for \`${wanted}\` as observed evidence of kind "${kind}".`,
+    hint: `It asks for: ${asked.join(', ')}. Run one of those, exactly as written, with its kind. looprig runs only the commands a gate names; which commands those are is a person's decision, made in the loop file.`,
+  };
+}
+
 /** Whether a failing result of this gate blocks its phase. */
 export function isEnforced(gate: {
   readonly mode?: GateMode | undefined;
@@ -509,12 +565,24 @@ function normalizePhase(spec: PhaseSpec, source: string): Phase {
       (gate.expectExit !== undefined ||
         gate.fresh !== undefined ||
         gate.rejectWeak !== undefined ||
-        gate.commands !== undefined)
+        gate.commands !== undefined ||
+        gate.cwd !== undefined)
     ) {
       definitionError(
         where,
-        `evidence gate "${gate.id}" sets expectExit, fresh, rejectWeak or commands without "observed": true.`,
+        `evidence gate "${gate.id}" sets expectExit, fresh, rejectWeak, commands or cwd without "observed": true.`,
         'Those options describe a command looprig ran. Add "observed": true, or remove them.'
+      );
+    }
+    if (
+      gate.type === 'evidence' &&
+      gate.observed === true &&
+      gate.commands === undefined
+    ) {
+      definitionError(
+        where,
+        `evidence gate "${gate.id}" asks for observed evidence without naming the commands it wants run.`,
+        'Add "commands": ["<the command>"], e.g. ["npm test"]. looprig runs only commands a gate names, so that what it runs is chosen by whoever wrote the loop and not by the agent being checked.'
       );
     }
     if (seen.has(gate.id)) {

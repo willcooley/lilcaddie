@@ -8,6 +8,11 @@ import {LooprigError} from './errors.js';
 export const ENV = {
   /** Overrides project root discovery. */
   root: 'LOOPRIG_ROOT',
+  /**
+   * Overrides where a person's own looprig files are kept (by default
+   * `~/.looprig`): their keys, and what they have chosen to trust.
+   */
+  home: 'LOOPRIG_HOME',
   /** Overrides the state store path. */
   db: 'LOOPRIG_DB',
   /** SQLite journal mode: `delete` (default) or `wal`. */
@@ -49,8 +54,6 @@ export const ENV = {
   applications: 'LOOPRIG_APPLICATIONS',
   /** Fixed ISO timestamp for reproducible tests. */
   now: 'LOOPRIG_NOW',
-  /** Escape hatch for tests: allow approvals from agent processes. */
-  allowAgentApproval: 'LOOPRIG_ALLOW_AGENT_APPROVAL',
   /** Set to `1` while gate commands run. */
   gate: 'LOOPRIG_GATE',
   /**
@@ -85,14 +88,48 @@ export function envFlag(name: EnvName): boolean {
 }
 
 /**
- * The environment for a child process: this process's environment plus
- * looprig variables set for the child. Keys are restricted to `EnvName` so a
- * child never receives an unregistered looprig variable.
+ * looprig variables a child process never inherits. Each says something
+ * about the process that holds it which is not true of what it starts: that
+ * a person is acting (`sandboxHuman`, `user`), or where a secret-bearing
+ * service of looprig's own is (`runner`, `helperToken`). A child that needs
+ * one is given it by name, in `extra`.
+ */
+const NOT_INHERITED: readonly EnvName[] = [
+  ENV.sandboxHuman,
+  ENV.user,
+  ENV.runner,
+  ENV.helperToken,
+];
+
+/**
+ * On Windows, tells `cmd.exe` and `CreateProcess` callers that honour it
+ * not to look for a program in the current directory before `PATH`. Without
+ * it a `pnpm.cmd` in a repository is run in place of the real one by any
+ * command line that names `pnpm`.
+ */
+const NO_CURRENT_DIRECTORY_LOOKUP = 'NoDefaultCurrentDirectoryInExePath';
+
+/**
+ * The environment for a child process: this process's environment, without
+ * the looprig variables that must not be passed on, plus those set for the
+ * child. Keys are restricted to `EnvName` so a child never receives an
+ * unregistered looprig variable.
  */
 export function childEnv(
   extra: Readonly<Partial<Record<EnvName, string>>> = {}
 ): NodeJS.ProcessEnv {
-  return {...process.env, ...extra};
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !NOT_INHERITED.some(dropped => dropped === name)
+    )
+  );
+  return {
+    ...inherited,
+    ...(process.platform === 'win32'
+      ? {[NO_CURRENT_DIRECTORY_LOOKUP]: '1'}
+      : {}),
+    ...extra,
+  };
 }
 
 /**
@@ -101,6 +138,8 @@ export function childEnv(
  */
 export const AGENT_ENV_MARKERS: readonly string[] = [
   ENV.driver,
+  // What a gate's command starts is part of a run, never a person.
+  ENV.gate,
   // Whatever runs inside the sandbox is an agent, or was started by one.
   ENV.sandbox,
   'CLAUDECODE',

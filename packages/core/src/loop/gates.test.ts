@@ -59,6 +59,7 @@ function contextFor(
     evidence: () => [],
     outputs: () => ({}),
     approvals: () => [],
+    approvalProblems: () => [],
     artifact: () => null,
     phaseSnapshot: () => ({}),
     fingerprint: () => null,

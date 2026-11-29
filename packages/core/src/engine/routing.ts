@@ -185,6 +185,7 @@ export function routingFacts(
     evidence: () => [],
     outputs: () => recorded,
     approvals: () => [],
+    approvalProblems: () => [],
     artifact: () => null,
     phaseSnapshot: () => ({}),
     fingerprint: () => worktreeFingerprint(root),

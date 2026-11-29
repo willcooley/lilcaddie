@@ -39,7 +39,6 @@ import {
   type KeyObject,
 } from 'node:crypto';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import {z} from 'zod';
 import {
@@ -52,6 +51,7 @@ import {
   readEnv,
   sha256,
   stripBom,
+  userDirectory,
   type RunId,
 } from '@looprig/shared';
 import {
@@ -104,7 +104,7 @@ export type Approver = z.infer<typeof approverSchema>;
 
 /** Where signing keys are kept: `LOOPRIG_KEYS`, or `~/.looprig/keys`. */
 export function keysDirectory(): string {
-  return readEnv(ENV.keys) ?? path.join(os.homedir(), '.looprig', 'keys');
+  return readEnv(ENV.keys) ?? path.join(userDirectory(), 'keys');
 }
 
 /** The short id of a public key: the first 16 hex of its DER's SHA-256. */
@@ -435,7 +435,21 @@ export function emitHuman(
   runId: RunId | null
 ): LedgerEvent {
   const signer = ctx.signer();
-  if (signer === null) return emit(ctx, tx, kind, payload, runId);
+  if (signer === null) {
+    // Where the project enrolls approvers, an unsigned action would be
+    // recorded only to be refused by every gate that reads it. Refuse now,
+    // and say what is missing, rather than record what cannot count.
+    if (ctx.approvers.length > 0) {
+      throw new LooprigError(
+        `This project accepts only signed actions, and no signing key was found in ${keysDirectory()}.`,
+        {
+          code: 'E_HUMAN_ONLY',
+          hint: 'Run the command as the person whose key is enrolled, at their own terminal. A person without a key creates one with `looprig key init` and is enrolled with `looprig key enroll`. Nothing was recorded.',
+        }
+      );
+    }
+    return emit(ctx, tx, kind, payload, runId);
+  }
   const after = ledgerTip(tx)?.hash ?? GENESIS_HASH;
   const signature: EventSignature = {
     key: signer.keyId,

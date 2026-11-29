@@ -114,6 +114,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
       "Human only. Merge looprig's hooks into a harness's settings. --all adds the per-tool-call recorders.",
     options: {command: {type: 'string'}, all: {type: 'boolean'}},
     needs: 'nothing',
+    humanOnly: true,
     run: ({io, args}) => {
       const harness = harnessArgument(args);
       const all = args.values['all'] === true;
@@ -146,6 +147,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
     usage: `looprig hooks uninstall <${HARNESS_IDS.join('|')}>`,
     summary: "Human only. Remove looprig's hooks from a harness's settings.",
     needs: 'nothing',
+    humanOnly: true,
     run: ({io, args}) => {
       const harness = harnessArgument(args);
       reportChange(

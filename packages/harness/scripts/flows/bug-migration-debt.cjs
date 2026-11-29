@@ -226,17 +226,22 @@ Follow these steps exactly, in order.
 Choosing a gate. Use the first row that can check what I said must be true.
 The values shown are examples:
 
-| To require                                 | Gate                                                               |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| A command passes: tests, lint, a build     | §{"type": "command", "run": "npm test"}§                           |
-| A file exists                              | §{"type": "file", "path": "docs/plan.md"}§                         |
-| A file is gone                             | §{"type": "file", "path": "TODO.md", "absent": true}§              |
-| Text is in a file                          | §{"type": "grep", "path": "docs/plan.md", "pattern": "^## Risks"}§ |
-| looprig ran a command itself and it passed | §{"type": "evidence", "kind": "test-run", "observed": true}§       |
-| Something was recorded as done             | §{"type": "evidence", "kind": "review"}§                           |
-| A person approved                          | §{"type": "approval"}§                                             |
+| To require                                 | Gate                                                                                   |
+| ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| A command passes: tests, lint, a build     | §{"type": "command", "run": "npm test"}§                                               |
+| A file exists                              | §{"type": "file", "path": "docs/plan.md"}§                                             |
+| A file is gone                             | §{"type": "file", "path": "TODO.md", "absent": true}§                                  |
+| Text is in a file                          | §{"type": "grep", "path": "docs/plan.md", "pattern": "^## Risks"}§                     |
+| looprig ran a command itself and it passed | §{"type": "evidence", "kind": "test-run", "observed": true, "commands": ["npm test"]}§ |
+| Something was recorded as done             | §{"type": "evidence", "kind": "review"}§                                               |
+| A person approved                          | §{"type": "approval"}§                                                                 |
 
 What the table leaves out:
+
+- An §evidence§ gate with §observed§ must name its §commands§: they are the
+  only commands looprig will run for the phase, and the agent doing the work
+  cannot ask for any other. Use a command §app_context§ lists or one that I
+  gave you, as for a §command§ gate.
 
 - A §command§ gate is stopped after ten minutes. For a full build or a whole
   test suite give it longer, for example §"timeoutMs": 1200000§. An hour is

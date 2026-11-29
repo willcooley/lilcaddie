@@ -52,6 +52,7 @@ import {
   surfaceChanges,
   sandboxStateVolume,
   writeSandboxContext,
+  writeSandboxImage,
   writeSandboxSetting,
   type SandboxRunOptions,
 } from '@looprig/harness';
@@ -64,6 +65,7 @@ import {
   isHookEvent,
   readEnv,
   errorChain,
+  resolveProgram,
   isHarnessId,
   type HarnessId,
 } from '@looprig/shared';
@@ -92,6 +94,24 @@ function dockerProgram(args: Parsed): string {
     );
   }
   return program;
+}
+
+/**
+ * Where the container program is, taken from the PATH and never from the
+ * directory this command runs in: a `docker.exe` in a repository must not
+ * be the one started.
+ *
+ * @throws LooprigError `E_NOT_FOUND` when it is not on the PATH.
+ */
+function locateDocker(program: string): string {
+  const located = resolveProgram(program, process.cwd());
+  if (located === null) {
+    throw new LooprigError(`Could not find "${program}" on the PATH.`, {
+      code: 'E_NOT_FOUND',
+      hint: 'The sandbox needs Docker, installed and running. If it is installed under another name or is not on the PATH, pass --docker <program or path>.',
+    });
+  }
+  return located;
 }
 
 /** Every value given for an option that may be repeated. */
@@ -125,6 +145,7 @@ function startDocker(
 ): (dockerArgs: readonly string[]) => Promise<number> {
   return dockerArgs =>
     new Promise((resolve, reject) => {
+      const located = locateDocker(program);
       // Ctrl+C reaches the container program too, and it stops the
       // container. This process must outlive it, to give the store back.
       const wait = (): void => {
@@ -135,7 +156,7 @@ function startDocker(
       // without a shell; its arguments are built and checked in
       // @looprig/harness.
       // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
-      const child = spawn(program, [...dockerArgs], {
+      const child = spawn(located, [...dockerArgs], {
         stdio: [input === undefined ? 'inherit' : 'pipe', 'inherit', 'inherit'],
         windowsHide: true,
         ...(environment === undefined ? {} : {env: environment}),
@@ -251,10 +272,11 @@ function dockerQuietly(
   environment?: NodeJS.ProcessEnv
 ): Promise<DockerEnded> {
   return new Promise((resolve, reject) => {
-    // `docker` by name, without a shell; its arguments are built and checked
-    // in @looprig/harness.
+    const located = locateDocker('docker');
+    // `docker` from the PATH, without a shell; its arguments are built and
+    // checked in @looprig/harness.
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
-    const child = spawn('docker', [...dockerArgs], {
+    const child = spawn(located, [...dockerArgs], {
       stdio: [
         input === undefined ? 'inherit' : 'pipe',
         output === 'inherit' ? 'inherit' : 'pipe',
@@ -680,10 +702,10 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       ) {
         io.out(await takeRecordAlong(io, root, image));
       }
-      const changed = writeSandboxSetting(root, {
-        state: 'volume',
-        ...(image === undefined ? {} : {image: sandboxImage(image)}),
-      });
+      // In the person's own directory: a repository does not choose what
+      // is run with the means to act on this machine.
+      if (image !== undefined) writeSandboxImage(root, image);
+      const changed = writeSandboxSetting(root, {state: 'volume'});
       io.out(
         changed
           ? `This repository’s record is now kept in the sandbox, in the Docker volume ${sandboxStateVolume(root)}. Commands and hooks run there from now on.`

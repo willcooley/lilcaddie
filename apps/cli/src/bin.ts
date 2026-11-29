@@ -57,6 +57,7 @@ process.exitCode = await runCli(process.argv.slice(2), {
   stdin: readStdin,
   inSandbox: runLooprigInSandbox,
   untilStopped,
+  attended: process.stdin.isTTY && process.stderr.isTTY,
   // Only where a person can be asked, and see that they are being asked.
   ...(process.stdin.isTTY && process.stderr.isTTY
     ? {

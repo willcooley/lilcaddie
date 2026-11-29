@@ -11,6 +11,7 @@
  */
 import {spawnSync} from 'node:child_process';
 
+import {resolveProgram} from '@looprig/shared';
 import {z} from 'zod';
 
 /** Worktrunk is asked, not waited on: a slow answer is no answer. */
@@ -96,7 +97,10 @@ export function parseWorktrunkList(text: string): Map<string, Forge> | null {
  *     answers in a form this does not know.
  */
 export function readWorktrunk(root: string): Map<string, Forge> | null {
-  for (const program of PROGRAMS) {
+  for (const name of PROGRAMS) {
+    // Never a program of that name placed in the repository itself.
+    const program = resolveProgram(name, root);
+    if (program === null) continue;
     const result = spawnSync(program, ['list', '--format=json'], {
       cwd: root,
       encoding: 'utf8',

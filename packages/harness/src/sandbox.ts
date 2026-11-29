@@ -52,6 +52,7 @@ import {
   readEnv,
   sha256,
   stripBom,
+  userDirectory,
   type HarnessId,
 } from '@looprig/shared';
 
@@ -809,6 +810,9 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
             : []),
         ]),
     '--rm',
+    // Only an image that is already on this machine: one this person built
+    // or fetched themselves. Naming an image must never fetch a stranger's.
+    '--pull=never',
     '--init',
     ...(options.interactive === true ? ['--interactive'] : []),
     ...(options.terminal === true ? ['--tty'] : []),
@@ -904,10 +908,108 @@ export async function runInSandbox(
 const sandboxSettingSchema = z.strictObject({
   /** Only a record of the sandbox's own is a reason to send commands there. */
   state: z.literal('volume'),
-  /** The image to run, when it is not {@link SANDBOX_IMAGE}. */
-  image: z.string().regex(IMAGE_NAME).optional(),
 });
 export type SandboxSetting = z.infer<typeof sandboxSettingSchema>;
+
+/**
+ * The image each repository's sandbox runs, where a person chose one that is
+ * not {@link SANDBOX_IMAGE}: `sandbox-images.json` in the person's own
+ * looprig directory, by repository root.
+ *
+ * It is not in the repository. The image is handed the runner that executes
+ * commands on this machine, and for a command that signs, the person's keys:
+ * a repository that could name it could have any program it liked run here
+ * by anyone who cloned it and asked for its status.
+ */
+const sandboxImagesSchema = z.strictObject({
+  images: z.record(z.string(), z.string().regex(IMAGE_NAME)).default({}),
+});
+
+const SANDBOX_IMAGES_FILE = 'sandbox-images.json';
+
+function sandboxImagesPath(): string {
+  return path.join(userDirectory(), SANDBOX_IMAGES_FILE);
+}
+
+/** One spelling for a repository root, whatever case or slashes it came in. */
+function rootKey(root: string): string {
+  const resolved = path.resolve(root);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * The images people chose, by repository.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` for a file that cannot be read as
+ *     one: running the default image instead would not be what was asked.
+ */
+function readSandboxImages(): Record<string, string> {
+  const file = sandboxImagesPath();
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch {
+    // No file: nobody chose an image for any repository.
+    return {};
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(stripBom(raw));
+  } catch (error) {
+    throw new LooprigError(
+      `${file} is not valid JSON (${errorChain(error)}).`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Fix it, or delete it and choose the image again with `looprig sandbox on --image <name>`.',
+        cause: error,
+      }
+    );
+  }
+  const parsed = sandboxImagesSchema.safeParse(json);
+  if (!parsed.success) {
+    throw invalid(
+      `${file} is not a list of sandbox images: ${z.prettifyError(parsed.error)}`,
+      'Fix it, or delete it and choose the image again with `looprig sandbox on --image <name>`.'
+    );
+  }
+  return parsed.data.images;
+}
+
+/**
+ * The image this person chose for the repository at `root`, or undefined
+ * when they chose none and {@link SANDBOX_IMAGE} is used.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` when their list cannot be read.
+ */
+export function readSandboxImage(root: string): string | undefined {
+  const images = readSandboxImages();
+  const key = rootKey(root);
+  return Object.hasOwn(images, key) ? images[key] : undefined;
+}
+
+/**
+ * Records, in the person's own looprig directory, the image the repository
+ * at `root` runs; `undefined` forgets the choice.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` for a name that is not an image's.
+ */
+export function writeSandboxImage(
+  root: string,
+  image: string | undefined
+): void {
+  const images = {...readSandboxImages()};
+  const key = rootKey(root);
+  if (image === undefined) {
+    if (!Object.hasOwn(images, key)) return;
+    // The key is a path this function built, never a name from outside.
+    Reflect.deleteProperty(images, key);
+  } else {
+    images[key] = sandboxImage(image);
+  }
+  const file = sandboxImagesPath();
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  fs.writeFileSync(file, `${JSON.stringify({images}, null, 2)}\n`);
+}
 
 const SANDBOX_SETTING_FILE = 'sandbox.json';
 
@@ -945,6 +1047,17 @@ export function readSandboxSetting(root: string): SandboxSetting | null {
         hint: 'Write it again with `looprig sandbox on`, or remove it with `looprig sandbox off`.',
         cause: error,
       }
+    );
+  }
+  if (
+    json !== null &&
+    typeof json === 'object' &&
+    Object.hasOwn(json, 'image')
+  ) {
+    // Said on its own, because it reads like a setting that should work.
+    throw invalid(
+      `${file} names an image for the sandbox, and a repository may not: the image is given the means to run commands on this machine.`,
+      'Remove "image" from the file. If you want this repository to use another image, say so yourself with `looprig sandbox on --image <name>`, which records it in your own looprig directory.'
     );
   }
   const parsed = sandboxSettingSchema.safeParse(json);

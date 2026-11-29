@@ -7,3 +7,5 @@ export * from './ids.js';
 export * from './numbers.js';
 export * from './text.js';
 export * from './theme.js';
+export * from './program.js';
+export * from './user_dir.js';

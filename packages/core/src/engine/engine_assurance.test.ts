@@ -28,7 +28,7 @@ import type {GateOutcome, GateRegistry} from '../loop/gates.js';
 import {DEFAULT_POLICY, type Policy} from '../loop/policy.js';
 import {staleNote} from '../memory/memory.js';
 import {queryEvents} from '../store/ledger.js';
-import {evidence, events, gateResults} from '../store/schema.js';
+import {approvals, evidence, events, gateResults} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {Engine, type Invariants} from './engine.js';
 import {weakness} from './observe.js';
@@ -132,13 +132,24 @@ async function codeOf(action: () => unknown): Promise<ErrorCode | undefined> {
 const kinds = (): string[] =>
   queryEvents(store.db, {limit: 500}).events.map(event => event.kind);
 
-/** One phase whose only gate wants an observed "test-run". */
-const observedLoop = (options: Record<string, unknown> = {}) => ({
+/** One phase whose only gate wants an observed "test-run" of `commands`. */
+const observedLoop = (
+  commands: readonly string[],
+  options: Record<string, unknown> = {}
+) => ({
   name: 'tested',
   phases: [
     {
       id: 'test',
-      gates: [{type: 'evidence', kind: 'test-run', observed: true, ...options}],
+      gates: [
+        {
+          type: 'evidence',
+          kind: 'test-run',
+          observed: true,
+          commands,
+          ...options,
+        },
+      ],
     },
   ],
 });
@@ -146,7 +157,7 @@ const observedLoop = (options: Record<string, unknown> = {}) => ({
 describe('observed evidence', () => {
   it('counts a run looprig observed, and never one the agent only reports', async () => {
     gitRepository();
-    const engine = engineFor([observedLoop()]);
+    const engine = engineFor([observedLoop([exitWith(0)])]);
     engine.startRun('tested');
     engine.addEvidence({kind: 'test-run', summary: 'All 40 tests pass.'});
 
@@ -167,22 +178,27 @@ describe('observed evidence', () => {
     expect((await engine.advance()).outcome).toBe('completed');
   });
 
-  it('with commands, counts only a run of exactly one of them', async () => {
+  it('runs only a command a gate of the phase names, where the gate says', async () => {
     gitRepository();
     const wanted = exitWith(0);
-    const engine = engineFor([observedLoop({commands: [wanted]})]);
+    const engine = engineFor([observedLoop([wanted])]);
     engine.startRun('tested');
-    // Exits 0 and proves nothing: it is not the command the gate asks for.
-    await engine.observe({kind: 'test-run', command: `${wanted} || exit 0`});
-    const told = await engine.advance();
-    expect(told.outcome).toBe('retry');
-    const [result] = 'results' in told ? told.results : [];
-    expect(result?.message).toContain(
-      '1 ran a command other than the one this gate asks for'
-    );
-    expect(result?.message).toContain(
-      `looprig observe --kind test-run -- ${wanted}`
-    );
+    // An agent does not choose what looprig runs: a command that merely
+    // starts with the wanted one is another command.
+    const refusals = [
+      {kind: 'test-run', command: `${wanted} || exit 0`},
+      // The right command, claimed as evidence of another kind.
+      {kind: 'lint-run', command: wanted},
+      // The right command, pointed at a directory made to answer for it.
+      {kind: 'test-run', command: wanted, cwd: 'elsewhere'},
+    ];
+    for (const refused of refusals) {
+      expect(await codeOf(() => engine.observe(refused))).toBe(
+        'E_INVALID_INPUT'
+      );
+    }
+    expect(store.db.select().from(evidence).all()).toEqual([]);
+    expect((await engine.advance()).outcome).toBe('retry');
     // Spacing is not a difference.
     await engine.observe({kind: 'test-run', command: `  ${wanted}  `});
     expect((await engine.advance()).outcome).toBe('completed');
@@ -190,7 +206,7 @@ describe('observed evidence', () => {
 
   it('records the command, its exit code and the tree it ran on', async () => {
     gitRepository();
-    const engine = engineFor([observedLoop()]);
+    const engine = engineFor([observedLoop([printThenExit('boom', 3)])]);
     engine.startRun('tested');
     const seen = await engine.observe({
       kind: 'test-run',
@@ -216,7 +232,7 @@ describe('observed evidence', () => {
 
   it('does not count a run that failed', async () => {
     gitRepository();
-    const engine = engineFor([observedLoop()]);
+    const engine = engineFor([observedLoop([exitWith(1)])]);
     engine.startRun('tested');
     await engine.observe({kind: 'test-run', command: exitWith(1)});
     const [result] = await engine.checkGates();
@@ -227,7 +243,7 @@ describe('observed evidence', () => {
   it('does not count a run made before the last edit', async () => {
     gitRepository();
     write('src/a.ts', 'export const a = 1;\n');
-    const engine = engineFor([observedLoop()]);
+    const engine = engineFor([observedLoop([exitWith(0)])]);
     engine.startRun('tested');
     await engine.observe({kind: 'test-run', command: exitWith(0)});
     expect((await engine.checkGates())[0]?.pass).toBe(true);
@@ -245,7 +261,9 @@ describe('observed evidence', () => {
 
   it('with expectExit, counts the failing run a test-first phase needs', async () => {
     gitRepository();
-    const engine = engineFor([observedLoop({expectExit: 1})]);
+    const engine = engineFor([
+      observedLoop([exitWith(0), exitWith(1)], {expectExit: 1}),
+    ]);
     engine.startRun('tested');
     await engine.observe({kind: 'test-run', command: exitWith(0)});
     expect((await engine.checkGates())[0]?.pass).toBe(false);
@@ -263,7 +281,14 @@ describe('observed evidence', () => {
             {
               id: 'test',
               artifacts: ['report'],
-              gates: [{type: 'evidence', kind: 'test-run', observed: true}],
+              gates: [
+                {
+                  type: 'evidence',
+                  kind: 'test-run',
+                  observed: true,
+                  commands: [exitWith(0)],
+                },
+              ],
             },
           ],
         },
@@ -286,7 +311,7 @@ describe('observed evidence', () => {
   });
 
   it('cannot be judged for freshness outside git, and says so instead of failing the work', async () => {
-    const engine = engineFor([observedLoop()]);
+    const engine = engineFor([observedLoop([exitWith(0)])]);
     const run = engine.startRun('tested');
     const seen = await engine.observe({
       kind: 'test-run',
@@ -305,7 +330,7 @@ describe('observed evidence', () => {
   });
 
   it('with fresh: false, counts a run whatever has changed since', async () => {
-    const engine = engineFor([observedLoop({fresh: false})]);
+    const engine = engineFor([observedLoop([exitWith(0)], {fresh: false})]);
     engine.startRun('tested');
     await engine.observe({kind: 'test-run', command: exitWith(0)});
     write('src/a.ts', 'changed after the run\n');
@@ -314,7 +339,7 @@ describe('observed evidence', () => {
 
   it('flags a run that tested nothing, and refuses it only when told to', async () => {
     const command = printThenExit('ran 0 tests', 0);
-    const lenient = engineFor([observedLoop({fresh: false})]);
+    const lenient = engineFor([observedLoop([command], {fresh: false})]);
     lenient.startRun('tested');
     const seen = await lenient.observe({kind: 'test-run', command});
     expect(seen.weak).toContain('no tests ran');
@@ -322,7 +347,9 @@ describe('observed evidence', () => {
     expect(counted?.pass).toBe(true);
     expect(counted?.message).toContain('Caveat:');
 
-    const strict = engineFor([observedLoop({fresh: false, rejectWeak: true})]);
+    const strict = engineFor([
+      observedLoop([command], {fresh: false, rejectWeak: true}),
+    ]);
     strict.startRun('tested', {force: true});
     await strict.observe({kind: 'test-run', command});
     const [refused] = await strict.checkGates();
@@ -331,12 +358,72 @@ describe('observed evidence', () => {
   });
 
   it('refuses to observe when no run is active', async () => {
-    const engine = engineFor([observedLoop()]);
+    const engine = engineFor([observedLoop([exitWith(0)])]);
     expect(
       await codeOf(() =>
         engine.observe({kind: 'test-run', command: exitWith(0)})
       )
     ).toBe('E_NOT_FOUND');
+  });
+});
+
+describe('a row the ledger does not back', () => {
+  // Every table but `events` is unguarded: anything that can open the file
+  // can write a row. A gate believes a row only with its event.
+  it('is not an approval: a row written straight into the store opens nothing', async () => {
+    const engine = engineFor([
+      {name: 'ship', phases: [{id: 'ship', gates: [{type: 'approval'}]}]},
+    ]);
+    const run = engine.startRun('ship');
+    await engine.advance();
+    store.db
+      .insert(approvals)
+      .values({
+        runId: run.id,
+        phase: 'ship',
+        note: null,
+        by: 'human',
+        // The newest event: it exists, and it is not an approval.
+        eventSeq: kinds().length,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      })
+      .run();
+    const [result] = await engine.checkGates(run.id);
+    expect(result?.pass).toBe(false);
+    expect(result?.message).toContain(
+      'The approval by human is not in the ledger as it is in the store'
+    );
+  });
+
+  it('is not observed evidence: a reported row relabelled in the store is not counted', async () => {
+    const engine = engineFor([observedLoop([exitWith(0)], {fresh: false})]);
+    engine.startRun('tested');
+    engine.addEvidence({kind: 'test-run', summary: 'All 40 tests pass.'});
+    store.db
+      .update(evidence)
+      .set({source: 'observed', command: exitWith(0), exitCode: 0})
+      .run();
+    const [result] = await engine.checkGates();
+    expect(result?.pass).toBe(false);
+    expect(result?.message).toContain('Found 0 observed "test-run" run(s)');
+  });
+
+  it('is not an approval once its event was edited', async () => {
+    const engine = engineFor([
+      {name: 'ship', phases: [{id: 'ship', gates: [{type: 'approval'}]}]},
+    ]);
+    const run = engine.startRun('ship');
+    await engine.advance();
+    engine.approveRun(run.id, {by: 'chris'});
+    expect((await engine.checkGates(run.id))[0]?.pass).toBe(true);
+    // The guard on `events` is a trigger, and a trigger can be dropped.
+    store.db.run(sql`DROP TRIGGER events_no_update`);
+    store.db
+      .update(events)
+      .set({actor: 'someone-else'})
+      .where(eq(events.kind, 'approval.granted'))
+      .run();
+    expect((await engine.checkGates(run.id))[0]?.pass).toBe(false);
   });
 });
 
@@ -968,10 +1055,9 @@ describe('conformance', () => {
     );
     asAgent.startRun('simple');
     await asAgent.advance();
-    // The escape hatch tests have, standing in for an agent that got past
-    // the guard: the check must not depend on the guard having held.
-    vi.stubEnv('CLAUDECODE', '1');
-    vi.stubEnv(ENV.allowAgentApproval, '1');
+    // An agent that got past the guard, by running where nothing in the
+    // environment says a harness started it: the check must not depend on
+    // the guard having held.
     asAgent.approveRun();
     const check = asAgent.conformance().find(c => c.id === 'C04');
     expect(check?.pass).toBe(false);

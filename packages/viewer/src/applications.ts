@@ -9,11 +9,16 @@
  * one it was started in.
  */
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
 import {findProjectRoot, listGitWorktrees} from '@looprig/core';
-import {ENV, LooprigError, errorChain, readEnv} from '@looprig/shared';
+import {
+  ENV,
+  LooprigError,
+  errorChain,
+  readEnv,
+  userDirectory,
+} from '@looprig/shared';
 import {z} from 'zod';
 
 import type {ApplicationView, ApplicationsView} from './api.js';
@@ -29,8 +34,7 @@ const fileSchema = z.object({
 /** Where the list is kept. */
 export function applicationsFile(): string {
   return (
-    readEnv(ENV.applications) ??
-    path.join(os.homedir(), '.looprig', 'applications.json')
+    readEnv(ENV.applications) ?? path.join(userDirectory(), 'applications.json')
   );
 }
 

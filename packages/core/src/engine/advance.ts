@@ -27,7 +27,7 @@ import {
 } from '../loop/gates.js';
 import {decideAfterGates, type GateDecision} from '../loop/policy.js';
 import {changedSince} from '../orchestrator/worktree.js';
-import {parsePayload} from '../store/ledger.js';
+import {eventAt, parsePayload} from '../store/ledger.js';
 import {
   approvals,
   artifacts,
@@ -65,6 +65,7 @@ import {
 import {freshnessFingerprint, withoutWritten} from './observe.js';
 import {endRun, enterPhase, setRunStatus, snapshotPhase} from './runs.js';
 import {renderPhaseArtifacts} from './run_artifacts.js';
+import {signatureProblem} from './signing.js';
 
 /** Everything judged for a phase: its own gates, then the invariants. */
 interface Judgement {
@@ -313,6 +314,107 @@ export function destinationOf(
   return null;
 }
 
+/** Most approvals of one phase a gate looks at (ENGINEERING.md D10). */
+const MAX_JUDGED_APPROVALS = 200;
+
+/**
+ * Whether an evidence row is what the ledger recorded. The row is what a
+ * gate reads, and nothing guards the table it is in: a row counts only when
+ * the event it names is evidence of this kind for this run and says the same
+ * about where it came from and what looprig saw.
+ */
+function evidenceIsRecorded(
+  ctx: EngineContext,
+  runId: RunId,
+  kind: string,
+  row: {
+    readonly source: string;
+    readonly command: string | null;
+    readonly exitCode: number | null;
+    readonly fingerprint: string | null;
+    readonly eventSeq: number;
+  }
+): boolean {
+  const event = eventAt(ctx.store.db, row.eventSeq);
+  if (
+    event?.kind !== 'evidence.added' ||
+    event.runId !== runId ||
+    event.payload['kind'] !== kind
+  ) {
+    return false;
+  }
+  // Evidence an agent reported carries no source in its event.
+  const source = event.payload['source'] ?? 'reported';
+  if (source !== row.source) return false;
+  if (row.source !== 'observed') return true;
+  return (
+    event.payload['command'] === row.command &&
+    event.payload['exitCode'] === row.exitCode &&
+    (event.payload['fingerprint'] ?? null) === row.fingerprint
+  );
+}
+
+/**
+ * The approvals of a phase that count, and why the others do not.
+ *
+ * An approval counts when the ledger holds it: the row names an
+ * `approval.granted` event of this run and phase, by the same person. Where
+ * the project enrolls approvers it must also be signed by one of them, here
+ * and now, not only when someone later runs a conformance check.
+ */
+function judgedApprovals(
+  ctx: EngineContext,
+  run: RunRow,
+  phase: Phase,
+  since: number
+): {counted: Array<{id: number; by: string}>; problems: string[]} {
+  const rows = ctx.store.db
+    .select({
+      id: approvals.id,
+      by: approvals.by,
+      eventSeq: approvals.eventSeq,
+    })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.runId, run.id),
+        eq(approvals.phase, phase.id),
+        gt(approvals.eventSeq, since)
+      )
+    )
+    .orderBy(asc(approvals.id))
+    .limit(MAX_JUDGED_APPROVALS)
+    .all();
+  const counted: Array<{id: number; by: string}> = [];
+  const problems: string[] = [];
+  for (const row of rows) {
+    const event = eventAt(ctx.store.db, row.eventSeq);
+    if (
+      event?.kind !== 'approval.granted' ||
+      event.runId !== run.id ||
+      event.payload['phase'] !== phase.id ||
+      event.payload['by'] !== row.by
+    ) {
+      problems.push(
+        `The approval by ${row.by} is not in the ledger as it is in the store, so it does not count.`
+      );
+      continue;
+    }
+    const unsigned =
+      ctx.approvers.length === 0
+        ? null
+        : signatureProblem(event, ctx.approvers);
+    if (unsigned !== null) {
+      problems.push(
+        `The approval by ${row.by} ${unsigned}, and this project accepts only approvals signed by an enrolled approver.`
+      );
+      continue;
+    }
+    counted.push({id: row.id, by: row.by});
+  }
+  return {counted, problems};
+}
+
 export function gateContext(
   ctx: EngineContext,
   run: RunRow,
@@ -336,6 +438,7 @@ export function gateContext(
           exitCode: evidence.exitCode,
           fingerprint: evidence.fingerprint,
           weak: evidence.weak,
+          eventSeq: evidence.eventSeq,
         })
         .from(evidence)
         .where(
@@ -347,21 +450,20 @@ export function gateContext(
           )
         )
         .orderBy(asc(evidence.id))
-        .all(),
+        .all()
+        .filter(row => evidenceIsRecorded(ctx, run.id, kind, row))
+        .map(row => ({
+          id: row.id,
+          source: row.source,
+          command: row.command,
+          exitCode: row.exitCode,
+          fingerprint: row.fingerprint,
+          weak: row.weak,
+        })),
     outputs: () => outputsFor(ctx, run.id),
-    approvals: () =>
-      db
-        .select({id: approvals.id, by: approvals.by})
-        .from(approvals)
-        .where(
-          and(
-            eq(approvals.runId, run.id),
-            eq(approvals.phase, phase.id),
-            gt(approvals.eventSeq, entry.seq)
-          )
-        )
-        .orderBy(asc(approvals.id))
-        .all(),
+    approvals: () => judgedApprovals(ctx, run, phase, entry.seq).counted,
+    approvalProblems: () =>
+      judgedApprovals(ctx, run, phase, entry.seq).problems,
     artifact: name =>
       db
         .select({path: artifacts.path, sha256: artifacts.sha256})

@@ -289,18 +289,47 @@ describe('what a person does', () => {
   });
 });
 
-describe('conformance check C09', () => {
-  it('fails for an action made without a signature once someone is enrolled', async () => {
+describe('once someone is enrolled', () => {
+  it('an action without a signature is refused, and nothing is recorded', async () => {
     enrollMe();
     await awaitingApproval();
-    // The person's key is not here: the action is made as if they had none.
+    // The person's key is not here: the action is made as if they had none,
+    // which is all it takes to act without the passphrase.
     vi.stubEnv(ENV.keys, path.join(root, 'no-keys-here'));
-    session().engine.approveRun();
-    const check = c09();
-    expect(check?.pass).toBe(false);
-    expect(check?.detail).toMatch(/#\d+ approval\.granted is not signed/);
+    const refused = thrownBy(() => session().engine.approveRun());
+    expect(isLooprigError(refused, 'E_HUMAN_ONLY')).toBe(true);
+    expect(errorChain(refused)).toContain('accepts only signed actions');
+    expect(eventsOf('approval.granted')).toEqual([]);
+    // Still waiting for a person, as it was.
+    expect(session().engine.status().run?.status).toBe('escalated');
   });
 
+  it('the approval gate refuses an approval signed by a key that is not enrolled', async () => {
+    enrollMe();
+    await awaitingApproval();
+    vi.stubEnv(ENV.keys, path.join(root, 'another-home'));
+    const other = createSigningKey();
+    const {engine} = session();
+    const approved = engine.approveRun();
+    // It is in the ledger, and it still opens nothing.
+    expect(eventsOf('approval.granted')).toHaveLength(1);
+    const [result] = await session().engine.checkGates(approved.id);
+    expect(result?.pass).toBe(false);
+    expect(result?.message).toContain(
+      `is signed with key ${other.keyId}, which is not enrolled`
+    );
+  });
+
+  it('the approval gate counts an approval signed by an enrolled approver', async () => {
+    enrollMe();
+    await awaitingApproval();
+    const approved = session().engine.approveRun(undefined, {by: 'chris'});
+    const [result] = await session().engine.checkGates(approved.id);
+    expect(result).toMatchObject({pass: true, message: 'Approved by chris.'});
+  });
+});
+
+describe('conformance check C09', () => {
   it('fails for a signature by a key that is not enrolled', async () => {
     enrollMe();
     await awaitingApproval();

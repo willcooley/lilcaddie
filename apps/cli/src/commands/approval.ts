@@ -154,10 +154,19 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       'Human only. Create your signing key, so what you approve is signed.',
     options: {'no-passphrase': {type: 'boolean'}},
     needs: 'nothing',
+    humanOnly: true,
     run: async ({io, args}) => {
+      const unprotected = args.values['no-passphrase'] === true;
+      if (io.secret === undefined && !unprotected) {
+        // A key without a passphrase proves nothing about who used it, so
+        // one is never made by default because nobody could be asked.
+        throw new UsageError(
+          'There is no terminal to type a passphrase into, so no key was created. Run this yourself, in a terminal; or pass --no-passphrase to make a key that anything running as you can sign with.'
+        );
+      }
       // Asked for at a terminal only: see `CliIo.secret`.
       const passphrase =
-        io.secret === undefined || args.values['no-passphrase'] === true
+        io.secret === undefined || unprotected
           ? undefined
           : await choosePassphrase(
               io.secret,
@@ -182,6 +191,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
     summary:
       'Human only. Give your signing key a passphrase, or change it. Needs a terminal.',
     needs: 'nothing',
+    humanOnly: true,
     run: async ({io}) => {
       if (readPublicKey() === null) {
         throw new UsageError(
@@ -237,6 +247,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       'Human only. Enroll your signing key in this repository: from now on its approvals must be signed.',
     options: {name: {type: 'string'}},
     needs: 'nothing',
+    humanOnly: true,
     run: ({io, args}) => {
       const mine = readPublicKey();
       if (mine === null) {

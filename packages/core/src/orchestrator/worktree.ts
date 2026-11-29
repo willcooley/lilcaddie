@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {sha256} from '@looprig/shared';
+import {resolveProgram, sha256} from '@looprig/shared';
 
 import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
 
@@ -50,7 +50,10 @@ function git(root: string, args: readonly string[]): string | null {
  * sent. Returns stdout, or null if it failed for any reason.
  */
 export function gitHere(root: string, args: readonly string[]): string | null {
-  const result = spawnSync('git', [...SAFE_GIT_OPTIONS, ...args], {
+  // Never the repository's own `git.exe`: see `resolveProgram`.
+  const program = resolveProgram('git', root);
+  if (program === null) return null;
+  const result = spawnSync(program, [...SAFE_GIT_OPTIONS, ...args], {
     cwd: root,
     encoding: 'utf8',
     timeout: GIT_TIMEOUT_MS,

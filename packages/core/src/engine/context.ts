@@ -10,12 +10,10 @@ import * as path from 'node:path';
 import {and, asc, desc, eq, gt} from 'drizzle-orm';
 import {z} from 'zod';
 import {
-  ENV,
   LooprigError,
   NAME_PATTERN,
   agentEnvMarker,
   canonicalJson,
-  envFlag,
   isInside,
   nowIso,
   hashTextFile,
@@ -404,11 +402,14 @@ export const OUTCOME_OF = {
 
 /**
  * Refuses human-only actions inside an agent process. A guardrail, not a
- * security boundary: an agent with a shell can unset a variable.
+ * security boundary: an agent with a shell can unset a variable. What holds
+ * against that is a signature made with a passphrase typed at a terminal
+ * (`signing.ts`), which gates check where the project enrolls approvers,
+ * and the terminal the command line itself asks for (`apps/cli`).
  */
 export function assertHuman(action: string): void {
   const marker = agentEnvMarker();
-  if (marker !== undefined && !envFlag(ENV.allowAgentApproval)) {
+  if (marker !== undefined) {
     throw new LooprigError(
       `Refusing to ${action} from inside an agent process (${marker} is set).`,
       {

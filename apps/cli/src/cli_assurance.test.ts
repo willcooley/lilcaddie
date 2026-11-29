@@ -49,7 +49,13 @@ function writeObservedProject(): void {
       {
         id: 'test',
         gates: [
-          {type: 'evidence', kind: 'test-run', observed: true, fresh: false},
+          {
+            type: 'evidence',
+            kind: 'test-run',
+            observed: true,
+            fresh: false,
+            commands: [printThenExit('all good', 0), exitWith(4)],
+          },
         ],
       },
     ],
@@ -117,7 +123,12 @@ describe('check and advance', () => {
           gates: [
             {type: 'file', path: 'TRIAL', mode: 'observe'},
             // Asks for freshness, which cannot be told outside git.
-            {type: 'evidence', kind: 'test-run', observed: true},
+            {
+              type: 'evidence',
+              kind: 'test-run',
+              observed: true,
+              commands: [exitWith(0)],
+            },
           ],
         },
       ],
@@ -346,7 +357,12 @@ describe('key', () => {
       'You have no signing key'
     );
 
-    const created = await looprig('key', 'init');
+    // Nobody can be asked for a passphrase here, and none is assumed.
+    const unasked = await looprig('key', 'init');
+    expect(unasked.code).toBe(EXIT_ERROR);
+    expect(unasked.err).toContain('no terminal to type a passphrase into');
+
+    const created = await looprig('key', 'init', '--no-passphrase');
     expect(created.code).toBe(EXIT_OK);
     expect(created.out).toMatch(/Created signing key [0-9a-f]{16} at /);
     // It says plainly what the key is worth without a passphrase.
@@ -433,7 +449,7 @@ describe('key', () => {
 
   it('gives an existing key a passphrase without changing the key', async () => {
     vi.stubEnv(ENV.keys, path.join(root, 'home-keys'));
-    const created = await looprig('key', 'init');
+    const created = await looprig('key', 'init', '--no-passphrase');
     expect(created.out).toContain('The key has no passphrase');
     const before = (await looprig('key', 'show')).out;
     expect(before).toContain('no passphrase');
@@ -492,8 +508,8 @@ describe('key', () => {
     expect(none.code).toBe(EXIT_ERROR);
     expect(none.err).toContain('You have no signing key yet');
 
-    await looprig('key', 'init');
-    const again = await looprig('key', 'init');
+    await looprig('key', 'init', '--no-passphrase');
+    const again = await looprig('key', 'init', '--no-passphrase');
     expect(again.code).toBe(EXIT_ERROR);
     expect(again.err).toContain('A signing key already exists');
   });

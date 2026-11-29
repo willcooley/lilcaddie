@@ -69,7 +69,9 @@ describe('looprig sandbox mcp', () => {
   it('serves the tools from the sandbox, with a store of its own and no terminal', async () => {
     const result = await looprig('sandbox', 'mcp', '--print');
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toMatch(/^docker run --rm --init --interactive /);
+    expect(result.out).toMatch(
+      /^docker run --rm --pull=never --init --interactive /
+    );
     expect(result.out).not.toContain('--tty');
     expect(result.out).toMatch(
       /type=volume,source=looprig-state-[0-9a-f]{16},target=\/looprig-state/
@@ -140,7 +142,7 @@ describe('looprig sandbox run', () => {
       'say hi'
     );
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toMatch(/^docker run --rm --init /);
+    expect(result.out).toMatch(/^docker run --rm --pull=never --init /);
     expect(result.out).toContain('--network none');
     expect(result.out).toContain(`--env ${ENV.sandbox}=1`);
     expect(result.out).toMatch(/looprig-sandbox:local claude -p "say hi"$/);
@@ -185,7 +187,7 @@ describe('looprig sandbox run', () => {
       'true'
     );
     expect(result.code).toBe(EXIT_ERROR);
-    expect(result.err).toMatch(/Could not start/);
+    expect(result.err).toMatch(/Could not find/);
     expect(result.err).toMatch(/needs Docker/);
     expect(fs.existsSync(marker())).toBe(false);
     // The command itself was recorded: the store opens again.
@@ -198,7 +200,7 @@ describe('looprig sandbox run', () => {
     [['sandbox', 'run', '--docker', '', '--', 'sh'], /--docker must name/],
     [['sandbox', 'run', '--pids', 'many', '--', 'sh'], /--pids must be/],
     [
-      ['sandbox', 'run', '--env', ENV.allowAgentApproval, '--', 'sh'],
+      ['sandbox', 'run', '--env', ENV.sandboxHuman, '--', 'sh'],
       /not passed into the sandbox/,
     ],
   ])('refuses %j', async (argv, why) => {

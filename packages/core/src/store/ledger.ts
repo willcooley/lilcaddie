@@ -245,6 +245,37 @@ export function findAnchor(conn: Conn, hash: string): LedgerAnchor | null {
   return matches.length === 1 ? (matches[0] ?? null) : null;
 }
 
+/**
+ * The event numbered `seq`, for a reader that is about to believe a row of
+ * another table because of it. Every other table is written beside the
+ * ledger and guarded by nothing, so a row alone proves nothing: what it
+ * records counts only if the event it names says the same.
+ *
+ * @returns null when there is no such event, or its content no longer
+ *     matches its own hash (it was edited after it was written).
+ */
+export function eventAt(conn: Conn, seq: number): LedgerEvent | null {
+  const row = conn.select().from(events).where(eq(events.seq, seq)).get();
+  if (row === undefined) return null;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(row.payload);
+  } catch {
+    // Not what looprig wrote: it writes canonical JSON.
+    return null;
+  }
+  const intact =
+    chainHash(row.prevHash, {
+      seq: row.seq,
+      run_id: row.runId,
+      kind: row.kind,
+      actor: row.actor,
+      payload,
+      created_at: row.createdAt,
+    }) === row.hash;
+  return intact ? toLedgerEvent(row) : null;
+}
+
 export function toLedgerEvent(row: EventRow): LedgerEvent {
   return {
     seq: row.seq,

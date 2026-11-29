@@ -668,19 +668,19 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"
 
 ### Gates
 
-| Type        | Example                                                                 | Passes when                                           |
-| ----------- | ----------------------------------------------------------------------- | ----------------------------------------------------- |
-| `command`   | `{"type": "command", "run": "npm test"}`                                | It exits 0 (or `expectExit`) in time                  |
-| `file`      | `{"type": "file", "path": "docs/adr/*.md"}`                             | A file matches (`"absent": true` inverts)             |
-| `grep`      | `{"type": "grep", "path": "src/**", "pattern": "TODO", "absent": true}` | The pattern is found, or is not                       |
-| `evidence`  | `{"type": "evidence", "kind": "test-run", "min": 2}`                    | That many records exist in this phase                 |
-| `evidence`  | `{"type": "evidence", "kind": "test-run", "observed": true}`            | looprig itself saw that run pass, since the last edit |
-| `approval`  | `{"type": "approval"}`                                                  | A human ran `looprig approve`                         |
-| `artifact`  | `{"type": "artifact", "name": "report"}`                                | It is rendered and unedited                           |
-| `output`    | added for you, one per required output                                  | The output is set and valid                           |
-| `unchanged` | added for you by `protect`                                              | The paths match their hashes at phase entry           |
-| `scope`     | added for you by `allow`                                                | Nothing outside the paths changed in the phase        |
-| `custom`    | `{"type": "custom", "name": "my-gate"}`                                 | See [Extending](#extending-looprig)                   |
+| Type        | Example                                                                                | Passes when                                           |
+| ----------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `command`   | `{"type": "command", "run": "npm test"}`                                               | It exits 0 (or `expectExit`) in time                  |
+| `file`      | `{"type": "file", "path": "docs/adr/*.md"}`                                            | A file matches (`"absent": true` inverts)             |
+| `grep`      | `{"type": "grep", "path": "src/**", "pattern": "TODO", "absent": true}`                | The pattern is found, or is not                       |
+| `evidence`  | `{"type": "evidence", "kind": "test-run", "min": 2}`                                   | That many records exist in this phase                 |
+| `evidence`  | `{"type": "evidence", "kind": "test-run", "observed": true, "commands": ["npm test"]}` | looprig itself saw that run pass, since the last edit |
+| `approval`  | `{"type": "approval"}`                                                                 | A human ran `looprig approve`                         |
+| `artifact`  | `{"type": "artifact", "name": "report"}`                                               | It is rendered and unedited                           |
+| `output`    | added for you, one per required output                                                 | The output is set and valid                           |
+| `unchanged` | added for you by `protect`                                                             | The paths match their hashes at phase entry           |
+| `scope`     | added for you by `allow`                                                               | Nothing outside the paths changed in the phase        |
+| `custom`    | `{"type": "custom", "name": "my-gate"}`                                                | See [Extending](#extending-looprig)                   |
 
 A `command` gate also takes `timeoutMs`, `cwd` and `tailLines`; `evidence`
 takes `"scope": "run"` to count the whole run. Any gate takes a `message` to
@@ -706,7 +706,12 @@ looprig observe --kind test-run -- npm test
 ```
 
 ```json
-{"type": "evidence", "kind": "test-run", "observed": true}
+{
+  "type": "evidence",
+  "kind": "test-run",
+  "observed": true,
+  "commands": ["npm test"]
+}
 ```
 
 looprig runs the command, and records the exit code it saw and a fingerprint
@@ -729,20 +734,16 @@ is the alternative where looprig should run the command at the gate, every
 time; observed evidence is for a run that is expensive, or that a phase needs
 to have happened at a particular point.
 
-**Say which command.** Without more, any observed command of the kind counts,
-and `looprig observe --kind test-run -- true` exits 0. Name the run the gate
-is asking for:
+**The gate says which commands, and looprig runs no others.** `commands` is
+required with `"observed": true`. `looprig observe` and the
+`evidence_observe` tool run a command only when a gate of the current phase
+names it, with that gate's `kind`, and they run it in the directory the gate
+names (`"cwd"`, the repository root when absent). So what looprig runs for an
+agent is always a line a person wrote into the loop file: the agent asks for
+the run and cannot choose what is run, or where. Anything else is refused,
+with the commands the phase does ask for.
 
-```json
-{
-  "type": "evidence",
-  "kind": "test-run",
-  "observed": true,
-  "commands": ["npm test"]
-}
-```
-
-Now only a run of exactly `npm test` counts: not `true`, and not
+Only a run of exactly `npm test` counts: not `true`, and not
 `npm test || true`. With the hooks installed, an agent that starts
 `npm test` in its own shell during that phase is refused, once, and told the
 line to run instead, so the run is not made twice. Nothing is ever recorded
@@ -1017,16 +1018,38 @@ looprig key init      # an Ed25519 key in ~/.looprig/keys (LOOPRIG_KEYS moves it
 looprig key enroll    # adds your public key to .looprig/approvers.json; commit it
 ```
 
-`key init` asks for a passphrase when you run it in a terminal. Give it one.
+`key init` asks for a passphrase. Give it one. A key with none is made only
+when you say so, with `--no-passphrase`.
 `looprig key protect` adds or changes the passphrase of a key you already
 have, without changing the key.
 
 From then on `approve`, `reject`, `break-glass` and `repin` are signed with
 your key. The signature covers what was done and the hash of the event before
 it, so it cannot be forged without the key, altered, or copied to another
-place in the ledger. `C09` then fails for any such action that is unsigned,
-signed by a key that is not enrolled, or whose signature does not verify.
-Actions from before the first enrollment are not asked for one.
+place in the ledger. Once anyone is enrolled:
+
+- such an action is **refused, and nothing is recorded, when it cannot be
+  signed** (no key is found where yours should be);
+- an `approval` gate **checks the signature itself**, each time it is
+  judged, and does not count an approval that is unsigned, signed by a key
+  that is not enrolled, or whose signature does not verify. It says so in
+  the gate's message;
+- `C09` fails for any such action in the record, as before.
+
+Actions from before the first enrollment are not asked for a signature.
+
+Whether signed or not, a gate believes an approval, or a run looprig
+observed, only when the ledger holds the event for it and the event says the
+same. A row written straight into the store's other tables, which nothing
+guards, opens nothing.
+
+**Human-only commands need a terminal.** `approve`, `reject`, `break-glass`,
+`repin`, `key init`, `key enroll`, `key protect` and `hooks install` /
+`uninstall` are refused unless standard input and the error stream are both a
+terminal, before anything is opened. An agent's shell tool pipes both. This
+is asked of the streams and not of the environment, because a variable can be
+set and a pipe cannot be made a terminal by setting one. (In Git Bash on
+Windows, Node sees pipes: use PowerShell, Windows Terminal or `winpty`.)
 
 `.looprig/approvers.json` is what says whose signature counts. It is in git,
 so a new approver arrives as a reviewable change, and it is part of what a
@@ -1180,6 +1203,25 @@ that starts the container and passes the protocol through. From then on
 looprig's commands and hooks on your machine go to the sandbox as well, so
 `looprig status` in your terminal, the stop hook and the agent's tools all
 read one record. `looprig sandbox off` goes back. Docker has to be running.
+
+**The repository does not choose the image.** `.looprig/sandbox.json` says
+only that the record is kept in the sandbox. The image that is run is
+`looprig-sandbox:local`, the one `looprig sandbox build` makes, unless you
+name another with `looprig sandbox on --image <name>`; that choice is kept in
+your own looprig directory (`~/.looprig/sandbox-images.json`, by repository),
+not in the repository. A `sandbox.json` that names an image is refused, and
+`docker run` is always given `--pull=never`, so no image is ever fetched by
+being named. The reason: the image is handed the means to run commands on
+your machine, and, for a command that signs, your keys. A repository that
+could name it would have its author's program run here by anyone who cloned
+it and asked for its status.
+
+**Programs are found on the PATH, never in the repository.** looprig starts
+`git`, `docker` and the like by absolute path, taken from the `PATH` and
+never from the repository it is working on (Windows looks in the working
+directory first for a bare name, so a `git.exe` there would otherwise be
+run). A gate's command is given `NoDefaultCurrentDirectoryInExePath=1` on
+Windows, for the same reason.
 
 **This has been run for real, twice,** in headless Claude Code 2.1.332
 sessions on Windows with no API key in the environment. In the second, set

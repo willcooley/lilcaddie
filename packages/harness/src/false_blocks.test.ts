@@ -87,6 +87,7 @@ describe('correct work the shared gates must not block', () => {
       evidence: () => [],
       outputs: () => fixture.outputs,
       approvals: () => [],
+      approvalProblems: () => [],
       artifact: () => null,
       phaseSnapshot: () => ({}),
       fingerprint: () => null,

@@ -15,10 +15,8 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
-  ENV,
   LooprigError,
   agentEnvMarker,
-  envFlag,
   errorChain,
   stripBom,
   type HarnessId,
@@ -75,7 +73,7 @@ function oursPattern(harness: HarnessId): RegExp {
  */
 function assertHumanChangesHooks(action: string): void {
   const marker = agentEnvMarker();
-  if (marker !== undefined && !envFlag(ENV.allowAgentApproval)) {
+  if (marker !== undefined) {
     throw new LooprigError(
       `Refusing to ${action} hooks from inside an agent process (${marker} is set).`,
       {

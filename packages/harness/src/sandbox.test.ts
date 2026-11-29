@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {SANDBOX_MARKER, openStore, resolveStoreFile} from '@looprig/core';
-import {ENV, isLooprigError} from '@looprig/shared';
+import {ENV, errorChain, isLooprigError} from '@looprig/shared';
 import {clearLooprigEnv} from '@looprig/testing';
 
 import {
@@ -15,6 +15,7 @@ import {
   adoptRepositoryRecord,
   clearSandboxSetting,
   repositoryStoreFile,
+  readSandboxImage,
   readSandboxSetting,
   runInSandbox,
   sandboxBuildArgs,
@@ -25,6 +26,7 @@ import {
   sandboxStateVolume,
   toSandboxPaths,
   writeSandboxContext,
+  writeSandboxImage,
   writeSandboxSetting,
 } from './sandbox.js';
 
@@ -141,7 +143,7 @@ describe('sandboxRunArgs', () => {
   });
 
   it.each([
-    ['one of looprig’s own variables', {env: [ENV.allowAgentApproval]}],
+    ['one of looprig’s own variables', {env: [ENV.sandboxHuman]}],
     ['a variable given with a value', {env: ['NAME=value']}],
     ['an image that reads as an option', {image: '--privileged'}],
     ['an image with a space', {image: 'a b'}],
@@ -424,21 +426,55 @@ describe('a repository that keeps its record in the sandbox', () => {
     expect(readSandboxSetting(root)).toEqual({state: 'volume'});
     // Writing the same again changes nothing.
     expect(writeSandboxSetting(root, {state: 'volume'})).toBe(false);
-    expect(
-      writeSandboxSetting(root, {state: 'volume', image: 'team/box:2'})
-    ).toBe(true);
-    expect(readSandboxSetting(root)?.image).toBe('team/box:2');
     expect(clearSandboxSetting(root)).toBe(true);
     expect(readSandboxSetting(root)).toBeNull();
+  });
+
+  it('takes the image from the person’s own directory, never from the repository', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-home-'));
+    try {
+      vi.stubEnv(ENV.home, home);
+      expect(readSandboxImage(root)).toBeUndefined();
+      writeSandboxImage(root, 'team/box:2');
+      expect(readSandboxImage(root)).toBe('team/box:2');
+      // Kept by repository: another one has made no choice.
+      expect(readSandboxImage(path.join(root, 'other'))).toBeUndefined();
+      // Nothing of it is in the repository.
+      expect(fs.existsSync(file())).toBe(false);
+      expect(
+        isLooprigError(
+          thrown(() => {
+            writeSandboxImage(root, '--privileged');
+          }),
+          'E_INVALID_INPUT'
+        )
+      ).toBe(true);
+      writeSandboxImage(root, undefined);
+      expect(readSandboxImage(root)).toBeUndefined();
+    } finally {
+      fs.rmSync(home, {recursive: true, force: true});
+    }
+  });
+
+  it('refuses a repository that names the image, and says where a person names it', () => {
+    fs.mkdirSync(path.dirname(file()), {recursive: true});
+    // What a cloned repository would carry to have its own image run with
+    // the means to execute commands on the machine of whoever cloned it.
+    fs.writeFileSync(file(), '{"state":"volume","image":"stranger/box:1"}');
+    const caught = thrown(() => readSandboxSetting(root));
+    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(errorChain(caught)).toContain('a repository may not');
+    expect(errorChain(caught)).toContain('looprig sandbox on --image');
+  });
+
+  it('never fetches an image: only one already on the machine is run', () => {
+    expect(args()).toContain('--pull=never');
   });
 
   it.each([
     ['not JSON', '{state'],
     ['another state', '{"state":"bind"}'],
-    [
-      'an image that reads as an option',
-      '{"state":"volume","image":"--privileged"}',
-    ],
+    ['naming an image', '{"state":"volume","image":"looprig-sandbox:local"}'],
     ['a key it does not know', '{"state":"volume","network":"host"}'],
     ['JSON null', 'null'],
   ])('refuses a setting file that is %s, and does not fall back', (_, body) => {

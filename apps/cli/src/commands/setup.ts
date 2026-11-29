@@ -23,6 +23,7 @@ import {
   installCommands,
   installHooks,
   installMcp,
+  readSandboxImage,
   readSandboxSetting,
   repositoryStoreFile,
   writeSandboxSetting,
@@ -302,7 +303,7 @@ export async function indexWhereTheRecordIs(
   try {
     const code = await io.inSandbox({
       root,
-      image: setting.image,
+      image: readSandboxImage(root),
       argv: ['index'],
     });
     io.out(

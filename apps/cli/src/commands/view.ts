@@ -9,7 +9,7 @@ import {spawn} from 'node:child_process';
 import * as path from 'node:path';
 
 import {findProjectRoot} from '@looprig/core';
-import {readSandboxSetting} from '@looprig/harness';
+import {readSandboxImage, readSandboxSetting} from '@looprig/harness';
 import {ENV, MARKS, envFlag} from '@looprig/shared';
 import {
   DEFAULT_PORT,
@@ -72,7 +72,7 @@ function sandboxOf(
     return null;
   }
   const setting = readSandboxSetting(root);
-  return setting === null ? null : {root, image: setting.image};
+  return setting === null ? null : {root, image: readSandboxImage(root)};
 }
 
 export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {

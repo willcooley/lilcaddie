@@ -109,7 +109,7 @@ describe('wantedRunIn', () => {
           },
         ],
       })
-    ).toContain('commands without "observed": true');
+    ).toContain('commands or cwd without "observed": true');
   });
 });
 

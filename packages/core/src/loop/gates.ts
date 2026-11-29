@@ -35,6 +35,7 @@ import {
   isDirectory,
   isInside,
   matchFiles,
+  resolveProgram,
   tailLines,
   truncate,
 } from '@looprig/shared';
@@ -157,6 +158,12 @@ export interface GateContext {
   outputs(): Readonly<Record<string, unknown>>;
   /** Human approvals granted during the current phase. */
   approvals(): ReadonlyArray<{id: number; by: string}>;
+  /**
+   * Why approvals recorded for the phase were not counted: not in the
+   * ledger as the store has them, or not signed where the project requires
+   * a signature. Empty when every approval counted, or there was none.
+   */
+  approvalProblems(): readonly string[];
   /** The latest render of an artifact in this run, if any. */
   artifact(name: string): {path: string; sha256: string} | null;
   /** Hashes taken at phase entry, by `unchanged` gate id. */
@@ -221,7 +228,13 @@ function killProcessTree(child: ChildProcess): void {
   if (process.platform === 'win32') {
     // The command runs under a shell. Killing only the shell orphans the real
     // process, so ask Windows to end the whole tree while the shell is alive.
-    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], {
+    const taskkill = resolveProgram('taskkill');
+    if (taskkill === null) {
+      // No way to end the tree: end the shell at least.
+      child.kill('SIGKILL');
+      return;
+    }
+    spawnSync(taskkill, ['/pid', String(pid), '/T', '/F'], {
       windowsHide: true,
     });
     return;
@@ -312,7 +325,9 @@ export async function execCommandHere(
   const timeoutMs = options.timeoutMs ?? DEFAULT_GATE_TIMEOUT_MS;
   return new Promise<ExecResult>(resolve => {
     // A gate IS a shell command, written in the loop file by a person. It is
-    // never taken from anything an agent records. See the README, "Gates".
+    // never taken from anything an agent records: an observed run is checked
+    // against the phase's gates before it reaches here (`observableRun`).
+    // See the README, "Gates".
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process, javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
     const child = spawn(command, {
       cwd,
@@ -670,11 +685,18 @@ function approvalGate(ctx: GateContext, gate: GateOf<'approval'>): GateOutcome {
       evidence: {approvals: approvals.map(a => a.id)},
     };
   }
+  const waiting =
+    gate.message ??
+    `Phase "${ctx.phase.id}" needs human approval. Summarize what you did and end your turn; a human approves from their own terminal.`;
+  const problems = ctx.approvalProblems();
   return {
     pass: false,
+    // An approval that was refused is said so: otherwise the person who gave
+    // it would be asked again without being told why it did not count.
     message:
-      gate.message ??
-      `Phase "${ctx.phase.id}" needs human approval. Summarize what you did and end your turn; a human approves from their own terminal.`,
+      problems.length === 0
+        ? waiting
+        : `${waiting}\n${problems.slice(0, MAX_REPORTED).join('\n')}`,
   };
 }
 

@@ -25,9 +25,14 @@ import {
   signingKeyLocked,
   type Signer,
 } from '@looprig/core';
-import {readSandboxSetting, toSandboxPaths} from '@looprig/harness';
+import {
+  readSandboxImage,
+  readSandboxSetting,
+  toSandboxPaths,
+} from '@looprig/harness';
 import {
   ENV,
+  LooprigError,
   agentEnvMarker,
   assertNever,
   envFlag,
@@ -37,6 +42,7 @@ import {
   EXIT_ERROR,
   EXIT_OK,
   UsageError,
+  isHumanOnly,
   type CliIo,
   type Command,
   type Parsed,
@@ -240,7 +246,8 @@ function sandboxedProject(
     return null;
   }
   const setting = readSandboxSetting(root);
-  return setting === null ? null : {root, image: setting.image};
+  // The image is this person's own choice, never the repository's.
+  return setting === null ? null : {root, image: readSandboxImage(root)};
 }
 
 /**
@@ -307,8 +314,7 @@ async function runInItsSandbox(
     // The rule the engine applies here, applied here: a person is whoever
     // no harness started. The sandbox is told, and a command that signs is
     // given the person's keys to read.
-    const human =
-      agentEnvMarker() === undefined || envFlag(ENV.allowAgentApproval);
+    const human = agentEnvMarker() === undefined;
     const keys = human && command.signs === true;
     return io.inSandbox({...project, argv, human, keys});
   }
@@ -351,6 +357,18 @@ async function execute(
     if (parsed.values['help'] === true) {
       io.out(`${command.summary}\n\n  ${command.usage}`);
       return {code: EXIT_OK, record: false};
+    }
+    if (isHumanOnly(command) && io.attended !== true) {
+      // Before anything is opened or sent anywhere: what the engine checks
+      // (no harness started this) an agent's shell can arrange; a terminal
+      // on both streams it cannot.
+      throw new LooprigError(
+        `\`looprig ${found.name}\` is for a person, and nobody is at a terminal here.`,
+        {
+          code: 'E_HUMAN_ONLY',
+          hint: 'If you are an agent: say what needs doing and end your turn; the person runs this themselves. If you are the person: run it in your own terminal, not through a pipe or a script.',
+        }
+      );
     }
     const elsewhere = await runInItsSandbox(found, io);
     // Recorded there, by the looprig that ran it.

@@ -57,7 +57,13 @@ beforeEach(async () => {
       {
         id: 'test',
         gates: [
-          {type: 'evidence', kind: 'test-run', observed: true, fresh: false},
+          {
+            type: 'evidence',
+            kind: 'test-run',
+            observed: true,
+            fresh: false,
+            commands: [printThenExit('all good', 0), exitWith(2), exitWith(0)],
+          },
           {type: 'file', path: 'TRIAL', mode: 'observe'},
         ],
       },
@@ -142,11 +148,37 @@ describe('evidence_observe', () => {
     expect(blank.text).toContain('say which command to run');
   });
 
+  it('runs nothing a gate of the phase does not name, and says what it would run', async () => {
+    await call('loop_start', {loop: 'tested'});
+    // What an agent talked into it would ask for: a command of its own.
+    const marker = path.join(root, 'RAN');
+    const own = await call('evidence_observe', {
+      kind: 'test-run',
+      command: `echo ran > "${marker}"`,
+    });
+    expect(own.isError).toBe(true);
+    expect(own.text).toContain('does not ask for');
+    expect(own.text).toContain(exitWith(0));
+    expect(own.text).toContain("a person's decision");
+    expect(fs.existsSync(marker)).toBe(false);
+    // Nor a named command somewhere else than its gate says.
+    fs.mkdirSync(path.join(root, 'elsewhere'));
+    const moved = await call('evidence_observe', {
+      kind: 'test-run',
+      command: exitWith(0),
+      cwd: 'elsewhere',
+    });
+    expect(moved.isError).toBe(true);
+    expect(moved.text).toContain('where its gate says it runs');
+  });
+
   it('tells the agent in the status that observed evidence is wanted', async () => {
     const started = await call('loop_start', {loop: 'tested'});
     expect(started.text).toContain(
-      'evidence: 1 "test-run" run(s) in this phase that looprig observed exit 0 (evidence_observe)'
+      'evidence: 1 "test-run" run(s) in this phase that looprig observed exit 0, of exactly `'
     );
+    // The commands it may ask for are named: there is nothing else to run.
+    expect(started.text).toContain(`\`${exitWith(0)}\``);
     expect(started.text).toContain('(observed only: recorded, does not block)');
   });
 });

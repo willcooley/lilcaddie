@@ -7,10 +7,15 @@
  * evidence counts a run only while the tree is still that tree: a run made
  * before the last edit proves nothing about the code as it is now.
  *
- * looprig runs exactly the command it is given, with the trust a `command`
- * gate already has. What it adds is that nobody can claim a result for it.
+ * looprig runs only a command that a gate of the current phase names, in
+ * the directory that gate names: the trust a `command` gate has, because a
+ * person wrote it into the loop. An agent asks for the run; it never
+ * chooses what is run. What this adds is that nobody can claim a result.
  */
+import * as path from 'node:path';
+
 import {LooprigError, tailLines, truncate, type RunId} from '@looprig/shared';
+import {observableRun} from '../loop/definition.js';
 import {execCommand} from '../loop/gates.js';
 import {worktreeFingerprint} from '../orchestrator/worktree.js';
 import {artifacts, evidence} from '../store/schema.js';
@@ -22,6 +27,7 @@ import {
   findRun,
   observeInputSchema,
   parseInput,
+  positionOf,
   requireActive,
   type EngineContext,
   type ObserveInput,
@@ -126,8 +132,33 @@ export async function observe(
 ): Promise<Observation> {
   const parsed = parseInput(observeInputSchema, input, 'command to observe');
   const run = requireActive(ctx, runId);
+  // Validated before anything is started (ENGINEERING.md D2): the command
+  // comes from an agent, and only one a gate of the phase names is run.
+  const wanted = observableRun(
+    positionOf(ctx, run).phase,
+    parsed.kind,
+    parsed.command
+  );
+  if (!wanted.allowed) {
+    throw new LooprigError(wanted.why, {
+      code: 'E_INVALID_INPUT',
+      hint: wanted.hint,
+    });
+  }
+  if (
+    parsed.cwd !== undefined &&
+    path.normalize(parsed.cwd) !== path.normalize(wanted.cwd ?? '.')
+  ) {
+    throw new LooprigError(
+      `\`${parsed.command}\` is observed in "${wanted.cwd ?? '.'}", where its gate says it runs, not in "${parsed.cwd}".`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Leave the working directory out: the gate names it.',
+      }
+    );
+  }
   const result = await execCommand(ctx.root, parsed.command, {
-    cwd: parsed.cwd,
+    cwd: wanted.cwd,
     timeoutMs: parsed.timeoutMs,
   });
   // Taken after the command, so files the command itself wrote are part of

@@ -40,6 +40,7 @@ import {
   isDirectory,
   isInside,
   lf,
+  resolveProgram,
   sha256,
   stripBom,
   tailLines,
@@ -196,8 +197,12 @@ function git(
   directory: string,
   args: readonly string[]
 ): {ok: boolean; stdout: string; stderr: string} {
+  const program = resolveProgram('git', directory);
+  if (program === null) {
+    return {ok: false, stdout: '', stderr: 'git is not installed'};
+  }
   const result = spawnSync(
-    'git',
+    program,
     // `ext::` would let a URL name a command to run; nothing here needs it.
     ['-c', 'protocol.ext.allow=never', '-C', directory, ...args],
     {

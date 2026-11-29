@@ -20,13 +20,17 @@ export interface CliResult {
  *     one entry per question; omitted means there is no terminal.
  * @param inSandbox Stands in for the sandbox: given each command line that
  *     would be run there; omitted means nothing can be started.
+ * @param unattended True when nobody is at a terminal, as for a command an
+ *     agent's shell tool runs. Omitted: a person is, since most tests of
+ *     human-only commands are about what the command then does.
  */
 export async function runIn(
   cwd: string,
   argv: readonly string[],
   stdin?: string,
   typed?: readonly string[],
-  inSandbox?: (request: SandboxRequest) => Promise<number>
+  inSandbox?: (request: SandboxRequest) => Promise<number>,
+  unattended?: boolean
 ): Promise<CliResult> {
   const answers = [...(typed ?? [])];
   const out: string[] = [];
@@ -35,6 +39,7 @@ export async function runIn(
     cwd,
     out: line => out.push(line),
     err: line => err.push(line),
+    attended: unattended !== true,
     ...(stdin === undefined ? {} : {stdin: () => Promise.resolve(stdin)}),
     ...(inSandbox === undefined ? {} : {inSandbox}),
     ...(typed === undefined
