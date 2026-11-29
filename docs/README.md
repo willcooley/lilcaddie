@@ -1,12 +1,14 @@
 # docs
 
-| Document                             | Read it when                                                     |
-| ------------------------------------ | ---------------------------------------------------------------- |
-| [`../README.md`](../README.md)       | You want to set looprig up and use it                            |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | You want the design, the reasons behind it, and what is built    |
-| [`ENGINEERING.md`](ENGINEERING.md)   | You are about to change code here. It is binding                 |
-| [`ROADMAP.md`](ROADMAP.md)           | You want to know what is agreed but not built, and in what order |
-| `design/reference-js/`               | Never, for code: leftover notes from the first draft             |
+| Document                                   | Read it when                                                     |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| [`../README.md`](../README.md)             | You want to set looprig up and use it                            |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md)       | You want the design, the reasons behind it, and what is built    |
+| [`ENGINEERING.md`](ENGINEERING.md)         | You are about to change code here. It is binding                 |
+| [`ROADMAP.md`](ROADMAP.md)                 | You want to know what is agreed but not built, and in what order |
+| [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | You want setup, where things go, and what to ask first           |
+| [`../AGENTS.md`](../AGENTS.md)             | You are an agent working here; `CLAUDE.md` imports it            |
+| `design/reference-js/`                     | Never, for code: leftover notes from the first draft             |
 
 ## Where the code is explained
 

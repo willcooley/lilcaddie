@@ -26,6 +26,7 @@ all take an `EngineContext` (the store, the loops, the policy, the actor).
 | `history.ts`       | Read-only, across runs: the runs there are, how each phase's gates last came out, decisions |
 | `describe.ts`      | That view as the text an agent or a person reads                                            |
 | `exposure.ts`      | Records what a status showed an agent: the instructions by hash, the memories by id         |
+| `briefing.ts`      | What is looked up for a prompt: where the names in it are defined, what was learned of them |
 | `tuning.ts`        | Read-only: how phases came out, beside each version of the instructions and each memory     |
 
 Modules import downwards only; `context.ts` imports only types, from
@@ -57,7 +58,7 @@ advance()                                                    see below
 ```
 1. read the run; if it is not active, return `not-active` and change nothing
 2. render the phase's declared artifacts          (so a gate reads fresh files)
-3. evaluate every gate                            OUTSIDE any transaction:
+3. evaluate every gate, then the invariants       OUTSIDE any transaction:
                                                   commands take seconds or minutes
 4. decideAfterGates(...)                          pure; no I/O
 5. one transaction, guarded by a compare-and-swap on the run's iteration:

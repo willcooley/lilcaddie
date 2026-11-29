@@ -70,6 +70,7 @@ packages/viewer              the live web viewer (`looprig view`): server, JSON 
 packages/testing             mechanical helpers shared by the test suites (private)
 packages/typescript-config   the one tsconfig every package extends
 packages/eslint-config       the one ESLint config every package extends
+packages/oxlint-config       a manifest only: no configuration in it yet, and nothing uses it
 docs/README.md               the index of every document and README
 docs/ENGINEERING.md          the rules
 docs/ARCHITECTURE.md         the design, and what is built versus only designed

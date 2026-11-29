@@ -68,5 +68,5 @@ whose hash no longer matches (`looprig ledger verify`).
 ## Journal mode
 
 DELETE, not WAL: WAL's shared-memory file does not work across a Docker
-Desktop bind mount, which the planned sandbox needs. `LOOPRIG_JOURNAL=wal`
+Desktop bind mount, which the sandbox needs. `LOOPRIG_JOURNAL=wal`
 opts in for native-only use.

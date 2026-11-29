@@ -142,6 +142,7 @@ describe('tuneReport', () => {
       surfaces: [],
       memories: [],
       exposures: 0,
+      briefings: 0,
       unread: 0,
     });
   });

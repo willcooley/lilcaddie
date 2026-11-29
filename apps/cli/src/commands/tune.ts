@@ -43,7 +43,7 @@ export const TUNE_COMMANDS: Readonly<Record<string, Command>> = {
       }
       io.out('');
       io.out(
-        `From ${report.exposures} exposure record(s)${report.unread === 0 ? '' : `, ${report.unread} of which could not be read`}. "shown" counts phases of runs. A few of them show what happened, not what works.`
+        `From ${report.exposures} exposure record(s)${report.briefings === 0 ? '' : ` and ${report.briefings} prompt briefing(s)`}${report.unread === 0 ? '' : `, ${report.unread} of which could not be read`}. "shown" counts phases of runs. A few of them show what happened, not what works.`
       );
       return EXIT_OK;
     },

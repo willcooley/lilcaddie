@@ -65,3 +65,39 @@ export const exposureRecordSchema = z.object({
   memories: z.array(z.string()),
 });
 export type ExposureRecord = z.infer<typeof exposureRecordSchema>;
+
+/** The activity name a prompt briefing is recorded under. */
+export const BRIEFING_ACTIVITY = 'briefing';
+
+/**
+ * A prompt briefing as it is stored: what was looked up for the names in a
+ * prompt and sent along with it (`../engine/briefing.ts`). Like an exposure,
+ * it names what was shown and does not hold it.
+ */
+export const briefingRecordSchema = z.object({
+  /** The harness's own name for the session, if it gave one. */
+  session: z.string().nullable(),
+  /** The phase an active run was in, or null outside one. */
+  phase: z.string().nullable(),
+  /** The definitions shown, each as `<file>#<name>`. */
+  symbols: z.array(z.string()),
+  /** The ids of the memories shown, in the order they were shown. */
+  memories: z.array(z.string()),
+});
+export type BriefingRecord = z.infer<typeof briefingRecordSchema>;
+
+/**
+ * A record's stored arguments read back as `schema` describes, or null where
+ * they are not that: not JSON (arguments cut short by the bound on what a
+ * record keeps), or JSON of another shape.
+ */
+export function readRecord<T>(schema: z.ZodType<T>, args: string): T | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(args);
+  } catch {
+    return null;
+  }
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}

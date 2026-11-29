@@ -2,24 +2,31 @@
  * How attempts came out, set beside what the agent had been shown: for each
  * version of a phase's instructions, and for each memory. Read-only.
  *
- * It joins the exposures `exposure.ts` records with the gate results. It
+ * It joins the exposures `exposure.ts` records, and the memories a prompt
+ * briefing showed (`briefing.ts`), with the gate results. It
  * reports counts and decides nothing: a handful of runs is not evidence, so
  * every row carries the number of runs it rests on.
  */
-import {desc, eq, inArray, sql} from 'drizzle-orm';
+import {desc, inArray, sql} from 'drizzle-orm';
 import {z} from 'zod';
 
 import type {RunId} from '@looprig/shared';
 
 import {
+  BRIEFING_ACTIVITY,
   EXPOSURE_ACTIVITY,
+  briefingRecordSchema,
   exposureRecordSchema,
+  readRecord,
   type ExposureRecord,
 } from '../activity/session_records.js';
 import {activity, gateResults, memories} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 
-/** Exposures read, newest first; bounds a long history (ENGINEERING.md D10). */
+/**
+ * Exposures and briefings read, newest first; bounds a long history
+ * (ENGINEERING.md D10).
+ */
 const MAX_EXPOSURES = 5_000;
 /** Gate evaluations read, newest first. */
 const MAX_EVALUATIONS = 50_000;
@@ -59,7 +66,9 @@ export interface TuneReport {
   readonly memories: readonly MemoryOutcome[];
   /** Exposure records read. */
   readonly exposures: number;
-  /** Of those, records that could not be read and were left out. */
+  /** Prompt briefing records read. */
+  readonly briefings: number;
+  /** Of both, records that could not be read and were left out. */
   readonly unread: number;
 }
 
@@ -75,18 +84,6 @@ const NEVER_EVALUATED: PhaseResult = {passed: false, failedEvaluations: 0};
 const failuresSchema = z.object({failures: z.number()});
 
 const phaseKey = (runId: RunId, phase: string): string => `${runId}\n${phase}`;
-
-/** An exposure's stored arguments, or null where they are not one. */
-function readExposure(args: string): ExposureRecord | null {
-  try {
-    const value: unknown = JSON.parse(args);
-    const parsed = exposureRecordSchema.safeParse(value);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    // Not JSON: arguments cut short by the bound on what a record keeps.
-    return null;
-  }
-}
 
 /**
  * How each phase of each run came out, from its gate evaluations. A gate in
@@ -147,20 +144,23 @@ const firstDifference = (...comparisons: readonly number[]): number =>
  * Sets how phases came out beside what they were shown.
  *
  * A phase of a run counts once for each version of the instructions it was
- * shown and once for each memory, however many statuses showed them. A phase
- * whose gates were never evaluated counts as shown and not passed.
+ * shown and once for each memory, however many statuses or prompt briefings
+ * showed them. A phase whose gates were never evaluated counts as shown and
+ * not passed. A briefing given outside an active run belongs to no phase and
+ * is read but not counted.
  */
 export function tuneReport(conn: Conn): TuneReport {
   const rows = conn
-    .select({runId: activity.runId, args: activity.args})
+    .select({runId: activity.runId, name: activity.name, args: activity.args})
     .from(activity)
-    .where(eq(activity.name, EXPOSURE_ACTIVITY))
+    .where(inArray(activity.name, [EXPOSURE_ACTIVITY, BRIEFING_ACTIVITY]))
     .orderBy(desc(activity.id))
     .limit(MAX_EXPOSURES)
     .all();
   const results = phaseResults(conn);
 
   let unread = 0;
+  let briefings = 0;
   // Each maps a key to the phases of runs that were shown it.
   const surfaceShown = new Map<string, Set<string>>();
   const memoryShown = new Map<string, Set<string>>();
@@ -175,7 +175,18 @@ export function tuneReport(conn: Conn): TuneReport {
     shown.set(key, phases);
   };
   for (const row of rows) {
-    const exposure = readExposure(row.args);
+    if (row.name === BRIEFING_ACTIVITY) {
+      briefings += 1;
+      const briefing = readRecord(briefingRecordSchema, row.args);
+      if (briefing === null) {
+        unread += 1;
+      } else if (row.runId !== null && briefing.phase !== null) {
+        const phase = phaseKey(row.runId, briefing.phase);
+        for (const id of briefing.memories) note(memoryShown, id, phase);
+      }
+      continue;
+    }
+    const exposure = readRecord(exposureRecordSchema, row.args);
     if (exposure === null || row.runId === null) {
       unread += 1;
       continue;
@@ -249,7 +260,8 @@ export function tuneReport(conn: Conn): TuneReport {
       ...memory,
       content: contents.get(memory.id) ?? null,
     })),
-    exposures: rows.length,
+    exposures: rows.length - briefings,
+    briefings,
     unread,
   };
 }

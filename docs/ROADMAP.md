@@ -94,9 +94,12 @@ Known rough edges:
   were only asked for their versions. Not run: a macOS or Linux host, where
   file ownership is the open question. No test starts a container, so CI
   does not cover it.
-- The sandbox does not protect the host from what the agent leaves in the
-  repository: hook settings, loop definitions and custom gates run on the
-  host afterwards. Its network is all or nothing.
+- `sandbox run` mounts the files the host runs afterwards read-only: loop
+  definitions, custom gates, hook and MCP settings, git's configuration and
+  hooks (`ARCHITECTURE.md` §9). Still open: the helper container has them
+  writable, one that did not exist can be created (it is named when the run
+  ends), and nothing asks a person to accept a change between runs. Its
+  network is all or nothing.
 - A sandbox with `--state volume` keeps its record where the host never
   opens it. That record cannot be approved, and nothing brings it into the
   repository's store.

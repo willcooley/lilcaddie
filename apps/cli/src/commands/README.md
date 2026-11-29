@@ -4,25 +4,25 @@ One file per group of commands. Each file exports a record of `Command`
 values; `../cli.ts` spreads them into one table, and `help`, dispatch,
 option parsing and the activity record all work from that table.
 
-| File          | Commands                                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------- |
-| `project.ts`  | `init`, `validate`, `schema`, `status`, `loops`                                                               |
-| `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset`                                     |
-| `approval.ts` | `approve`, `reject`, `break-glass`, `repin`, `key init`, `key protect`, `key enroll` (human only), `key show` |
-| `record.ts`   | `evidence add`, `observe`, `output set`, `decide`, `memory add`, `memory recall`                              |
-| `map.ts`      | `index`, `context`, `map search`, `map file`, `map refs`, `map affected`                                      |
-| `artifact.ts` | `artifact render`, `artifact verify`                                                                          |
-| `ledger.ts`   | `ledger query`, `ledger verify`, `conformance`, `activity`, `activity summary`                                |
-| `tune.ts`     | `tune report`: how phases came out, beside what the agent was shown                                           |
-| `setup.ts`    | `setup`, `commands install`                                                                                   |
-| `flow.ts`     | `flow list`, `flow install`, `flow new`                                                                       |
-| `update.ts`   | `update`: refresh what looprig wrote, after an upgrade                                                        |
-| `view.ts`     | `view`: serve the live viewer until stopped                                                                   |
-| `hub.ts`      | `hub`: run the hub until stopped; `hub status`, `hub send`, `hub listen`                                      |
-| `a2a.ts`      | `a2a`: serve the project's agents over the Agent2Agent protocol until stopped                                 |
-| `sync.ts`     | `sync`                                                                                                        |
-| `hooks.ts`    | `hook`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`                                      |
-| `sandbox.ts`  | `sandbox build`, `sandbox run`: the only commands that start `docker`                                         |
+| File          | Commands                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project.ts`  | `init`, `validate`, `schema`, `status`, `loops`                                                                                                                     |
+| `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset`                                                                                           |
+| `approval.ts` | `approve`, `reject`, `break-glass`, `repin`, `key init`, `key protect`, `key enroll` (human only), `key show`                                                       |
+| `record.ts`   | `evidence add`, `observe`, `output set`, `decide`, `memory add`, `memory recall`                                                                                    |
+| `map.ts`      | `index`, `context`, `map search`, `map file`, `map refs`, `map affected`                                                                                            |
+| `artifact.ts` | `artifact render`, `artifact verify`                                                                                                                                |
+| `ledger.ts`   | `ledger query`, `ledger verify`, `conformance`, `activity`, `activity summary`                                                                                      |
+| `tune.ts`     | `tune report`: how phases came out, beside what the agent was shown                                                                                                 |
+| `setup.ts`    | `setup`, `commands install`                                                                                                                                         |
+| `flow.ts`     | `flow list`, `flow install`, `flow new`                                                                                                                             |
+| `update.ts`   | `update`: refresh what looprig wrote, after an upgrade                                                                                                              |
+| `view.ts`     | `view`: serve the live viewer until stopped                                                                                                                         |
+| `hub.ts`      | `hub`: run the hub until stopped; `hub status`, `hub send`, `hub listen`                                                                                            |
+| `a2a.ts`      | `a2a`: serve the project's agents over the Agent2Agent protocol until stopped                                                                                       |
+| `sync.ts`     | `sync`                                                                                                                                                              |
+| `hooks.ts`    | `hook`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`                                                                                            |
+| `sandbox.ts`  | `sandbox adopt`, `sandbox on`, `sandbox off`, `sandbox serve`, `sandbox stop`, `sandbox build`, `sandbox mcp`, `sandbox run`: the only commands that start `docker` |
 
 ## How a command line runs
 
@@ -41,7 +41,8 @@ runCli (../cli.ts)
   │  close, on every path
   ▼
 logActivity         the command, its arguments, duration, and any error
-                    (not for `hook`, nor for `--help`)
+                    (not for a command marked `unrecorded`, such as `hook`,
+                    nor for `--help`)
   ▼
 exit code           0 ok · 1 error · 2 not yet (gates failing, checks failing)
 ```

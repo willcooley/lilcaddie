@@ -505,6 +505,7 @@ repository:
   skills/<name>/SKILL.md  skills, written out per harness by sync
   commands/<name>.md      commands, written out per harness by sync
   approvers.json          optional: the public keys whose approvals count
+  sandbox.json            optional: keep this repository's record in the sandbox (§9)
   schema/*.schema.json    JSON Schemas for editors (generated)
   sync.lock.json          what sync wrote (generated)
   commands.lock.json      what commands install fetched (generated)

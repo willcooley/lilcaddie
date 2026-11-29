@@ -9,6 +9,7 @@ export * from './codemap/codemap.js';
 export * from './codemap/describe.js';
 export * from './codemap/extract.js';
 export * from './codemap/languages.js';
+export * from './engine/briefing.js';
 export * from './engine/describe.js';
 export * from './engine/engine.js';
 export * from './engine/exposure.js';

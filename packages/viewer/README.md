@@ -12,20 +12,24 @@ looprig view --no-open  # print the address only
 It is for watching. Nothing can be changed through it: approving, rejecting
 and aborting stay with the commands a person types.
 
-| Module            | Holds                                                                      |
-| ----------------- | -------------------------------------------------------------------------- |
-| `src/api.ts`      | The shapes the server sends, as zod schemas the page parses with           |
-| `src/snapshot.ts` | Building those shapes from an engine                                       |
-| `src/teach.ts`    | Building what the Teach page shows, from the store and a teach run's files |
-| `src/diff.ts`     | A line-by-line comparison of two texts                                     |
-| `src/server.ts`   | `startViewer`: the HTTP server                                             |
-| `src/index.ts`    | The package's exports                                                      |
-| `src/web/`        | The page: React, with React Flow for the diagram                           |
+| Module                | Holds                                                                         |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `src/api.ts`          | The shapes the server sends, as zod schemas the page parses with              |
+| `src/snapshot.ts`     | Building those shapes from an engine                                          |
+| `src/teach.ts`        | Building what the Teach page shows, from the store and a teach run's files    |
+| `src/diff.ts`         | A line-by-line comparison of two texts                                        |
+| `src/agents.ts`       | Building what the Agents page shows, from the messages agents sent each other |
+| `src/applications.ts` | The person's list of applications, and the work in each                       |
+| `src/work.ts`         | Work in progress across a repository's checkouts                              |
+| `src/worktrunk.ts`    | What Worktrunk knows about those checkouts, when it is installed              |
+| `src/server.ts`       | `startViewer`: the HTTP server                                                |
+| `src/index.ts`        | The package's exports                                                         |
+| `src/web/`            | The page: React, with React Flow for the diagram                              |
 
 ## What it shows
 
 The navigation down the left follows the questions a person opens the viewer
-with: does anything need me and what is moving (Now), what does the project
+with: does anything need me and what is moving (This checkout, now), what does the project
 define (Definitions), and what exactly was recorded (Audit). Every page has
 its own address, so it can be linked to, reloaded, and left with Back.
 
@@ -33,7 +37,7 @@ its own address, so it can be linked to, reloaded, and left with Back.
 | ---------------------- | ---------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Everything you work on | Applications     | `#/apps`      | Every repository on your list, each with one sentence on how its work stands and the items under way in it                                                                           |
 |                        | Work in this one | `#/work`      | This repository checkout by checkout: the branch each is on and the run going on in it                                                                                               |
-| Now                    | Home             | `#/`          | One sentence on how things stand, then what is waiting on a person, the runs working now, and recent runs with how each ended                                                        |
+| This checkout, now     | Home             | `#/`          | One sentence on how things stand, then what is waiting on a person, the runs working now, and recent runs with how each ended                                                        |
 |                        | Runs             | `#/runs`      | Every run, sortable, narrowed by state, workflow and search                                                                                                                          |
 |                        | A run            | `#/runs/<id>` | One run told from start to finish: see below                                                                                                                                         |
 |                        | Teach            | `#/teach`     | A run that teaches a student model                                                                                                                                                   |
@@ -201,13 +205,13 @@ nothing but the layout.
 
 ### Keyboard
 
-| Key               | Does                                                                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Ctrl K` / `⌘K`   | Opens the palette: type to jump to any workflow or run                                                                                         |
-| `G` then a letter | Goes to a page: `H` home, `R` runs, `T` teach, `M` agents (their messages), `W` workflows, `D` decisions, `P` prompts, `A` activity, `U` usage |
-| `/`               | Focuses the search (workflows page)                                                                                                            |
-| `J` `K`           | Moves down and up the workflows                                                                                                                |
-| `Esc`             | Closes the palette or the opened phase                                                                                                         |
+| Key               | Does                                                                                                                                                                                   |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Ctrl K` / `⌘K`   | Opens the palette: type to jump to any workflow or run                                                                                                                                 |
+| `G` then a letter | Goes to a page: `E` applications, `I` work in this one, `H` home, `R` runs, `T` teach, `M` agents (their messages), `W` workflows, `D` decisions, `P` prompts, `A` activity, `U` usage |
+| `/`               | Focuses the search (workflows page)                                                                                                                                                    |
+| `J` `K`           | Moves down and up the workflows                                                                                                                                                        |
+| `Esc`             | Closes the palette or the opened phase                                                                                                                                                 |
 
 The button at the foot of the navigation switches between the light and dark
 themes; with no choice made, the page follows the system.
@@ -220,6 +224,8 @@ page ── GET /api/state ─────────► server ── openProj
      ── GET /api/records ───────►
      ── GET /api/teach ─────────►
      ── GET /api/agents ────────►
+     ── GET /api/applications ──►
+     ── GET /api/work ──────────►
      ── GET /api/changes (stream)
                                   every second, while a page is watching:
                                   has the newest ledger event's number grown?

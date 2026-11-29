@@ -4,7 +4,9 @@
  *   session-start      inject loop state, memory and what the application
  *                      is as context
  *   prompt             the person sent a prompt: record it, and how many
- *                      tokens the session has used so far
+ *                      tokens the session has used so far; send along
+ *                      where the names in it are defined and what was
+ *                      learned about them
  *   stop               the agent wants to finish: evaluate the gates and, if
  *                      the phase is not done, send it back with the reason
  *   pre-tool           refuse an edit to a path the current phase protects;
@@ -52,6 +54,7 @@ import {
   openRecord,
   tokenReadingSchema,
   type PromptRecord,
+  promptBriefing,
   type TokenReading,
   recordExposure,
   relevantMemories,
@@ -739,14 +742,47 @@ function recordTokens(
   );
 }
 
-/** Records what the person typed. Says nothing back: the prompt goes ahead. */
-function prompt(
+/**
+ * What the code map and the memories hold about the names in a prompt, or
+ * null when that is nothing, or there is no project to ask.
+ *
+ * It never fails the hook: the prompt goes ahead without it.
+ */
+async function briefing(
+  harness: HarnessId,
+  text: string,
+  payload: Payload,
+  cwd: string
+): Promise<string | null> {
+  try {
+    const session = openProject(cwd, {actor: `hook:${harness}`});
+    try {
+      return await promptBriefing(
+        session.engine,
+        text,
+        payload.session_id ?? null,
+        'harness'
+      );
+    } finally {
+      session.close();
+    }
+  } catch {
+    // No project, or definitions that do not load: see above.
+    return null;
+  }
+}
+
+/**
+ * Records what the person typed, and sends along what looprig holds about
+ * the names in it. The prompt goes ahead as it was typed either way.
+ */
+async function prompt(
   harness: HarnessId,
   payload: Payload,
   cwd: string,
   roots: readonly string[] | undefined,
   usage?: TokenUsage | null
-): HookReply {
+): Promise<HookReply> {
   recordTokens(harness, payload, cwd, roots, usage);
   const text = payload.prompt?.trim() ?? '';
   if (text === '') return NOTHING;
@@ -765,9 +801,14 @@ function prompt(
     },
     `hook:${harness}`
   );
-  const messages = newMessages(harness, 'prompt', payload, cwd);
+  const context = [
+    await briefing(harness, text, payload, cwd),
+    newMessages(harness, 'prompt', payload, cwd),
+  ].filter(part => part !== null);
   return {
-    ...(messages === null ? NOTHING : addContext(harness, 'prompt', messages)),
+    ...(context.length === 0
+      ? NOTHING
+      : addContext(harness, 'prompt', context.join('\n\n'))),
     note:
       outcome.recorded || outcome.noProject
         ? undefined
@@ -798,7 +839,7 @@ export async function handleHook(
       return postTool(harness, payload, cwd, event === 'post-tool-failure');
     }
     if (event === 'prompt') {
-      return prompt(
+      return await prompt(
         harness,
         payload,
         cwd,

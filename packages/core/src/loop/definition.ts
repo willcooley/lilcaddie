@@ -9,6 +9,8 @@
  */
 import {z} from 'zod';
 
+import {explainIssues, schemaKeys} from './explain.js';
+
 import {
   LooprigError,
   NAME_PATTERN,
@@ -534,19 +536,29 @@ function normalizePhase(spec: PhaseSpec, source: string): Phase {
   return {...spec, title: spec.title ?? spec.id, gates};
 }
 
+let knownKeys: readonly string[] | undefined;
+
+/** Every key a loop file may hold, anywhere in it: what a typo is near to. */
+function loopKeys(): readonly string[] {
+  knownKeys ??= schemaKeys(z.toJSONSchema(loopSchema, {io: 'input'}));
+  return knownKeys;
+}
+
 /**
  * Parses and normalizes an untrusted loop definition.
  *
  * @param input The raw definition, e.g. the default export of a loop file.
  * @param source Where it came from, used to prefix every error.
+ * @param text The file's text, when it came from one: with it each problem
+ *     is given the line it is on.
  * @throws LooprigError `E_INVALID_DEFINITION` naming each problem and its fix.
  */
-export function parseLoop(input: unknown, source: string): Loop {
+export function parseLoop(input: unknown, source: string, text?: string): Loop {
   const parsed = loopSchema.safeParse(input);
   if (!parsed.success) {
     definitionError(
       source,
-      `the loop definition is invalid.\n${z.prettifyError(parsed.error)}`,
+      `the loop definition is invalid.\n${explainIssues(parsed.error, {input, text, keys: loopKeys()})}`,
       'Fix the fields listed above. A minimal loop is { name: "bugfix", phases: [{ id: "fix", gates: [{ type: "command", run: "npm test" }] }] }.'
     );
   }

@@ -18,7 +18,8 @@ pnpm verify      # build, typecheck, lint, test, format check
 ```
 apps/        things that run          cli, mcp
 packages/    libraries and config     shared, core, harness, viewer, testing,
-                                      typescript-config, eslint-config
+                                      typescript-config, eslint-config,
+                                      oxlint-config (a manifest only, unused)
 docs/        ENGINEERING (the rules), ARCHITECTURE (the design and its
              build status), ROADMAP (agreed work not yet built)
 .looprig/    this repository's own looprig project

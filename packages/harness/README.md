@@ -3,21 +3,22 @@
 Translates one hook lifecycle for each agent harness. Depends on
 `@looprig/core` and `@looprig/shared`.
 
-| Module            | Holds                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| `hooks.ts`        | `handleHook`: session-start, prompt, stop, pre-tool, pre-search, post-tool, post-tool-failure                 |
-| `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript                                             |
-| `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs                                                    |
-| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file; `hasLooprigHooks`, `installedHookCommand` |
-| `sync.ts`         | `syncHarnesses`: skills and commands written out per harness                                                  |
-| `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust                                                 |
-| `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares                                                       |
-| `install_mcp.ts`  | `installMcp`: merges the MCP entry into a harness's config                                                    |
-| `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use                                               |
-| `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows                                                 |
-| `context_file.ts` | `writeContextFiles`: looprig's block in `CLAUDE.md` and the like                                              |
-| `sandbox.ts`      | The sandbox image's files and the `docker` arguments; starts nothing                                          |
-| `index.ts`        | The package's exports                                                                                         |
+| Module            | Holds                                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `hooks.ts`        | `handleHook`: session-start, prompt, stop, pre-tool, pre-search, post-tool, post-tool-failure                     |
+| `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript                                                 |
+| `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs                                                        |
+| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file; `hasLooprigHooks`, `installedHookCommand`     |
+| `sync.ts`         | `syncHarnesses`: skills and commands written out per harness                                                      |
+| `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust                                                     |
+| `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares                                                           |
+| `install_mcp.ts`  | `installMcp`: merges the MCP entry into a harness's config                                                        |
+| `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use                                                   |
+| `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows                                                     |
+| `context_file.ts` | `writeContextFiles`: looprig's block in `CLAUDE.md` and the like                                                  |
+| `sandbox.ts`      | The sandbox image's files and the `docker` arguments; starts nothing                                              |
+| `hook_server.ts`  | `startHookServer`, `askHookServer`: answers hooks from a process that stays up, in the sandbox's helper container |
+| `index.ts`        | The package's exports                                                                                             |
 
 `flows/` holds the eight built-in flows, and `flows/shared/` the gates and
 the commands they share. Each flow folder is installed into a project as it is; the root README,
@@ -55,7 +56,11 @@ handleHook (hooks.ts)
   │
   ├─ session-start  → the status text, as context for the agent
   ├─ prompt         → record what was typed, and the tokens the session has
-  │                   used so far (activity "prompt" and "tokens"); no reply
+  │                   used so far (activity "prompt" and "tokens"). For the
+  │                   names in it that the code map knows: add where they are
+  │                   defined and what was learned about them, at most 6 and
+  │                   3, nothing twice in a session (activity "briefing").
+  │                   No model is asked and the prompt is never changed.
   ├─ stop           → engine.advance()
   │                     gates failing  → "block": the reason becomes the next prompt
   │                     phase passed   → "block": go on to the next phase

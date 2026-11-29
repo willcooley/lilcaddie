@@ -4,11 +4,16 @@ What a loop is, how its gates are judged, and what happens after they are.
 Nothing here touches the database: these are parsers and pure functions, and
 the engine supplies the data they need.
 
-| Module          | Holds                                                           |
-| --------------- | --------------------------------------------------------------- |
-| `definition.ts` | The zod schema for a loop file; `parseLoop` normalizes it       |
-| `gates.ts`      | `evaluateGates`: one function per gate type, plus `execCommand` |
-| `policy.ts`     | `decideAfterGates`, `classifyDecision`: bounded autonomy        |
+| Module           | Holds                                                                                                            |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `definition.ts`  | The zod schema for a loop file; `parseLoop` normalizes it                                                        |
+| `gates.ts`       | `evaluateGates`: one function per gate type, plus `execCommand`                                                  |
+| `policy.ts`      | `decideAfterGates`, `classifyDecision`: bounded autonomy                                                         |
+| `remote_exec.ts` | The asking side: `withCommandRunner`, `execOnRunner`, `gitOnRunner` send a command or a git question to a runner |
+| `runner.ts`      | The answering side: `startCommandRunner` runs them on the host, for looprig in the sandbox                       |
+
+Where a runner is named (`LOOPRIG_RUNNER`, or `withCommandRunner`),
+`execCommand` does not start the command itself: the runner does.
 
 ## From a file to a decision
 

@@ -3,7 +3,7 @@
 The engine: everything looprig does, with no opinion about how it is invoked.
 The CLI, the MCP server and the hook adapters are thin layers over it.
 
-Depends on `@looprig/shared` only.
+Of this repository's packages, it depends on `@looprig/shared` only.
 
 ## Layout
 
@@ -12,7 +12,7 @@ src/
   project/       finds a project, loads its .looprig files, assembles an engine
   engine/        runs a loop against the store (see below)
   orchestrator/  routing rules and the working-tree fingerprint
-  loop/          loop definitions, gates, the bounded-autonomy policy
+  loop/          loop definitions, gates, the bounded-autonomy policy, the command runner
   memory/        scoped memory with supersession and ranked recall
   codemap/       an index of the source tree: definitions, references, imports
   profile/       what a session is told about the application
@@ -25,18 +25,23 @@ src/
 drizzle/         generated migrations, plus one hand-written
 ```
 
-Folders depend one way, with one exception: `codemap` and `profile` import
+Folders depend one way, with two exceptions: `codemap` and `profile` import
 each other (refreshing the map refreshes the profile, and the profile reports
-the map's size).
+the map's size), and so do `loop` and `orchestrator` (the working tree asks
+git through the command runner, and the runner answers with the working
+tree's git).
 
 ```
-project       ← engine, and everything below
+a2a           ← hub, agent, project
+hub           ← agent, project
+project       ← engine, agent, and everything below
 engine        ← orchestrator, loop, memory, codemap, profile, activity, artifact, store
 orchestrator  ← loop, store
-loop          ← store
+loop          ← orchestrator (git, for the runner), store
 memory        ← store
 codemap       ← orchestrator (git file listing), memory (types), profile, store
 profile       ← codemap, memory, store
+agent         ← activity, store
 activity      ← store
 artifact      ← (nothing in core)
 store         ← (nothing in core)
@@ -69,6 +74,8 @@ status         the read-only view                        ← context, invariants
 conformance    checks the record backs its claims        ← context, run_artifacts, signing
 history        runs and gate results, across runs        (imports no sibling)
 describe       the status as text                        ← engine
+exposure       what a status showed an agent             ← context, engine (types only)
+tuning         how phases came out, across runs          (imports no sibling)
 ```
 
 To add an operation: write a function in the module it belongs to, then expose

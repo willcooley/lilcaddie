@@ -1,6 +1,7 @@
 # looprig
 
-A harness extension for memory, context, and loop-engineering.
+A loop-engineering framework and agent-harness extension: memory, context
+and gates for the harness you already use.
 
 looprig plugs into the harness you already use — Claude Code, Codex, OpenCode
 or Gemini CLI — through MCP, hooks, skills and commands. The harness still
@@ -1393,6 +1394,7 @@ What it does not do:
 | `looprig key show`                                                          | Prints your public signing key                                                                                                                            |
 | `looprig activity [--errors]`                                               | Every tool call and command, newest first (`--tool`, `--source`, `--run`, `--before`, `--limit`)                                                          |
 | `looprig activity summary [--run]`                                          | Calls and errors per tool and command                                                                                                                     |
+| `looprig tune report`                                                       | How phases came out, beside the instructions and memories an agent was shown                                                                              |
 | `looprig hook <harness> <event>`                                            | Called by a harness, payload on stdin                                                                                                                     |
 | `looprig hooks config <harness> [--command]`                                | Prints hook settings for a harness                                                                                                                        |
 | `looprig hooks install <harness> [--command] [--all]`                       | **Human only.** Merges the hooks into its settings                                                                                                        |
@@ -1402,6 +1404,7 @@ What it does not do:
 | `looprig sandbox run [--state volume] -- <command>`                         | Runs a command in the sandbox, with this repository and nothing else of yours. `--state volume` keeps its record in a Docker volume                       |
 | `looprig sandbox mcp`                                                       | Called by a harness: serves the MCP tools from the sandbox, where the record is kept                                                                      |
 | `looprig sandbox on` / `off`                                                | Keeps this repository's record in the sandbox, so commands and hooks here run there too; or stops                                                         |
+| `looprig sandbox stop`                                                      | Stops this repository's helper container; the next command or hook starts it again                                                                        |
 | `looprig setup --sandbox`                                                   | Sets a repository up with its record, and looprig's MCP server, in the sandbox                                                                            |
 | `looprig mcp config <harness> --sandbox`                                    | Prints the MCP entry that runs the server in the sandbox                                                                                                  |
 | `looprig --version`                                                         | Prints the version                                                                                                                                        |
@@ -1699,8 +1702,9 @@ understands JSON Schema:
 | `onboard` flow                                                                                           | Built, tested; run once from `/onboard` in Claude Code; approved by a person                                                                                 |
 | `teach` flow: a student model taught to a teacher model's benchmark score                                | Built; driven end to end in tests with stand-in models. No run with real models yet                                                                          |
 | Security phase in every flow; Semgrep, Trivy, Gitleaks                                                   | Built; tests use stand-ins. Run by hand with the real three, Windows only                                                                                    |
-| Viewer (`looprig view`): nine pages, live, read-only, on 127.0.0.1                                       | Built, tested; used on this repository, in Chrome on Windows only                                                                                            |
+| Viewer (`looprig view`): eleven pages, live, read-only, on 127.0.0.1                                     | Built, tested; used on this repository, in Chrome on Windows only                                                                                            |
 | Viewer's Agents page: who is talking to whom, tasks handed over, the messages                            | Built, tested; seen once in headless Edge on Windows with messages sent by hand, **none sent by an agent in a harness**                                      |
+| Viewer's Applications and Work pages: the repositories on your list, and each checkout's branch and run  | Built, tested; seen in headless Chrome on Windows with a demonstration repository. **Worktrunk's part not tried**: it is read from its documented output     |
 | Prompts and token use, recorded by the hooks                                                             | Built, tested; tokens are read for Claude Code only                                                                                                          |
 | Autonomous driver (`looprig run`)                                                                        | Planned                                                                                                                                                      |
 | Docker sandbox (`looprig sandbox`)                                                                       | Built, tested; looprig's server and record in it, used by Claude Code once; **no harness has run inside it**                                                 |

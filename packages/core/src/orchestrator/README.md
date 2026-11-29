@@ -3,10 +3,10 @@
 Routing rules: which loop comes next. The orchestrator does one thing, between
 runs. It never does work, never calls a model and never guesses.
 
-| Module        | Holds                                                                                                                                                         |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `routes.ts`   | The schema for `orchestrator.json`, `selectRoute`, `stateFingerprint`                                                                                         |
-| `worktree.ts` | `worktreeFingerprint`, `worktreeState`, `changedSince`: the git working tree as a hash and as changes; `listWorktreeFiles`, `changedWorktreeFiles`: its files |
+| Module        | Holds                                                                                                                                                                                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `routes.ts`   | The schema for `orchestrator.json`, `selectRoute`, `stateFingerprint`                                                                                                                                                                                                                                                        |
+| `worktree.ts` | `worktreeFingerprint`, `worktreeState`, `changedSince`: the git working tree as a hash and as changes; `listWorktreeFiles`, `changedWorktreeFiles`: its files; `listGitWorktrees`: its checkouts; `gitHere`, `SAFE_GIT_OPTIONS`: this machine's git, with the programs a repository's configuration could start switched off |
 
 These are rules only. Gathering the facts and moving the cursor is
 `../engine/routing.ts`.
@@ -27,7 +27,7 @@ selectRoute(orchestrator, facts)
   ├─ to: "<loop>"  → start that loop           (cursor: running, hops + 1)
   ├─ to: "$done"   → cursor: done
   ├─ to: "$halt"   → cursor: halted
-  └─ no route      → nothing happens
+  └─ no route      → cursor: halted
 ```
 
 The move is one `cursor.moved` event carrying the whole trace, so "why did it

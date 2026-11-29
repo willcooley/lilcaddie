@@ -89,7 +89,7 @@ const WORD = /[A-Za-z_][A-Za-z0-9_]*/g;
  * briefing that lists them for a goal that merely uses the words sends the
  * agent to read files that have nothing to do with its work.
  */
-function namesIn(prose: string): string[] {
+export function namesIn(prose: string): string[] {
   const marked = [...prose.matchAll(IN_BACKTICKS)].flatMap(
     found => found[1]?.match(WORD) ?? []
   );

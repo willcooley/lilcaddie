@@ -75,6 +75,7 @@ files that differ from the last commit, then the repository's and its loop's.
 
 ## Changing it
 
-The FTS5 index and its triggers are in the hand-written migration
-`../../drizzle/0001_ledger_guards_and_fts.sql`, not in the Drizzle schema. A
-new column that should be searchable needs both.
+The FTS5 index is in the hand-written migration
+`../../drizzle/0001_ledger_guards_and_fts.sql`, not in the Drizzle schema,
+and `writeMemory` fills it with its own `INSERT`: there is no trigger. A new
+column that should be searchable needs both.

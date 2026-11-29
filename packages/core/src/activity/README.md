@@ -8,9 +8,12 @@ no-op call appears at all.
 `activity.ts` holds the input schema, `recordActivity`, `queryActivity`,
 `summarizeActivity` and `describeFailure`. `session_records.ts` defines the
 records written as activity that are not calls: what was typed (`prompt`),
-the tokens a session has used (`tokens`), and what a status showed an agent
+the tokens a session has used (`tokens`), what a status showed an agent
 (`exposure`: the phase's instructions by hash and the memories by id,
-written by `../engine/exposure.ts` and read back by `../engine/tuning.ts`).
+written by `../engine/exposure.ts`), and what was sent along with a prompt
+(`briefing`: the definitions by file and name and the memories by id,
+written by `../engine/briefing.ts`). `../engine/tuning.ts` reads the last
+two back.
 
 ## Where records come from
 

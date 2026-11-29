@@ -5,7 +5,12 @@ of a project: what each file is for, and what gets committed.
 
 ```
 .looprig/
-  loops/change.json            the one loop: implement and verify, then report
+  loops/change.json            the loop for a change: implement and verify, then report
+  loops/onboard.json           the `onboard` flow's loop: survey, write, confirm
+  gates/*.mjs                  the custom gates installed with the `onboard` flow
+  skills/<name>/SKILL.md       the `onboard` flow's skills, one per phase
+  commands/<name>.md           slash commands, written out per harness by `looprig sync`
+  sync.lock.json               what `looprig sync` wrote (committed)
   artifacts/change-report.json where the report goes, and which template renders it
   artifacts/change-report.md   the report template
   reports/<run-id>.md          rendered reports, one per run (committed)

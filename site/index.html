@@ -2,11 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Before anything is drawn: a reader who stopped the motion keeps it
+      // stopped. Storage may be refused (a private window); then it moves.
+      try {
+        if (localStorage.getItem('looprig-motion') === 'off') {
+          document.documentElement.dataset.motion = 'off';
+        }
+      } catch {}
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>looprig: loop engineering for coding agents</title>
+    <title>
+      looprig: a loop-engineering framework and agent-harness extension
+    </title>
     <meta
       name="description"
-      content="looprig keeps a coding agent's loop state, gates, routing and memory in one SQLite file outside the harness, so the work survives a session and continues in another tool."
+      content="looprig is a loop-engineering framework and an agent-harness extension. It plugs into Claude Code, Codex, OpenCode or Gemini CLI through MCP, hooks, skills and commands, and keeps the work in one SQLite file outside the harness."
     />
     <!--
       Links to the repository are worked out from the address when this page is
@@ -15,17 +26,88 @@
     -->
     <meta name="looprig:repo" content="" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!--
+      The typefaces are served from fonts/ beside this page, and the ones the
+      first screen is set in are asked for before the stylesheet is read, so
+      the page is not drawn in a stand-in face and then redrawn. They are the
+      files the viewer ships (packages/viewer/src/web/fonts).
+    -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="fonts/overpass-latin-800-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="fonts/overpass-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="fonts/overpass-latin-600-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="fonts/overpass-mono-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d3a4d'/%3E%3Crect x='5' y='11' width='22' height='12' rx='6' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Ccircle cx='21' cy='11' r='5.5' fill='%232d3a4d'/%3E%3Ccircle cx='21' cy='11' r='3.5' fill='%233fbf8a'/%3E%3C/svg%3E"
     />
     <style>
+      @font-face {
+        font-family: Overpass;
+        font-weight: 400;
+        font-display: swap;
+        src: url('fonts/overpass-latin-400-normal.woff2') format('woff2');
+      }
+
+      @font-face {
+        font-family: Overpass;
+        font-weight: 600;
+        font-display: swap;
+        src: url('fonts/overpass-latin-600-normal.woff2') format('woff2');
+      }
+
+      @font-face {
+        font-family: Overpass;
+        font-weight: 800;
+        font-display: swap;
+        src: url('fonts/overpass-latin-800-normal.woff2') format('woff2');
+      }
+
+      @font-face {
+        font-family: 'Overpass Mono';
+        font-weight: 400;
+        font-display: swap;
+        src: url('fonts/overpass-mono-latin-400-normal.woff2') format('woff2');
+      }
+
+      @font-face {
+        font-family: 'Overpass Mono';
+        font-weight: 600;
+        font-display: swap;
+        src: url('fonts/overpass-mono-latin-600-normal.woff2') format('woff2');
+      }
+
+      @font-face {
+        font-family: 'Architects Daughter';
+        font-weight: 400;
+        font-display: swap;
+        src: url('fonts/architects-daughter-latin-400-normal.woff2')
+          format('woff2');
+      }
+
       /*
         The colours are looprig's own theme (packages/shared/src/theme.ts), and
         each keeps its one meaning: proceed is passed, caution is held or not
@@ -407,7 +489,7 @@
         transform: translate(518px, 0);
       }
 
-      @media (prefers-reduced-motion: no-preference) {
+      :root:not([data-motion='off']) {
         .board .runner {
           transition: transform 0.7s cubic-bezier(0.6, 0, 0.3, 1);
         }
@@ -1467,6 +1549,32 @@
         travelling the line that has really been driven.
       */
 
+      /*
+        Motion. The drawings, the track and the demo move for everyone, a
+        system set to reduce motion included: the owner's choice, because the
+        movement is what the drawings say. So the page carries its own
+        switch, in the footer, which stops all of it and is remembered.
+        Smooth scrolling and the slide between pages still wait for the
+        system's leave.
+      */
+
+      .motion-switch {
+        margin-top: 1.25rem;
+        padding: 0.35rem 0.8rem;
+        border: 1px solid currentColor;
+        border-radius: 4px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+
+      .motion-switch:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+      }
+
       @keyframes draw {
         to {
           stroke-dashoffset: 0;
@@ -1489,7 +1597,7 @@
         }
       }
 
-      @media (prefers-reduced-motion: no-preference) {
+      :root:not([data-motion='off']) {
         .hero-art .draw {
           stroke-dasharray: 1;
           stroke-dashoffset: 1;
@@ -1630,6 +1738,229 @@
           animation: arrive 0.28s ease-out;
         }
       }
+
+      /*
+        Diagrams that move. Each is one drawing: boxes and wires in pencil,
+        and a green beat that travels a wire to show which way things go. A
+        dotted wire is built and not yet proven in real use. With motion
+        turned off, the drawing is complete without the beat.
+      */
+
+      .fig {
+        margin: 2rem 0 0;
+        max-width: 50rem;
+      }
+
+      .fig-scroll {
+        overflow-x: auto;
+      }
+
+      .fig svg {
+        display: block;
+        width: 100%;
+        min-width: 34rem;
+        height: auto;
+      }
+
+      .fig .ink {
+        filter: url(#rough-fine);
+      }
+
+      .fig text {
+        font-family: var(--sans);
+        font-size: 13px;
+        font-weight: 600;
+        fill: var(--ink);
+      }
+
+      .fig .small text,
+      .fig text.small {
+        font-size: 11px;
+        font-weight: 400;
+        fill: var(--soft);
+      }
+
+      .fig text.mono {
+        font-family: var(--mono);
+      }
+
+      .fig text.hand {
+        font-family: var(--hand);
+        font-size: 13px;
+        font-weight: 400;
+        fill: var(--soft);
+      }
+
+      .fig text.on-dark {
+        fill: var(--paper);
+      }
+
+      .fig text.small.on-dark {
+        fill: color-mix(in srgb, var(--paper) 78%, var(--track));
+      }
+
+      .fig .box {
+        fill: var(--panel);
+        stroke: var(--track);
+        stroke-width: 2;
+      }
+
+      .fig .box.dark {
+        fill: var(--track);
+      }
+
+      .fig .box.chosen {
+        stroke: var(--accent);
+        stroke-width: 3;
+      }
+
+      .fig .zone {
+        fill: color-mix(in srgb, var(--track) 5%, transparent);
+        stroke: var(--unlit);
+        stroke-width: 1.5;
+        stroke-dasharray: 5 5;
+      }
+
+      .fig .wire {
+        fill: none;
+        stroke: var(--track);
+        stroke-width: 2.5;
+        stroke-linecap: round;
+      }
+
+      .fig .wire.untried {
+        stroke: var(--unlit);
+        stroke-dasharray: 2 7;
+      }
+
+      .fig .beat {
+        display: none;
+        fill: none;
+        stroke: var(--proceed);
+        stroke-width: 5;
+        stroke-linecap: round;
+        stroke-dasharray: 7 100;
+      }
+
+      .fig .go {
+        fill: var(--proceed);
+      }
+
+      .fig .hold {
+        fill: var(--caution);
+      }
+
+      .fig .off {
+        fill: var(--panel);
+        stroke: var(--unlit);
+        stroke-width: 2;
+      }
+
+      .fig .stop {
+        stroke: var(--paper);
+        stroke-width: 3;
+      }
+
+      .fig .stop.off {
+        stroke: var(--unlit);
+        stroke-width: 2;
+      }
+
+      .fig .stop.now {
+        fill: var(--panel);
+        stroke: var(--accent);
+        stroke-width: 4;
+      }
+
+      /* A flow's stops: lit as far as a run has got. */
+      .fig .stops circle {
+        fill: var(--panel);
+        stroke: var(--unlit);
+        stroke-width: 2;
+      }
+
+      .fig .stops circle:nth-child(-n + 5) {
+        fill: var(--proceed);
+        stroke: var(--proceed);
+      }
+
+      .fig .runner {
+        fill: var(--accent);
+        stroke: var(--paper);
+        stroke-width: 3;
+        transform: translateX(240px);
+      }
+
+      .band .fig .box {
+        fill: var(--panel);
+      }
+
+      @keyframes pass-stop {
+        0%,
+        100% {
+          fill: var(--panel);
+          stroke: var(--unlit);
+        }
+        6%,
+        78% {
+          fill: var(--proceed);
+          stroke: var(--proceed);
+        }
+      }
+
+      @keyframes pass-person {
+        0%,
+        100% {
+          fill: var(--panel);
+          stroke: var(--unlit);
+        }
+        6%,
+        78% {
+          fill: var(--caution);
+          stroke: var(--caution);
+        }
+      }
+
+      @keyframes run-the-line {
+        0% {
+          transform: translateX(0);
+          opacity: 1;
+        }
+        68% {
+          transform: translateX(600px);
+          opacity: 1;
+        }
+        78%,
+        100% {
+          transform: translateX(600px);
+          opacity: 0;
+        }
+      }
+
+      :root:not([data-motion='off']) {
+        .fig .beat {
+          display: inline;
+          animation: travel 3.6s linear var(--d, 0s) infinite;
+        }
+
+        .fig .stops circle {
+          animation: pass-stop 13s linear calc(var(--i) * 0.8s) infinite both;
+        }
+
+        .fig .stops circle.person {
+          animation-name: pass-person;
+        }
+
+        .fig .runner {
+          animation: run-the-line 13s linear infinite;
+        }
+      }
+
+      /* The status table says a lot in both columns: let the first one wrap. */
+      #status td:first-child {
+        white-space: normal;
+        width: 52%;
+      }
     </style>
   </head>
   <body>
@@ -1691,6 +2022,7 @@
         <nav aria-label="Sections">
           <ul class="nav-links">
             <li><a href="#top">Overview</a></li>
+            <li><a href="#features">What it adds</a></li>
             <li><a href="#setup">Setup</a></li>
             <li><a href="#use">Use</a></li>
             <li><a href="#agent">Connect an agent</a></li>
@@ -1835,17 +2167,20 @@
         </svg>
         <div class="wrap hero">
           <div>
-            <h1>A loop-engineering framework for coding agents.</h1>
+            <h1>
+              A loop-engineering framework that extends your agent harness.
+            </h1>
             <p class="lede">
-              An agent harness runs a loop: prompt, act, stop. looprig engineers
-              what happens around it. Gates decide when a phase is finished, not
-              the agent, and the loop's state, routing and memory live in one
-              SQLite file outside the harness, so the work continues in Claude
-              Code, Codex, OpenCode or Gemini CLI.
+              An agent harness runs a loop: prompt, act, stop. looprig is the
+              framework for what happens around it, and it plugs into the
+              harness you already use, Claude Code, Codex, OpenCode or Gemini
+              CLI, through MCP, hooks, skills and commands. Gates decide when a
+              phase is finished, not the agent, and memory, context and the
+              loop's state live in one SQLite file outside the harness.
             </p>
             <div class="actions">
               <a class="button primary" href="#setup">Set it up</a>
-              <a class="button" href="#use">See how to use it</a>
+              <a class="button" href="#features">See what it adds</a>
             </div>
             <p class="note">
               Early, and not published: you run it from a clone.
@@ -1929,15 +2264,43 @@ Recorded "done" evidence #1.
 
       <section class="section first" id="purpose" data-route="top">
         <div class="wrap">
-          <h2>What loop engineering means here</h2>
+          <h2>Three things your harness does not keep for you</h2>
           <p class="intro">
-            Loop engineering is deciding what happens around an agent's loop:
-            what the agent is told on entry, what must be true before it may
-            stop, what happens when it is not, and what comes next. looprig
-            keeps those decisions as data in your repository and enforces them
-            the same way in every harness.
+            looprig is a loop-engineering framework built as an extension of the
+            agent harness. The harness still runs the model. looprig keeps three
+            things in one SQLite file outside it, so the work survives a session
+            and continues in another tool.
           </p>
 
+          <ul class="points">
+            <li>
+              <h3>Memory</h3>
+              <p>
+                Lessons, decisions and the full history of every run, in a
+                tamper-evident ledger any harness can read.
+              </p>
+            </li>
+            <li>
+              <h3>Context</h3>
+              <p>
+                Where the work stands, what the application is, and where the
+                names in the task are defined, given to the agent before it
+                reads a file. A person approves the notes that say what the
+                application is for.
+              </p>
+            </li>
+            <li>
+              <h3>Loop-engineering</h3>
+              <p>
+                An agent harness runs a loop: prompt, act, stop. looprig decides
+                what happens around it: what the agent is told on entry, what
+                must be true before it may stop, what happens when it is not,
+                and what comes next.
+              </p>
+            </li>
+          </ul>
+
+          <h3>The loop is data, and looprig enforces it</h3>
           <ul class="points">
             <li>
               <h3>Gates</h3>
@@ -1965,13 +2328,6 @@ Recorded "done" evidence #1.
               </p>
             </li>
             <li>
-              <h3>External memory</h3>
-              <p>
-                Lessons, decisions and the full history of every run, in a
-                tamper-evident ledger any harness can read.
-              </p>
-            </li>
-            <li>
               <h3>Deterministic artifacts</h3>
               <p>
                 Reports rendered from the ledger: the same records give the same
@@ -1981,46 +2337,106 @@ Recorded "done" evidence #1.
           </ul>
 
           <h3>How the pieces fit</h3>
-          <figure class="diagram">
-            <div class="diagram-row">
-              <div class="node">
-                <strong>looprig</strong>
-                <span>The command line. You, in a terminal.</span>
-              </div>
-              <div class="node">
-                <strong>looprig-mcp</strong>
-                <span>The MCP server. An agent calls its twenty tools.</span>
-              </div>
-              <div class="node">
-                <strong>looprig hook</strong>
-                <span>Lifecycle hooks. The harness calls looprig.</span>
-              </div>
-            </div>
-            <svg
-              class="merge"
-              viewBox="0 0 600 52"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path d="M100 0C100 34 300 18 300 52" />
-              <path class="straight" d="M300 0V52" />
-              <path d="M500 0C500 34 300 18 300 52" />
-            </svg>
-            <div class="node engine">
-              <strong>The engine</strong>
-              <span
-                >Reads your loops, routes and templates from
-                <code>.looprig/</code>, judges the gates and applies the
-                policy.</span
+          <figure class="fig">
+            <div class="fig-scroll">
+              <svg
+                viewBox="0 0 620 306"
+                role="img"
+                aria-label="Three interfaces at the top: the looprig command line, the looprig-mcp server with twenty tools, and the looprig hook adapters. All three lead into one engine, which leads to one SQLite file, .looprig/state/looprig.db."
               >
-            </div>
-            <div class="flow" aria-hidden="true"></div>
-            <div class="node store">
-              <strong>.looprig/state/looprig.db</strong>
-              <span
-                >One SQLite file: an append-only, hash-chained ledger plus
-                tables for the current state.</span
-              >
+                <g class="ink">
+                  <path class="wire" d="M100 66C100 110 310 90 310 132" />
+                  <path class="wire" d="M310 66V132" />
+                  <path class="wire" d="M520 66C520 110 310 90 310 132" />
+                  <path class="wire" d="M310 196V238" />
+                </g>
+                <path
+                  class="beat"
+                  pathLength="100"
+                  d="M100 66C100 110 310 90 310 132V238"
+                />
+                <path
+                  class="beat"
+                  pathLength="100"
+                  style="--d: 1.2s"
+                  d="M310 66V238"
+                />
+                <path
+                  class="beat"
+                  pathLength="100"
+                  style="--d: 2.4s"
+                  d="M520 66C520 110 310 90 310 132V238"
+                />
+                <g class="ink">
+                  <rect
+                    class="box"
+                    x="10"
+                    y="10"
+                    width="180"
+                    height="56"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="220"
+                    y="10"
+                    width="180"
+                    height="56"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="430"
+                    y="10"
+                    width="180"
+                    height="56"
+                    rx="6"
+                  />
+                  <rect
+                    class="box dark"
+                    x="130"
+                    y="132"
+                    width="360"
+                    height="64"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="150"
+                    y="238"
+                    width="320"
+                    height="60"
+                    rx="6"
+                  />
+                </g>
+                <text class="mono" x="24" y="34">looprig</text>
+                <text class="small" x="24" y="52">You, in a terminal</text>
+                <text class="mono" x="234" y="34">looprig-mcp</text>
+                <text class="small" x="234" y="52">
+                  An agent calls its twenty tools
+                </text>
+                <text class="mono" x="444" y="34">looprig hook</text>
+                <text class="small" x="444" y="52">
+                  The harness calls looprig
+                </text>
+                <text class="on-dark" x="310" y="160" text-anchor="middle">
+                  The engine
+                </text>
+                <text
+                  class="small on-dark"
+                  x="310"
+                  y="178"
+                  text-anchor="middle"
+                >
+                  judges the gates, applies the policy, picks the next loop
+                </text>
+                <text class="mono" x="310" y="264" text-anchor="middle">
+                  .looprig/state/looprig.db
+                </text>
+                <text class="small" x="310" y="282" text-anchor="middle">
+                  one SQLite file: a hash-chained ledger and the current state
+                </text>
+              </svg>
             </div>
             <figcaption>
               Three thin interfaces sit over one engine. None of them holds
@@ -2135,6 +2551,574 @@ Recorded "done" evidence #1.
               So far a model has driven a loop through these tools in Claude
               Code only. Codex, Gemini CLI and OpenCode are expected to work
               from the protocol and have not been tried.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="features" data-route="features">
+        <div class="wrap">
+          <h2>What it adds to your harness</h2>
+          <p class="intro">
+            looprig plugs into the harness you already use through MCP, hooks,
+            skills and commands. The harness still runs the model. These are the
+            things looprig adds around it.
+          </p>
+
+          <h3>Flows: a ready-made way of working</h3>
+          <p>
+            A flow is a loop, the gates that judge each phase, one skill per
+            phase telling the agent exactly what to do, the commands that start
+            it, and a report template. looprig ships eight.
+            <code>looprig init</code> installs <code>feature</code> and
+            <code>onboard</code>; install the others when you want them.
+          </p>
+          <figure class="fig">
+            <div class="fig-scroll">
+              <svg
+                viewBox="0 0 670 130"
+                role="img"
+                aria-label="The bug flow as eleven stops on one line: report, reproduce, root cause, plan, fix, run tests, code review, security, verify, audit, shipping approval. A run passes each stop's gate in turn; the last is a person's approval."
+              >
+                <path class="wire" d="M30 62H630" />
+                <circle class="runner" cx="30" cy="62" r="6" />
+                <g class="stops">
+                  <circle style="--i: 0" cx="30" cy="62" r="8" />
+                  <circle style="--i: 1" cx="90" cy="62" r="8" />
+                  <circle style="--i: 2" cx="150" cy="62" r="8" />
+                  <circle style="--i: 3" cx="210" cy="62" r="8" />
+                  <circle style="--i: 4" cx="270" cy="62" r="8" />
+                  <circle style="--i: 5" cx="330" cy="62" r="8" />
+                  <circle style="--i: 6" cx="390" cy="62" r="8" />
+                  <circle style="--i: 7" cx="450" cy="62" r="8" />
+                  <circle style="--i: 8" cx="510" cy="62" r="8" />
+                  <circle style="--i: 9" cx="570" cy="62" r="8" />
+                  <circle
+                    class="person"
+                    style="--i: 10"
+                    cx="630"
+                    cy="62"
+                    r="8"
+                  />
+                </g>
+                <g class="small" text-anchor="middle">
+                  <text x="30" y="40">report</text>
+                  <text x="90" y="92">reproduce</text>
+                  <text x="150" y="40">root cause</text>
+                  <text x="210" y="92">plan</text>
+                  <text x="270" y="40">fix</text>
+                  <text x="330" y="92">run tests</text>
+                  <text x="390" y="40">code review</text>
+                  <text x="450" y="92">security</text>
+                  <text x="510" y="40">verify</text>
+                  <text x="570" y="92">audit</text>
+                  <text x="612" y="40">shipping approval</text>
+                </g>
+                <text class="hand" x="640" y="122" text-anchor="end">
+                  the last gate is a person
+                </text>
+              </svg>
+            </div>
+            <figcaption>
+              The <code>bug</code> flow. A run cannot leave a phase until that
+              phase's gates pass, so a bug cannot be called fixed before a
+              failing test has reproduced it.
+            </figcaption>
+          </figure>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Flow</th>
+                  <th scope="col">For</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>feature</code></td>
+                  <td>Building something new, from an idea</td>
+                </tr>
+                <tr>
+                  <td><code>bug</code></td>
+                  <td>Fixing something broken</td>
+                </tr>
+                <tr>
+                  <td><code>migration</code></td>
+                  <td>
+                    Moving to another library, framework or version, behaviour
+                    unchanged
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>tech-debt</code></td>
+                  <td>Restructuring code, behaviour unchanged</td>
+                </tr>
+                <tr>
+                  <td><code>product-idea</code></td>
+                  <td>Deciding whether an idea is worth building</td>
+                </tr>
+                <tr>
+                  <td><code>security</code></td>
+                  <td>Assessing a codebase by OWASP standards</td>
+                </tr>
+                <tr>
+                  <td><code>onboard</code></td>
+                  <td>
+                    Recording what the application is, for every later session
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>teach</code></td>
+                  <td>
+                    Making a cheaper model follow an instruction file as well as
+                    a stronger one
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="code">
+            <pre><code>looprig flow list
+looprig flow install bug --set test_command="pnpm test"
+looprig start bug --goal "Login fails for emails with a plus sign"</code></pre>
+          </div>
+
+          <h3>Agents that talk to each other</h3>
+          <p>
+            A session sends a message to another agent, in any harness, with the
+            <code>agent_send</code> tool; you send one with
+            <code>looprig hub send</code>. Every message goes through the hub:
+            one process per project that records the message in the ledger, then
+            hands it at once to everyone listening as the name it is for.
+            <code>looprig a2a</code> serves the same agents over the Agent2Agent
+            protocol (v1.0), so an agent that is not looprig's can reach them.
+          </p>
+          <figure class="fig">
+            <div class="fig-scroll">
+              <svg
+                viewBox="0 0 680 232"
+                role="img"
+                aria-label="Three senders, a session using agent_send, a person using looprig hub send, and an outside agent using Agent2Agent, all send to the hub. The hub first writes the message to the record, then hands it to the agent it is for. The Agent2Agent line and the hand-over line are dotted: they are built and not yet proven in real use."
+              >
+                <g class="ink">
+                  <path class="wire" d="M200 36C250 36 250 106 290 106" />
+                  <path class="wire" d="M200 116H290" />
+                  <path
+                    class="wire untried"
+                    d="M200 196C250 196 250 126 290 126"
+                  />
+                  <path class="wire" d="M400 104C435 104 435 52 470 52" />
+                  <path
+                    class="wire untried"
+                    d="M400 128C435 128 435 182 470 182"
+                  />
+                </g>
+                <path
+                  class="beat"
+                  pathLength="100"
+                  d="M200 36C250 36 250 106 290 106"
+                />
+                <path
+                  class="beat"
+                  pathLength="100"
+                  style="--d: 1.2s"
+                  d="M400 104C435 104 435 52 470 52"
+                />
+                <path
+                  class="beat"
+                  pathLength="100"
+                  style="--d: 2s"
+                  d="M400 128C435 128 435 182 470 182"
+                />
+                <g class="ink">
+                  <rect
+                    class="box"
+                    x="10"
+                    y="12"
+                    width="190"
+                    height="48"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="10"
+                    y="92"
+                    width="190"
+                    height="48"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="10"
+                    y="172"
+                    width="190"
+                    height="48"
+                    rx="6"
+                  />
+                  <rect
+                    class="box dark"
+                    x="290"
+                    y="84"
+                    width="110"
+                    height="64"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="470"
+                    y="28"
+                    width="200"
+                    height="48"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="470"
+                    y="158"
+                    width="200"
+                    height="48"
+                    rx="6"
+                  />
+                </g>
+                <text x="22" y="32">A session, in any harness</text>
+                <text class="small mono" x="22" y="49">agent_send</text>
+                <text x="22" y="112">You, in a terminal</text>
+                <text class="small mono" x="22" y="129">looprig hub send</text>
+                <text x="22" y="192">An agent not looprig's</text>
+                <text class="small mono" x="22" y="209">
+                  Agent2Agent, looprig a2a
+                </text>
+                <text class="on-dark" x="345" y="112" text-anchor="middle">
+                  The hub
+                </text>
+                <text
+                  class="small mono on-dark"
+                  x="345"
+                  y="130"
+                  text-anchor="middle"
+                >
+                  looprig hub
+                </text>
+                <text x="482" y="48">1. The record</text>
+                <text class="small" x="482" y="65">
+                  one entry for each message
+                </text>
+                <text x="482" y="178">2. The agent it is for</text>
+                <text class="small" x="482" y="195">
+                  handed over by its hooks
+                </text>
+                <circle class="go" cx="670" cy="28" r="6" />
+                <circle class="hold" cx="670" cy="158" r="6" />
+                <circle class="hold" cx="200" cy="172" r="6" />
+              </svg>
+            </div>
+            <figcaption>
+              A message is recorded before it is delivered, so the record has it
+              even when nobody was listening. Who it is from is set by the
+              interface that sent it, not by the agent.
+            </figcaption>
+          </figure>
+          <div class="code">
+            <pre><code>looprig hub                              # the hub, until stopped
+looprig hub send codex "Check line 88"   # a message, from you
+looprig hub listen                       # print messages as they are sent
+looprig a2a                              # the same agents, over Agent2Agent</code></pre>
+          </div>
+          <div class="callout">
+            <p>
+              Know before you rely on it: the hub is tested on Windows only.
+              Handing a message to a session through its hooks is tested with
+              documented payloads and has not run in any harness, and a session
+              that is idle is not reached. No outside agent has called the
+              Agent2Agent server yet; it refuses v0.3 callers and keeps its
+              tasks in memory. The sender's name is a guardrail, not a security
+              boundary.
+            </p>
+          </div>
+
+          <h3>Every repository and worktree on one page</h3>
+          <p>
+            <code>looprig view</code> opens a local, read-only page you can read
+            at three widths. <strong>Applications</strong> lists every
+            repository you have added, with the work under way in each.
+            <strong>Work</strong> shows one repository checkout by checkout: the
+            branch each git worktree is on, the bug or feature running in it,
+            and how many files are changed and not committed. A click on any
+            item opens <strong>the run</strong>, told from start to finish in
+            plain words. With
+            <a href="https://worktrunk.dev" rel="noreferrer">Worktrunk</a>
+            installed, each checkout also shows its pull request, its checks and
+            its marker.
+          </p>
+          <figure class="fig">
+            <div class="fig-scroll">
+              <svg
+                viewBox="0 0 640 236"
+                role="img"
+                aria-label="Three columns. Your applications: shop, blog and api. The checkouts of blog: main, fix/feed and feature/tags, each a git worktree with its own record. One run, in fix/feed: four phases on a line, two passed, one being worked on, one not reached."
+              >
+                <text class="hand" x="10" y="18">Your applications</text>
+                <text class="hand" x="230" y="18">
+                  Its checkouts (git worktrees)
+                </text>
+                <text class="hand" x="476" y="18">One run</text>
+                <g class="ink">
+                  <path class="wire" d="M160 103H230" />
+                  <path class="wire" d="M420 103H490" />
+                  <path class="wire" d="M490 52V208" />
+                </g>
+                <path class="beat" pathLength="100" d="M160 103H230" />
+                <path
+                  class="beat"
+                  pathLength="100"
+                  style="--d: 0.9s"
+                  d="M420 103H490"
+                />
+                <path
+                  class="beat"
+                  pathLength="100"
+                  style="--d: 1.8s"
+                  d="M490 52V156"
+                />
+                <g class="ink">
+                  <rect
+                    class="box"
+                    x="10"
+                    y="34"
+                    width="150"
+                    height="38"
+                    rx="6"
+                  />
+                  <rect
+                    class="box chosen"
+                    x="10"
+                    y="84"
+                    width="150"
+                    height="38"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="10"
+                    y="134"
+                    width="150"
+                    height="38"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="230"
+                    y="34"
+                    width="190"
+                    height="38"
+                    rx="6"
+                  />
+                  <rect
+                    class="box chosen"
+                    x="230"
+                    y="84"
+                    width="190"
+                    height="38"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="230"
+                    y="134"
+                    width="190"
+                    height="38"
+                    rx="6"
+                  />
+                </g>
+                <text x="34" y="58">shop</text>
+                <text x="34" y="108">blog</text>
+                <text x="34" y="158">api</text>
+                <circle class="hold" cx="22" cy="53" r="5" />
+                <circle class="go" cx="22" cy="103" r="5" />
+                <circle class="off" cx="22" cy="153" r="5" />
+                <text class="mono" x="254" y="52">main</text>
+                <text class="small" x="254" y="66">nothing running</text>
+                <text class="mono" x="254" y="102">fix/feed</text>
+                <text class="small" x="254" y="116">
+                  Bug · working · 3 files changed
+                </text>
+                <text class="mono" x="254" y="152">feature/tags</text>
+                <text class="small" x="254" y="166">Feature · working</text>
+                <circle class="off" cx="242" cy="53" r="5" />
+                <circle class="go" cx="242" cy="103" r="5" />
+                <circle class="go" cx="242" cy="153" r="5" />
+                <circle class="stop go" cx="490" cy="52" r="8" />
+                <circle class="stop go" cx="490" cy="104" r="8" />
+                <circle class="stop now" cx="490" cy="156" r="8" />
+                <circle class="stop off" cx="490" cy="208" r="8" />
+                <text x="508" y="56">Reproduce</text>
+                <text class="small" x="508" y="70">passed</text>
+                <text x="508" y="108">Root cause</text>
+                <text class="small" x="508" y="122">passed</text>
+                <text x="508" y="160">Fix</text>
+                <text class="small" x="508" y="174">being worked on</text>
+                <text x="508" y="212">Verify</text>
+                <text class="small" x="508" y="226">not reached</text>
+              </svg>
+            </div>
+            <figcaption>
+              looprig keeps its record inside a working copy, so each checkout
+              has its own. The viewer reads them side by side, and only in the
+              repositories you put on your list.
+            </figcaption>
+          </figure>
+          <div class="code">
+            <pre><code>looprig view                                # this repository
+looprig view --add ../another-repository    # put another one on your list
+git worktree add ../blog.fix-feed -b fix/feed   # or: wt switch --create fix/feed</code></pre>
+          </div>
+          <div class="callout">
+            <p>
+              The Applications and Work pages have been seen with a
+              demonstration repository, in headless Chrome on Windows.
+              Worktrunk's part is read from the output its documentation
+              describes and has not been tried with Worktrunk itself.
+            </p>
+          </div>
+
+          <h3>Teaching a cheaper model</h3>
+          <p>
+            The <code>teach</code> flow takes an instruction file (a prompt, a
+            skill, an agent definition) and rewrites it until a cheaper model
+            does the work as well as a stronger one. The stronger model is the
+            teacher, and its score on a benchmark is the bar. The cheaper one is
+            the student. It has been driven end to end in tests with stand-in
+            models; there has been no run with real models yet.
+          </p>
+
+          <h3>A sandbox for looprig's tools and its record</h3>
+          <p>
+            A Docker container that holds looprig and this repository, and
+            nothing else of yours. Your harness runs on your machine, logged in
+            as it always is. What moves into the container is looprig's MCP
+            server and the database it writes to: every tool call the agent
+            makes is served there, and the loop state, evidence, ledger and
+            memory are kept in a Docker volume the agent has no file path to.
+            The harness itself can run in the container too.
+          </p>
+          <figure class="fig">
+            <div class="fig-scroll">
+              <svg
+                viewBox="0 0 640 214"
+                role="img"
+                aria-label="On your machine: your harness and your terminal. In the sandbox, a Docker container: looprig's MCP server and the record, in a Docker volume. The harness's tool calls and your terminal's commands both cross into the sandbox; the record never leaves it."
+              >
+                <text class="hand" x="10" y="18">Your machine</text>
+                <text class="hand" x="368" y="18">
+                  The sandbox (a Docker container)
+                </text>
+                <g class="ink">
+                  <rect
+                    class="zone"
+                    x="6"
+                    y="28"
+                    width="270"
+                    height="178"
+                    rx="8"
+                  />
+                  <rect
+                    class="zone"
+                    x="364"
+                    y="28"
+                    width="270"
+                    height="178"
+                    rx="8"
+                  />
+                  <path class="wire" d="M256 76H384" />
+                  <path class="wire" d="M256 158H384" />
+                  <path class="wire" d="M499 100V134" />
+                </g>
+                <path class="beat" pathLength="100" d="M256 76H384" />
+                <path
+                  class="beat"
+                  pathLength="100"
+                  style="--d: 1s"
+                  d="M499 100V134"
+                />
+                <path
+                  class="beat"
+                  pathLength="100"
+                  style="--d: 2.2s"
+                  d="M256 158H384"
+                />
+                <g class="ink">
+                  <rect
+                    class="box"
+                    x="26"
+                    y="52"
+                    width="230"
+                    height="48"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="26"
+                    y="134"
+                    width="230"
+                    height="48"
+                    rx="6"
+                  />
+                  <rect
+                    class="box dark"
+                    x="384"
+                    y="52"
+                    width="230"
+                    height="48"
+                    rx="6"
+                  />
+                  <rect
+                    class="box"
+                    x="384"
+                    y="134"
+                    width="230"
+                    height="48"
+                    rx="6"
+                  />
+                </g>
+                <text x="38" y="72">Your harness</text>
+                <text class="small" x="38" y="89">
+                  logged in as it always is
+                </text>
+                <text x="38" y="154">Your terminal</text>
+                <text class="small mono" x="38" y="171">
+                  looprig status · approve
+                </text>
+                <text class="on-dark" x="396" y="72">looprig's MCP server</text>
+                <text class="small on-dark" x="396" y="89">
+                  answers every tool call
+                </text>
+                <text x="396" y="154">The record</text>
+                <text class="small" x="396" y="171">
+                  in a volume the agent cannot open
+                </text>
+                <text class="hand" x="320" y="66" text-anchor="middle">
+                  tool calls
+                </text>
+                <text class="hand" x="320" y="148" text-anchor="middle">
+                  commands
+                </text>
+              </svg>
+            </div>
+            <figcaption>
+              The agent can ask looprig to record something. It cannot open the
+              file the record is kept in.
+            </figcaption>
+          </figure>
+          <div class="code">
+            <pre><code>looprig sandbox build        # once: the image
+looprig setup --sandbox      # keep this repository's record in the sandbox</code></pre>
+          </div>
+          <div class="callout">
+            <p>
+              Used by Claude Code once, with looprig's server and record in the
+              container; no harness has run inside it. The network is still
+              open, and a gate's command still runs the agent's own tests on
+              your machine.
             </p>
           </div>
         </div>
@@ -2686,82 +3670,73 @@ looprig route             # take it</code></pre>
               </thead>
               <tbody>
                 <tr data-tone="proceed">
-                  <td>Store, loops, ten gate types, policy, engine</td>
+                  <td>Store: SQLite, append-only hash-chained ledger</td>
                   <td><span class="state-yes">Built, tested</span></td>
                 </tr>
                 <tr data-tone="proceed">
-                  <td>Orchestrator, memory, deterministic artifacts</td>
+                  <td>Loops, ten gate types, policy</td>
                   <td><span class="state-yes">Built, tested</span></td>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    Observed evidence, observe mode, invariants and break-glass,
-                    pinning, <code>conformance</code>
+                    Observed evidence, observe mode, <code>allow</code>, the
+                    "could not be judged" outcome
                   </td>
                   <td>
                     <span class="state-yes">Built, tested</span>; freshness and
-                    <code>allow</code> need git; signing approvals is opt-in
-                  </td>
-                </tr>
-                <tr data-tone="proceed">
-                  <td><code>looprig</code> CLI</td>
-                  <td>
-                    <span class="state-yes">Built, tested</span>; used on its
-                    own repository
-                  </td>
-                </tr>
-                <tr data-tone="proceed">
-                  <td>Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML</td>
-                  <td>
-                    <span class="state-yes">Built, tested</span>; used on its
-                    own repository
+                    <code>allow</code> need git
                   </td>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    <code>setup</code> and <code>update</code>: harness
-                    detection, MCP entry, hooks, commands, skills
+                    Invariants and break-glass; pinning of policy and custom
+                    gates
+                  </td>
+                  <td><span class="state-yes">Built, tested</span></td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    Ledger head anchoring, <code>conformance</code>, signed
+                    approvals
                   </td>
                   <td>
-                    <span class="state-yes">Built, tested</span>; run on Windows
+                    <span class="state-yes">Built, tested</span>. Signing is
+                    opt-in; the passphrase prompt was run on a Windows console
                     only
                   </td>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    Flows: feature, bug, migration, tech-debt, product-idea,
-                    security, onboard, teach
+                    Engine: runs, evidence, outputs, decisions, human approval
                   </td>
-                  <td>
-                    Built; each driven end to end in tests with stand-in tools
-                  </td>
+                  <td><span class="state-yes">Built, tested</span></td>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    Application profile, <code>app_context</code>, context-file
-                    block
+                    Orchestrator: routes, epochs, hop budget, no-progress halt
                   </td>
+                  <td><span class="state-yes">Built, tested</span></td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>Memory and deterministic artifacts</td>
+                  <td><span class="state-yes">Built, tested</span></td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>Activity record of every tool call and command</td>
+                  <td><span class="state-yes">Built, tested</span></td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td><code>looprig</code> CLI</td>
                   <td>
-                    <span class="state-yes">Built, tested</span>; used on its
-                    own repository
+                    <span class="state-yes">Built, tested</span>; used on this
+                    repository
                   </td>
                 </tr>
                 <tr data-tone="proceed">
-                  <td>Viewer (<code>looprig view</code>)</td>
+                  <td>Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML</td>
                   <td>
-                    <span class="state-yes">Built, tested</span>; used on its
-                    own repository, in Chrome on Windows only
-                  </td>
-                </tr>
-                <tr data-tone="caution">
-                  <td>
-                    Viewer's Agents page: who is talking to whom, tasks handed
-                    over, the messages
-                  </td>
-                  <td>
-                    <span class="state-yes">Built, tested</span>; seen once in
-                    headless Edge on Windows with messages sent by hand,
-                    <strong>none sent by an agent in a harness</strong>
+                    <span class="state-yes">Built, tested</span>; used on this
+                    repository
                   </td>
                 </tr>
                 <tr data-tone="proceed">
@@ -2771,7 +3746,7 @@ looprig route             # take it</code></pre>
                     model in Claude Code
                   </td>
                 </tr>
-                <tr data-tone="caution">
+                <tr data-tone="proceed">
                   <td>
                     Hub (<code>looprig hub</code>): agents' messages recorded,
                     then handed at once to subscribers
@@ -2782,48 +3757,38 @@ looprig route             # take it</code></pre>
                 </tr>
                 <tr data-tone="caution">
                   <td>
-                    Who a message is from: set by the interface, not by the
-                    agent, and recorded with which interface sent it
-                  </td>
-                  <td>
-                    <span class="state-yes">Built, tested</span>. A guardrail,
-                    <strong>not a security boundary</strong>: a process that can
-                    write the project's files can still forge a message
-                  </td>
-                </tr>
-                <tr data-tone="caution">
-                  <td>
-                    A2A server (<code>looprig a2a</code>): each agent reachable
-                    over Agent2Agent v1.0
-                  </td>
-                  <td>
-                    <span class="state-yes">Built, tested</span> with the
-                    protocol SDK's own client on Windows;
-                    <strong>no outside agent has called it</strong>, v0.3
-                    callers are refused, and tasks are kept in memory
-                  </td>
-                </tr>
-                <tr data-tone="caution">
-                  <td>
-                    Sandbox: the files your machine runs afterwards are
-                    read-only to the agent, and the image holds chosen versions
-                  </td>
-                  <td>
-                    <span class="state-yes">Built, tested</span>; run once in a
-                    real container on Windows.
-                    <strong>The network is still open</strong>, and a gate's
-                    command still runs the agent's own tests on your machine
-                  </td>
-                </tr>
-                <tr data-tone="caution">
-                  <td>
                     Messages handed to a session by its hooks: at start, with a
                     prompt, after a tool call, before it stops
                   </td>
                   <td>
                     <span class="state-yes">Built, tested</span> with documented
-                    payloads; <strong>not run in any harness</strong>, and a
+                    payloads;
+                    <span class="state-no">not run in any harness</span>, and a
                     session that is idle is not reached
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Who a message is from: set by the interface, not by the
+                    agent, and recorded with which interface sent it
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>. A guardrail,
+                    <span class="state-no">not a security boundary</span>: a
+                    process that can write the project's files can still forge a
+                    message
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    A2A server (<code>looprig a2a</code>): each agent reachable
+                    over Agent2Agent v1.0 with <code>@a2a-js/sdk</code>
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span> with the SDK's
+                    own client on Windows;
+                    <span class="state-no">no outside agent has called it</span
+                    >, v0.3 callers are refused, and tasks are kept in memory
                   </td>
                 </tr>
                 <tr data-tone="caution">
@@ -2833,22 +3798,141 @@ looprig route             # take it</code></pre>
                     <span class="state-no">not tried</span>
                   </td>
                 </tr>
-                <tr data-tone="proceed">
+                <tr data-tone="caution">
                   <td>Hook adapters</td>
                   <td>
-                    Built, tested with documented payloads; every hook run in
-                    Claude Code,
+                    <span class="state-yes">Built, tested</span> with documented
+                    payloads; every hook run in Claude Code,
                     <span class="state-no">none in Codex or Gemini CLI</span>
                   </td>
                 </tr>
                 <tr data-tone="proceed">
+                  <td>Custom gates from <code>.looprig/gates/</code></td>
+                  <td><span class="state-yes">Built, tested</span></td>
+                </tr>
+                <tr data-tone="caution">
                   <td>
-                    Custom gates; <code>sync</code> of skills and commands
+                    <code>sync</code> of skills and commands to each harness
                   </td>
                   <td>
                     <span class="state-yes">Built, tested</span>; layouts for
-                    Codex, Gemini CLI and OpenCode
+                    Codex, Gemini CLI, OpenCode
                     <span class="state-no">not tried</span>
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    JSON Schemas, <code>validate</code>,
+                    <code>hooks install</code>, <code>mcp config</code>
+                  </td>
+                  <td><span class="state-yes">Built, tested</span></td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    <code>setup</code>: harness detection, MCP entry, commands,
+                    skills
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; run on Windows
+                    only
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    Commands from <code>agents.toml</code> (shared with
+                    dotagents)
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span> against local
+                    and <code>file://</code> git sources; not against GitHub
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    Six flows: feature, bug, migration, tech-debt, product-idea,
+                    security
+                  </td>
+                  <td>
+                    <span class="state-yes">Built</span>; each driven end to end
+                    in tests with stand-in tools
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    Application profile, <code>app_context</code>, context-file
+                    block
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; used on this
+                    repository. Block seen loaded by Claude Code
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td><code>onboard</code> flow</td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; run once from
+                    <code>/onboard</code> in Claude Code; approved by a person
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    <code>teach</code> flow: a student model taught to a teacher
+                    model's benchmark score
+                  </td>
+                  <td>
+                    <span class="state-yes">Built</span>; driven end to end in
+                    tests with stand-in models. No run with real models yet
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    Security phase in every flow; Semgrep, Trivy, Gitleaks
+                  </td>
+                  <td>
+                    <span class="state-yes">Built</span>; tests use stand-ins.
+                    Run by hand with the real three, Windows only
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>
+                    Viewer (<code>looprig view</code>): eleven pages, live,
+                    read-only, on 127.0.0.1
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; used on this
+                    repository, in Chrome on Windows only
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Viewer's Agents page: who is talking to whom, tasks handed
+                    over, the messages
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; seen once in
+                    headless Edge on Windows with messages sent by hand,
+                    <span class="state-no"
+                      >none sent by an agent in a harness</span
+                    >
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Viewer's Applications and Work pages: the repositories on
+                    your list, and each checkout's branch and run
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; seen in
+                    headless Chrome on Windows with a demonstration repository.
+                    <span class="state-no">Worktrunk's part not tried</span>: it
+                    is read from its documented output
+                  </td>
+                </tr>
+                <tr data-tone="proceed">
+                  <td>Prompts and token use, recorded by the hooks</td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; tokens are
+                    read for Claude Code only
                   </td>
                 </tr>
                 <tr data-tone="unlit">
@@ -2858,9 +3942,22 @@ looprig route             # take it</code></pre>
                 <tr data-tone="caution">
                   <td>Docker sandbox (<code>looprig sandbox</code>)</td>
                   <td>
-                    Built, tested; looprig's server and record in it, used by
-                    Claude Code once;
+                    <span class="state-yes">Built, tested</span>; looprig's
+                    server and record in it, used by Claude Code once;
                     <span class="state-no">no harness has run inside it</span>
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Sandbox: the files your machine runs afterwards read-only to
+                    the agent; the image at chosen versions
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; run once in a
+                    real container on Windows.
+                    <span class="state-no">The network is still open</span>, and
+                    a gate's command still runs the agent's own tests on your
+                    machine
                   </td>
                 </tr>
                 <tr data-tone="unlit">
@@ -2941,10 +4038,39 @@ looprig route             # take it</code></pre>
             <dd>Early; run from a clone</dd>
           </div>
         </dl>
+        <button class="motion-switch" id="motion-switch" type="button" hidden>
+          Stop the motion
+        </button>
       </div>
     </footer>
 
     <script>
+      (() => {
+        // The motion switch: stops, or starts again, everything that moves.
+        const motionSwitch = document.getElementById('motion-switch');
+        if (motionSwitch !== null) {
+          const root = document.documentElement;
+          const show = () => {
+            const stopped = root.dataset.motion === 'off';
+            motionSwitch.textContent = stopped
+              ? 'Start the motion'
+              : 'Stop the motion';
+            motionSwitch.setAttribute('aria-pressed', String(stopped));
+          };
+          motionSwitch.hidden = false;
+          show();
+          motionSwitch.addEventListener('click', () => {
+            const stop = root.dataset.motion !== 'off';
+            if (stop) root.dataset.motion = 'off';
+            else delete root.dataset.motion;
+            try {
+              localStorage.setItem('looprig-motion', stop ? 'off' : 'on');
+            } catch {}
+            show();
+          });
+        }
+      })();
+
       (() => {
         // Repository links: known from the meta tag, or from a github.io address.
         const configured = document
@@ -3131,6 +4257,7 @@ looprig route             # take it</code></pre>
         // shared and the back button goes where it should.
         const PAGES = [
           {id: 'top', name: 'Overview'},
+          {id: 'features', name: 'What it adds'},
           {id: 'setup', name: 'Setup'},
           {id: 'use', name: 'How to use it'},
           {id: 'agent', name: 'Connect an agent'},

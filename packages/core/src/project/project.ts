@@ -195,12 +195,43 @@ function invalid(label: string, error: z.ZodError, hint: string): never {
   });
 }
 
+/**
+ * One loop file, read and parsed. Its text goes to the parser with it, so
+ * that each problem found is given the line it is on.
+ */
+function loadLoop(file: string, label: string): Loop {
+  let text: string;
+  try {
+    text = stripBom(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new LooprigError(`${label}: cannot be read (${errorChain(error)}).`, {
+      code: 'E_INVALID_DEFINITION',
+      hint: 'Check that the file exists and is readable.',
+      cause: error,
+    });
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    throw new LooprigError(
+      `${label}: is not valid JSON (${errorChain(error)}).`,
+      {
+        code: 'E_INVALID_DEFINITION',
+        hint: 'Fix the syntax. Definitions are plain JSON: no comments, no trailing commas.',
+        cause: error,
+      }
+    );
+  }
+  return parseLoop(value, label, text);
+}
+
 function loadLoops(directory: string): Map<string, Loop> {
   const loops = new Map<string, Loop>();
   const loopsDir = path.join(directory, 'loops');
   for (const name of jsonFilesIn(loopsDir)) {
     const label = `${PROJECT_DIR}/loops/${name}`;
-    const loop = parseLoop(readJson(path.join(loopsDir, name), label), label);
+    const loop = loadLoop(path.join(loopsDir, name), label);
     const existing = loops.get(loop.name);
     if (existing !== undefined) {
       throw new LooprigError(
