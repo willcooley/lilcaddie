@@ -58,6 +58,7 @@ interface Choice<T extends string> {
 /** A row of categories; choosing one narrows the list to it. */
 function Chips<T extends string>({
   label,
+  name,
   choices,
   total: given,
   value,
@@ -65,6 +66,8 @@ function Chips<T extends string>({
 }: {
   readonly label: string;
   readonly choices: ReadonlyArray<Choice<T>>;
+  /** What the categories are, in a word, shown before them. */
+  readonly name: string;
   /** How many there are in all, where the categories overlap. */
   readonly total?: number;
   /** The category chosen, or null for all of them. */
@@ -74,6 +77,7 @@ function Chips<T extends string>({
   const total = given ?? choices.reduce((sum, choice) => sum + choice.count, 0);
   return (
     <div className="chips" role="group" aria-label={label}>
+      <span className="chips-name">{name}</span>
       <button
         type="button"
         className={value === null ? 'chip-button is-on' : 'chip-button'}
@@ -399,6 +403,7 @@ export function RunsPage({
           />
           <Chips
             label="Filter by state"
+            name="State"
             value={standing}
             onChange={setStanding}
             choices={RUN_STANDINGS.map(name => ({
@@ -409,6 +414,7 @@ export function RunsPage({
           />
           <Chips
             label="Filter by workflow"
+            name="Workflow"
             value={workflow}
             onChange={setWorkflow}
             choices={loops.map(name => ({
@@ -572,6 +578,7 @@ export function DecisionsPage({
           />
           <Chips
             label="Filter by how it was answered"
+            name="Answer"
             value={status}
             onChange={setStatus}
             choices={DECISION_ORDER.map(name => ({
@@ -631,6 +638,7 @@ export function PromptsPage({
           <Search label="Search prompts" value={query} onChange={setQuery} />
           <Chips
             label="Filter by workflow"
+            name="Workflow"
             value={workflow}
             onChange={setWorkflow}
             choices={groups.map(name => ({
@@ -753,6 +761,7 @@ export function ActivityPage({
           {kind === 'ledger' ? (
             <Chips
               label="Filter by what the event is about"
+              name="About"
               value={family}
               onChange={setFamily}
               choices={[...new Set(events.map(event => familyOf(event.kind)))]
@@ -767,6 +776,7 @@ export function ActivityPage({
           ) : (
             <Chips
               label="Filter by where the call came from"
+              name="From"
               total={calls.length}
               value={source}
               onChange={setSource}

@@ -963,7 +963,15 @@ kbd {
 .chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+
+.chips-name {
+  margin-right: 2px;
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .chip-button,
