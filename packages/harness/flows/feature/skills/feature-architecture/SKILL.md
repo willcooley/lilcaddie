@@ -110,6 +110,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - `docs/features/<slug>/architecture.md` exists.
 - It has the sections "Approach", "Components", "File placement", "Data flow", "Decisions", "Alternatives rejected", and none is empty.
 - Every `OPT-<number>` id that appears in `research.md` also appears in `architecture.md`.
+- `plan.md` still isolates the work, and every file in one of its `Files:` lines that does not exist yet is named, by that exact path, under "File placement".
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

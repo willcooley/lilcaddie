@@ -1,13 +1,13 @@
 {
   "version": 1,
   "files": {
-    ".claude/commands/loop-audit.md": "1ad26fad0b0a8a17a05deb6de24e6986709bd8b12df7e3b620cf0c4d1ad7261d",
+    ".claude/commands/loop-audit.md": "39d443417b401b88c3a68ca5be32a3f989c270dcaa4bde2ccfe73ae60bec8713",
     ".claude/commands/loop-create.md": "8c7135d73976b6b26d5b6dd32d4b7c0a4be4cb824213f17db026c49da677b6e1",
-    ".claude/commands/loop-next.md": "ee764e77673d7a71f9fce83cb15dc225d18668ce407e2f13ec7a61511fd70b97",
+    ".claude/commands/loop-next.md": "6bd08be7b9f189c068c408808cad3bb9fa7cae850d328719c2933a84c63a4a2d",
     ".claude/commands/loop-status.md": "7f0cf4a61905de4532033532da282bfb6a7e4d2f85a5d7e2e90e021777c19d99",
     ".claude/commands/onboard.md": "3dce320f7503c2fe9c240b67695068e9e0b53b1289179a8585b8adc8454bc9d6",
     ".claude/skills/onboard-confirm/SKILL.md": "4267a47d9f65a65944afa64d1f743d32125f94bbc3959c01d9e288c40a3d7896",
-    ".claude/skills/onboard-survey/SKILL.md": "1d48eb0d042a4d2a88b1cae3cd386959562c77059cc240c7d3b57afc4954e316",
-    ".claude/skills/onboard-write/SKILL.md": "90119f6fbf89bda5a561fbca6d3f4b3cfd4f75adbe9a358b1be85bd6e11e5a71"
+    ".claude/skills/onboard-survey/SKILL.md": "dedf1cbaa6462aaef3caf1bd6f15b2bfc9b1c6d38fffd1521ec3453b7f1d7de7",
+    ".claude/skills/onboard-write/SKILL.md": "50bba4c4fbcdf93cfda5af819ddac10ffe8345b8bb06374260ebb7d1cc324823"
   }
 }

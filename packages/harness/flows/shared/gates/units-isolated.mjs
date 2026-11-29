@@ -14,11 +14,21 @@
 // units above it. Units that do not depend on each other can then be built
 // at the same time, by different workers, without touching the same file.
 //
+// With the option "placed", every owned file that does not exist yet must
+// also be named in one section of another of the run's documents, where its
+// place in the repository is justified:
+//
+//   "options": {"placed": {"doc": "architecture", "section": "File placement"}}
+//
 // The two labelled lines may be list items and may be emphasised
 // ("- **Files:** ..."): the label is what is read, not how it is set.
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
 import {
   labelled,
   readDoc,
+  sectionBody,
   taskLine,
   withoutCode,
   notApplicable,
@@ -84,6 +94,46 @@ function parseUnits(text) {
   return {units, strays};
 }
 
+/**
+ * Adds a problem for each owned file that is new and that the named section
+ * does not place. A file that is already in the repository has its place;
+ * only one the work will create needs it justified.
+ */
+function unplaced(context, gate, units, problems) {
+  const placed = gate.options?.placed;
+  if (placed === undefined || placed === null) return;
+  const doc = readDoc(context, gate, String(placed.doc));
+  if (!doc.ok) {
+    problems.push(doc.message);
+    return;
+  }
+  const section = String(placed.section);
+  const body = sectionBody(doc.text, section);
+  if (body === null) {
+    problems.push(`${doc.rel} has no "## ${section}" section: add it`);
+    return;
+  }
+  const written = body.replaceAll('\\', '/').toLowerCase();
+  const root = path.resolve(context.root);
+  for (const unit of units) {
+    for (const file of unit.files ?? []) {
+      const resolved = path.resolve(root, file);
+      if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+        problems.push(
+          `${unit.id} owns \`${file}\`, which is outside the repository: give a path inside it`
+        );
+        continue;
+      }
+      if (fs.existsSync(resolved)) continue;
+      if (!written.includes(file.toLowerCase())) {
+        problems.push(
+          `${unit.id} creates \`${file}\`, and "${section}" in ${doc.rel} does not name it: add one line there giving that exact path, who uses it, what kind of file it is, and the existing file whose place and name it copies`
+        );
+      }
+    }
+  }
+}
+
 export default (context, gate) => {
   const skip = notApplicable(context, gate);
   if (skip !== null) return {pass: true, message: skip};
@@ -143,6 +193,7 @@ export default (context, gate) => {
       }
     }
   }
+  unplaced(context, gate, units, problems);
   if (problems.length > 0) {
     return {
       pass: false,

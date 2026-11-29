@@ -23,6 +23,10 @@ This command is read-only.
      those files exist
    - no task or test serves no numbered item
    - no file is listed under two work units in `plan.md`
+   - every file in `plan.md` that did not exist before the run has a line
+     under "File placement" in `architecture.md`, if that file exists
+   - no document of the run says existing code does something that the
+     code, opened and read, does not do
    - every finding in `review.md` has a resolution, if that file exists
 6. Report one table with the columns: ID, Severity (Critical, Important or
    Minor), Where, Problem, Which phase fixes it.

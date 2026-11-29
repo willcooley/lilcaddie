@@ -36,6 +36,7 @@ No file. Five memories, each written with `memory_write` in the `repo` scope (th
 - Name paths, commands and documents exactly, so a reader can open or run them.
 - Keep each note under 1,800 characters. Where it does not fit, keep what a newcomer would break first, and name the document that holds the rest.
 - Write "not established" for anything the survey could not find out. Never fill a gap with a guess.
+- Write as fact only what the survey confirmed in the code. Write what a document or a comment says and the code does not do as an intention, marked as one: "README.md says X; the code does Y (path)".
 
 ## 5. You MUST NOT
 

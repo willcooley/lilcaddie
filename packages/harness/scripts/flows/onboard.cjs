@@ -64,6 +64,8 @@ const PHASES = [
         'Name, in every finding, at least one file path it rests on.',
         'Keep a finding to two or three sentences: what you established, and the files it rests on. Record more findings, not longer ones.',
         'Say "not established" for anything the repository does not answer. A gap is a finding.',
+        'Take what the code does as the truth: what its body says when you read it, and what happens when you run it. A comment, a README or a document tells you what someone intended, required or believed. Read it as a lead, and confirm it in the code before you record it as a finding.',
+        'Rest every finding about what the application does on a source file you opened, not on a document alone. A finding that only a document supports says so: "the README says …; not confirmed in the code".',
       ],
       mustNot: [
         NO_CHANGES,
@@ -112,6 +114,7 @@ const PHASES = [
         'Name paths, commands and documents exactly, so a reader can open or run them.',
         'Keep each note under 1,800 characters. Where it does not fit, keep what a newcomer would break first, and name the document that holds the rest.',
         'Write "not established" for anything the survey could not find out. Never fill a gap with a guess.',
+        'Write as fact only what the survey confirmed in the code. Write what a document or a comment says and the code does not do as an intention, marked as one: "README.md says X; the code does Y (path)".',
       ],
       mustNot: [
         NO_CHANGES,

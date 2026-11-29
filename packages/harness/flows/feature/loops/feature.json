@@ -217,6 +217,17 @@
             "in": ["architecture"]
           },
           "id": "trace:OPT:research>architecture"
+        },
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "features",
+            "placed": {
+              "doc": "architecture",
+              "section": "File placement"
+            }
+          }
         }
       ]
     },

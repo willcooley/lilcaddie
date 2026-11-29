@@ -428,6 +428,7 @@ The solution in one paragraph, and how it fits what already exists.
       `§${F}/architecture.md§ exists.`,
       'It has the sections "Approach", "Components", "File placement", "Data flow", "Decisions", "Alternatives rejected", and none is empty.',
       'Every §OPT-<number>§ id that appears in §research.md§ also appears in §architecture.md§.',
+      '§plan.md§ still isolates the work, and every file in one of its §Files:§ lines that does not exist yet is named, by that exact path, under "File placement".',
     ],
     handoff:
       'The plan audit reads §architecture.md§ and §plan.md§ together and reports where they disagree.',

@@ -37,6 +37,8 @@ No file. At least 5 evidence records of kind `survey`, one for each thing you es
 - Name, in every finding, at least one file path it rests on.
 - Keep a finding to two or three sentences: what you established, and the files it rests on. Record more findings, not longer ones.
 - Say "not established" for anything the repository does not answer. A gap is a finding.
+- Take what the code does as the truth: what its body says when you read it, and what happens when you run it. A comment, a README or a document tells you what someone intended, required or believed. Read it as a lead, and confirm it in the code before you record it as a finding.
+- Rest every finding about what the application does on a source file you opened, not on a document alone. A finding that only a document supports says so: "the README says …; not confirmed in the code".
 
 ## 5. You MUST NOT
 

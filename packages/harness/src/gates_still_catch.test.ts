@@ -251,6 +251,57 @@ describe('units-isolated still finds what is wrong with a plan', () => {
   });
 });
 
+describe('units-isolated asks where a new file goes', () => {
+  const PLACED = {placed: {doc: 'architecture', section: 'File placement'}};
+  const UNIT = [
+    '### U-1 Export logic',
+    'Files: `src/orders/export.ts`, `src/orders/list.ts`',
+    'Depends on: none',
+    '- [ ] T-1 Add it',
+    '',
+  ].join('\n');
+  const EXISTING = {'src/orders/list.ts': 'export const list = [];\n'};
+  const architecture = (body: string): Readonly<Record<string, string>> => ({
+    [`${FOLDER}/architecture.md`]: `## File placement\n\n${body}\n`,
+  });
+
+  it('refuses a file the plan creates and the section does not name', async () => {
+    const outcome = await judge('units-isolated', PLACED, {
+      ...plan(UNIT),
+      ...architecture('None: no new file.'),
+      ...EXISTING,
+    });
+    expect(outcome.pass).toBe(false);
+    expect(outcome.message).toContain('U-1 creates `src/orders/export.ts`');
+    // A file that is already there has its place.
+    expect(outcome.message).not.toContain('creates `src/orders/list.ts`');
+  });
+
+  it('passes once the section names it', async () => {
+    const outcome = await judge('units-isolated', PLACED, {
+      ...plan(UNIT),
+      ...architecture('- `src/orders/export.ts`: orders only; like `list.ts`.'),
+      ...EXISTING,
+    });
+    expect(outcome.pass).toBe(true);
+  });
+
+  it('asks nothing of a plan when the option is not set', async () => {
+    const outcome = await judge('units-isolated', {}, plan(UNIT));
+    expect(outcome.pass).toBe(true);
+  });
+
+  it('refuses a path that leaves the repository', async () => {
+    const outcome = await judge('units-isolated', PLACED, {
+      ...plan(UNIT.replace('src/orders/export.ts', '../elsewhere/export.ts')),
+      ...architecture('- `../elsewhere/export.ts`'),
+      ...EXISTING,
+    });
+    expect(outcome.pass).toBe(false);
+    expect(outcome.message).toContain('outside the repository');
+  });
+});
+
 describe('tests-run still reads what a report says', () => {
   it('a report with a byte-order mark and a failed test fails', async () => {
     const report = JSON.stringify({

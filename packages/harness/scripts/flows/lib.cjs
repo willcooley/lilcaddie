@@ -246,7 +246,7 @@ function gatesFor(area) {
       name: 'output-equals',
       options: {key, equals},
     }),
-    units: () => custom('units-isolated'),
+    units: (options = {}) => custom('units-isolated', options),
     tasks: () => custom('tasks-done'),
     shots: () =>
       custom('visual-check', {
@@ -942,6 +942,9 @@ Rules:
               'Alternatives rejected',
             ]),
             g.trace('research', 'OPT', ['architecture']),
+            g.units({
+              placed: {doc: 'architecture', section: 'File placement'},
+            }),
           ],
         },
       },

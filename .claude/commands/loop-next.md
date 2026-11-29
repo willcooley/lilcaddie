@@ -27,6 +27,9 @@ Rules:
 - You MUST do one phase at a time, in the order looprig gives.
 - You MUST NOT edit a file that the current phase's skill does not tell you
   to write.
+- You MUST take what the code does as the truth. A comment, a document or a
+  note from an earlier session, `app_context` included, says what someone
+  intended or believed: confirm it in the code before you rely on it.
 - You MUST STOP after the phase I named, if I named one above.
 - You MUST STOP when looprig says a human is needed, or a skill says to stop
   and ask.

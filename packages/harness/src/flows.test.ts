@@ -699,6 +699,12 @@ const ARCHITECTURE = [
   'Decisions',
   'Alternatives rejected',
 ];
+/** An architecture that says where each file the plan creates will go. */
+const architecture = (extra: string): string =>
+  sections(ARCHITECTURE, extra).replace(
+    'Something true about File placement.',
+    '- `src/export.js` and `src/route.js`: source, in `src/` like the rest.'
+  );
 
 /** Does every feature phase up to, and not including, the plan. */
 async function featureToPlan(run: Engine): Promise<void> {
@@ -742,7 +748,7 @@ async function featureToTests(run: Engine): Promise<void> {
   doc(
     F,
     'architecture',
-    sections(ARCHITECTURE, 'Chose OPT-2; rejected OPT-1 and OPT-3.')
+    architecture('Chose OPT-2; rejected OPT-1 and OPT-3.')
   );
   await advanceTo(run, 'plan-audit');
   doc(
@@ -893,7 +899,7 @@ describe('the feature flow, run', () => {
     await featureToPlan(run);
     doc(F, 'plan', plan('AC', false));
     await advanceTo(run, 'architecture');
-    doc(F, 'architecture', sections(ARCHITECTURE, 'Chose OPT-2.'));
+    doc(F, 'architecture', architecture('Chose OPT-2.'));
     expect(await refusal(run)).toMatch(
       /architecture\.md does not mention OPT-1, OPT-3 from .*research\.md/
     );
@@ -962,7 +968,7 @@ describe('the feature flow, run', () => {
     await featureToPlan(run);
     doc(F, 'plan', plan('AC', false));
     await advanceTo(run, 'architecture');
-    doc(F, 'architecture', sections(ARCHITECTURE, 'OPT-1 OPT-2 OPT-3'));
+    doc(F, 'architecture', architecture('OPT-1 OPT-2 OPT-3'));
     await advanceTo(run, 'plan-audit');
     doc(
       F,
