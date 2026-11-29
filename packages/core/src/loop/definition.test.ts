@@ -4,10 +4,13 @@ import {errorChain, isLooprigError} from '@looprig/shared';
 import {thrownBy} from '@looprig/testing';
 
 import {
+  ALLOW_GATE_ID,
   DEFAULT_GATE_TIMEOUT_MS,
   PROTECT_GATE_ID,
   checkOutput,
+  isEnforced,
   parseLoop,
+  wantedRunIn,
 } from './definition.js';
 
 /** Asserts `input` is rejected as an invalid definition; returns the message. */
@@ -21,6 +24,63 @@ const minimal = {
   name: 'bugfix',
   phases: [{id: 'fix', gates: [{type: 'command', run: 'npm test'}]}],
 };
+
+describe('wantedRunIn', () => {
+  const phase = parseLoop(
+    {
+      name: 'tested',
+      phases: [
+        {
+          id: 'test',
+          gates: [
+            {type: 'evidence', kind: 'note'},
+            {
+              type: 'evidence',
+              kind: 'test-run',
+              observed: true,
+              commands: ['npm  test', 'pnpm verify'],
+            },
+          ],
+        },
+      ],
+    },
+    'test'
+  ).phases[0] ?? {gates: []};
+
+  it('finds a wanted command, alone, with arguments, or inside a line', () => {
+    const hit = {kind: 'test-run', command: 'npm test'};
+    expect(wantedRunIn(phase, 'npm test')).toEqual(hit);
+    expect(wantedRunIn(phase, '  npm   test -- --run')).toEqual(hit);
+    expect(wantedRunIn(phase, 'cd app && npm test | tail -5')).toEqual(hit);
+    expect(wantedRunIn(phase, 'git status; pnpm verify')).toEqual({
+      kind: 'test-run',
+      command: 'pnpm verify',
+    });
+  });
+
+  it('is not fooled by a longer word, a mention, or a run through looprig', () => {
+    expect(wantedRunIn(phase, 'npm testing')).toBeNull();
+    expect(wantedRunIn(phase, 'echo npm test')).toBeNull();
+    expect(
+      wantedRunIn(phase, 'looprig observe --kind test-run -- npm test')
+    ).toBeNull();
+    expect(wantedRunIn(phase, 'git status')).toBeNull();
+  });
+
+  it('is refused on a gate that is not observed', () => {
+    expect(
+      rejection({
+        name: 'tested',
+        phases: [
+          {
+            id: 'test',
+            gates: [{type: 'evidence', kind: 'note', commands: ['npm test']}],
+          },
+        ],
+      })
+    ).toContain('commands without "observed": true');
+  });
+});
 
 describe('parseLoop', () => {
   it('fills in defaults so the rest of the engine never handles absence', () => {
@@ -259,6 +319,105 @@ describe('parseLoop', () => {
   });
 });
 
+describe('parseLoop: what was added without disturbing what was there', () => {
+  it('hashes a loop exactly as it did before gates had a mode', () => {
+    // Recorded with the release before `mode`, `allow` and observed evidence
+    // existed. A run in progress stores this hash and refuses to continue if
+    // it changes, so a new optional field must never move it.
+    const loop = parseLoop(
+      {
+        name: 'bugfix',
+        phases: [
+          {
+            id: 'reproduce',
+            instructions: 'x',
+            gates: [
+              {type: 'command', run: 'npm test', expectExit: 1},
+              {type: 'evidence', kind: 'reproduction'},
+            ],
+          },
+          {
+            id: 'fix',
+            protect: ['test/**'],
+            gates: [
+              {type: 'command', run: 'npm test'},
+              {type: 'grep', path: 'src/**', pattern: 'TODO', absent: true},
+              {type: 'file', path: 'a.md'},
+              {type: 'approval'},
+              {type: 'artifact', name: 'report'},
+              {type: 'custom', name: 'x'},
+            ],
+            onFail: {retry: 3, then: 'escalate'},
+            outputs: {summary: {type: 'string'}},
+          },
+        ],
+      },
+      't'
+    );
+    expect(loop.hash).toBe('34114af0e0075d28');
+  });
+
+  it('turns `allow` into a scope gate, as `protect` becomes an unchanged gate', () => {
+    const phase = parseLoop(
+      {name: 'l', phases: [{id: 'build', allow: ['src/**', 'test/**']}]},
+      'test.json'
+    ).phases[0];
+    expect(phase?.gates).toEqual([
+      {type: 'scope', paths: ['src/**', 'test/**'], id: ALLOW_GATE_ID},
+    ]);
+  });
+
+  it('enforces a gate unless it says observe', () => {
+    const [enforced, observed] =
+      parseLoop(
+        {
+          name: 'l',
+          phases: [
+            {
+              id: 'p',
+              gates: [
+                {type: 'file', path: 'a'},
+                {type: 'file', path: 'b', mode: 'observe'},
+              ],
+            },
+          ],
+        },
+        'test.json'
+      ).phases[0]?.gates ?? [];
+    expect(enforced === undefined ? null : isEnforced(enforced)).toBe(true);
+    expect(observed === undefined ? null : isEnforced(observed)).toBe(false);
+  });
+
+  it('refuses an approval that only observes: it would wait for nobody', () => {
+    expect(
+      rejection({
+        name: 'l',
+        phases: [{id: 'p', gates: [{type: 'approval', mode: 'observe'}]}],
+      })
+    ).toContain('an approval gate is in observe mode');
+  });
+
+  it('refuses options for an observed run on evidence that is not observed', () => {
+    expect(
+      rejection({
+        name: 'l',
+        phases: [
+          {
+            id: 'p',
+            gates: [{type: 'evidence', kind: 'test-run', fresh: false}],
+          },
+        ],
+      })
+    ).toContain('without "observed": true');
+  });
+
+  it('refuses an empty allow list, which would forbid every change', () => {
+    expect(rejection({name: 'l', phases: [{id: 'p', allow: []}]})).toContain(
+      'allow'
+    );
+  });
+});
+
 describe('checkOutput', () => {
   const parse = (outputs: Record<string, unknown>) =>
     parseLoop({name: 'x', phases: [{id: 'a', outputs}]}, 't').phases[0]!
@@ -288,6 +447,16 @@ describe('checkOutput', () => {
     );
     expect(checkOutput(specs['count']!, '3')).toBe('must be a number, got "3"');
     expect(checkOutput(specs['ticket']!, 'eng-42')).toMatch(/must match/);
+  });
+
+  it('refuses a number that is not finite, which would be stored as null', () => {
+    const specs = parse({count: {type: 'number'}});
+    expect(checkOutput(specs['count']!, Number.NaN)).toBe(
+      'must be a finite number, got NaN'
+    );
+    expect(checkOutput(specs['count']!, Infinity)).toBe(
+      'must be a finite number, got Infinity'
+    );
   });
 
   it('does not coerce: the string "true" is not a boolean', () => {

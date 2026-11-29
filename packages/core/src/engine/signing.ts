@@ -1,0 +1,493 @@
+/**
+ * Signatures on what only a person may do: approving, rejecting, breaking
+ * glass and re-pinning.
+ *
+ * Without one, the ledger records who acted as a name the caller supplied.
+ * With one, the event carries an Ed25519 signature over what was done and
+ * over the hash of the event before it, so it cannot be forged without the
+ * key, altered, or copied to another place in the chain.
+ *
+ * WHAT THIS PROVES, AND DOES NOT. The private key is a file under the user's
+ * home directory, which any process running as that user can read, and an
+ * agent with a shell is such a process.
+ *
+ *   With a passphrase, the file is encrypted. Reading it is not enough: a
+ *   signature shows the action was made by someone who typed the passphrase.
+ *   The passphrase is asked for at a terminal and taken from nowhere else:
+ *   there is no variable or flag for it, because an agent could set one.
+ *   What is left is an agent that watches the person type, or replaces the
+ *   program they type into. Keeping that out needs the sandbox.
+ *
+ *   Without a passphrase, a signature shows only that the key was used, by
+ *   anything able to read it. It still makes a forgery by anyone without
+ *   the key impossible. It does not prove a person was present.
+ *
+ * Signing is opt-in: with no key, actions are recorded unsigned, as before.
+ * Verification trusts only the public keys enrolled in
+ * `.looprig/approvers.json`, which is in git and so reviewed like code.
+ *
+ * FAILURE DIRECTION: CLOSED. A key that exists and cannot be used stops the
+ * action; it is never quietly recorded unsigned.
+ */
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  sign as signBytes,
+  verify as verifyBytes,
+  type KeyObject,
+} from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {z} from 'zod';
+import {
+  ENV,
+  GENESIS_HASH,
+  LooprigError,
+  canonicalJson,
+  errorChain,
+  nowIso,
+  readEnv,
+  sha256,
+  stripBom,
+  type RunId,
+} from '@looprig/shared';
+import {
+  ledgerTip,
+  type EventKind,
+  type EventPayload,
+  type LedgerEvent,
+} from '../store/ledger.js';
+import {type Tx} from '../store/store.js';
+import {assertHuman, emit, type EngineContext} from './context.js';
+
+const PRIVATE_KEY_FILE = 'approver.key';
+/** How a private key is encrypted when it is given a passphrase. */
+const KEY_CIPHER = 'aes-256-cbc';
+/** What a PEM private key that is encrypted says on its first line. */
+const ENCRYPTED_MARK = 'ENCRYPTED PRIVATE KEY';
+const PUBLIC_KEY_FILE = 'approver.pub';
+/** The file, in the project directory, that lists whose signatures count. */
+export const APPROVERS_FILE = 'approvers.json';
+
+/** Something that can sign as one enrolled key. */
+export interface Signer {
+  /** Short, stable name of the key: the start of its public key's hash. */
+  readonly keyId: string;
+  /** Signs `message`, returning the signature as base64. */
+  sign(message: string): string;
+}
+
+/** A signature as it is stored in an event's payload. */
+export const signatureSchema = z.object({
+  key: z.string(),
+  /** The hash of the event before the signed one: its place in the chain. */
+  after: z.string(),
+  value: z.string(),
+});
+export type EventSignature = z.infer<typeof signatureSchema>;
+
+const approverSchema = z.strictObject({
+  name: z.string().min(1),
+  /** The public key, PEM. */
+  key: z.string().min(1),
+  /** From when this key's signature is required and accepted. */
+  since: z.string().min(1),
+});
+const approversFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  approvers: z.array(approverSchema).default([]),
+});
+export type Approver = z.infer<typeof approverSchema>;
+
+/** Where signing keys are kept: `LOOPRIG_KEYS`, or `~/.looprig/keys`. */
+export function keysDirectory(): string {
+  return readEnv(ENV.keys) ?? path.join(os.homedir(), '.looprig', 'keys');
+}
+
+/** The short id of a public key: the first 16 hex of its DER's SHA-256. */
+export function keyIdOf(publicKey: KeyObject): string {
+  return sha256(publicKey.export({type: 'spki', format: 'der'})).slice(0, 16);
+}
+
+/**
+ * Parses a PEM public key and returns its id, or null if it is not one.
+ * Enrolled keys are text from a file anyone may edit, so they are parsed.
+ */
+export function publicKeyOf(pem: string): KeyObject | null {
+  try {
+    const key = createPublicKey(pem);
+    return key.asymmetricKeyType === 'ed25519' ? key : null;
+  } catch {
+    // Not a public key at all.
+    return null;
+  }
+}
+
+/** The private key file's text, or null when this user has no key. */
+function readPrivateKeyFile(): {file: string; pem: string} | null {
+  const file = path.join(keysDirectory(), PRIVATE_KEY_FILE);
+  try {
+    return {file, pem: fs.readFileSync(file, 'utf8')};
+  } catch {
+    // No key file: this user does not sign.
+    return null;
+  }
+}
+
+/**
+ * Whether this user's signing key is protected by a passphrase, so that
+ * using it takes something a process that can read the file does not have.
+ * False when there is no key.
+ */
+export function signingKeyLocked(): boolean {
+  return readPrivateKeyFile()?.pem.includes(ENCRYPTED_MARK) === true;
+}
+
+/**
+ * Reads a private key from its file's text.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` if it needs a passphrase that was
+ *     not given or is wrong, or is not a key at all.
+ */
+function unlock(
+  key: {readonly file: string; readonly pem: string},
+  passphrase: string | undefined
+): KeyObject {
+  const locked = key.pem.includes(ENCRYPTED_MARK);
+  if (locked && passphrase === undefined) {
+    throw new LooprigError(
+      `The signing key at ${key.file} is protected by a passphrase, and there is nobody here to type it.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'A person must run this command themselves, at a terminal: looprig asks for the passphrase there. It cannot be passed any other way.',
+      }
+    );
+  }
+  try {
+    return createPrivateKey({key: key.pem, format: 'pem', passphrase});
+  } catch (error) {
+    throw new LooprigError(
+      locked
+        ? `That is not the passphrase of the signing key at ${key.file}.`
+        : `The signing key at ${key.file} cannot be read.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: locked
+          ? 'Run the command again and type the passphrase the key was given. Nothing was recorded.'
+          : 'Restore it from a backup, or delete it and create a new one with `looprig key init`, then enroll the new one.',
+        cause: error,
+      }
+    );
+  }
+}
+
+/** The PEM a private key is stored as, encrypted when given a passphrase. */
+function storedKey(privateKey: KeyObject, passphrase: string | undefined) {
+  return passphrase === undefined
+    ? privateKey.export({type: 'pkcs8', format: 'pem'})
+    : privateKey.export({
+        type: 'pkcs8',
+        format: 'pem',
+        cipher: KEY_CIPHER,
+        passphrase,
+      });
+}
+
+/**
+ * Loads this user's signing key.
+ *
+ * @param passphrase What the person typed, for a key that has one.
+ * @returns null when the user has no key: signing is opt-in.
+ * @throws LooprigError `E_INVALID_INPUT` if a key file exists and cannot be
+ *     used: it is not a key, or it needs a passphrase that was not given or
+ *     is wrong. An action is then refused rather than recorded unsigned.
+ */
+export function loadSigner(passphrase?: string): Signer | null {
+  const key = readPrivateKeyFile();
+  if (key === null) return null;
+  const privateKey = unlock(key, passphrase);
+  const keyId = keyIdOf(createPublicKey(privateKey));
+  return {
+    keyId,
+    sign: message =>
+      signBytes(null, Buffer.from(message, 'utf8'), privateKey).toString(
+        'base64'
+      ),
+  };
+}
+
+/**
+ * Creates this user's signing key. The private key never leaves the keys
+ * directory; the public key is returned to be enrolled.
+ *
+ * @param options.passphrase Encrypts the key, so that reading the file is
+ *     not enough to sign with it. Omitted: the key is stored as it is.
+ * @throws LooprigError `E_INVALID_INPUT` if a key already exists: replacing
+ *     one silently would orphan every signature made with it.
+ */
+export function createSigningKey(
+  options: {readonly passphrase?: string | undefined} = {}
+): {
+  keyId: string;
+  publicKey: string;
+  file: string;
+  locked: boolean;
+} {
+  assertHuman('create a signing key');
+  const passphrase = usablePassphrase(options.passphrase);
+  const directory = keysDirectory();
+  const file = path.join(directory, PRIVATE_KEY_FILE);
+  if (fs.existsSync(file)) {
+    throw new LooprigError(`A signing key already exists at ${file}.`, {
+      code: 'E_INVALID_INPUT',
+      hint: 'Use it: `looprig key show` prints its public key. To replace it, move the old file away first; signatures made with it stay valid while its public key stays enrolled.',
+    });
+  }
+  const pair = generateKeyPairSync('ed25519');
+  const publicKey = pair.publicKey.export({type: 'spki', format: 'pem'});
+  fs.mkdirSync(directory, {recursive: true});
+  // Owner-only where the file system has such a thing; Windows ignores it.
+  fs.writeFileSync(file, storedKey(pair.privateKey, passphrase), {
+    mode: 0o600,
+  });
+  fs.writeFileSync(path.join(directory, PUBLIC_KEY_FILE), publicKey);
+  return {
+    keyId: keyIdOf(pair.publicKey),
+    publicKey: String(publicKey),
+    file,
+    locked: passphrase !== undefined,
+  };
+}
+
+/** Shortest passphrase accepted. Shorter is guessable by trying. */
+export const MIN_PASSPHRASE_CHARS = 8;
+
+/**
+ * A passphrase fit to protect a key, or undefined when none was given.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` for one too short to protect it.
+ */
+function usablePassphrase(passphrase: string | undefined): string | undefined {
+  if (passphrase === undefined) return undefined;
+  if (passphrase.length < MIN_PASSPHRASE_CHARS) {
+    throw new LooprigError(
+      `A passphrase must be at least ${MIN_PASSPHRASE_CHARS} characters.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Choose a longer one. Several words you will remember do well.',
+      }
+    );
+  }
+  return passphrase;
+}
+
+/**
+ * Gives this user's signing key a passphrase, or changes the one it has. The
+ * key itself is unchanged, so signatures already made with it still verify
+ * and it stays enrolled wherever it was.
+ *
+ * @param current The passphrase the key has now; omitted if it has none.
+ * @throws LooprigError `E_INVALID_INPUT` if there is no key, `current` is
+ *     wrong, or `next` is too short.
+ */
+export function protectSigningKey(
+  next: string,
+  current?: string
+): {keyId: string; file: string} {
+  assertHuman('change the passphrase of a signing key');
+  const key = readPrivateKeyFile();
+  if (key === null) {
+    throw new LooprigError('You have no signing key to protect.', {
+      code: 'E_INVALID_INPUT',
+      hint: 'Create one with `looprig key init`.',
+    });
+  }
+  const privateKey = unlock(key, current);
+  const passphrase = usablePassphrase(next);
+  fs.writeFileSync(key.file, storedKey(privateKey, passphrase), {mode: 0o600});
+  return {keyId: keyIdOf(createPublicKey(privateKey)), file: key.file};
+}
+
+/** This user's public key, or null when they have no key. */
+export function readPublicKey(): {keyId: string; publicKey: string} | null {
+  let pem: string;
+  try {
+    pem = fs.readFileSync(path.join(keysDirectory(), PUBLIC_KEY_FILE), 'utf8');
+  } catch {
+    // No key was created here.
+    return null;
+  }
+  const key = publicKeyOf(pem);
+  return key === null ? null : {keyId: keyIdOf(key), publicKey: pem};
+}
+
+/**
+ * Reads the approvers a project enrolls. No file means none.
+ *
+ * @param directory The project directory (`<root>/.looprig`).
+ * @throws LooprigError `E_INVALID_DEFINITION` for a file that is malformed
+ *     or lists something that is not an Ed25519 public key.
+ */
+export function loadApprovers(directory: string): Approver[] {
+  const file = path.join(directory, APPROVERS_FILE);
+  const label = `.looprig/${APPROVERS_FILE}`;
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    // No file: nobody is enrolled, and nothing is required to be signed.
+    return [];
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(stripBom(text));
+  } catch (error) {
+    throw new LooprigError(`${label}: is not valid JSON.`, {
+      code: 'E_INVALID_DEFINITION',
+      hint: `Fix the syntax (${errorChain(error)}), or enroll again with \`looprig key enroll\`.`,
+      cause: error,
+    });
+  }
+  const parsed = approversFileSchema.safeParse(json);
+  if (!parsed.success) {
+    throw new LooprigError(
+      `${label}: is invalid.\n${z.prettifyError(parsed.error)}`,
+      {
+        code: 'E_INVALID_DEFINITION',
+        hint: 'It is {"approvers": [{"name": "...", "key": "<public key>", "since": "<timestamp>"}]}. `looprig key enroll` writes it.',
+      }
+    );
+  }
+  for (const approver of parsed.data.approvers) {
+    if (publicKeyOf(approver.key) === null) {
+      throw new LooprigError(
+        `${label}: the key of "${approver.name}" is not an Ed25519 public key.`,
+        {
+          code: 'E_INVALID_DEFINITION',
+          hint: 'Paste the key `looprig key show` prints, whole, or enroll it with `looprig key enroll`.',
+        }
+      );
+    }
+  }
+  return parsed.data.approvers;
+}
+
+/**
+ * Enrolls a public key as an approver of the project, from now on. A key
+ * already enrolled keeps its entry and its date.
+ *
+ * @param directory The project directory (`<root>/.looprig`).
+ * @returns whether the file was changed.
+ */
+export function enrollApprover(
+  directory: string,
+  approver: {readonly name: string; readonly publicKey: string}
+): boolean {
+  assertHuman('enroll an approver');
+  const key = publicKeyOf(approver.publicKey);
+  if (key === null) {
+    throw new LooprigError('That is not an Ed25519 public key.', {
+      code: 'E_INVALID_INPUT',
+      hint: 'Pass the key `looprig key show` prints.',
+    });
+  }
+  const enrolled = loadApprovers(directory);
+  const id = keyIdOf(key);
+  const already = enrolled.some(existing => {
+    const existingKey = publicKeyOf(existing.key);
+    return existingKey !== null && keyIdOf(existingKey) === id;
+  });
+  if (already) return false;
+  const next = [
+    ...enrolled,
+    {name: approver.name, key: approver.publicKey.trim(), since: nowIso()},
+  ];
+  fs.writeFileSync(
+    path.join(directory, APPROVERS_FILE),
+    `${JSON.stringify({approvers: next}, null, 2)}\n`
+  );
+  return true;
+}
+
+/** The exact text a signature is made over. */
+function signedMessage(
+  kind: string,
+  runId: string | null,
+  payload: EventPayload,
+  after: string
+): string {
+  return canonicalJson({kind, run_id: runId, payload, after});
+}
+
+/**
+ * Appends the event for something only a person may do, signed if this user
+ * has a key. The signature covers the action and the hash of the event
+ * before it, so it holds for this event in this place and no other.
+ */
+export function emitHuman(
+  ctx: EngineContext,
+  tx: Tx,
+  kind: EventKind,
+  payload: EventPayload,
+  runId: RunId | null
+): LedgerEvent {
+  const signer = ctx.signer();
+  if (signer === null) return emit(ctx, tx, kind, payload, runId);
+  const after = ledgerTip(tx)?.hash ?? GENESIS_HASH;
+  const signature: EventSignature = {
+    key: signer.keyId,
+    after,
+    value: signer.sign(signedMessage(kind, runId, payload, after)),
+  };
+  return emit(ctx, tx, kind, {...payload, signature}, runId);
+}
+
+/** Why an event's signature does not hold, or null when it does. */
+export function signatureProblem(
+  event: {
+    readonly kind: string;
+    readonly runId: string | null;
+    readonly payload: EventPayload;
+    readonly prevHash: string;
+    readonly createdAt: string;
+  },
+  approvers: readonly Approver[]
+): string | null {
+  const {signature: raw, ...payload} = event.payload;
+  if (raw === undefined) return 'is not signed';
+  const parsed = signatureSchema.safeParse(raw);
+  if (!parsed.success) return 'carries a malformed signature';
+  const signature = parsed.data;
+  const approver = approvers.find(candidate => {
+    const key = publicKeyOf(candidate.key);
+    return key !== null && keyIdOf(key) === signature.key;
+  });
+  if (approver === undefined) {
+    return `is signed with key ${signature.key}, which is not enrolled`;
+  }
+  if (Date.parse(event.createdAt) < Date.parse(approver.since)) {
+    return `is signed by ${approver.name}, who was enrolled only later`;
+  }
+  // The place in the chain is part of what was signed: a signature copied
+  // from another event names another predecessor.
+  if (signature.after !== event.prevHash) {
+    return 'carries a signature made for another place in the ledger';
+  }
+  const key = publicKeyOf(approver.key);
+  const valid =
+    key !== null &&
+    verifyBytes(
+      null,
+      Buffer.from(
+        signedMessage(event.kind, event.runId, payload, signature.after),
+        'utf8'
+      ),
+      key,
+      Buffer.from(signature.value, 'base64')
+    );
+  return valid
+    ? null
+    : `carries a signature by ${approver.name} that does not verify`;
+}

@@ -1,11 +1,13 @@
 /** Starting, moving and ending runs. */
 import {parseId} from '@looprig/shared';
+import {gatesPass} from '@looprig/core';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
   nonEmpty,
   printStatus,
   required,
+  resultLine,
   text,
   type Command,
 } from '../command.js';
@@ -16,7 +18,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     summary: 'Start a loop. --force aborts a live run first.',
     options: {goal: {type: 'string'}, force: {type: 'boolean'}},
     needs: 'project',
-    run: ({io, args, engine}) => {
+    run: async ({io, args, engine}) => {
       const run = engine.startRun(required(args, 0, 'the loop name'), {
         goal: nonEmpty(args, 'goal'),
         force: args.values['force'] === true,
@@ -24,7 +26,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
       });
       io.out(`Started ${run.id} (${run.loop}).`);
       io.out('');
-      printStatus(io, engine);
+      await printStatus(io, engine);
       return EXIT_OK;
     },
   },
@@ -60,14 +62,8 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         io.out('This phase has no exit gates.');
         return EXIT_OK;
       }
-      for (const result of results) {
-        io.out(
-          result.pass
-            ? `✓ ${result.gate}`
-            : `✗ ${result.gate} — ${result.message}`
-        );
-      }
-      return results.every(result => result.pass) ? EXIT_OK : EXIT_NOT_YET;
+      for (const result of results) io.out(resultLine(result));
+      return gatesPass(results) ? EXIT_OK : EXIT_NOT_YET;
     },
   },
 
@@ -87,9 +83,18 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           io.out('Another process advanced this run first. Nothing recorded.');
           return EXIT_NOT_YET;
         case 'advanced':
-        case 'completed':
+        case 'completed': {
           io.out(`${advanced.outcome}: ${advanced.decision.reason}`);
+          // What each gate found is the record of the phase just left.
+          for (const result of advanced.results) io.out(resultLine(result));
+          const next = engine.status().phase;
+          if (advanced.outcome === 'advanced' && next !== null) {
+            io.out(
+              `Now in phase "${next.id}"${next.title === next.id ? '' : ` (${next.title})`}. Run "looprig status" for what it needs.`
+            );
+          }
           return EXIT_OK;
+        }
         // The run moved, but because its gates failed: that is not success.
         case 'goto':
         case 'retry':
@@ -97,7 +102,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         case 'failed':
           io.out(`${advanced.outcome}: ${advanced.decision.reason}`);
           for (const result of advanced.results) {
-            if (!result.pass) io.out(`✗ ${result.gate} — ${result.message}`);
+            if (!result.pass) io.out(resultLine(result));
           }
           return EXIT_NOT_YET;
       }

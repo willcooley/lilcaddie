@@ -1,0 +1,746 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "migration",
+  "description": "A migration from scope to shipping approval. Behaviour is pinned by tests, and the tests are proven by mutation testing, before anything is moved. Documents live in docs/migrations/<slug>/.",
+  "budget": {
+    "maxIterations": 150
+  },
+  "phases": [
+    {
+      "id": "scope",
+      "title": "Scope",
+      "skill": "migration-scope",
+      "instructions": "Write scope.md: what moves from what to what, what is in and out of scope, the behaviours that must be exactly the same afterwards as numbered items (B-1, ...), and what \"done\" means. Set `slug` first, then `has_ui`.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for this work. It names the run's folder."
+        },
+        "has_ui": {
+          "type": "boolean",
+          "description": "True if anything this touches is visible on a screen."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "scope",
+            "sections": [
+              "From",
+              "To",
+              "In scope",
+              "Out of scope",
+              "Behaviours to preserve",
+              "Done means"
+            ],
+            "ids": "B"
+          }
+        }
+      ]
+    },
+    {
+      "id": "investigate",
+      "title": "Investigation",
+      "skill": "migration-investigate",
+      "instructions": "Find out how the code in scope works today, from the code: every file, every caller, every place it is used. Write investigation.md, and record what you ran or read as evidence of kind `investigation`.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "investigation",
+            "sections": [
+              "How it works today",
+              "Relevant code",
+              "Constraints",
+              "Unknowns"
+            ]
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "investigation"
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Research",
+      "skill": "migration-research",
+      "instructions": "Look outside the repository before designing anything: how do others solve this, and which widely used packages already do it? Search online, compare at least two options with evidence of how well used and maintained each is, and write research.md with the page each claim comes from. Record what you searched and found as evidence of kind `research`.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "research",
+            "sections": [
+              "Question",
+              "Options",
+              "Comparison",
+              "Recommendation",
+              "Sources"
+            ],
+            "ids": "OPT",
+            "minIds": 2,
+            "links": 2
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "research"
+        }
+      ]
+    },
+    {
+      "id": "impact",
+      "title": "Impact analysis",
+      "skill": "migration-impact",
+      "instructions": "Work out what this change touches before making it. Write impact.md and set `risk`.",
+      "outputs": {
+        "risk": {
+          "enum": ["low", "medium", "high"],
+          "description": "How much could go wrong, judged from impact.md."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "impact",
+            "sections": [
+              "Files and modules touched",
+              "Behaviour that changes",
+              "Risks",
+              "Data and migrations",
+              "Rollback"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "safety-net",
+      "title": "Safety net",
+      "skill": "migration-safety-net",
+      "instructions": "Before changing anything, pin down what the code does today: a test for every behaviour to preserve, Arrange-Act-Assert, mostly unit tests. List them in tests.md. Run the suite against the unchanged code: it must PASS. Record the run as evidence of kind `test-run`. Change no non-test code.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "tests",
+            "sections": ["Unit", "Integration", "End to end", "Already covered"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "migrations",
+            "from": "scope",
+            "ids": "B",
+            "in": ["tests"]
+          },
+          "id": "trace:B:scope>tests"
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "migrations",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__",
+            "proof": "record-baseline"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "test-run"
+        }
+      ]
+    },
+    {
+      "id": "mutation",
+      "title": "Mutation testing",
+      "skill": "migration-mutation",
+      "instructions": "Prove the safety net works before relying on it: run mutation testing over the code in scope. For every mutant that survives, add a test that kills it. Write mutation.md, set `mutation_score` (0 to 100; at least 80 is required), and record the run as evidence of kind `mutation`. Leave no mutant in the code.",
+      "outputs": {
+        "mutation_score": {
+          "type": "number",
+          "description": "Killed mutants as a percentage of all non-equivalent mutants, before the change."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "mutation-score",
+          "options": {
+            "area": "migrations",
+            "key": "mutation_score",
+            "min": 80,
+            "command": "__MUTATION_COMMAND__"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "migrations",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__",
+            "proof": "require-green"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "mutation"
+        }
+      ],
+      "protect": ["docs/migrations/*/proof/**"]
+    },
+    {
+      "id": "plan",
+      "title": "Plan",
+      "skill": "migration-plan",
+      "instructions": "First review the scope, the investigation, the research, the impact analysis and the safety net against each other. Then plan the change as small steps that each leave the tests passing: tasks as checkbox lines `- [ ] T-1 [B-1] ...`, grouped into work units `### U-1 <name>` that each own their files, with no file in two units. Name the research option you follow, and why not the others.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "plan",
+            "sections": ["Review of inputs", "Approach", "Work units"],
+            "ids": "T"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "migrations"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "migrations",
+            "from": "scope",
+            "ids": "B",
+            "in": ["plan"]
+          },
+          "id": "trace:B:scope>plan"
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "migrations",
+            "from": "research",
+            "ids": "OPT",
+            "in": ["plan"]
+          },
+          "id": "trace:OPT:research>plan"
+        }
+      ],
+      "protect": ["docs/migrations/*/proof/**"]
+    },
+    {
+      "id": "plan-audit",
+      "title": "Audit the plan",
+      "skill": "migration-plan-audit",
+      "instructions": "Read-only: change no other document. Check the plan against the scope and the safety net: every behaviour pinned by a test, every step safe on its own. Write plan-audit.md. Set `plan_verdict` to `pass` only if nothing critical is open; `revise` sends the work back to planning.",
+      "protect": [
+        "docs/migrations/*/scope.md",
+        "docs/migrations/*/plan.md",
+        "docs/migrations/*/proof/**"
+      ],
+      "outputs": {
+        "plan_verdict": {
+          "enum": ["pass", "revise"],
+          "description": "pass, or revise to go back to planning."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "plan-audit",
+            "sections": [
+              "Scope coverage",
+              "Safety of the steps",
+              "Findings",
+              "Verdict"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "migrations",
+            "from": "scope",
+            "ids": "B",
+            "in": ["plan-audit"]
+          },
+          "id": "trace:B:scope>plan-audit"
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "plan_verdict",
+            "equals": "pass"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "plan-audit"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "plan"
+        }
+      }
+    },
+    {
+      "id": "migrate",
+      "title": "Migrate",
+      "skill": "migration-migrate",
+      "instructions": "Migrate the code one work unit at a time, in the order plan.md gives. Where your harness has subagents, give each unit to its own subagent, restricted to that unit's files; units that do not depend on each other may run at the same time. Tick each task in plan.md only after you have checked its work. Do not edit the tests: they are protected in this phase. Set `summary` to one sentence saying what was done.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/migrations/*/proof/**"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what was done."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "migrations"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tasks-done",
+          "options": {
+            "area": "migrations"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "id": "trace:R:review>plan",
+          "options": {
+            "area": "migrations",
+            "from": "review",
+            "ids": "R",
+            "in": ["plan"],
+            "allowNone": true,
+            "optionalSource": true,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": {
+          "goto": "plan"
+        }
+      }
+    },
+    {
+      "id": "run-tests",
+      "title": "Run the tests",
+      "skill": "migration-run-tests",
+      "instructions": "Run the whole test suite, fresh: it must pass. Then run the mutation testing again over the changed code and set `mutation_score_after`: it must be at least 80 and not lower than before. Record both runs as evidence. A failure sends the work back.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/migrations/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "migrations",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__",
+            "proof": "require-green"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "test-run"
+        },
+        {
+          "type": "custom",
+          "name": "mutation-score",
+          "options": {
+            "area": "migrations",
+            "key": "mutation_score_after",
+            "min": 80,
+            "notBelow": "mutation_score",
+            "command": "__MUTATION_COMMAND__"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "migrate"
+        }
+      },
+      "outputs": {
+        "mutation_score_after": {
+          "type": "number",
+          "description": "The mutation score of the changed code. It may not be lower than before."
+        }
+      }
+    },
+    {
+      "id": "review",
+      "title": "Code review",
+      "skill": "migration-review",
+      "instructions": "Review the change as someone who did not write it. Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open; `changes` sends the work back.",
+      "outputs": {
+        "review_verdict": {
+          "enum": ["approve", "changes"],
+          "description": "approve, or changes to send the work back."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "review",
+            "sections": ["Scope", "Findings", "Verdict"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "review_verdict",
+            "equals": "approve"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "id": "findings-numbered",
+          "options": {
+            "area": "migrations",
+            "doc": "review",
+            "sections": [],
+            "ids": "R",
+            "minIds": 1,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "review"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "safety-net"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/migrations/*/proof/**"
+      ]
+    },
+    {
+      "id": "security",
+      "title": "Security review",
+      "skill": "migration-security",
+      "instructions": "Review this change for security: a short threat model, one row for each OWASP Top 10:2025 category (A01 to A10), and the security scanners the loop file sets. Write security.md and record the scan output as evidence of kind `security-scan`. Set `security_verdict` to `pass` only if no Critical or High finding is open; `fail` sends the work back.",
+      "outputs": {
+        "security_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if no Critical or High finding is open and the scanners pass."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "security",
+            "sections": [
+              "Threat model",
+              "OWASP Top 10",
+              "Scans",
+              "Findings",
+              "Verdict"
+            ],
+            "mentions": [
+              "A01",
+              "A02",
+              "A03",
+              "A04",
+              "A05",
+              "A06",
+              "A07",
+              "A08",
+              "A09",
+              "A10"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "security-scan",
+          "options": {
+            "area": "migrations",
+            "tools": [
+              {
+                "name": "semgrep",
+                "command": "__SAST_COMMAND__"
+              },
+              {
+                "name": "trivy",
+                "command": "__SCA_COMMAND__"
+              },
+              {
+                "name": "gitleaks",
+                "command": "__SECRETS_COMMAND__"
+              }
+            ],
+            "mode": "clean"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "security_verdict",
+            "equals": "pass"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "security-scan"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "migrate"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/migrations/*/proof/**"
+      ]
+    },
+    {
+      "id": "verify",
+      "title": "Verification of parity",
+      "skill": "migration-verify",
+      "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "verification",
+            "sections": [
+              "Functional checks",
+              "Visual checks",
+              "Integration tests",
+              "Leftovers"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "migrations",
+            "command": "__INTEGRATION_COMMAND__",
+            "expect": "pass",
+            "report": "__INTEGRATION_REPORT__"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "visual-check",
+          "options": {
+            "area": "migrations",
+            "min": 1,
+            "command": "__VISUAL_COMMAND__",
+            "report": "__VISUAL_REPORT__"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "verification"
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "migrations",
+            "from": "scope",
+            "ids": "B",
+            "in": ["verification"]
+          },
+          "id": "trace:B:scope>verification"
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "migrate"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/migrations/*/proof/**"
+      ]
+    },
+    {
+      "id": "audit",
+      "title": "Final audit",
+      "skill": "migration-audit",
+      "instructions": "Check the finished work against everything written before it: the scope, the safety net, the mutation scores, the plan, the review and the verification. Write audit.md with one row per behaviour to preserve. Set `audit_verdict` to `pass` only if every behaviour is preserved with evidence and the work is complete.",
+      "artifacts": ["migration-report"],
+      "outputs": {
+        "audit_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if every item is met with evidence."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "migrations",
+            "doc": "audit",
+            "sections": ["Traceability", "Deviations", "Verdict"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "migrations",
+            "from": "scope",
+            "ids": "B",
+            "in": ["audit"]
+          },
+          "id": "trace:B:scope>audit"
+        },
+        {
+          "type": "custom",
+          "name": "tasks-done",
+          "options": {
+            "area": "migrations"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "audit_verdict",
+            "equals": "pass"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": "escalate"
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/migrations/*/proof/**"
+      ]
+    },
+    {
+      "id": "ship",
+      "title": "Shipping approval",
+      "skill": "migration-ship",
+      "instructions": "The work is finished and audited. Summarize it for the person who will approve it, pointing at report.md, then end your turn. Only a human approves shipping.",
+      "artifacts": ["migration-report"],
+      "gates": [
+        {
+          "type": "artifact",
+          "name": "migration-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/migrations/*/proof/**"
+      ]
+    }
+  ]
+}

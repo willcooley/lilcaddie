@@ -8,11 +8,16 @@
 import * as os from 'node:os';
 import {type ParseArgsConfig} from 'node:util';
 import {
+  codeMapBriefing,
+  describeAppBrief,
+  isOnboarding,
   describeStatus,
   relevantMemories,
   type Engine,
+  type GateResult,
   type ProjectRecord,
 } from '@looprig/core';
+import {firstLine} from '@looprig/shared';
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
@@ -26,6 +31,18 @@ export interface CliIo {
   err(text: string): void;
   /** Reads all of standard input. Only `hook` uses it. */
   stdin?(): Promise<string>;
+  /**
+   * Asks the person at the terminal for a secret, without showing what they
+   * type. Absent when there is no terminal, and so no person to ask: a
+   * command that needs one then refuses. There is deliberately no other way
+   * to supply a secret.
+   */
+  readonly secret?: (prompt: string) => Promise<string>;
+  /**
+   * Resolves when the person asks a command that keeps running to stop
+   * (Ctrl+C). Only `view` uses it; without it, `view` stops at once.
+   */
+  untilStopped?(): Promise<void>;
 }
 
 export type Options = NonNullable<ParseArgsConfig['options']>;
@@ -47,6 +64,11 @@ export interface CommandBase {
    * those tool calls itself.
    */
   readonly unrecorded?: true;
+  /**
+   * True for a command that records what only a person may do, and so signs
+   * it. The person is asked for their key's passphrase before it runs.
+   */
+  readonly signs?: true;
 }
 
 /**
@@ -79,6 +101,34 @@ export type Command =
         readonly args: Parsed;
       }): number | Promise<number>;
     });
+
+/** How much of a passing gate's message one line of output holds. */
+const MAX_PASS_MESSAGE_CHARS = 300;
+
+/**
+ * What the status and the gates call by their MCP tool names, as commands.
+ * Printed with the status, because an agent at a terminal has only these.
+ */
+export const TERMINAL_NAMES =
+  'From a terminal: loop_status is `looprig status`, loop_advance is `looprig advance`, gate_check is `looprig check`, evidence_add is `looprig evidence add`, evidence_observe is `looprig observe`, output_set is `looprig output set`, decision_record is `looprig decide`, memory_write is `looprig memory add`.';
+
+/**
+ * One gate result as a line: passed, failed, could not be judged, or — for a
+ * gate in observe mode — found something that does not block.
+ */
+export function resultLine(result: GateResult): string {
+  // What a passing gate found is the proof of the phase: say it, in a line.
+  if (result.pass) {
+    const found = firstLine(result.message, MAX_PASS_MESSAGE_CHARS);
+    return found === '' ? `✓ ${result.gate}` : `✓ ${result.gate} — ${found}`;
+  }
+  if (!result.enforced) {
+    return `~ ${result.gate} (observed only, does not block) — ${result.message}`;
+  }
+  return result.evaluated
+    ? `✗ ${result.gate} — ${result.message}`
+    : `? ${result.gate} (could not be judged) — ${result.message}`;
+}
 
 /** Thrown for a command line that cannot be understood. */
 export class UsageError extends Error {}
@@ -127,12 +177,27 @@ export function whoami(): string {
   }
 }
 
-export function printStatus(io: CliIo, engine: Engine): void {
+/**
+ * Prints where things stand, with what the code map says about the work in
+ * hand: an agent without looprig's MCP server reads this instead.
+ */
+export async function printStatus(io: CliIo, engine: Engine): Promise<void> {
   const view = engine.status();
   const {cursor} = view;
   io.out(
     `cursor ${cursor.id} · epoch ${cursor.epoch} · ${cursor.status} · hops ${cursor.hops}`
   );
   io.out('');
-  io.out(describeStatus(view, relevantMemories(engine, view)));
+  io.out(
+    describeStatus(
+      view,
+      relevantMemories(engine, view),
+      await codeMapBriefing(engine, view),
+      describeAppBrief(engine.appContext(), isOnboarding(view.run))
+    )
+  );
+  if (view.run !== null) {
+    io.out('');
+    io.out(TERMINAL_NAMES);
+  }
 }

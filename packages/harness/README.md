@@ -3,16 +3,38 @@
 Translates one hook lifecycle for each agent harness. Depends on
 `@looprig/core` and `@looprig/shared`.
 
-| Module           | Holds                                                              |
-| ---------------- | ------------------------------------------------------------------ |
-| `hooks.ts`       | `handleHook`: session-start, stop, pre-tool, post-tool             |
-| `config.ts`      | `hookConfig`, `mcpConfig`: the settings each harness needs         |
-| `install.ts`     | `installHooks`, `uninstallHooks`: merge those settings into a file |
-| `sync.ts`        | `syncHarnesses`: skills and commands written out per harness       |
-| `agents_toml.ts` | Reads `agents.toml`, shared with dotagents; sources and trust      |
-| `commands.ts`    | `installCommands`: fetches what `[[commands]]` declares            |
-| `install_mcp.ts` | `installMcp`: merges the MCP entry into a harness's config         |
-| `detect.ts`      | `detectHarnesses`: which harnesses a repository and machine use    |
+| Module            | Holds                                                              |
+| ----------------- | ------------------------------------------------------------------ |
+| `hooks.ts`        | `handleHook`: session-start, stop, pre-tool, pre-search, post-tool |
+| `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript  |
+| `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs         |
+| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file |
+| `sync.ts`         | `syncHarnesses`: skills and commands written out per harness       |
+| `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust      |
+| `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares            |
+| `install_mcp.ts`  | `installMcp`: merges the MCP entry into a harness's config         |
+| `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use    |
+| `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows      |
+| `context_file.ts` | `writeContextFiles`: looprig's block in `CLAUDE.md` and the like   |
+
+`flows/` holds the seven built-in flows, and `flows/shared/` the gates they
+use. Each flow folder is installed into a project as it is; the root README,
+"Flows", says what each does. The flows are driven end to end in
+`src/flows.test.ts`.
+
+**The flows are generated.** Everything under `flows/` except
+`flows/shared/gates/` is written by `scripts/flows/`, because the flows
+share most of their wording: a rule is written once there and each flow says
+only how it differs. Never edit a generated file. Change the scripts, then:
+
+```sh
+pnpm --filter @looprig/harness flows:generate   # write the flows
+pnpm --filter @looprig/harness flows:check      # fail if any file has drifted
+```
+
+`flows:check` runs before the tests, so a hand edit or a stale file fails
+`pnpm verify`. `scripts/flows/generate.cjs` says what each script holds. The
+gates in `flows/shared/gates/` are ordinary hand-written source.
 
 A harness runs `looprig hook <harness> <event>` (in `apps/cli`) with its hook
 payload on stdin; that command calls `handleHook` and prints the reply.
@@ -35,7 +57,14 @@ handleHook (hooks.ts)
   │                     phase passed   → "block": go on to the next phase
   │                     run ended      → engine.route(); keep working only if a loop started
   │                     escalated      → nothing: the agent may stop
-  ├─ pre-tool       → is the file the tool names protected in this phase? then deny
+  ├─ pre-tool       → is the file the tool names under a project invariant, with
+  │                   no break-glass covering it? or protected in this phase? then deny.
+  │                   a shell line holding a command a gate wants observed: deny,
+  │                   and give the `looprig observe` line to run instead
+  ├─ pre-search     → a search for a name the map knows: add where it is defined
+  │                   and used; otherwise point at the map tools, at most 3 times
+  │                   in 30 minutes and never once the agent has used one.
+  │                   Never refuses or changes the search.
   └─ post-tool*     → logActivity(source: harness)
   ▼
 reply shaped for that harness (Claude and Codex say "block", Gemini says "deny")
@@ -47,6 +76,16 @@ harness acts on it
 **Hooks fail open.** A hook must never trap or break the agent, so any failure
 yields an empty reply. Gates still fail closed: the stop hook only sends the
 agent back when a gate has positively failed.
+
+## The false-block corpus
+
+A gate that blocks correct work is worse than one that misses a fault: it
+sends the agent to fix what is right, and people stop trusting it.
+`fixtures/false-blocks/` holds work that was correct and that a shared flow
+gate must therefore pass, one JSON file per case, and
+`src/false_blocks.test.ts` runs them all. When a gate is found blocking
+correct work, the input goes there in the same change that fixes the gate,
+and it is never removed. `fixtures/false-blocks/README.md` has the format.
 
 ## How sync flows
 

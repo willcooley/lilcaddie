@@ -30,6 +30,28 @@
         },
         "oneWayRequiresApproval": {
           "type": "boolean"
+        },
+        "stallAfter": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        }
+      },
+      "additionalProperties": false
+    },
+    "invariants": {
+      "default": {
+        "protect": []
+      },
+      "type": "object",
+      "properties": {
+        "protect": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
       "additionalProperties": false

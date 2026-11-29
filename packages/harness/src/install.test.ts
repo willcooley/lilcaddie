@@ -41,7 +41,7 @@ describe('installHooks', () => {
     const change = installHooks(root, 'claude', 'looprig');
     expect(change).toEqual({
       file: '.claude/settings.json',
-      changed: ['SessionStart', 'Stop', 'PreToolUse'],
+      changed: ['SessionStart', 'UserPromptSubmit', 'Stop', 'PreToolUse'],
       unchanged: [],
       verified: false,
       recordsToolCalls: false,
@@ -90,7 +90,12 @@ describe('installHooks', () => {
 
     const change = installHooks(root, 'claude', 'node C:/tools/looprig.js');
 
-    expect(change.changed).toEqual(['SessionStart', 'Stop', 'PreToolUse']);
+    expect(change.changed).toEqual([
+      'SessionStart',
+      'UserPromptSubmit',
+      'Stop',
+      'PreToolUse',
+    ]);
     // One looprig hook per event, the user's own hook and its settings kept.
     expect(commands('.claude/settings.json', 'Stop')).toEqual([
       'node C:/tools/looprig.js hook claude stop',
@@ -98,7 +103,7 @@ describe('installHooks', () => {
     ]);
     expect(read('.claude/settings.json')).toContain('"timeout": 9');
     expect(commands('.claude/settings.json', 'SessionStart')).toHaveLength(1);
-    expect(commands('.claude/settings.json', 'PreToolUse')).toHaveLength(1);
+    expect(commands('.claude/settings.json', 'PreToolUse')).toHaveLength(2);
     // And it is stable: the same invocation again changes nothing.
     expect(
       installHooks(root, 'claude', 'node C:/tools/looprig.js').changed
@@ -179,6 +184,7 @@ describe('uninstallHooks', () => {
     expect(change.changed).toEqual([
       'Stop',
       'SessionStart',
+      'UserPromptSubmit',
       'PreToolUse',
       'PostToolUse',
       'PostToolUseFailure',

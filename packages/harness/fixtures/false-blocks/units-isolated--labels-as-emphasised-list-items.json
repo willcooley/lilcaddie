@@ -1,0 +1,12 @@
+{
+  "gate": "units-isolated",
+  "why": "Each unit names the files it owns and what it depends on, no file is shared, and every task is in a unit. The author sets the two labels in bold in one unit and writes them as list items in the other, and numbers the tasks. The information the gate asks for is all present.",
+  "seen": "Found by reading the gate, 2026-11-28, and reproduced against it before the fix. Not taken from a run.",
+  "options": {},
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/plan.md": "## Work units\n\n### U-1 Export logic\n**Files:** `src/orders/export.ts`, `src/orders/csv.ts`\n**Depends on:** none\n\n1. [x] T-1 [AC-1] Add the export endpoint\n2. [x] T-2 [AC-2] Format dates\n\n### U-2 Export button\n- Files: `src/ui/export_button.tsx`\n- Depends on: U-1\n- [x] **T-3** [AC-1] Add the button\n"
+  }
+}

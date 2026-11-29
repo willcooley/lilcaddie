@@ -1,0 +1,202 @@
+/**
+ * Observed evidence: a command looprig runs itself.
+ *
+ * Evidence an agent reports is the agent's word. Here looprig runs the
+ * command, so the exit code is one it saw, and it records how the working
+ * tree stood when the command finished. A gate that asks for observed
+ * evidence counts a run only while the tree is still that tree: a run made
+ * before the last edit proves nothing about the code as it is now.
+ *
+ * looprig runs exactly the command it is given, with the trust a `command`
+ * gate already has. What it adds is that nobody can claim a result for it.
+ */
+import {LooprigError, tailLines, truncate, type RunId} from '@looprig/shared';
+import {execCommand} from '../loop/gates.js';
+import {worktreeFingerprint} from '../orchestrator/worktree.js';
+import {artifacts, evidence} from '../store/schema.js';
+import {
+  MAX_EVIDENCE_DATA_CHARS,
+  MAX_OBSERVED_OUTPUT_LINES,
+  MAX_SUMMARY_CHARS,
+  emit,
+  findRun,
+  observeInputSchema,
+  parseInput,
+  requireActive,
+  type EngineContext,
+  type ObserveInput,
+} from './context.js';
+
+/** Paths looprig wrote, left out of a fingerprint; bounds the pathspec. */
+const MAX_WRITTEN_PATHS = 500;
+
+/**
+ * Signs in a command's output that it ran no tests at all. A run that exits
+ * 0 having tested nothing is true and proves nothing.
+ */
+const NO_TESTS_RAN: readonly RegExp[] = [
+  /\b(?:ran|running|collected|executed)\s+0\s+(?:tests?|items|specs?|examples)\b/i,
+  /\b0\s+(?:tests?|specs?|examples)\s+(?:ran|run|passed|executed|collected|found)\b/i,
+  /\bno\s+tests?\s+(?:found|ran|were\s+run|to\s+run|collected|files?\s+found)\b/i,
+  /\btests?:?\s+0\s+(?:total|passed)\b/i,
+  /\b0\s+passing\b/i,
+];
+
+/**
+ * Signs in a command line that it runs part of a suite, not all of it.
+ * Matched on whole arguments, so a path that merely contains `-k` is not one.
+ */
+const NARROWED: readonly RegExp[] = [
+  /(?:^|\s)-k(?:\s|=)/,
+  /(?:^|\s)--(?:filter|grep|testNamePattern|test-name-pattern)(?:\s|=)/,
+  /\S::\S/,
+];
+
+/**
+ * Says why a run that exited as hoped still proves little, or null when
+ * nothing suggests it. These are signals, not proof: a gate counts a weak run
+ * unless it was told to refuse one, because a hint is not grounds to block.
+ */
+export function weakness(command: string, output: string): string | null {
+  if (NO_TESTS_RAN.some(pattern => pattern.test(output))) {
+    return 'Its output says no tests ran, so exiting 0 shows nothing was tested.';
+  }
+  if (NARROWED.some(pattern => pattern.test(command))) {
+    return 'The command selects part of a suite, so it shows that part passes and nothing about the rest.';
+  }
+  return null;
+}
+
+/** Every path looprig rendered an artifact to: its own writing, not the user's. */
+function writtenPaths(ctx: EngineContext): string[] {
+  return ctx.store.db
+    .selectDistinct({path: artifacts.path})
+    .from(artifacts)
+    .limit(MAX_WRITTEN_PATHS)
+    .all()
+    .map(row => row.path);
+}
+
+/**
+ * The working tree's fingerprint for judging freshness: everything git sees,
+ * except the artifacts looprig renders itself. Without that exception a
+ * report rendered just before the gates are judged would make every earlier
+ * run look stale.
+ *
+ * @returns null when it cannot be taken (not a git working tree).
+ */
+export function freshnessFingerprint(ctx: EngineContext): string | null {
+  return worktreeFingerprint(ctx.root, writtenPaths(ctx));
+}
+
+/** Drops the paths looprig writes itself from a list of changed files. */
+export function withoutWritten(
+  ctx: EngineContext,
+  files: readonly string[]
+): string[] {
+  const written = new Set(writtenPaths(ctx));
+  return files.filter(file => !written.has(file));
+}
+
+/** What {@link observe} saw and recorded. */
+export interface Observation {
+  readonly id: number;
+  readonly seq: number;
+  readonly exitCode: number;
+  readonly timedOut: boolean;
+  /** The end of what the command printed. */
+  readonly output: string;
+  /** Null when the working tree could not be fingerprinted. */
+  readonly fingerprint: string | null;
+  readonly weak: string | null;
+}
+
+/**
+ * Implements `Engine.observe`: runs a command and records what it did as
+ * evidence of the current phase.
+ *
+ * A failing command is recorded too; the record says what happened, not what
+ * was hoped for. A command that timed out is recorded with the timeout's
+ * exit code, which no gate expects.
+ */
+export async function observe(
+  ctx: EngineContext,
+  input: ObserveInput,
+  runId?: RunId
+): Promise<Observation> {
+  const parsed = parseInput(observeInputSchema, input, 'command to observe');
+  const run = requireActive(ctx, runId);
+  const result = await execCommand(ctx.root, parsed.command, {
+    cwd: parsed.cwd,
+    timeoutMs: parsed.timeoutMs,
+  });
+  // Taken after the command, so files the command itself wrote are part of
+  // the tree the run is evidence for.
+  const fingerprint = freshnessFingerprint(ctx);
+  const output = tailLines(result.output, MAX_OBSERVED_OUTPUT_LINES);
+  const weak = result.timedOut ? null : weakness(parsed.command, result.output);
+  const summary = truncate(
+    result.timedOut
+      ? `\`${parsed.command}\` was stopped for running too long.`
+      : `\`${parsed.command}\` exited ${result.code}.`,
+    MAX_SUMMARY_CHARS
+  );
+  const data = truncate(output, MAX_EVIDENCE_DATA_CHARS);
+  return ctx.store.write(tx => {
+    // The command took time: the run may have moved on, or ended, meanwhile.
+    const phase = findRun(tx, run.id);
+    if (phase?.status !== 'active') {
+      throw new LooprigError(
+        `Run ${run.id} stopped being active while \`${parsed.command}\` ran, so nothing was recorded.`,
+        {
+          code: 'E_NOT_ACTIVE',
+          hint: 'Read the status, and run the command again once a run is active.',
+        }
+      );
+    }
+    const event = emit(
+      ctx,
+      tx,
+      'evidence.added',
+      {
+        kind: parsed.kind,
+        summary,
+        data,
+        phase: phase.phase,
+        source: 'observed',
+        command: parsed.command,
+        exitCode: result.code,
+        timedOut: result.timedOut,
+        fingerprint,
+        weak,
+      },
+      run.id
+    );
+    const inserted = tx
+      .insert(evidence)
+      .values({
+        runId: run.id,
+        phase: phase.phase,
+        kind: parsed.kind,
+        summary,
+        data,
+        source: 'observed',
+        command: parsed.command,
+        exitCode: result.code,
+        fingerprint,
+        weak,
+        eventSeq: event.seq,
+        createdAt: event.createdAt,
+      })
+      .run();
+    return {
+      id: Number(inserted.lastInsertRowid),
+      seq: event.seq,
+      exitCode: result.code,
+      timedOut: result.timedOut,
+      output,
+      fingerprint,
+      weak,
+    };
+  });
+}

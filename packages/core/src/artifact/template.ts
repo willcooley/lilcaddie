@@ -99,6 +99,9 @@ function lookup(path: string, scope: readonly unknown[]): unknown {
         ) {
           return undefined;
         }
+        // A read, not a write, and only of a key the object itself owns (checked
+        // just above): nothing is assigned through the path.
+        // nosemgrep: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop
         current = (current as Record<string, unknown>)[key];
       }
       return current;

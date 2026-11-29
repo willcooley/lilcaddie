@@ -48,6 +48,27 @@ read as "nothing was learned".
 `path:<glob>` scope: the glob matches the file, or names a directory the file
 is under. The code map shows them with a file's outline.
 
+## Staleness
+
+A memory about files can outlive what it describes. One written with a
+`path:` scope records the files that scope covered and the hash the code map
+held for each (`coveredFiles`), in its row and in its `memory.written`
+event. A recall compares those with the map as it is now and returns the
+files that changed or are gone as `stale`; `staleNote` turns that into the
+caution shown beside the memory.
+
+A stale memory is still recalled. Whether it still holds is for the reader
+to check: the file changing does not make the lesson wrong. Staleness is
+only as current as the code map, which is refreshed whenever a status is
+read. A memory with another scope, or written when the map knew none of the
+files, records nothing and is never stale.
+
+`recallByKeyPrefix(conn, prefix)` recalls the repository's memories whose
+key starts with a prefix, ordered by key. A family of facts kept under one
+prefix can then be read back whole: the notes that describe the application
+are `app-purpose`, `app-architecture` and so on (`../profile/README.md`),
+and a custom gate reads them through `GateContext.memories`.
+
 The status an agent sees includes the memories relevant to where it is
 (`relevantMemories` in `../engine/describe.ts`): first those attached to the
 files that differ from the last commit, then the repository's and its loop's.

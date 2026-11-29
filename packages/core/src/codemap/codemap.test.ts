@@ -7,8 +7,13 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {isLooprigError} from '@looprig/shared';
 import {thrownBy, writeFixture} from '@looprig/testing';
 
-import {describeStatus, relevantMemories} from '../engine/describe.js';
+import {
+  codeMapBriefing,
+  describeStatus,
+  relevantMemories,
+} from '../engine/describe.js';
 import {Engine} from '../engine/engine.js';
+import {parseLoop} from '../loop/definition.js';
 import {CODE_LANGUAGES} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {canParse} from './extract.js';
@@ -40,8 +45,7 @@ describe('refreshCodeMap', () => {
     writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
     writeFixture(root, 'README.md', '# not source\n');
     writeFixture(root, 'node_modules/dep/index.js', 'function hidden() {}\n');
-    // looprig's own gates are tooling for the loop, not the project's code.
-    writeFixture(root, '.looprig/gates/check.js', 'function hidden() {}\n');
+    writeFixture(root, '.looprig/state/cache.js', 'function hidden() {}\n');
 
     const result = await engine.refreshCodeMap();
 
@@ -50,6 +54,20 @@ describe('refreshCodeMap', () => {
       'src/a.ts',
     ]);
     expect(engine.searchSymbols({query: 'hidden'})).toEqual([]);
+  });
+
+  it('indexes the project’s own gates in .looprig, which are code people write', async () => {
+    writeFixture(
+      root,
+      '.looprig/gates/coverage.js',
+      'export function checkCoverage() {}\n'
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(
+      engine.searchSymbols({query: 'checkCoverage'}).map(s => s.file)
+    ).toEqual(['.looprig/gates/coverage.js']);
   });
 
   it('does nothing, and writes no event, when no file changed', async () => {
@@ -746,5 +764,58 @@ describe('memories for the files being changed', () => {
     writeFixture(root, 'src/new.ts', 'export const a = 1;\n');
 
     expect(engine.recallForChangedFiles()).toEqual([]);
+  });
+});
+
+describe('codeMapBriefing', () => {
+  function git(...args: string[]): void {
+    execFileSync('git', args, {cwd: root, stdio: 'ignore'});
+  }
+
+  /** An engine with one loop, so a run can be active. */
+  function engineWithLoop(): Engine {
+    return new Engine({
+      store,
+      root,
+      loops: new Map([
+        ['fix', parseLoop({name: 'fix', phases: [{id: 'work'}]}, 'test')],
+      ]),
+    });
+  }
+
+  it('says what depends on each file changed since the last commit', async () => {
+    git('init', '-q');
+    writeFixture(root, '.gitignore', '.looprig/state/\n');
+    writeFixture(root, 'src/auth.ts', 'export const token = 1;\n');
+    writeFixture(root, 'src/app.ts', "import {token} from './auth.js';\n");
+    git('add', '.');
+    git(
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '-q',
+      '-m',
+      'first'
+    );
+    const withLoop = engineWithLoop();
+    withLoop.startRun('fix', {goal: 'tidy up'});
+    writeFixture(root, 'src/auth.ts', 'export const token = 2;\n');
+
+    const briefing = await codeMapBriefing(withLoop, withLoop.status());
+
+    expect(briefing.join('\n')).toContain(
+      '- src/auth.ts — 1 file (map_affected lists them)'
+    );
+  });
+
+  it('says nothing without an active run, or when the map has nothing to add', async () => {
+    writeFixture(root, 'src/auth.ts', 'export const token = 1;\n');
+    const withLoop = engineWithLoop();
+    expect(await codeMapBriefing(withLoop, withLoop.status())).toEqual([]);
+
+    withLoop.startRun('fix', {goal: 'nothing in the tree is named here'});
+    expect(await codeMapBriefing(withLoop, withLoop.status())).toEqual([]);
   });
 });

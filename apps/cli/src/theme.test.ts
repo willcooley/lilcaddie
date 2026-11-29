@@ -1,0 +1,112 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {THEME, ansiColor} from '@looprig/shared';
+import {clearLooprigEnv} from '@looprig/testing';
+
+import {colorWanted, paint, paintLine, terminalMode} from './theme.js';
+
+const {dark} = THEME;
+
+beforeEach(() => {
+  clearLooprigEnv();
+  vi.stubEnv('NO_COLOR', '');
+  vi.stubEnv('FORCE_COLOR', '');
+  vi.stubEnv('COLORFGBG', '');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('paintLine', () => {
+  it('colours a leading mark in the tone the theme gives it, and nothing after it', () => {
+    expect(paintLine('✓ Created .looprig/', dark)).toBe(
+      `${ansiColor(dark.proceed, '✓')} Created .looprig/`
+    );
+    expect(paintLine('✗ review — stale', dark)).toBe(
+      `${ansiColor(dark.danger, '✗')} review — stale`
+    );
+    expect(paintLine('  · nothing to do', dark)).toBe(
+      `  ${ansiColor(dark.unlit, '·')} nothing to do`
+    );
+  });
+
+  it('colours a gate checklist: passed in green, not yet in grey', () => {
+    expect(paintLine('- [x] file: FIXED exists', dark)).toBe(
+      `- ${ansiColor(dark.proceed, '[x]')} file: FIXED exists`
+    );
+    expect(paintLine('- [ ] approval: a human approves', dark)).toBe(
+      `- ${ansiColor(dark.unlit, '[ ]')} approval: a human approves`
+    );
+  });
+
+  it('colours headings, a run held for a person, and an error', () => {
+    expect(paintLine('## Exit gates — all must pass', dark)).toBe(
+      ansiColor(dark.accent, '## Exit gates — all must pass', true)
+    );
+    expect(paintLine('**Escalated to a human:** budget spent', dark)).toBe(
+      ansiColor(dark.caution, '**Escalated to a human:** budget spent', true)
+    );
+    expect(paintLine('looprig: No loop "nope".', dark)).toBe(
+      `${ansiColor(dark.danger, 'looprig:', true)} No loop "nope".`
+    );
+  });
+
+  it('leaves every other line exactly as it was', () => {
+    for (const line of [
+      '',
+      'Started r_mx0abc (bugfix).',
+      'a ✓ in the middle is not a mark',
+      '-[x] not a checklist',
+      '#not a heading',
+    ]) {
+      expect(paintLine(line, dark)).toBe(line);
+    }
+  });
+});
+
+describe('paint', () => {
+  it('colours each line of a block on its own, in the palette for the mode', () => {
+    expect(paint('✓ one\nplain\n✗ two', 'light')).toBe(
+      [
+        `${ansiColor(THEME.light.proceed, '✓')} one`,
+        'plain',
+        `${ansiColor(THEME.light.danger, '✗')} two`,
+      ].join('\n')
+    );
+  });
+});
+
+describe('colorWanted', () => {
+  it('colours a terminal and not a pipe', () => {
+    expect(colorWanted(true)).toBe(true);
+    expect(colorWanted(false)).toBe(false);
+  });
+
+  it('NO_COLOR switches it off, even for a terminal', () => {
+    vi.stubEnv('NO_COLOR', '1');
+    expect(colorWanted(true)).toBe(false);
+  });
+
+  it('FORCE_COLOR switches it on for a pipe, unless it is 0, and NO_COLOR still wins', () => {
+    vi.stubEnv('FORCE_COLOR', '1');
+    expect(colorWanted(false)).toBe(true);
+    vi.stubEnv('FORCE_COLOR', '0');
+    expect(colorWanted(true)).toBe(false);
+    vi.stubEnv('FORCE_COLOR', '1');
+    vi.stubEnv('NO_COLOR', '1');
+    expect(colorWanted(false)).toBe(false);
+  });
+});
+
+describe('terminalMode', () => {
+  it('is dark unless the terminal says its background is light', () => {
+    expect(terminalMode()).toBe('dark');
+    vi.stubEnv('COLORFGBG', '15;0');
+    expect(terminalMode()).toBe('dark');
+    vi.stubEnv('COLORFGBG', '0;15');
+    expect(terminalMode()).toBe('light');
+    vi.stubEnv('COLORFGBG', '0;default;7');
+    expect(terminalMode()).toBe('light');
+  });
+});

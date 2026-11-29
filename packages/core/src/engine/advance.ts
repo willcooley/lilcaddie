@@ -6,28 +6,33 @@
  * and the outcome is committed with a compare-and-swap on the run's
  * iteration, so two processes advancing one run cannot both win.
  */
-import {and, asc, desc, eq, gt} from 'drizzle-orm';
+import {and, asc, desc, eq, gt, max} from 'drizzle-orm';
 import {
   LooprigError,
   assertNever,
   canonicalJson,
   newId,
   nowIso,
+  sha256,
   truncate,
   type RunId,
 } from '@looprig/shared';
 import {type Loop, type Phase} from '../loop/definition.js';
 import {
+  blocks,
   evaluateGates,
   execCommand,
   type GateContext,
   type GateResult,
 } from '../loop/gates.js';
 import {decideAfterGates, type GateDecision} from '../loop/policy.js';
+import {changedSince} from '../orchestrator/worktree.js';
+import {parsePayload} from '../store/ledger.js';
 import {
   approvals,
   artifacts,
   decisions,
+  events,
   evidence,
   gateResults,
   runs,
@@ -38,8 +43,10 @@ import {
   MAX_GATE_EVIDENCE_CHARS,
   MAX_MESSAGE_CHARS,
   OUTCOME_OF,
+  currentPins,
   emit,
   getRun,
+  keyedMemories,
   outputsFor,
   pendingDecisions,
   phaseAt,
@@ -50,8 +57,44 @@ import {
   type EngineContext,
 } from './context.js';
 import {syncCursorPhase} from './cursor.js';
+import {
+  evaluateInvariants,
+  recordAcceptance,
+  type Acceptance,
+} from './invariants.js';
+import {freshnessFingerprint, withoutWritten} from './observe.js';
 import {endRun, enterPhase, setRunStatus, snapshotPhase} from './runs.js';
 import {renderPhaseArtifacts} from './run_artifacts.js';
+
+/** Everything judged for a phase: its own gates, then the invariants. */
+interface Judgement {
+  readonly results: readonly GateResult[];
+  /** A change to an invariant file that a break-glass allows, if any. */
+  readonly acceptance: Acceptance | null;
+}
+
+/**
+ * Judges a phase: renders its artifacts, evaluates its gates, and then the
+ * project's invariants, which no loop file can leave out.
+ */
+async function judge(
+  ctx: EngineContext,
+  run: RunRow,
+  phase: Phase
+): Promise<Judgement> {
+  renderPhaseArtifacts(ctx, run, phase);
+  const results = await evaluateGates(
+    gateContext(ctx, run, phase),
+    phase.gates,
+    ctx.gates
+  );
+  const invariants = evaluateInvariants(ctx, run);
+  if (invariants === null) return {results, acceptance: null};
+  return {
+    results: [...results, invariants.result],
+    acceptance: invariants.acceptance,
+  };
+}
 
 /** Implements `Engine.checkGates`. */
 export async function checkGates(
@@ -60,16 +103,71 @@ export async function checkGates(
 ): Promise<readonly GateResult[]> {
   const run = resolveRun(ctx, runId);
   const {loop, phase} = positionOf(ctx, run);
-  renderPhaseArtifacts(ctx, run, phase);
-  const results = await evaluateGates(
-    gateContext(ctx, run, phase),
-    phase.gates,
-    ctx.gates
-  );
+  const {results, acceptance} = await judge(ctx, run, phase);
   ctx.store.write(tx => {
     recordGateResults(ctx, tx, run, loop, phase, results);
+    if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
   });
   return results;
+}
+
+/**
+ * Identifies how an evaluation failed: which gates block the phase, and with
+ * what messages. Two evaluations with the same signature failed identically.
+ */
+function failureSignature(blocking: readonly GateResult[]): string {
+  return sha256(
+    canonicalJson(
+      blocking.map(result => [
+        result.gate,
+        // As it is stored, so a long message compares equal to itself.
+        truncate(result.message, MAX_MESSAGE_CHARS),
+      ])
+    )
+  ).slice(0, 16);
+}
+
+/**
+ * How many of the policy's most recent decisions in this phase, back from
+ * the latest, recorded this same failure. Counted since the phase was
+ * entered or a human last approved the run, whichever is later: an approval
+ * is a fresh start.
+ */
+function earlierRepeats(
+  ctx: EngineContext,
+  run: RunRow,
+  phase: Phase,
+  signature: string
+): number {
+  const limit = ctx.policy.stallAfter;
+  if (limit <= 0) return 0;
+  const {db} = ctx.store;
+  const approved =
+    db
+      .select({seq: max(approvals.eventSeq)})
+      .from(approvals)
+      .where(eq(approvals.runId, run.id))
+      .get()?.seq ?? 0;
+  const since = Math.max(phaseEntry(ctx, run.id, phase.id).seq, approved);
+  const recent = db
+    .select({payload: events.payload})
+    .from(events)
+    .where(
+      and(
+        eq(events.runId, run.id),
+        eq(events.kind, 'decision.made'),
+        gt(events.seq, since)
+      )
+    )
+    .orderBy(desc(events.seq))
+    .limit(limit)
+    .all();
+  let repeats = 0;
+  for (const row of recent) {
+    if (parsePayload(row.payload)['signature'] !== signature) break;
+    repeats++;
+  }
+  return repeats;
 }
 
 /** Implements `Engine.advance`. */
@@ -80,25 +178,32 @@ export async function advance(
   const run = resolveRun(ctx, runId);
   if (run.status !== 'active') return {outcome: 'not-active', run};
   const {loop, phase} = positionOf(ctx, run);
-  renderPhaseArtifacts(ctx, run, phase);
-  const results = await evaluateGates(
-    gateContext(ctx, run, phase),
-    phase.gates,
-    ctx.gates
-  );
-  const allPass = results.every(result => result.pass);
+  const {results, acceptance} = await judge(ctx, run, phase);
+  // A gate in observe mode is recorded and never blocks.
+  const blocking = results.filter(blocks);
+  const allPass = blocking.length === 0;
   const iteration = run.iteration + 1;
   const approvalGates = new Set(
     phase.gates.filter(gate => gate.type === 'approval').map(gate => gate.id)
   );
-  const awaitingApproval =
-    !allPass &&
-    results.every(result => result.pass || approvalGates.has(result.gate));
+  const needsHuman = (result: GateResult): boolean =>
+    approvalGates.has(result.gate);
+  const awaitingApproval = !allPass && blocking.every(needsHuman);
+  // Like an approval, a gate that could not be judged is not something the
+  // agent can change by doing the work again.
+  const unjudged =
+    blocking.some(result => !result.evaluated) &&
+    blocking.every(result => !result.evaluated || needsHuman(result));
   // Waiting for a human is not a failed attempt at the work.
-  const attempt = allPass || awaitingApproval ? run.attempt : run.attempt + 1;
+  const attempt =
+    allPass || awaitingApproval || unjudged ? run.attempt : run.attempt + 1;
+  const signature = allPass ? null : failureSignature(blocking);
   const decision = decideAfterGates({
     allPass,
     awaitingApproval,
+    unjudged,
+    repeats:
+      signature === null ? 0 : 1 + earlierRepeats(ctx, run, phase, signature),
     pendingApprovals: pendingDecisions(ctx, run.id).length,
     attempt,
     iteration,
@@ -109,8 +214,8 @@ export async function advance(
   });
   // Resolve the destination and hash its protected files before the lock.
   const destination = destinationOf(loop, run, decision);
-  const snapshots =
-    destination === null ? {} : snapshotPhase(ctx, destination.phase);
+  const snapshot =
+    destination === null ? null : snapshotPhase(ctx, destination.phase);
 
   const committed = ctx.store.write(tx => {
     // Compare-and-swap: only the process that still sees the iteration it
@@ -128,11 +233,21 @@ export async function advance(
       .run();
     if (claimed.changes !== 1) return false;
     recordGateResults(ctx, tx, run, loop, phase, results);
-    recordPolicyDecision(ctx, tx, run, phase, decision, results, attempt);
+    if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
+    recordPolicyDecision(
+      ctx,
+      tx,
+      run,
+      phase,
+      decision,
+      results,
+      attempt,
+      signature
+    );
     switch (decision.action) {
       case 'advance':
       case 'goto':
-        if (destination === null) {
+        if (destination === null || snapshot === null) {
           throw new LooprigError(
             `Decision "${decision.action}" has no destination phase.`,
             {code: 'E_INVARIANT'}
@@ -144,7 +259,7 @@ export async function advance(
           run.id,
           destination.phase,
           destination.index,
-          snapshots
+          snapshot
         );
         syncCursorPhase(ctx, tx, run.id, destination.phase.id);
         break;
@@ -206,13 +321,22 @@ export function gateContext(
   const {db} = ctx.store;
   const root = ctx.root;
   const entry = phaseEntry(ctx, run.id, phase.id);
+  // Asking git costs several processes, and more than one gate may ask.
+  let fingerprint: {value: string | null} | undefined;
   return {
     root,
     phase,
     exec: (command, options) => execCommand(root, command, options),
     evidence: (kind, scope) =>
       db
-        .select({id: evidence.id})
+        .select({
+          id: evidence.id,
+          source: evidence.source,
+          command: evidence.command,
+          exitCode: evidence.exitCode,
+          fingerprint: evidence.fingerprint,
+          weak: evidence.weak,
+        })
         .from(evidence)
         .where(
           and(
@@ -247,6 +371,17 @@ export function gateContext(
         .limit(1)
         .get() ?? null,
     phaseSnapshot: () => entry.snapshots,
+    fingerprint: () => {
+      fingerprint ??= {value: freshnessFingerprint(ctx)};
+      return fingerprint.value;
+    },
+    changes: () => {
+      if (entry.tree === null) return null;
+      const changed = changedSince(root, entry.tree);
+      // What looprig rendered itself is not the agent's change.
+      return changed === null ? null : withoutWritten(ctx, changed);
+    },
+    memories: prefix => keyedMemories(db, prefix, run.id),
   };
 }
 
@@ -265,7 +400,15 @@ export function recordGateResults(
     {
       loop: loop.name,
       phase: phase.id,
-      results: results.map(r => ({gate: r.gate, pass: r.pass})),
+      // What did the judging, beside the loop the run already names: the
+      // policy and the custom gate files, as hashes.
+      pins: currentPins(ctx, loop),
+      results: results.map(r => ({
+        gate: r.gate,
+        pass: r.pass,
+        evaluated: r.evaluated,
+        enforced: r.enforced,
+      })),
     },
     run.id
   );
@@ -277,6 +420,8 @@ export function recordGateResults(
         attempt: run.attempt,
         gate: result.gate,
         pass: result.pass,
+        evaluated: result.evaluated,
+        enforced: result.enforced,
         message: truncate(result.message, MAX_MESSAGE_CHARS),
         evidence: truncate(
           canonicalJson(result.evidence),
@@ -296,15 +441,24 @@ export function recordPolicyDecision(
   phase: Phase,
   decision: GateDecision,
   results: readonly GateResult[],
-  attempt: number
+  attempt: number,
+  signature: string | null
 ): void {
   const id = newId('decision');
-  const failing = results.filter(r => !r.pass).map(r => r.gate);
+  const failing = results.filter(blocks).map(r => r.gate);
   const event = emit(
     ctx,
     tx,
     'decision.made',
-    {id, source: 'policy', phase: phase.id, attempt, failing, ...decision},
+    {
+      id,
+      source: 'policy',
+      phase: phase.id,
+      attempt,
+      failing,
+      signature,
+      ...decision,
+    },
     run.id
   );
   tx.insert(decisions)

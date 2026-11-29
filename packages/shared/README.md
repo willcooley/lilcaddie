@@ -7,12 +7,20 @@ it imports nothing else from this repository.
 | ---------------- | --------------------------------------------------------------- |
 | `errors.ts`      | `LooprigError` (code + hint), `errorChain`, `assertNever`       |
 | `hash.ts`        | `sha256`, `canonicalJson` (stable bytes for hashing)            |
+|                  | `describeValue`: a value as text for a message; never hashed    |
 | `ids.ts`         | Branded ids: `newId`, `parseId`                                 |
 | `env.ts`         | The one registry of environment variables, and the clock        |
 | `glob.ts`        | Globbing, file hashing, `isInside` (path-escape check)          |
 | `text.ts`        | `truncate`, `tailLines`, `firstLine`, `stripBom`                |
 | `numbers.ts`     | `requireWhole`, `pageLimit`: checked page sizes and positions   |
 | `harness_ids.ts` | The supported harnesses and the hook events looprig understands |
+
+`canonicalJson` is what every ledger hash is made from, so its output is
+pinned by golden vectors in `vectors/canonical_json.json`: each input, the
+exact bytes it must give, and their SHA-256. A vector that stops passing
+means ledgers already written no longer verify. It refuses what JSON would
+silently turn into something else: `NaN` and `Infinity` (written as `null`),
+a `Map` or a `Set` (written as `{}`).
 
 **Add something here when** two packages need it and it has no opinion about
 loops, stores or harnesses. **Do not** add a dependency: this package staying

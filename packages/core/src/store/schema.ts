@@ -41,6 +41,13 @@ export const DECISION_SOURCES = ['policy', 'agent'] as const;
 export const REVERSIBILITY = ['two-way', 'one-way'] as const;
 export type Reversibility = (typeof REVERSIBILITY)[number];
 
+/**
+ * Who vouches for an evidence record: `reported` is the agent's own word,
+ * `observed` is a command looprig ran itself and whose exit code it saw.
+ */
+export const EVIDENCE_SOURCES = ['reported', 'observed'] as const;
+export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number];
+
 export const events = sqliteTable(
   'events',
   {
@@ -91,6 +98,12 @@ export const runs = sqliteTable(
     harness: text('harness'),
     cursorId: text('cursor_id').notNull(),
     cursorEpoch: integer('cursor_epoch').notNull(),
+    /**
+     * Canonical JSON of what else judges this run besides its loop: the hash
+     * of the policy and of the custom gate files, as they were when it
+     * started. Null for a run started before pins were recorded.
+     */
+    pins: text('pins'),
     leaseOwner: text('lease_owner'),
     leaseExpires: text('lease_expires'),
     reason: text('reason'),
@@ -113,6 +126,10 @@ export const gateResults = sqliteTable(
     attempt: integer('attempt').notNull(),
     gate: text('gate').notNull(),
     pass: integer('pass', {mode: 'boolean'}).notNull(),
+    /** False when the gate could not be judged at all; `pass` is then false. */
+    evaluated: integer('evaluated', {mode: 'boolean'}).notNull().default(true),
+    /** False for a gate in observe mode: recorded, but it never blocks. */
+    enforced: integer('enforced', {mode: 'boolean'}).notNull().default(true),
     message: text('message').notNull(),
     evidence: text('evidence').notNull(),
     eventSeq: integer('event_seq').notNull(),
@@ -165,10 +182,44 @@ export const evidence = sqliteTable(
     kind: text('kind').notNull(),
     summary: text('summary').notNull(),
     data: text('data'),
+    source: text('source', {enum: EVIDENCE_SOURCES})
+      .notNull()
+      .default('reported'),
+    /** Observed evidence only: the command looprig ran. */
+    command: text('command'),
+    /** Observed evidence only: the exit code looprig saw. */
+    exitCode: integer('exit_code'),
+    /**
+     * Observed evidence only: the working tree's fingerprint when the command
+     * finished, or null where it could not be taken (not a git working tree).
+     */
+    fingerprint: text('fingerprint'),
+    /** Observed evidence only: why the run proves little, if it does. */
+    weak: text('weak'),
     eventSeq: integer('event_seq').notNull(),
     createdAt: text('created_at').notNull(),
   },
   t => [index('evidence_run').on(t.runId, t.kind)]
+);
+
+/**
+ * A human's override of the project invariants, for one run and a limited
+ * time. While one is in force, a change to the paths it names is accepted.
+ */
+export const breakGlass = sqliteTable(
+  'break_glass',
+  {
+    id: integer('id').primaryKey(),
+    runId: text('run_id').notNull().$type<RunId>(),
+    reason: text('reason').notNull(),
+    by: text('by').notNull(),
+    /** JSON array of the globs it covers. */
+    paths: text('paths').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('break_glass_run').on(t.runId, t.id)]
 );
 
 export const outputs = sqliteTable(
@@ -198,6 +249,11 @@ export const memories = sqliteTable(
     /** JSON array of strings, sorted. */
     tags: text('tags').notNull(),
     sourceRun: text('source_run').$type<RunId>(),
+    /**
+     * For a `path:` memory: JSON object of the files it covered when it was
+     * written, each with its hash in the code map. Null where none was known.
+     */
+    files: text('files'),
     supersededBy: text('superseded_by').$type<MemoryId>(),
     eventSeq: integer('event_seq').notNull(),
     createdAt: text('created_at').notNull(),
@@ -356,6 +412,29 @@ export const codeRefs = sqliteTable(
   ]
 );
 
+/**
+ * What the repository is, as far as its own manifests say: its packages, the
+ * commands that build and test it, and the documents written for whoever
+ * works on it. Like the code map it is a cache of the working tree, rebuilt
+ * from the files, and the ledger records only that it was rebuilt
+ * (`profile.refreshed`).
+ *
+ * At most one row, with `id` 1.
+ */
+export const appProfile = sqliteTable('app_profile', {
+  id: integer('id').primaryKey(),
+  /** Hash of the inputs' paths, sizes and times: unchanged means not rebuilt. */
+  stamp: text('stamp').notNull(),
+  /** The profile, as canonical JSON. Parsed when read back, never cast. */
+  profile: text('profile').notNull(),
+  /** Hash of the packages and commands alone: what a description rests on. */
+  shape: text('shape').notNull(),
+  /** When `shape` last became what it is. */
+  shapeChangedAt: text('shape_changed_at').notNull(),
+  eventSeq: integer('event_seq').notNull(),
+  builtAt: text('built_at').notNull(),
+});
+
 // Row types are derived here, once, and only for the tables some other
 // module names a row of. Derive another when it is first needed.
 export type EventRow = typeof events.$inferSelect;
@@ -363,6 +442,8 @@ export type CursorRow = typeof cursors.$inferSelect;
 export type RunRow = typeof runs.$inferSelect;
 export type DecisionRow = typeof decisions.$inferSelect;
 export type MemoryRow = typeof memories.$inferSelect;
+export type EvidenceRow = typeof evidence.$inferSelect;
+export type BreakGlassRow = typeof breakGlass.$inferSelect;
 export type ArtifactRow = typeof artifacts.$inferSelect;
 export type ActivityRow = typeof activity.$inferSelect;
 export type IndexedFileRow = typeof indexedFiles.$inferSelect;

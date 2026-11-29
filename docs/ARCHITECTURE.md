@@ -47,6 +47,28 @@ hash(n) = sha256(hash(n-1) + "\n" + canonical({seq, run_id, kind, actor, payload
   triggers abort any change to `events`, whatever process issues it.
 - `verifyChain` walks the log and reports the first edited row or sequence gap,
   so tampering that bypasses the triggers is still detected.
+- The chain proves its events agree with each other, not that they are the
+  events there used to be: whoever can write the file can rebuild it whole.
+  `ledgerTip` gives the head hash and `findAnchor` finds one kept earlier, so
+  a head stored where the store's writers cannot reach — a commit, a report —
+  anchors the history up to it.
+- What only a person may do can be signed (`engine/signing.ts`). With a key
+  under their home directory, `approve`, `reject`, `break-glass` and `repin`
+  carry an Ed25519 signature in the event's payload, made over the action and
+  the hash of the event before it, so it cannot be altered or moved. The
+  `events` table is unchanged. Verification trusts only the public keys in
+  `.looprig/approvers.json`, which is in git and is part of what a run pins.
+  Signing is opt-in, and a key that exists but cannot be used stops the
+  action rather than letting it go unsigned. The key file is readable by
+  any process running as that user, an agent included, so what a signature
+  proves depends on the passphrase. With one, the file is encrypted, and
+  the passphrase is taken only from a terminal (`CliIo.secret`, never an
+  option or a variable): a signature shows someone typed it. Without one,
+  it shows only that the key was used. Neither holds against an agent that
+  can watch the terminal or replace the program; that needs the sandbox.
+- The bytes that are hashed come from `canonicalJson`, pinned by golden
+  vectors. It refuses a value JSON would silently change (`NaN`, `Infinity`,
+  a `Map`, a `Set`) instead of hashing it as something else.
 - An optional idempotency key makes a replayed append a no-op.
 - `appendEvent` only accepts a transaction handle, so it cannot be called
   outside one. (A compile-time test proves the database handle is rejected.)
@@ -187,6 +209,14 @@ validated, so a gate that forgets to return a result fails).
   malformed is a failed gate. An unevaluated gate never counts as passed. A
   missing entry snapshot fails `unchanged`, because "nothing changed" cannot be
   proven without a baseline.
+- **Failing and not being judgeable are told apart.** A gate may report that
+  it could not be judged at all (`evaluated: false`): a scanner is not
+  installed, there is no git repository to compare with. It still fails. But
+  the agent cannot change that by doing the work again, so the policy spends
+  no attempt on it and escalates, exactly as it does for a missing approval.
+- **A gate can be observed before it is enforced.** With `"mode": "observe"`
+  a gate is evaluated and recorded and never blocks, so its false-positive
+  rate can be seen before it is allowed to stop work.
 - **A crashed command is a failed gate.** The runner reports the exit code it
   was given and never retries on its own; a test suite that really segfaults
   must fail. A transient crash is absorbed by the phase's retry allowance,
@@ -226,7 +256,61 @@ environment variable.
 
 **An agent cannot loop forever.** Every refusal to stop spends attempt and
 iteration budget; when either runs out the run escalates and the agent is
-allowed to stop.
+allowed to stop. An optional breaker (`policy.stallAfter`) escalates sooner:
+when a phase has failed that many times running with the same gates and the
+same messages, nothing is changing and another attempt will not help.
+
+### What an agent cannot talk its way past — BUILT
+
+`packages/core/src/engine/observe.ts`, `invariants.ts`, and `currentPins` in
+`context.ts`. Each closes a way of passing a gate without doing the work.
+
+**Observed evidence.** An `evidence` gate counts records, and a record made
+with `evidence_add` is the agent's own sentence. With `"observed": true` the
+gate counts only a command looprig ran itself (`looprig observe`,
+`evidence_observe`): it saw the exit code, and it recorded the working
+tree's fingerprint when the command finished. A run counts while the tree
+still has that fingerprint, so a run made before the last edit is stale. The
+fingerprint leaves out the artifacts looprig renders itself; otherwise the
+report rendered just before the gates are judged would make every run stale.
+It needs git: outside a repository freshness cannot be judged, and the gate
+says so rather than passing or failing the work. Heuristics flag a run that
+tested nothing or only part of a suite; they add a caveat and block only
+where the gate asks, because a hint is not proof.
+
+**Scope.** `allow` on a phase is the inverse of `protect`: a `scope` gate
+fails when a file outside the globs changed since the phase was entered. At
+entry the engine records the commit and the content hash of every file that
+differed from it; at the gate it compares, so work that was already
+uncommitted when the phase began is not blamed on it, and a change committed
+during the phase is still seen.
+
+**Pins.** A run already recorded its loop's hash. It now also records the
+hash of the policy with the invariants, and of every file under
+`.looprig/gates/` when its loop uses a custom gate, and each
+`gates.evaluated` event records them again. `positionOf` compares them on
+every step and refuses with `E_DRIFT`, because the shortest way past a
+failing gate is to edit the gate or the retry count. The hashes are read
+from disk when asked, not when the engine was built: an MCP server holds one
+engine across many edits. `looprig repin`, human-only and recorded, accepts
+a change for one run. The loop itself cannot be re-pinned: a run's position
+means nothing in another definition.
+
+**Invariants.** `invariants.protect` in `config.json` names files no run may
+touch. They are not a gate of any loop, so no loop can omit them: the engine
+judges them after every phase's own gates, against hashes taken when the run
+**started** and kept in its `run.started` event, so moving to another phase
+launders nothing. The only way past is `looprig break-glass`: human-only,
+with a reason, for one run, for named paths, expiring. A change made while
+one is in force is accepted by an `invariant.accepted` event carrying the
+new hashes, which becomes what the invariant expects from then on; that is
+why an accepted change still stands after the override expires and a later
+change does not.
+
+**Conformance.** `looprig conformance` asks nine questions of the store —
+is the chain intact, did anything advance past a failing gate, did an agent
+record what only a person may, do the tables agree with the ledger, is each
+human action signed by an enrolled approver — and answers each pass or fail. It reads; it never repairs.
 
 ## 6. The orchestrator and the cursor — BUILT
 
@@ -332,7 +416,10 @@ Details that matter in practice:
 **Memory** is scoped (`repo`, `loop:<name>`, `path:<glob>`) and typed (fact,
 correction, decision, learning, preference, warning). Writing with a key
 supersedes the previous memory with that key without deleting history. Recall
-is full-text, ranked by BM25, with query text treated as plain words. An
+is full-text, ranked by BM25, with query text treated as plain words. A
+memory attached to files records the hash the code map held for each when it
+was written, and a recall marks it stale once any of them has changed: it is
+still shown, with the caution. An
 agent decision becomes a memory when it takes effect: at once if applied
 autonomously, on approval if it was held, never if it was rejected. A
 `path:<glob>` memory is recalled for the files its glob covers.
@@ -346,12 +433,26 @@ hash changed, and writes one `index.refreshed` event. A link is either an
 import resolved to a file, which is reliable, or a call or supertype matched
 by name, which is reported as a guess.
 
+**The application context** (`packages/core/src/profile`) is what a session
+is told about the application before it reads a file. Two kinds of fact are
+kept apart. Derived facts — packages, entry points, the commands that build
+and test, which package imports which — are read from the manifests and the
+code map, and rebuilt with the map; the manifest part is cached in
+`app_profile` and announced by a `profile.refreshed` event. Judged facts —
+purpose, architecture, conventions, workflow, pitfalls — are written by an
+agent in the `onboard` flow as memories keyed `app-*`, and approved by a
+person. When the packages or commands change after a note was written, the
+note is reported as stale; looprig never rewrites one itself. Every status
+carries a few lines of it, the `app_context` tool gives the whole, and
+`setup` and `update` keep a marked block in each harness's context file
+that points the agent at both.
+
 ## 8. Harness compatibility — BUILT (MCP server, hooks, sync)
 
 **The portable layer needs no adapter.** All four harnesses support MCP, Agent
 Skills (`SKILL.md`) and a context file. The MCP server (`apps/mcp`, built on
 the official SDK) is therefore the universal interface: an agent reads and
-writes loop state, evidence, outputs, decisions and memory through seventeen
+writes loop state, evidence, outputs, decisions and memory through nineteen
 workflow-shaped tools, and the state lands in SQLite rather than in the
 harness.
 
@@ -447,15 +548,17 @@ against a real CLI. Three points are known to be uncertain:
 
 ### Hooks — BUILT
 
-`packages/harness` handles five events; a harness runs
+`packages/harness` handles seven events; a harness runs
 `looprig hook <harness> <event>` with its payload on stdin.
 
-| Event                            | What looprig does                                                                                                                                                                                       |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `session-start`                  | Injects the current phase, its gates and relevant memory as context.                                                                                                                                    |
-| `stop`                           | Evaluates the gates. Not done: sends the agent back with the reason. Phase passed: sends it on to the next. Run ended: lets the orchestrator route, and keeps the agent working only if a loop started. |
-| `pre-tool`                       | Refuses an edit to a path the current phase protects.                                                                                                                                                   |
-| `post-tool`, `post-tool-failure` | Records the harness's own tool call in the activity record.                                                                                                                                             |
+| Event                            | What looprig does                                                                                                                                                                                                            |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session-start`                  | Injects the current phase, its gates and relevant memory as context.                                                                                                                                                         |
+| `prompt`                         | Records what the person typed, and how many tokens the session has used so far. Says nothing back; the prompt goes ahead.                                                                                                    |
+| `stop`                           | Evaluates the gates. Not done: sends the agent back with the reason. Phase passed: sends it on to the next. Run ended: lets the orchestrator route, and keeps the agent working only if a loop started.                      |
+| `pre-search`                     | Before a search tool runs, adds what the code map knows: where a searched-for name is defined and used, or that the map exists. Never refuses the search. Claude Code and Gemini CLI only: Codex searches through its shell. |
+| `pre-tool`                       | Refuses an edit to a path under a project invariant (unless a break-glass covers it), or one the current phase protects.                                                                                                     |
+| `post-tool`, `post-tool-failure` | Records the harness's own tool call in the activity record.                                                                                                                                                                  |
 
 - **A hook always exits 0 and fails open.** No project, a broken definition, a
   payload it cannot read, an unknown harness or event: the hook does nothing,
@@ -463,6 +566,19 @@ against a real CLI. Three points are known to be uncertain:
 - **The stop hook cannot hold an agent forever.** Each refusal spends the
   run's attempt and iteration budget; when it is spent the run escalates and
   the agent is released.
+- **Prompts and token counts are kept in the append-only record.** A prompt
+  is stored cut to 1,500 characters; it cannot be removed afterwards, so do
+  not install the prompt hook where prompts carry secrets. Token counts are
+  read from the transcript file the harness names in its hook payload — only
+  Claude Code's form is known — at each prompt and each stop, and only from
+  inside the user's home directory. looprig does not see the model's traffic,
+  so a harness that names no transcript has no token counts.
+- **The code map does not need hooks.** Every status the orchestrator hands
+  an agent for an active run — `loop_status`, `loop_start`, `loop_route`,
+  `loop_advance`, the session-start and stop hooks, `looprig status` — first
+  refreshes the map and adds where the names in the goal and instructions are
+  defined, and what depends on the files changed so far. `pre-search` adds to
+  that where hooks are installed; nothing is lost where they are not.
 - **The pre-tool guard reads only tool inputs that name files.** A shell
   command that edits a protected file is not parsed; the phase's
   `unchanged` gate catches it when the agent stops.
@@ -598,6 +714,48 @@ Windows. **Not established:** fetching from GitHub or GitLab over the
 network, behaviour on macOS or Linux, and that dotagents 3.5.0 itself runs
 cleanly against a file with looprig's tables (that conclusion comes from
 reading its source, not from running it).
+
+### Flows — BUILT
+
+`packages/harness/src/flows.ts` and `packages/harness/flows/`; `looprig flow
+list | install | new`. A flow is a folder of definitions installed into a
+project's `.looprig/`: a loop, custom gates, one skill per phase, commands and
+an artifact template, with `__VARIABLE__` tokens filled in at install time.
+Six ship: `feature`, `bug`, `migration`, `tech-debt`, `product-idea` and
+`security`. They `include` `flows/shared`, which holds the gates they all
+use:
+
+| Gate             | Passes when                                                                                                                                                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doc-complete`   | A run document exists with every required section non-empty, numbered ids, cited URLs, named terms (`A01`…`A10`), and no open markers                                                                                                                     |
+| `ids-traced`     | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                            |
+| `units-isolated` | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones                                                                                                                                                   |
+| `tasks-done`     | Every task line in the plan is ticked                                                                                                                                                                                                                     |
+| `tests-run`      | The test command passes — or, for test-first, fails. With a report (JUnit, CTRF, Jest/Vitest, Playwright) it counts the tests, refuses a crash or an empty suite, and requires each test recorded as failing earlier (`proof/tests.json`) to pass by name |
+| `mutation-score` | The recorded mutation score meets a floor and has not dropped; optionally a mutation command exits 0                                                                                                                                                      |
+| `security-scan`  | Each scanner the loop file sets ran (`ran`) or found nothing (`clean`); a missing tool fails                                                                                                                                                              |
+| `visual-check`   | Work with a user interface has real screenshots: each is opened and must be an image of a minimum size that is not one flat colour. With a command, the gate runs it, reads its report, and counts only images written during that run                    |
+| `output-equals`  | A verdict output has the value that lets the phase pass                                                                                                                                                                                                   |
+
+- **A run's documents live in `docs/<area>/<slug>/`**, the slug being the run's
+  own output, so a document left by another run never satisfies a gate.
+- **Verdicts route.** A phase whose verdict is "revise" or "changes" fails its
+  gate, and the phase's `onFail.goto` sends the run back to the phase that
+  fixes it. Nothing about routing is decided by the agent.
+- **`onlyIf`** makes a gate not apply when an output says so (the security
+  flow's remediation phases, when there are no findings). An unset output
+  never makes a gate pass.
+- **Gate commands come from the loop file**, written at install time from the
+  flow's variables; nothing an agent records can choose the command a gate
+  runs.
+- **Installed files belong to the project.** Installing again never replaces a
+  file that differs from the flow's, unless forced.
+
+**Established:** each flow driven from its first phase to approval in tests,
+with shell built-ins standing in for test runners and scanners; the bundled
+CLI installs, validates and syncs all six. **Not established:** a run with a
+real model, or with the real Semgrep, Trivy and Gitleaks, which are not
+installed on the development machine.
 
 ## 9. The Docker sandbox — PLANNED
 

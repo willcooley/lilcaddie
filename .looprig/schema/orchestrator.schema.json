@@ -249,6 +249,10 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
+                    },
                     "type": {
                       "type": "string",
                       "const": "command"
@@ -295,6 +299,10 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
+                    },
                     "type": {
                       "type": "string",
                       "const": "file"
@@ -334,6 +342,10 @@
                     "message": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
                     },
                     "type": {
                       "type": "string",

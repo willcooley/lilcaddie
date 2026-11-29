@@ -347,7 +347,13 @@ describe('advance', () => {
       iteration: 0,
     });
     expect(engine.status().lastResults).toEqual([
-      {gate: 'switch:reproduced', pass: true, message: 'reproduced is open.'},
+      {
+        gate: 'switch:reproduced',
+        pass: true,
+        evaluated: true,
+        enforced: true,
+        message: 'reproduced is open.',
+      },
     ]);
   });
 });

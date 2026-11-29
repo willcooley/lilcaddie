@@ -11,6 +11,7 @@
  * migrations are data files the store reads from disk, so they are copied
  * next to the bundle, where the store looks for them. So are the tree-sitter
  * grammars the code map loads: WebAssembly files, read from disk the same way.
+ * And the viewer's page, which its server reads from `dist/viewer`.
  */
 import {spawn} from 'node:child_process';
 import * as fs from 'node:fs';
@@ -33,12 +34,24 @@ const grammars = fileURLToPath(
   new URL('../grammars', import.meta.resolve('@looprig/core'))
 );
 const bundledGrammars = path.join(dist, 'grammars');
+// <viewer>/web: the viewer's page, bundled by the viewer's own build.
+const viewerPage = fileURLToPath(
+  new URL('../web', import.meta.resolve('@looprig/viewer'))
+);
+const bundledViewerPage = path.join(dist, 'viewer');
+// <harness>/flows: the flows looprig ships, installed into projects.
+const flows = fileURLToPath(
+  new URL('../flows', import.meta.resolve('@looprig/harness'))
+);
+const bundledFlows = path.join(dist, 'flows');
 
 // Fail with a reason, not a stack from inside esbuild.
 for (const [what, location] of [
   ['the compiled CLI', entry],
   ['the migrations', path.join(migrations, 'meta', '_journal.json')],
   ['the grammars', path.join(grammars, 'web-tree-sitter.wasm')],
+  ["the viewer's page", path.join(viewerPage, 'index.html')],
+  ['the flows', path.join(flows, 'feature', 'flow.json')],
 ]) {
   if (!fs.existsSync(location)) {
     console.error(
@@ -97,3 +110,7 @@ fs.rmSync(bundledMigrations, {recursive: true, force: true});
 fs.cpSync(migrations, bundledMigrations, {recursive: true});
 fs.rmSync(bundledGrammars, {recursive: true, force: true});
 fs.cpSync(grammars, bundledGrammars, {recursive: true});
+fs.rmSync(bundledViewerPage, {recursive: true, force: true});
+fs.cpSync(viewerPage, bundledViewerPage, {recursive: true});
+fs.rmSync(bundledFlows, {recursive: true, force: true});
+fs.cpSync(flows, bundledFlows, {recursive: true});

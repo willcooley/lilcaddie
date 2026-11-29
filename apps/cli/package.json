@@ -30,6 +30,7 @@
     "@looprig/core": "workspace:*",
     "@looprig/harness": "workspace:*",
     "@looprig/shared": "workspace:*",
+    "@looprig/viewer": "workspace:*",
     "better-sqlite3": "catalog:"
   },
   "devDependencies": {

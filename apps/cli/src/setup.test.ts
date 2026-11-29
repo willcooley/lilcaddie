@@ -174,7 +174,7 @@ describe('hooks install', () => {
     const installed = await looprig('hooks', 'install', 'claude');
     expect(installed.code).toBe(EXIT_OK);
     expect(installed.out).toMatch(
-      /Added hooks to \.claude\/settings\.json: SessionStart, Stop, PreToolUse/
+      /Added hooks to \.claude\/settings\.json: SessionStart, UserPromptSubmit, Stop, PreToolUse/
     );
     expect(read('.claude/settings.json')).toContain('looprig hook claude stop');
 
@@ -233,8 +233,10 @@ describe('setup', () => {
     expect(JSON.parse(read('.mcp.json'))).toMatchObject({
       mcpServers: {looprig: {}},
     });
-    // No hooks unless asked.
-    expect(fs.existsSync(path.join(root, '.claude/settings.json'))).toBe(false);
+    // Hooks come with it, including the one that answers searches from the map.
+    expect(read('.claude/settings.json')).toContain('hook claude stop');
+    expect(read('.claude/settings.json')).toContain('hook claude pre-search');
+    expect(result.out).toMatch(/✓ Code map: \d+ added/);
     expect((await looprig('validate')).code).toBe(EXIT_OK);
     expect((await looprig('start', 'example')).code).toBe(EXIT_OK);
   });
@@ -290,6 +292,49 @@ describe('setup', () => {
     );
     expect(result.out).toMatch(/OpenCode: no hooks/);
     expect(read('.claude/settings.json')).toContain('hook claude stop');
+  });
+
+  it('--no-hooks leaves hooks out and says what that costs', async () => {
+    const result = await looprig('setup', '--harness', 'claude', '--no-hooks');
+    expect(result.code).toBe(EXIT_OK);
+    expect(fs.existsSync(path.join(root, '.claude/settings.json'))).toBe(false);
+    expect(result.out).toMatch(/Hooks were left out/);
+  });
+
+  it('refuses --hooks together with --no-hooks', async () => {
+    const result = await looprig(
+      'setup',
+      '--harness',
+      'claude',
+      '--hooks',
+      '--no-hooks'
+    );
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/cannot both be given/);
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it('inside an agent, does everything but the hooks, and says who installs them', async () => {
+    vi.stubEnv('CLAUDECODE', '1');
+    const result = await looprig('setup', '--harness', 'claude');
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(
+      /hooks not installed, because this is running inside an agent/
+    );
+    expect(result.out).toMatch(/looprig hooks install claude/);
+    expect(fs.existsSync(path.join(root, '.claude/settings.json'))).toBe(false);
+    expect(JSON.parse(read('.mcp.json'))).toMatchObject({
+      mcpServers: {looprig: {}},
+    });
+  });
+
+  it('builds the code map, so the first question an agent asks has an answer', async () => {
+    write('src/store.ts', 'export function openStore() {}\n');
+    await looprig('setup', '--harness', 'claude', '--no-hooks');
+
+    const found = await looprig('map', 'search', 'openStore');
+
+    expect(found.out).toContain('function openStore — src/store.ts:1');
   });
 
   it('--hooks is refused inside an agent process', async () => {
@@ -403,5 +448,263 @@ describe('sync and agents.toml', () => {
     await looprig('sync');
     expect(read('.agents/skills/review/SKILL.md')).toBe('# Review\n');
     expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
+  });
+});
+
+describe('update', () => {
+  it('says to run setup where there is no project', async () => {
+    const result = await looprig('update');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it('straight after setup, finds everything current and changes nothing', async () => {
+    await looprig('setup', '--harness', 'claude');
+    const before = [
+      read('.mcp.json'),
+      read('.claude/settings.json'),
+      read('agents.toml'),
+    ];
+
+    const result = await looprig('update');
+
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/Claude Code: MCP server unchanged/);
+    expect(result.out).toMatch(/Claude Code: hooks already in/);
+    expect(result.out).toMatch(/Flow "feature" is current/);
+    expect(result.out).toMatch(/✓ Code map: 0 added/);
+    expect([
+      read('.mcp.json'),
+      read('.claude/settings.json'),
+      read('agents.toml'),
+    ]).toEqual(before);
+  });
+
+  it('rewrites an MCP entry and hooks left by an earlier looprig, and adds a hook that is new', async () => {
+    await looprig('setup', '--harness', 'claude');
+    // As an older looprig, installed somewhere else, would have left them.
+    write('.mcp.json', {
+      mcpServers: {
+        looprig: {command: 'node', args: ['/old/place/mcp.js']},
+        other: {command: 'theirs'},
+      },
+    });
+    write('.claude/settings.json', {
+      hooks: {
+        Stop: [
+          {
+            hooks: [
+              {
+                type: 'command',
+                command: 'node /old/place/cli.js hook claude stop',
+              },
+              {type: 'command', command: 'echo mine'},
+            ],
+          },
+        ],
+      },
+    });
+
+    const result = await looprig('update');
+
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(
+      /Claude Code: MCP server updated in \.mcp\.json/
+    );
+    expect(read('.mcp.json')).not.toContain('/old/place');
+    expect(read('.mcp.json')).toContain('"other"');
+    const settings = read('.claude/settings.json');
+    expect(settings).not.toContain('/old/place');
+    expect(settings).toContain('echo mine');
+    expect(settings).toContain('hook claude pre-search');
+  });
+
+  it('does not turn hooks on where setup left them out', async () => {
+    await looprig('setup', '--harness', 'claude', '--no-hooks');
+
+    const result = await looprig('update');
+
+    expect(result.out).toMatch(/No looprig hooks are installed here/);
+    expect(fs.existsSync(path.join(root, '.claude/settings.json'))).toBe(false);
+  });
+
+  it('leaves a flow you edited alone, and says how to take the new version', async () => {
+    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    const skill = fs
+      .readdirSync(path.join(root, '.looprig/skills'))
+      .find(name => name.startsWith('feature-'));
+    const file = `.looprig/skills/${skill ?? ''}/SKILL.md`;
+    write(file, 'ours\n');
+
+    const result = await looprig('update');
+
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(
+      /Flow "feature" differs[\s\S]*looprig flow install feature --force/
+    );
+    expect(read(file)).toBe('ours\n');
+  });
+
+  it('picks up source written since the map was last built', async () => {
+    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    write('src/late.ts', 'export class Latecomer {}\n');
+
+    const result = await looprig('update');
+
+    expect(result.out).toMatch(/✓ Code map: 1 added/);
+  });
+
+  it('inside an agent, refreshes everything but the hooks', async () => {
+    await looprig('setup', '--harness', 'claude');
+    const hooks = read('.claude/settings.json');
+    vi.stubEnv('CLAUDECODE', '1');
+
+    const result = await looprig('update');
+
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/hooks not installed, because this is running/);
+    expect(read('.claude/settings.json')).toBe(hooks);
+  });
+});
+
+describe('flow', () => {
+  it('list names the six built-in flows and their variables', async () => {
+    const result = await looprig('flow', 'list');
+    expect(result.code).toBe(EXIT_OK);
+    for (const name of [
+      'bug',
+      'feature',
+      'migration',
+      'product-idea',
+      'security',
+      'tech-debt',
+    ]) {
+      expect(result.out).toMatch(new RegExp(`^${name}  `, 'm'));
+    }
+    expect(result.out).toContain('--set test_command=');
+    expect(result.out).toContain('--set sast_command=');
+  });
+
+  it('install writes a flow that loads, with the values given', async () => {
+    writeProject();
+    const result = await looprig(
+      'flow',
+      'install',
+      'bug',
+      '--set',
+      'test_command=pnpm test'
+    );
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/Installed flow "bug"/);
+    expect(result.out).toMatch(/test_command = pnpm test/);
+    expect(result.out).toMatch(/The project loads: 2 loop\(s\)/);
+    expect(read('.looprig/loops/bug.json')).toContain('"command": "pnpm test"');
+    expect((await looprig('validate')).code).toBe(EXIT_OK);
+  });
+
+  it('the status names a phase and a gate as the skills and results do', async () => {
+    writeProject();
+    await looprig('flow', 'install', 'bug');
+    const started = await looprig('start', 'bug', '--goal', 'Totals are off');
+    // Skills say "confirm the phase is `report`"; the title alone hid that.
+    expect(started.out).toContain('phase 1/11: Bug report (`report`)');
+    await looprig('output', 'set', 'slug', 'totals');
+    await looprig('abort');
+    // Two gates of one kind are told apart by the id their results carry.
+    const loop = read('.looprig/loops/bug.json');
+    expect(loop).toContain('"id": "trace:R:review>plan"');
+  });
+
+  it('install keeps your edits, says which files differ, and --force replaces them', async () => {
+    writeProject();
+    await looprig('flow', 'install', 'security');
+    write('.looprig/skills/security-scope/SKILL.md', 'ours\n');
+    const refused = await looprig('flow', 'install', 'security');
+    expect(refused.code).toBe(EXIT_ERROR);
+    expect(refused.err).toContain('.looprig/skills/security-scope/SKILL.md');
+    expect(read('.looprig/skills/security-scope/SKILL.md')).toBe('ours\n');
+    expect((await looprig('flow', 'install', 'security', '--force')).code).toBe(
+      EXIT_OK
+    );
+    expect(read('.looprig/skills/security-scope/SKILL.md')).toContain(
+      'name: security-scope'
+    );
+  });
+
+  it('install refuses a malformed --set and a flow that does not exist', async () => {
+    writeProject();
+    const bad = await looprig('flow', 'install', 'bug', '--set', 'nonsense');
+    expect(bad.code).toBe(EXIT_ERROR);
+    expect(bad.err).toMatch(/--set takes key=value/);
+    const missing = await looprig('flow', 'install', 'nope');
+    expect(missing.code).toBe(EXIT_ERROR);
+    expect(missing.err).toMatch(/There is no flow "nope"/);
+  });
+
+  it('install says which tools are missing, and how to do without the scanners', async () => {
+    writeProject();
+    // An empty PATH: every program is missing, on any machine.
+    vi.stubEnv('PATH', '');
+    const result = await looprig('flow', 'install', 'bug');
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(
+      /Not installed on this machine: .*semgrep \(sast_command\), trivy \(sca_command\), gitleaks \(secrets_command\)/
+    );
+    expect(result.out).toContain('looprig does not install tools');
+    expect(result.out).toContain(
+      'looprig flow install bug --force --no-scanners'
+    );
+  });
+
+  it('--no-scanners clears every scanner command, and --set still wins', async () => {
+    writeProject();
+    vi.stubEnv('PATH', '');
+    const result = await looprig(
+      'flow',
+      'install',
+      'bug',
+      '--no-scanners',
+      '--set',
+      'secrets_command=echo ok'
+    );
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).not.toMatch(/semgrep|trivy|gitleaks/);
+    // What is left missing is not a scanner, so the scanner advice is not given.
+    expect(result.out).toMatch(
+      /Not installed on this machine: npm \(test_command\)/
+    );
+    expect(result.out).not.toContain('--no-scanners');
+    expect(read('.looprig/loops/bug.json')).toContain('"command": "echo ok"');
+    expect((await looprig('validate')).code).toBe(EXIT_OK);
+  });
+
+  it('init says which of the default flow’s tools are missing', async () => {
+    vi.stubEnv('PATH', '');
+    const result = await looprig('init');
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/Not installed on this machine: .*semgrep/);
+    expect(result.out).toContain(
+      'looprig flow install feature --force --no-scanners'
+    );
+  });
+
+  it('new starts a flow of your own that validates', async () => {
+    writeProject();
+    const result = await looprig('flow', 'new', 'house');
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toContain('Created .looprig/loops/house.json');
+    expect((await looprig('validate')).code).toBe(EXIT_OK);
+    expect((await looprig('start', 'house')).code).toBe(EXIT_OK);
+  });
+
+  it('init installs the feature flow with the example', async () => {
+    await looprig('init');
+    expect(fs.existsSync(path.join(root, '.looprig/loops/feature.json'))).toBe(
+      true
+    );
+    expect(
+      fs.existsSync(path.join(root, '.looprig/gates/security-scan.mjs'))
+    ).toBe(true);
+    expect((await looprig('loops')).out).toMatch(/^feature {2}\(idea → spec/m);
   });
 });

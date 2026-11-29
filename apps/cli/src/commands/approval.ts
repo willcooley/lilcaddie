@@ -1,11 +1,25 @@
 /** The human-only commands. The engine refuses them inside an agent process. */
 import {isIdOf, parseId} from '@looprig/shared';
-import type {Engine} from '@looprig/core';
+import * as path from 'node:path';
+import {
+  APPROVERS_FILE,
+  MIN_PASSPHRASE_CHARS,
+  PROJECT_DIR,
+  createSigningKey,
+  enrollApprover,
+  findProjectRoot,
+  protectSigningKey,
+  readPublicKey,
+  signingKeyLocked,
+  type Engine,
+} from '@looprig/core';
 import {
   EXIT_OK,
+  UsageError,
   required,
   text,
   whoami,
+  whole,
   type CliIo,
   type Command,
 } from '../command.js';
@@ -24,8 +38,45 @@ function sayIfStillEscalated(io: CliIo, engine: Engine): void {
   );
 }
 
+/**
+ * Prints where the ledger stands after a human acted. The chain proves its
+ * events agree with each other; a head kept where the store's writers cannot
+ * reach is what proves the history was not rewritten wholesale.
+ */
+function sayLedgerHead(io: CliIo, engine: Engine): void {
+  const tip = engine.ledgerTip();
+  if (tip === null) return;
+  io.out(
+    `Ledger head: #${tip.seq} ${tip.hash}. Kept outside this repository, it proves the history up to here: looprig ledger verify --expect-head ${tip.hash.slice(0, 16)}`
+  );
+}
+
+const UNPROTECTED_KEY_WARNING =
+  'The key has no passphrase. Anything running as you can read it, an agent included: a signature shows the key was used, not that you were there. Give it one at a terminal with: looprig key protect';
+
+/**
+ * Asks the person to choose a passphrase, twice so a slip is caught.
+ *
+ * @returns undefined when they leave it empty, choosing to have none.
+ * @throws UsageError if the two do not match.
+ */
+async function choosePassphrase(
+  secret: (prompt: string) => Promise<string>,
+  what: string
+): Promise<string | undefined> {
+  const first = await secret(`${what}: `);
+  if (first === '') return undefined;
+  if ((await secret('The same again: ')) !== first) {
+    throw new UsageError(
+      'Those two were not the same, so nothing was changed. Run the command again.'
+    );
+  }
+  return first;
+}
+
 export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   approve: {
+    signs: true,
     usage:
       'looprig approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]',
     summary:
@@ -42,6 +93,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
         engine.approveDecision(parseId('decision', target), action);
         io.out(`Approved decision ${target}.`);
         sayIfStillEscalated(io, engine);
+        sayLedgerHead(io, engine);
         return EXIT_OK;
       }
       const run = engine.approveRun(
@@ -49,6 +101,188 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
         action
       );
       io.out(`Approved run ${run.id}; it is ${run.status}.`);
+      sayLedgerHead(io, engine);
+      return EXIT_OK;
+    },
+  },
+
+  'break-glass': {
+    usage:
+      'looprig break-glass --reason <text> [--path <glob>]... [--minutes <n>] [--by <name>] [<run-id>]',
+    summary:
+      'Human only. Allow a change to the project invariants, for one run and a limited time.',
+    options: {
+      reason: {type: 'string'},
+      path: {type: 'string', multiple: true},
+      minutes: {type: 'string'},
+      by: {type: 'string'},
+    },
+    needs: 'project',
+    signs: true,
+    run: ({io, args, engine}) => {
+      const reason = text(args, 'reason');
+      if (reason === undefined) {
+        throw new UsageError(
+          'Missing --reason: say why the invariant must give way. It is recorded.'
+        );
+      }
+      const paths = args.values['path'];
+      const target = args.positionals[0];
+      const record = engine.breakGlass(
+        {
+          reason,
+          paths: Array.isArray(paths) && paths.length > 0 ? paths : undefined,
+          minutes: whole(args, 'minutes'),
+          by: text(args, 'by') ?? whoami(),
+        },
+        target === undefined ? undefined : parseId('run', target)
+      );
+      io.out(
+        `Break-glass #${record.id} for run ${record.runId}, until ${record.expiresAt}.`
+      );
+      io.out(
+        'A change to the paths it names is accepted when the gates are next judged while it is in force. Each acceptance is recorded with the reason.'
+      );
+      sayLedgerHead(io, engine);
+      return EXIT_OK;
+    },
+  },
+
+  'key init': {
+    usage: 'looprig key init [--no-passphrase]',
+    summary:
+      'Human only. Create your signing key, so what you approve is signed.',
+    options: {'no-passphrase': {type: 'boolean'}},
+    needs: 'nothing',
+    run: async ({io, args}) => {
+      // Asked for at a terminal only: see `CliIo.secret`.
+      const passphrase =
+        io.secret === undefined || args.values['no-passphrase'] === true
+          ? undefined
+          : await choosePassphrase(
+              io.secret,
+              `A passphrase for the new key, at least ${MIN_PASSPHRASE_CHARS} characters (empty for none)`
+            );
+      const created = createSigningKey({passphrase});
+      io.out(`Created signing key ${created.keyId} at ${created.file}.`);
+      io.out(
+        'Its signature counts in a repository once the key is enrolled there: run `looprig key enroll` in it.'
+      );
+      io.out(
+        created.locked
+          ? 'The key is protected by your passphrase. looprig asks for it at the terminal each time you approve, reject, break glass or re-pin; it cannot be given any other way, so an agent that reads the file cannot sign with it. If you forget it, the key is lost: create and enroll a new one.'
+          : UNPROTECTED_KEY_WARNING
+      );
+      return EXIT_OK;
+    },
+  },
+
+  'key protect': {
+    usage: 'looprig key protect',
+    summary:
+      'Human only. Give your signing key a passphrase, or change it. Needs a terminal.',
+    needs: 'nothing',
+    run: async ({io}) => {
+      if (readPublicKey() === null) {
+        throw new UsageError(
+          'You have no signing key yet. Create one with: looprig key init'
+        );
+      }
+      if (io.secret === undefined) {
+        throw new UsageError(
+          'This needs a terminal to type the passphrase into: it is not taken from an option, a variable or a pipe. Run it yourself, in a terminal.'
+        );
+      }
+      const current = signingKeyLocked()
+        ? await io.secret('The passphrase the key has now: ')
+        : undefined;
+      const next = await choosePassphrase(
+        io.secret,
+        `The new passphrase, at least ${MIN_PASSPHRASE_CHARS} characters`
+      );
+      if (next === undefined) {
+        throw new UsageError(
+          'An empty passphrase protects nothing, so nothing was changed.'
+        );
+      }
+      const changed = protectSigningKey(next, current);
+      io.out(
+        `Signing key ${changed.keyId} is now protected by that passphrase. It is the same key: what it signed still verifies, and it stays enrolled.`
+      );
+      return EXIT_OK;
+    },
+  },
+
+  'key show': {
+    usage: 'looprig key show',
+    summary: 'Print your public signing key.',
+    needs: 'nothing',
+    run: ({io}) => {
+      const mine = readPublicKey();
+      if (mine === null) {
+        io.out('You have no signing key. Create one with: looprig key init');
+        return EXIT_OK;
+      }
+      io.out(
+        `key ${mine.keyId} (${signingKeyLocked() ? 'protected by a passphrase' : 'no passphrase: anything running as you can sign with it'})`
+      );
+      io.out(mine.publicKey.trimEnd());
+      return EXIT_OK;
+    },
+  },
+
+  'key enroll': {
+    usage: 'looprig key enroll [--name <name>]',
+    summary:
+      'Human only. Enroll your signing key in this repository: from now on its approvals must be signed.',
+    options: {name: {type: 'string'}},
+    needs: 'nothing',
+    run: ({io, args}) => {
+      const mine = readPublicKey();
+      if (mine === null) {
+        throw new UsageError(
+          'You have no signing key yet. Create one first with: looprig key init'
+        );
+      }
+      const directory = path.join(findProjectRoot(io.cwd), PROJECT_DIR);
+      const name = text(args, 'name') ?? whoami();
+      const added = enrollApprover(directory, {
+        name,
+        publicKey: mine.publicKey,
+      });
+      io.out(
+        added
+          ? `Enrolled key ${mine.keyId} as "${name}" in ${PROJECT_DIR}/${APPROVERS_FILE}. Commit that file: it is what says whose signature counts.`
+          : `Key ${mine.keyId} is already enrolled in ${PROJECT_DIR}/${APPROVERS_FILE}.`
+      );
+      if (added) {
+        io.out(
+          'From now on `looprig conformance` (C09) fails for an approval, rejection, break-glass or re-pin that is not signed by an enrolled key. A run in progress will stop until you `looprig repin` it: who may sign is part of what a run is held to.'
+        );
+      }
+      return EXIT_OK;
+    },
+  },
+
+  repin: {
+    usage: 'looprig repin [<run-id>] [--note <text>] [--by <name>]',
+    summary:
+      'Human only. Accept, for one run, a change to the policy, the invariants or a custom gate.',
+    options: {note: {type: 'string'}, by: {type: 'string'}},
+    needs: 'project',
+    signs: true,
+    run: ({io, args, engine}) => {
+      const target = args.positionals[0];
+      const repinned = engine.repin(
+        target === undefined ? undefined : parseId('run', target),
+        {note: text(args, 'note'), by: text(args, 'by') ?? whoami()}
+      );
+      io.out(
+        repinned.changed
+          ? `Run ${repinned.run.id} is now judged by the policy, invariants and gates as they are.`
+          : `Nothing to do: run ${repinned.run.id} is judged by what it started with.`
+      );
+      if (repinned.changed) sayLedgerHead(io, engine);
       return EXIT_OK;
     },
   },
@@ -58,6 +292,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
     summary: 'Human only. Reject a pending decision.',
     options: {note: {type: 'string'}, by: {type: 'string'}},
     needs: 'project',
+    signs: true,
     run: ({io, args, engine}) => {
       const id = parseId('decision', required(args, 0, 'the decision id'));
       engine.rejectDecision(id, {

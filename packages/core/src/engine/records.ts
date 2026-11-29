@@ -4,11 +4,8 @@
  */
 import {eq} from 'drizzle-orm';
 import {
-  ENV,
   LooprigError,
-  agentEnvMarker,
   canonicalJson,
-  envFlag,
   newId,
   nowIso,
   truncate,
@@ -32,6 +29,7 @@ import {
   MAX_DECISION_MEMORY_CHARS,
   MAX_EVIDENCE_DATA_CHARS,
   MAX_SUMMARY_CHARS,
+  assertHuman,
   decisionInputSchema,
   emit,
   evidenceInputSchema,
@@ -49,6 +47,7 @@ import {
   type HumanAction,
 } from './context.js';
 import {setRunStatus} from './runs.js';
+import {emitHuman} from './signing.js';
 
 /** Implements `Engine.addEvidence`. */
 export function addEvidence(
@@ -224,7 +223,7 @@ export function approveRun(
     for (const decision of pendingDecisionsIn(tx, run.id)) {
       settleDecision(ctx, tx, decision, 'approved', note, by);
     }
-    const event = emit(
+    const event = emitHuman(
       ctx,
       tx,
       'approval.granted',
@@ -296,7 +295,7 @@ export function settleDecision(
   note: string | null,
   by: string
 ): void {
-  const event = emit(
+  const event = emitHuman(
     ctx,
     tx,
     status === 'approved' ? 'decision.approved' : 'decision.rejected',
@@ -311,23 +310,6 @@ export function settleDecision(
     const run =
       decision.runId === null ? undefined : findRun(tx, decision.runId);
     rememberDecision(ctx, tx, decision, run ?? null);
-  }
-}
-
-/**
- * Refuses human-only actions inside an agent process. A guardrail, not a
- * security boundary: an agent with a shell can unset a variable.
- */
-export function assertHuman(action: string): void {
-  const marker = agentEnvMarker();
-  if (marker !== undefined && !envFlag(ENV.allowAgentApproval)) {
-    throw new LooprigError(
-      `Refusing to ${action} from inside an agent process (${marker} is set).`,
-      {
-        code: 'E_HUMAN_ONLY',
-        hint: 'Approvals come from a human, in their own terminal. Summarize what needs approval and end your turn.',
-      }
-    );
   }
 }
 

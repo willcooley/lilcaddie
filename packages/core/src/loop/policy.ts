@@ -16,6 +16,12 @@ export interface Policy {
   readonly minConfidence: number;
   /** Irreversible agent decisions always wait for a human. */
   readonly oneWayRequiresApproval: boolean;
+  /**
+   * The breaker: escalate once a phase's gates have failed this many times
+   * running in exactly the same way, whatever retries remain. Trying again is
+   * only worth it while something changes. 0 switches it off.
+   */
+  readonly stallAfter: number;
 }
 
 export const DEFAULT_POLICY: Policy = {
@@ -24,6 +30,7 @@ export const DEFAULT_POLICY: Policy = {
   maxIterations: 30,
   minConfidence: 0.5,
   oneWayRequiresApproval: true,
+  stallAfter: 0,
 };
 
 /** What happens to a run after its current phase's gates were evaluated. */
@@ -55,6 +62,18 @@ export interface GateDecisionInput {
    * the agent can do would change the outcome.
    */
   readonly awaitingApproval?: boolean | undefined;
+  /**
+   * True when a gate that blocks the phase could not be judged at all, and
+   * every other blocking gate is one the agent cannot change either (another
+   * unjudged gate, or an approval). Nothing the agent does would help.
+   */
+  readonly unjudged?: boolean | undefined;
+  /**
+   * How many evaluations in a row, ending with this one, failed in exactly
+   * the same way: the same gates, with the same messages. 1 when this
+   * failure differs from the one before it.
+   */
+  readonly repeats?: number | undefined;
   /** Agent decisions in this run still waiting for a human. */
   readonly pendingApprovals: number;
   /** Failed evaluations in this phase, including this one. */
@@ -77,8 +96,9 @@ function times(count: number): string {
 /**
  * Decides what a run does next. Order matters and is part of the contract:
  * success first, then pending approvals, then a phase that only lacks its
- * approval, then the run budget, then the phase's retry allowance, and only
- * then the phase's fallback.
+ * approval, then a gate that could not be judged, then the run budget, then
+ * the breaker for a phase that keeps failing identically, then the phase's
+ * retry allowance, and only then the phase's fallback.
  */
 export function decideAfterGates(input: GateDecisionInput): GateDecision {
   const {allPass, pendingApprovals, attempt, iteration, policy} = input;
@@ -112,12 +132,30 @@ export function decideAfterGates(input: GateDecisionInput): GateDecision {
         'Every other gate passes; this phase needs human approval before the loop may continue.',
     };
   }
+  if (input.unjudged === true) {
+    // The same reasoning as for an approval: the agent cannot install a
+    // missing tool or supply a missing baseline by doing the work again.
+    return {
+      action: 'escalate',
+      rule: 'gate.unjudged',
+      reason:
+        'A gate could not be judged at all, and nothing done in this phase would change that; a human needs to look.',
+    };
+  }
   const maxIterations = input.maxIterations ?? policy.maxIterations;
   if (iteration >= maxIterations) {
     return {
       action: 'escalate',
       rule: 'budget.maxIterations',
       reason: `Iteration budget exhausted (${iteration}/${maxIterations}).`,
+    };
+  }
+  const repeats = input.repeats ?? 1;
+  if (policy.stallAfter > 0 && repeats >= policy.stallAfter) {
+    return {
+      action: 'escalate',
+      rule: 'breaker.stalled',
+      reason: `The same gates failed with the same messages ${times(repeats)} running, so trying again is not changing anything; a human needs to look.`,
     };
   }
   const retry = input.onFail?.retry ?? policy.retry;

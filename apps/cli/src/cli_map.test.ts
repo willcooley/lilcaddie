@@ -32,13 +32,17 @@ const looprig = (...argv: string[]) => runIn(root, argv);
 
 describe('the code map from the command line', () => {
   it('index reports what it found, and the second run finds nothing new', async () => {
+    // `init` may install gates of its own, which are indexed too, so the
+    // totals are not this test's to state; the two files it wrote are.
     const first = await looprig('index');
     expect(first.code).toBe(EXIT_OK);
-    expect(first.out).toContain('2 added, 0 changed, 0 removed');
+    expect(first.out).toMatch(/^[1-9]\d* added, 0 changed, 0 removed/);
     expect(first.out).toContain('- typescript: 2 files');
 
     const second = await looprig('index');
-    expect(second.out).toContain('0 added, 0 changed, 0 removed, 2 unchanged');
+    expect(second.out).toMatch(
+      /^0 added, 0 changed, 0 removed, [1-9]\d* unchanged/
+    );
   });
 
   it('map search finds a definition without index being run first', async () => {
@@ -93,5 +97,20 @@ describe('the code map from the command line', () => {
     const result = await looprig('map', 'affected', '../outside.ts');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/is not a file inside this repository/);
+  });
+});
+
+describe('view', () => {
+  it('serves the viewer, prints where, and stops when it has nothing to wait for', async () => {
+    const result = await looprig('view', '--no-open', '--port', '0');
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/✓ looprig viewer: http:\/\/127\.0\.0\.1:\d+\//);
+    expect(result.out).toMatch(/Read-only/);
+  });
+
+  it('refuses a port that is not a number', async () => {
+    const result = await looprig('view', '--no-open', '--port', 'eighty');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/--port must be a whole number/);
   });
 });

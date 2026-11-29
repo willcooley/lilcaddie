@@ -1,0 +1,591 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "security",
+  "description": "A security assessment from scope to sign-off, following the OWASP Top 10:2025 and ASVS 5.0. Documents and scan reports live in docs/security/<slug>/.",
+  "budget": {
+    "maxIterations": 150
+  },
+  "phases": [
+    {
+      "id": "scope",
+      "title": "Scope",
+      "skill": "security-scope",
+      "instructions": "Write scope.md: what is assessed (folders and commit), the assets it protects, its trust boundaries, the ASVS level it is held to and why, and what is out of scope. Set `slug` first, then `asvs_level` and `has_ui`. Assess only what the user has authorised.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for the assessment. It names the run's folder."
+        },
+        "asvs_level": {
+          "enum": ["L1", "L2", "L3"],
+          "description": "The OWASP ASVS 5.0 level the target is held to."
+        },
+        "has_ui": {
+          "type": "boolean",
+          "description": "True if the target has a user interface."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "security",
+            "doc": "scope",
+            "sections": [
+              "Target",
+              "Assets",
+              "Trust boundaries",
+              "ASVS level",
+              "Out of scope"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "threat-model",
+      "title": "Threat model",
+      "skill": "security-threat-model",
+      "instructions": "Write threat-model.md: the data flow across each trust boundary in the scope, the threats at each boundary by STRIDE as numbered items (TM-1, ...) with the control that exists today, and the abuse cases.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "security",
+            "doc": "threat-model",
+            "sections": ["Data flow", "Threats", "Abuse cases"],
+            "ids": "TM"
+          }
+        }
+      ]
+    },
+    {
+      "id": "scan",
+      "title": "Automated scans",
+      "skill": "security-scan",
+      "instructions": "Run every security scanner the loop file sets over the target, save each report into docs/security/<slug>/scans/, and write scans.md with each tool, version, command, exit code and counts. Record the results as evidence of kind `security-scan`. Findings are expected here: the gate checks that each scanner ran.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "security",
+            "doc": "scans",
+            "sections": ["Tools", "Results", "Not run"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "security-scan",
+          "options": {
+            "area": "security",
+            "tools": [
+              {
+                "name": "semgrep",
+                "command": "__SAST_COMMAND__"
+              },
+              {
+                "name": "trivy",
+                "command": "__SCA_COMMAND__"
+              },
+              {
+                "name": "gitleaks",
+                "command": "__SECRETS_COMMAND__"
+              },
+              {
+                "name": "osv-scanner",
+                "command": "__DEPS_COMMAND__"
+              },
+              {
+                "name": "zap",
+                "command": "__DAST_COMMAND__"
+              }
+            ],
+            "mode": "ran"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "security-scan"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Manual OWASP review",
+      "skill": "security-review",
+      "instructions": "Review the code by hand against every OWASP Top 10:2025 category (A01 to A10) and the ASVS 5.0 requirements for the chosen level, naming the file and line for each result. Write owasp.md. Scanners cannot find broken access control or missing checks: read for them.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "security",
+            "doc": "owasp",
+            "sections": [
+              "Method",
+              "Top 10 review",
+              "ASVS checks",
+              "Notes for triage"
+            ],
+            "mentions": [
+              "A01",
+              "A02",
+              "A03",
+              "A04",
+              "A05",
+              "A06",
+              "A07",
+              "A08",
+              "A09",
+              "A10"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "findings",
+      "title": "Findings",
+      "skill": "security-findings",
+      "instructions": "Merge the scan reports and the review notes into findings.md: each real finding numbered SEC-1, ... with severity, OWASP category, CWE, file and line, and fix; every threat (TM id) answered; false positives and accepted risks listed. Set `has_findings` to true if any Critical, High or Medium finding is to be fixed in this run.",
+      "outputs": {
+        "has_findings": {
+          "type": "boolean",
+          "description": "True if any Critical, High or Medium finding is to be fixed in this run."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "security",
+            "doc": "findings",
+            "sections": [
+              "Summary",
+              "Findings",
+              "Threats",
+              "False positives",
+              "Accepted risks"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "security",
+            "from": "threat-model",
+            "ids": "TM",
+            "in": ["findings"]
+          },
+          "id": "trace:TM:threat-model>findings"
+        }
+      ]
+    },
+    {
+      "id": "plan",
+      "title": "Remediation plan",
+      "skill": "security-plan",
+      "instructions": "If has_findings is false, advance: there is nothing to fix. Otherwise plan the fix for every Critical, High and Medium finding: tasks as checkbox lines `- [ ] T-1 [SEC-1] ...`, grouped into work units `### U-1 <name>` that each own their files, with no file in two units.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "security",
+            "doc": "plan",
+            "sections": ["Review of inputs", "Approach", "Work units"],
+            "ids": "T",
+            "onlyIf": {
+              "key": "has_findings",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "security",
+            "onlyIf": {
+              "key": "has_findings",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "security",
+            "from": "findings",
+            "ids": "SEC",
+            "in": ["plan"],
+            "allowNone": true,
+            "onlyIf": {
+              "key": "has_findings",
+              "equals": true
+            }
+          },
+          "id": "trace:SEC:findings>plan"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "Security regression tests",
+      "skill": "security-tests",
+      "instructions": "If has_findings is false, advance. Otherwise write a test for each finding that performs the attack and asserts it is refused, list them in tests.md against the SEC ids, and run the suite: the new tests must FAIL while the vulnerabilities are there.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "security",
+            "doc": "tests",
+            "sections": ["Unit", "Integration", "End to end"],
+            "onlyIf": {
+              "key": "has_findings",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "security",
+            "from": "findings",
+            "ids": "SEC",
+            "in": ["tests"],
+            "allowNone": true,
+            "onlyIf": {
+              "key": "has_findings",
+              "equals": true
+            }
+          },
+          "id": "trace:SEC:findings>tests"
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "security",
+            "command": "__TEST_COMMAND__",
+            "expect": "fail",
+            "report": "__TEST_REPORT__",
+            "onlyIf": {
+              "key": "has_findings",
+              "equals": true
+            },
+            "proof": "record-red",
+            "unlessSet": ["review_verdict", "summary"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fix",
+      "title": "Fix",
+      "skill": "security-fix",
+      "instructions": "If has_findings is false, advance. Otherwise fix the findings one work unit at a time, in the order plan.md gives; where your harness has subagents, give each unit to its own subagent, restricted to that unit's files. Tick each task only after checking it. Do not edit the tests. Set `summary` to one sentence saying what was fixed.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/security/*/proof/**"
+      ],
+      "outputs": {
+        "summary": {
+          "required": false,
+          "description": "One sentence: what was fixed."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "security",
+            "onlyIf": {
+              "key": "has_findings",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tasks-done",
+          "options": {
+            "area": "security",
+            "onlyIf": {
+              "key": "has_findings",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "id": "trace:R:review>plan",
+          "options": {
+            "area": "security",
+            "from": "review",
+            "ids": "R",
+            "in": ["plan"],
+            "allowNone": true,
+            "optionalSource": true,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": {
+          "goto": "plan"
+        }
+      }
+    },
+    {
+      "id": "rescan",
+      "title": "Re-scan",
+      "skill": "security-rescan",
+      "instructions": "Run the whole test suite and every security scanner again, fresh, saving the new reports beside the old ones. Both must pass: the tests exit 0 and every scanner exits 0. Record both as evidence. A remaining real finding sends the work back.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/security/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "security",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__",
+            "proof": "require-green"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "security-scan",
+          "options": {
+            "area": "security",
+            "tools": [
+              {
+                "name": "semgrep",
+                "command": "__SAST_COMMAND__"
+              },
+              {
+                "name": "trivy",
+                "command": "__SCA_COMMAND__"
+              },
+              {
+                "name": "gitleaks",
+                "command": "__SECRETS_COMMAND__"
+              },
+              {
+                "name": "osv-scanner",
+                "command": "__DEPS_COMMAND__"
+              },
+              {
+                "name": "zap",
+                "command": "__DAST_COMMAND__"
+              }
+            ],
+            "mode": "clean"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "test-run"
+        },
+        {
+          "type": "evidence",
+          "kind": "security-scan"
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "fix"
+        }
+      }
+    },
+    {
+      "id": "code-review",
+      "title": "Code review of the fixes",
+      "skill": "security-code-review",
+      "instructions": "Review the fixes as someone who did not write them: does each remove the cause, can it be bypassed, did it break anything? Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open.",
+      "outputs": {
+        "review_verdict": {
+          "enum": ["approve", "changes"],
+          "description": "approve, or changes to send the work back."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "security",
+            "doc": "review",
+            "sections": ["Scope", "Findings", "Verdict"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "review_verdict",
+            "equals": "approve"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "id": "findings-numbered",
+          "options": {
+            "area": "security",
+            "doc": "review",
+            "sections": [],
+            "ids": "R",
+            "minIds": 1,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "review"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "tests"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/security/*/proof/**"
+      ]
+    },
+    {
+      "id": "audit",
+      "title": "Audit",
+      "skill": "security-audit",
+      "instructions": "Read-only: change no other document. Check the assessment is complete: every OWASP Top 10 category reviewed, every threat answered, every finding to fix tested and fixed, every scanner clean. Write audit.md with the residual risk, and set `audit_verdict`.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/security/*/scope.md",
+        "docs/security/*/threat-model.md",
+        "docs/security/*/owasp.md",
+        "docs/security/*/findings.md",
+        "docs/security/*/proof/**"
+      ],
+      "artifacts": ["security-report"],
+      "outputs": {
+        "audit_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if the assessment is complete and supported."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "security",
+            "doc": "audit",
+            "sections": ["Coverage", "Residual risk", "Verdict"],
+            "mentions": [
+              "A01",
+              "A02",
+              "A03",
+              "A04",
+              "A05",
+              "A06",
+              "A07",
+              "A08",
+              "A09",
+              "A10"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "security",
+            "from": "findings",
+            "ids": "SEC",
+            "in": ["audit"],
+            "allowNone": true
+          },
+          "id": "trace:SEC:findings>audit"
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "audit_verdict",
+            "equals": "pass"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "sign-off",
+      "title": "Sign-off",
+      "skill": "security-sign-off",
+      "instructions": "The assessment is finished and audited. Give the person signing off the findings by severity, what was fixed, and the residual risk, pointing at report.md. Then end your turn. Only a human signs off.",
+      "artifacts": ["security-report"],
+      "gates": [
+        {
+          "type": "artifact",
+          "name": "security-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/security/*/proof/**"
+      ]
+    }
+  ]
+}

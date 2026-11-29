@@ -61,6 +61,10 @@ export function globToRegExp(
     re += c.replace(REGEX_SPECIALS, '\\$&');
     i++;
   }
+  // Built from a glob one character at a time: every character that means
+  // something to a regular expression is escaped above, so the pattern can
+  // only be what a glob can say.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   return new RegExp(`^${re}$`, options.ignoreCase === true ? 'i' : '');
 }
 

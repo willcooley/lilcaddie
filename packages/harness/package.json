@@ -11,7 +11,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "flows"
   ],
   "engines": {
     "node": ">=22.18"
@@ -21,6 +22,8 @@
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
+    "flows:generate": "node scripts/flows/generate.cjs",
+    "flows:check": "node scripts/flows/generate.cjs --check",
     "test": "vitest run"
   },
   "dependencies": {
@@ -35,6 +38,7 @@
     "@looprig/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "prettier": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

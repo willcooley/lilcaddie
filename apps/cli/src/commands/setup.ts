@@ -6,9 +6,17 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {PROJECT_DIR, findProjectRoot} from '@looprig/core';
+import {
+  ONBOARD_LOOP,
+  PROJECT_DIR,
+  describeRefresh,
+  findProjectRoot,
+  openProject,
+  type AppContext,
+} from '@looprig/core';
 import {
   AGENTS_TOML,
+  CONTEXT_FILE,
   detectHarnesses,
   ensureAgentsToml,
   hookConfig,
@@ -17,10 +25,14 @@ import {
   installMcp,
   readAgentsToml,
   syncHarnesses,
+  writeContextFiles,
   type CommandsResult,
+  type ContextFileChange,
 } from '@looprig/harness';
 import {
   HARNESS_IDS,
+  errorChain,
+  firstLine,
   isHarnessId,
   isLooprigError,
   type HarnessId,
@@ -33,13 +45,20 @@ import {
   type CliIo,
   type Command,
   type Parsed,
+  whoami,
 } from '../command.js';
 import {selfCommands} from '../self.js';
-import {scaffoldProject} from './project.js';
+import {
+  DEFAULT_FLOW,
+  ensureOnboardFlow,
+  reportDefaultFlowTools,
+  reportTestCommand,
+  scaffoldProject,
+} from './project.js';
 import {DONE, FOUND} from './sync.js';
 
 /** What each harness is called when talking to a person. */
-const HARNESS_NAME: Readonly<Record<HarnessId, string>> = {
+export const HARNESS_NAME: Readonly<Record<HarnessId, string>> = {
   claude: 'Claude Code',
   codex: 'Codex CLI',
   gemini: 'Gemini CLI',
@@ -74,8 +93,149 @@ function repositoryRoot(cwd: string): string {
   }
 }
 
+/**
+ * Builds or refreshes the code map, and with it the application profile, and
+ * says what each holds. A map that cannot be built is reported and does not
+ * fail the command: everything else it did still stands, and `looprig index`
+ * can be run again.
+ *
+ * @returns What is now known about the application, or null when the map
+ *     could not be built.
+ */
+export async function indexCodeMap(
+  io: CliIo,
+  root: string
+): Promise<AppContext | null> {
+  try {
+    const session = openProject(root, {actor: whoami()});
+    try {
+      const refreshed = await session.engine.refreshCodeMap();
+      const [counts, holds] = describeRefresh(
+        refreshed,
+        session.engine.codeMapStats()
+      ).split('\n');
+      io.out(`✓ Code map: ${counts ?? ''} ${holds ?? ''}`);
+      const context = session.engine.appContext();
+      if (context !== null) {
+        const {packages, commands} = context.profile;
+        const test = commands.find(command => command.purpose === 'test');
+        io.out(
+          `✓ Application profile: ${packages.length} package(s) and ${commands.length} command(s) read from the manifests${test === undefined ? '' : `; tests run with \`${test.run}\``}. \`looprig context\` shows it.`
+        );
+      }
+      return context;
+    } finally {
+      session.close();
+    }
+  } catch (error) {
+    io.out(
+      `· Code map not built: ${firstLine(errorChain(error), 300)} Run \`looprig index\` once that is fixed.`
+    );
+    return null;
+  }
+}
+
+const CONTEXT_FILE_DONE: Readonly<Record<ContextFileChange, string>> = {
+  created: 'created, holding looprig’s block',
+  added: 'looprig’s block added at the end; the rest is as it was',
+  updated: 'looprig’s block brought up to date; the rest is as it was',
+  current: 'looprig’s block is current',
+};
+
+/**
+ * Puts looprig's block into the context file of each harness and says what
+ * changed. A file whose markers do not pair up is reported and left alone,
+ * and does not fail the command.
+ */
+export function writeContextFilesFor(
+  io: CliIo,
+  root: string,
+  harnesses: readonly HarnessId[],
+  context: AppContext | null
+): void {
+  try {
+    for (const result of writeContextFiles(root, harnesses, context)) {
+      io.out(`✓ ${result.file}: ${CONTEXT_FILE_DONE[result.change]}.`);
+    }
+  } catch (error) {
+    if (!isLooprigError(error, 'E_INVALID_DEFINITION')) throw error;
+    io.out(
+      `· Context files not written: ${errorChain(error).replaceAll('\n', ' ')}`
+    );
+  }
+}
+
+/** Says what installing the onboard flow into an existing project did. */
+export function reportOnboardFlow(io: CliIo, root: string): void {
+  switch (ensureOnboardFlow(root)) {
+    case 'added':
+      io.out(
+        `✓ Flow "${ONBOARD_LOOP}" added: an agent surveys this application and records what it is.`
+      );
+      return;
+    case 'differs':
+      io.out(
+        `· Flow "${ONBOARD_LOOP}" not added: gates or commands it shares with your other flows differ here. To take this looprig's: looprig flow install ${ONBOARD_LOOP} --force`
+      );
+      return;
+    case 'present':
+    case 'unavailable':
+      return;
+  }
+}
+
+/** What to do about the notes on the application, as a line under "Next". */
+export function onboardHint(
+  context: AppContext | null,
+  cli: string
+): string | null {
+  if (context === null || context.knowledge === 'current') return null;
+  return `  ${context.knowledge === 'missing' ? 'First, have an agent record what this application is' : 'The notes about this application are out of date; have an agent rewrite them'}: /${ONBOARD_LOOP} in your harness  (or: ${cli} start ${ONBOARD_LOOP})`;
+}
+
+/**
+ * Installs or refreshes hooks for the harnesses that take them.
+ *
+ * @param required True when the user asked for hooks by name: then a refusal
+ *     (inside an agent process) is an error. Otherwise it is reported and
+ *     skipped, because hooks were only the default.
+ * @returns The harnesses whose hook settings were written.
+ */
+export function installHooksFor(
+  io: CliIo,
+  root: string,
+  harnesses: readonly HarnessId[],
+  command: string,
+  required: boolean
+): HarnessId[] {
+  const done: HarnessId[] = [];
+  for (const harness of harnesses) {
+    if (hookConfig(harness, command) === null) {
+      io.out(
+        `· ${HARNESS_NAME[harness]}: no hooks. It loads plugins, and looprig does not generate one.`
+      );
+      continue;
+    }
+    try {
+      const hooks = installHooks(root, harness, command);
+      done.push(harness);
+      io.out(
+        hooks.changed.length === 0
+          ? `✓ ${HARNESS_NAME[harness]}: hooks already in ${hooks.file}.`
+          : `✓ ${HARNESS_NAME[harness]}: hooks added to ${hooks.file} (${hooks.changed.join(', ')}).`
+      );
+    } catch (error) {
+      if (required || !isLooprigError(error, 'E_HUMAN_ONLY')) throw error;
+      io.out(
+        `· ${HARNESS_NAME[harness]}: hooks not installed, because this is running inside an agent. A person installs them: looprig hooks install ${harness}`
+      );
+    }
+  }
+  return done;
+}
+
 /** Decides which harnesses to set up, and says how it decided. */
-function chooseHarnesses(
+export function chooseHarnesses(
   io: CliIo,
   root: string,
   asked: HarnessId[] | undefined
@@ -99,7 +259,7 @@ function chooseHarnesses(
   return detected.map(found => found.harness);
 }
 
-function printCommands(
+export function printCommands(
   io: CliIo,
   result: CommandsResult,
   check: boolean
@@ -119,19 +279,28 @@ function printCommands(
 
 export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
   setup: {
-    usage: `looprig setup [--harness <${HARNESS_IDS.join('|')}>]... [--hooks] [--dry-run]`,
+    usage: `looprig setup [--harness <${HARNESS_IDS.join('|')}>]... [--no-hooks] [--no-context-files] [--dry-run]`,
     summary:
-      'Set this repository up for the harnesses in use: project, MCP entry, commands, skills. --hooks adds hooks.',
+      'Set this repository up for the harnesses in use: project, MCP entry, hooks, commands, skills, code map, application profile, and looprig’s block in each context file. --no-hooks leaves hooks out; --no-context-files leaves CLAUDE.md, AGENTS.md and GEMINI.md alone.',
     options: {
       harness: {type: 'string', multiple: true},
       hooks: {type: 'boolean'},
+      'no-hooks': {type: 'boolean'},
+      'no-context-files': {type: 'boolean'},
       'dry-run': {type: 'boolean'},
     },
     needs: 'nothing',
-    run: ({io, args}) => {
+    run: async ({io, args}) => {
       const root = repositoryRoot(io.cwd);
       const harnesses = chooseHarnesses(io, root, harnessesIn(args));
-      const withHooks = args.values['hooks'] === true;
+      // Hooks are the default. `--hooks` says they are required, so being
+      // unable to install them is then an error and not a line of output.
+      const hooksRequired = args.values['hooks'] === true;
+      const withHooks = args.values['no-hooks'] !== true;
+      if (hooksRequired && !withHooks) {
+        throw new UsageError('--hooks and --no-hooks cannot both be given.');
+      }
+      const withContextFiles = args.values['no-context-files'] !== true;
       const self = selfCommands();
       const hasProject = fs.existsSync(path.join(root, PROJECT_DIR));
       const declared = readAgentsToml(root).commands.length;
@@ -159,14 +328,28 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
         io.out(
           `· install ${declared} command(s) declared in ${AGENTS_TOML}, then write skills and commands out for each harness`
         );
+        io.out(
+          '· build the code map of the source tree, and the application profile from its manifests'
+        );
+        if (withContextFiles) {
+          io.out(
+            `· put looprig’s block into ${[...new Set(harnesses.map(harness => CONTEXT_FILE[harness]))].sort().join(', ')}, leaving the rest of each file as it is`
+          );
+        }
         io.out('Nothing was changed.');
         return EXIT_OK;
       }
 
-      if (scaffoldProject(path.join(root, PROJECT_DIR))) {
-        io.out(`✓ Created ${PROJECT_DIR}/ with an example loop.`);
-      } else {
+      const scaffolded = scaffoldProject(path.join(root, PROJECT_DIR));
+      if (scaffolded === null) {
         io.out(`✓ ${PROJECT_DIR}/ already exists; left as it is.`);
+        reportOnboardFlow(io, root);
+      } else {
+        io.out(
+          `✓ Created ${PROJECT_DIR}/ with an example loop, and the \`${DEFAULT_FLOW}\` and \`${ONBOARD_LOOP}\` flows.`
+        );
+        reportTestCommand(io, scaffolded);
+        reportDefaultFlowTools(io, scaffolded);
       }
       const toml = ensureAgentsToml(root, harnesses);
       io.out(
@@ -189,20 +372,14 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       }
 
       if (withHooks) {
-        for (const harness of harnesses) {
-          if (hookConfig(harness, self.cli) === null) {
-            io.out(
-              `· ${HARNESS_NAME[harness]}: no hooks. It loads plugins, and looprig does not generate one.`
-            );
-            continue;
-          }
-          const hooks = installHooks(root, harness, self.cli);
+        for (const harness of installHooksFor(
+          io,
+          root,
+          harnesses,
+          self.cli,
+          hooksRequired
+        )) {
           untried.add(harness);
-          io.out(
-            hooks.changed.length === 0
-              ? `✓ ${HARNESS_NAME[harness]}: hooks already in ${hooks.file}.`
-              : `✓ ${HARNESS_NAME[harness]}: hooks added to ${hooks.file} (${hooks.changed.join(', ')}).`
-          );
         }
       }
 
@@ -217,16 +394,23 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
           ? '· No skills or commands to write out yet.'
           : `✓ ${synced.skills.length} skill(s) and ${synced.commands.length} command(s) written out for each harness.`
       );
+      const context = await indexCodeMap(io, root);
+      if (withContextFiles) writeContextFilesFor(io, root, harnesses, context);
 
       io.out('');
       io.out('Next:');
+      const onboard = onboardHint(context, self.cli);
+      if (onboard !== null) io.out(onboard);
       io.out(`  ${self.cli} start example --goal "Try looprig"`);
+      io.out(
+        `  Or build something real: ${self.cli} start ${DEFAULT_FLOW} --goal "<your idea>"  (in your harness: /${DEFAULT_FLOW} <your idea>)`
+      );
       io.out(
         '  Then open the repository in your harness and ask it to call loop_status.'
       );
       if (!withHooks) {
         io.out(
-          '  To have the harness enforce gates when an agent stops, run setup again with --hooks.'
+          '  Hooks were left out. Without them the harness does not enforce gates when an agent stops; run setup again without --no-hooks to add them.'
         );
       }
       if (!self.located) {

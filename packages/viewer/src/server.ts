@@ -1,0 +1,334 @@
+/**
+ * The viewer's server: a page that shows the project's loops, and the three
+ * things that page reads.
+ *
+ * It is local and read-only by construction, not by convention:
+ *
+ * - it listens on the loopback address only;
+ * - it answers `GET` and nothing else, so nothing can be changed through it —
+ *   approving, rejecting and aborting stay in the CLI, where a person is;
+ * - it refuses a request whose `Host` is not the address it is listening on,
+ *   which is what stops a web page elsewhere from reading it by pointing a
+ *   name of its own at 127.0.0.1.
+ *
+ * Like the MCP server, it opens the project for each answer and closes it
+ * again, so it never holds the store between requests and always sees the
+ * project's current definitions.
+ *
+ * FAILURE DIRECTION: a request never brings the server down. A project that
+ * cannot be read becomes an error the page shows; the page keeps what it had.
+ */
+import * as fs from 'node:fs';
+import * as http from 'node:http';
+import type {AddressInfo} from 'node:net';
+import * as path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+import {findProjectRoot, openProject, openRecord} from '@looprig/core';
+import {
+  LooprigError,
+  errorChain,
+  errorCode,
+  isLooprigError,
+} from '@looprig/shared';
+
+import {API, type ProblemView} from './api.js';
+import {recordsView, runDetailView, stateView} from './snapshot.js';
+
+/** The port asked for when none is given. */
+export const DEFAULT_PORT = 4747;
+const HOST = '127.0.0.1';
+/** How often the ledger is checked for something new while a page is open. */
+const POLL_MS = 1_000;
+/** A comment line this often keeps an idle stream from being closed. */
+const KEEPALIVE_MS = 20_000;
+/** Pages watching at once; more are refused (ENGINEERING.md D10). */
+const MAX_WATCHERS = 32;
+
+/**
+ * Where the built page may be, relative to this file: beside the package when
+ * it runs from its own files, or beside the file when everything has been
+ * bundled into one. The same arrangement as the migrations in the store.
+ */
+const ASSET_LOCATIONS = ['../web', './viewer'] as const;
+
+/** The files of the page, by URL path. Nothing else is ever read from disk. */
+const ASSETS: Readonly<Record<string, {file: string; type: string}>> = {
+  '/': {file: 'index.html', type: 'text/html; charset=utf-8'},
+  '/app.js': {file: 'app.js', type: 'text/javascript; charset=utf-8'},
+  '/app.css': {file: 'app.css', type: 'text/css; charset=utf-8'},
+};
+
+const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  // React Flow positions its nodes with inline styles.
+  'content-security-policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
+};
+
+export interface ViewerOptions {
+  /** A directory in the project to show. */
+  readonly cwd: string;
+  /** The port to listen on; 0 lets the system choose. Defaults to 4747. */
+  readonly port?: number | undefined;
+  /** Where the built page is. Only tests pass it. */
+  readonly assetsDir?: string | undefined;
+}
+
+export interface Viewer {
+  /** The address to open in a browser. */
+  readonly url: string;
+  readonly port: number;
+  /** Stops listening and ends every open connection. Safe to call twice. */
+  close(): Promise<void>;
+}
+
+function assetsDir(): string {
+  const candidates = ASSET_LOCATIONS.map(location =>
+    fileURLToPath(new URL(location, import.meta.url))
+  );
+  const found = candidates.find(candidate =>
+    fs.existsSync(path.join(candidate, 'index.html'))
+  );
+  if (found === undefined) {
+    throw new LooprigError(
+      `The viewer's page is missing (looked in ${candidates.join(' and ')}).`,
+      {
+        code: 'E_STORE',
+        hint: 'The installation is incomplete. Rebuild it with `pnpm build`.',
+      }
+    );
+  }
+  return found;
+}
+
+function send(
+  response: http.ServerResponse,
+  status: number,
+  type: string,
+  body: string | Buffer
+): void {
+  response.writeHead(status, {...SECURITY_HEADERS, 'content-type': type});
+  response.end(body);
+}
+
+function sendJson(
+  response: http.ServerResponse,
+  status: number,
+  body: unknown
+): void {
+  send(
+    response,
+    status,
+    'application/json; charset=utf-8',
+    JSON.stringify(body)
+  );
+}
+
+function problem(error: unknown): {status: number; body: ProblemView} {
+  const status = isLooprigError(error, 'E_NOT_FOUND')
+    ? 404
+    : isLooprigError(error, 'E_INVALID_INPUT')
+      ? 400
+      : 500;
+  return {status, body: {error: errorChain(error)}};
+}
+
+/**
+ * Starts the viewer.
+ *
+ * @throws LooprigError `E_NOT_INITIALIZED` when `cwd` is in no project,
+ *     `E_INVALID_INPUT` for a port that is not one, and `E_STORE` when the
+ *     page is missing or the port is taken. Nothing is left listening.
+ */
+export async function startViewer(options: ViewerOptions): Promise<Viewer> {
+  // Everything that can be wrong is found before the port is taken.
+  const port = options.port ?? DEFAULT_PORT;
+  if (!Number.isInteger(port) || port < 0 || port > 65_535) {
+    throw new LooprigError(`"${String(port)}" is not a port.`, {
+      code: 'E_INVALID_INPUT',
+      hint: 'Use a whole number from 1 to 65535, or 0 to let the system choose.',
+    });
+  }
+  const root = findProjectRoot(options.cwd);
+  const assets = options.assetsDir ?? assetsDir();
+
+  /** Open event streams, each a response that is never ended by us. */
+  const watchers = new Set<http.ServerResponse>();
+  let lastHead = -1;
+  let allowedHosts: ReadonlySet<string> = new Set();
+
+  const readHead = (): number | null => {
+    try {
+      const record = openRecord(root);
+      try {
+        return record.ledgerHead();
+      } finally {
+        record.close();
+      }
+    } catch {
+      // Locked for a moment, or the project is gone: try again next tick.
+      return null;
+    }
+  };
+
+  const poll = setInterval(() => {
+    if (watchers.size === 0) return;
+    const head = readHead();
+    if (head === null || head === lastHead) return;
+    lastHead = head;
+    for (const watcher of watchers) {
+      watcher.write(`event: change\ndata: ${JSON.stringify({head})}\n\n`);
+    }
+  }, POLL_MS);
+  const keepalive = setInterval(() => {
+    for (const watcher of watchers) watcher.write(': still here\n\n');
+  }, KEEPALIVE_MS);
+  // Neither timer should keep the process alive once the server has closed.
+  poll.unref();
+  keepalive.unref();
+
+  const answer = (
+    request: http.IncomingMessage,
+    response: http.ServerResponse
+  ): void => {
+    if (!allowedHosts.has(request.headers.host ?? '')) {
+      sendJson(response, 403, {
+        error: 'This viewer answers only at the address it printed.',
+      } satisfies ProblemView);
+      return;
+    }
+    if (request.method !== 'GET') {
+      response.setHeader('allow', 'GET');
+      sendJson(response, 405, {
+        error: 'The viewer is read-only. Use the looprig command line to act.',
+      } satisfies ProblemView);
+      return;
+    }
+    const {pathname} = new URL(request.url ?? '/', `http://${HOST}`);
+
+    const asset = Object.hasOwn(ASSETS, pathname)
+      ? ASSETS[pathname]
+      : undefined;
+    if (asset !== undefined) {
+      send(
+        response,
+        200,
+        asset.type,
+        fs.readFileSync(path.join(assets, asset.file))
+      );
+      return;
+    }
+
+    if (pathname === API.changes) {
+      if (watchers.size >= MAX_WATCHERS) {
+        sendJson(response, 503, {
+          error: 'Too many pages are watching. Close one and reload.',
+        } satisfies ProblemView);
+        return;
+      }
+      response.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'content-type': 'text/event-stream; charset=utf-8',
+        connection: 'keep-alive',
+      });
+      response.write(': watching\n\n');
+      watchers.add(response);
+      request.on('close', () => {
+        watchers.delete(response);
+      });
+      return;
+    }
+
+    if (
+      pathname === API.state ||
+      pathname === API.records ||
+      pathname.startsWith(API.run)
+    ) {
+      const session = openProject(root, {actor: 'viewer'});
+      try {
+        sendJson(
+          response,
+          200,
+          pathname === API.state
+            ? stateView(session.engine, root)
+            : pathname === API.records
+              ? recordsView(session.engine)
+              : runDetailView(
+                  session.engine,
+                  decodeURIComponent(pathname.slice(API.run.length))
+                )
+        );
+      } finally {
+        session.close();
+      }
+      return;
+    }
+
+    sendJson(response, 404, {
+      error: `There is nothing at ${pathname}.`,
+    } satisfies ProblemView);
+  };
+
+  const server = http.createServer((request, response) => {
+    try {
+      answer(request, response);
+    } catch (error) {
+      // See FAILURE DIRECTION: the page is told, and the server carries on.
+      if (response.headersSent) {
+        response.end();
+        return;
+      }
+      const {status, body} = problem(error);
+      sendJson(response, status, body);
+    }
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, HOST, () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+  } catch (error) {
+    clearInterval(poll);
+    clearInterval(keepalive);
+    throw new LooprigError(
+      errorCode(error) === 'EADDRINUSE'
+        ? `Port ${port} is already in use.`
+        : `The viewer could not start: ${errorChain(error)}`,
+      {
+        code: 'E_STORE',
+        hint: 'Another viewer may be running there. Open that one, or pass --port with another number (0 picks a free one).',
+        cause: error,
+      }
+    );
+  }
+
+  const listening = (server.address() as AddressInfo).port;
+  allowedHosts = new Set([`${HOST}:${listening}`, `localhost:${listening}`]);
+  let closed = false;
+  return {
+    url: `http://${HOST}:${listening}/`,
+    port: listening,
+    close: async () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(poll);
+      clearInterval(keepalive);
+      for (const watcher of watchers) watcher.end();
+      watchers.clear();
+      await new Promise<void>(resolve => {
+        server.close(() => {
+          resolve();
+        });
+        // Idle keep-alive connections would otherwise hold `close` open.
+        server.closeAllConnections();
+      });
+    },
+  };
+}

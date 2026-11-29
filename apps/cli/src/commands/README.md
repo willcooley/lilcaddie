@@ -4,18 +4,20 @@ One file per group of commands. Each file exports a record of `Command`
 values; `../cli.ts` spreads them into one table, and `help`, dispatch,
 option parsing and the activity record all work from that table.
 
-| File          | Commands                                                                  |
-| ------------- | ------------------------------------------------------------------------- |
-| `project.ts`  | `init`, `validate`, `schema`, `status`, `loops`                           |
-| `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset` |
-| `approval.ts` | `approve`, `reject` (human only)                                          |
-| `record.ts`   | `evidence add`, `output set`, `decide`, `memory add`, `memory recall`     |
-| `map.ts`      | `index`, `map search`, `map file`, `map refs`, `map affected`             |
-| `artifact.ts` | `artifact render`, `artifact verify`                                      |
-| `ledger.ts`   | `ledger query`, `ledger verify`, `activity`, `activity summary`           |
-| `setup.ts`    | `setup`, `commands install`                                               |
-| `sync.ts`     | `sync`                                                                    |
-| `hooks.ts`    | `hook`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`  |
+| File          | Commands                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `project.ts`  | `init`, `validate`, `schema`, `status`, `loops`                                                               |
+| `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset`                                     |
+| `approval.ts` | `approve`, `reject`, `break-glass`, `repin`, `key init`, `key protect`, `key show`, `key enroll` (human only) |
+| `record.ts`   | `evidence add`, `observe`, `output set`, `decide`, `memory add`, `memory recall`                              |
+| `map.ts`      | `index`, `map search`, `map file`, `map refs`, `map affected`                                                 |
+| `artifact.ts` | `artifact render`, `artifact verify`                                                                          |
+| `ledger.ts`   | `ledger query`, `ledger verify`, `conformance`, `activity`, `activity summary`                                |
+| `setup.ts`    | `setup`, `commands install`                                                                                   |
+| `update.ts`   | `update`: refresh what looprig wrote, after an upgrade                                                        |
+| `view.ts`     | `view`: serve the live viewer until stopped                                                                   |
+| `sync.ts`     | `sync`                                                                                                        |
+| `hooks.ts`    | `hook`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`                                      |
 
 ## How a command line runs
 

@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/artifact.schema.json",
+  "output": "docs/debt/{{outputs.slug}}/report.md",
+  "template": "tech-debt-report.md",
+  "description": "What a tech-debt run did, phase by phase, rendered from the ledger."
+}

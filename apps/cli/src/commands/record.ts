@@ -1,6 +1,7 @@
 /** Recording evidence, outputs, decisions and memory against a run. */
-import {MEMORY_KINDS, REVERSIBILITY} from '@looprig/core';
+import {MEMORY_KINDS, REVERSIBILITY, staleNote} from '@looprig/core';
 import {
+  EXIT_NOT_YET,
   EXIT_OK,
   UsageError,
   required,
@@ -24,6 +25,49 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
       });
       io.out(`Recorded "${kind}" evidence #${recorded.id}.`);
       return EXIT_OK;
+    },
+  },
+
+  observe: {
+    usage:
+      'looprig observe --kind <kind> [--cwd <dir>] [--timeout-ms <n>] -- <command>',
+    summary:
+      'Run a command and record what it did: evidence looprig saw itself.',
+    options: {
+      kind: {type: 'string'},
+      cwd: {type: 'string'},
+      'timeout-ms': {type: 'string'},
+    },
+    needs: 'project',
+    run: async ({io, args, engine}) => {
+      const kind = text(args, 'kind');
+      if (kind === undefined) {
+        throw new UsageError(
+          'Missing --kind: the evidence kind a gate asks for, e.g. test-run.'
+        );
+      }
+      if (args.positionals.length === 0) {
+        throw new UsageError('Missing the command to run, after `--`.');
+      }
+      const seen = await engine.observe({
+        kind,
+        command: args.positionals.join(' '),
+        cwd: text(args, 'cwd'),
+        timeoutMs: whole(args, 'timeout-ms'),
+      });
+      if (seen.output !== '') io.out(seen.output);
+      io.out(
+        seen.timedOut
+          ? `Recorded "${kind}" evidence #${seen.id}: stopped for running too long.`
+          : `Recorded "${kind}" evidence #${seen.id}: exited ${seen.exitCode}.`
+      );
+      if (seen.weak !== null) io.out(`Caveat: ${seen.weak}`);
+      if (seen.fingerprint === null) {
+        io.out(
+          'This is not a git working tree, so a gate cannot tell whether the code has changed since: it will count this run only if it sets "fresh": false.'
+        );
+      }
+      return seen.exitCode === 0 ? EXIT_OK : EXIT_NOT_YET;
     },
   },
 
@@ -144,7 +188,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
       if (memories.length === 0) io.out('No matching memories.');
       for (const memory of memories) {
         io.out(
-          `[${memory.id}] (${memory.kind}, ${memory.scope}) ${memory.content}`
+          `[${memory.id}] (${memory.kind}, ${memory.scope}) ${memory.content}${staleNote(memory)}`
         );
       }
       return EXIT_OK;

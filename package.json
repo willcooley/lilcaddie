@@ -17,7 +17,7 @@
     "verify": "turbo run build typecheck lint test && prettier --check ."
   },
   "devDependencies": {
-    "prettier": "^3.6.2",
+    "prettier": "catalog:",
     "turbo": "^2.11.0"
   }
 }

@@ -5,12 +5,28 @@
  * with a `key` supersedes the active memory that has the same scope and key,
  * so a fact can be corrected without deleting history: the superseded row
  * stays, and the ledger keeps every version.
+ *
+ * A memory about files can outlive what it describes. One attached to files
+ * by a `path:` scope records what those files held when it was written, as
+ * the code map saw them, and a recall says which of them have changed since.
+ * It is still recalled: stale is a caution to check, not a reason to hide.
  */
-import {and, desc, eq, inArray, isNull, like, sql, type SQL} from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  like,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
   LooprigError,
+  canonicalJson,
   globToRegExp,
   newId,
   pageLimit,
@@ -20,7 +36,7 @@ import {
 } from '@looprig/shared';
 
 import {appendEvent} from '../store/ledger.js';
-import {memories, type MemoryRow} from '../store/schema.js';
+import {indexedFiles, memories, type MemoryRow} from '../store/schema.js';
 import type {Conn, Tx} from '../store/store.js';
 
 export const MEMORY_KINDS = [
@@ -40,8 +56,15 @@ const MAX_RECALL = 100;
 /** Path-scoped memories examined by one path recall; bounds the glob matching. */
 const MAX_PATH_SCOPED = 1_000;
 const PATH_SCOPE_PREFIX = 'path:';
+const REPO_SCOPE = 'repo';
+/** What a memory's key looks like, and so what the start of one looks like. */
+const KEY_PATTERN = /^[a-z][a-z0-9-]*$/;
 /** Words taken from a recall query; bounds the full-text expression. */
 const MAX_QUERY_TERMS = 24;
+/** Files whose content one memory records; bounds what a broad glob stores. */
+const MAX_MEMORY_FILES = 200;
+/** Paths looked up in one query; SQLite limits the variables in a statement. */
+const LOOKUP_CHUNK = 500;
 
 const scopeSchema = z
   .string()
@@ -58,11 +81,11 @@ export const memoryInputSchema = z.strictObject({
     .min(1, 'write one sentence a future session can act on')
     .max(MAX_MEMORY_CHARS),
   kind: z.enum(MEMORY_KINDS).default('fact'),
-  scope: scopeSchema.default('repo'),
+  scope: scopeSchema.default(REPO_SCOPE),
   /** Stable name for this fact, so a later write can supersede it. */
   key: z
     .string()
-    .regex(/^[a-z][a-z0-9-]*$/, 'must be lowercase-dashed, e.g. "test-command"')
+    .regex(KEY_PATTERN, 'must be lowercase-dashed, e.g. "test-command"')
     .optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(MAX_TAGS).default([]),
 });
@@ -71,6 +94,8 @@ export type ParsedMemoryInput = z.output<typeof memoryInputSchema>;
 
 /** Tags are stored as JSON in our own column; parsed back, never cast. */
 const tagsSchema = z.array(z.string());
+/** So are the files a memory covered, each with its hash. */
+const filesSchema = z.record(z.string(), z.string());
 
 export interface Memory {
   readonly id: MemoryId;
@@ -81,6 +106,20 @@ export interface Memory {
   readonly tags: readonly string[];
   readonly sourceRun: RunId | null;
   readonly createdAt: string;
+  /**
+   * The files this memory was written about whose content has changed
+   * since, or which are gone, by the code map's last refresh. Empty when
+   * none has, and for a memory that recorded no files.
+   */
+  readonly stale: readonly string[];
+}
+
+/** A note for a memory whose files have changed, or '' when none has. */
+export function staleNote(memory: Memory): string {
+  if (memory.stale.length === 0) return '';
+  const [first, ...rest] = memory.stale;
+  const others = rest.length === 0 ? '' : ` and ${rest.length} more`;
+  return ` (stale: ${first ?? ''}${others} changed since this was written; check it still holds)`;
 }
 
 export interface RecallOptions {
@@ -92,18 +131,74 @@ export interface RecallOptions {
   readonly limit?: number | undefined;
 }
 
-function toMemory(row: MemoryRow): Memory {
-  const tags = tagsSchema.safeParse(JSON.parse(row.tags) as unknown);
-  return {
-    id: row.id,
-    scope: row.scope,
-    kind: row.kind,
-    key: row.key,
-    content: row.content,
-    tags: tags.success ? tags.data : [],
-    sourceRun: row.sourceRun,
-    createdAt: row.createdAt,
-  };
+/** The files a memory row recorded, or none if it recorded none. */
+function recordedFiles(row: MemoryRow): Record<string, string> {
+  if (row.files === null) return {};
+  const parsed = filesSchema.safeParse(JSON.parse(row.files) as unknown);
+  return parsed.success ? parsed.data : {};
+}
+
+/**
+ * Turns rows into memories, marking each file that no longer holds what it
+ * did when the memory was written. One lookup serves all the rows.
+ */
+function toMemories(conn: Conn, rows: readonly MemoryRow[]): Memory[] {
+  const recorded = rows.map(recordedFiles);
+  const wanted = [...new Set(recorded.flatMap(files => Object.keys(files)))];
+  const current = new Map<string, string>();
+  for (let start = 0; start < wanted.length; start += LOOKUP_CHUNK) {
+    const found = conn
+      .select({path: indexedFiles.path, sha256: indexedFiles.sha256})
+      .from(indexedFiles)
+      .where(
+        inArray(indexedFiles.path, wanted.slice(start, start + LOOKUP_CHUNK))
+      )
+      .all();
+    for (const file of found) current.set(file.path, file.sha256);
+  }
+  return rows.map((row, index) => {
+    const tags = tagsSchema.safeParse(JSON.parse(row.tags) as unknown);
+    return {
+      id: row.id,
+      scope: row.scope,
+      kind: row.kind,
+      key: row.key,
+      content: row.content,
+      tags: tags.success ? tags.data : [],
+      sourceRun: row.sourceRun,
+      createdAt: row.createdAt,
+      // A file missing from the map now is gone, or no longer indexed.
+      stale: Object.entries(recorded[index] ?? {})
+        .filter(([file, hash]) => current.get(file) !== hash)
+        .map(([file]) => file)
+        .sort(),
+    };
+  });
+}
+
+/**
+ * The files a `path:` scope covers that the code map knows, each with the
+ * hash the map holds for it. Null for any other scope, and when the map
+ * knows none of them: there is then nothing to compare with later.
+ */
+export function coveredFiles(
+  conn: Conn,
+  scope: string
+): Record<string, string> | null {
+  if (!scope.startsWith(PATH_SCOPE_PREFIX)) return null;
+  const glob = scope.slice(PATH_SCOPE_PREFIX.length);
+  const covered: Record<string, string> = {};
+  let count = 0;
+  for (const file of conn
+    .select({path: indexedFiles.path, sha256: indexedFiles.sha256})
+    .from(indexedFiles)
+    .orderBy(indexedFiles.path)
+    .all()) {
+    if (!scopeCovers(glob, file.path)) continue;
+    covered[file.path] = file.sha256;
+    if (++count >= MAX_MEMORY_FILES) break;
+  }
+  return count === 0 ? null : covered;
 }
 
 /**
@@ -114,7 +209,12 @@ function toMemory(row: MemoryRow): Memory {
 export function writeMemory(
   tx: Tx,
   input: ParsedMemoryInput,
-  context: {readonly actor: string; readonly sourceRun: RunId | null}
+  context: {
+    readonly actor: string;
+    readonly sourceRun: RunId | null;
+    /** From {@link coveredFiles}; omitted or null records none. */
+    readonly files?: Readonly<Record<string, string>> | null | undefined;
+  }
 ): {id: MemoryId; supersedes: MemoryId | null} {
   const id = newId('memory');
   const tags = [...new Set(input.tags)].sort();
@@ -146,6 +246,7 @@ export function writeMemory(
       content: input.content,
       tags,
       supersedes,
+      ...(context.files == null ? {} : {files: context.files}),
     },
   });
   tx.insert(memories)
@@ -157,6 +258,7 @@ export function writeMemory(
       content: input.content,
       tags: JSON.stringify(tags),
       sourceRun: context.sourceRun,
+      files: context.files == null ? null : canonicalJson(context.files),
       eventSeq: event.seq,
       createdAt: event.createdAt,
     })
@@ -215,14 +317,16 @@ export function recallMemories(
 
   const match = matchExpression(options.query ?? '');
   if (match === null) {
-    return conn
-      .select()
-      .from(memories)
-      .where(and(...filters))
-      .orderBy(desc(memories.eventSeq))
-      .limit(limit)
-      .all()
-      .map(toMemory);
+    return toMemories(
+      conn,
+      conn
+        .select()
+        .from(memories)
+        .where(and(...filters))
+        .orderBy(desc(memories.eventSeq))
+        .limit(limit)
+        .all()
+    );
   }
   const ranked = conn.all<{memory_id: string}>(
     sql`SELECT memory_id FROM memories_fts
@@ -245,10 +349,50 @@ export function recallMemories(
     )
     .all();
   // Each id has its own rank, so there are no ties to break.
-  return rows
-    .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
-    .slice(0, limit)
-    .map(toMemory);
+  return toMemories(
+    conn,
+    rows
+      .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
+      .slice(0, limit)
+  );
+}
+
+/**
+ * Recalls the active repository memories whose key starts with `prefix`,
+ * ordered by key. A family of facts is kept under one prefix so it can be
+ * read back whole: `app-purpose`, `app-architecture`, and so on.
+ *
+ * @param prefix Lowercase letters, digits and dashes, as a key is.
+ * @throws LooprigError `E_INVALID_INPUT` for any other prefix.
+ */
+export function recallByKeyPrefix(
+  conn: Conn,
+  prefix: string,
+  limit?: number
+): Memory[] {
+  // Also keeps LIKE's own wildcards, % and _, out of the pattern.
+  if (!KEY_PATTERN.test(prefix)) {
+    throw new LooprigError(`"${prefix}" is not the start of a memory key.`, {
+      code: 'E_INVALID_INPUT',
+      hint: 'A key is lowercase letters, digits and dashes, starting with a letter, e.g. "app-".',
+    });
+  }
+  return toMemories(
+    conn,
+    conn
+      .select()
+      .from(memories)
+      .where(
+        and(
+          isNull(memories.supersededBy),
+          eq(memories.scope, REPO_SCOPE),
+          like(memories.key, `${prefix}%`)
+        )
+      )
+      .orderBy(asc(memories.key))
+      .limit(pageLimit(limit, 10, MAX_RECALL))
+      .all()
+  );
 }
 
 /**
@@ -289,22 +433,24 @@ export function recallForPaths(
   const bounded = pageLimit(limit, 10, MAX_RECALL);
   const wanted = files.map(file => toPosix(file).replace(/^\.\//, ''));
   if (wanted.length === 0) return [];
-  return conn
-    .select()
-    .from(memories)
-    .where(
-      and(
-        isNull(memories.supersededBy),
-        like(memories.scope, `${PATH_SCOPE_PREFIX}%`)
+  return toMemories(
+    conn,
+    conn
+      .select()
+      .from(memories)
+      .where(
+        and(
+          isNull(memories.supersededBy),
+          like(memories.scope, `${PATH_SCOPE_PREFIX}%`)
+        )
       )
-    )
-    .orderBy(desc(memories.eventSeq))
-    .limit(MAX_PATH_SCOPED)
-    .all()
-    .filter(row => {
-      const glob = row.scope.slice(PATH_SCOPE_PREFIX.length);
-      return wanted.some(file => scopeCovers(glob, file));
-    })
-    .slice(0, bounded)
-    .map(toMemory);
+      .orderBy(desc(memories.eventSeq))
+      .limit(MAX_PATH_SCOPED)
+      .all()
+      .filter(row => {
+        const glob = row.scope.slice(PATH_SCOPE_PREFIX.length);
+        return wanted.some(file => scopeCovers(glob, file));
+      })
+      .slice(0, bounded)
+  );
 }

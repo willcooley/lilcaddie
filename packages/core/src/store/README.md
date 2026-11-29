@@ -9,6 +9,7 @@ where another stopped.
 | `schema.ts` | Every table, in Drizzle. Row types are inferred from it         |
 | `store.ts`  | `openStore`: open, migrate, `write` transactions, sandbox check |
 | `ledger.ts` | `appendEvent`, `queryEvents`, `verifyChain`, `EVENT_KINDS`      |
+|             | `ledgerTip`, `findAnchor`: the head hash, and finding one kept  |
 
 Migrations live in `../../drizzle` and are applied when the store is opened.
 When the CLI is bundled into one file they are copied beside it, and

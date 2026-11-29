@@ -63,6 +63,8 @@ export interface HooksInstalled extends HooksChange {
  * invoked as. The capture is the part that identifies which hook it is.
  */
 function oursPattern(harness: HarnessId): RegExp {
+  // `harness` is one of the fixed harness ids, never free text.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   return new RegExp(`( hook ${harness} [a-z-]+)$`);
 }
 
@@ -232,6 +234,23 @@ export function installHooks(
     verified: config.verified,
     recordsToolCalls,
   };
+}
+
+/**
+ * Whether a harness's settings file already holds any looprig hook. False
+ * for a harness with no settings file, and for one that has no file yet.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` for a settings file that cannot be
+ *     read as one.
+ */
+export function hasLooprigHooks(root: string, harness: HarnessId): boolean {
+  const config = hookConfig(harness, 'looprig');
+  if (config === null) return false;
+  const settings = readSettings(path.join(root, config.file), config.file);
+  const ours = oursPattern(harness);
+  return Object.values(settings.hooks).some(entries =>
+    entries.flatMap(commandsOf).some(command => ours.test(command))
+  );
 }
 
 /**

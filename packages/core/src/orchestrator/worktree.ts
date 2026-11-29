@@ -29,11 +29,16 @@ function git(root: string, args: readonly string[]): string | null {
  * depend on HEAD, so it works before the first commit, and committing without
  * changing content leaves it unchanged.
  *
+ * @param exclude Paths relative to `root` to leave out as well, each taken
+ *     literally: files looprig writes itself, which are not the user's work.
  * @returns null when `root` is not a git working tree or git is unavailable.
  *     Callers must treat null as "cannot tell", never as "unchanged".
  */
-export function worktreeFingerprint(root: string): string | null {
-  const scope = ['--', '.', EXCLUDE_STATE];
+export function worktreeFingerprint(
+  root: string,
+  exclude: readonly string[] = []
+): string | null {
+  const scope = ['--', '.', EXCLUDE_STATE, ...exclude.map(excludeLiteral)];
   const staged = git(root, ['ls-files', '--stage', '-z', ...scope]);
   const unstaged = git(root, ['diff', '--no-ext-diff', '--no-color', ...scope]);
   const untracked = git(root, [
@@ -58,6 +63,102 @@ export function worktreeFingerprint(root: string): string | null {
       }
     });
   return sha256([staged, unstaged, ...untrackedHashes].join('\n')).slice(0, 16);
+}
+
+/** A pathspec that leaves out exactly `file`, whatever characters it has. */
+function excludeLiteral(file: string): string {
+  return `:(exclude,literal)${file}`;
+}
+
+/** What stands in for the content of a file that is not there. */
+const ABSENT = 'absent';
+
+/** The hash of a file's bytes as they are on disk, or {@link ABSENT}. */
+function contentHash(root: string, file: string): string {
+  try {
+    return sha256(fs.readFileSync(path.join(root, file)));
+  } catch {
+    // Deleted, or not a regular file: either way there is no content.
+    return ABSENT;
+  }
+}
+
+/**
+ * How a working tree stood at one moment: the commit it was on, and the
+ * content of every file that differed from that commit.
+ */
+export interface WorktreeState {
+  /** The commit checked out, or null before the first commit. */
+  readonly head: string | null;
+  /** Each file that differed from `head`, with the hash of its content. */
+  readonly dirty: Readonly<Record<string, string>>;
+}
+
+/**
+ * Records how the working tree stands, so that a later call to
+ * {@link changedSince} can say what has changed in between.
+ *
+ * @returns null when `root` is not a git working tree or git is unavailable.
+ */
+export function worktreeState(root: string): WorktreeState | null {
+  const changed = changedWorktreeFiles(root);
+  if (changed === null) return null;
+  const head = git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  const dirty: Record<string, string> = {};
+  for (const file of changed) dirty[file] = contentHash(root, file);
+  return {head: head === null ? null : head.trim(), dirty};
+}
+
+/**
+ * Lists the files whose content differs now from what it was when `before`
+ * was taken, whether the change is still uncommitted or was committed since.
+ * Paths are posix, relative to `root`, and sorted.
+ *
+ * @returns null when that cannot be told: `root` is not a git working tree,
+ *     or the commit `before` was on can no longer be compared with.
+ */
+export function changedSince(
+  root: string,
+  before: WorktreeState
+): string[] | null {
+  const now = worktreeState(root);
+  if (now === null) return null;
+  const changed = new Set<string>();
+  if (now.head !== before.head) {
+    // Without both commits there is nothing to compare; say so rather than
+    // guess.
+    if (now.head === null || before.head === null) return null;
+    const committed = git(root, [
+      'diff',
+      '--name-only',
+      '-z',
+      before.head,
+      now.head,
+      '--',
+      '.',
+      EXCLUDE_STATE,
+    ]);
+    if (committed === null) return null;
+    for (const file of committed.split('\0')) {
+      // A file that was already modified at entry and has since been
+      // committed as it stood is judged by its content, below.
+      if (file !== '' && !Object.hasOwn(before.dirty, file)) changed.add(file);
+    }
+  }
+  for (const [file, hash] of Object.entries(now.dirty)) {
+    // Not modified at entry and modified now: git itself says it changed.
+    if (!Object.hasOwn(before.dirty, file) || before.dirty[file] !== hash) {
+      changed.add(file);
+    }
+  }
+  for (const [file, hash] of Object.entries(before.dirty)) {
+    // Modified at entry and clean now: reverted, or committed. Only its
+    // content says which.
+    if (!Object.hasOwn(now.dirty, file) && contentHash(root, file) !== hash) {
+      changed.add(file);
+    }
+  }
+  return [...changed].sort();
 }
 
 /**

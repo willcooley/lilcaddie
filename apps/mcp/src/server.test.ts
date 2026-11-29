@@ -144,12 +144,14 @@ afterEach(async () => {
 });
 
 describe('the tool surface', () => {
-  it('offers seventeen tools, each with a description and a schema', async () => {
+  it('offers nineteen tools, each with a description and a schema', async () => {
     const {tools} = await client.listTools();
     expect(tools.map(tool => tool.name).sort()).toEqual([
+      'app_context',
       'artifact_render',
       'decision_record',
       'evidence_add',
+      'evidence_observe',
       'gate_check',
       'ledger_query',
       'loop_advance',
@@ -231,10 +233,43 @@ describe('the code map, through tools', () => {
     );
   });
 
+  it('starts a loop with what the map knows about its goal, no hooks needed', async () => {
+    const started = await call('loop_start', {
+      loop: 'triage',
+      goal: 'openStore fails on a read-only disk',
+    });
+    expect(started.text).toContain('## From the code map');
+    expect(started.text).toContain('function openStore — src/store.ts:1');
+  });
+
   it('reports what the map holds', async () => {
     const refreshed = await call('map_refresh');
     expect(refreshed.text).toContain('2 added');
     expect(refreshed.text).toContain('- typescript: 2 files');
+  });
+
+  it('says what the application is, from the manifests as they are now', async () => {
+    write('package.json', {name: 'acme', scripts: {test: 'vitest run'}});
+    await call('memory_write', {
+      content: 'It opens stores for the billing service.',
+      key: 'app-purpose',
+    });
+
+    const context = await call('app_context');
+
+    expect(context.text).toContain('# Application context — acme');
+    expect(context.text).toContain('- test `npm run test`');
+    expect(context.text).toContain('It opens stores for the billing service.');
+  });
+
+  it('a status carries the application in brief once a profile is built', async () => {
+    write('package.json', {name: 'acme'});
+    await call('map_refresh');
+
+    const status = await call('loop_status');
+
+    expect(status.text).toContain('## This application');
+    expect(status.text).toContain('**acme** — one package (npm).');
   });
 
   it('refuses a path outside the repository as an error the agent can read', async () => {

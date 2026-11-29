@@ -17,9 +17,12 @@ import * as fs from 'node:fs';
 import {parseArgs} from 'node:util';
 import {
   describeFailure,
+  loadSigner,
   logActivity,
   openProject,
   openRecord,
+  signingKeyLocked,
+  type Signer,
 } from '@looprig/core';
 import {assertNever, errorChain} from '@looprig/shared';
 import {
@@ -33,6 +36,9 @@ import {
 } from './command.js';
 import {PROJECT_COMMANDS} from './commands/project.js';
 import {SETUP_COMMANDS} from './commands/setup.js';
+import {UPDATE_COMMANDS} from './commands/update.js';
+import {VIEW_COMMANDS} from './commands/view.js';
+import {FLOW_COMMANDS} from './commands/flow.js';
 import {RUN_COMMANDS} from './commands/run.js';
 import {APPROVAL_COMMANDS} from './commands/approval.js';
 import {RECORD_COMMANDS} from './commands/record.js';
@@ -48,11 +54,14 @@ export type {CliIo} from './command.js';
 /** Every command, in the order `looprig help` lists them. */
 const COMMANDS: Readonly<Record<string, Command>> = {
   ...SETUP_COMMANDS,
+  ...UPDATE_COMMANDS,
+  ...FLOW_COMMANDS,
   ...PROJECT_COMMANDS,
   ...RUN_COMMANDS,
   ...APPROVAL_COMMANDS,
   ...RECORD_COMMANDS,
   ...MAP_COMMANDS,
+  ...VIEW_COMMANDS,
   ...ARTIFACT_COMMANDS,
   ...LEDGER_COMMANDS,
   ...SYNC_COMMANDS,
@@ -168,6 +177,28 @@ export async function runCli(
   return ended.code;
 }
 
+/**
+ * The person's signing key, unlocked with a passphrase they type now, for a
+ * command that signs. Undefined when the key has no passphrase or there is
+ * no key: the engine then reads it, or signs nothing, as it would anyway.
+ *
+ * With no terminal the key stays locked, and the engine refuses when it
+ * comes to sign: after it has refused an agent for being one, which is the
+ * more useful thing to be told.
+ *
+ * @throws LooprigError `E_INVALID_INPUT` for a wrong passphrase, before
+ *     anything is done.
+ */
+async function unlockedSigner(
+  io: CliIo
+): Promise<(() => Signer | null) | undefined> {
+  if (!signingKeyLocked() || io.secret === undefined) return undefined;
+  const signer = loadSigner(
+    await io.secret('Passphrase for your signing key: ')
+  );
+  return () => signer;
+}
+
 /** Runs a resolved command and reports how it ended. Never throws. */
 async function execute(
   found: {name: string; command: Command; rest: string[]},
@@ -204,7 +235,10 @@ async function execute(
         return {code, record: true};
       }
       case 'project': {
-        const session = openProject(io.cwd, {actor: `cli:${whoami()}`});
+        const session = openProject(io.cwd, {
+          actor: `cli:${whoami()}`,
+          signer: command.signs === true ? await unlockedSigner(io) : undefined,
+        });
         release = () => {
           session.close();
         };

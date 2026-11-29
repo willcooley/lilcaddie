@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/artifact.schema.json",
+  "output": "docs/products/{{outputs.slug}}/report.md",
+  "template": "product-idea-report.md",
+  "description": "What a product-idea run did, phase by phase, rendered from the ledger."
+}

@@ -31,6 +31,7 @@ export const EVENT_KINDS = [
   'run.completed',
   'run.failed',
   'run.aborted',
+  'run.repinned',
   'phase.entered',
   'gates.evaluated',
   'decision.made',
@@ -48,6 +49,9 @@ export const EVENT_KINDS = [
   'iteration.ended',
   'activity.recorded',
   'index.refreshed',
+  'profile.refreshed',
+  'invariant.break-glass',
+  'invariant.accepted',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -185,6 +189,59 @@ export function verifyChain(conn: Conn): ChainVerdict {
     expectedSeq++;
   }
   return {ok: true, count, head: prev};
+}
+
+/** Shortest hash prefix accepted as an anchor. */
+export const MIN_ANCHOR_CHARS = 12;
+
+/** One link of the chain: an event's number and its hash. */
+export interface LedgerAnchor {
+  readonly seq: number;
+  readonly hash: string;
+}
+
+/**
+ * The newest link of the chain, or null for an empty ledger.
+ *
+ * The chain only proves that its events agree with each other. A head hash
+ * kept somewhere this store's writers cannot reach — a commit, a report, a
+ * note — is what proves the history up to it was not rewritten wholesale;
+ * {@link findAnchor} checks one.
+ */
+export function ledgerTip(conn: Conn): LedgerAnchor | null {
+  return (
+    conn
+      .select({seq: events.seq, hash: events.hash})
+      .from(events)
+      .orderBy(desc(events.seq))
+      .limit(1)
+      .get() ?? null
+  );
+}
+
+/**
+ * Finds the event whose hash is `hash`, or begins with it when `hash` is a
+ * prefix of at least {@link MIN_ANCHOR_CHARS} characters that only one event
+ * has. Null when no event, or more than one, matches.
+ *
+ * Finding it proves nothing by itself: pair it with {@link verifyChain},
+ * which proves every event up to the head is unedited.
+ */
+export function findAnchor(conn: Conn, hash: string): LedgerAnchor | null {
+  const wanted = hash.trim().toLowerCase();
+  if (!/^[0-9a-f]+$/.test(wanted) || wanted.length < MIN_ANCHOR_CHARS) {
+    throw new LooprigError(`"${hash}" is not a ledger hash.`, {
+      code: 'E_INVALID_INPUT',
+      hint: `Pass the hash \`looprig ledger verify\` printed, or at least its first ${MIN_ANCHOR_CHARS} characters.`,
+    });
+  }
+  const matches = conn
+    .select({seq: events.seq, hash: events.hash})
+    .from(events)
+    .where(like(events.hash, `${wanted}%`))
+    .limit(2)
+    .all();
+  return matches.length === 1 ? (matches[0] ?? null) : null;
 }
 
 export function toLedgerEvent(row: EventRow): LedgerEvent {

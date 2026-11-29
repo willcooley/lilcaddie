@@ -5,6 +5,7 @@ import {
   LooprigError,
   assertNever,
   canonicalJson,
+  describeValue,
   errorChain,
   errorCode,
   globToRegExp,
@@ -59,6 +60,72 @@ describe('canonicalJson', () => {
 
   it('preserves array order', () => {
     expect(canonicalJson([3, 1, 2])).toBe('[3,1,2]');
+  });
+
+  it('refuses a number that is not finite, which JSON would write as null', () => {
+    // The premise: without the refusal these collide with a real null.
+    expect(JSON.stringify({a: NaN})).toBe(JSON.stringify({a: null}));
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const error = thrownBy(() => canonicalJson({score: [1, value]}));
+      expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+      expect(errorChain(error)).toContain(`${String(value)} at $.score[1]`);
+    }
+  });
+
+  it('refuses a Map or a Set, which JSON would write as an empty object', () => {
+    expect(JSON.stringify(new Map([['a', 1]]))).toBe('{}');
+    const map = thrownBy(() => canonicalJson({seen: new Map([['a', 1]])}));
+    expect(isLooprigError(map, 'E_INVALID_INPUT')).toBe(true);
+    expect(errorChain(map)).toContain('A Map at $.seen');
+    const set = thrownBy(() => canonicalJson([new Set([1])]));
+    expect(isLooprigError(set, 'E_INVALID_INPUT')).toBe(true);
+    expect(errorChain(set)).toContain('A Set at $[0]');
+  });
+
+  it('reproduces every golden vector byte for byte', () => {
+    const file: unknown = JSON.parse(
+      fs.readFileSync(
+        new URL('../vectors/canonical_json.json', import.meta.url),
+        'utf8'
+      )
+    );
+    const vectors =
+      typeof file === 'object' && file !== null && 'vectors' in file
+        ? file.vectors
+        : undefined;
+    if (!Array.isArray(vectors)) throw new Error('The vectors file is empty.');
+    expect(vectors.length).toBeGreaterThan(15);
+    for (const vector of vectors as unknown[]) {
+      if (
+        typeof vector !== 'object' ||
+        vector === null ||
+        !('name' in vector) ||
+        !('input' in vector) ||
+        !('canonical' in vector) ||
+        !('sha256' in vector)
+      ) {
+        throw new Error('A vector lacks name, input, canonical or sha256.');
+      }
+      const name = String(vector.name);
+      expect(canonicalJson(vector.input), name).toBe(vector.canonical);
+      expect(sha256(canonicalJson(vector.input)), name).toBe(vector.sha256);
+    }
+  });
+
+  it('gives a stored value the same bytes when it is read back', () => {
+    // The ledger verifies by parsing a stored payload and serializing it
+    // again, so a round trip must be the identity or old chains would break.
+    const stored = canonicalJson({b: [1.5, 'x', null], a: {10: true, 9: 'é'}});
+    expect(canonicalJson(JSON.parse(stored) as unknown)).toBe(stored);
+  });
+});
+
+describe('describeValue', () => {
+  it('describes a value that has no canonical form instead of throwing', () => {
+    expect(describeValue({b: 1, a: 2})).toBe('{"a":2,"b":1}');
+    expect(describeValue(NaN)).toBe('NaN');
+    expect(describeValue(new Map())).toBe('[object Map]');
+    expect(describeValue({nested: new Set()})).toBe('[object Object]');
   });
 });
 

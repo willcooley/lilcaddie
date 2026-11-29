@@ -5,6 +5,7 @@
 import {eq} from 'drizzle-orm';
 import {
   LooprigError,
+  canonicalJson,
   hashFiles,
   newId,
   nowIso,
@@ -12,27 +13,36 @@ import {
 } from '@looprig/shared';
 import {type Loop, type Phase} from '../loop/definition.js';
 import {type FileHashes} from '../loop/gates.js';
+import {worktreeState} from '../orchestrator/worktree.js';
 import {runs, type RunRow, type RunStatus} from '../store/schema.js';
 import {type Tx} from '../store/store.js';
 import {
   MAIN_CURSOR,
   RUN_STATUS_EVENT,
+  assertHuman,
+  currentPins,
   emit,
   findCursor,
   findRun,
   getRun,
   isLive,
   phaseAt,
+  pinDrift,
   readCursor,
+  recordedPins,
   requireActive,
   requireCursor,
   requireLoop,
   resolveRun,
   type EngineContext,
+  type HumanAction,
+  type PhaseSnapshot,
   type RoutedStart,
   type StartRunOptions,
 } from './context.js';
 import {moveCursor} from './cursor.js';
+import {invariantBaseline} from './invariants.js';
+import {emitHuman} from './signing.js';
 
 /** Implements `Engine.startRun`. */
 export function startRun(
@@ -54,6 +64,8 @@ export function beginRun(
   const first = phaseAt(loop, 0);
   // Hash protected files before taking the write lock.
   const snapshots = snapshotPhase(ctx, first);
+  const pins = currentPins(ctx, loop);
+  const invariants = invariantBaseline(ctx);
   const id = newId('run');
   ctx.store.write(tx => {
     const before = requireCursor(tx, cursorId);
@@ -100,6 +112,7 @@ export function beginRun(
         harness: options.harness ?? null,
         cursorId,
         cursorEpoch: cursor.epoch,
+        pins: canonicalJson(pins),
         startedAt: now,
         updatedAt: now,
       })
@@ -114,6 +127,10 @@ export function beginRun(
         hash: loop.hash,
         goal,
         harness: options.harness ?? null,
+        pins,
+        // How the files under the project's invariants stood at the start:
+        // what every later phase is compared with.
+        ...(invariants === null ? {} : {invariants}),
       },
       id
     );
@@ -188,13 +205,58 @@ export function abort(
   return getRun(ctx, run.id);
 }
 
+/**
+ * Implements `Engine.repin`: a human accepts, for one live run, a change to
+ * what judges it. The run then continues under the policy, invariants and
+ * custom gates as they are now. The loop itself cannot be re-pinned: a run's
+ * position is only meaningful in the definition it started with.
+ */
+export function repin(
+  ctx: EngineContext,
+  runId?: RunId,
+  action: HumanAction = {}
+): {run: RunRow; changed: boolean} {
+  assertHuman('accept a change to what judges a run');
+  const run = resolveRun(ctx, runId);
+  if (!isLive(run.status)) {
+    throw new LooprigError(`Run ${run.id} already ${run.status}.`, {
+      code: 'E_NOT_ACTIVE',
+      hint: 'Only a live run can be re-pinned.',
+    });
+  }
+  const loop = requireLoop(ctx, run.loop);
+  if (pinDrift(ctx, run, loop) === null && run.pins !== null) {
+    return {run, changed: false};
+  }
+  const pins = currentPins(ctx, loop);
+  ctx.store.write(tx => {
+    tx.update(runs)
+      .set({pins: canonicalJson(pins), updatedAt: nowIso()})
+      .where(eq(runs.id, run.id))
+      .run();
+    emitHuman(
+      ctx,
+      tx,
+      'run.repinned',
+      {
+        from: recordedPins(run),
+        to: pins,
+        by: action.by ?? 'human',
+        note: action.note ?? null,
+      },
+      run.id
+    );
+  });
+  return {run: getRun(ctx, run.id), changed: true};
+}
+
 export function enterPhase(
   ctx: EngineContext,
   tx: Tx,
   runId: RunId,
   phase: Phase,
   index: number,
-  snapshots: Readonly<Record<string, FileHashes>>
+  snapshot: PhaseSnapshot
 ): void {
   tx.update(runs)
     .set({
@@ -205,7 +267,7 @@ export function enterPhase(
     })
     .where(eq(runs.id, runId))
     .run();
-  emit(ctx, tx, 'phase.entered', {phase: phase.id, index, snapshots}, runId);
+  emit(ctx, tx, 'phase.entered', {phase: phase.id, index, ...snapshot}, runId);
 }
 
 export function setRunStatus(
@@ -254,16 +316,20 @@ export function endRun(
   }
 }
 
-/** Hashes every file an `unchanged` gate of `phase` protects. */
-export function snapshotPhase(
-  ctx: EngineContext,
-  phase: Phase
-): Record<string, FileHashes> {
+/**
+ * Records what a phase's gates will compare with: the hash of every file an
+ * `unchanged` gate protects and, for a phase with a `scope` gate, how the
+ * working tree stands.
+ */
+export function snapshotPhase(ctx: EngineContext, phase: Phase): PhaseSnapshot {
   const snapshots: Record<string, FileHashes> = {};
+  let scoped = false;
   for (const gate of phase.gates) {
     if (gate.type === 'unchanged') {
       snapshots[gate.id] = hashFiles(ctx.root, gate.paths);
     }
+    if (gate.type === 'scope') scoped = true;
   }
-  return snapshots;
+  // Taken only where a gate needs it: it costs a few git processes.
+  return scoped ? {snapshots, tree: worktreeState(ctx.root)} : {snapshots};
 }

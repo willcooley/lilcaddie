@@ -10,21 +10,34 @@ import * as path from 'node:path';
 import {and, asc, desc, eq, gt} from 'drizzle-orm';
 import {z} from 'zod';
 import {
+  ENV,
   LooprigError,
   NAME_PATTERN,
+  agentEnvMarker,
+  canonicalJson,
+  envFlag,
   isInside,
   nowIso,
   hashTextFile,
+  sha256,
   type RunId,
 } from '@looprig/shared';
 import {type ArtifactTemplate} from '../artifact/artifact.js';
-import {type Loop, type Phase} from '../loop/definition.js';
+import {
+  MAX_GATE_TIMEOUT_MS,
+  type Loop,
+  type Phase,
+} from '../loop/definition.js';
 import {
   type FileHashes,
   type GateRegistry,
   type GateResult,
+  type KeyedMemory,
 } from '../loop/gates.js';
 import {type GateDecision, type Policy} from '../loop/policy.js';
+import {recallByKeyPrefix} from '../memory/memory.js';
+import {type WorktreeState} from '../orchestrator/worktree.js';
+import type {Approver, Signer} from './signing.js';
 import {type Orchestrator, type RouteTrace} from '../orchestrator/routes.js';
 import {
   appendEvent,
@@ -48,6 +61,9 @@ import {
 } from '../store/schema.js';
 import {type Conn, type Store, type Tx} from '../store/store.js';
 
+/** Memories one gate may read at a time (ENGINEERING.md D10). */
+const MAX_GATE_MEMORIES = 50;
+
 /** Everything the engine's functions need, assembled once per engine. */
 export interface EngineContext {
   readonly store: Store;
@@ -60,7 +76,34 @@ export interface EngineContext {
   readonly actor: string;
   readonly orchestrator: Orchestrator | null;
   readonly artifactTemplates: ReadonlyMap<string, ArtifactTemplate>;
+  readonly invariants: Invariants;
+  /**
+   * This user's signing key, or null if they have none. A function, so the
+   * key is read only when a person acts, never for an agent's tool call.
+   */
+  readonly signer: () => Signer | null;
+  /** Whose signatures the project accepts, from `.looprig/approvers.json`. */
+  readonly approvers: readonly Approver[];
+  /**
+   * Every file custom gates are made of, by path, with its hash, as they
+   * are on disk when it is called. A function, not a value: a server holds
+   * one engine across many edits, and a gate's module is read afresh each
+   * time it is judged, so what is pinned must be read afresh too.
+   */
+  readonly gateFiles: () => Readonly<Record<string, string>>;
 }
+
+/**
+ * Rules of the project that hold in every phase of every loop. They come
+ * from the project's configuration, never from a loop file, so no loop can
+ * relax them; only a human's break-glass can, for one run and a limited time.
+ */
+export interface Invariants {
+  /** Globs of files no run may add, change or remove. */
+  readonly protect: readonly string[];
+}
+
+export const NO_INVARIANTS: Invariants = {protect: []};
 
 /** The cursor used when none is named. */
 export const MAIN_CURSOR = 'main';
@@ -70,6 +113,10 @@ export const MAX_SUMMARY_CHARS = 4_000;
 export const MAX_EVIDENCE_DATA_CHARS = 64_000;
 export const MAX_MESSAGE_CHARS = 8_000;
 export const MAX_GATE_EVIDENCE_CHARS = 16_000;
+/** Output kept from a command looprig observed. */
+export const MAX_OBSERVED_OUTPUT_LINES = 60;
+/** Files recorded in one snapshot of protected or changed paths. */
+export const MAX_SNAPSHOT_FILES = 5_000;
 /** Kept under the memory content limit, with room for truncation's note. */
 export const MAX_DECISION_MEMORY_CHARS = 1_900;
 
@@ -104,10 +151,74 @@ export const decisionInputSchema = z.strictObject({
 });
 export type DecisionInput = z.input<typeof decisionInputSchema>;
 
+const worktreeStateSchema = z.object({
+  head: z.string().nullable(),
+  dirty: z.record(z.string(), z.string()),
+});
+
 /** The snapshot stored in a `phase.entered` event. Parsed when read back. */
 export const phaseEntryPayloadSchema = z.object({
   snapshots: z.record(z.string(), z.record(z.string(), z.string())),
+  /**
+   * How the working tree stood, for a phase with a `scope` gate. Absent for
+   * other phases and for entries recorded before scope gates existed; null
+   * where it could not be taken.
+   */
+  tree: worktreeStateSchema.nullable().optional(),
 });
+
+/** What is recorded when a phase is entered, for its gates to compare with. */
+export interface PhaseSnapshot {
+  readonly snapshots: Readonly<Record<string, FileHashes>>;
+  /** Present only for a phase with a `scope` gate. */
+  readonly tree?: WorktreeState | null;
+}
+
+/** Input for {@link Engine.observe}. Parsed, because agents supply it. */
+export const observeInputSchema = z.strictObject({
+  kind: z
+    .string()
+    .regex(NAME_PATTERN, 'must be lowercase-dashed, e.g. "test-run"'),
+  command: z.string().trim().min(1, 'say which command to run'),
+  /** Working directory, relative to the repository root. */
+  cwd: z.string().min(1).optional(),
+  timeoutMs: z.number().int().positive().max(MAX_GATE_TIMEOUT_MS).optional(),
+});
+export type ObserveInput = z.input<typeof observeInputSchema>;
+
+/** The longest a break-glass may stay in force. */
+export const MAX_BREAK_GLASS_MINUTES = 24 * 60;
+export const DEFAULT_BREAK_GLASS_MINUTES = 60;
+
+/** Input for {@link Engine.breakGlass}. Parsed, because a person types it. */
+export const breakGlassInputSchema = z.strictObject({
+  reason: z
+    .string()
+    .trim()
+    .min(20, 'say why, in a sentence: it is what a reviewer will read'),
+  /** Globs it covers. Omitted: every invariant path. */
+  paths: z.array(z.string().min(1)).min(1).optional(),
+  minutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_BREAK_GLASS_MINUTES)
+    .default(DEFAULT_BREAK_GLASS_MINUTES),
+  by: z.string().trim().min(1).optional(),
+});
+export type BreakGlassInput = z.input<typeof breakGlassInputSchema>;
+
+/**
+ * What judges a run besides its loop, as hashes: the policy with the
+ * invariants, and the custom gate files. Recorded when a run starts and
+ * compared on every step, so neither can be changed underneath it.
+ */
+export const pinsSchema = z.object({
+  policy: z.string(),
+  /** Null when the run's loop uses no custom gate. */
+  gates: z.string().nullable(),
+});
+export type Pins = z.infer<typeof pinsSchema>;
 
 export interface EngineOptions {
   readonly store: Store;
@@ -122,6 +233,17 @@ export interface EngineOptions {
   readonly orchestrator?: Orchestrator | undefined;
   /** Artifact templates, by name. */
   readonly artifacts?: ReadonlyMap<string, ArtifactTemplate> | undefined;
+  /** Project-wide rules no loop can relax. */
+  readonly invariants?: Invariants | undefined;
+  /** Loads the acting user's signing key. Omitted: nothing is signed. */
+  readonly signer?: (() => Signer | null) | undefined;
+  /** Whose signatures count. Omitted: none are required. */
+  readonly approvers?: readonly Approver[] | undefined;
+  /**
+   * Reads the files custom gates are made of, by path, with the hash of
+   * each. A run pins them when it starts and compares on every step.
+   */
+  readonly gateFiles?: (() => Readonly<Record<string, string>>) | undefined;
 }
 
 /** One artifact's state, from {@link Engine.verifyArtifacts}. */
@@ -215,16 +337,33 @@ export interface RunStatusView {
   readonly loop: Loop | null;
   readonly phase: Phase | null;
   /** Results of the latest gate evaluation in the current phase. */
-  readonly lastResults: ReadonlyArray<{
-    gate: string;
-    pass: boolean;
-    message: string;
-  }>;
+  readonly lastResults: readonly LastResult[];
+  /**
+   * Why the run cannot continue although its loop is unchanged: the policy
+   * or a custom gate changed after it started. Null when nothing did.
+   */
+  readonly drift: string | null;
+  /** The project's invariants as they bind the run now. */
+  readonly invariants: {
+    /** Globs no run may touch. */
+    readonly protect: readonly string[];
+    /** Globs a break-glass in force excuses for this run. */
+    readonly excused: readonly string[];
+  };
   readonly outputs: Readonly<Record<string, unknown>>;
   readonly pendingDecisions: readonly DecisionRow[];
   /** Evaluations allowed in this phase before its fallback applies. */
   readonly maxAttempts: number;
   readonly maxIterations: number;
+}
+
+/** One gate's latest result, as a status reports it. */
+export interface LastResult {
+  readonly gate: string;
+  readonly pass: boolean;
+  readonly evaluated: boolean;
+  readonly enforced: boolean;
+  readonly message: string;
 }
 
 export function isLive(status: RunStatus): boolean {
@@ -262,6 +401,23 @@ export const OUTCOME_OF = {
   escalate: 'escalated',
   abort: 'failed',
 } as const satisfies Record<GateDecision['action'], string>;
+
+/**
+ * Refuses human-only actions inside an agent process. A guardrail, not a
+ * security boundary: an agent with a shell can unset a variable.
+ */
+export function assertHuman(action: string): void {
+  const marker = agentEnvMarker();
+  if (marker !== undefined && !envFlag(ENV.allowAgentApproval)) {
+    throw new LooprigError(
+      `Refusing to ${action} from inside an agent process (${marker} is set).`,
+      {
+        code: 'E_HUMAN_ONLY',
+        hint: 'Approvals come from a human, in their own terminal. Summarize what needs approval and end your turn.',
+      }
+    );
+  }
+}
 
 /** Parses agent-supplied input, turning schema errors into a prompt. */
 export function parseInput<S extends z.ZodType>(
@@ -395,7 +551,66 @@ export function positionOf(
       }
     );
   }
+  const drift = pinDrift(ctx, run, loop);
+  if (drift !== null) {
+    throw new LooprigError(drift, {
+      code: 'E_DRIFT',
+      hint: "Put it back as it was when the run started. If the change is meant, that is a person's decision: they accept it for this run with `looprig repin`, or abort the run and start a new one.",
+    });
+  }
   return {loop, phase: phaseAt(loop, run.phaseIndex)};
+}
+
+/** Whether a loop has a gate whose code lives in the project. */
+function usesCustomGates(loop: Loop): boolean {
+  return loop.phases.some(phase =>
+    phase.gates.some(gate => gate.type === 'custom')
+  );
+}
+
+/** What judges a run of `loop` right now, besides the loop itself. */
+export function currentPins(ctx: EngineContext, loop: Loop): Pins {
+  const short = (value: unknown): string =>
+    sha256(canonicalJson(value)).slice(0, 16);
+  return {
+    policy: short({
+      policy: ctx.policy,
+      invariants: ctx.invariants,
+      // Who may sign is part of what judges a run. Left out when nobody is
+      // enrolled, so a project without approvers pins as it always did.
+      ...(ctx.approvers.length === 0 ? {} : {approvers: ctx.approvers}),
+    }),
+    gates: usesCustomGates(loop) ? short(ctx.gateFiles()) : null,
+  };
+}
+
+/** The pins a run recorded when it started, or null if it recorded none. */
+export function recordedPins(run: RunRow): Pins | null {
+  if (run.pins === null) return null;
+  const parsed = pinsSchema.safeParse(JSON.parse(run.pins) as unknown);
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Says what changed, if the policy or a custom gate is no longer what the
+ * run started with. Null when nothing did, or the run predates pins.
+ */
+export function pinDrift(
+  ctx: EngineContext,
+  run: RunRow,
+  loop: Loop
+): string | null {
+  const recorded = recordedPins(run);
+  if (recorded === null) return null;
+  const now = currentPins(ctx, loop);
+  const changed = [
+    recorded.policy === now.policy
+      ? ''
+      : 'the policy or the invariants in .looprig/config.json',
+    recorded.gates === now.gates ? '' : 'a custom gate under .looprig/gates/',
+  ].filter(part => part !== '');
+  if (changed.length === 0) return null;
+  return `What judges run ${run.id} changed while it was in progress: ${changed.join(', and ')}. A run is held to the rules it started under, so that nothing it is checked by can be edited to let it pass.`;
 }
 
 export function phaseAt(loop: Loop, index: number): Phase {
@@ -414,7 +629,12 @@ export function phaseEntry(
   ctx: EngineContext,
   runId: RunId,
   phaseId: string
-): {seq: number; snapshots: Readonly<Record<string, FileHashes>>} {
+): {
+  seq: number;
+  snapshots: Readonly<Record<string, FileHashes>>;
+  /** Null when no usable record of the working tree was taken at entry. */
+  tree: WorktreeState | null;
+} {
   const entered = latestEventWhere(
     ctx.store.db,
     runId,
@@ -422,13 +642,14 @@ export function phaseEntry(
     '$.phase',
     phaseId
   );
-  if (entered === null) return {seq: 0, snapshots: {}};
+  if (entered === null) return {seq: 0, snapshots: {}, tree: null};
   const parsed = phaseEntryPayloadSchema.safeParse(entered.payload);
   return {
     seq: entered.seq,
     // An unreadable snapshot is treated as absent, which fails the
     // `unchanged` gate closed rather than passing it.
     snapshots: parsed.success ? parsed.data.snapshots : {},
+    tree: parsed.success ? (parsed.data.tree ?? null) : null,
   };
 }
 
@@ -436,7 +657,7 @@ export function lastResults(
   ctx: EngineContext,
   run: RunRow,
   phase: Phase
-): Array<{gate: string; pass: boolean; message: string}> {
+): LastResult[] {
   const {db} = ctx.store;
   const entry = phaseEntry(ctx, run.id, phase.id);
   const scope = and(
@@ -456,6 +677,8 @@ export function lastResults(
     .select({
       gate: gateResults.gate,
       pass: gateResults.pass,
+      evaluated: gateResults.evaluated,
+      enforced: gateResults.enforced,
       message: gateResults.message,
     })
     .from(gateResults)
@@ -503,6 +726,32 @@ export function pendingDecisionsIn(conn: Conn, runId: RunId): DecisionRow[] {
     )
     .orderBy(asc(decisions.eventSeq))
     .all();
+}
+
+/**
+ * The keyed repository memories a gate may read; see
+ * `GateContext.memories`.
+ *
+ * @param runId The run being judged, or null between runs.
+ */
+export function keyedMemories(
+  conn: Conn,
+  prefix: string,
+  runId: RunId | null
+): KeyedMemory[] {
+  return recallByKeyPrefix(conn, prefix, MAX_GATE_MEMORIES).flatMap(memory =>
+    memory.key === null
+      ? []
+      : [
+          {
+            key: memory.key,
+            kind: memory.kind,
+            content: memory.content,
+            createdAt: memory.createdAt,
+            thisRun: runId !== null && memory.sourceRun === runId,
+          },
+        ]
+  );
 }
 
 /** Implements `Engine.cursor`. */

@@ -3,13 +3,18 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   DEFINITION_KINDS,
+  ONBOARD_LOOP,
   PROJECT_DIR,
+  buildProfile,
   definitionJsonSchema,
   findProjectRoot,
+  listSourceTree,
   loadProject,
   type DefinitionKind,
 } from '@looprig/core';
-import {SKILLS_DIR, SKILL_FILE} from '@looprig/harness';
+import {SKILLS_DIR, SKILL_FILE, installFlow, listFlows} from '@looprig/harness';
+import {isLooprigError} from '@looprig/shared';
+import {reportMissingPrograms} from './flow.js';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
@@ -18,6 +23,12 @@ import {
   type CliIo,
   type Command,
 } from '../command.js';
+
+/** The flow every new project starts with. */
+export const DEFAULT_FLOW = 'feature';
+
+/** The flow variables that hold the command that runs the project's tests. */
+const TEST_VARIABLES = ['test_command', 'integration_command'] as const;
 
 /** Where the JSON Schemas are written, inside the project directory. */
 const SCHEMA_DIR = 'schema';
@@ -80,15 +91,69 @@ function isDefinitionKind(value: string): value is DefinitionKind {
   return DEFINITION_KINDS.some(kind => kind === value);
 }
 
+/** What `scaffoldProject` set up beyond the files every project gets. */
+export interface Scaffolded {
+  /** The values the default flow was installed with, by variable. */
+  readonly variables: Readonly<Record<string, string>>;
+  /**
+   * The command that runs the tests, as read from the repository's own
+   * manifests, or null when none was found and the flow's default stands.
+   */
+  readonly testCommand: string | null;
+}
+
+/** What `ensureOnboardFlow` found or did. */
+export const ONBOARD_STATES = [
+  /** Its files were written by this call. */
+  'added',
+  /** Its loop was already in the project. */
+  'present',
+  /** Files it shares with other flows differ here, so it was not installed. */
+  'differs',
+  /** This looprig does not ship it. */
+  'unavailable',
+] as const;
+export type OnboardState = (typeof ONBOARD_STATES)[number];
+
+/**
+ * Makes sure the project has the flow that records what the application is.
+ * Adds files only: one that is already there and differs is left as it is,
+ * and then nothing is written.
+ *
+ * @param root The repository root.
+ */
+export function ensureOnboardFlow(root: string): OnboardState {
+  const loop = path.join(root, PROJECT_DIR, 'loops', `${ONBOARD_LOOP}.json`);
+  if (fs.existsSync(loop)) return 'present';
+  const flow = listFlows().find(found => found.manifest.name === ONBOARD_LOOP);
+  if (flow === undefined) return 'unavailable';
+  try {
+    installFlow(root, flow);
+    return 'added';
+  } catch (error) {
+    if (!isLooprigError(error, 'E_SYNC_CONFLICT')) throw error;
+    return 'differs';
+  }
+}
+
 /**
  * Creates a project directory with an example loop, a report template and
  * the JSON Schemas. Never touches one that already exists.
  *
+ * The default flow's test gates are pointed at the command the repository's
+ * own manifests give for its tests, where they give one.
+ *
  * @param directory The project directory to create (`<root>/.looprig`).
- * @returns false, having changed nothing, if it already exists.
+ * @returns null, having changed nothing, if it already exists.
  */
-export function scaffoldProject(directory: string): boolean {
-  if (fs.existsSync(directory)) return false;
+export function scaffoldProject(directory: string): Scaffolded | null {
+  if (fs.existsSync(directory)) return null;
+  const root = path.dirname(directory);
+  // Read before anything is written here, so the tree is the user's own.
+  const testCommand =
+    buildProfile(root, listSourceTree(root)).commands.find(
+      command => command.purpose === 'test'
+    )?.run ?? null;
   writeJson(path.join(directory, 'loops', 'example.json'), EXAMPLE_LOOP);
   writeJson(path.join(directory, 'artifacts', 'report.json'), EXAMPLE_ARTIFACT);
   fs.writeFileSync(
@@ -98,7 +163,49 @@ export function scaffoldProject(directory: string): boolean {
   writeSchemas(directory);
   // The store is local state, not something to commit.
   fs.writeFileSync(path.join(directory, '.gitignore'), 'state/\n');
-  return true;
+  // A new project comes with the default flow, ready to run and to edit.
+  const flow = listFlows().find(found => found.manifest.name === DEFAULT_FLOW);
+  const installed =
+    flow === undefined
+      ? null
+      : installFlow(root, flow, {
+          variables:
+            testCommand === null
+              ? {}
+              : Object.fromEntries(
+                  TEST_VARIABLES.filter(variable =>
+                    Object.hasOwn(flow.manifest.variables, variable)
+                  ).map(variable => [variable, testCommand])
+                ),
+        });
+  // And with the flow that records what the application is.
+  ensureOnboardFlow(root);
+  return {variables: installed?.variables ?? {}, testCommand};
+}
+
+/**
+ * Says which programs the default flow's gates run that are not installed
+ * here. Call it with what `scaffoldProject` returned.
+ */
+export function reportDefaultFlowTools(
+  io: CliIo,
+  scaffolded: Scaffolded
+): void {
+  reportMissingPrograms(io, DEFAULT_FLOW, scaffolded.variables);
+}
+
+/** Says which command the default flow's test gates run, and how to change it. */
+export function reportTestCommand(io: CliIo, scaffolded: Scaffolded): void {
+  const runs = scaffolded.variables[TEST_VARIABLES[0]];
+  // The default flow is not shipped here, so no gate runs anything.
+  if (runs === undefined) return;
+  io.out(
+    `Its test gates run \`${runs}\`, ${
+      scaffolded.testCommand === null
+        ? 'the default, because no test command could be read from this repository'
+        : 'read from this repository’s manifests'
+    }. Change that with: looprig flow install ${DEFAULT_FLOW} --force --set ${TEST_VARIABLES[0]}="<your command>"`
+  );
 }
 
 /** Reports what a loaded project holds, and what in it cannot work. */
@@ -161,7 +268,8 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'nothing',
     run: ({io}) => {
       const directory = path.join(io.cwd, PROJECT_DIR);
-      if (!scaffoldProject(directory)) {
+      const scaffolded = scaffoldProject(directory);
+      if (scaffolded === null) {
         io.out(`${PROJECT_DIR}/ already exists here. Nothing was changed.`);
         return EXIT_OK;
       }
@@ -169,8 +277,18 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
       io.out(
         `Also: a report template in ${PROJECT_DIR}/artifacts/, and JSON Schemas in ${PROJECT_DIR}/${SCHEMA_DIR}/ so an editor can check your loop files.`
       );
+      io.out(
+        `And the \`${DEFAULT_FLOW}\` flow: a loop that takes a feature from idea to shipping approval, with its skills and commands.`
+      );
+      reportTestCommand(io, scaffolded);
+      io.out(
+        `And the \`${ONBOARD_LOOP}\` flow: an agent surveys this application and records what it is, so every later session starts with that.`
+      );
+      reportDefaultFlowTools(io, scaffolded);
       io.out('Next: looprig start example');
-      io.out('To connect an agent: looprig setup');
+      io.out(
+        'To connect an agent, index the code and write the context files: looprig setup'
+      );
       return EXIT_OK;
     },
   },
@@ -214,8 +332,8 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
     usage: 'looprig status',
     summary: 'Where things stand: cursor, run, phase, gates.',
     needs: 'project',
-    run: ({io, engine}) => {
-      printStatus(io, engine);
+    run: async ({io, engine}) => {
+      await printStatus(io, engine);
       return EXIT_OK;
     },
   },

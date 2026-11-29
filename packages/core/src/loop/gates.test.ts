@@ -57,6 +57,9 @@ function contextFor(
     approvals: () => [],
     artifact: () => null,
     phaseSnapshot: () => ({}),
+    fingerprint: () => null,
+    changes: () => null,
+    memories: () => [],
     ...overrides,
   };
 }

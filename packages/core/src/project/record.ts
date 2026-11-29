@@ -15,13 +15,17 @@ import {
   type ActivityQuery,
 } from '../activity/activity.js';
 import {
+  findAnchor,
+  ledgerTip,
   queryEvents,
   verifyChain,
   type ChainVerdict,
   type EventPage,
   type EventQuery,
+  type LedgerAnchor,
 } from '../store/ledger.js';
 import type {ActivityRow} from '../store/schema.js';
+import {ledgerHead} from '../engine/history.js';
 import {openStore} from '../store/store.js';
 import {findProjectRoot, resolveStoreFile} from './locate.js';
 
@@ -30,10 +34,16 @@ export interface ProjectRecord {
   queryLedger(query?: EventQuery): EventPage;
   /** Checks the ledger's hash chain; see {@link verifyChain}. */
   verifyLedger(): ChainVerdict;
+  /** The newest link of the chain; see {@link ledgerTip}. */
+  ledgerTip(): LedgerAnchor | null;
+  /** Finds a hash kept from earlier in the chain; see {@link findAnchor}. */
+  findAnchor(hash: string): LedgerAnchor | null;
   /** Reads the activity record, newest first. */
   activity(query?: ActivityQuery): ActivityRow[];
   /** Calls and errors per tool or command. */
   activitySummary(runId?: RunId): ActivityCount[];
+  /** The newest ledger event's number; see {@link ledgerHead}. */
+  ledgerHead(): number;
   /** Releases the store. Call it when done; safe to call twice. */
   close(): void;
 }
@@ -48,8 +58,11 @@ export function openRecord(start: string): ProjectRecord {
   return {
     queryLedger: query => queryEvents(store.db, query),
     verifyLedger: () => verifyChain(store.db),
+    ledgerTip: () => ledgerTip(store.db),
+    findAnchor: hash => findAnchor(store.db, hash),
     activity: query => queryActivity(store.db, query),
     activitySummary: runId => summarizeActivity(store.db, runId),
+    ledgerHead: () => ledgerHead(store.db),
     close: () => {
       store.close();
     },

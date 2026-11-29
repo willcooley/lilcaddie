@@ -105,6 +105,25 @@ describe('session-start', () => {
     expect(await hook('claude', 'session-start')).toEqual({output: null});
   });
 
+  it('says what the application is once its profile is built, with no run and nothing remembered', async () => {
+    writeProject();
+    write('package.json', {name: 'acme', scripts: {test: 'vitest run'}});
+    const session = openProject(root, {actor: 'test'});
+    try {
+      await session.engine.refreshCodeMap();
+    } finally {
+      session.close();
+    }
+
+    const reply = await hook('claude', 'session-start');
+
+    const context = JSON.stringify(reply.output);
+    expect(context).toContain('## This application');
+    expect(context).toContain('**acme** — one package (npm).');
+    expect(context).toContain('Commands: test `npm run test`.');
+    expect(context).toContain('The `onboard` loop surveys it');
+  });
+
   it('offers memory even when no run is active', async () => {
     writeProject();
     withEngine(engine =>
@@ -285,6 +304,121 @@ describe('pre-tool', () => {
     ).toEqual({output: null});
   });
 
+  it('refuses an edit to an invariant path, in a phase that protects nothing', async () => {
+    writeProject();
+    write('.env', 'SECRET=1\n');
+    write('.looprig/config.json', {invariants: {protect: ['.env']}});
+    withEngine(engine => engine.startRun('bugfix'));
+    const reply = await hook('claude', 'pre-tool', {
+      tool_name: 'Edit',
+      tool_input: {file_path: '.env'},
+    });
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {
+        permissionDecision: 'deny',
+        permissionDecisionReason: expect.stringContaining(
+          '".env" is protected by this project\'s invariants'
+        ) as string,
+      },
+    });
+    expect(JSON.stringify(reply.output)).toContain('looprig break-glass');
+    // Other files are not its business.
+    expect(
+      await hook('claude', 'pre-tool', {
+        tool_name: 'Edit',
+        tool_input: {file_path: 'src/login.ts'},
+      })
+    ).toEqual({output: null});
+  });
+
+  it('lets an edit to an invariant path through while a break-glass covers it', async () => {
+    writeProject();
+    write('.env', 'SECRET=1\n');
+    write('.looprig/config.json', {invariants: {protect: ['.env']}});
+    withEngine(engine => {
+      engine.startRun('bugfix');
+      engine.breakGlass({
+        reason: 'Rotating the secret is the point of this run.',
+      });
+    });
+    expect(
+      await hook('claude', 'pre-tool', {
+        tool_name: 'Edit',
+        tool_input: {file_path: '.env'},
+      })
+    ).toEqual({output: null});
+  });
+
+  /** A run in a phase whose gate wants `npm test` observed. */
+  function wantingObservedTests(): void {
+    write('.looprig/loops/tested.json', {
+      name: 'tested',
+      phases: [
+        {
+          id: 'test',
+          gates: [
+            {
+              type: 'evidence',
+              kind: 'test-run',
+              observed: true,
+              commands: ['npm test'],
+            },
+          ],
+        },
+      ],
+    });
+    withEngine(engine => engine.startRun('tested'));
+  }
+
+  it('sends a run a gate wants observed through looprig, in each harness’s shape', async () => {
+    wantingObservedTests();
+    const instead = 'looprig observe --kind test-run -- npm test';
+    const claude = await hook('claude', 'pre-tool', {
+      tool_name: 'Bash',
+      tool_input: {command: 'cd app && npm test -- --run'},
+    });
+    expect(claude.output).toMatchObject({
+      hookSpecificOutput: {
+        permissionDecision: 'deny',
+        permissionDecisionReason: expect.stringContaining(instead) as string,
+      },
+    });
+    const codex = await hook('codex', 'pre-tool', {
+      tool_name: 'shell',
+      tool_input: {command: ['bash', '-lc', 'npm test']},
+    });
+    expect(JSON.stringify(codex.output)).toContain(instead);
+    const gemini = await hook('gemini', 'pre-tool', {
+      tool_name: 'run_shell_command',
+      tool_input: {command: 'npm test'},
+    });
+    expect(gemini.output).toMatchObject({
+      decision: 'deny',
+      reason: expect.stringContaining(instead) as string,
+    });
+    // Nothing was recorded from what the agent meant to run.
+    expect(
+      withEngine(engine => engine.queryLedger({kind: 'evidence.added'}).events)
+    ).toEqual([]);
+  });
+
+  it('leaves alone other commands, the run through looprig, and looprig’s own tool', async () => {
+    wantingObservedTests();
+    for (const payload of [
+      {tool_name: 'Bash', tool_input: {command: 'git status'}},
+      {
+        tool_name: 'Bash',
+        tool_input: {command: 'looprig observe --kind test-run -- npm test'},
+      },
+      {
+        tool_name: 'mcp__looprig__evidence_observe',
+        tool_input: {kind: 'test-run', command: 'npm test'},
+      },
+    ]) {
+      expect(await hook('claude', 'pre-tool', payload)).toEqual({output: null});
+    }
+  });
+
   it('finds the files named inside a Codex patch', () => {
     const patch =
       '*** Begin Patch\n*** Update File: test/a.test.ts\n@@\n*** Add File: src/new.ts\n*** End Patch';
@@ -299,6 +433,119 @@ describe('pre-tool', () => {
     expect(targetPaths({file_path: '../elsewhere.ts'}, root, root)).toEqual([]);
     expect(targetPaths('rm -rf', root, root)).toEqual([]);
     expect(targetPaths(null, root, root)).toEqual([]);
+  });
+});
+
+describe('pre-search', () => {
+  /** A project with one source file and one loop. */
+  function writeCode(): void {
+    writeProject();
+    write(
+      'src/auth.ts',
+      'export function login() { return check(); }\nexport function check() { return true; }\n'
+    );
+    write('src/app.ts', "import {login} from './auth.js';\nlogin();\n");
+  }
+
+  const grep = (pattern: string) => ({
+    tool_name: 'Grep',
+    tool_input: {pattern},
+  });
+
+  it('answers a search for a name the map knows, alongside the search', async () => {
+    writeCode();
+
+    const reply = await hook('claude', 'pre-search', grep('login'));
+
+    const context = (
+      reply.output as {hookSpecificOutput?: {additionalContext?: string}}
+    ).hookSpecificOutput?.additionalContext;
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {hookEventName: 'PreToolUse'},
+    });
+    expect(context).toContain('"login" is defined at:');
+    expect(context).toContain('function login — src/auth.ts:1');
+    expect(context).toContain('src/app.ts:2 calls');
+  });
+
+  it('never refuses or changes the search', async () => {
+    writeCode();
+    for (const pattern of ['login', 'TODO.*later', 'nothingCalledThis']) {
+      for (const harness of ['claude', 'gemini'] as const) {
+        const reply = await hook(harness, 'pre-search', grep(pattern));
+        const text = JSON.stringify(reply.output ?? {});
+        expect(text).not.toMatch(/deny|block|permissionDecision|updatedInput/);
+      }
+    }
+  });
+
+  it('points at the map a few times, then goes quiet', async () => {
+    writeCode();
+    const pointers: boolean[] = [];
+    for (let i = 0; i < 5; i++) {
+      const reply = await hook('claude', 'pre-search', grep('TODO.*later'));
+      pointers.push(JSON.stringify(reply.output ?? {}).includes('map_search'));
+    }
+    expect(pointers).toEqual([true, true, true, false, false]);
+  });
+
+  it('stays quiet once the agent has used the map', async () => {
+    writeCode();
+    withEngine(engine =>
+      engine.recordActivity({
+        source: 'mcp',
+        name: 'map_search',
+        ok: true,
+        durationMs: 1,
+      })
+    );
+
+    const reply = await hook('claude', 'pre-search', grep('TODO.*later'));
+
+    expect(reply.output).toBeNull();
+  });
+
+  it('works with no loop running: the map does not depend on one', async () => {
+    writeCode();
+    expect(
+      JSON.stringify((await hook('claude', 'pre-search', grep('check'))).output)
+    ).toContain('function check — src/auth.ts:2');
+  });
+
+  it('fails open outside a project', async () => {
+    const reply = await hook('claude', 'pre-search', grep('login'));
+    expect(reply.output).toBeNull();
+  });
+});
+
+describe('the code map without hooks', () => {
+  it('reaches the agent in the status: what the goal names, and what depends on what changed', async () => {
+    writeProject();
+    write(
+      'src/auth.ts',
+      'export function validateSession() { return true; }\n'
+    );
+    write(
+      'src/app.ts',
+      "import {validateSession} from './auth.js';\nvalidateSession();\n"
+    );
+    const session = openProject(root, {actor: 'test'});
+    try {
+      session.engine.startRun('bugfix', {
+        goal: 'validateSession accepts an expired token',
+      });
+    } finally {
+      session.close();
+    }
+
+    // The status a session starts with: the same text loop_status returns.
+    const reply = await hook('claude', 'session-start');
+    const context = (
+      reply.output as {hookSpecificOutput?: {additionalContext?: string}}
+    ).hookSpecificOutput?.additionalContext;
+
+    expect(context).toContain('## From the code map');
+    expect(context).toContain('function validateSession — src/auth.ts:1');
   });
 });
 
@@ -435,7 +682,7 @@ describe('failing open', () => {
 });
 
 describe('hookConfig', () => {
-  it('wires every event for Claude Code, guarding only tools that write', () => {
+  it('wires every event for Claude Code, guarding tools that write or run a shell', () => {
     const config = hookConfig('claude', 'looprig');
     expect(config?.file).toBe('.claude/settings.json');
     const hooks = config?.content['hooks'] as Record<string, unknown[]>;
@@ -445,14 +692,19 @@ describe('hookConfig', () => {
       'PreToolUse',
       'SessionStart',
       'Stop',
+      'UserPromptSubmit',
     ]);
     expect(hooks['Stop']).toEqual([
       {hooks: [{type: 'command', command: 'looprig hook claude stop'}]},
     ]);
     expect(hooks['PreToolUse']).toEqual([
       {
-        matcher: 'Edit|Write|MultiEdit|NotebookEdit',
+        matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash',
         hooks: [{type: 'command', command: 'looprig hook claude pre-tool'}],
+      },
+      {
+        matcher: 'Grep|Glob',
+        hooks: [{type: 'command', command: 'looprig hook claude pre-search'}],
       },
     ]);
   });
@@ -463,6 +715,7 @@ describe('hookConfig', () => {
     expect(Object.keys(gemini?.content['hooks'] as object).sort()).toEqual([
       'AfterAgent',
       'AfterTool',
+      'BeforeAgent',
       'BeforeTool',
       'SessionStart',
     ]);

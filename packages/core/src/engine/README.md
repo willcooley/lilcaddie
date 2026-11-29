@@ -15,7 +15,11 @@ all take an `EngineContext` (the store, the loops, the policy, the actor).
 | `cursor.ts`        | The compare-and-swap pointer to "where are we"            |
 | `runs.ts`          | Start, pause, resume, abort, end; entering a phase        |
 | `records.ts`       | Evidence, outputs, decisions, human approval              |
-| `advance.ts`       | Evaluate the gates, apply the policy                      |
+| `observe.ts`       | Evidence from a command looprig runs itself; freshness    |
+| `invariants.ts`    | Project-wide protected files, and the human break-glass   |
+| `advance.ts`       | Evaluate the gates and invariants, apply the policy       |
+| `conformance.ts`   | Numbered checks that the record backs what it claims      |
+| `signing.ts`       | Signatures on human-only actions; keys and approvers      |
 | `run_artifacts.ts` | Render and verify a run's artifacts                       |
 | `routing.ts`       | The orchestrator's move between runs                      |
 | `status.ts`        | The read-only view of the current run                     |

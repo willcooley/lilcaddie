@@ -120,6 +120,67 @@ describe('decideAfterGates', () => {
   });
 });
 
+describe('decideAfterGates: what the agent cannot change', () => {
+  it('escalates a gate that could not be judged, before any retry is spent', () => {
+    expect(
+      decideAfterGates({...base, unjudged: true, attempt: 0})
+    ).toMatchObject({action: 'escalate', rule: 'gate.unjudged'});
+  });
+
+  it('lets an approval that is all that is missing speak first', () => {
+    expect(
+      decideAfterGates({...base, awaitingApproval: true, unjudged: true})
+    ).toMatchObject({action: 'escalate', rule: 'gate.approval'});
+  });
+
+  it('never lets an unjudged gate stand in the way of success', () => {
+    // `unjudged` describes failing gates; with none failing it means nothing.
+    expect(
+      decideAfterGates({...base, allPass: true, unjudged: true})
+    ).toMatchObject({action: 'advance'});
+  });
+});
+
+describe('decideAfterGates: the breaker', () => {
+  const guarded = {...DEFAULT_POLICY, stallAfter: 3};
+
+  it('is off unless the policy sets it', () => {
+    expect(DEFAULT_POLICY.stallAfter).toBe(0);
+    expect(decideAfterGates({...base, repeats: 50})).toMatchObject({
+      action: 'retry',
+    });
+  });
+
+  it('escalates at the configured number of identical failures', () => {
+    expect(
+      decideAfterGates({...base, policy: guarded, repeats: 2})
+    ).toMatchObject({action: 'retry'});
+    expect(
+      decideAfterGates({...base, policy: guarded, repeats: 3})
+    ).toMatchObject({action: 'escalate', rule: 'breaker.stalled'});
+  });
+
+  it('escalates even where the phase would have gone back or aborted', () => {
+    // A phase that keeps failing identically is not served by going round
+    // again through an earlier phase either.
+    expect(
+      decideAfterGates({
+        ...base,
+        policy: guarded,
+        repeats: 3,
+        attempt: 9,
+        onFail: {retry: 0, then: {goto: 'plan'}},
+      })
+    ).toMatchObject({action: 'escalate', rule: 'breaker.stalled'});
+  });
+
+  it('gives way to the run budget, which is the harder limit', () => {
+    expect(
+      decideAfterGates({...base, policy: guarded, repeats: 3, iteration: 30})
+    ).toMatchObject({action: 'escalate', rule: 'budget.maxIterations'});
+  });
+});
+
 describe('classifyDecision', () => {
   it('applies a confident two-way door autonomously', () => {
     expect(

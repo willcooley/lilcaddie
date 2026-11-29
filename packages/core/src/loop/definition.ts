@@ -13,6 +13,7 @@ import {
   LooprigError,
   NAME_PATTERN,
   canonicalJson,
+  describeValue,
   sha256,
 } from '@looprig/shared';
 
@@ -28,6 +29,8 @@ const OUTPUT_KEY_PATTERN = /^[a-z][a-zA-Z0-9_-]*$/;
 
 function isValidRegExp(source: string): boolean {
   try {
+    // Compiled only to learn whether it is valid; it is never run here.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(source);
     return true;
   } catch {
@@ -52,12 +55,29 @@ const regexSourceSchema = z
   .min(1)
   .refine(isValidRegExp, 'is not a valid regular expression');
 
-/** Fields every gate accepts. */
+/**
+ * How a gate's result is used. `enforce` (the default) blocks the phase when
+ * the gate fails. `observe` evaluates and records the gate exactly the same
+ * but never blocks: it is how a new gate's false-positive rate is measured
+ * before it is trusted to stop work.
+ */
+export const GATE_MODES = ['enforce', 'observe'] as const;
+export type GateMode = (typeof GATE_MODES)[number];
+
+/**
+ * Fields every gate accepts.
+ *
+ * A field added here must be optional and have no default. A default would
+ * appear in every normalized gate, change every loop's hash, and so strand
+ * every run in progress when looprig is upgraded.
+ */
 const gateBase = {
   /** Stable id for results. Defaults to `<type>:<subject>`. */
   id: z.string().min(1).max(120).optional(),
   /** Replaces the default failure message sent to the agent. */
   message: z.string().min(1).optional(),
+  /** Absent means `enforce`. */
+  mode: z.enum(GATE_MODES).optional(),
 };
 
 const commandGateSchema = z.strictObject({
@@ -117,6 +137,31 @@ const gateSchema = z.discriminatedUnion('type', [
     kind: nameSchema,
     scope: z.enum(['phase', 'run']).default('phase'),
     min: z.number().int().min(1).default(1),
+    /**
+     * Count only evidence looprig observed itself: a command it ran, whose
+     * exit code it saw. Evidence the agent merely reported does not count.
+     */
+    observed: z.boolean().optional(),
+    /** With `observed`: the exit code a counted run must have. Absent: 0. */
+    expectExit: z.number().int().optional(),
+    /**
+     * With `observed`: whether a counted run must be of the working tree as
+     * it is now, so an edit after the run makes it stale. Absent: true.
+     */
+    fresh: z.boolean().optional(),
+    /**
+     * With `observed`: refuse a run that proves little, such as one that
+     * executed no tests. Absent: such a run counts, with a caveat.
+     */
+    rejectWeak: z.boolean().optional(),
+    /**
+     * With `observed`: the commands whose run this gate asks for. Only a run
+     * of exactly one of them counts, so `true` exiting 0 does not stand in
+     * for the tests. The pre-tool hook also sends an agent that starts one
+     * of them in its own shell back to run it through looprig. Absent: any
+     * observed command of the kind counts.
+     */
+    commands: z.array(z.string().trim().min(1)).min(1).optional(),
   }),
   z.strictObject({
     ...gateBase,
@@ -126,6 +171,12 @@ const gateSchema = z.discriminatedUnion('type', [
   z.strictObject({
     ...gateBase,
     type: z.literal('unchanged'),
+    paths: globsSchema,
+  }),
+  z.strictObject({
+    ...gateBase,
+    type: z.literal('scope'),
+    /** The only paths that may change while the phase is worked on. */
     paths: globsSchema,
   }),
   z.strictObject({...gateBase, type: z.literal('approval')}),
@@ -172,6 +223,12 @@ const phaseSchema = z.strictObject({
   onFail: onFailSchema.optional(),
   /** Paths that must be byte-identical at phase exit to phase entry. */
   protect: z.array(globSchema).default([]),
+  /**
+   * The only paths that may change during the phase: the inverse of
+   * `protect`. Optional with no default, so a loop that does not use it
+   * hashes as it always did.
+   */
+  allow: z.array(globSchema).min(1).optional(),
   /** Artifacts rendered before this phase's gates are evaluated. */
   artifacts: z.array(nameSchema).default([]),
   outputs: z
@@ -235,6 +292,67 @@ export interface Loop extends Readonly<Omit<LoopSpec, 'phases' | '$schema'>> {
 
 /** Id of the implicit gate that enforces a phase's `protect` paths. */
 export const PROTECT_GATE_ID = 'protect';
+/** Id of the implicit gate that enforces a phase's `allow` paths. */
+export const ALLOW_GATE_ID = 'allow';
+/**
+ * Id of the gate result for the project's invariants. It is not a gate of any
+ * loop: the engine judges it for every phase of every run, so a loop file
+ * cannot leave it out. A loop may not use the id for a gate of its own.
+ */
+export const INVARIANT_GATE_ID = 'invariant';
+
+/** A command line with its whitespace settled, for comparing two of them. */
+export function normalizeCommand(command: string): string {
+  return command.trim().replace(/\s+/g, ' ');
+}
+
+/** Where one command ends and the next begins in a shell line. */
+const SHELL_SEPARATORS = /&&|\|\||[;|\n]/;
+
+/** A run a phase wants looprig to observe, found in a shell line. */
+export interface WantedRun {
+  /** The evidence kind the gate asks for. */
+  readonly kind: string;
+  /** The command exactly as the gate names it. */
+  readonly command: string;
+}
+
+/**
+ * Finds, in a shell line an agent is about to run, a command that a gate of
+ * the phase wants looprig to observe (an evidence gate's `commands`).
+ *
+ * The line is read only as far as splitting it at `&&`, `||`, `;`, `|` and
+ * newlines: a part that is the command, or starts with it and goes on with
+ * arguments, is a hit. A run that is already going through looprig starts
+ * with `looprig`, so it is never one.
+ *
+ * @returns null when no part of the line is a wanted run.
+ */
+export function wantedRunIn(
+  phase: {readonly gates: readonly GateSpec[]},
+  shellLine: string
+): WantedRun | null {
+  const parts = shellLine.split(SHELL_SEPARATORS).map(normalizeCommand);
+  for (const gate of phase.gates) {
+    if (gate.type !== 'evidence' || gate.observed !== true) continue;
+    for (const declared of gate.commands ?? []) {
+      const command = normalizeCommand(declared);
+      if (
+        parts.some(part => part === command || part.startsWith(`${command} `))
+      ) {
+        return {kind: gate.kind, command};
+      }
+    }
+  }
+  return null;
+}
+
+/** Whether a failing result of this gate blocks its phase. */
+export function isEnforced(gate: {
+  readonly mode?: GateMode | undefined;
+}): boolean {
+  return gate.mode !== 'observe';
+}
 
 function defaultGateId(gate: GateSpec): string {
   switch (gate.type) {
@@ -250,6 +368,8 @@ function defaultGateId(gate: GateSpec): string {
       return `output:${gate.key}`;
     case 'unchanged':
       return `unchanged:${gate.paths.join(',')}`.slice(0, 120);
+    case 'scope':
+      return `scope:${gate.paths.join(',')}`.slice(0, 120);
     case 'approval':
       return 'approval';
     case 'artifact':
@@ -271,8 +391,12 @@ function definitionError(source: string, problem: string, hint: string): never {
  * follow the output's name ("must be a number, got …"), or null when valid.
  */
 export function checkOutput(spec: OutputSpec, value: unknown): string | null {
-  const shown = canonicalJson(value);
+  const shown = describeValue(value);
   if (typeof value !== spec.type) return `must be a ${spec.type}, got ${shown}`;
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    // NaN is a `number` to typeof, and would be stored as null.
+    return `must be a finite number, got ${shown}`;
+  }
   if (spec.enum && !spec.enum.some(allowed => allowed === value)) {
     const allowed = spec.enum.map(v => canonicalJson(v)).join(', ');
     return `must be one of ${allowed}, got ${shown}`;
@@ -280,6 +404,9 @@ export function checkOutput(spec: OutputSpec, value: unknown): string | null {
   if (
     spec.pattern !== undefined &&
     typeof value === 'string' &&
+    // The pattern is the loop file's, which a person owns; it was checked to
+    // be a valid expression when the file was loaded.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     !new RegExp(spec.pattern).test(value)
   ) {
     return `must match /${spec.pattern}/, got ${shown}`;
@@ -318,8 +445,39 @@ function normalizePhase(spec: PhaseSpec, source: string): Phase {
   if (spec.protect.length > 0) {
     gates.push({type: 'unchanged', paths: spec.protect, id: PROTECT_GATE_ID});
   }
+  if (spec.allow !== undefined) {
+    gates.push({type: 'scope', paths: spec.allow, id: ALLOW_GATE_ID});
+  }
   const seen = new Set<string>();
   for (const gate of gates) {
+    if (gate.id === INVARIANT_GATE_ID) {
+      definitionError(
+        where,
+        `a gate uses the id "${INVARIANT_GATE_ID}", which is reserved for the project's invariants.`,
+        'Give the gate another `id`. Invariants are set in .looprig/config.json and apply to every phase.'
+      );
+    }
+    if (gate.type === 'approval' && gate.mode === 'observe') {
+      definitionError(
+        where,
+        'an approval gate is in observe mode, where it would never wait for anyone.',
+        'Remove `mode` from the approval gate, or remove the gate.'
+      );
+    }
+    if (
+      gate.type === 'evidence' &&
+      gate.observed !== true &&
+      (gate.expectExit !== undefined ||
+        gate.fresh !== undefined ||
+        gate.rejectWeak !== undefined ||
+        gate.commands !== undefined)
+    ) {
+      definitionError(
+        where,
+        `evidence gate "${gate.id}" sets expectExit, fresh, rejectWeak or commands without "observed": true.`,
+        'Those options describe a command looprig ran. Add "observed": true, or remove them.'
+      );
+    }
     if (seen.has(gate.id)) {
       definitionError(
         where,

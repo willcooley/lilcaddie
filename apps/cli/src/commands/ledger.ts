@@ -52,19 +52,64 @@ export const LEDGER_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'ledger verify': {
-    usage: 'looprig ledger verify',
-    summary: 'Check the ledger has not been altered.',
+    usage: 'looprig ledger verify [--expect-head <hash>]',
+    summary:
+      'Check the ledger has not been altered. --expect-head: and still holds a head you kept.',
+    options: {'expect-head': {type: 'string'}},
     needs: 'record',
-    run: ({io, record}) => {
+    run: ({io, args, record}) => {
       const verdict = record.verifyLedger();
-      if (verdict.ok) {
-        io.out(`✓ ${verdict.count} events; the chain is intact.`);
+      if (!verdict.ok) {
+        io.out(
+          `✗ The ledger is broken at event #${verdict.brokenAt}: ${verdict.problem}.`
+        );
+        return EXIT_NOT_YET;
+      }
+      io.out(`✓ ${verdict.count} events; the chain is intact.`);
+      if (verdict.count > 0) io.out(`  head: ${verdict.head}`);
+      const expected = text(args, 'expect-head');
+      if (expected === undefined) {
+        // An intact chain could still be a different chain: one rebuilt from
+        // nothing verifies too. Only a head kept elsewhere tells them apart.
+        if (verdict.count > 0) {
+          io.out(
+            '  Keep that hash somewhere this store cannot be written from, and check it later with --expect-head.'
+          );
+        }
         return EXIT_OK;
       }
+      const anchor = record.findAnchor(expected);
+      if (anchor === null) {
+        io.out(
+          `✗ No event in this ledger has the hash ${expected}. The chain is intact, but it is not the history that hash was taken from.`
+        );
+        return EXIT_NOT_YET;
+      }
       io.out(
-        `✗ The ledger is broken at event #${verdict.brokenAt}: ${verdict.problem}.`
+        `✓ ${expected} is event #${anchor.seq}: the history up to it is the one you kept, with ${verdict.count - anchor.seq} event(s) since.`
       );
-      return EXIT_NOT_YET;
+      return EXIT_OK;
+    },
+  },
+
+  conformance: {
+    usage: 'looprig conformance',
+    summary:
+      'Check the record backs what it claims: chain, gates, approvals, artifacts.',
+    needs: 'project',
+    run: ({io, engine}) => {
+      const checks = engine.conformance();
+      for (const check of checks) {
+        io.out(`${check.pass ? '✓' : '✗'} ${check.id} ${check.title}`);
+        io.out(`    ${check.detail}`);
+      }
+      const failed = checks.filter(check => !check.pass).length;
+      io.out(
+        failed === 0
+          ? `conformant: ${checks.length} of ${checks.length} checks pass.`
+          : `not conformant: ${failed} of ${checks.length} checks fail.`
+      );
+      return failed === 0 ? EXIT_OK : EXIT_NOT_YET;
     },
   },
 

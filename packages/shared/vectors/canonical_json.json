@@ -1,0 +1,210 @@
+{
+  "description": "Golden vectors for canonicalJson. Each `input` must serialize to exactly `canonical`, whose SHA-256 (of its UTF-8 bytes) is `sha256`. Every ledger hash depends on these bytes: a vector that stops passing means existing ledgers no longer verify.",
+  "vectors": [
+    {
+      "name": "empty object",
+      "input": {},
+      "canonical": "{}",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "empty array",
+      "input": [],
+      "canonical": "[]",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "name": "null",
+      "input": null,
+      "canonical": "null",
+      "sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "keys are sorted at every depth",
+      "input": {
+        "b": 1,
+        "a": {
+          "d": 2,
+          "c": 3
+        }
+      },
+      "canonical": "{\"a\":{\"c\":3,\"d\":2},\"b\":1}",
+      "sha256": "78d48859c3252943aab7306f76c80f3f07783582e05ab8f944ce0696f2dbfc67"
+    },
+    {
+      "name": "arrays keep their order",
+      "input": [3, 1, 2],
+      "canonical": "[3,1,2]",
+      "sha256": "51bda7ab4e44726cde71fcb6e4b515357059bb6b6dd5146d1fc50f73f11678c6"
+    },
+    {
+      "name": "no whitespace is written",
+      "input": {
+        "a": [
+          1,
+          {
+            "b": null
+          }
+        ],
+        "c": "x y"
+      },
+      "canonical": "{\"a\":[1,{\"b\":null}],\"c\":\"x y\"}",
+      "sha256": "663c8d59ec12269668d570f120ebc846d86b1ce5cdfef9fffe9b49abaf771ef9"
+    },
+    {
+      "name": "booleans and null",
+      "input": {
+        "t": true,
+        "f": false,
+        "n": null
+      },
+      "canonical": "{\"f\":false,\"n\":null,\"t\":true}",
+      "sha256": "22e00dc2f7b01420f940fbdbfbdf34fa0667cc6500186495023ba37722cbd05e"
+    },
+    {
+      "name": "integers are written without a fraction",
+      "input": {
+        "a": 1,
+        "b": -7,
+        "c": 0,
+        "d": 1000
+      },
+      "canonical": "{\"a\":1,\"b\":-7,\"c\":0,\"d\":1000}",
+      "sha256": "25b4584fbdebd6f4cc681df9a7e8c07fec47664bf78a1f0fb1bf2459cba28901"
+    },
+    {
+      "name": "a whole-valued float is written as an integer",
+      "input": {
+        "a": 1,
+        "b": 100
+      },
+      "canonical": "{\"a\":1,\"b\":100}",
+      "sha256": "2924dfbd81888f6543b9a6b2c19e195e86f7f66273bc6122b7c23b3dc1497d73"
+    },
+    {
+      "name": "negative zero is written as zero",
+      "input": {
+        "a": 0
+      },
+      "canonical": "{\"a\":0}",
+      "sha256": "45b619e97b5d9b029af4522e9ffb02fa99ff2bf226c82ee22a7cc10269a557e8"
+    },
+    {
+      "name": "fractions use the shortest form that round-trips",
+      "input": {
+        "a": 0.1,
+        "b": 1.5,
+        "c": 0.30000000000000004
+      },
+      "canonical": "{\"a\":0.1,\"b\":1.5,\"c\":0.30000000000000004}",
+      "sha256": "e7bad4eb14ce4a7c13780ed2da63838d94f87537361ce517573629eab539cd33"
+    },
+    {
+      "name": "large and small magnitudes use exponents",
+      "input": {
+        "a": 1e21,
+        "b": 1e-7,
+        "c": 123456789012345680000
+      },
+      "canonical": "{\"a\":1e+21,\"b\":1e-7,\"c\":123456789012345680000}",
+      "sha256": "84d16cbb89060feb3acc33eef1ca66563f13612303991334d536026282fcf8cc"
+    },
+    {
+      "name": "the largest safe integer",
+      "input": {
+        "a": 9007199254740991
+      },
+      "canonical": "{\"a\":9007199254740991}",
+      "sha256": "a9af4cfcb37cc6c571d3b396a59af5f6e42c8ea43d06cafc89705e3fb495649d"
+    },
+    {
+      "name": "control characters are escaped in lower case",
+      "input": {
+        "a": "line\nbreak\ttab\u0001\u001f"
+      },
+      "canonical": "{\"a\":\"line\\nbreak\\ttab\\u0001\\u001f\"}",
+      "sha256": "5fdc9f43ac1b27f29b522988cb975e2994c4a1a6e58d2e17d8fcb7f975dfc2b3"
+    },
+    {
+      "name": "quotes and backslashes are escaped",
+      "input": {
+        "a": "say \"hi\" \\ bye"
+      },
+      "canonical": "{\"a\":\"say \\\"hi\\\" \\\\ bye\"}",
+      "sha256": "4e91ad468dded07f8c179571d65f17e1c1b9965ab1a99ac169d1cd84cab8d70f"
+    },
+    {
+      "name": "non-ASCII text is written raw, not escaped",
+      "input": {
+        "a": "héllo → 世界"
+      },
+      "canonical": "{\"a\":\"héllo → 世界\"}",
+      "sha256": "c6fc193210be4ada58e27e1d9d9b3dac0aeb46420569acb5920dcda8847f8062"
+    },
+    {
+      "name": "characters outside the BMP are written raw",
+      "input": {
+        "a": "😀"
+      },
+      "canonical": "{\"a\":\"😀\"}",
+      "sha256": "8da70d6db48a3dc32fa9526602b4970d2eb551ffbbb8c497d97e4cb24f637d04"
+    },
+    {
+      "name": "keys sort by UTF-16 code unit, so an astral key sorts before U+FFFF",
+      "input": {
+        "￿": 1,
+        "😀": 2,
+        "a": 3
+      },
+      "canonical": "{\"a\":3,\"😀\":2,\"￿\":1}",
+      "sha256": "ebf795fac6c6f147f5c5267b4c3716b79e232b10810c39bf697846d06bb6e2db"
+    },
+    {
+      "name": "keys that differ only in case",
+      "input": {
+        "b": 1,
+        "B": 2,
+        "a": 3,
+        "A": 4
+      },
+      "canonical": "{\"A\":4,\"B\":2,\"a\":3,\"b\":1}",
+      "sha256": "07ef08f01b496e1c02f78ac6ff33df9938cec88da07c3c15b317776325597d79"
+    },
+    {
+      "name": "integer-like keys come first, in numeric order, as in any JavaScript object",
+      "input": {
+        "1": 3,
+        "9": 2,
+        "10": 1,
+        "b": 0,
+        "a": 4
+      },
+      "canonical": "{\"1\":3,\"9\":2,\"10\":1,\"a\":4,\"b\":0}",
+      "sha256": "1fb6fb934c4b52e40bb8127dfa5de8b5841420745b58c5fff9a1df8db13a13b3"
+    },
+    {
+      "name": "an empty key and an empty string",
+      "input": {
+        "": ""
+      },
+      "canonical": "{\"\":\"\"}",
+      "sha256": "86cfeee6df382a203f626305afbca44d228cac67acd151ccf2db29530c548fea"
+    },
+    {
+      "name": "a ledger event body",
+      "input": {
+        "seq": 1,
+        "run_id": null,
+        "kind": "run.started",
+        "actor": "cli:someone",
+        "payload": {
+          "loop": "bugfix",
+          "goal": "Fix it"
+        },
+        "created_at": "2026-01-02T03:04:05.000Z"
+      },
+      "canonical": "{\"actor\":\"cli:someone\",\"created_at\":\"2026-01-02T03:04:05.000Z\",\"kind\":\"run.started\",\"payload\":{\"goal\":\"Fix it\",\"loop\":\"bugfix\"},\"run_id\":null,\"seq\":1}",
+      "sha256": "3002c12c949e3951ed4de5fc1898639c5fcd3ceedb766f6a931c24648ae0fa2f"
+    }
+  ]
+}

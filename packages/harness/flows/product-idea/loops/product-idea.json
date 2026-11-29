@@ -1,0 +1,320 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "product-idea",
+  "description": "A product idea from a rough thought to a go or no-go decision. No code is written. Documents live in docs/products/<slug>/, and the first version comes out as a list of features, each ready for a feature run.",
+  "budget": {
+    "maxIterations": 150
+  },
+  "phases": [
+    {
+      "id": "idea",
+      "title": "Idea",
+      "skill": "product-idea-idea",
+      "instructions": "Capture the idea in one page: what it is, who has the problem, what they do today, and why now. Choose a slug and set it as the `slug` output first: every later document lives in docs/products/<slug>/. Do not improve or judge the idea yet.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for the product idea. It names the idea's folder."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "products",
+            "doc": "idea",
+            "sections": [
+              "The idea",
+              "Who has the problem",
+              "What they do today",
+              "Why now"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "problem",
+      "title": "Problem",
+      "skill": "product-idea-problem",
+      "instructions": "Write problem.md: the problem in one sentence, the users, what is actually known with its source, and every unproven belief the idea rests on as numbered assumptions (A-1, ...). Keep belief and evidence apart.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "products",
+            "doc": "problem",
+            "sections": [
+              "Problem statement",
+              "Users",
+              "Evidence",
+              "Assumptions"
+            ],
+            "ids": "A",
+            "minIds": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Market research",
+      "skill": "product-idea-research",
+      "instructions": "Find out what already solves this problem. Search online; list the options including \"do nothing\"; compare them with evidence; and write research.md with the page each claim comes from. Record what you searched and found as evidence of kind `research`. If something already solves it well, say so.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "products",
+            "doc": "research",
+            "sections": [
+              "Question",
+              "Options",
+              "Comparison",
+              "Recommendation",
+              "Sources"
+            ],
+            "ids": "OPT",
+            "minIds": 3,
+            "links": 3
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "research"
+        }
+      ]
+    },
+    {
+      "id": "solution",
+      "title": "Solution",
+      "skill": "product-idea-solution",
+      "instructions": "Write solution.md from the user's side: the value proposition, how it works step by step, how it differs from every option the research found (name each OPT id), and what it will not do. No technology choices.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "products",
+            "doc": "solution",
+            "sections": [
+              "Value proposition",
+              "How it works",
+              "What makes it different",
+              "Not doing"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "products",
+            "from": "research",
+            "ids": "OPT",
+            "in": ["solution"]
+          },
+          "id": "trace:OPT:research>solution"
+        }
+      ]
+    },
+    {
+      "id": "scope",
+      "title": "First version",
+      "skill": "product-idea-scope",
+      "instructions": "Cut the solution to the smallest first version: features numbered F-1, F-2, ... (seven at most), each naming the user it serves and the assumption it tests; what is left out; success measures as numbers with dates; and the order to build in.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "products",
+            "doc": "scope",
+            "sections": [
+              "Features",
+              "Out of the first version",
+              "Success measures",
+              "Order"
+            ],
+            "ids": "F"
+          }
+        }
+      ]
+    },
+    {
+      "id": "risks",
+      "title": "Risks and tests",
+      "skill": "product-idea-risks",
+      "instructions": "Write risks.md: for every assumption (each A id), what happens if it is false, the cheapest test that needs no product built, and the result that would stop the idea, decided now. Add feasibility, costs, and which assumption to test first.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "products",
+            "doc": "risks",
+            "sections": [
+              "Riskiest assumptions",
+              "Feasibility",
+              "Costs",
+              "Order of testing"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "products",
+            "from": "problem",
+            "ids": "A",
+            "in": ["risks"]
+          },
+          "id": "trace:A:problem>risks"
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "title": "Security and privacy",
+      "skill": "product-idea-security",
+      "instructions": "Write security.md: the data the product would hold and how sensitive it is, the privacy and legal duties that brings, how it could be abused (numbered AB-1, ...), and the security the first version would need, related to the OWASP Top 10:2025 where one applies.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "products",
+            "doc": "security",
+            "sections": [
+              "Data handled",
+              "Privacy and regulation",
+              "Abuse cases",
+              "Security requirements"
+            ],
+            "ids": "AB"
+          }
+        }
+      ]
+    },
+    {
+      "id": "brief",
+      "title": "Brief",
+      "skill": "product-idea-brief",
+      "instructions": "Write brief.md: the one page a person decides from, drawn only from the earlier documents, listing every feature of the first version (each F id), the riskiest assumption and its test, and the open questions. Set `recommendation` to go, no-go or more-research.",
+      "outputs": {
+        "recommendation": {
+          "enum": ["go", "no-go", "more-research"],
+          "description": "What the documents support. The decision itself is a human's."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "products",
+            "doc": "brief",
+            "sections": [
+              "Summary",
+              "Problem and users",
+              "What exists",
+              "Solution",
+              "First version",
+              "Risks",
+              "Open questions",
+              "Recommendation"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "products",
+            "from": "scope",
+            "ids": "F",
+            "in": ["brief"]
+          },
+          "id": "trace:F:scope>brief"
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "products",
+            "from": "security",
+            "ids": "AB",
+            "in": ["brief"]
+          },
+          "id": "trace:AB:security>brief"
+        }
+      ]
+    },
+    {
+      "id": "audit",
+      "title": "Audit",
+      "skill": "product-idea-audit",
+      "instructions": "Read-only: change no other document. Check the brief against the documents behind it: every assumption tested, every option answered, every feature listed, every claim sourced. Write audit.md and set `audit_verdict`.",
+      "protect": [
+        "docs/products/*/idea.md",
+        "docs/products/*/problem.md",
+        "docs/products/*/research.md",
+        "docs/products/*/solution.md",
+        "docs/products/*/scope.md",
+        "docs/products/*/risks.md",
+        "docs/products/*/security.md",
+        "docs/products/*/brief.md"
+      ],
+      "artifacts": ["product-idea-report"],
+      "outputs": {
+        "audit_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if the brief is consistent and its claims are sourced."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "products",
+            "doc": "audit",
+            "sections": ["Consistency", "Evidence check", "Findings", "Verdict"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "audit_verdict",
+            "equals": "pass"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "decision",
+      "title": "Decision",
+      "skill": "product-idea-decision",
+      "instructions": "The idea is written up and audited. Give the person deciding the recommendation, the strongest reason for and against, and the first assumption to test, pointing at brief.md. Then end your turn. Only a human decides: approval is a \"go\".",
+      "artifacts": ["product-idea-report"],
+      "gates": [
+        {
+          "type": "artifact",
+          "name": "product-idea-report"
+        },
+        {
+          "type": "approval"
+        }
+      ]
+    }
+  ]
+}

@@ -74,6 +74,10 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
+                    },
                     "type": {
                       "type": "string",
                       "const": "command"
@@ -120,6 +124,10 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
+                    },
                     "type": {
                       "type": "string",
                       "const": "file"
@@ -159,6 +167,10 @@
                     "message": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
                     },
                     "type": {
                       "type": "string",
@@ -209,6 +221,10 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
+                    },
                     "type": {
                       "type": "string",
                       "const": "evidence"
@@ -227,6 +243,28 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
+                    },
+                    "observed": {
+                      "type": "boolean"
+                    },
+                    "expectExit": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "fresh": {
+                      "type": "boolean"
+                    },
+                    "rejectWeak": {
+                      "type": "boolean"
+                    },
+                    "commands": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
                     }
                   },
                   "required": ["type", "kind"],
@@ -243,6 +281,10 @@
                     "message": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
                     },
                     "type": {
                       "type": "string",
@@ -267,6 +309,10 @@
                     "message": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
                     },
                     "type": {
                       "type": "string",
@@ -304,6 +350,50 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "scope"
+                    },
+                    "paths": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["type", "paths"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
+                    },
                     "type": {
                       "type": "string",
                       "const": "approval"
@@ -323,6 +413,10 @@
                     "message": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
                     },
                     "type": {
                       "type": "string",
@@ -347,6 +441,10 @@
                     "message": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["enforce", "observe"]
                     },
                     "type": {
                       "type": "string",
@@ -403,6 +501,14 @@
           },
           "protect": {
             "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "allow": {
+            "minItems": 1,
             "type": "array",
             "items": {
               "type": "string",

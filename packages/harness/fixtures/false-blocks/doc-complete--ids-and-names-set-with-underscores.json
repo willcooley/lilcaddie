@@ -1,0 +1,18 @@
+{
+  "gate": "doc-complete",
+  "why": "Every acceptance criterion is numbered and both risks are named. The author emphasises with underscores, so the ids read __AC-1__ and the names _A01_. That is bold and italics in Markdown, exactly as asterisks are: the ids and names are all there.",
+  "seen": "Found by reading the gate, 2026-11-28, and reproduced against it before the fix. Not taken from a run.",
+  "options": {
+    "doc": "spec",
+    "sections": ["Acceptance criteria"],
+    "ids": "AC",
+    "minIds": 2,
+    "mentions": ["A01", "A02"]
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/spec.md": "## Acceptance criteria\n\n- __AC-1__ The file downloads.\n- __AC-2__ Dates are ISO 8601.\n\n## Security\n\n- _A01_ Access control: the export checks the session like every other route.\n- _A02_ Cryptography: does not apply, nothing is stored.\n"
+  }
+}

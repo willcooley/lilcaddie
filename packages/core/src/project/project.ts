@@ -2,7 +2,8 @@
  * Loads a looprig project from disk and assembles an engine for it.
  *
  *   .looprig/
- *     config.json            optional: policy overrides
+ *     config.json            optional: policy overrides and invariants
+ *     approvers.json         optional: whose signatures count
  *     loops/<name>.json      loop definitions
  *     orchestrator.json      optional: routing rules
  *     artifacts/<name>.json  { "output": "...", "template": "<file>" }
@@ -35,7 +36,14 @@ import {
   parseArtifactTemplate,
   type ArtifactTemplate,
 } from '../artifact/artifact.js';
-import {Engine} from '../engine/engine.js';
+import {
+  Engine,
+  loadApprovers,
+  loadSigner,
+  type Approver,
+  type Invariants,
+  type Signer,
+} from '../engine/engine.js';
 import {loopJsonSchema, parseLoop, type Loop} from '../loop/definition.js';
 import type {GateRegistry} from '../loop/gates.js';
 import {DEFAULT_POLICY, type Policy} from '../loop/policy.js';
@@ -44,7 +52,7 @@ import {
   parseOrchestrator,
   type Orchestrator,
 } from '../orchestrator/routes.js';
-import {loadCustomGates} from './custom_gates.js';
+import {hashGateFiles, loadCustomGates} from './custom_gates.js';
 import {openStore, type Store} from '../store/store.js';
 import {PROJECT_DIR, findProjectRoot, resolveStoreFile} from './locate.js';
 
@@ -58,9 +66,21 @@ const configSchema = z.strictObject({
       maxIterations: z.number().int().min(1).max(1_000),
       minConfidence: z.number().min(0).max(1),
       oneWayRequiresApproval: z.boolean(),
+      /** Escalate after this many identical failures running. 0: never. */
+      stallAfter: z.number().int().min(0).max(20),
     })
     .partial()
     .default({}),
+  /**
+   * Rules that hold in every phase of every loop. No loop file can relax
+   * them; only a human's break-glass can, for one run and a limited time.
+   */
+  invariants: z
+    .strictObject({
+      /** Globs of files no run may add, change or remove. */
+      protect: z.array(z.string().min(1)).default([]),
+    })
+    .default({protect: []}),
 });
 
 /** An artifact's JSON file: where it is written and which file is its body. */
@@ -110,8 +130,14 @@ export interface Project {
   readonly orchestrator: Orchestrator | null;
   readonly artifacts: ReadonlyMap<string, ArtifactTemplate>;
   readonly policy: Policy;
+  /** Project-wide rules from `config.json` that no loop can relax. */
+  readonly invariants: Invariants;
+  /** Whose signatures count, from `approvers.json`. Empty: none required. */
+  readonly approvers: readonly Approver[];
   /** Custom gates from `.looprig/gates/`. Listed here; run only when judged. */
   readonly gates: GateRegistry;
+  /** Every file under `.looprig/gates/`, with its hash, as loaded. */
+  readonly gateFiles: Readonly<Record<string, string>>;
 }
 
 export interface OpenProject {
@@ -266,6 +292,7 @@ export function loadProject(start: string): Project {
   const directory = path.join(root, PROJECT_DIR);
 
   let policy = DEFAULT_POLICY;
+  let invariants: Invariants = {protect: []};
   const configFile = path.join(directory, 'config.json');
   if (fs.existsSync(configFile)) {
     const label = `${PROJECT_DIR}/config.json`;
@@ -280,6 +307,7 @@ export function loadProject(start: string): Project {
     // The schema leaves unset keys absent, so only what the file states
     // replaces a default.
     policy = {...DEFAULT_POLICY, ...parsed.data.policy};
+    invariants = parsed.data.invariants;
   }
 
   const loops = loadLoops(directory);
@@ -299,7 +327,10 @@ export function loadProject(start: string): Project {
     orchestrator,
     artifacts: loadArtifacts(directory),
     policy,
+    invariants,
+    approvers: loadApprovers(directory),
     gates: loadCustomGates(directory),
+    gateFiles: hashGateFiles(directory),
   };
 }
 
@@ -314,6 +345,12 @@ export function openProject(
   options: {
     readonly actor?: string | undefined;
     readonly gates?: GateRegistry | undefined;
+    /**
+     * Supplies the acting user's signing key, in place of reading it from
+     * its file when a person acts. A command line passes one it unlocked
+     * with a passphrase the person typed.
+     */
+    readonly signer?: (() => Signer | null) | undefined;
   } = {}
 ): OpenProject {
   const project = loadProject(start);
@@ -326,6 +363,14 @@ export function openProject(
       // A gate passed in code replaces a file of the same name.
       gates: {...project.gates, ...options.gates},
       policy: project.policy,
+      invariants: project.invariants,
+      approvers: project.approvers,
+      // Called with nothing: a key that has a passphrase then refuses, which
+      // is right wherever nobody was asked for it.
+      signer: options.signer ?? (() => loadSigner()),
+      // Read when asked, not now: a gate file may be edited while this
+      // engine is held, and the pin must see what the gate runner will.
+      gateFiles: () => hashGateFiles(path.join(project.root, PROJECT_DIR)),
       actor: options.actor,
       orchestrator: project.orchestrator ?? undefined,
       artifacts: project.artifacts,

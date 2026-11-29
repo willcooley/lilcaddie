@@ -41,6 +41,28 @@ harness → autonomous driver → sandbox.
 
 Known rough edges:
 
+- A run in the agent's own shell is never recorded as observed, and will
+  not be: a hook payload carries no exit code, and anyone can write one.
+  Instead, for a gate that names its `commands`, the pre-tool hook refuses
+  the run and gives the `looprig observe` line to use. That routing has not
+  run inside a real harness, the shell-tool names for Codex and Gemini CLI
+  are from their documentation, and a command wrapped in something the hook
+  does not split on (`sh -c "npm test"`, `env CI=1 npm test`) goes past it;
+  the gate then fails and says what to run.
+- Freshness of observed evidence and a phase's `allow` both need a git
+  working tree. Outside one they cannot be judged, and say so.
+- A signing key with a passphrase cannot be used by an agent that only
+  reads the file. It can still be used by one that watches the person type
+  the passphrase or replaces the looprig program. Closing that needs the
+  sandbox, or a key held by the operating system or a hardware token. A key
+  without a passphrase proves only that the key was used. The prompt reads
+  the terminal in raw mode and has been tested only through an injected
+  reader, not typed into at a real terminal.
+- The false-block corpus (`packages/harness/fixtures/false-blocks/`) holds
+  13 cases: 4 seeds, and 9 faults found by reading the shared gates and
+  reproduced before they were fixed. None comes from a run: no gate has yet
+  been recorded blocking someone's actual work.
+
 - Commands from `agents.toml` have only been fetched from local and
   `file://` sources. Fetch one from GitHub, and run dotagents itself against
   a file that carries looprig's tables.
@@ -52,8 +74,29 @@ Known rough edges:
 - No hook has run inside a real harness, and the layouts `sync` writes for
   Codex, Gemini CLI and OpenCode follow documentation only.
 - OpenCode gets no hooks: it loads plugins, and looprig does not generate one.
-- `sync` copies skills and commands; it does not yet generate a context file
-  (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) or write the MCP entry.
+- `setup` and `update` keep a block in each harness's context file
+  (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`), and `sync` keeps a block that
+  is there in line with the recorded commands (`sync --check` reports one
+  that is not). Claude Code has been seen to load the block, on this
+  repository; the other three harnesses have not.
+- The `onboard` flow and the `/loop-create` command have each been followed
+  once, from their shipped text, by a model that had not seen the
+  repository, on a copy of this one. Both got to the end, and what they
+  found unclear was fixed. Both were driven through the CLI, standing in
+  for the MCP tools: neither has been started from its slash command in a
+  harness, and `/loop-create` had its person's answers handed to it up
+  front. The notes `onboard` wrote were not judged by anyone who knows the
+  repository.
+- A status for an escalated run still shows the phase's "Do this now" under
+  "You cannot continue this run", and its cursor line still says "running".
+  The words of a goal are looked up in the code map even when they are
+  ordinary ones (`call`, `record`, `only`), which fills "From the code map"
+  with unrelated symbols. `map file` on a path that is not in the map exits 0. All three were found by the `onboard` trial and are not fixed.
+- The application profile reads names and descriptions from Cargo, Python,
+  Go, Maven and .NET manifests without a parser, so an unusually written
+  one falls back to its folder's name. Only `package.json` gives scripts
+  and entry points; other ecosystems get their usual commands, marked as a
+  guess. Node workspaces are honoured; Cargo and Gradle workspaces are not.
 
 - Status and gate messages name MCP tools ("call loop_advance", "the
   output_set tool") even when a person reads them in a terminal. The wording
@@ -61,7 +104,22 @@ Known rough edges:
 - The CLI is not installable by name; it is run as
   `node apps/cli/dist/looprig.js` until something is published.
 
-## 3. Firestarter — the default flow
+## 3. Firestarter — the default flow: built as `flows`
+
+Built, with a broader scope than first written: seven flows ship in
+`packages/harness/flows/` (feature, bug, migration, tech-debt,
+product-idea, security, onboard), installed with `looprig flow install`, and
+`feature` and `onboard` are installed by `looprig init`. Each is driven from its first
+phase to human approval in `packages/harness/src/flows.test.ts`, with
+stand-in commands for the tests and scanners. The shipped `security-scan`
+gate has been run by hand with the real Semgrep 1.187, Trivy 0.76 and
+Gitleaks 8.30 on Windows: clean and failing cases, and a scanner missing
+from the PATH. That is a manual check, not a test in the suite; a CI job
+that installs the scanners is not written.
+
+The original notes follow.
+
+### As first written
 
 Requested: research the specification-driven frameworks and their practices,
 then ship a default flow that developers can use as-is and that doubles as the

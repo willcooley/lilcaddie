@@ -1,0 +1,15 @@
+{
+  "gate": "doc-complete",
+  "why": "Every acceptance criterion is numbered. They are laid out in a table and set in bold, not in a list, which is a matter of style: the ids are all there to be referred to.",
+  "seen": "seed",
+  "options": {
+    "doc": "spec",
+    "sections": ["Acceptance criteria"],
+    "ids": "AC",
+    "minIds": 3
+  },
+  "outputs": {"slug": "csv-export"},
+  "files": {
+    "docs/features/csv-export/spec.md": "## Acceptance criteria\n\n| Id | Criterion |\n| --- | --- |\n| **AC-1** | The file downloads. |\n| **AC-2** | Dates are ISO 8601. |\n| **AC-3** | An empty table gives a header row only. |\n"
+  }
+}

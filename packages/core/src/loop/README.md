@@ -19,8 +19,8 @@ the engine supplies the data they need.
 Loop { name, hash, phases: [ Phase { gates, outputs, protect, onFail } ] }
    │  evaluateGates(phase.gates, context)      every gate runs; none is skipped
    ▼
-GateResult[] { gate, pass, message }
-   │  decideAfterGates({allPass, attempt, iteration, ...})     pure
+GateResult[] { gate, pass, evaluated, enforced, message }
+   │  decideAfterGates({allPass, unjudged, repeats, attempt, ...})     pure
    ▼
 GateDecision: advance | complete | retry | goto | escalate | abort
 ```
@@ -37,8 +37,11 @@ its definition changed underneath it.
 | `file`      | A path matches the glob (or, with `absent`, none does)             |
 | `grep`      | The pattern is found in the files (or, with `absent`, is not)      |
 | `evidence`  | At least `min` records of `kind` exist in this phase or run        |
+|             | With `observed`: runs looprig saw exit as expected, still fresh    |
+|             | With `commands` too: only a run of exactly one of those commands   |
 | `output`    | A declared output is set and valid. Added for you per output       |
 | `unchanged` | The paths match their hashes from phase entry. Added by `protect`  |
+| `scope`     | Nothing outside the paths changed in the phase. Added by `allow`   |
 | `approval`  | A human approved this phase                                        |
 | `artifact`  | The artifact was rendered and the file is unedited                 |
 | `custom`    | A function registered under that name returns `{pass, message}`    |
@@ -47,6 +50,17 @@ its definition changed underneath it.
 
 - **A gate fails closed.** Throwing, timing out or returning something
   malformed is a failure. Nothing unevaluated ever counts as passed.
+- **A gate has three outcomes.** Passed, failed, or could not be judged
+  (`evaluated: false`): a missing tool, no baseline, no git repository. The
+  third still fails closed. It exists so the policy can tell "do the work
+  again" from "nothing you do will change this": the first spends an
+  attempt, the second escalates at once.
+- **A gate may be observed before it is enforced.** `"mode": "observe"`
+  evaluates and records a gate and marks its result `enforced: false`, which
+  never blocks. `gatesPass` and `blocks` are the one definition of "blocks".
+- **A new gate field is optional and has no default.** A default would be
+  written into every normalized gate, change every loop's hash, and strand
+  every run in progress. `definition.test.ts` pins a hash to catch it.
 - **A failure message is a prompt.** It is shown to the agent verbatim, so it
   says what is wrong and what to do next.
 - **Gates read through `GateContext`,** never the database. That is what
@@ -73,6 +87,8 @@ that forgets to return a result fails instead of passing.
 ## The policy
 
 `DEFAULT_POLICY` is retry 3, then escalate, at most 30 gate evaluations per
-run; decisions below 0.5 confidence or marked one-way wait for a human. A
+run; decisions below 0.5 confidence or marked one-way wait for a human. Its
+breaker, `stallAfter`, is off: set, it escalates a phase that has failed that
+many times running with the same gates and the same messages. A
 project overrides it in `.looprig/config.json`, and a phase overrides retry
 and `then` with `onFail`.

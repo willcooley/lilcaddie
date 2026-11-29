@@ -21,6 +21,7 @@ import {
   fileMatches,
   findRun,
   isLive,
+  keyedMemories,
   outputsFor,
   readCursor,
   requireLoop,
@@ -186,6 +187,10 @@ export function routingFacts(
     approvals: () => [],
     artifact: () => null,
     phaseSnapshot: () => ({}),
+    fingerprint: () => worktreeFingerprint(root),
+    // A route is judged between runs: there is no phase to have changed in.
+    changes: () => null,
+    memories: prefix => keyedMemories(ctx.store.db, prefix, null),
   };
   return {
     runs: epochRuns.map(run => ({loop: run.loop, status: run.status})),

@@ -24,6 +24,14 @@ export const ENV = {
   allowAgentApproval: 'LOOPRIG_ALLOW_AGENT_APPROVAL',
   /** Set to `1` while gate commands run. */
   gate: 'LOOPRIG_GATE',
+  /** Where this user's signing key is kept, instead of `~/.looprig/keys`. */
+  keys: 'LOOPRIG_KEYS',
+  /** The convention for switching colour off: set to anything. */
+  noColor: 'NO_COLOR',
+  /** The convention for switching colour on where it would be off. */
+  forceColor: 'FORCE_COLOR',
+  /** Set by some terminals to `<foreground>;<background>` colour numbers. */
+  terminalColors: 'COLORFGBG',
 } as const;
 
 export type EnvName = (typeof ENV)[keyof typeof ENV];

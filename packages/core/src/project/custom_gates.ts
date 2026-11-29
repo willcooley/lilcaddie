@@ -15,7 +15,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-import {LooprigError, NAME_PATTERN, isDirectory, sha256} from '@looprig/shared';
+import {
+  LooprigError,
+  NAME_PATTERN,
+  isDirectory,
+  sha256,
+  walkFiles,
+} from '@looprig/shared';
 
 import type {CustomGate, GateRegistry} from '../loop/gates.js';
 import {PROJECT_DIR} from './locate.js';
@@ -51,6 +57,25 @@ function gateFromFile(file: string, label: string): CustomGate {
     }
     return implementation(context, gate);
   };
+}
+
+/**
+ * Hashes every file under the gates directory, by path: the gate modules and
+ * anything they import from beside them. Reads the files; runs none.
+ *
+ * A run records the hash of this when it starts and refuses to continue if
+ * it changes, so a gate cannot be edited mid-run to let the run pass.
+ *
+ * @param directory The project directory (`<root>/.looprig`).
+ */
+export function hashGateFiles(directory: string): Record<string, string> {
+  const gatesDir = path.join(directory, GATES_DIR);
+  if (!isDirectory(gatesDir)) return {};
+  const hashes: Record<string, string> = {};
+  for (const file of walkFiles(gatesDir)) {
+    hashes[file] = sha256(fs.readFileSync(path.join(gatesDir, file)));
+  }
+  return hashes;
 }
 
 /**

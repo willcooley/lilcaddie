@@ -64,6 +64,7 @@ apps/cli                     the command line (`looprig`); the human-only comman
 packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env
 packages/core                the engine: store, loops, gates, orchestrator, memory, artifacts
 packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode
+packages/viewer              the live web viewer (`looprig view`): server, and a React page
 packages/testing             mechanical helpers shared by the test suites (private)
 packages/typescript-config   the one tsconfig every package extends
 packages/eslint-config       the one ESLint config every package extends
@@ -71,6 +72,7 @@ docs/ENGINEERING.md          the rules
 docs/ARCHITECTURE.md         the design, and what is built versus only designed
 docs/ROADMAP.md              agreed work that is not built, in order
 docs/design/reference-js     leftover notes from the first draft (do not import)
+site/index.html              the project's web page (GitHub Pages); keep it true to README.md
 CONTRIBUTING.md              setup, where things go, what to ask first
 ```
 

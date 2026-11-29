@@ -1,0 +1,17 @@
+{
+  "gate": "ids-traced",
+  "why": "The plan covers every acceptance criterion. It sets each id in italics with underscores, _AC-1_, which is ordinary Markdown emphasis. An id in italics is still that id.",
+  "seen": "Found by reading the gate, 2026-11-28, and reproduced against it before the fix. Not taken from a run.",
+  "options": {
+    "from": "spec",
+    "ids": "AC",
+    "in": ["plan"]
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/spec.md": "## Acceptance criteria\n- AC-1 The file downloads.\n- AC-2 Dates are ISO 8601.\n",
+    "docs/features/csv-export/plan.md": "## Approach\nThe endpoint serves the download (_AC-1_) and formats every date on the way out (_AC-2_).\n"
+  }
+}

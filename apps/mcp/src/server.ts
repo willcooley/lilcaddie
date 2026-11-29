@@ -20,18 +20,26 @@ import {z} from 'zod';
 import {
   MEMORY_KINDS,
   SYMBOL_KINDS,
+  codeMapBriefing,
   coverageNotes,
   decisionInputSchema,
   describeAffected,
   describeOutline,
   describeReferences,
   describeRefresh,
+  describeAppBrief,
+  isOnboarding,
+  describeAppContext,
   describeStatus,
   describeSymbols,
   evidenceInputSchema,
+  gatesPass,
   memoryInputSchema,
+  observeInputSchema,
   relevantMemories,
+  staleNote,
   type Engine,
+  type GateResult,
 } from '@looprig/core';
 import {
   errorChain,
@@ -66,13 +74,27 @@ const MAX_RESULT_CHARS = 24_000;
 const MAX_EVENT_CHARS = 300;
 
 const INSTRUCTIONS =
-  'looprig holds this repository’s loop state, gates and memory outside the agent harness. Call loop_status first, in every session. Do the current phase, recording evidence and outputs as you go, then call loop_advance: looprig evaluates the gates and decides what happens next. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, map_affected lists what depends on it.';
+  'looprig holds this repository’s loop state, gates and memory outside the agent harness. Call loop_status first, in every session. Do the current phase, recording evidence and outputs as you go, then call loop_advance: looprig evaluates the gates and decides what happens next. Before working on the code, call app_context: it says what this application is, how it is built and tested, and what earlier sessions learned about it. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, map_affected lists what depends on it.';
 
 /**
  * The map tools bring the map up to date before answering, which writes to
  * the store, so they are not read-only; they are safe to repeat.
  */
 const MAP_TOOL = {destructiveHint: false, idempotentHint: true} as const;
+
+/**
+ * One gate result as a line: passed, failed, could not be judged, or — for a
+ * gate in observe mode — found something that does not block.
+ */
+function resultLine(result: GateResult): string {
+  if (result.pass) return `✓ ${result.gate}`;
+  if (!result.enforced) {
+    return `~ ${result.gate} (observed only, does not block) — ${result.message}`;
+  }
+  return result.evaluated
+    ? `✗ ${result.gate} — ${result.message}`
+    : `? ${result.gate} (could not be judged; trying again will not change it) — ${result.message}`;
+}
 
 function text(value: string): CallToolResult {
   return {content: [{type: 'text', text: truncate(value, MAX_RESULT_CHARS)}]};
@@ -114,9 +136,20 @@ export function createMcpServer(open: OpenSession): McpServer {
     })();
   };
 
-  const status = (engine: Engine): string => {
+  /**
+   * The status, with what the code map says about the work in hand and what
+   * the application is. The orchestrator asks here so the agent has the
+   * answer before it searches, whether or not the harness has looprig's
+   * hooks installed.
+   */
+  const status = async (engine: Engine): Promise<string> => {
     const view = engine.status();
-    return describeStatus(view, relevantMemories(engine, view));
+    return describeStatus(
+      view,
+      relevantMemories(engine, view),
+      await codeMapBriefing(engine, view),
+      describeAppBrief(engine.appContext(), isOnboarding(view.run))
+    );
   };
 
   /**
@@ -165,7 +198,7 @@ export function createMcpServer(open: OpenSession): McpServer {
           ),
         ];
         if (result.action === 'start' && !result.dryRun) {
-          lines.push('', status(engine));
+          lines.push('', await status(engine));
         }
         return lines.join('\n');
       })
@@ -185,12 +218,12 @@ export function createMcpServer(open: OpenSession): McpServer {
       },
     },
     args =>
-      run(engine => {
+      run(async engine => {
         const started = engine.startRun(args.loop, {
           goal: args.goal,
           harness: clientName(),
         });
-        return `Started ${started.id} (${started.loop}).\n\n${status(engine)}`;
+        return `Started ${started.id} (${started.loop}).\n\n${await status(engine)}`;
       })
   );
 
@@ -205,14 +238,9 @@ export function createMcpServer(open: OpenSession): McpServer {
       run(async engine => {
         const results = await engine.checkGates();
         if (results.length === 0) return 'This phase has no exit gates.';
-        const allPass = results.every(result => result.pass);
         return [
-          allPass ? 'All gates pass.' : 'Not done yet:',
-          ...results.map(result =>
-            result.pass
-              ? `✓ ${result.gate}`
-              : `✗ ${result.gate} — ${result.message}`
-          ),
+          gatesPass(results) ? 'All gates pass.' : 'Not done yet:',
+          ...results.map(resultLine),
         ].join('\n');
       })
   );
@@ -256,7 +284,7 @@ export function createMcpServer(open: OpenSession): McpServer {
             );
           }
         }
-        lines.push('', status(engine));
+        lines.push('', await status(engine));
         return lines.join('\n');
       })
   );
@@ -272,6 +300,50 @@ export function createMcpServer(open: OpenSession): McpServer {
       run(engine => {
         const recorded = engine.addEvidence(args);
         return `Recorded "${args.kind}" evidence #${recorded.id}.`;
+      })
+  );
+
+  server.registerTool(
+    'evidence_observe',
+    {
+      description:
+        'Have looprig run a command and record the result itself: the exit code it saw, and how the working tree stood. This is the only evidence a gate marked "observed" counts, because it does not rest on anyone’s word. Run it after your last edit: a run made before a change proves nothing about the code as it is now. A failing run is recorded as failing.',
+      inputSchema: {
+        kind: observeInputSchema.shape.kind.describe(
+          'The evidence kind the gate asks for, e.g. "test-run".'
+        ),
+        command: observeInputSchema.shape.command.describe(
+          'The command, as you would type it in a shell at the repository root.'
+        ),
+        cwd: observeInputSchema.shape.cwd.describe(
+          'A directory to run it in, relative to the repository root.'
+        ),
+        timeout_ms: observeInputSchema.shape.timeoutMs.describe(
+          'How long it may run. Defaults to ten minutes.'
+        ),
+      },
+    },
+    args =>
+      run(async engine => {
+        const seen = await engine.observe({
+          kind: args.kind,
+          command: args.command,
+          cwd: args.cwd,
+          timeoutMs: args.timeout_ms,
+        });
+        return [
+          seen.timedOut
+            ? `Recorded "${args.kind}" evidence #${seen.id}: \`${args.command}\` was stopped for running too long.`
+            : `Recorded "${args.kind}" evidence #${seen.id}: \`${args.command}\` exited ${seen.exitCode}.`,
+          ...(seen.weak === null ? [] : [`Caveat: ${seen.weak}`]),
+          ...(seen.fingerprint === null
+            ? [
+                'This is not a git working tree, so a gate cannot tell whether the code has changed since; it counts this run only if it sets "fresh": false.',
+              ]
+            : []),
+          '--- output ---',
+          seen.output,
+        ].join('\n');
       })
   );
 
@@ -369,7 +441,7 @@ export function createMcpServer(open: OpenSession): McpServer {
           : memories
               .map(
                 memory =>
-                  `- [${memory.id}] (${memory.kind}, ${memory.scope}) ${memory.content}`
+                  `- [${memory.id}] (${memory.kind}, ${memory.scope}) ${memory.content}${staleNote(memory)}`
               )
               .join('\n');
       })
@@ -495,6 +567,20 @@ export function createMcpServer(open: OpenSession): McpServer {
         });
         return describeRefresh(refreshed, engine.codeMapStats());
       })
+  );
+
+  server.registerTool(
+    'app_context',
+    {
+      description:
+        'What this application is, before you read a file: its packages and entry points, the commands that build and test it, which package imports which, the files most others depend on, the documents to read first, and what earlier sessions wrote about its purpose, architecture and conventions. Read from the repository as it is now. Call it at the start of any work on the code.',
+      inputSchema: {},
+      annotations: MAP_TOOL,
+    },
+    () =>
+      run(engine =>
+        fromMap(engine, () => describeAppContext(engine.appContext()))
+      )
   );
 
   server.registerTool(

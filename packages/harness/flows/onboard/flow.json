@@ -1,0 +1,7 @@
+{
+  "name": "onboard",
+  "description": "Record what the application is: survey it, write its purpose, architecture, conventions, workflow and pitfalls as memory, and have a person approve them.",
+  "include": ["../shared"],
+  "variables": {},
+  "next": "Start it with: looprig start onboard  (or /onboard in your harness)"
+}

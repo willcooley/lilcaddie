@@ -54,6 +54,7 @@ refreshCodeMap(context, {full})
   │ list files: git ls-files (tracked + untracked, not ignored),
   │             or a directory walk when there is no git
   │ keep those whose extension is a known language
+  │ (.looprig/ included: a project's gates are code; its state is not listed)
   ▼
   for each file ── size and mtime as recorded? ──► unchanged, not read
   │                        no
@@ -71,6 +72,10 @@ refreshCodeMap(context, {full})
 
 Reading and parsing happen before the transaction because parsing is
 asynchronous and `store.write` is not. `full` reads and parses everything.
+
+The same call then refreshes the application profile from the same listing
+of the tree, in a transaction of its own; see `../profile/README.md`. A
+profile that cannot be built does not fail the map refresh.
 
 ## Two strengths of link
 

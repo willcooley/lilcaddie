@@ -2,6 +2,8 @@ node_modules/
 dist/
 # Collected from the grammar packages by the core build.
 packages/core/grammars/
+# The viewer's page, bundled by its build.
+packages/viewer/web/
 .turbo/
 coverage/
 *.tsbuildinfo

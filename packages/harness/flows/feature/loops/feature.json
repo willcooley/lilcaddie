@@ -1,0 +1,719 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "feature",
+  "description": "A feature from idea to shipping approval. Every phase leaves a document in docs/features/<slug>/ and ends at a gate.",
+  "budget": {
+    "maxIterations": 150
+  },
+  "phases": [
+    {
+      "id": "idea",
+      "title": "Idea",
+      "skill": "feature-idea",
+      "instructions": "Turn the goal into a one-page idea. Choose a slug and set it as the `slug` output first: every later document lives in docs/features/<slug>/. Write idea.md there.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for the feature, e.g. csv-export. It names the feature's folder."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "idea",
+            "sections": [
+              "Problem",
+              "Who it is for",
+              "Success looks like",
+              "Out of scope"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "spec",
+      "title": "Specification",
+      "skill": "feature-spec",
+      "instructions": "Write spec.md: what must be true when this is done, as numbered acceptance criteria (AC-1, AC-2, ...) in WHEN ... THE SYSTEM SHALL ... form. Say what, never how. Set `has_ui` to whether a person will see a change on screen.",
+      "outputs": {
+        "has_ui": {
+          "type": "boolean",
+          "description": "True if the feature changes something a person sees."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "spec",
+            "sections": [
+              "Summary",
+              "Acceptance criteria",
+              "Non-goals",
+              "Open questions"
+            ],
+            "ids": "AC",
+            "forbid": ["NEEDS CLARIFICATION"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "investigate",
+      "title": "Investigation",
+      "skill": "feature-investigate",
+      "instructions": "Find out how the code works today, from the code. Write investigation.md, and record what you ran or read as evidence of kind `investigation`.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "investigation",
+            "sections": [
+              "How it works today",
+              "Relevant code",
+              "Constraints",
+              "Unknowns"
+            ]
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "investigation"
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Research",
+      "skill": "feature-research",
+      "instructions": "Look outside the repository before designing anything: how do others solve this, and which widely used packages already do it? Search online, compare at least two options with evidence of how well used and maintained each is, and write research.md with the page each claim comes from. Record what you searched and found as evidence of kind `research`.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "research",
+            "sections": [
+              "Question",
+              "Options",
+              "Comparison",
+              "Recommendation",
+              "Sources"
+            ],
+            "ids": "OPT",
+            "minIds": 2,
+            "links": 2
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "research"
+        }
+      ]
+    },
+    {
+      "id": "impact",
+      "title": "Impact analysis",
+      "skill": "feature-impact",
+      "instructions": "Work out what this change touches before making it. Write impact.md and set `risk`.",
+      "outputs": {
+        "risk": {
+          "enum": ["low", "medium", "high"],
+          "description": "How much could go wrong, judged from impact.md."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "impact",
+            "sections": [
+              "Files and modules touched",
+              "Behaviour that changes",
+              "Risks",
+              "Data and migrations",
+              "Rollback"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan",
+      "title": "Plan",
+      "skill": "feature-plan",
+      "instructions": "First review the spec, the investigation, the research and the impact analysis against each other, and write what you find. Then break the work into atomic tasks, each a checkbox line `- [ ] T-1 [AC-1] ...`, grouped into work units `### U-1 <name>` that each own their files. No file may belong to two units, so that units can be built by separate workers without overlapping. Every acceptance criterion must be covered by a task.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "plan",
+            "sections": ["Review of inputs", "Approach", "Work units"],
+            "ids": "T"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "features"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "features",
+            "from": "spec",
+            "ids": "AC",
+            "in": ["plan"]
+          },
+          "id": "trace:AC:spec>plan"
+        }
+      ]
+    },
+    {
+      "id": "architecture",
+      "title": "Architecture",
+      "skill": "feature-architecture",
+      "instructions": "Write architecture.md: the shape of the solution and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "architecture",
+            "sections": [
+              "Approach",
+              "Components",
+              "Data flow",
+              "Decisions",
+              "Alternatives rejected"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "features",
+            "from": "research",
+            "ids": "OPT",
+            "in": ["architecture"]
+          },
+          "id": "trace:OPT:research>architecture"
+        }
+      ]
+    },
+    {
+      "id": "plan-audit",
+      "title": "Audit the plan",
+      "skill": "feature-plan-audit",
+      "instructions": "Read-only: change no other document. Check the plan against the spec and the architecture, and write what you find in plan-audit.md. Set `plan_verdict` to `pass` only if nothing critical is open; `revise` sends the work back to planning.",
+      "protect": [
+        "docs/features/*/spec.md",
+        "docs/features/*/plan.md",
+        "docs/features/*/architecture.md"
+      ],
+      "outputs": {
+        "plan_verdict": {
+          "enum": ["pass", "revise"],
+          "description": "pass, or revise to go back to planning."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "plan-audit",
+            "sections": [
+              "Spec coverage",
+              "Architecture conformance",
+              "Findings",
+              "Verdict"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "features",
+            "from": "spec",
+            "ids": "AC",
+            "in": ["plan-audit"]
+          },
+          "id": "trace:AC:spec>plan-audit"
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "plan_verdict",
+            "equals": "pass"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "plan"
+        }
+      }
+    },
+    {
+      "id": "tests",
+      "title": "Write the tests",
+      "skill": "feature-tests",
+      "instructions": "Write the tests before the code: Arrange, Act, Assert, and mostly unit tests, fewer integration tests, fewest end to end. List them in tests.md against the acceptance criteria. Then run them: they must FAIL, because the feature does not exist yet. Record the failing run as evidence of kind `test-run`.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "tests",
+            "sections": ["Unit", "Integration", "End to end"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "features",
+            "from": "spec",
+            "ids": "AC",
+            "in": ["tests"]
+          },
+          "id": "trace:AC:spec>tests"
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "features",
+            "command": "__TEST_COMMAND__",
+            "expect": "fail",
+            "report": "__TEST_REPORT__",
+            "proof": "record-red",
+            "unlessSet": ["review_verdict", "summary"]
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "test-run"
+        }
+      ]
+    },
+    {
+      "id": "implement",
+      "title": "Build",
+      "skill": "feature-implement",
+      "instructions": "Build the feature one work unit at a time, in the order plan.md gives. Where your harness has subagents, give each unit to its own subagent, restricted to that unit's files; units that do not depend on each other may run at the same time. Tick each task in plan.md only after you have checked its work. Do not edit the tests: they are protected in this phase. Set `summary` to one sentence saying what was done.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/features/*/proof/**"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what was done."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "features"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tasks-done",
+          "options": {
+            "area": "features"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "id": "trace:R:review>plan",
+          "options": {
+            "area": "features",
+            "from": "review",
+            "ids": "R",
+            "in": ["plan"],
+            "allowNone": true,
+            "optionalSource": true,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": {
+          "goto": "tests"
+        }
+      }
+    },
+    {
+      "id": "run-tests",
+      "title": "Run the tests",
+      "skill": "feature-run-tests",
+      "instructions": "Run the whole test suite, fresh. It must pass. Record the run as evidence of kind `test-run`, with the real output. A failure sends the work back.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/features/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "features",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__",
+            "proof": "require-green"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "test-run"
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "implement"
+        }
+      }
+    },
+    {
+      "id": "review",
+      "title": "Code review",
+      "skill": "feature-review",
+      "instructions": "Review the change as someone who did not write it. Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open; `changes` sends the work back.",
+      "outputs": {
+        "review_verdict": {
+          "enum": ["approve", "changes"],
+          "description": "approve, or changes to send the work back."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "review",
+            "sections": ["Scope", "Findings", "Verdict"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "review_verdict",
+            "equals": "approve"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "id": "findings-numbered",
+          "options": {
+            "area": "features",
+            "doc": "review",
+            "sections": [],
+            "ids": "R",
+            "minIds": 1,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "review"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "tests"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/features/*/proof/**"
+      ]
+    },
+    {
+      "id": "security",
+      "title": "Security review",
+      "skill": "feature-security",
+      "instructions": "Review this change for security: a short threat model, one row for each OWASP Top 10:2025 category (A01 to A10), and the security scanners the loop file sets. Write security.md and record the scan output as evidence of kind `security-scan`. Set `security_verdict` to `pass` only if no Critical or High finding is open; `fail` sends the work back.",
+      "outputs": {
+        "security_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if no Critical or High finding is open and the scanners pass."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "security",
+            "sections": [
+              "Threat model",
+              "OWASP Top 10",
+              "Scans",
+              "Findings",
+              "Verdict"
+            ],
+            "mentions": [
+              "A01",
+              "A02",
+              "A03",
+              "A04",
+              "A05",
+              "A06",
+              "A07",
+              "A08",
+              "A09",
+              "A10"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "security-scan",
+          "options": {
+            "area": "features",
+            "tools": [
+              {
+                "name": "semgrep",
+                "command": "__SAST_COMMAND__"
+              },
+              {
+                "name": "trivy",
+                "command": "__SCA_COMMAND__"
+              },
+              {
+                "name": "gitleaks",
+                "command": "__SECRETS_COMMAND__"
+              }
+            ],
+            "mode": "clean"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "security_verdict",
+            "equals": "pass"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "security-scan"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "implement"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/features/*/proof/**"
+      ]
+    },
+    {
+      "id": "verify",
+      "title": "Visual and functional verification",
+      "skill": "feature-verify",
+      "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "verification",
+            "sections": [
+              "Functional checks",
+              "Visual checks",
+              "Integration tests"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "features",
+            "command": "__INTEGRATION_COMMAND__",
+            "expect": "pass",
+            "report": "__INTEGRATION_REPORT__"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "visual-check",
+          "options": {
+            "area": "features",
+            "min": 1,
+            "command": "__VISUAL_COMMAND__",
+            "report": "__VISUAL_REPORT__"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "verification"
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "implement"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/features/*/proof/**"
+      ]
+    },
+    {
+      "id": "audit",
+      "title": "Final audit",
+      "skill": "feature-audit",
+      "instructions": "Check the finished work against everything written before it: spec, plan, architecture, tests, review, security review and verification. Write audit.md with one row per acceptance criterion. Set `audit_verdict` to `pass` only if every criterion is met with evidence.",
+      "artifacts": ["feature-report"],
+      "outputs": {
+        "audit_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if every item is met with evidence."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "audit",
+            "sections": ["Traceability", "Deviations", "Verdict"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "features",
+            "from": "spec",
+            "ids": "AC",
+            "in": ["audit"]
+          },
+          "id": "trace:AC:spec>audit"
+        },
+        {
+          "type": "custom",
+          "name": "tasks-done",
+          "options": {
+            "area": "features"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "audit_verdict",
+            "equals": "pass"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": "escalate"
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/features/*/proof/**"
+      ]
+    },
+    {
+      "id": "ship",
+      "title": "Shipping approval",
+      "skill": "feature-ship",
+      "instructions": "The work is finished and audited. Summarize it for the person who will approve it, pointing at report.md, then end your turn. Only a human approves shipping.",
+      "artifacts": ["feature-report"],
+      "gates": [
+        {
+          "type": "artifact",
+          "name": "feature-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/features/*/proof/**"
+      ]
+    }
+  ]
+}

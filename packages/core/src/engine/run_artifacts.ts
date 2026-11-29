@@ -8,7 +8,7 @@ import {and, asc, desc, eq} from 'drizzle-orm';
 import {LooprigError, type RunId} from '@looprig/shared';
 import {renderArtifact, type ArtifactTemplate} from '../artifact/artifact.js';
 import {type Phase} from '../loop/definition.js';
-import {parsePayload} from '../store/ledger.js';
+import {ledgerTip, parsePayload} from '../store/ledger.js';
 import {
   artifacts,
   decisions,
@@ -171,7 +171,12 @@ export function artifactData(
   const {db} = ctx.store;
   const loop = ctx.loops.get(run.loop);
   const usable = loop?.hash === run.loopHash ? loop : undefined;
+  const tip = ledgerTip(db);
   return {
+    // Where the ledger stood when this was rendered. A report that carries
+    // it, kept where the store's writers cannot reach, anchors the history:
+    // `looprig ledger verify --expect-head` checks it is still there.
+    ledger: {seq: tip?.seq ?? 0, head: tip?.hash ?? null},
     run: {
       id: run.id,
       loop: run.loop,
@@ -202,6 +207,8 @@ export function artifactData(
       gates: lastResults(ctx, run, phase).map(result => ({
         gate: result.gate,
         pass: result.pass,
+        evaluated: result.evaluated,
+        enforced: result.enforced,
         message: result.message.split('\n')[0] ?? '',
       })),
     })),
@@ -227,6 +234,7 @@ export function artifactData(
         phase: evidence.phase,
         kind: evidence.kind,
         summary: evidence.summary,
+        source: evidence.source,
       })
       .from(evidence)
       .where(eq(evidence.runId, run.id))

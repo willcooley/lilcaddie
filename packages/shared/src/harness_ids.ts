@@ -13,8 +13,10 @@ export function isHarnessId(value: unknown): value is HarnessId {
 /** Normalized lifecycle events. Each harness maps these to its own event names. */
 export const HOOK_EVENTS = [
   'session-start',
+  'prompt',
   'stop',
   'pre-tool',
+  'pre-search',
   'post-tool',
   'post-tool-failure',
 ] as const;

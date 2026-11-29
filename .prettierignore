@@ -11,3 +11,8 @@ coverage
 .looprig/artifacts/*.md
 # Rendered artifacts must stay exactly as rendered.
 .looprig/reports
+# Claude Code writes this machine-local file; git ignores it and so does Prettier.
+.claude/settings.local.json
+# Built by the viewer's bundle step.
+packages/viewer/web
+packages/core/grammars

@@ -9,6 +9,9 @@
  *   runs           starting, pausing, aborting and ending a run
  *   advance        evaluating gates and applying the policy
  *   records        evidence, outputs, decisions and human approval
+ *   observe        evidence from a command looprig runs itself
+ *   invariants     project-wide rules no loop can relax, and break-glass
+ *   conformance    numbered checks that the record backs what it claims
  *   run_artifacts  rendering and verifying a run's artifacts
  *   routing        the orchestrator's move between runs
  *   status         the read-only view
@@ -39,6 +42,7 @@ import {
   mapPath,
   refreshCodeMap,
   searchSymbols,
+  symbolsNamed,
   type AffectedFile,
   type AffectedOptions,
   type CodeMapStats,
@@ -48,7 +52,9 @@ import {
   type SymbolSearch,
 } from '../codemap/codemap.js';
 import {DEFAULT_POLICY} from '../loop/policy.js';
+import {readAppContext, type AppContext} from '../profile/app_context.js';
 import {
+  coveredFiles,
   memoryInputSchema,
   hasPathMemories,
   recallForPaths,
@@ -60,18 +66,24 @@ import {
 } from '../memory/memory.js';
 import {changedWorktreeFiles} from '../orchestrator/worktree.js';
 import {
+  findAnchor,
+  ledgerTip,
   queryEvents,
   type ChainVerdict,
   type EventPage,
   type EventQuery,
+  type LedgerAnchor,
   verifyChain,
 } from '../store/ledger.js';
 import {
   type ActivityRow,
   type CodeRefRow,
   type CodeSymbolRow,
+  type DecisionRow,
+  type RunRow,
 } from '../store/schema.js';
 import {
+  NO_INVARIANTS,
   currentRun,
   getRun,
   isLive,
@@ -83,9 +95,19 @@ import {
   type EngineContext,
   type EngineOptions,
 } from './context.js';
+import {runConformance} from './conformance.js';
 import {resetCursor} from './cursor.js';
-import {abort, pause, resume, startRun} from './runs.js';
+import {
+  latestGateResults,
+  ledgerHead,
+  listDecisions,
+  listRuns,
+  type LatestGateResult,
+} from './history.js';
+import {abort, pause, repin, resume, startRun} from './runs.js';
 import {advance, checkGates} from './advance.js';
+import {breakGlassFor} from './invariants.js';
+import {observe} from './observe.js';
 import {
   addEvidence,
   approveDecision,
@@ -111,12 +133,35 @@ type Bound<F> = F extends (ctx: EngineContext, ...args: infer A) => infer R
 
 export {
   MAIN_CURSOR,
+  DEFAULT_BREAK_GLASS_MINUTES,
+  MAX_BREAK_GLASS_MINUTES,
+  breakGlassInputSchema,
   evidenceInputSchema,
   decisionInputSchema,
+  observeInputSchema,
 } from './context.js';
+export type {ConformanceCheck} from './conformance.js';
+export {
+  APPROVERS_FILE,
+  createSigningKey,
+  enrollApprover,
+  keysDirectory,
+  loadApprovers,
+  loadSigner,
+  MIN_PASSPHRASE_CHARS,
+  protectSigningKey,
+  readPublicKey,
+  signingKeyLocked,
+} from './signing.js';
+export type {Approver, Signer} from './signing.js';
+export type {Observation} from './observe.js';
 export type {
+  BreakGlassInput,
   EvidenceInput,
   DecisionInput,
+  Invariants,
+  LastResult,
+  ObserveInput,
   EngineOptions,
   ArtifactCheck,
   RouteResult,
@@ -164,6 +209,10 @@ export class Engine {
       actor: options.actor ?? 'looprig',
       orchestrator: options.orchestrator ?? null,
       artifactTemplates,
+      invariants: options.invariants ?? NO_INVARIANTS,
+      signer: options.signer ?? (() => null),
+      approvers: options.approvers ?? [],
+      gateFiles: options.gateFiles ?? (() => ({})),
     };
   }
 
@@ -218,6 +267,41 @@ export class Engine {
   /** Records evidence against the current phase of an active run. */
   readonly addEvidence: Bound<typeof addEvidence> = (...args) =>
     addEvidence(this.ctx, ...args);
+
+  /**
+   * Runs a command and records what it did as evidence of the current
+   * phase: the exit code looprig saw, and how the working tree stood. This
+   * is the only evidence a gate with `"observed": true` counts.
+   */
+  readonly observe: Bound<typeof observe> = (...args) =>
+    observe(this.ctx, ...args);
+
+  /**
+   * A human overrides the project's invariants for one live run, for a
+   * limited time, giving the reason. Changes made to the paths it names are
+   * accepted while it is in force, and each acceptance is recorded.
+   *
+   * @throws LooprigError `E_HUMAN_ONLY` inside an agent process.
+   */
+  readonly breakGlass: Bound<typeof breakGlassFor> = (...args) =>
+    breakGlassFor(this.ctx, ...args);
+
+  /**
+   * A human accepts, for one live run, a change to what judges it: the
+   * policy, the invariants or a custom gate. Without this such a change
+   * stops the run.
+   *
+   * @throws LooprigError `E_HUMAN_ONLY` inside an agent process.
+   */
+  readonly repin: Bound<typeof repin> = (...args) => repin(this.ctx, ...args);
+
+  /**
+   * Numbered checks that the record backs what it claims: the chain is
+   * intact, nothing advanced past a failing gate, only people did what only
+   * people may do. Read-only.
+   */
+  readonly conformance: Bound<typeof runConformance> = (...args) =>
+    runConformance(this.ctx, ...args);
 
   /**
    * Records a declared output of the current phase. The value is validated
@@ -308,13 +392,21 @@ export class Engine {
   readonly status: Bound<typeof readStatus> = (...args) =>
     readStatus(this.ctx, ...args);
 
-  /** Persists a lesson for future sessions, in any harness. */
+  /**
+   * Persists a lesson for future sessions, in any harness. A memory attached
+   * to files by a `path:` scope also records what those files held, as the
+   * code map last saw them, so a later recall can say when they have moved on.
+   */
   writeMemory(input: MemoryInput): {id: string; supersedes: string | null} {
     const parsed = parseInput(memoryInputSchema, input, 'memory');
     const run = this.currentRun();
     const sourceRun = run !== null && isLive(run.status) ? run.id : null;
     return this.ctx.store.write(tx =>
-      writeMemory(tx, parsed, {actor: this.ctx.actor, sourceRun})
+      writeMemory(tx, parsed, {
+        actor: this.ctx.actor,
+        sourceRun,
+        files: coveredFiles(tx, parsed.scope),
+      })
     );
   }
 
@@ -375,6 +467,22 @@ export class Engine {
     return fileOutline(this.ctx.store.db, mapPath(this.ctx.root, file));
   }
 
+  /** Definitions with exactly these names; see {@link symbolsNamed}. */
+  symbolsNamed(names: readonly string[], limit?: number): CodeSymbolRow[] {
+    return symbolsNamed(this.ctx.store.db, names, limit);
+  }
+
+  /**
+   * The files that differ from the last commit, as paths relative to the
+   * repository root. Empty when it is not a git working tree.
+   */
+  changedFiles(): string[] {
+    return (changedWorktreeFiles(this.ctx.root) ?? []).slice(
+      0,
+      MAX_CHANGED_FILES
+    );
+  }
+
   /** Where a name is called, extended or implemented; matched by name. */
   findReferences(name: string, limit?: number): CodeRefRow[] {
     return findReferences(this.ctx.store.db, name, limit);
@@ -387,6 +495,15 @@ export class Engine {
    */
   affectedBy(file: string, options: AffectedOptions = {}): AffectedFile[] {
     return affectedBy(this.ctx.store.db, mapPath(this.ctx.root, file), options);
+  }
+
+  /**
+   * What is known about the application: its packages and commands, what
+   * imports what, and what has been written about it. Null until the first
+   * {@link refreshCodeMap}, which is also what brings it up to date.
+   */
+  appContext(): AppContext | null {
+    return readAppContext(this.ctx.store.db);
   }
 
   /** Counts what the code map holds. */
@@ -423,6 +540,36 @@ export class Engine {
   /** Checks the ledger's hash chain; see {@link verifyChain}. */
   verifyLedger(): ChainVerdict {
     return verifyChain(this.ctx.store.db);
+  }
+
+  /** The newest link of the ledger's chain; see {@link ledgerTip}. */
+  ledgerTip(): LedgerAnchor | null {
+    return ledgerTip(this.ctx.store.db);
+  }
+
+  /** Finds a hash kept from earlier in the chain; see {@link findAnchor}. */
+  findAnchor(hash: string): LedgerAnchor | null {
+    return findAnchor(this.ctx.store.db, hash);
+  }
+
+  /** Runs, the most recently started first; see {@link listRuns}. */
+  runs(limit?: number): RunRow[] {
+    return listRuns(this.ctx.store.db, limit);
+  }
+
+  /** How each gate of a run last came out; see {@link latestGateResults}. */
+  gateResults(runId: RunId): LatestGateResult[] {
+    return latestGateResults(this.ctx.store.db, runId);
+  }
+
+  /** Every decision recorded in a run; see {@link listDecisions}. */
+  decisions(runId: RunId): DecisionRow[] {
+    return listDecisions(this.ctx.store.db, runId);
+  }
+
+  /** The newest ledger event's sequence number; see {@link ledgerHead}. */
+  ledgerHead(): number {
+    return ledgerHead(this.ctx.store.db);
   }
 
   /** The names of the loops this engine can run, sorted. */

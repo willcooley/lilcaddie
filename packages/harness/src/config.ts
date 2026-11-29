@@ -23,6 +23,24 @@ const CLAUDE_WRITE_TOOLS = 'Edit|Write|MultiEdit|NotebookEdit';
 const CODEX_WRITE_TOOLS = 'apply_patch';
 const GEMINI_WRITE_TOOLS = 'write_file|replace';
 
+/**
+ * Tools that run a shell line, by harness. The pre-tool hook is called for
+ * them too, so a command a gate wants observed is sent through looprig
+ * instead of being run where looprig cannot see how it exited. That is one
+ * more process per shell call.
+ */
+const CLAUDE_SHELL_TOOLS = 'Bash';
+const CODEX_SHELL_TOOLS = 'Bash|shell|local_shell|exec_command';
+const GEMINI_SHELL_TOOLS = 'run_shell_command';
+
+/**
+ * Tools that search the tree, by harness, for the pre-search matcher. Codex
+ * searches through its shell tool, which is not a search tool to match on, so
+ * it has none: there the code map reaches the agent through the status.
+ */
+const CLAUDE_SEARCH_TOOLS = 'Grep|Glob';
+const GEMINI_SEARCH_TOOLS = 'search_file_content|glob';
+
 function entry(command: string, matcher?: string): Record<string, unknown> {
   return {
     ...(matcher === undefined ? {} : {matcher}),
@@ -55,8 +73,15 @@ export function hookConfig(
         content: {
           hooks: {
             SessionStart: [entry(hook('session-start'))],
+            UserPromptSubmit: [entry(hook('prompt'))],
             Stop: [entry(hook('stop'))],
-            PreToolUse: [entry(hook('pre-tool'), CLAUDE_WRITE_TOOLS)],
+            PreToolUse: [
+              entry(
+                hook('pre-tool'),
+                `${CLAUDE_WRITE_TOOLS}|${CLAUDE_SHELL_TOOLS}`
+              ),
+              entry(hook('pre-search'), CLAUDE_SEARCH_TOOLS),
+            ],
             ...(recording
               ? {
                   PostToolUse: [entry(hook('post-tool'))],
@@ -73,8 +98,14 @@ export function hookConfig(
         content: {
           hooks: {
             SessionStart: [entry(hook('session-start'))],
+            UserPromptSubmit: [entry(hook('prompt'))],
             Stop: [entry(hook('stop'))],
-            PreToolUse: [entry(hook('pre-tool'), CODEX_WRITE_TOOLS)],
+            PreToolUse: [
+              entry(
+                hook('pre-tool'),
+                `${CODEX_WRITE_TOOLS}|${CODEX_SHELL_TOOLS}`
+              ),
+            ],
             ...(recording ? {PostToolUse: [entry(hook('post-tool'))]} : {}),
           },
         },
@@ -86,8 +117,15 @@ export function hookConfig(
         content: {
           hooks: {
             SessionStart: [entry(hook('session-start'))],
+            BeforeAgent: [entry(hook('prompt'))],
             AfterAgent: [entry(hook('stop'))],
-            BeforeTool: [entry(hook('pre-tool'), GEMINI_WRITE_TOOLS)],
+            BeforeTool: [
+              entry(
+                hook('pre-tool'),
+                `${GEMINI_WRITE_TOOLS}|${GEMINI_SHELL_TOOLS}`
+              ),
+              entry(hook('pre-search'), GEMINI_SEARCH_TOOLS),
+            ],
             ...(recording ? {AfterTool: [entry(hook('post-tool'))]} : {}),
           },
         },

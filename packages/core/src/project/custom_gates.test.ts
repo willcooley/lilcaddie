@@ -110,7 +110,27 @@ throw new Error('this module must not be imported at load');`
     expect(engine.status().run?.status).toBe('active');
   });
 
-  it('takes effect as soon as the file is edited, in a process that already ran it', async () => {
+  it('once edited, stops the run it was judging until a person accepts the edit', async () => {
+    writeLoop();
+    write(gateFile, 'export default () => ({pass: false, message: "first"});');
+    const {engine} = project();
+    engine.startRun('work');
+    expect((await engine.checkGates())[0]?.message).toBe('first');
+
+    // The edit an agent would make to get past its own gate.
+    write(gateFile, 'export default () => ({pass: true, message: "second"});');
+    const refused = await engine.checkGates().then(
+      () => undefined,
+      (error: unknown) => error
+    );
+    expect(isLooprigError(refused, 'E_DRIFT')).toBe(true);
+    expect(await engine.advance().catch((error: unknown) => error)).toSatisfy(
+      error => isLooprigError(error, 'E_DRIFT')
+    );
+    expect(engine.currentRun()).toMatchObject({status: 'active', iteration: 0});
+  });
+
+  it('runs as edited once accepted, in a process that already ran the old one', async () => {
     writeLoop();
     write(gateFile, 'export default () => ({pass: false, message: "first"});');
     const {engine} = project();
@@ -118,7 +138,29 @@ throw new Error('this module must not be imported at load');`
     expect((await engine.checkGates())[0]?.message).toBe('first');
 
     write(gateFile, 'export default () => ({pass: false, message: "second"});');
+    expect(engine.repin(undefined, {by: 'chris'}).changed).toBe(true);
+    // Node caches a module by URL; the edited file must still be what runs.
     expect((await engine.checkGates())[0]?.message).toBe('second');
+  });
+
+  it('is pinned together with the files it imports from beside it', async () => {
+    writeLoop();
+    write('.looprig/gates/lib/verdict.mjs', 'export const pass = false;');
+    write(
+      gateFile,
+      `import {pass} from './lib/verdict.mjs';
+export default () => ({pass, message: 'as the helper says'});`
+    );
+    const {engine} = project();
+    engine.startRun('work');
+    expect((await engine.checkGates())[0]?.pass).toBe(false);
+
+    write('.looprig/gates/lib/verdict.mjs', 'export const pass = true;');
+    const refused = await engine.checkGates().then(
+      () => undefined,
+      (error: unknown) => error
+    );
+    expect(isLooprigError(refused, 'E_DRIFT')).toBe(true);
   });
 
   it.each([

@@ -14,10 +14,12 @@ import {
   outputsFor,
   pendingDecisions,
   phaseEntry,
+  pinDrift,
   readCursor,
   type EngineContext,
   type RunStatusView,
 } from './context.js';
+import {invariantView} from './invariants.js';
 
 /**
  * The latest gate results, with approval gates brought up to date.
@@ -80,6 +82,11 @@ export function readStatus(
     run,
     loop,
     phase,
+    drift:
+      run === null || loop === null || phase === null
+        ? null
+        : pinDrift(ctx, run, loop),
+    invariants: invariantView(ctx, run),
     lastResults:
       run === null || phase === null ? [] : currentResults(ctx, run, phase),
     outputs: run === null ? {} : outputsFor(ctx, run.id),

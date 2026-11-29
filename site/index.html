@@ -1,0 +1,1590 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>looprig: loop engineering for coding agents</title>
+    <meta
+      name="description"
+      content="looprig keeps a coding agent's loop state, gates, routing and memory in one SQLite file outside the harness, so the work survives a session and continues in another tool."
+    />
+    <!--
+      Links to the repository are worked out from the address when this page is
+      served from <owner>.github.io/<repo>. On a custom domain, put the
+      repository's URL in the content below, e.g. https://github.com/owner/repo
+    -->
+    <meta name="looprig:repo" content="" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Hanken+Grotesk:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f9f9fb;
+        --surface: #ffffff;
+        --ink: #20123a;
+        --muted: #5b5b66;
+        --line: #e0e0e6;
+        --accent: #7542e5;
+        --accent-ink: #ffffff;
+        --pass: #017a40;
+        --fail: #c50042;
+        --code-bg: #20123a;
+        --code-ink: #efe9ff;
+        --code-dim: #a99fc4;
+        --code-pass: #3fe1b0;
+        --code-fail: #ff848b;
+        --code-cmd: #ffbd4f;
+        --sunset: linear-gradient(
+          120deg,
+          #ffbd4f 0%,
+          #ff7139 32%,
+          #ff298a 64%,
+          #9059ff 100%
+        );
+        --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+        --body: 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
+        --mono:
+          'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+        --page: 72rem;
+        --prose: 42rem;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #1c1b22;
+          --surface: #2b2a33;
+          --ink: #fbfbfe;
+          --muted: #bfbfc9;
+          --line: #42414d;
+          --accent: #c4a8ff;
+          --accent-ink: #20123a;
+          --pass: #3fe1b0;
+          --fail: #ff848b;
+          --code-bg: #15141a;
+        }
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-padding-top: 5rem;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        html {
+          scroll-behavior: smooth;
+        }
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--body);
+        font-size: 1.0625rem;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: var(--accent);
+        text-underline-offset: 0.2em;
+      }
+
+      :focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+
+      h1,
+      h2,
+      h3 {
+        font-family: var(--display);
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+
+      h2 {
+        font-size: clamp(1.9rem, 4vw, 2.75rem);
+        font-weight: 700;
+      }
+
+      h3 {
+        font-size: 1.35rem;
+        font-weight: 700;
+        margin-top: 3rem;
+      }
+
+      p {
+        margin: 1rem 0 0;
+        max-width: var(--prose);
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.88em;
+      }
+
+      :not(pre) > code {
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
+        padding: 0.1em 0.35em;
+        border-radius: 5px;
+      }
+
+      .wrap {
+        max-width: var(--page);
+        margin: 0 auto;
+        padding: 0 1.5rem;
+      }
+
+      /* Navigation */
+
+      .nav {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: color-mix(in srgb, var(--bg) 85%, transparent);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .nav-row {
+        display: flex;
+        align-items: center;
+        gap: 1.5rem;
+        min-height: 3.75rem;
+      }
+
+      .wordmark {
+        font-family: var(--display);
+        font-weight: 700;
+        font-size: 1.3rem;
+        letter-spacing: -0.03em;
+        color: var(--ink);
+        text-decoration: none;
+        margin-right: auto;
+      }
+
+      .nav-row nav {
+        min-width: 0;
+      }
+
+      .nav-links {
+        display: flex;
+        gap: 1.25rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        overflow-x: auto;
+      }
+
+      .nav-links a {
+        color: var(--ink);
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.95rem;
+        white-space: nowrap;
+      }
+
+      .nav-links a:hover {
+        color: var(--accent);
+      }
+
+      /* Hero */
+
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 3.5rem;
+        align-items: center;
+        padding-top: 5rem;
+        padding-bottom: 5rem;
+      }
+
+      .hero h1 {
+        font-size: clamp(2.6rem, 5.6vw, 4.6rem);
+        font-weight: 700;
+        letter-spacing: -0.035em;
+        line-height: 1;
+      }
+
+      .hero .lede {
+        font-size: 1.2rem;
+        color: var(--muted);
+        margin-top: 1.5rem;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 2rem;
+      }
+
+      .button {
+        display: inline-block;
+        font-weight: 600;
+        text-decoration: none;
+        padding: 0.7rem 1.2rem;
+        border-radius: 999px;
+        border: 2px solid var(--accent);
+        color: var(--accent);
+      }
+
+      .button.primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+
+      .note {
+        font-size: 0.95rem;
+        color: var(--muted);
+      }
+
+      /* The demo: the one loud thing on the page */
+
+      .demo {
+        background: var(--sunset);
+        padding: 3px;
+        border-radius: 20px;
+        box-shadow: 0 30px 60px -30px rgb(144 89 255 / 0.55);
+      }
+
+      .demo-inner {
+        background: var(--code-bg);
+        color: var(--code-ink);
+        border-radius: 17px;
+        overflow: hidden;
+      }
+
+      .demo-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.5rem 1rem;
+        padding: 0.9rem 1.1rem;
+        border-bottom: 1px solid rgb(255 255 255 / 0.12);
+        font-size: 0.9rem;
+      }
+
+      .demo-head code {
+        color: var(--code-dim);
+      }
+
+      .gate-state {
+        font-weight: 600;
+      }
+
+      .gate-state[data-state='failed'],
+      .gate-state[data-state='escalated'] {
+        color: var(--code-fail);
+      }
+
+      .gate-state[data-state='passed'] {
+        color: var(--code-pass);
+      }
+
+      .screen {
+        margin: 0;
+        padding: 1.1rem;
+        height: 19rem;
+        overflow-y: auto;
+        font-family: var(--mono);
+        font-size: 0.82rem;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .screen .cmd {
+        color: var(--code-cmd);
+      }
+
+      .screen .bad {
+        color: var(--code-fail);
+      }
+
+      .screen .good {
+        color: var(--code-pass);
+      }
+
+      .screen .dim {
+        color: var(--code-dim);
+      }
+
+      .demo-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        padding: 0.9rem 1.1rem;
+        border-top: 1px solid rgb(255 255 255 / 0.12);
+      }
+
+      .demo-controls button {
+        font-family: var(--mono);
+        font-size: 0.8rem;
+        color: var(--code-ink);
+        background: rgb(255 255 255 / 0.1);
+        border: 1px solid rgb(255 255 255 / 0.22);
+        border-radius: 8px;
+        padding: 0.5rem 0.75rem;
+        cursor: pointer;
+      }
+
+      .demo-controls button:hover:not(:disabled) {
+        background: rgb(255 255 255 / 0.2);
+      }
+
+      .demo-controls button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .demo-controls .restart {
+        margin-left: auto;
+        font-family: var(--body);
+        background: none;
+      }
+
+      .demo-hint {
+        margin: 0;
+        max-width: none;
+        padding: 0 1.1rem 1.1rem;
+        font-size: 0.92rem;
+        color: var(--code-dim);
+        min-height: 4.2em;
+      }
+
+      /* Sections */
+
+      .section {
+        padding-top: 5rem;
+        padding-bottom: 5rem;
+        border-top: 1px solid var(--line);
+      }
+
+      .section > .intro {
+        font-size: 1.15rem;
+        color: var(--muted);
+      }
+
+      .points {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+        gap: 2.5rem 3rem;
+        margin: 3rem 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .points h3 {
+        margin-top: 0;
+        font-size: 1.2rem;
+      }
+
+      .points p {
+        margin-top: 0.5rem;
+        color: var(--muted);
+      }
+
+      /* Diagram */
+
+      .diagram {
+        margin: 3rem 0 0;
+        max-width: 54rem;
+      }
+
+      .diagram-row {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+      }
+
+      .node {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 1rem;
+      }
+
+      .node strong {
+        display: block;
+        font-family: var(--display);
+        font-size: 1.05rem;
+      }
+
+      .node span {
+        display: block;
+        font-size: 0.9rem;
+        color: var(--muted);
+        margin-top: 0.25rem;
+      }
+
+      .node.engine {
+        border: 2px solid var(--accent);
+      }
+
+      .flow {
+        height: 2rem;
+        width: 2px;
+        margin: 0 auto;
+        background: var(--line);
+      }
+
+      .diagram figcaption {
+        margin-top: 1rem;
+        font-size: 0.95rem;
+        color: var(--muted);
+        max-width: var(--prose);
+      }
+
+      /* Steps: setup is a real sequence, so it is numbered */
+
+      .steps {
+        counter-reset: step;
+        list-style: none;
+        margin: 2.5rem 0 0;
+        padding: 0;
+        max-width: 50rem;
+      }
+
+      .steps > li {
+        counter-increment: step;
+        position: relative;
+        padding: 0 0 2.5rem 3.5rem;
+      }
+
+      .steps > li::before {
+        content: counter(step);
+        position: absolute;
+        left: 0;
+        top: -0.15rem;
+        width: 2.25rem;
+        height: 2.25rem;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-family: var(--display);
+        font-weight: 700;
+      }
+
+      .steps > li:not(:last-child)::after {
+        content: '';
+        position: absolute;
+        left: calc(1.125rem - 1px);
+        top: 2.5rem;
+        bottom: 0.4rem;
+        width: 2px;
+        background: var(--line);
+      }
+
+      .steps h3 {
+        margin-top: 0;
+      }
+
+      /* Code blocks */
+
+      .code {
+        position: relative;
+        margin: 1.25rem 0 0;
+        max-width: 50rem;
+      }
+
+      .code pre {
+        margin: 0;
+        padding: 1.1rem 4.75rem 1.1rem 1.25rem;
+        background: var(--code-bg);
+        color: var(--code-ink);
+        border-radius: 12px;
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 0.85rem;
+        line-height: 1.6;
+      }
+
+      .code .label {
+        display: block;
+        font-family: var(--mono);
+        font-size: 0.8rem;
+        color: var(--muted);
+        margin-bottom: 0.4rem;
+      }
+
+      .copy {
+        position: absolute;
+        right: 0.6rem;
+        bottom: 0.6rem;
+        font: 600 0.75rem var(--body);
+        color: var(--code-ink);
+        background: rgb(255 255 255 / 0.12);
+        border: 1px solid rgb(255 255 255 / 0.2);
+        border-radius: 6px;
+        padding: 0.25rem 0.6rem;
+        cursor: pointer;
+      }
+
+      .copy:hover {
+        background: rgb(255 255 255 / 0.24);
+      }
+
+      /* Tables */
+
+      .table {
+        margin-top: 1.5rem;
+        overflow-x: auto;
+        max-width: 60rem;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.97rem;
+      }
+
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 0.7rem 1rem 0.7rem 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      th {
+        font-weight: 600;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      td:first-child {
+        white-space: nowrap;
+      }
+
+      .state-yes {
+        color: var(--pass);
+        font-weight: 600;
+      }
+
+      .state-no {
+        color: var(--fail);
+        font-weight: 600;
+      }
+
+      .callout {
+        margin-top: 2rem;
+        max-width: 50rem;
+        padding: 1rem 1.25rem;
+        border-left: 4px solid #ff7139;
+        background: color-mix(in srgb, #ff7139 10%, transparent);
+        border-radius: 0 10px 10px 0;
+      }
+
+      .callout p {
+        margin: 0;
+      }
+
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 2.5rem 0 4rem;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+
+      footer p {
+        margin: 0;
+      }
+
+      @media (max-width: 56rem) {
+        .hero {
+          grid-template-columns: minmax(0, 1fr);
+          padding-top: 3rem;
+          padding-bottom: 3.5rem;
+          gap: 2.5rem;
+        }
+
+        .section {
+          padding-top: 3.5rem;
+          padding-bottom: 3.5rem;
+        }
+
+        .diagram-row {
+          grid-template-columns: 1fr;
+        }
+
+        td:first-child {
+          white-space: normal;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap nav-row">
+        <a class="wordmark" href="#top">looprig</a>
+        <nav aria-label="Sections">
+          <ul class="nav-links">
+            <li><a href="#purpose">Purpose</a></li>
+            <li><a href="#portable">Portable memory</a></li>
+            <li><a href="#setup">Setup</a></li>
+            <li><a href="#use">Use</a></li>
+            <li><a href="#agent">Connect an agent</a></li>
+            <li><a href="#status">Status</a></li>
+            <li hidden><a data-repo-path="">GitHub</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <div class="wrap hero">
+        <div>
+          <h1>A loop-engineering framework for coding agents.</h1>
+          <p class="lede">
+            An agent harness runs a loop: prompt, act, stop. looprig engineers
+            what happens around it. Gates decide when a phase is finished, not
+            the agent, and the loop's state, routing and memory live in one
+            SQLite file outside the harness, so the work continues in Claude
+            Code, Codex, OpenCode or Gemini CLI.
+          </p>
+          <div class="actions">
+            <a class="button primary" href="#setup">Set it up</a>
+            <a class="button" href="#use">See how to use it</a>
+          </div>
+          <p class="note">
+            Early, and not published: you run it from a clone.
+            <a href="#status">What is built and what is not</a>.
+          </p>
+        </div>
+
+        <div class="demo">
+          <div class="demo-inner">
+            <div class="demo-head">
+              <span>Exit gate <code>evidence:done</code></span>
+              <span class="gate-state" id="gate-state" data-state="waiting"
+                >not judged yet</span
+              >
+            </div>
+            <pre
+              class="screen"
+              id="screen"
+              tabindex="0"
+              aria-label="Terminal output"
+              aria-live="polite"
+            ><span class="cmd">$ looprig start example --goal "Try looprig"</span>
+Started r_mx0kibdq60f5e8 (example).
+
+<span class="cmd">$ looprig advance</span>
+<span class="bad">retry: Gates failed (attempt 1 of 4).</span>
+✗ evidence:done — Found 0 "done" evidence record(s) in this phase; 1 required. Do the work, then record what you observed with the evidence_add tool (kind "done"), including the actual output.
+<span class="dim">[exit 2]</span>
+
+<span class="cmd">$ looprig evidence add done "Ran the example by hand"</span>
+Recorded "done" evidence #1.
+
+<span class="cmd">$ looprig advance</span>
+<span class="good">completed: All exit gates of the final phase passed.</span></pre>
+            <div class="demo-controls" id="demo-controls" hidden>
+              <button type="button" id="do-advance">looprig advance</button>
+              <button type="button" id="do-evidence">
+                looprig evidence add done "…"
+              </button>
+              <button type="button" class="restart" id="do-restart">
+                Start over
+              </button>
+            </div>
+            <p class="demo-hint" id="demo-hint">
+              The example loop from <code>looprig init</code>, with the output
+              the real CLI prints.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <section class="section" id="purpose">
+        <div class="wrap">
+          <h2>What loop engineering means here</h2>
+          <p class="intro">
+            Loop engineering is deciding what happens around an agent's loop:
+            what the agent is told on entry, what must be true before it may
+            stop, what happens when it is not, and what comes next. looprig
+            keeps those decisions as data in your repository and enforces them
+            the same way in every harness.
+          </p>
+
+          <ul class="points">
+            <li>
+              <h3>Gates</h3>
+              <p>
+                A phase ends only when deterministic checks pass: a command's
+                exit code, a file, recorded evidence, protected paths left
+                untouched. A failing gate tells the agent what to do, and the
+                agent is sent back.
+              </p>
+            </li>
+            <li>
+              <h3>Bounded autonomy</h3>
+              <p>
+                A pure policy decides: advance, retry, go back, escalate.
+                Reversible decisions proceed; irreversible ones wait for a
+                human. Every loop has budgets, so nothing runs forever.
+              </p>
+            </li>
+            <li>
+              <h3>An orchestrator that only routes</h3>
+              <p>
+                Between loops it reads recorded outputs, artifacts and gate
+                results and picks the next loop. It never asks a model what to
+                do next.
+              </p>
+            </li>
+            <li>
+              <h3>External memory</h3>
+              <p>
+                Lessons, decisions and the full history of every run, in a
+                tamper-evident ledger any harness can read.
+              </p>
+            </li>
+            <li>
+              <h3>Deterministic artifacts</h3>
+              <p>
+                Reports rendered from the ledger: the same records give the same
+                bytes, and an edited report fails its gate.
+              </p>
+            </li>
+          </ul>
+
+          <h3>How the pieces fit</h3>
+          <figure class="diagram">
+            <div class="diagram-row">
+              <div class="node">
+                <strong>looprig</strong>
+                <span>The command line. You, in a terminal.</span>
+              </div>
+              <div class="node">
+                <strong>looprig-mcp</strong>
+                <span>The MCP server. An agent calls its nineteen tools.</span>
+              </div>
+              <div class="node">
+                <strong>looprig hook</strong>
+                <span>Lifecycle hooks. The harness calls looprig.</span>
+              </div>
+            </div>
+            <div class="flow" aria-hidden="true"></div>
+            <div class="node engine">
+              <strong>The engine</strong>
+              <span
+                >Reads your loops, routes and templates from
+                <code>.looprig/</code>, judges the gates and applies the
+                policy.</span
+              >
+            </div>
+            <div class="flow" aria-hidden="true"></div>
+            <div class="node">
+              <strong>.looprig/state/looprig.db</strong>
+              <span
+                >One SQLite file: an append-only, hash-chained ledger plus
+                tables for the current state.</span
+              >
+            </div>
+            <figcaption>
+              Three thin interfaces sit over one engine. None of them holds
+              state: each command, tool call or hook opens the project, does one
+              thing and closes it.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" id="portable">
+        <div class="wrap">
+          <h2>Your work isn't tied to one harness or one subscription</h2>
+          <p class="intro">
+            A harness that keeps an agent's memory keeps it in its own place and
+            its own format. Change tools, run out of usage or let a subscription
+            lapse, and what the agent learned stays behind. looprig takes memory
+            out of the harness so that it belongs to your repository instead.
+          </p>
+
+          <ul class="points">
+            <li>
+              <h3>Memory lives with the repository</h3>
+              <p>
+                Lessons, decisions and the history of every run are in
+                <code>.looprig/state/looprig.db</code>, a SQLite file in your
+                working copy. It needs no account and no service, and no
+                provider holds it.
+              </p>
+            </li>
+            <li>
+              <h3>Any provider can pick it up</h3>
+              <p>
+                Every harness reaches the same store through the same MCP tools.
+                A new session calls <code>loop_status</code> first and is told
+                the current phase, its gates and what earlier sessions learned,
+                whichever model is behind it.
+              </p>
+            </li>
+            <li>
+              <h3>Carry the work where you want to go</h3>
+              <p>
+                Start in one harness and continue in another when you hit a
+                limit, prefer a different model for a phase, or change
+                subscriptions. The gates judge the work the same way wherever it
+                was done.
+              </p>
+            </li>
+          </ul>
+
+          <div class="callout">
+            <p>
+              So far a model has driven a loop through these tools in Claude
+              Code only. Codex, Gemini CLI and OpenCode are expected to work
+              from the protocol and have not been tried.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="setup">
+        <div class="wrap">
+          <h2>Setup</h2>
+          <p class="intro">
+            You need Node 22.18 or newer and pnpm 10. No C++ toolchain is
+            needed: the SQLite driver ships prebuilt binaries.
+          </p>
+
+          <ol class="steps">
+            <li>
+              <h3>Clone and build</h3>
+              <div class="code">
+                <pre><code>git clone <span data-repo-clone>&lt;this repository&gt;</span> looprig
+cd looprig
+pnpm install
+pnpm build</code></pre>
+              </div>
+              <p>
+                That produces two programs: the CLI at
+                <code>apps/cli/dist/looprig.js</code>, for you, and the MCP
+                server at <code>apps/mcp/dist/bin.js</code>, for an agent
+                harness.
+              </p>
+            </li>
+            <li>
+              <h3>Give the CLI a short name</h3>
+              <p>Nothing is installed on your <code>PATH</code>.</p>
+              <div class="code">
+                <span class="label">bash / zsh</span>
+                <pre><code>alias looprig='node /path/to/looprig/apps/cli/dist/looprig.js'</code></pre>
+              </div>
+              <div class="code">
+                <span class="label">PowerShell</span>
+                <pre><code>function looprig { node "C:\path\to\looprig\apps\cli\dist\looprig.js" @args }</code></pre>
+              </div>
+            </li>
+            <li>
+              <h3>Check it</h3>
+              <div class="code">
+                <pre><code>looprig help</code></pre>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="use">
+        <div class="wrap">
+          <h2>How to use it</h2>
+          <p class="intro">
+            Run your first loop by hand. An agent does the same thing through
+            MCP tools: it reads the status, does the phase, records what it
+            observed, and asks to advance.
+          </p>
+
+          <h3>Your first loop</h3>
+          <p>In the repository you want to work in:</p>
+          <div class="code">
+            <pre><code>looprig init
+looprig start example --goal "Try looprig"
+looprig advance</code></pre>
+          </div>
+          <p>
+            <code>init</code> creates <code>.looprig/loops/example.json</code>,
+            a loop with one phase whose exit gate is "evidence of kind
+            <code>done</code> was recorded". Nothing has been recorded, so
+            <code>advance</code> answers "not yet" and exits with code 2. Record
+            the evidence and advance again:
+          </p>
+          <div class="code">
+            <pre><code>looprig evidence add done "Ran the example by hand"
+looprig advance</code></pre>
+          </div>
+          <p>
+            The run completes and renders a report at
+            <code>.looprig/reports/&lt;run-id&gt;.md</code>. Everything that
+            happened is in the ledger:
+          </p>
+          <div class="code">
+            <pre><code>looprig ledger query
+looprig ledger verify</code></pre>
+          </div>
+
+          <h3>Write your own loop</h3>
+          <p>
+            A loop is one JSON file in <code>.looprig/loops/</code>. It is data,
+            never code, and it is checked strictly: an unknown key is an error,
+            so a typo is reported instead of producing a phase with no exit
+            checks.
+          </p>
+          <div class="code">
+            <span class="label">.looprig/loops/bugfix.json</span>
+            <pre><code>{
+  "name": "bugfix",
+  "description": "Reproduce a bug, fix it, prove it.",
+  "phases": [
+    {
+      "id": "reproduce",
+      "instructions": "Write a failing test that reproduces the bug. Record the failing run as evidence.",
+      "gates": [
+        {"type": "command", "run": "npm test", "expectExit": 1},
+        {"type": "evidence", "kind": "reproduction"}
+      ]
+    },
+    {
+      "id": "fix",
+      "instructions": "Fix the bug without changing the test.",
+      "protect": ["test/**"],
+      "gates": [{"type": "command", "run": "npm test"}],
+      "onFail": {"retry": 3, "then": "escalate"},
+      "outputs": {
+        "summary": {
+          "type": "string",
+          "description": "One sentence: what was wrong."
+        }
+      }
+    }
+  ]
+}</code></pre>
+          </div>
+          <div class="code">
+            <pre><code>looprig validate
+looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pre>
+          </div>
+
+          <h3>The gates you can use</h3>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Type</th>
+                  <th scope="col">Passes when</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>command</code></td>
+                  <td>
+                    The command exits 0, or <code>expectExit</code>, in time
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>file</code></td>
+                  <td>
+                    A file matches the glob (<code>"absent": true</code>
+                    inverts)
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>grep</code></td>
+                  <td>The pattern is found, or is not</td>
+                </tr>
+                <tr>
+                  <td><code>evidence</code></td>
+                  <td>
+                    Enough records of that kind exist in this phase. With
+                    <code>"observed": true</code>, only runs looprig saw pass
+                    itself, since the last edit
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>approval</code></td>
+                  <td>A human ran <code>looprig approve</code></td>
+                </tr>
+                <tr>
+                  <td><code>artifact</code></td>
+                  <td>The artifact is rendered and unedited</td>
+                </tr>
+                <tr>
+                  <td><code>output</code></td>
+                  <td>
+                    A required output is set and valid. Added for you, one per
+                    output
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>unchanged</code></td>
+                  <td>
+                    Protected paths match their hashes at phase entry. Added for
+                    you by <code>protect</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>scope</code></td>
+                  <td>
+                    Nothing outside the allowed paths changed in the phase.
+                    Added for you by <code>allow</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>custom</code></td>
+                  <td>
+                    Your own check in
+                    <code>.looprig/gates/&lt;name&gt;.mjs</code>
+                    says so
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A gate fails closed. A command that times out or crashes, a gate
+            that throws: all are failures. Nothing unevaluated ever counts as
+            passed.
+          </p>
+          <p>
+            A gate has three outcomes, not two: it passed, it failed, or it
+            could not be judged at all, because a scanner is not installed or
+            there is no git repository to compare against. The third still
+            fails, but no retry is spent on it: the run goes straight to a
+            person. A new gate can be tried with
+            <code>"mode": "observe"</code>, which records what it finds and
+            never blocks, until you trust it.
+          </p>
+
+          <h3>Evidence looprig saw itself</h3>
+          <p>
+            Evidence an agent records is the agent's word. A gate with
+            <code>"observed": true</code> counts only a command looprig ran
+            itself:
+          </p>
+          <div class="code">
+            <pre><code>looprig observe --kind test-run -- npm test</code></pre>
+          </div>
+          <p>
+            looprig records the exit code it saw and a fingerprint of the
+            working tree. The run counts only while nothing has been edited
+            since, which needs a git repository; a run made before the last
+            change proves nothing about the code as it is now. An agent does the
+            same with the <code>evidence_observe</code> tool.
+          </p>
+          <p>
+            Name the run a gate asks for with
+            <code>"commands": ["npm test"]</code> and only a run of exactly that
+            command counts. With the hooks installed, an agent that starts it in
+            its own shell is refused once and told to run it through looprig.
+            Nothing is ever recorded from the agent's own shell.
+          </p>
+
+          <h3>Rules a loop cannot relax</h3>
+          <p>
+            <code>protect</code> belongs to a phase, and <code>allow</code>
+            is its inverse: the only paths a phase may change. An invariant
+            belongs to the project. Set under
+            <code>invariants.protect</code> in
+            <code>.looprig/config.json</code>, it holds in every phase of every
+            loop, compared with how the files stood when the run started. Only a
+            person can override one, for one run and a limited time, with a
+            reason that is recorded:
+          </p>
+          <div class="code">
+            <pre><code>looprig break-glass --reason "This run rotates the staging secret." --path .env</code></pre>
+          </div>
+          <p>
+            A run is also held to what judged it when it started: its loop, the
+            policy, the invariants and its custom gates. Change one of them
+            mid-run and the run stops, because the shortest way past a failing
+            gate would otherwise be to edit the gate. A person accepts a meant
+            change with <code>looprig repin</code>.
+          </p>
+
+          <h3>Check the record</h3>
+          <p>
+            <code>looprig ledger verify</code> proves no event was edited and
+            prints the head hash. Keep that hash somewhere the store cannot be
+            written from, and
+            <code>looprig ledger verify --expect-head &lt;hash&gt;</code>
+            later proves the history is still the one you kept.
+            <code>looprig conformance</code> runs nine numbered checks: the
+            chain is intact, nothing advanced past a failing gate, no agent
+            recorded what only a person may, the tables agree with the ledger.
+            With a key from <code>looprig key init</code>, enrolled with
+            <code>looprig key enroll</code>, what you approve is signed. Give
+            the key a passphrase: looprig asks for it at the terminal and takes
+            it from nowhere else, so an agent that reads the key file cannot
+            sign with it. Without one, a signature shows only that the key was
+            used.
+          </p>
+
+          <h3>When gates fail</h3>
+          <p>
+            By default a phase may fail its gates 3 times and be retried; the
+            fourth failure escalates the run to a human. A run stops after 30
+            gate evaluations in total. An escalated run waits for you: look at
+            <code>looprig status</code>, then <code>looprig approve</code> to
+            let it continue or <code>looprig abort</code> to end it. Those
+            commands refuse to run inside an agent process.
+          </p>
+
+          <h3>Chain loops together</h3>
+          <p>
+            With <code>.looprig/orchestrator.json</code>, looprig chooses the
+            next loop from what has been recorded. Routes are tried in order and
+            the first whose <code>when</code> holds wins.
+          </p>
+          <div class="code">
+            <span class="label">.looprig/orchestrator.json</span>
+            <pre><code>{
+  "routes": [
+    {"id": "done", "when": {"run": "bugfix", "status": "completed"}, "to": "$done"},
+    {"id": "bug", "when": {"output": "triage.kind", "equals": "bug"}, "to": "bugfix"},
+    {"id": "first", "to": "triage"}
+  ]
+}</code></pre>
+          </div>
+          <div class="code">
+            <pre><code>looprig route --dry-run   # which route would match, and why; changes nothing
+looprig route             # take it</code></pre>
+          </div>
+
+          <p hidden>
+            The <a data-repo-path="#readme">README</a> has the rest: outputs,
+            artifacts and their templates, custom gates, skills and commands for
+            every harness, and the full command reference.
+          </p>
+        </div>
+      </section>
+
+      <section class="section" id="agent">
+        <div class="wrap">
+          <h2>Connect an agent</h2>
+          <p class="intro">
+            Point the harness's MCP configuration at the built server, with your
+            repository as the working directory.
+          </p>
+
+          <h3>MCP</h3>
+          <p>
+            For Claude Code, in <code>.mcp.json</code> at the repository root:
+          </p>
+          <div class="code">
+            <pre><code>{
+  "mcpServers": {
+    "looprig": {
+      "command": "node",
+      "args": ["/path/to/looprig/apps/mcp/dist/bin.js"]
+    }
+  }
+}</code></pre>
+          </div>
+          <p>
+            This command prints that entry for any of the four harnesses
+            (<code>claude</code>, <code>codex</code>, <code>gemini</code>,
+            <code>opencode</code>), in the format each one reads:
+          </p>
+          <div class="code">
+            <pre><code>looprig mcp config claude --command node --arg /path/to/looprig/apps/mcp/dist/bin.js</code></pre>
+          </div>
+
+          <p>The agent then has nineteen tools:</p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Tool</th>
+                  <th scope="col">Does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>loop_status</code></td>
+                  <td>
+                    Where the work stands and what to do now. Called first,
+                    every session
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>loop_route</code></td>
+                  <td>Lets the orchestrator choose the next loop</td>
+                </tr>
+                <tr>
+                  <td><code>loop_start</code></td>
+                  <td>Starts a named loop</td>
+                </tr>
+                <tr>
+                  <td><code>gate_check</code></td>
+                  <td>Evaluates the gates without moving the run</td>
+                </tr>
+                <tr>
+                  <td><code>loop_advance</code></td>
+                  <td>
+                    Declares the phase finished; looprig judges and decides
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>evidence_add</code></td>
+                  <td>Records something observed</td>
+                </tr>
+                <tr>
+                  <td><code>evidence_observe</code></td>
+                  <td>
+                    Has looprig run a command and record the result it saw
+                    itself
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>output_set</code></td>
+                  <td>Sets a declared output</td>
+                </tr>
+                <tr>
+                  <td><code>decision_record</code></td>
+                  <td>Records a choice, with reversibility and confidence</td>
+                </tr>
+                <tr>
+                  <td><code>memory_write</code></td>
+                  <td>Keeps a lesson for future sessions</td>
+                </tr>
+                <tr>
+                  <td><code>memory_recall</code></td>
+                  <td>
+                    Searches what earlier sessions learned, and what is attached
+                    to a file
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>map_search</code></td>
+                  <td>Finds where a class, function or type is defined</td>
+                </tr>
+                <tr>
+                  <td><code>map_file</code></td>
+                  <td>
+                    Outlines a file: definitions, imports, importers, attached
+                    memory
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>map_refs</code></td>
+                  <td>Finds where a name is used (matched by name)</td>
+                </tr>
+                <tr>
+                  <td><code>map_affected</code></td>
+                  <td>Lists the files that depend on a file</td>
+                </tr>
+                <tr>
+                  <td><code>map_refresh</code></td>
+                  <td>
+                    Brings the code map up to date and reports what it holds
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>app_context</code></td>
+                  <td>
+                    What the application is: packages, commands, structure,
+                    written notes
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>artifact_render</code></td>
+                  <td>Renders an artifact</td>
+                </tr>
+                <tr>
+                  <td><code>ledger_query</code></td>
+                  <td>Reads the history</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>There is deliberately no tool for approving anything.</p>
+
+          <h3>Hooks, if you want them</h3>
+          <p>
+            MCP tools rely on the agent choosing to call them. Hooks make the
+            harness call looprig: the status is injected when a session starts,
+            the agent is sent back if it tries to stop while gates fail, and an
+            edit to a protected file is refused before it happens.
+          </p>
+          <div class="code">
+            <pre><code>looprig hooks install claude --command "node /path/to/looprig/apps/cli/dist/looprig.js"</code></pre>
+          </div>
+          <p>
+            Your other settings and hooks are kept, and
+            <code>looprig hooks uninstall claude</code> takes out exactly what
+            it added. Installing is refused inside an agent process: a stop hook
+            governs every session in the repository, so a person decides.
+          </p>
+          <div class="callout">
+            <p>
+              Know before you install them: no hook has yet run inside a real
+              harness. Each hook call starts a process and takes about 120 ms.
+              Hooks always exit 0 and fail open, so a broken hook never traps
+              the agent.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="status">
+        <div class="wrap">
+          <h2>What is built, and what is not</h2>
+          <p class="intro">
+            looprig is early. The engine and its three interfaces exist and are
+            tested; the autonomous driver and the sandbox do not exist yet.
+          </p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Area</th>
+                  <th scope="col">State</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Store, loops, ten gate types, policy, engine</td>
+                  <td><span class="state-yes">Built, tested</span></td>
+                </tr>
+                <tr>
+                  <td>Orchestrator, memory, deterministic artifacts</td>
+                  <td><span class="state-yes">Built, tested</span></td>
+                </tr>
+                <tr>
+                  <td>
+                    Observed evidence, observe mode, invariants and break-glass,
+                    pinning, <code>conformance</code>
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; freshness and
+                    <code>allow</code> need git; signing approvals is opt-in
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>looprig</code> CLI</td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; used on its
+                    own repository
+                  </td>
+                </tr>
+                <tr>
+                  <td>MCP server, nineteen tools</td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; driven by a
+                    model in Claude Code
+                  </td>
+                </tr>
+                <tr>
+                  <td>MCP with Codex, Gemini CLI, OpenCode</td>
+                  <td>
+                    Expected from the protocol;
+                    <span class="state-no">not tried</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Hook adapters</td>
+                  <td>
+                    Built, tested with documented payloads;
+                    <span class="state-no">never run in a real harness</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    Custom gates; <code>sync</code> of skills and commands
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; layouts for
+                    Codex, Gemini CLI and OpenCode
+                    <span class="state-no">not tried</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Autonomous driver (<code>looprig run</code>)</td>
+                  <td>Planned</td>
+                </tr>
+                <tr>
+                  <td>Docker sandbox</td>
+                  <td>Planned</td>
+                </tr>
+                <tr>
+                  <td>Published packages</td>
+                  <td>No; run from a clone</td>
+                </tr>
+                <tr>
+                  <td>Tested on</td>
+                  <td>Windows 11 only. CI for Linux is written, never run</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p hidden>
+            The design and its reasons are in
+            <a data-repo-path="/blob/main/docs/ARCHITECTURE.md"
+              >the architecture document</a
+            >; the agreed order of work is in
+            <a data-repo-path="/blob/main/docs/ROADMAP.md">the roadmap</a>.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>looprig is released under the MIT license.</p>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        // Repository links: known from the meta tag, or from a github.io address.
+        const configured = document
+          .querySelector('meta[name="looprig:repo"]')
+          .content.trim();
+        const host = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
+        const project = location.pathname.split('/').filter(Boolean)[0];
+        const repo =
+          configured.replace(/\/+$/, '') ||
+          (host && project ? `https://github.com/${host[1]}/${project}` : '');
+        if (repo) {
+          for (const link of document.querySelectorAll('[data-repo-path]')) {
+            link.href = repo + link.dataset.repoPath;
+            link.closest('[hidden]')?.removeAttribute('hidden');
+          }
+          for (const span of document.querySelectorAll('[data-repo-clone]')) {
+            span.textContent = `${repo}.git`;
+          }
+        }
+
+        // Copy buttons on the code blocks.
+        if (navigator.clipboard) {
+          for (const block of document.querySelectorAll('.code')) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'copy';
+            button.textContent = 'Copy';
+            button.addEventListener('click', async () => {
+              await navigator.clipboard.writeText(
+                block.querySelector('pre').textContent
+              );
+              button.textContent = 'Copied';
+              setTimeout(() => (button.textContent = 'Copy'), 1500);
+            });
+            block.append(button);
+          }
+        }
+
+        // The example loop, replayed with the output the real CLI prints.
+        const RUN = 'r_mx0kibdq60f5e8';
+        const GATE_FAILED =
+          '✗ evidence:done — Found 0 "done" evidence record(s) in this phase; 1 required. Do the work, then record what you observed with the evidence_add tool (kind "done"), including the actual output.';
+        const screen = document.getElementById('screen');
+        const gateState = document.getElementById('gate-state');
+        const hint = document.getElementById('demo-hint');
+        const advance = document.getElementById('do-advance');
+        const evidence = document.getElementById('do-evidence');
+        let run;
+
+        const print = (text, kind) => {
+          const line = document.createElement('span');
+          if (kind) line.className = kind;
+          line.textContent = `${text}\n`;
+          screen.append(line);
+          screen.scrollTop = screen.scrollHeight;
+        };
+
+        const show = (state, label, message) => {
+          gateState.dataset.state = state;
+          gateState.textContent = label;
+          hint.textContent = message;
+          const over = state === 'passed' || state === 'escalated';
+          advance.disabled = over;
+          evidence.disabled = over;
+        };
+
+        const restart = () => {
+          run = {failures: 0, evidence: 0};
+          screen.textContent = '';
+          print('$ looprig start example --goal "Try looprig"', 'cmd');
+          print(`Started ${RUN} (example).`);
+          show(
+            'waiting',
+            'not judged yet',
+            'The run has started and nothing is recorded. Ask to advance and see what the gate says.'
+          );
+        };
+
+        advance.addEventListener('click', () => {
+          print('\n$ looprig advance', 'cmd');
+          if (run.evidence > 0) {
+            print(
+              'completed: All exit gates of the final phase passed.',
+              'good'
+            );
+            show(
+              'passed',
+              'passed',
+              'The gate passed, so the run completed, and looprig rendered a report from what was recorded.'
+            );
+            return;
+          }
+          run.failures += 1;
+          if (run.failures < 4) {
+            print(`retry: Gates failed (attempt ${run.failures} of 4).`, 'bad');
+            print(GATE_FAILED);
+            print('[exit 2]', 'dim');
+            show(
+              'failed',
+              `failed, attempt ${run.failures} of 4`,
+              'Exit code 2 means "not yet". The message is written as a prompt: it tells the agent what to do next.'
+            );
+            return;
+          }
+          print(
+            'escalated: Gates failed 4 times; a human needs to look.',
+            'bad'
+          );
+          print(GATE_FAILED);
+          print('[exit 2]', 'dim');
+          show(
+            'escalated',
+            'escalated',
+            'Four failures, so the run waits for a person to run looprig approve or looprig abort. An agent can do neither.'
+          );
+        });
+
+        evidence.addEventListener('click', () => {
+          run.evidence += 1;
+          print(
+            '\n$ looprig evidence add done "Ran the example by hand"',
+            'cmd'
+          );
+          print(`Recorded "done" evidence #${run.evidence}.`);
+          hint.textContent =
+            'Evidence is on record for this phase. Ask to advance again.';
+        });
+
+        document
+          .getElementById('do-restart')
+          .addEventListener('click', restart);
+        document.getElementById('demo-controls').hidden = false;
+        restart();
+      })();
+    </script>
+  </body>
+</html>

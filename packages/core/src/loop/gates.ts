@@ -5,6 +5,14 @@
  * malformed, or names an unregistered custom gate is a FAILED gate. An
  * unevaluated gate never counts as passed. `evaluateGates` never throws.
  *
+ * A gate has three outcomes, not two: it passed, it failed, or it could not
+ * be judged (`evaluated: false`). The third still fails closed. It exists so
+ * the policy can tell "do the work again" from "nothing you do will change
+ * this": the first spends an attempt, the second goes straight to a human.
+ *
+ * A gate in observe mode is evaluated and recorded like any other, and its
+ * result is marked `enforced: false`: it never blocks a phase.
+ *
  * A failure message is sent to the agent verbatim, so it is written as a
  * prompt: what is wrong and what to do next.
  */
@@ -19,7 +27,9 @@ import {
   assertNever,
   canonicalJson,
   childEnv,
+  describeValue,
   errorChain,
+  globToRegExp,
   hashFiles,
   hashTextFile,
   isDirectory,
@@ -29,9 +39,12 @@ import {
   truncate,
 } from '@looprig/shared';
 
+import type {EvidenceSource} from '../store/schema.js';
 import {
   DEFAULT_GATE_TIMEOUT_MS,
   checkOutput,
+  isEnforced,
+  normalizeCommand,
   type Gate,
   type GateOf,
   type GateType,
@@ -70,14 +83,59 @@ export interface GateOutcome {
   readonly pass: boolean;
   readonly message: string;
   readonly evidence?: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * False when the gate could not be judged at all: a tool it needs is not
+   * installed, or there is no baseline to compare with. Such a gate still
+   * fails, whatever `pass` says. What differs is what comes next: the agent
+   * cannot make it judgeable by trying again, so no attempt is spent and the
+   * run goes to a human. Absent means it was judged.
+   */
+  readonly evaluated?: boolean | undefined;
 }
 
 export interface GateResult {
   readonly gate: string;
   readonly type: GateType;
+  /** What the gate found. False whenever `evaluated` is false. */
   readonly pass: boolean;
+  /** False when the gate could not be judged; see {@link GateOutcome}. */
+  readonly evaluated: boolean;
+  /** False for a gate in observe mode: its result is recorded, never acted on. */
+  readonly enforced: boolean;
   readonly message: string;
   readonly evidence: Readonly<Record<string, unknown>>;
+}
+
+/** Whether this result keeps its phase from ending. */
+export function blocks(result: {
+  readonly pass: boolean;
+  readonly enforced: boolean;
+}): boolean {
+  return !result.pass && result.enforced;
+}
+
+/** Whether a phase may end: no enforced gate failed or went unjudged. */
+export function gatesPass(
+  results: ReadonlyArray<{readonly pass: boolean; readonly enforced: boolean}>
+): boolean {
+  return !results.some(blocks);
+}
+
+/**
+ * One evidence record, as a gate sees it. Everything but `id` is absent for
+ * evidence the agent reported itself.
+ */
+export interface EvidenceRecord {
+  readonly id: number;
+  readonly source?: EvidenceSource | undefined;
+  /** The command looprig ran, for observed evidence. */
+  readonly command?: string | null | undefined;
+  /** The exit code looprig saw, for observed evidence. */
+  readonly exitCode?: number | null | undefined;
+  /** The working tree's fingerprint when the observed command finished. */
+  readonly fingerprint?: string | null | undefined;
+  /** Why an observed run proves little, or null when nothing says so. */
+  readonly weak?: string | null | undefined;
 }
 
 /** File hashes by path, as recorded when a phase was entered. */
@@ -93,7 +151,7 @@ export interface GateContext {
   readonly phase: Phase;
   exec(command: string, options?: ExecOptions): Promise<ExecResult>;
   /** Evidence records of `kind` in the current phase or the whole run. */
-  evidence(kind: string, scope: 'phase' | 'run'): ReadonlyArray<{id: number}>;
+  evidence(kind: string, scope: 'phase' | 'run'): readonly EvidenceRecord[];
   /** Outputs recorded so far in this run, by key. */
   outputs(): Readonly<Record<string, unknown>>;
   /** Human approvals granted during the current phase. */
@@ -102,6 +160,34 @@ export interface GateContext {
   artifact(name: string): {path: string; sha256: string} | null;
   /** Hashes taken at phase entry, by `unchanged` gate id. */
   phaseSnapshot(): Readonly<Record<string, FileHashes>>;
+  /**
+   * The working tree's fingerprint as it is now, leaving out what looprig
+   * writes itself. Null when it cannot be taken (not a git working tree):
+   * treat that as "cannot tell", never as "unchanged".
+   */
+  fingerprint(): string | null;
+  /**
+   * The files added, changed or removed since the phase was entered, as
+   * posix paths relative to the root. Null when that cannot be told: not a
+   * git working tree, or no record of how the tree stood at entry.
+   */
+  changes(): readonly string[] | null;
+  /**
+   * The repository's active memories whose key starts with `prefix`, by
+   * key. `thisRun` says a memory was written during the run being judged,
+   * so a gate can require that something was written now, and not merely
+   * that it was written once.
+   */
+  memories(prefix: string): readonly KeyedMemory[];
+}
+
+/** A memory as a gate sees it. */
+export interface KeyedMemory {
+  readonly key: string;
+  readonly kind: string;
+  readonly content: string;
+  readonly createdAt: string;
+  readonly thisRun: boolean;
 }
 
 /** A gate type supplied by the developer and referenced by name. */
@@ -116,7 +202,16 @@ const gateOutcomeSchema = z.object({
   pass: z.boolean(),
   message: z.string().min(1),
   evidence: z.record(z.string(), z.unknown()).optional(),
+  evaluated: z.boolean().optional(),
 });
+
+/** A gate that could not be judged: it fails, and says it was not judged. */
+function unjudged(
+  message: string,
+  evidence?: Readonly<Record<string, unknown>>
+): GateOutcome {
+  return {pass: false, evaluated: false, message, evidence};
+}
 
 /** Kills a child and everything it started. Never throws. */
 function killProcessTree(child: ChildProcess): void {
@@ -176,6 +271,9 @@ export async function execCommand(
   }
   const timeoutMs = options.timeoutMs ?? DEFAULT_GATE_TIMEOUT_MS;
   return new Promise<ExecResult>(resolve => {
+    // A gate IS a shell command, written in the loop file by a person. It is
+    // never taken from anything an agent records. See the README, "Gates".
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process, javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
     const child = spawn(command, {
       cwd,
       shell: true,
@@ -287,6 +385,9 @@ function fileGate(ctx: GateContext, gate: GateOf<'file'>): GateOutcome {
 }
 
 function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
+  // A grep gate's pattern is written in the loop file, which a person owns.
+  // Running it over the repository is what the gate is for.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const pattern = new RegExp(gate.pattern, gate.flags);
   const hits: string[] = [];
   const skipped: string[] = [];
@@ -326,6 +427,7 @@ function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
 }
 
 function evidenceGate(ctx: GateContext, gate: GateOf<'evidence'>): GateOutcome {
+  if (gate.observed === true) return observedEvidenceGate(ctx, gate);
   const records = ctx.evidence(gate.kind, gate.scope);
   const pass = records.length >= gate.min;
   const evidence = {ids: records.map(r => r.id).slice(0, MAX_REPORTED)};
@@ -346,13 +448,93 @@ function evidenceGate(ctx: GateContext, gate: GateOf<'evidence'>): GateOutcome {
   };
 }
 
+/**
+ * Evidence looprig observed: a command it ran itself. A run counts when it
+ * exited as expected and, unless the gate says otherwise, when nothing in the
+ * working tree has changed since. What the agent says about a run it made on
+ * its own is never counted here.
+ */
+function observedEvidenceGate(
+  ctx: GateContext,
+  gate: GateOf<'evidence'>
+): GateOutcome {
+  const expectExit = gate.expectExit ?? 0;
+  const mustBeFresh = gate.fresh !== false;
+  const now = mustBeFresh ? ctx.fingerprint() : null;
+  if (mustBeFresh && now === null) {
+    return unjudged(
+      `Whether an observed "${gate.kind}" run is of the code as it is now cannot be told: that needs a git working tree, and this is not one (or git is not installed). Stop and tell the user; a person can run \`git init\`, or set "fresh": false on this gate.`
+    );
+  }
+  const observed = ctx
+    .evidence(gate.kind, gate.scope)
+    .filter(record => record.source === 'observed');
+  // With `commands`, only a run of exactly one of them is the run asked for.
+  const wanted = gate.commands?.map(normalizeCommand);
+  const counted: EvidenceRecord[] = [];
+  let otherCommand = 0;
+  let wrongExit = 0;
+  let stale = 0;
+  let tooWeak = 0;
+  for (const record of observed) {
+    if (
+      wanted !== undefined &&
+      !wanted.includes(normalizeCommand(record.command ?? ''))
+    ) {
+      otherCommand++;
+    } else if (record.exitCode !== expectExit) wrongExit++;
+    else if (mustBeFresh && record.fingerprint !== now) stale++;
+    else if (gate.rejectWeak === true && record.weak != null) tooWeak++;
+    else counted.push(record);
+  }
+  const evidence = {
+    ids: counted.map(record => record.id).slice(0, MAX_REPORTED),
+    observed: observed.length,
+    otherCommand,
+    wrongExit,
+    stale,
+    tooWeak,
+  };
+  const caveats = [
+    ...new Set(
+      counted.flatMap(record => (record.weak == null ? [] : [record.weak]))
+    ),
+  ];
+  if (counted.length >= gate.min) {
+    return {
+      pass: true,
+      message:
+        `${counted.length} observed "${gate.kind}" run(s) exited ${expectExit}${mustBeFresh ? ' on the working tree as it is now' : ''}.` +
+        (caveats.length > 0 ? ` Caveat: ${caveats.join(' ')}` : ''),
+      evidence,
+    };
+  }
+  const where = gate.scope === 'phase' ? ' in this phase' : ' in this run';
+  const reasons = [
+    otherCommand > 0
+      ? `${otherCommand} ran a command other than the one this gate asks for`
+      : '',
+    wrongExit > 0 ? `${wrongExit} did not exit ${expectExit}` : '',
+    stale > 0
+      ? `${stale} ran before the last change to the working tree, so prove nothing about it`
+      : '',
+    tooWeak > 0 ? `${tooWeak} proved too little` : '',
+  ].filter(reason => reason !== '');
+  return {
+    pass: false,
+    message:
+      gate.message ??
+      `Found ${counted.length} observed "${gate.kind}" run(s)${where} that count; ${gate.min} required${reasons.length > 0 ? ` (${reasons.join('; ')})` : ''}. Have looprig run ${wanted === undefined ? 'the command' : `exactly ${wanted.map(command => `\`${command}\``).join(' or ')}`} so it sees the result itself: the evidence_observe tool (kind "${gate.kind}"), or \`looprig observe --kind ${gate.kind} -- ${wanted?.[0] ?? '<command>'}\`${mustBeFresh ? ', after your last edit' : ''}. What you report with evidence_add does not count here.`,
+    evidence,
+  };
+}
+
 function outputGate(ctx: GateContext, gate: GateOf<'output'>): GateOutcome {
   const spec = ctx.phase.outputs[gate.key];
   if (spec === undefined) {
-    return {
-      pass: false,
-      message: `Phase "${ctx.phase.id}" does not declare an output "${gate.key}", so it cannot be checked. Fix the loop definition.`,
-    };
+    return unjudged(
+      `Phase "${ctx.phase.id}" does not declare an output "${gate.key}", so it cannot be checked. Fix the loop definition.`
+    );
   }
   const outputs = ctx.outputs();
   if (!(gate.key in outputs)) {
@@ -372,7 +554,7 @@ function outputGate(ctx: GateContext, gate: GateOf<'output'>): GateOutcome {
     pass: problem === null,
     message:
       problem === null
-        ? `${gate.key} = ${canonicalJson(value)}`
+        ? `${gate.key} = ${describeValue(value)}`
         : `Output "${gate.key}" ${problem}.`,
     evidence: {value},
   };
@@ -384,10 +566,9 @@ function unchangedGate(
 ): GateOutcome {
   const before = ctx.phaseSnapshot()[gate.id];
   if (before === undefined) {
-    return {
-      pass: false,
-      message: `No snapshot of ${gate.paths.join(', ')} was taken when phase "${ctx.phase.id}" was entered, so "unchanged" cannot be proven. This is a looprig fault, not yours: stop and report it.`,
-    };
+    return unjudged(
+      `No snapshot of ${gate.paths.join(', ')} was taken when phase "${ctx.phase.id}" was entered, so "unchanged" cannot be proven. This is a looprig fault, not yours: stop and report it.`
+    );
   }
   const after = hashFiles(ctx.root, gate.paths);
   const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
@@ -407,6 +588,35 @@ function unchangedGate(
       gate.message ??
       `These files are protected in phase "${ctx.phase.id}" and were added, changed or removed: ${shown.join(', ')}. Restore them to how they were when the phase began and solve the task without touching them.`,
     evidence: {changed: shown, total: changed.length},
+  };
+}
+
+function scopeGate(ctx: GateContext, gate: GateOf<'scope'>): GateOutcome {
+  const changed = ctx.changes();
+  const globs = gate.paths.join(', ');
+  if (changed === null) {
+    return unjudged(
+      `What changed since phase "${ctx.phase.id}" began cannot be told, so "only ${globs} changed" cannot be proven. That needs a git working tree and a record of how it stood when the phase was entered. Stop and tell the user; a person can run \`git init\` and start the run again, or remove \`allow\` from the phase.`
+    );
+  }
+  const allowed = gate.paths.map(glob => globToRegExp(glob));
+  const outside = changed.filter(
+    file => !allowed.some(pattern => pattern.test(file))
+  );
+  if (outside.length === 0) {
+    return {
+      pass: true,
+      message: `${changed.length} file(s) changed in this phase, all within ${globs}.`,
+      evidence: {changed: changed.slice(0, MAX_REPORTED)},
+    };
+  }
+  const shown = outside.slice(0, MAX_REPORTED);
+  return {
+    pass: false,
+    message:
+      gate.message ??
+      `Phase "${ctx.phase.id}" may only change ${globs}, and these were added, changed or removed as well: ${shown.join(', ')}. Put them back as they were when the phase began. If one of them really belongs to this work, stop and say so: widening the phase's \`allow\` list is a person's decision.`,
+    evidence: {outside: shown, total: outside.length},
   };
 }
 
@@ -440,10 +650,9 @@ function artifactGate(ctx: GateContext, gate: GateOf<'artifact'>): GateOutcome {
   }
   const absolute = path.resolve(ctx.root, record.path);
   if (!isInside(ctx.root, absolute)) {
-    return {
-      pass: false,
-      message: `Artifact "${gate.name}" is recorded at "${record.path}", which is outside the repository. This is a looprig fault: stop and report it.`,
-    };
+    return unjudged(
+      `Artifact "${gate.name}" is recorded at "${record.path}", which is outside the repository. This is a looprig fault: stop and report it.`
+    );
   }
   const onDisk = hashTextFile(absolute);
   const pass = onDisk === record.sha256;
@@ -466,17 +675,16 @@ async function customGate(
     : undefined;
   if (implementation === undefined) {
     const known = Object.keys(registry).sort().join(', ');
-    return {
-      pass: false,
-      message: `No custom gate named "${gate.name}" is registered${known ? ` (registered: ${known})` : ''}. Register it, or fix the name in the loop definition.`,
-    };
+    return unjudged(
+      `No custom gate named "${gate.name}" is registered${known ? ` (registered: ${known})` : ''}. Register it, or fix the name in the loop definition.`
+    );
   }
   const returned: unknown = await implementation(ctx, gate);
   const parsed = gateOutcomeSchema.safeParse(returned);
   if (!parsed.success) {
     return {
       pass: false,
-      message: `Custom gate "${gate.name}" returned ${truncate(canonicalJson(returned), 200)} instead of { pass: boolean, message: string }. Fix the gate so it reports a result.`,
+      message: `Custom gate "${gate.name}" returned ${truncate(describeValue(returned), 200)} instead of { pass: boolean, message: string }. Fix the gate so it reports a result.`,
     };
   }
   return parsed.data;
@@ -500,6 +708,8 @@ async function runGate(
       return outputGate(ctx, gate);
     case 'unchanged':
       return unchangedGate(ctx, gate);
+    case 'scope':
+      return scopeGate(ctx, gate);
     case 'approval':
       return approvalGate(ctx, gate);
     case 'artifact':
@@ -532,13 +742,37 @@ export async function evaluateGates(
         evidence: {error: errorChain(error)},
       };
     }
-    results.push({
-      gate: gate.id,
-      type: gate.type,
-      pass: outcome.pass,
-      message: outcome.message,
-      evidence: outcome.evidence ?? {},
-    });
+    results.push(toResult(gate.id, gate.type, isEnforced(gate), outcome));
   }
   return results;
+}
+
+/**
+ * Turns what a gate reported into the result that is recorded. A gate that
+ * was not judged has not passed, whatever it claimed, and evidence that
+ * cannot be stored is replaced by a note saying so rather than failing the
+ * whole evaluation when it is written.
+ */
+export function toResult(
+  gate: string,
+  type: GateType,
+  enforced: boolean,
+  outcome: GateOutcome
+): GateResult {
+  const evaluated = outcome.evaluated !== false;
+  let evidence = outcome.evidence ?? {};
+  try {
+    canonicalJson(evidence);
+  } catch (error) {
+    evidence = {unrecorded: errorChain(error)};
+  }
+  return {
+    gate,
+    type,
+    pass: outcome.pass && evaluated,
+    evaluated,
+    enforced,
+    message: outcome.message,
+    evidence,
+  };
 }

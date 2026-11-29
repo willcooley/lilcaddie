@@ -14,7 +14,7 @@ import {and, desc, eq, lt, sql, type SQL} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
-  canonicalJson,
+  describeValue,
   errorChain,
   errorCode,
   pageLimit,
@@ -96,7 +96,9 @@ export function recordActivity(
 ): {id: number; seq: number} {
   const parsed = activityInputSchema.parse(input);
   const name = parsed.name.slice(0, MAX_NAME_CHARS);
-  const args = truncate(canonicalJson(parsed.args ?? null), MAX_ARGS_CHARS);
+  // Arguments are whatever a caller sent. One with no canonical form is
+  // described instead, so the call is still recorded.
+  const args = truncate(describeValue(parsed.args ?? null), MAX_ARGS_CHARS);
   const failure = parsed.ok
     ? {errorCode: null, errorMessage: null}
     : {

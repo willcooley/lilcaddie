@@ -1,5 +1,6 @@
 /**
- * The code map: indexing the source tree and asking it where things are.
+ * The code map: indexing the source tree and asking it where things are,
+ * and what the application as a whole is.
  *
  * Every command here brings the map up to date before answering, so what it
  * prints describes the files as they are now.
@@ -8,6 +9,7 @@ import {
   SYMBOL_KINDS,
   coverageNotes,
   describeAffected,
+  describeAppContext,
   describeOutline,
   describeReferences,
   describeRefresh,
@@ -33,6 +35,19 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
         full: args.values['full'] === true,
       });
       io.out(describeRefresh(refreshed, engine.codeMapStats()));
+      return EXIT_OK;
+    },
+  },
+
+  context: {
+    usage: 'looprig context',
+    summary:
+      'What looprig knows about this application: packages, commands, what imports what, and what has been written about it.',
+    needs: 'project',
+    run: async ({io, engine}) => {
+      const refreshed = await engine.refreshCodeMap();
+      io.out(describeAppContext(engine.appContext()));
+      for (const note of coverageNotes(refreshed)) io.out(note);
       return EXIT_OK;
     },
   },

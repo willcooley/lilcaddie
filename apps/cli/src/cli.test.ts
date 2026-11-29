@@ -47,7 +47,8 @@ function writeProject(): void {
 }
 
 const idIn = (text: string, prefix: string) =>
-  new RegExp(`${prefix}_[a-z0-9]+`).exec(text)?.[0] ?? '';
+  text.match(/[a-z]+_[a-z0-9]+/g)?.find(id => id.startsWith(`${prefix}_`)) ??
+  '';
 
 describe('help and usage', () => {
   it('lists every command with no arguments', async () => {
@@ -133,9 +134,13 @@ describe('a run from the command line', () => {
     const advanced = await looprig('advance');
     expect(advanced.code).toBe(EXIT_OK);
     expect(advanced.out).toMatch(/^advanced:/);
-    expect((await looprig('status')).out).toContain(
-      'release · phase 2/2: ship'
-    );
+    // What the gate found, and where the run now is, without asking again.
+    expect(advanced.out).toMatch(/^✓ evidence:checked — 1 "checked" evidence/m);
+    expect(advanced.out).toContain('Now in phase "ship".');
+    const status = (await looprig('status')).out;
+    expect(status).toContain('release · phase 2/2: ship');
+    // An agent at a terminal has commands, not MCP tools.
+    expect(status).toContain('loop_advance is `looprig advance`');
   });
 
   it('converts output text using the type the phase declares', async () => {
@@ -191,7 +196,9 @@ describe('human-only commands', () => {
     expect((await looprig('advance')).code).toBe(EXIT_NOT_YET);
     const approved = await looprig('approve', '--note', 'Go', '--by', 'chris');
     expect(approved.code).toBe(EXIT_OK);
-    expect(approved.out).toMatch(/^Approved run r_.*; it is active\.$/);
+    expect(approved.out).toMatch(/^Approved run r_.*; it is active\.$/m);
+    // A person who acts is handed the ledger's head to keep.
+    expect(approved.out).toMatch(/^Ledger head: #\d+ [0-9a-f]{64}\./m);
     const done = await looprig('advance');
     expect(done.out).toMatch(/^completed:/);
     expect(done.code).toBe(EXIT_OK);
@@ -220,9 +227,10 @@ describe('human-only commands', () => {
     const first = idIn(held.out, 'd');
     expect((await looprig('status')).out).toContain('Waiting on a human');
 
-    expect((await looprig('approve', first)).out).toBe(
-      `Approved decision ${first}.`
-    );
+    const approvedFirst = (await looprig('approve', first)).out.split(/\n/);
+    expect(approvedFirst[0]).toBe(`Approved decision ${first}.`);
+    // A person who acts is handed the ledger's head to keep.
+    expect(approvedFirst[1]).toMatch(/^Ledger head: #\d+ [0-9a-f]{64}\./);
     // Already resolved: it cannot be rejected afterwards.
     const twice = await looprig('reject', first);
     expect(twice.code).toBe(EXIT_ERROR);
@@ -262,7 +270,7 @@ describe('human-only commands', () => {
     await looprig('start', 'strict');
     expect((await looprig('advance')).out).toMatch(/^escalated:/);
     expect((await looprig('status')).out).toContain('Escalated to a human');
-    expect((await looprig('approve')).out).toMatch(/it is active\.$/);
+    expect((await looprig('approve')).out).toMatch(/it is active\.$/m);
   });
 
   it('refuses approve and reject inside an agent process', async () => {
@@ -376,7 +384,8 @@ describe('routing, memory, artifacts and the ledger', () => {
     ).toBe('No matching events.');
     const verified = await looprig('ledger', 'verify');
     expect(verified.code).toBe(EXIT_OK);
-    expect(verified.out).toMatch(/^✓ \d+ events; the chain is intact\.$/);
+    expect(verified.out).toMatch(/^✓ \d+ events; the chain is intact\.$/m);
+    expect(verified.out).toMatch(/^ {2}head: [0-9a-f]{64}$/m);
     expect((await looprig('ledger', 'query', '--run', 'nonsense')).code).toBe(
       EXIT_ERROR
     );

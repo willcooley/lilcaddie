@@ -26,7 +26,6 @@ import {z} from 'zod';
 
 import {
   LooprigError,
-  PROJECT_DIR,
   isInside,
   pageLimit,
   sha256,
@@ -36,6 +35,7 @@ import {
 } from '@looprig/shared';
 
 import {listWorktreeFiles} from '../orchestrator/worktree.js';
+import {refreshProfile} from '../profile/profile.js';
 import {appendEvent} from '../store/ledger.js';
 import {
   codeRefs,
@@ -152,16 +152,20 @@ interface Update {
   readonly isNew: boolean;
 }
 
-/** Every file of the working tree that is not ignored, built or looprig's own. */
-function listTree(root: string): string[] {
+/**
+ * Every file of the working tree that is not ignored or built, as posix
+ * paths relative to `root`. What the code map and the application profile
+ * are both read from.
+ */
+export function listSourceTree(root: string): string[] {
   const listed =
     listWorktreeFiles(root) ??
     walkFiles(root).filter(
       file => !file.split('/').some(segment => BUILD_DIRS.has(segment))
     );
-  // looprig's own project folder holds gates and installed flows: tooling for
-  // the loop, not the code the loop is about.
-  return listed.filter(file => !file.startsWith(`${PROJECT_DIR}/`));
+  // Includes .looprig/: a project's custom gates are code its people write
+  // and need to find. Its state directory is already left out by both listers.
+  return listed;
 }
 
 /** A package manifest, as far as the map reads it. It is someone's file. */
@@ -217,7 +221,8 @@ function chunks<T>(items: readonly T[]): T[][] {
 }
 
 /**
- * Brings the code map up to date with the working tree.
+ * Brings the code map up to date with the working tree, and with it the
+ * application profile, which is read from the same listing of the tree.
  *
  * Reading and parsing happen before the write transaction, because parsing is
  * asynchronous and a transaction is not; the transaction then applies the
@@ -226,6 +231,23 @@ function chunks<T>(items: readonly T[]): T[][] {
 export async function refreshCodeMap(
   context: CodeMapContext,
   options: RefreshOptions = {}
+): Promise<RefreshResult> {
+  const tree = listSourceTree(context.root);
+  const refreshed = await refreshMap(context, tree, options);
+  try {
+    refreshProfile(context, tree);
+  } catch {
+    // The profile is an aid built beside the map. A manifest it cannot make
+    // sense of must not cost the caller the map, which is already written;
+    // the next refresh tries again.
+  }
+  return refreshed;
+}
+
+async function refreshMap(
+  context: CodeMapContext,
+  tree: readonly string[],
+  options: RefreshOptions
 ): Promise<RefreshResult> {
   const {store, root} = context;
   const full = options.full === true;
@@ -236,7 +258,6 @@ export async function refreshCodeMap(
       .all()
       .map(row => [row.path, row])
   );
-  const tree = listTree(root);
   const listed = tree.filter(file => languageOf(file) !== null);
   const overLimit = Math.max(0, listed.length - MAX_INDEXED_FILES);
 
@@ -876,6 +897,33 @@ function importersOf(conn: Conn, file: string, limit: number): string[] {
     .limit(limit)
     .all()
     .map(row => row.file);
+}
+
+/**
+ * Finds the definitions with exactly these names, ignoring case. For looking
+ * up words taken from prose, where a substring match would be noise.
+ */
+export function symbolsNamed(
+  conn: Conn,
+  names: readonly string[],
+  limit?: number
+): CodeSymbolRow[] {
+  const wanted = [...new Set(names.map(name => name.toLowerCase()))].slice(
+    0,
+    CHUNK
+  );
+  if (wanted.length === 0) return [];
+  return conn
+    .select()
+    .from(codeSymbols)
+    .where(inArray(sql`lower(${codeSymbols.name})`, wanted))
+    .orderBy(
+      asc(codeSymbols.name),
+      asc(codeSymbols.file),
+      asc(codeSymbols.startLine)
+    )
+    .limit(pageLimit(limit, 30, MAX_SEARCH))
+    .all();
 }
 
 /**
