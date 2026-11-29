@@ -60,6 +60,8 @@ What else calls the code that must change, and what a fix could break.
 ## 4. You MUST
 
 - Name the file and line of the cause.
+- Take what the code does as the truth: what its body says when you read it, and what happens when you run it. A comment, a README, a document, a commit message, a name or a note from an earlier session tells you what someone intended, required or believed. Read it as a goal or a lead, and confirm it in the code before you rely on it.
+- When a comment or a document disagrees with what the code does, the code is what happens. Write the disagreement down in the document this phase writes, naming both places. Do not decide alone which of the two is wrong.
 - Distinguish the cause from the symptom: say what is wrong, not only what goes wrong.
 - Leave the working tree exactly as it was: every temporary change undone.
 

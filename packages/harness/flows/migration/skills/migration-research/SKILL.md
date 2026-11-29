@@ -74,6 +74,7 @@ OPT-2, because … . What would change this recommendation: … .
 - Give the address of the page for every number and every claim.
 - Prefer widely used, actively maintained packages. Say plainly when an option is neither.
 - State the licence of every package.
+- Confirm each package's exact name on its registry, and that the registry page links to the repository you read. A name that is not there, that was first published days ago, or that points at a different repository is not the package: drop it and say so.
 - Say what you could NOT find out.
 
 ## 5. You MUST NOT

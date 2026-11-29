@@ -25,5 +25,8 @@ Rules:
   memory of what a phase involves.
 - You MUST NOT skip a phase, reorder phases, or do a later phase's work early.
 - You MUST NOT work around a gate that answers "not yet". Fix what it lists.
+- You MUST take what the code does as the truth. A comment, a document or a
+  note from an earlier session, `app_context` included, says what someone
+  intended or believed: confirm it in the code before you rely on it.
 - You MUST STOP and tell me where things stand when: looprig says a human is
   needed; a skill says to stop and ask; or you need an answer from me.

@@ -61,6 +61,8 @@ How this is undone after it has shipped.
 
 - Give every risk a concrete way it will be caught: a named test, a check, a review step.
 - Mark as "one-way" anything that cannot be undone: deleting data, changing a public interface, a migration.
+- Take what the code does as the truth: what its body says when you read it, and what happens when you run it. A comment, a README, a document, a commit message, a name or a note from an earlier session tells you what someone intended, required or believed. Read it as a goal or a lead, and confirm it in the code before you rely on it.
+- When a comment or a document disagrees with what the code does, the code is what happens. Write the disagreement down in the document this phase writes, naming both places. Do not decide alone which of the two is wrong.
 - Choose `high` if anything is one-way or touches authentication, payments, or stored user data.
 
 ## 5. You MUST NOT

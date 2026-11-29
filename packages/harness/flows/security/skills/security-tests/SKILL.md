@@ -54,18 +54,28 @@ None: the integration tests exercise the only path a user takes.
 
 ## 4. You MUST
 
-- Follow the testing pyramid: more unit tests than integration tests, and more integration tests than end-to-end tests.
+- Write more unit tests than integration tests, and more integration tests than end-to-end tests. Move a check down a level whenever the lower level can prove the same thing.
 - Put exactly one action in the Act part of each test.
 - Name each test for the behaviour it checks, using the findings's words.
 - Assert on outcomes a caller can observe: return values, responses, stored state.
 - Mention every `SEC-` id from the findings in `tests.md`.
 - Write "None" plus one sentence of explanation under a level that has no tests.
+- Work out the expected value of every assertion by hand, from the words of the finding, and write it as a literal. You MUST NOT run code and copy what it printed.
+- For every refusal a finding names (not allowed, not found, too large, malformed), write a test that the refusal happens AND that nothing stored was changed by the attempt.
+- Where a finding limits who may act, write the test as the caller who may not: a record that belongs to another user, no sign-in, a lower role. Assert the refusal.
+- Make every test able to fail: it MUST compare a result with an exact expected value. A check that a value exists, is truthy, has some type, or that no error was thrown, does not count by itself.
+- For each boundary in what is being tested (a limit, an empty collection, the first item, the last item), write one test exactly at the boundary and one just past it.
+- Make every test give the same result on every run and in any order: it reads no current time or date, uses no random value without a fixed seed, calls no machine other than this one, and relies on no other test having run. Each test creates the data it needs and removes it.
+- Put each test file where the tests of the neighbouring code sit, named by their pattern. Put test data beside the test that uses it.
+- Keep in each test everything a reader needs to follow it: the input, the action and the expected value are written in the test, not hidden in a shared helper. Share only mechanical set-up.
+- Where a rule must hold for every input of a kind (writing then reading gives back the same thing, an order is kept, a total balances) AND the repository already has a library that generates test inputs, write one test of that rule over generated inputs beside the examples. You MUST NOT add such a library without the user's agreement.
 
 ## 5. You MUST NOT
 
 - You MUST NOT write any of the fix in this phase. Not a stub, not "enough to compile".
 - You MUST NOT write a test that passes now. A passing test is testing something else.
 - You MUST NOT assert on how the code is arranged inside: private functions, call counts of internals, exact log text.
+- You MUST NOT replace the code under test with a stand-in. Stand in only for what lies outside it and cannot run in a test: another machine, a paid service, the clock.
 - You MUST NOT skip, disable or mark as expected-to-fail any test.
 - You MUST NOT weaken or delete an existing test.
 - You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, looprig records the name of every failing test in `proof/tests.json` and requires each one, by that name, to pass before the run can finish.

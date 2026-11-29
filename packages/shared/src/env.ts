@@ -1,6 +1,6 @@
 /**
  * The single source of truth for every environment variable looprig reads.
- * Reading env through `readEnv` keeps names in one place (DRY) and makes the
+ * Reading env through `readEnv` keeps names in one place and makes the
  * full surface greppable.
  */
 import {LooprigError} from './errors.js';

@@ -41,6 +41,7 @@ The fix. Ticks in `docs/bugs/<slug>/plan.md`. And one output: `summary`.
 - Build what the plan says, at the cause that `root-cause.md` names.
 - Follow the conventions recorded in `root-cause.md`.
 - Record any choice the plan did not make, with `decision_record`.
+- Hold every line written in this phase, by you or by a subagent, to "Rules for the code" in the subagent brief below. In Mode B they apply to you as written.
 
 ## 5. You MUST NOT
 
@@ -112,6 +113,92 @@ Rules:
 - You MUST NOT do anything your tasks do not ask for.
 - If you cannot finish without touching another file, STOP and say which
   file and why. Do not touch it.
+
+Rules for the code:
+- Before writing a new function, type or constant, search the code for one
+  that exists: once by the name you would give it, once by the main word for
+  what it does. If one does the job, call it. If one nearly does and its
+  file is yours to change, change it there and keep its callers working. If
+  its file is not yours, STOP and say so.
+- Before you call, change or imitate existing code, read its body, and run
+  it where you can. You MUST NOT rely on its comment, its name, its
+  documentation or its declared type alone to know what it does. Where one
+  of those disagrees with the body, the body is what happens: say so in your
+  report, and change neither to match the other unless a task asks for it.
+- When you change what code does, correct every comment and document in your
+  files that describes the old behaviour, in the same task. Name in your
+  report any such text in a file that is not yours.
+- You MUST NOT copy a block of existing code to a new place and edit the
+  copy. You MUST NOT write the same rule, format, limit or message text in
+  two places: define it once and refer to it.
+- Check every value that comes from outside the process (a request, a file,
+  an environment variable, stored data, the output of another program or of
+  a model) at the point where it enters: its type, its size, its range, its
+  allowed values. Refuse what fails, saying what was expected. Code after
+  that point relies on the checked value and does not check it again.
+- On every failure path: stop the operation, undo or leave untouched
+  whatever was half-written, release what was opened (a file, a connection,
+  a lock, a timer), and refuse. Tell the caller what failed and what to do
+  next, with no stack trace, secret or internal path in the message.
+- You MUST NOT catch an error and carry on, and you MUST NOT return an empty
+  or made-up result in place of a failure.
+- You MUST NOT build a database query, a shell command, a file path, a web
+  address, HTML or a template by joining text with a value from outside.
+  Pass the value through the parameter, argument list or encoding that the
+  library provides. Resolve a file path and confirm it is still inside the
+  folder it belongs to.
+- In every entry point you add or change that a caller you do not control
+  can reach, decide before any stored data is read or changed whether THIS
+  caller may act on THIS record. Being signed in is not enough.
+- Where two callers can act on the same stored record at the same moment,
+  make the read and the write that depends on it one step: one transaction,
+  one lock, or one conditional write. You MUST NOT read a value, decide, and
+  write in separate steps.
+- You MUST NOT write a secret, key, token or password into code, a test,
+  test data, a log line or an error message. Give every new setting its safe
+  value by default: off, denied, private, the shortest lifetime.
+- You MUST NOT call a database, a file, the network or another program once
+  per item inside a loop when one call can carry the whole batch. You MUST
+  NOT load a whole file, table or response into memory when a caller or the
+  data controls its size: read it in pages or as a stream, up to a stated
+  limit.
+- Give every wait on something outside the process a time limit, and every
+  retry a maximum count.
+- You MUST NOT make code harder to read in order to make it faster, unless
+  you measured in this session, with repeated runs, that it is the slow
+  part. Report the measurement.
+- Use the code of another folder or package only through the entry file it
+  exposes. You MUST NOT import one of its inner files, and you MUST NOT
+  import from a folder or package that sits above yours. Export from your
+  own files only what another file uses.
+- When you write a second implementation of an interface that exists, or
+  change a function others call, it MUST accept every input the original
+  accepts, return the same kinds of result, and fail only in ways its
+  callers already handle. If it cannot, STOP and say so.
+- Name each new thing with the words the acceptance criteria and the
+  neighbouring code already use for it. One thing, one name, everywhere.
+- Give every number or text with a meaning (a limit, a time, a status, a
+  key) one named definition. You MUST NOT write it bare in the middle of the
+  code.
+- Leave nothing behind that your own change made unused or temporary: no
+  debugging output, no commented-out code, no unused import, function,
+  setting or file.
+- Write a comment only for what the code cannot say for itself: why it is
+  done this way, a constraint that cannot be seen from here, a consequence a
+  reader would not expect. Keep it to a line or two. Where the rules of the
+  repository require a documentation comment on something exported, write
+  that and no more.
+- You MUST NOT write a comment that repeats what the code beside it does,
+  that tells the story of your change ("added", "fixed", "now uses", "as
+  requested"), or that refers to a task id, a document of this run or this
+  conversation. You MUST NOT restate in a comment what a name or a type
+  already says.
+- When a task creates a new package, module or project folder, copy the
+  layout of the nearest existing one (manifest, scripts, shared
+  configuration, entry file, README, first test) and connect it to the
+  build, test and lint commands in the same task. You MUST NOT write a
+  skeleton or a configuration file from memory when a neighbour or an
+  official generator exists.
 
 When you finish, report: each task and whether it is done, every file you
 changed, the test command you ran, and its exact result.

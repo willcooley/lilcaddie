@@ -57,12 +57,22 @@ The state of the rest of the suite: how many pass, and any that already failed b
 - Assert what SHOULD happen, so the test passes once the bug is fixed.
 - Mention every `AC-` id from the report in `tests.md`.
 - Name each test for the behaviour it checks.
+- Work out the expected value of every assertion by hand, from the words of the acceptance criterion, and write it as a literal. You MUST NOT run code and copy what it printed.
+- For every refusal a criterion names (not allowed, not found, too large, malformed), write a test that the refusal happens AND that nothing stored was changed by the attempt.
+- Where a criterion limits who may act, write the test as the caller who may not: a record that belongs to another user, no sign-in, a lower role. Assert the refusal.
+- Make every test able to fail: it MUST compare a result with an exact expected value. A check that a value exists, is truthy, has some type, or that no error was thrown, does not count by itself.
+- For each boundary in what is being tested (a limit, an empty collection, the first item, the last item), write one test exactly at the boundary and one just past it.
+- Make every test give the same result on every run and in any order: it reads no current time or date, uses no random value without a fixed seed, calls no machine other than this one, and relies on no other test having run. Each test creates the data it needs and removes it.
+- Put each test file where the tests of the neighbouring code sit, named by their pattern. Put test data beside the test that uses it.
+- Keep in each test everything a reader needs to follow it: the input, the action and the expected value are written in the test, not hidden in a shared helper. Share only mechanical set-up.
+- Where a rule must hold for every input of a kind (writing then reading gives back the same thing, an order is kept, a total balances) AND the repository already has a library that generates test inputs, write one test of that rule over generated inputs beside the examples. You MUST NOT add such a library without the user's agreement.
 
 ## 5. You MUST NOT
 
 - You MUST NOT fix the bug in this phase. Not partly, not "while you are there".
 - You MUST NOT write a test that passes now.
 - You MUST NOT assert the buggy behaviour.
+- You MUST NOT replace the code under test with a stand-in. Stand in only for what lies outside it and cannot run in a test: another machine, a paid service, the clock.
 - You MUST NOT skip, disable or weaken any existing test.
 - You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, looprig records the names of the tests this phase leaves in `proof/tests.json` and requires each one, by that name, to pass before the run can finish.
 - You MUST NOT create, edit or delete anything in a `proof/` folder. looprig writes those records and checks them.

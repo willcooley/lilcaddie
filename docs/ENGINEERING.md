@@ -223,7 +223,7 @@ _Enforced by: **review**._
 
 ---
 
-## §2 Defensive programming
+## §2 Outside data and failure
 
 The stance: **every value from outside the process is hostile until parsed,
 every resource is leaked until proven closed, and every failure will happen.**
@@ -470,9 +470,9 @@ _Enforced by: **review**._
 
 ---
 
-## §3 DRY — one source of truth
+## §3 One source of truth
 
-DRY is about **knowledge**, not text: every fact has exactly one authoritative
+This is about **knowledge**, not text: every fact has exactly one authoritative
 place, and everything else is derived from it.
 
 ### R1 — One source of truth per fact; derive the rest
@@ -528,7 +528,7 @@ apps/cli, apps/mcp (things that run)
 
 _Enforced by: **tsc** (a package can only import what its `package.json` declares); **review**._
 
-### R3 — The rule of three; do not abstract early
+### R3 — Extract at the third copy, not before
 
 - First occurrence: write it.
 - Second: duplicate it, knowingly.
@@ -548,10 +548,9 @@ needs either a constant or a comment saying what it bounds.
 
 _Enforced by: **review**._
 
-### R5 — Tests are DAMP, not DRY
+### R5 — A test repeats its setup so it reads alone
 
-In tests, clarity beats reuse (_Software Engineering at Google_: "Descriptive
-And Meaningful Phrases"). Repeat setup inside a test when that lets a reader
+In tests, clarity beats reuse (_Software Engineering at Google_). Repeat setup inside a test when that lets a reader
 understand it without scrolling. Share only mechanical helpers (`thrownBy`,
 `append`). Never share assertions or hide the value under test in a helper.
 

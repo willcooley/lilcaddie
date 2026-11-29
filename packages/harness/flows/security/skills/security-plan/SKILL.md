@@ -78,6 +78,9 @@ Depends on: U-1
 - Make each task one change with one reason. A task containing "and" MUST be split.
 - Keep units as independent as the code allows: prefer `Depends on: none`, so more can be built at the same time.
 - Leave every checkbox unticked: `[ ]`.
+- Where an existing function, type or constant already does what a task needs, write the task as a call to it, by name. A task MUST NOT write it again.
+- Give every new file the folder and the name pattern of the existing files most like it, and put its test where tests of such files already sit.
+- Write a task that changes the signature or the meaning of something other code calls so that it names every caller, and put every caller that must change in the same unit or in a unit that depends on it.
 
 ## 5. You MUST NOT
 

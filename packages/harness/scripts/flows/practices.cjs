@@ -1,0 +1,195 @@
+// What the phase skills say about reuse, structure, tests, security and cost,
+// written once. Each rule says what to do and how to tell it was done; none
+// names a practice and leaves the agent to recall what the name means.
+//
+// Where the rules come from, read on 2026-11-29:
+// - Agents skip code that already exists, and reviewers do not notice:
+//   https://arxiv.org/abs/2601.21276 (MSR 2026).
+// - Agents split code into files that do not belong together:
+//   https://arxiv.org/html/2605.02741v1 (preprint).
+// - Four in five agent-written test patches have a weak check or none:
+//   https://arxiv.org/html/2606.18168v1 (preprint).
+// - A test over generated inputs finds many times what an example test does:
+//   https://2025.splashcon.org/details/OOPSLA/102 (OOPSLA 2025).
+// - Access control, configuration, the supply chain and failure handling:
+//   https://owasp.org/Top10/2025/0x00_2025-Introduction/
+// - Requirements a context file adds beyond the necessary make tasks harder:
+//   https://arxiv.org/abs/2602.11988. So this list is kept short.
+//
+// These strings pass through each flow's wording (`adapt` in lib.cjs). Do not
+// write "feature", "the spec", "criterion" or "architecture" in them unless
+// the replacement reads correctly in every flow.
+// In the text below, § stands for a backtick.
+
+/**
+ * What the code does is the truth; what is written about it is not. This
+ * goes into every phase that reads code.
+ */
+const TRUTH_MUST = [
+  'Take what the code does as the truth: what its body says when you read it, and what happens when you run it. A comment, a README, a document, a commit message, a name or a note from an earlier session tells you what someone intended, required or believed. Read it as a goal or a lead, and confirm it in the code before you rely on it.',
+  'When a comment or a document disagrees with what the code does, the code is what happens. Write the disagreement down in the document this phase writes, naming both places. Do not decide alone which of the two is wrong.',
+];
+const TRUTH_MUST_NOT = [
+  'You MUST NOT state what code does on the strength of a comment, a document, a name or a note. State it only after reading the body of that code or running it.',
+];
+
+/** The investigation records how the repository is arranged. */
+const LAYOUT_STEP =
+  'Work out how the files are arranged, from the folders themselves, and write the five answers under "Constraints", each with two example paths: (a) whether source files are grouped by the part of the product they serve or by their role (one folder each for routes, stored-data definitions, screens and so on); (b) where a test sits relative to the code it tests; (c) how files are named: the letter case and any suffix; (d) where code used by more than one folder lives; (e) which folders or packages import which, and which never do.';
+
+const INVESTIGATE_MUST = [
+  'Before writing that something does not exist yet, search for it twice: by the name it would have, and by the main word for what it does. List under "Relevant code" every existing function, type or constant the work could call instead of writing again.',
+];
+
+/** A requirement about speed or size is a number, or it is not a requirement. */
+const SPEC_MUST = [
+  'Write any requirement about speed, size, load or a limit as a number with its unit, the input size it applies to, and where it is measured: "responds within 2 seconds for 10,000 orders, measured at the server".',
+  'For each criterion that reads or changes stored data, say who may do it, and write one more criterion in the IF form for a caller who may not: what they are refused with, and that nothing is changed.',
+  'For each criterion that accepts input, state the largest input it accepts, and write one criterion in the IF form for input past that size.',
+];
+
+const RESEARCH_MUST = [
+  "Confirm each package's exact name on its registry, and that the registry page links to the repository you read. A name that is not there, that was first published days ago, or that points at a different repository is not the package: drop it and say so.",
+];
+
+const PLAN_MUST = [
+  'Where an existing function, type or constant already does what a task needs, write the task as a call to it, by name. A task MUST NOT write it again.',
+  'Give every new file the folder and the name pattern of the existing files most like it, and put its test where tests of such files already sit.',
+  'Write a task that changes the signature or the meaning of something other code calls so that it names every caller, and put every caller that must change in the same unit or in a unit that depends on it.',
+];
+
+/** How the architecture decides where a new file goes. */
+const PLACEMENT_STEP =
+  'Write "File placement": one line for every NEW file or folder under "Components", giving its path, the answers to the three questions below, and the existing file whose placement and naming it copies. If the work adds no file, write "None: no new file." Answer the questions in this order. (1) Who uses it? One folder: it goes inside that folder. Several folders of one package: it goes where that package already keeps what its folders share. Several packages: it goes in the lowest package that all of them are already allowed to import. (2) What kind of file is it: source, test, configuration, generated output, script, document, test data? It goes where "Constraints" in §investigation.md§ shows that kind lives. (3) What role does it play among the source files, for example a route, a stored-data definition, a screen? It takes the folder and the name pattern that existing files of that role have.';
+
+const ARCHITECTURE_MUST = [
+  'Give each new file one job that you can state in a sentence without the word "and". Code that changes for the same reason goes in the same file; code that changes for different reasons goes in different files.',
+  'For every step of "Data flow" where data arrives from outside the process, name the one place that checks it (type, size, range, allowed values) before anything uses it, and the one place that decides whether this caller may act on this record.',
+  'For every step of "Data flow" that reads or loops over something whose size a caller or the data controls, write the largest size it must handle and what keeps the work bounded: a limit, pages, or a stream.',
+  'When the design needs a new package, module or project folder, name the existing one whose layout it copies (manifest, scripts, shared configuration, entry file, README, first test), or the generator that the documentation of the tool itself gives. It MUST be reachable from the build, test and lint commands the repository already runs.',
+  'For anything two callers can do at the same moment to the same stored record, say under "Data flow" what makes the read and the write that follows it one step: a transaction, a lock, a conditional write.',
+  'When a component is a second implementation of an interface that exists, or replaces a function others call, state under "Components" that it accepts every input the existing one accepts, returns the same kinds of result, and fails only in the ways existing callers already handle. Anything narrower is a change to a public interface: record it as a §one-way§ decision.',
+];
+
+const ARCHITECTURE_MUST_NOT = [
+  'You MUST NOT make a lower folder or package import a higher one, or close a circle of imports. If two places need the same code, move that code down to where both may import it.',
+  'You MUST NOT arrange new files in a second way beside the way the repository already arranges them.',
+  'You MUST NOT add a file or folder with a catch-all name such as §utils§, §helpers§, §common§ or §misc§. Name it for the one job it does. The only exception is adding to one that already exists, for code that more than one folder uses.',
+  'You MUST NOT add an interface, a base type, an option or a setting that has one use in this design. It is added when a second real use exists.',
+];
+
+/** Holds for every test, whether it is written before the code or pins it. */
+const TEST_MUST = [
+  'Make every test able to fail: it MUST compare a result with an exact expected value. A check that a value exists, is truthy, has some type, or that no error was thrown, does not count by itself.',
+  'For each boundary in what is being tested (a limit, an empty collection, the first item, the last item), write one test exactly at the boundary and one just past it.',
+  'Make every test give the same result on every run and in any order: it reads no current time or date, uses no random value without a fixed seed, calls no machine other than this one, and relies on no other test having run. Each test creates the data it needs and removes it.',
+  'Put each test file where the tests of the neighbouring code sit, named by their pattern. Put test data beside the test that uses it.',
+  'Keep in each test everything a reader needs to follow it: the input, the action and the expected value are written in the test, not hidden in a shared helper. Share only mechanical set-up.',
+  "Where a rule must hold for every input of a kind (writing then reading gives back the same thing, an order is kept, a total balances) AND the repository already has a library that generates test inputs, write one test of that rule over generated inputs beside the examples. You MUST NOT add such a library without the user's agreement.",
+];
+
+const TEST_MUST_NOT = [
+  'You MUST NOT replace the code under test with a stand-in. Stand in only for what lies outside it and cannot run in a test: another machine, a paid service, the clock.',
+];
+
+/** Only where the test comes before the code. */
+const TEST_FIRST_MUST = [
+  'Work out the expected value of every assertion by hand, from the words of the acceptance criterion, and write it as a literal. You MUST NOT run code and copy what it printed.',
+  'For every refusal a criterion names (not allowed, not found, too large, malformed), write a test that the refusal happens AND that nothing stored was changed by the attempt.',
+  'Where a criterion limits who may act, write the test as the caller who may not: a record that belongs to another user, no sign-in, a lower role. Assert the refusal.',
+];
+
+const TEST_LEVELS =
+  'Write more unit tests than integration tests, and more integration tests than end-to-end tests. Move a check down a level whenever the lower level can prove the same thing.';
+
+/**
+ * The rules for code written in a build phase. They are part of the brief a
+ * subagent is given, because the subagent is the one writing the code.
+ */
+const CODE_RULES = [
+  'Before writing a new function, type or constant, search the code for one that exists: once by the name you would give it, once by the main word for what it does. If one does the job, call it. If one nearly does and its file is yours to change, change it there and keep its callers working. If its file is not yours, STOP and say so.',
+  'Before you call, change or imitate existing code, read its body, and run it where you can. You MUST NOT rely on its comment, its name, its documentation or its declared type alone to know what it does. Where one of those disagrees with the body, the body is what happens: say so in your report, and change neither to match the other unless a task asks for it.',
+  'When you change what code does, correct every comment and document in your files that describes the old behaviour, in the same task. Name in your report any such text in a file that is not yours.',
+  'You MUST NOT copy a block of existing code to a new place and edit the copy. You MUST NOT write the same rule, format, limit or message text in two places: define it once and refer to it.',
+  'Check every value that comes from outside the process (a request, a file, an environment variable, stored data, the output of another program or of a model) at the point where it enters: its type, its size, its range, its allowed values. Refuse what fails, saying what was expected. Code after that point relies on the checked value and does not check it again.',
+  'On every failure path: stop the operation, undo or leave untouched whatever was half-written, release what was opened (a file, a connection, a lock, a timer), and refuse. Tell the caller what failed and what to do next, with no stack trace, secret or internal path in the message.',
+  'You MUST NOT catch an error and carry on, and you MUST NOT return an empty or made-up result in place of a failure.',
+  'You MUST NOT build a database query, a shell command, a file path, a web address, HTML or a template by joining text with a value from outside. Pass the value through the parameter, argument list or encoding that the library provides. Resolve a file path and confirm it is still inside the folder it belongs to.',
+  'In every entry point you add or change that a caller you do not control can reach, decide before any stored data is read or changed whether THIS caller may act on THIS record. Being signed in is not enough.',
+  'Where two callers can act on the same stored record at the same moment, make the read and the write that depends on it one step: one transaction, one lock, or one conditional write. You MUST NOT read a value, decide, and write in separate steps.',
+  'You MUST NOT write a secret, key, token or password into code, a test, test data, a log line or an error message. Give every new setting its safe value by default: off, denied, private, the shortest lifetime.',
+  'You MUST NOT call a database, a file, the network or another program once per item inside a loop when one call can carry the whole batch. You MUST NOT load a whole file, table or response into memory when a caller or the data controls its size: read it in pages or as a stream, up to a stated limit.',
+  'Give every wait on something outside the process a time limit, and every retry a maximum count.',
+  'You MUST NOT make code harder to read in order to make it faster, unless you measured in this session, with repeated runs, that it is the slow part. Report the measurement.',
+  'Use the code of another folder or package only through the entry file it exposes. You MUST NOT import one of its inner files, and you MUST NOT import from a folder or package that sits above yours. Export from your own files only what another file uses.',
+  'When you write a second implementation of an interface that exists, or change a function others call, it MUST accept every input the original accepts, return the same kinds of result, and fail only in ways its callers already handle. If it cannot, STOP and say so.',
+  'Name each new thing with the words the acceptance criteria and the neighbouring code already use for it. One thing, one name, everywhere.',
+  'Give every number or text with a meaning (a limit, a time, a status, a key) one named definition. You MUST NOT write it bare in the middle of the code.',
+  'Leave nothing behind that your own change made unused or temporary: no debugging output, no commented-out code, no unused import, function, setting or file.',
+  'Write a comment only for what the code cannot say for itself: why it is done this way, a constraint that cannot be seen from here, a consequence a reader would not expect. Keep it to a line or two. Where the rules of the repository require a documentation comment on something exported, write that and no more.',
+  'You MUST NOT write a comment that repeats what the code beside it does, that tells the story of your change ("added", "fixed", "now uses", "as requested"), or that refers to a task id, a document of this run or this conversation. You MUST NOT restate in a comment what a name or a type already says.',
+  'When a task creates a new package, module or project folder, copy the layout of the nearest existing one (manifest, scripts, shared configuration, entry file, README, first test) and connect it to the build, test and lint commands in the same task. You MUST NOT write a skeleton or a configuration file from memory when a neighbour or an official generator exists.',
+];
+
+/** The same rules as the lines of a subagent brief, wrapped to fit it. */
+function wrapped(text, width = 76) {
+  const lines = [];
+  let line = '-';
+  for (const word of text.split(' ')) {
+    if (line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = `  ${word}`;
+    } else {
+      line = `${line} ${word}`;
+    }
+  }
+  return [...lines, line].join('\n');
+}
+const CODE_RULES_BRIEF = CODE_RULES.map(rule => wrapped(rule)).join('\n');
+
+const BUILD_MUST = [
+  'Hold every line written in this phase, by you or by a subagent, to "Rules for the code" in the subagent brief below. In Mode B they apply to you as written.',
+];
+
+/** What a reviewer checks beyond correctness, edges, missing tests and fit. */
+const REVIEW_MUST = [
+  'Judge the change by what its code does, read line by line and run where you need to. A comment, a commit message, a summary of the change or a document is a claim to check, never evidence that something works.',
+  'Record as a finding every comment or document, added or left in place by this work, that says the changed code does something it does not do.',
+  'Record as a finding every comment the diff adds that repeats the code beside it, tells the story of the change, or refers to a task id, a document of this run or a conversation. The remedy is to delete it.',
+];
+
+const REVIEW_STEPS = [
+  'Pass 5, failure paths: for each operation the diff adds that can fail, follow the failure. A finding is anything opened and not released, anything left half-written, an error caught and ignored, an empty or made-up result returned in place of a failure, or a message to the caller that carries a stack trace, a secret or an internal path.',
+  'Pass 6, repetition: for each function, type or constant the diff ADDS, search the code outside the diff for one that already does the same job, once by name and once by what it does. Each one found is a finding: the new code should have called it. So is a block that appears twice in the diff, and a rule, format, limit or message text now written in two places.',
+  'Pass 7, placement: for each file the diff ADDS, compare its folder and name with the existing files most like it. A finding is a file placed or named unlike them, a new folder that holds one file where its neighbours are not arranged so, a catch-all name such as §utils§ or §helpers§, or an import from a lower folder or package to a higher one.',
+  'Pass 8, strength of the tests: for each test this work added, name one small change to the code under test that would make it fail: a comparison turned round, a line removed, a constant changed by one. If you cannot name one, or the test compares nothing with an exact expected value, that is an Important finding.',
+  'Pass 9, cost: a finding is each loop in the diff that calls a database, a file, the network or another program once per item; each read with no limit on its size; each wait with no time limit; each retry with no maximum; and each statement that something is faster or smaller with no measurement beside it.',
+  'Pass 10, what is left behind and what is exposed: a finding is debugging output, commented-out code, anything the diff adds and nothing uses, a number or text with a meaning written bare, a name exported that no other file imports, an import of the inner file of another folder or package, a changed function whose callers were not all updated, and a second implementation that refuses an input or fails in a way the first one does not.',
+];
+
+const VERIFY_MUST = [
+  'When a criterion states a speed, a size or a limit, measure it with the input size it names: at least five runs, reporting the middle value, the lowest and the highest. Where it compares with how things were before, run the old code and the new code in turn on the same machine in the same sitting. One run is not a measurement.',
+];
+
+module.exports = {
+  TRUTH_MUST,
+  TRUTH_MUST_NOT,
+  REVIEW_MUST,
+  LAYOUT_STEP,
+  INVESTIGATE_MUST,
+  SPEC_MUST,
+  RESEARCH_MUST,
+  PLAN_MUST,
+  PLACEMENT_STEP,
+  ARCHITECTURE_MUST,
+  ARCHITECTURE_MUST_NOT,
+  TEST_MUST,
+  TEST_MUST_NOT,
+  TEST_FIRST_MUST,
+  TEST_LEVELS,
+  CODE_RULES,
+  CODE_RULES_BRIEF,
+  BUILD_MUST,
+  REVIEW_STEPS,
+  VERIFY_MUST,
+};

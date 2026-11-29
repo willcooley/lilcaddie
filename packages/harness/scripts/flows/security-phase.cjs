@@ -1,5 +1,6 @@
 // The security phase every code flow has, as a skill spec and a loop phase.
 // In the text below, § stands for a backtick.
+const P = require('./practices.cjs');
 const F = 'docs/features/<slug>';
 
 /** OWASP Top 10:2025, read from https://top10.owasp.org/2025/0x00_2025-Introduction on 2026-11-28. */
@@ -83,7 +84,7 @@ pass or fail, and the reason in one sentence.
     steps: [
       'Write the "Threat model": list every input the change reads, who controls it, and what an attacker would gain by controlling it.',
       'Fill in one row of "OWASP Top 10" for EACH of A01 to A10. "Applies?" is yes or no. If yes, say exactly what you checked in the diff and what you found. If no, say why the category cannot arise in this change.',
-      'Check at least these, wherever the change touches them: every route or action checks who is asking and whether they may (A01); no secret, key or password is in the code or the logs (A02, A04); every input that reaches a query, a shell, a file path, a template or HTML is parameterised or encoded (A05); new dependencies are pinned and come from where they claim (A03, A08); failures are logged without leaking data, and every error path fails closed (A09, A10).',
+      'Check at least these, wherever the change touches them: every route or action checks who is asking and whether they may act on that one record, before the data is touched (A01); no secret, key or password is in the code or the logs, and every new setting is off, denied or private until someone turns it on (A02, A04); every input that reaches a query, a shell, a file path, a template or HTML is parameterised or encoded (A05); anything a caller can repeat or enlarge has a limit: sign-in attempts, requests in a period, the size of a body or an upload (A06, A07); every new dependency exists on its registry under that exact name, is the project its repository says it is, and is pinned to one exact version in the lock file (A03, A08); failures are logged without leaking data, and every error path refuses, undoes what was half-written and releases what it opened (A09, A10).',
       'Run each scanner the loop file sets, from the repository root, and read its full output. The gate runs them again itself.',
       'For each scanner finding: if it is real, fix it now if it is in this change, or record it under "Findings". If it is a false positive, record why under "Findings" with resolution "false positive", and suppress it ONLY in the way the tool documents, on that one line, with the reason beside it.',
       'Record every problem under "Findings" with an id §SEC-1§, §SEC-2§, …, a severity (§Critical§, §High§, §Medium§, §Low§), its OWASP category, its CWE number if you know it, the file and line, and what was done. Write "No findings" under the table if there are none.',
@@ -96,6 +97,7 @@ pass or fail, and the reason in one sentence.
       'Look for problems this change INTRODUCES and problems it makes reachable.',
       'Report a scanner you could not run as not run, with the reason.',
       'Treat every value from outside the process as hostile: request data, files, environment, messages, the database.',
+      ...P.TRUTH_MUST,
     ],
     mustNot: [
       'You MUST NOT write "N/A" or "no" for a category without one sentence saying why it cannot arise.',

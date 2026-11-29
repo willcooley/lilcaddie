@@ -63,6 +63,9 @@ None.
 - Give every criterion exactly one behaviour. A criterion containing "and" MUST be split in two.
 - Make every criterion observable from outside the code: an output, a response, a stored value, something on screen.
 - Use the same word for the same thing throughout.
+- Write any requirement about speed, size, load or a limit as a number with its unit, the input size it applies to, and where it is measured: "responds within 2 seconds for 10,000 orders, measured at the server".
+- For each criterion that reads or changes stored data, say who may do it, and write one more criterion in the IF form for a caller who may not: what they are refused with, and that nothing is changed.
+- For each criterion that accepts input, state the largest input it accepts, and write one criterion in the IF form for input past that size.
 
 ## 5. You MUST NOT
 

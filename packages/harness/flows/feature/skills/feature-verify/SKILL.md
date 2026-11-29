@@ -58,6 +58,7 @@ The command run, its exit code, and the counts of passed and failed.
 - Observe every result yourself, in this phase.
 - Write "fail" in the Result column for anything that did not behave as the criterion says.
 - Say exactly what you could not verify, and why, under the relevant heading.
+- When a criterion states a speed, a size or a limit, measure it with the input size it names: at least five runs, reporting the middle value, the lowest and the highest. Where it compares with how things were before, run the old code and the new code in turn on the same machine in the same sitting. One run is not a measurement.
 
 ## 5. You MUST NOT
 

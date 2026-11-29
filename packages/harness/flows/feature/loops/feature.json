@@ -189,7 +189,7 @@
       "id": "architecture",
       "title": "Architecture",
       "skill": "feature-architecture",
-      "instructions": "Write architecture.md: the shape of the solution and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human.",
+      "instructions": "Write architecture.md: the shape of the solution, where each new file goes and why there, and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human.",
       "gates": [
         {
           "type": "custom",
@@ -200,6 +200,7 @@
             "sections": [
               "Approach",
               "Components",
+              "File placement",
               "Data flow",
               "Decisions",
               "Alternatives rejected"

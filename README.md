@@ -1797,7 +1797,8 @@ never the reverse.
 
 Start with [`CONTRIBUTING.md`](CONTRIBUTING.md), then
 [`docs/ENGINEERING.md`](docs/ENGINEERING.md), which is binding: Google
-TypeScript style, defensive programming and DRY as numbered rules with
+TypeScript style, how outside data and failure are handled, and one source
+of truth per fact, as numbered rules with
 examples from this codebase. Checks cannot be switched off from inside a
 source file. Agents start from [`AGENTS.md`](AGENTS.md).
 

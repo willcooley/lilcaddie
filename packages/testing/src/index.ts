@@ -4,7 +4,7 @@
  * Only helpers with no opinion about what is being tested belong here:
  * writing a fixture file, capturing a thrown value, clearing the environment.
  * A test's own fixtures and assertions stay in the test, where a reader can
- * see them (ENGINEERING.md R5: tests are DAMP, not DRY).
+ * see them (ENGINEERING.md R5).
  *
  * `@looprig/shared` cannot use this package — this package depends on it — so
  * its tests keep their own copy of `thrownBy`.

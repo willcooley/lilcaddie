@@ -16,7 +16,8 @@ folder of the engine; read the one for the code you are changing.
 ## Before your first edit
 
 Read `docs/ENGINEERING.md`. It is binding, and it is specific: Google
-TypeScript style, defensive programming and DRY, each as numbered rules with
+TypeScript style, how outside data and failure are handled, and one source
+of truth per fact, each as numbered rules with
 do/don't examples from this codebase. Lint errors carry the rule id (`[D1]`).
 
 ## Commands

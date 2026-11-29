@@ -1,6 +1,7 @@
 // The feature flow's phase skills, as data. flows-gen.cjs renders them, and
 // derives the other flows' shared phases from them.
 // In the text below, § stands for a backtick.
+const P = require('./practices.cjs');
 const F = 'docs/features/<slug>';
 const SPECS = {};
 /** Registers one phase's skill. */
@@ -106,6 +107,7 @@ None.
       'Give every criterion exactly one behaviour. A criterion containing "and" MUST be split in two.',
       'Make every criterion observable from outside the code: an output, a response, a stored value, something on screen.',
       'Use the same word for the same thing throughout.',
+      ...P.SPEC_MUST,
     ],
     mustNot: [
       'You MUST NOT describe how it will be built. No files, functions, libraries or data structures.',
@@ -161,6 +163,7 @@ What you could not establish, and what it would take to find out.
       'Search the code for where each acceptance criterion would be implemented. Open and read those files.',
       'For each file, find what calls it and what it calls. Read those too.',
       'Find the most similar feature that already exists. Read how it is built and how it is tested.',
+      P.LAYOUT_STEP,
       "Read the repository's contributor instructions (§AGENTS.md§, §CLAUDE.md§, §CONTRIBUTING.md§) if they exist.",
       'Run one command that shows the current behaviour: an existing test, the program, or a query.',
       'Call §evidence_add§ with kind §investigation§, a one-line summary, and the command and its real output in §data§.',
@@ -172,9 +175,12 @@ What you could not establish, and what it would take to find out.
       'Name the file for every claim you make about the code.',
       'List every file the feature will need to touch under "Relevant code", with one line saying why.',
       'List under "Unknowns" everything you assumed but did not confirm.',
+      ...P.INVESTIGATE_MUST,
+      ...P.TRUTH_MUST,
     ],
     mustNot: [
       'You MUST NOT state anything about a file you did not open.',
+      ...P.TRUTH_MUST_NOT,
       'You MUST NOT change any code, test or configuration in this phase.',
       'You MUST NOT propose a solution. This phase reports what exists.',
       'You MUST NOT paste a paraphrase into §evidence_add§. Paste the real output.',
@@ -236,6 +242,7 @@ How this is undone after it has shipped.
     must: [
       'Give every risk a concrete way it will be caught: a named test, a check, a review step.',
       'Mark as "one-way" anything that cannot be undone: deleting data, changing a public interface, a migration.',
+      ...P.TRUTH_MUST,
       'Choose §high§ if anything is one-way or touches authentication, payments, or stored user data.',
     ],
     mustNot: [
@@ -318,6 +325,7 @@ Depends on: U-1
       'Make each task one change with one reason. A task containing "and" MUST be split.',
       'Keep units as independent as the code allows: prefer §Depends on: none§, so more can be built at the same time.',
       'Leave every checkbox unticked: §[ ]§.',
+      ...P.PLAN_MUST,
     ],
     mustNot: [
       'You MUST NOT list the same file under two units. If two units need one file, merge them, or move the work so that only one touches it.',
@@ -370,6 +378,9 @@ The solution in one paragraph, and how it fits what already exists.
 - §src/orders/export.ts§ — builds the rows. New.
 - §src/api/orders.ts§ — the route. Changed.
 
+## File placement
+- §src/orders/export.ts§ — used by: orders only. Kind: source. Role: builds data for a route. Copies: §src/orders/list.ts§, beside it.
+
 ## Data flow
 1. The browser requests §GET /orders/export§.
 2. …
@@ -384,6 +395,7 @@ The solution in one paragraph, and how it fits what already exists.
 `,
     steps: [
       'Write "Approach" and "Components". One line per component.',
+      P.PLACEMENT_STEP,
       'Write "Data flow" as numbered steps following one request from start to finish.',
       'List every real choice under "Decisions", numbered §D-1§, §D-2§, …, each with its reason and whether it can be undone.',
       'For EACH decision, call §decision_record§ with: §question§, §chosen§, §rationale§, §options§, §reversibility§ (§two-way§ or §one-way§) and §confidence§ (0 to 1).',
@@ -397,10 +409,12 @@ The solution in one paragraph, and how it fits what already exists.
       'Choose the smallest design that meets the acceptance criteria.',
       'Name every §OPT-§ id from §research.md§ in this file, as chosen or as rejected.',
       'Record adding any new dependency as a decision, and tell the user: a dependency needs their agreement.',
+      ...P.ARCHITECTURE_MUST,
     ],
     mustNot: [
       'You MUST NOT label a one-way decision §two-way§ to avoid waiting for a human.',
       'You MUST NOT design for a need that no acceptance criterion states.',
+      ...P.ARCHITECTURE_MUST_NOT,
       'You MUST NOT choose a package or an approach that §research.md§ did not examine. If you need one, STOP.',
       'You MUST NOT leave an option from the research unanswered. Rejecting it with a reason is required.',
       'You MUST NOT write code in this phase.',
@@ -412,7 +426,7 @@ The solution in one paragraph, and how it fits what already exists.
     ],
     done: [
       `§${F}/architecture.md§ exists.`,
-      'It has the sections "Approach", "Components", "Data flow", "Decisions", "Alternatives rejected", and none is empty.',
+      'It has the sections "Approach", "Components", "File placement", "Data flow", "Decisions", "Alternatives rejected", and none is empty.',
       'Every §OPT-<number>§ id that appears in §research.md§ also appears in §architecture.md§.',
     ],
     handoff:
@@ -455,6 +469,9 @@ pass or revise, and the reason in one sentence.
       'Check for extras: a task or component that serves no criterion.',
       'Check for contradictions: the plan and the architecture describing different things; one thing under two names.',
       'Check for vagueness: a criterion no test could decide; a task that could not be ticked.',
+      'Check placement: every file a task creates has a line under "File placement" in §architecture.md§ at the same path, and that line names an existing file it copies.',
+      'Check repetition: no task writes something that "Relevant code" in §investigation.md§ lists as already existing.',
+      'Check the edges of the design: every step of "Data flow" where data arrives from outside names where it is checked and where the caller is judged, and every step that reads something of uncontrolled size names its limit.',
       'Write one row in "Findings" per problem, with an id §F-1§, §F-2§, … If there are none, write "No findings" under the table.',
       'Give each finding a severity: §Critical§ (a gap or a contradiction), §Important§ (must be fixed before building), §Minor§ (noted only).',
       'Call §output_set§ with key §plan_verdict§: §pass§ if no Critical and no Important finding exists, otherwise §revise§.',
@@ -523,17 +540,20 @@ None: the integration tests exercise the only path a user takes.
       'Call §loop_advance§.',
     ],
     must: [
-      'Follow the testing pyramid: more unit tests than integration tests, and more integration tests than end-to-end tests.',
+      P.TEST_LEVELS,
       'Put exactly one action in the Act part of each test.',
       "Name each test for the behaviour it checks, using the spec's words.",
       'Assert on outcomes a caller can observe: return values, responses, stored state.',
       'Mention every §AC-§ id from the spec in §tests.md§.',
       'Write "None" plus one sentence of explanation under a level that has no tests.',
+      ...P.TEST_FIRST_MUST,
+      ...P.TEST_MUST,
     ],
     mustNot: [
       'You MUST NOT write any of the feature in this phase. Not a stub, not "enough to compile".',
       'You MUST NOT write a test that passes now. A passing test is testing something else.',
       'You MUST NOT assert on how the code is arranged inside: private functions, call counts of internals, exact log text.',
+      ...P.TEST_MUST_NOT,
       'You MUST NOT skip, disable or mark as expected-to-fail any test.',
       'You MUST NOT weaken or delete an existing test.',
       'You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, looprig records the name of every failing test in §proof/tests.json§ and requires each one, by that name, to pass before the run can finish.',
@@ -585,6 +605,7 @@ skill(
       'Build what the plan says, in the way the architecture describes.',
       'Follow the conventions recorded in §investigation.md§.',
       'Record any choice the plan did not make, with §decision_record§.',
+      ...P.BUILD_MUST,
     ],
     mustNot: [
       'You MUST NOT let two workers change the same file. One file, one unit, one worker.',
@@ -610,7 +631,9 @@ skill(
       'The §summary§ output is set.',
     ],
     handoff:
-      "The next phase runs the whole test suite fresh. The review phase reads your changes against the plan.\n\n### The subagent brief\n\nGive each subagent exactly this, with the parts in angle brackets filled in:\n\n§§§text\nYou are building ONE work unit of a larger feature. Other workers are building\nother units at the same time, in other files.\n\nYour unit: <U-n and its name>\nYou may create or change ONLY these files: <the unit's Files: list>\nYour tasks, in order:\n<the unit's task lines, copied exactly>\n\nThe acceptance criteria these serve:\n<the text of each AC the tasks name, copied from spec.md>\n\nRead before you start: docs/features/<slug>/architecture.md and the tests\nlisted for those criteria in docs/features/<slug>/tests.md.\n\nRules:\n- You MUST NOT create, change or delete any file outside the list above.\n- You MUST NOT change any test file. The tests are fixed; make them pass.\n- You MUST NOT edit plan.md or any file under docs/features/ or .looprig/.\n- You MUST NOT call loop_advance, output_set, or any other looprig tool.\n- You MUST NOT do anything your tasks do not ask for.\n- If you cannot finish without touching another file, STOP and say which\n  file and why. Do not touch it.\n\nWhen you finish, report: each task and whether it is done, every file you\nchanged, the test command you ran, and its exact result.\n§§§",
+      "The next phase runs the whole test suite fresh. The review phase reads your changes against the plan.\n\n### The subagent brief\n\nGive each subagent exactly this, with the parts in angle brackets filled in:\n\n§§§text\nYou are building ONE work unit of a larger feature. Other workers are building\nother units at the same time, in other files.\n\nYour unit: <U-n and its name>\nYou may create or change ONLY these files: <the unit's Files: list>\nYour tasks, in order:\n<the unit's task lines, copied exactly>\n\nThe acceptance criteria these serve:\n<the text of each AC the tasks name, copied from spec.md>\n\nRead before you start: docs/features/<slug>/architecture.md and the tests\nlisted for those criteria in docs/features/<slug>/tests.md.\n\nRules:\n- You MUST NOT create, change or delete any file outside the list above.\n- You MUST NOT change any test file. The tests are fixed; make them pass.\n- You MUST NOT edit plan.md or any file under docs/features/ or .looprig/.\n- You MUST NOT call loop_advance, output_set, or any other looprig tool.\n- You MUST NOT do anything your tasks do not ask for.\n- If you cannot finish without touching another file, STOP and say which\n  file and why. Do not touch it.\n\nRules for the code:\n" +
+      P.CODE_RULES_BRIEF +
+      '\n\nWhen you finish, report: each task and whether it is done, every file you\nchanged, the test command you ran, and its exact result.\n§§§',
   }
 );
 
@@ -684,13 +707,15 @@ approve or changes, and the reason in one sentence.
       'Pass 2, edges: for each input, consider empty, missing, very large, malformed, concurrent and not-permitted.',
       'Pass 3, verification gap: find behaviour that changed and that no test would catch if it broke.',
       'Pass 4, fit: check the code follows the architecture and the surrounding conventions, and contains nothing no task asked for.',
+      ...P.REVIEW_STEPS,
       'Write one row per problem, with an id §R-1§, §R-2§, … If there are none, write "No findings" under the table.',
-      'Give each a severity: §Critical§ (wrong behaviour, data loss, a security hole, a criterion not met), §Important§ (a real problem soon, or changed behaviour with no test), §Minor§ (style or naming).',
+      'Give each a severity: §Critical§ (wrong behaviour, data loss, a security hole, a criterion not met), §Important§ (a real problem soon, changed behaviour with no test, or anything passes 5 to 10 found in code this work added), §Minor§ (style or naming).',
       'Call §output_set§ with key §review_verdict§: §approve§ if no Critical and no Important finding exists, otherwise §changes§.',
       'Call §loop_advance§.',
     ],
     must: [
       'Give a file and line for every finding.',
+      ...P.REVIEW_MUST,
       'Say what to do about every finding.',
       'Base the verdict only on the Findings table.',
     ],
@@ -752,6 +777,7 @@ The command run, its exit code, and the counts of passed and failed.
       'Observe every result yourself, in this phase.',
       'Write "fail" in the Result column for anything that did not behave as the criterion says.',
       'Say exactly what you could not verify, and why, under the relevant heading.',
+      ...P.VERIFY_MUST,
     ],
     mustNot: [
       'You MUST NOT write "pass" for anything you did not observe.',

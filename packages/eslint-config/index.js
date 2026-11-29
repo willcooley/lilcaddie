@@ -114,7 +114,7 @@ const RULES = {
   'no-var': 'error',
   'prefer-const': 'error',
 
-  // --- §2 Defensive programming ------------------------------------------
+  // --- §2 Outside data and failure ----------------------------------------
   '@typescript-eslint/no-explicit-any': 'error',
   '@typescript-eslint/no-non-null-assertion': 'error',
   '@typescript-eslint/explicit-module-boundary-types': 'error',
@@ -147,7 +147,7 @@ const RULES = {
     ...ENV_PROPERTIES,
   ],
 
-  // --- §3 DRY --------------------------------------------------------------
+  // --- §3 One source of truth ----------------------------------------------
   'no-duplicate-imports': 'error',
   '@typescript-eslint/no-duplicate-type-constituents': 'error',
 };

@@ -47,15 +47,24 @@ approve or changes, and the reason in one sentence.
 3. Pass 2, edges: for each input, consider empty, missing, very large, malformed, concurrent and not-permitted.
 4. Pass 3, verification gap: find behaviour that changed and that no test would catch if it broke.
 5. Pass 4, fit: check the code fixes the finding at its cause and the surrounding conventions, and contains nothing no task asked for.
-6. Write one row per problem, with an id `R-1`, `R-2`, … If there are none, write "No findings" under the table.
-7. Give each a severity: `Critical` (wrong behaviour, data loss, a security hole, a finding not met), `Important` (a real problem soon, or changed behaviour with no test), `Minor` (style or naming).
-8. Call `output_set` with key `review_verdict`: `approve` if no Critical and no Important finding exists, otherwise `changes`.
-9. Record the review: call `evidence_add` with kind `review` and one line saying what you read and the verdict. A record counts only for the visit it was made in. If a later phase sends the work back and it reaches this phase again, the code has changed: review it again from step 1, update `review.md`, and record again. You MUST NOT pass a second visit on the first visit's verdict.
-10. Call `loop_advance`.
+6. Pass 5, failure paths: for each operation the diff adds that can fail, follow the failure. A finding is anything opened and not released, anything left half-written, an error caught and ignored, an empty or made-up result returned in place of a failure, or a message to the caller that carries a stack trace, a secret or an internal path.
+7. Pass 6, repetition: for each function, type or constant the diff ADDS, search the code outside the diff for one that already does the same job, once by name and once by what it does. Each one found is a finding: the new code should have called it. So is a block that appears twice in the diff, and a rule, format, limit or message text now written in two places.
+8. Pass 7, placement: for each file the diff ADDS, compare its folder and name with the existing files most like it. A finding is a file placed or named unlike them, a new folder that holds one file where its neighbours are not arranged so, a catch-all name such as `utils` or `helpers`, or an import from a lower folder or package to a higher one.
+9. Pass 8, strength of the tests: for each test this work added, name one small change to the code under test that would make it fail: a comparison turned round, a line removed, a constant changed by one. If you cannot name one, or the test compares nothing with an exact expected value, that is an Important finding.
+10. Pass 9, cost: a finding is each loop in the diff that calls a database, a file, the network or another program once per item; each read with no limit on its size; each wait with no time limit; each retry with no maximum; and each statement that something is faster or smaller with no measurement beside it.
+11. Pass 10, what is left behind and what is exposed: a finding is debugging output, commented-out code, anything the diff adds and nothing uses, a number or text with a meaning written bare, a name exported that no other file imports, an import of the inner file of another folder or package, a changed function whose callers were not all updated, and a second implementation that refuses an input or fails in a way the first one does not.
+12. Write one row per problem, with an id `R-1`, `R-2`, … If there are none, write "No findings" under the table.
+13. Give each a severity: `Critical` (wrong behaviour, data loss, a security hole, a finding not met), `Important` (a real problem soon, changed behaviour with no test, or anything passes 5 to 10 found in code this work added), `Minor` (style or naming).
+14. Call `output_set` with key `review_verdict`: `approve` if no Critical and no Important finding exists, otherwise `changes`.
+15. Record the review: call `evidence_add` with kind `review` and one line saying what you read and the verdict. A record counts only for the visit it was made in. If a later phase sends the work back and it reaches this phase again, the code has changed: review it again from step 1, update `review.md`, and record again. You MUST NOT pass a second visit on the first visit's verdict.
+16. Call `loop_advance`.
 
 ## 4. You MUST
 
 - Give a file and line for every finding.
+- Judge the change by what its code does, read line by line and run where you need to. A comment, a commit message, a summary of the change or a document is a claim to check, never evidence that something works.
+- Record as a finding every comment or document, added or left in place by this work, that says the changed code does something it does not do.
+- Record as a finding every comment the diff adds that repeats the code beside it, tells the story of the change, or refers to a task id, a document of this run or a conversation. The remedy is to delete it.
 - Say what to do about every finding.
 - Base the verdict only on the Findings table.
 

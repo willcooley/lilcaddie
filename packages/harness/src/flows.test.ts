@@ -694,6 +694,7 @@ const IDEA = ['Problem', 'Who it is for', 'Success looks like', 'Out of scope'];
 const ARCHITECTURE = [
   'Approach',
   'Components',
+  'File placement',
   'Data flow',
   'Decisions',
   'Alternatives rejected',

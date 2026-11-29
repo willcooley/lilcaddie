@@ -1,6 +1,7 @@
 // The bug, migration and tech-debt flows, and what all flows share.
 // In the text below, § stands for a backtick.
 const G = require('./lib.cjs');
+const P = require('./practices.cjs');
 const {
   securityLoop,
   SECURITY_VARIABLES,
@@ -508,11 +509,14 @@ The state of the rest of the suite: how many pass, and any that already failed b
               'Assert what SHOULD happen, so the test passes once the bug is fixed.',
               'Mention every §AC-§ id from the report in §tests.md§.',
               'Name each test for the behaviour it checks.',
+              ...P.TEST_FIRST_MUST,
+              ...P.TEST_MUST,
             ],
             mustNot: [
               'You MUST NOT fix the bug in this phase. Not partly, not "while you are there".',
               'You MUST NOT write a test that passes now.',
               'You MUST NOT assert the buggy behaviour.',
+              ...P.TEST_MUST_NOT,
               'You MUST NOT skip, disable or weaken any existing test.',
               'You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, looprig records the names of the tests this phase leaves in §proof/tests.json§ and requires each one, by that name, to pass before the run can finish.',
               'You MUST NOT create, edit or delete anything in a §proof/§ folder. looprig writes those records and checks them.',
@@ -585,6 +589,7 @@ What else calls the code that must change, and what a fix could break.
             ],
             must: [
               'Name the file and line of the cause.',
+              ...P.TRUTH_MUST,
               'Distinguish the cause from the symptom: say what is wrong, not only what goes wrong.',
               'Leave the working tree exactly as it was: every temporary change undone.',
             ],
@@ -970,15 +975,17 @@ Which behaviours existing tests already pin down, naming the test.
               'Call §loop_advance§.',
             ],
             must: [
-              'Follow the testing pyramid: more unit tests than integration tests, and more integration tests than end-to-end tests.',
+              P.TEST_LEVELS,
               'Put exactly one action in the Act part of each test.',
               'Pin the failure behaviours as well as the successes.',
               'Mention every §B-§ id from the scope in §tests.md§.',
+              ...P.TEST_MUST,
             ],
             mustNot: [
               'You MUST NOT change any non-test code in this phase. Not to make it easier to test, not at all.',
               'You MUST NOT write a test of how you think the code SHOULD behave. Pin what it does. If what it does is a bug, STOP.',
               'You MUST NOT assert on internals that the change will replace.',
+              ...P.TEST_MUST_NOT,
               'You MUST NOT skip, disable or weaken any existing test.',
               'You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, looprig records the names of the tests this phase leaves in §proof/tests.json§ and requires each one, by that name, to pass before the run can finish.',
               'You MUST NOT create, edit or delete anything in a §proof/§ folder. looprig writes those records and checks them.',

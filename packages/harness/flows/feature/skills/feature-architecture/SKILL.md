@@ -33,6 +33,10 @@ The solution in one paragraph, and how it fits what already exists.
 - `src/orders/export.ts` — builds the rows. New.
 - `src/api/orders.ts` — the route. Changed.
 
+## File placement
+
+- `src/orders/export.ts` — used by: orders only. Kind: source. Role: builds data for a route. Copies: `src/orders/list.ts`, beside it.
+
 ## Data flow
 
 1. The browser requests `GET /orders/export`.
@@ -52,12 +56,13 @@ The solution in one paragraph, and how it fits what already exists.
 ## 3. Steps
 
 1. Write "Approach" and "Components". One line per component.
-2. Write "Data flow" as numbered steps following one request from start to finish.
-3. List every real choice under "Decisions", numbered `D-1`, `D-2`, …, each with its reason and whether it can be undone.
-4. For EACH decision, call `decision_record` with: `question`, `chosen`, `rationale`, `options`, `reversibility` (`two-way` or `one-way`) and `confidence` (0 to 1).
-5. Answer EVERY option in `research.md` by its id. The one you choose goes under "Decisions" ("D-1 Use OPT-2 …"). Every other one goes under "Alternatives rejected", by id, with the specific reason it lost.
-6. If the architecture means a task should change, edit that task line in `plan.md` now.
-7. Call `loop_advance`.
+2. Write "File placement": one line for every NEW file or folder under "Components", giving its path, the answers to the three questions below, and the existing file whose placement and naming it copies. If the work adds no file, write "None: no new file." Answer the questions in this order. (1) Who uses it? One folder: it goes inside that folder. Several folders of one package: it goes where that package already keeps what its folders share. Several packages: it goes in the lowest package that all of them are already allowed to import. (2) What kind of file is it: source, test, configuration, generated output, script, document, test data? It goes where "Constraints" in `investigation.md` shows that kind lives. (3) What role does it play among the source files, for example a route, a stored-data definition, a screen? It takes the folder and the name pattern that existing files of that role have.
+3. Write "Data flow" as numbered steps following one request from start to finish.
+4. List every real choice under "Decisions", numbered `D-1`, `D-2`, …, each with its reason and whether it can be undone.
+5. For EACH decision, call `decision_record` with: `question`, `chosen`, `rationale`, `options`, `reversibility` (`two-way` or `one-way`) and `confidence` (0 to 1).
+6. Answer EVERY option in `research.md` by its id. The one you choose goes under "Decisions" ("D-1 Use OPT-2 …"). Every other one goes under "Alternatives rejected", by id, with the specific reason it lost.
+7. If the architecture means a task should change, edit that task line in `plan.md` now.
+8. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -66,11 +71,21 @@ The solution in one paragraph, and how it fits what already exists.
 - Choose the smallest design that meets the acceptance criteria.
 - Name every `OPT-` id from `research.md` in this file, as chosen or as rejected.
 - Record adding any new dependency as a decision, and tell the user: a dependency needs their agreement.
+- Give each new file one job that you can state in a sentence without the word "and". Code that changes for the same reason goes in the same file; code that changes for different reasons goes in different files.
+- For every step of "Data flow" where data arrives from outside the process, name the one place that checks it (type, size, range, allowed values) before anything uses it, and the one place that decides whether this caller may act on this record.
+- For every step of "Data flow" that reads or loops over something whose size a caller or the data controls, write the largest size it must handle and what keeps the work bounded: a limit, pages, or a stream.
+- When the design needs a new package, module or project folder, name the existing one whose layout it copies (manifest, scripts, shared configuration, entry file, README, first test), or the generator that the documentation of the tool itself gives. It MUST be reachable from the build, test and lint commands the repository already runs.
+- For anything two callers can do at the same moment to the same stored record, say under "Data flow" what makes the read and the write that follows it one step: a transaction, a lock, a conditional write.
+- When a component is a second implementation of an interface that exists, or replaces a function others call, state under "Components" that it accepts every input the existing one accepts, returns the same kinds of result, and fails only in the ways existing callers already handle. Anything narrower is a change to a public interface: record it as a `one-way` decision.
 
 ## 5. You MUST NOT
 
 - You MUST NOT label a one-way decision `two-way` to avoid waiting for a human.
 - You MUST NOT design for a need that no acceptance criterion states.
+- You MUST NOT make a lower folder or package import a higher one, or close a circle of imports. If two places need the same code, move that code down to where both may import it.
+- You MUST NOT arrange new files in a second way beside the way the repository already arranges them.
+- You MUST NOT add a file or folder with a catch-all name such as `utils`, `helpers`, `common` or `misc`. Name it for the one job it does. The only exception is adding to one that already exists, for code that more than one folder uses.
+- You MUST NOT add an interface, a base type, an option or a setting that has one use in this design. It is added when a second real use exists.
 - You MUST NOT choose a package or an approach that `research.md` did not examine. If you need one, STOP.
 - You MUST NOT leave an option from the research unanswered. Rejecting it with a reason is required.
 - You MUST NOT write code in this phase.
@@ -93,7 +108,7 @@ Do not guess and continue.
 The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - `docs/features/<slug>/architecture.md` exists.
-- It has the sections "Approach", "Components", "Data flow", "Decisions", "Alternatives rejected", and none is empty.
+- It has the sections "Approach", "Components", "File placement", "Data flow", "Decisions", "Alternatives rejected", and none is empty.
 - Every `OPT-<number>` id that appears in `research.md` also appears in `architecture.md`.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

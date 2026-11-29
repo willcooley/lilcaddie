@@ -59,16 +59,23 @@ Which behaviours existing tests already pin down, naming the test.
 
 ## 4. You MUST
 
-- Follow the testing pyramid: more unit tests than integration tests, and more integration tests than end-to-end tests.
+- Write more unit tests than integration tests, and more integration tests than end-to-end tests. Move a check down a level whenever the lower level can prove the same thing.
 - Put exactly one action in the Act part of each test.
 - Pin the failure behaviours as well as the successes.
 - Mention every `B-` id from the scope in `tests.md`.
+- Make every test able to fail: it MUST compare a result with an exact expected value. A check that a value exists, is truthy, has some type, or that no error was thrown, does not count by itself.
+- For each boundary in what is being tested (a limit, an empty collection, the first item, the last item), write one test exactly at the boundary and one just past it.
+- Make every test give the same result on every run and in any order: it reads no current time or date, uses no random value without a fixed seed, calls no machine other than this one, and relies on no other test having run. Each test creates the data it needs and removes it.
+- Put each test file where the tests of the neighbouring code sit, named by their pattern. Put test data beside the test that uses it.
+- Keep in each test everything a reader needs to follow it: the input, the action and the expected value are written in the test, not hidden in a shared helper. Share only mechanical set-up.
+- Where a rule must hold for every input of a kind (writing then reading gives back the same thing, an order is kept, a total balances) AND the repository already has a library that generates test inputs, write one test of that rule over generated inputs beside the examples. You MUST NOT add such a library without the user's agreement.
 
 ## 5. You MUST NOT
 
 - You MUST NOT change any non-test code in this phase. Not to make it easier to test, not at all.
 - You MUST NOT write a test of how you think the code SHOULD behave. Pin what it does. If what it does is a bug, STOP.
 - You MUST NOT assert on internals that the change will replace.
+- You MUST NOT replace the code under test with a stand-in. Stand in only for what lies outside it and cannot run in a test: another machine, a paid service, the clock.
 - You MUST NOT skip, disable or weaken any existing test.
 - You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, looprig records the names of the tests this phase leaves in `proof/tests.json` and requires each one, by that name, to pass before the run can finish.
 - You MUST NOT create, edit or delete anything in a `proof/` folder. looprig writes those records and checks them.

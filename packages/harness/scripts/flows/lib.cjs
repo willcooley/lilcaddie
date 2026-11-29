@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const {SPECS, F: FEATURE_F} = require('./feature-specs.cjs');
+const P = require('./practices.cjs');
 const {
   securitySpec,
   securityLoop,
@@ -162,6 +163,7 @@ OPT-2, because … . What would change this recommendation: … .
       'Give the address of the page for every number and every claim.',
       'Prefer widely used, actively maintained packages. Say plainly when an option is neither.',
       'State the licence of every package.',
+      ...P.RESEARCH_MUST,
       'Say what you could NOT find out.',
     ],
     mustNot: [
@@ -762,6 +764,9 @@ Rules:
   memory of what a phase involves.
 - You MUST NOT skip a phase, reorder phases, or do a later phase's work early.
 - You MUST NOT work around a gate that answers "not yet". Fix what it lists.
+- You MUST take what the code does as the truth. A comment, a document or a
+  note from an earlier session, §app_context§ included, says what someone
+  intended or believed: confirm it in the code before you rely on it.
 - You MUST STOP and tell me where things stand when: looprig says a human is
   needed; a skill says to stop and ask; or you need an answer from me.
 `;
@@ -926,11 +931,12 @@ Rules:
         id: 'architecture',
         loop: {
           instructions:
-            'Write architecture.md: the shape of the solution and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human.',
+            'Write architecture.md: the shape of the solution, where each new file goes and why there, and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human.',
           gates: [
             g.doc('architecture', [
               'Approach',
               'Components',
+              'File placement',
               'Data flow',
               'Decisions',
               'Alternatives rejected',

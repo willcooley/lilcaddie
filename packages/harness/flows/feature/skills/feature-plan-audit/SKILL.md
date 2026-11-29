@@ -51,10 +51,13 @@ pass or revise, and the reason in one sentence.
 3. Check for extras: a task or component that serves no criterion.
 4. Check for contradictions: the plan and the architecture describing different things; one thing under two names.
 5. Check for vagueness: a criterion no test could decide; a task that could not be ticked.
-6. Write one row in "Findings" per problem, with an id `F-1`, `F-2`, … If there are none, write "No findings" under the table.
-7. Give each finding a severity: `Critical` (a gap or a contradiction), `Important` (must be fixed before building), `Minor` (noted only).
-8. Call `output_set` with key `plan_verdict`: `pass` if no Critical and no Important finding exists, otherwise `revise`.
-9. Call `loop_advance`.
+6. Check placement: every file a task creates has a line under "File placement" in `architecture.md` at the same path, and that line names an existing file it copies.
+7. Check repetition: no task writes something that "Relevant code" in `investigation.md` lists as already existing.
+8. Check the edges of the design: every step of "Data flow" where data arrives from outside names where it is checked and where the caller is judged, and every step that reads something of uncontrolled size names its limit.
+9. Write one row in "Findings" per problem, with an id `F-1`, `F-2`, … If there are none, write "No findings" under the table.
+10. Give each finding a severity: `Critical` (a gap or a contradiction), `Important` (must be fixed before building), `Minor` (noted only).
+11. Call `output_set` with key `plan_verdict`: `pass` if no Critical and no Important finding exists, otherwise `revise`.
+12. Call `loop_advance`.
 
 ## 4. You MUST
 
