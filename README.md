@@ -1316,35 +1316,35 @@ understands JSON Schema:
 
 ## Status
 
-| Area                                                                        | State                                                                                        |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Store: SQLite, append-only hash-chained ledger                              | Built, tested                                                                                |
-| Loops, ten gate types, policy                                               | Built, tested                                                                                |
-| Observed evidence, observe mode, `allow`, the "could not be judged" outcome | Built, tested; freshness and `allow` need git                                                |
-| Invariants and break-glass; pinning of policy and custom gates              | Built, tested                                                                                |
-| Ledger head anchoring, `conformance`, signed approvals                      | Built, tested. Signing is opt-in; the passphrase prompt has not been used at a real terminal |
-| Engine: runs, evidence, outputs, decisions, human approval                  | Built, tested                                                                                |
-| Orchestrator: routes, epochs, hop budget, no-progress halt                  | Built, tested                                                                                |
-| Memory and deterministic artifacts                                          | Built, tested                                                                                |
-| Activity record of every tool call and command                              | Built, tested                                                                                |
-| `looprig` CLI                                                               | Built, tested; used on this repository                                                       |
-| Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML                         | Built, tested; used on this repository                                                       |
-| MCP server, nineteen tools                                                  | Built, tested; driven by a model in Claude Code                                              |
-| MCP with Codex, Gemini CLI, OpenCode                                        | Expected from the protocol; **not tried**                                                    |
-| Hook adapters                                                               | Built, tested with documented payloads; **never run in a real harness**                      |
-| Custom gates from `.looprig/gates/`                                         | Built, tested                                                                                |
-| `sync` of skills and commands to each harness                               | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**                         |
-| JSON Schemas, `validate`, `hooks install`, `mcp config`                     | Built, tested                                                                                |
-| `setup`: harness detection, MCP entry, commands, skills                     | Built, tested; run on Windows only                                                           |
-| Commands from `agents.toml` (shared with dotagents)                         | Built, tested against local and `file://` git sources; not against GitHub                    |
-| Six flows: feature, bug, migration, tech-debt, product-idea, security       | Built; each driven end to end in tests with stand-in tools                                   |
-| Application profile, `app_context`, context-file block                      | Built, tested; used on this repository. Block seen loaded by Claude Code                     |
-| `onboard` flow                                                              | Built, tested; followed once by a model through the CLI. **Not run from a harness**          |
-| Security phase in every flow; Semgrep, Trivy, Gitleaks                      | Built; tests use stand-ins. Run by hand with the real three, Windows only                    |
-| Autonomous driver (`looprig run`)                                           | Planned                                                                                      |
-| Docker sandbox                                                              | Planned                                                                                      |
-| Published packages                                                          | No; run from a clone                                                                         |
-| Tested on                                                                   | Windows 11 only. CI for Linux is written, never run                                          |
+| Area                                                                        | State                                                                                     |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Store: SQLite, append-only hash-chained ledger                              | Built, tested                                                                             |
+| Loops, ten gate types, policy                                               | Built, tested                                                                             |
+| Observed evidence, observe mode, `allow`, the "could not be judged" outcome | Built, tested; freshness and `allow` need git                                             |
+| Invariants and break-glass; pinning of policy and custom gates              | Built, tested                                                                             |
+| Ledger head anchoring, `conformance`, signed approvals                      | Built, tested. Signing is opt-in; the passphrase prompt was run on a Windows console only |
+| Engine: runs, evidence, outputs, decisions, human approval                  | Built, tested                                                                             |
+| Orchestrator: routes, epochs, hop budget, no-progress halt                  | Built, tested                                                                             |
+| Memory and deterministic artifacts                                          | Built, tested                                                                             |
+| Activity record of every tool call and command                              | Built, tested                                                                             |
+| `looprig` CLI                                                               | Built, tested; used on this repository                                                    |
+| Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML                         | Built, tested; used on this repository                                                    |
+| MCP server, nineteen tools                                                  | Built, tested; driven by a model in Claude Code                                           |
+| MCP with Codex, Gemini CLI, OpenCode                                        | Expected from the protocol; **not tried**                                                 |
+| Hook adapters                                                               | Built, tested with documented payloads; **never run in a real harness**                   |
+| Custom gates from `.looprig/gates/`                                         | Built, tested                                                                             |
+| `sync` of skills and commands to each harness                               | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**                      |
+| JSON Schemas, `validate`, `hooks install`, `mcp config`                     | Built, tested                                                                             |
+| `setup`: harness detection, MCP entry, commands, skills                     | Built, tested; run on Windows only                                                        |
+| Commands from `agents.toml` (shared with dotagents)                         | Built, tested against local and `file://` git sources; not against GitHub                 |
+| Six flows: feature, bug, migration, tech-debt, product-idea, security       | Built; each driven end to end in tests with stand-in tools                                |
+| Application profile, `app_context`, context-file block                      | Built, tested; used on this repository. Block seen loaded by Claude Code                  |
+| `onboard` flow                                                              | Built, tested; run once from `/onboard` in Claude Code, to the human approval             |
+| Security phase in every flow; Semgrep, Trivy, Gitleaks                      | Built; tests use stand-ins. Run by hand with the real three, Windows only                 |
+| Autonomous driver (`looprig run`)                                           | Planned                                                                                   |
+| Docker sandbox                                                              | Planned                                                                                   |
+| Published packages                                                          | No; run from a clone                                                                      |
+| Tested on                                                                   | Windows 11 only. CI for Linux is written, never run                                       |
 
 The design and its reasons are in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); the agreed order of work is

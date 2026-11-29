@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {isLooprigError} from '@looprig/shared';
 import {thrownBy, writeFixture} from '@looprig/testing';
@@ -27,6 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   fs.rmSync(root, {recursive: true, force: true});
   fs.rmSync(upstream, {recursive: true, force: true});
 });
@@ -517,9 +518,12 @@ describe('installCommands from a git repository', () => {
   });
 
   it('leaves no temporary clone behind, on success or failure', () => {
-    const before = fs
-      .readdirSync(os.tmpdir())
-      .filter(name => name.startsWith('looprig-fetch-'));
+    // A temporary directory of its own: the shared one also holds the
+    // clones of whatever other test run is fetching at this moment.
+    const scratch = path.join(root, 'tmp');
+    fs.mkdirSync(scratch);
+    for (const name of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(name, scratch);
+    expect(os.tmpdir()).toBe(scratch);
     publish({'commands/fix-issue.md': FIX});
     declare(
       `[[commands]]\nname = "fix-issue"\nsource = "${upstreamSource()}"\n`
@@ -527,11 +531,7 @@ describe('installCommands from a git repository', () => {
     installCommands(root);
     declare(`[[commands]]\nname = "nope"\nsource = "${upstreamSource()}"\n`);
     thrownBy(() => installCommands(root, {force: true}));
-    expect(
-      fs
-        .readdirSync(os.tmpdir())
-        .filter(name => name.startsWith('looprig-fetch-'))
-    ).toEqual(before);
+    expect(fs.readdirSync(scratch)).toEqual([]);
   });
 });
 

@@ -41,6 +41,37 @@ describe('installMcp', () => {
     }
   );
 
+  it('leaves alone an entry that names the same program by a path relative to the repository', () => {
+    const portable = {
+      mcpServers: {
+        looprig: {command: 'node', args: ['apps/mcp/dist/bin.js']},
+      },
+    };
+    write('.mcp.json', portable);
+    const before = read('.mcp.json');
+
+    const change = installMcp(root, 'claude', 'node', [
+      path.join(root, 'apps', 'mcp', 'dist', 'bin.js'),
+    ]);
+
+    expect(change.change).toBe('unchanged');
+    expect(read('.mcp.json')).toBe(before);
+  });
+
+  it('still rewrites an entry whose relative path is to another program', () => {
+    write('.mcp.json', {
+      mcpServers: {looprig: {command: 'node', args: ['old/place/bin.js']}},
+    });
+
+    const change = installMcp(root, 'claude', 'node', [
+      path.join(root, 'apps', 'mcp', 'dist', 'bin.js'),
+    ]);
+
+    expect(change.change).toBe('updated');
+    expect(read('.mcp.json')).toContain('apps');
+    expect(read('.mcp.json')).not.toContain('old/place');
+  });
+
   it('keeps Claude Code’s other servers, in the order they were written', () => {
     write('.mcp.json', {
       mcpServers: {zebra: {command: 'z'}, alpha: {command: 'a'}},

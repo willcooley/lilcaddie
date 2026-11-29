@@ -73,6 +73,34 @@ const MAX_BRIEFING_FILES = 6;
 /** A word shorter than this is too common to be worth looking up. */
 const MIN_BRIEFING_TERM_CHARS = 4;
 
+/** A word written as code is written: camelCase, snake_case, or with a digit. */
+const WRITTEN_AS_CODE = /[a-z0-9][A-Z]|_|[0-9]/;
+/** Text between backticks: the writer marked it as a name. */
+const IN_BACKTICKS = /`([^`\n]+)`/g;
+const WORD = /[A-Za-z_][A-Za-z0-9_]*/g;
+
+/**
+ * The words of some prose that are probably names from the code, and so
+ * worth looking up in the map: those written the way code is, and those the
+ * writer put between backticks.
+ *
+ * An ordinary word is left out even when something in the code has that
+ * name. "record", "call" and "only" are all function names somewhere, and a
+ * briefing that lists them for a goal that merely uses the words sends the
+ * agent to read files that have nothing to do with its work.
+ */
+function namesIn(prose: string): string[] {
+  const marked = [...prose.matchAll(IN_BACKTICKS)].flatMap(
+    found => found[1]?.match(WORD) ?? []
+  );
+  const written = (prose.match(WORD) ?? []).filter(word =>
+    WRITTEN_AS_CODE.test(word)
+  );
+  return [...new Set([...marked, ...written])]
+    .filter(term => term.length >= MIN_BRIEFING_TERM_CHARS)
+    .slice(0, MAX_BRIEFING_TERMS);
+}
+
 /**
  * What the code map says about the work in hand, as lines for
  * {@link describeStatus}: where the things the goal names are defined, and
@@ -94,9 +122,7 @@ export async function codeMapBriefing(
     const prose = [view.run.goal ?? '', view.phase?.instructions ?? ''].join(
       ' '
     );
-    const terms = [...new Set(prose.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [])]
-      .filter(term => term.length >= MIN_BRIEFING_TERM_CHARS)
-      .slice(0, MAX_BRIEFING_TERMS);
+    const terms = namesIn(prose);
     const named = engine.symbolsNamed(terms, MAX_BRIEFING_SYMBOLS);
     const changed = engine
       .changedFiles()
@@ -287,11 +313,15 @@ export function describeStatus(
       return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
   }
 
-  if (phase.instructions !== '') {
-    lines.push('## Do this now', '', phase.instructions, '');
-  }
-  if (phase.skill !== undefined) {
-    lines.push(`Use the \`${phase.skill}\` skill for this phase.`, '');
+  // A run that is escalated or paused was just told it cannot continue. The
+  // phase's instructions under "Do this now" would say the opposite.
+  if (run.status === 'active') {
+    if (phase.instructions !== '') {
+      lines.push('## Do this now', '', phase.instructions, '');
+    }
+    if (phase.skill !== undefined) {
+      lines.push(`Use the \`${phase.skill}\` skill for this phase.`, '');
+    }
   }
 
   const results = new Map(view.lastResults.map(r => [r.gate, r]));

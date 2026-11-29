@@ -45,10 +45,12 @@ Known rough edges:
   not be: a hook payload carries no exit code, and anyone can write one.
   Instead, for a gate that names its `commands`, the pre-tool hook refuses
   the run and gives the `looprig observe` line to use. That routing has not
-  run inside a real harness, the shell-tool names for Codex and Gemini CLI
-  are from their documentation, and a command wrapped in something the hook
-  does not split on (`sh -c "npm test"`, `env CI=1 npm test`) goes past it;
-  the gate then fails and says what to run.
+  run inside a real harness. The shell-tool names and the shape of a
+  refusal for Codex (`Bash`) and Gemini CLI (`run_shell_command`) were
+  checked against their documentation on 2026-11-28, which shows no example
+  payload for either. The hook sees through common wrappers (`CI=1`, `env`,
+  `sh -c "..."`, brackets) but does not parse the shell: a line written to
+  get past it reaches the gate, which fails and says what to run.
 - Freshness of observed evidence and a phase's `allow` both need a git
   working tree. Outside one they cannot be judged, and say so.
 - A signing key with a passphrase cannot be used by an agent that only
@@ -56,8 +58,9 @@ Known rough edges:
   the passphrase or replaces the looprig program. Closing that needs the
   sandbox, or a key held by the operating system or a hardware token. A key
   without a passphrase proves only that the key was used. The prompt reads
-  the terminal in raw mode and has been tested only through an injected
-  reader, not typed into at a real terminal.
+  the terminal in raw mode. It was run once on a real Windows console, with
+  keys written to the console's input; it has not been run on macOS or
+  Linux, where only its tests against a stand-in terminal cover it.
 - The false-block corpus (`packages/harness/fixtures/false-blocks/`) holds
   13 cases: 4 seeds, and 9 faults found by reading the shared gates and
   reproduced before they were fixed. None comes from a run: no gate has yet
@@ -82,16 +85,16 @@ Known rough edges:
 - The `onboard` flow and the `/loop-create` command have each been followed
   once, from their shipped text, by a model that had not seen the
   repository, on a copy of this one. Both got to the end, and what they
-  found unclear was fixed. Both were driven through the CLI, standing in
-  for the MCP tools: neither has been started from its slash command in a
-  harness, and `/loop-create` had its person's answers handed to it up
-  front. The notes `onboard` wrote were not judged by anyone who knows the
-  repository.
-- A status for an escalated run still shows the phase's "Do this now" under
-  "You cannot continue this run", and its cursor line still says "running".
-  The words of a goal are looked up in the code map even when they are
-  ordinary ones (`call`, `record`, `only`), which fills "From the code map"
-  with unrelated symbols. `map file` on a path that is not in the map exits 0. All three were found by the `onboard` trial and are not fixed.
+  found unclear was fixed. Both of those were driven through the CLI,
+  standing in for the MCP tools. `/onboard` has since been run once from
+  its slash command in Claude Code, headless, on this repository, with the
+  MCP tools and the synced skills, up to the human approval; no person has
+  yet approved or corrected the notes it wrote. `/loop-create` has not been
+  run in a harness, and in its one trial the person's answers were handed
+  to it up front. Neither has been run in Codex, Gemini CLI or OpenCode.
+- `map file` on a path that is not in the map prints why and exits 0. That is
+  deliberate, and tested: it is an answer. A script that needs to tell the
+  two apart has to read the first line.
 - The application profile reads names and descriptions from Cargo, Python,
   Go, Maven and .NET manifests without a parser, so an unusually written
   one falls back to its folder's name. Only `package.json` gives scripts

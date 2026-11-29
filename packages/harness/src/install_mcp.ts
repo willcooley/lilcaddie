@@ -102,6 +102,57 @@ function withValueAt(
   return {...root, [first]: withValueAt(inner, rest, value, entry)};
 }
 
+/** Whether two strings are one text, or two spellings of one path under `root`. */
+function sameTextOrPath(a: string, b: string, root: string): boolean {
+  if (a === b) return true;
+  const [left, right] = [path.resolve(root, a), path.resolve(root, b)];
+  // Windows paths differ in the case of a drive letter and nothing else.
+  return process.platform === 'win32'
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
+}
+
+/**
+ * Whether the entry already in a file starts the same server as the one
+ * that would be written. An entry that names the program by a path relative
+ * to the repository is the same entry, and the better one: it is right on
+ * every machine, where the full path this would write is right on one.
+ */
+function sameEntry(existing: unknown, wanted: unknown, root: string): boolean {
+  if (typeof existing === 'string' && typeof wanted === 'string') {
+    return sameTextOrPath(existing, wanted, root);
+  }
+  if (Array.isArray(existing) && Array.isArray(wanted)) {
+    const items: readonly unknown[] = wanted;
+    return (
+      existing.length === items.length &&
+      existing.every((item, index) => sameEntry(item, items[index], root))
+    );
+  }
+  if (
+    typeof existing === 'object' &&
+    existing !== null &&
+    !Array.isArray(existing) &&
+    typeof wanted === 'object' &&
+    wanted !== null &&
+    !Array.isArray(wanted)
+  ) {
+    const [mine, theirs] = [
+      existing as Readonly<Record<string, unknown>>,
+      wanted as Readonly<Record<string, unknown>>,
+    ];
+    const keys = Object.keys(theirs);
+    return (
+      Object.keys(mine).length === keys.length &&
+      keys.every(
+        key =>
+          Object.hasOwn(mine, key) && sameEntry(mine[key], theirs[key], root)
+      )
+    );
+  }
+  return canonicalJson(existing) === canonicalJson(wanted);
+}
+
 /**
  * Sets looprig's MCP server entry in a harness's configuration file.
  *
@@ -136,10 +187,7 @@ export function installMcp(
     change,
     verified: entry.verified,
   });
-  if (
-    existing !== undefined &&
-    canonicalJson(existing) === canonicalJson(entry.value)
-  ) {
+  if (existing !== undefined && sameEntry(existing, entry.value, root)) {
     return done('unchanged');
   }
   fs.mkdirSync(path.dirname(file), {recursive: true});

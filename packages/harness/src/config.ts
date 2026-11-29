@@ -30,6 +30,8 @@ const GEMINI_WRITE_TOOLS = 'write_file|replace';
  * more process per shell call.
  */
 const CLAUDE_SHELL_TOOLS = 'Bash';
+// Codex documents `Bash` as the hook name of its shell tool; the others are
+// names its shell tool has gone by, kept in case a call reports one.
 const CODEX_SHELL_TOOLS = 'Bash|shell|local_shell|exec_command';
 const GEMINI_SHELL_TOOLS = 'run_shell_command';
 

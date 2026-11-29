@@ -58,6 +58,37 @@ describe('wantedRunIn', () => {
     });
   });
 
+  it('sees through what commonly stands in front of a command', () => {
+    for (const line of [
+      'CI=1 npm test',
+      'CI=1 NODE_ENV="a b" npm test -- --run',
+      'env CI=1 npm test',
+      'time npm test',
+      'sh -c "npm test"',
+      "bash -lc 'cd app && npm test'",
+      'cmd /c "npm test"',
+      'pwsh -NoProfile -Command "npm test"',
+      '(cd app && npm test)',
+      'sudo env CI=1 sh -c "npm test"',
+    ]) {
+      expect(wantedRunIn(phase, line), line).toEqual({
+        kind: 'test-run',
+        command: 'npm test',
+      });
+    }
+  });
+
+  it('does not take a quoted mention for a run', () => {
+    for (const line of [
+      'git commit -m "npm test fix"',
+      'grep -r "npm test" docs',
+      'sh -c "echo npm test"',
+      'NPM=1 echo npm test',
+    ]) {
+      expect(wantedRunIn(phase, line), line).toBeNull();
+    }
+  });
+
   it('is not fooled by a longer word, a mention, or a run through looprig', () => {
     expect(wantedRunIn(phase, 'npm testing')).toBeNull();
     expect(wantedRunIn(phase, 'echo npm test')).toBeNull();

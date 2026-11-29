@@ -184,8 +184,16 @@ export function whoami(): string {
 export async function printStatus(io: CliIo, engine: Engine): Promise<void> {
   const view = engine.status();
   const {cursor} = view;
+  // The cursor is "running" for as long as it points at a live run, which
+  // reads wrongly beside a run that is waiting: say what the run is doing.
+  const waiting =
+    view.run !== null &&
+    view.run.status !== 'active' &&
+    cursor.status === 'running'
+      ? ` (its run is ${view.run.status})`
+      : '';
   io.out(
-    `cursor ${cursor.id} · epoch ${cursor.epoch} · ${cursor.status} · hops ${cursor.hops}`
+    `cursor ${cursor.id} · epoch ${cursor.epoch} · ${cursor.status}${waiting} · hops ${cursor.hops}`
   );
   io.out('');
   io.out(

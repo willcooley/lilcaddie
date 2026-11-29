@@ -810,6 +810,32 @@ describe('codeMapBriefing', () => {
     );
   });
 
+  it('looks up words written as code or marked as names, and not ordinary words that happen to be names', async () => {
+    writeFixture(
+      root,
+      'src/store.ts',
+      [
+        'export function record() {}',
+        'export function openStore() {}',
+        'export function close_all() {}',
+        'export function retry() {}',
+      ].join('\n')
+    );
+    const withLoop = engineWithLoop();
+    withLoop.startRun('fix', {
+      goal: 'Record what openStore does on a second call, then close_all and `retry`',
+    });
+
+    const briefing = (await codeMapBriefing(withLoop, withLoop.status())).join(
+      '\n'
+    );
+
+    expect(briefing).toContain('function openStore — src/store.ts:2');
+    expect(briefing).toContain('function close_all — src/store.ts:3');
+    expect(briefing).toContain('function retry — src/store.ts:4');
+    expect(briefing).not.toContain('function record');
+  });
+
   it('says nothing without an active run, or when the map has nothing to add', async () => {
     writeFixture(root, 'src/auth.ts', 'export const token = 1;\n');
     const withLoop = engineWithLoop();

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {runCli} from './cli.js';
+import {readSecret} from './secret.js';
 import {colorWanted, paint, terminalMode} from './theme.js';
 
 /** Reads all of standard input, or nothing when it is a terminal. */
@@ -33,51 +34,6 @@ const write = (stream: NodeJS.WriteStream, text: string): void => {
   stream.write(`${colorWanted(stream.isTTY) ? paint(text, mode) : text}\n`);
 };
 
-const ENTER = new Set(['\r', '\n']);
-const CTRL_C = '\u0003';
-const CTRL_D = '\u0004';
-const BACKSPACE = new Set(['\u0008', '\u007f']);
-
-/**
- * Asks for a secret at the terminal and reads it key by key, showing
- * nothing. Only ever called when standard input is a terminal.
- */
-function readSecret(prompt: string): Promise<string> {
-  const input = process.stdin;
-  return new Promise((resolve, reject) => {
-    let typed = '';
-    const finish = (settle: () => void): void => {
-      input.off('data', onData);
-      input.setRawMode(false);
-      input.pause();
-      process.stderr.write('\n');
-      settle();
-    };
-    const onData = (chunk: Buffer | string): void => {
-      for (const key of String(chunk)) {
-        if (ENTER.has(key) || key === CTRL_D) {
-          finish(() => {
-            resolve(typed);
-          });
-          return;
-        }
-        if (key === CTRL_C) {
-          finish(() => {
-            reject(new Error('Stopped before a passphrase was given.'));
-          });
-          return;
-        }
-        if (BACKSPACE.has(key)) typed = typed.slice(0, -1);
-        else if (key >= ' ') typed += key;
-      }
-    };
-    process.stderr.write(prompt);
-    input.setRawMode(true);
-    input.resume();
-    input.on('data', onData);
-  });
-}
-
 /** Resolves on Ctrl+C, or when the process is asked to end. */
 function untilStopped(): Promise<void> {
   return new Promise(resolve => {
@@ -100,5 +56,10 @@ process.exitCode = await runCli(process.argv.slice(2), {
   stdin: readStdin,
   untilStopped,
   // Only where a person can be asked, and see that they are being asked.
-  ...(process.stdin.isTTY && process.stderr.isTTY ? {secret: readSecret} : {}),
+  ...(process.stdin.isTTY && process.stderr.isTTY
+    ? {
+        secret: (prompt: string) =>
+          readSecret(prompt, process.stdin, process.stderr),
+      }
+    : {}),
 });

@@ -85,14 +85,11 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
     run: async ({io, args, engine}) => {
       const file = required(args, 0, 'the file');
       const refreshed = await engine.refreshCodeMap();
-      io.out(
-        describeOutline(
-          file,
-          engine.fileOutline(file),
-          engine.recallForPaths([file])
-        )
-      );
+      const outline = engine.fileOutline(file);
+      io.out(describeOutline(file, outline, engine.recallForPaths([file])));
       for (const note of coverageNotes(refreshed)) io.out(note);
+      // A file that is not in the map is an answer, not a failure: the text
+      // says why, and the command exits 0 like any other answer.
       return EXIT_OK;
     },
   },

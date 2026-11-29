@@ -309,6 +309,36 @@ export function normalizeCommand(command: string): string {
 /** Where one command ends and the next begins in a shell line. */
 const SHELL_SEPARATORS = /&&|\|\||[;|\n]/;
 
+/** What may stand in front of a command without being it. */
+const COMMAND_PREFIXES: readonly RegExp[] = [
+  // An opening bracket or brace: `(npm test)`, `{ npm test; }`.
+  /^[({]\s*/,
+  // Variables set for this command only: `CI=1 npm test`.
+  /^[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+/,
+  // Words that run the command that follows them.
+  /^(?:env|time|command|exec|nohup|sudo)\s+/,
+  // A shell asked to run a line: `sh -c "npm test"`, `bash -lc 'npm test'`.
+  /^(?:sh|bash|zsh|dash)(?:\.exe)?(?:\s+-[A-Za-z]+)*\s+-[A-Za-z]*c\s+["']?/,
+  /^(?:cmd(?:\.exe)?\s+\/c|(?:pwsh|powershell)(?:\.exe)?(?:\s+-\w+)*\s+-Command)\s+["']?/i,
+];
+
+/** One part of a shell line, down to the command it runs. */
+function bareCommand(part: string): string {
+  let command = normalizeCommand(part);
+  for (let stripped = true; stripped;) {
+    stripped = false;
+    for (const prefix of COMMAND_PREFIXES) {
+      const rest = command.replace(prefix, '');
+      if (rest !== command) {
+        command = rest;
+        stripped = true;
+      }
+    }
+  }
+  // What closed a quote or bracket opened in front of it.
+  return command.replace(/[\s"')}]+$/, '');
+}
+
 /** A run a phase wants looprig to observe, found in a shell line. */
 export interface WantedRun {
   /** The evidence kind the gate asks for. */
@@ -321,10 +351,17 @@ export interface WantedRun {
  * Finds, in a shell line an agent is about to run, a command that a gate of
  * the phase wants looprig to observe (an evidence gate's `commands`).
  *
- * The line is read only as far as splitting it at `&&`, `||`, `;`, `|` and
- * newlines: a part that is the command, or starts with it and goes on with
- * arguments, is a hit. A run that is already going through looprig starts
- * with `looprig`, so it is never one.
+ * The line is not parsed as a shell would. It is split at `&&`, `||`, `;`,
+ * `|` and newlines, and each part has what commonly stands in front of a
+ * command taken off: variable assignments, `env`, `time` and the like, an
+ * opening bracket, and a shell asked to run a quoted line (`sh -c "..."`).
+ * A part that is then the command, or starts with it and goes on with
+ * arguments, is a hit. A run already going through looprig starts with
+ * `looprig`, so it is never one, and a command merely mentioned (`echo`,
+ * a commit message) is not at the start of its part.
+ *
+ * This is a courtesy to the agent, not the check: a line written to get
+ * past it only reaches the gate, which counts nothing looprig did not run.
  *
  * @returns null when no part of the line is a wanted run.
  */
@@ -332,7 +369,7 @@ export function wantedRunIn(
   phase: {readonly gates: readonly GateSpec[]},
   shellLine: string
 ): WantedRun | null {
-  const parts = shellLine.split(SHELL_SEPARATORS).map(normalizeCommand);
+  const parts = shellLine.split(SHELL_SEPARATORS).map(bareCommand);
   for (const gate of phase.gates) {
     if (gate.type !== 'evidence' || gate.observed !== true) continue;
     for (const declared of gate.commands ?? []) {
