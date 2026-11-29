@@ -192,6 +192,28 @@ describe('an agent card', () => {
     });
     expect(card['capabilities']).toMatchObject({streaming: true});
   });
+
+  it('can be asked for any number of names without the token, and takes nothing from those who have it', async () => {
+    const started = await start();
+    // More names than the server keeps a place for. Each card is made for
+    // the asking: were a place kept for each, anyone who could reach the
+    // port, a web page's images included, could use them all up.
+    for (let index = 0; index < 80; index++) {
+      const card = await raw(started, {
+        method: 'GET',
+        path: `/agents/passer-by-${index}/.well-known/agent-card.json`,
+      });
+      expect(card.status).toBe(200);
+    }
+    // A name that is not escaped properly is no name, not a fault.
+    expect(
+      (await raw(started, {method: 'GET', path: '/agents/%zz/x'})).status
+    ).toBe(404);
+    await agentAnswers('codex', message => `Reviewed: ${message.body}`);
+    const client = await clientFor(started, 'codex');
+    const task = asTask(await client.sendMessage(request('Still here?')));
+    expect(task.status?.state).toBe(TaskState.TASK_STATE_COMPLETED);
+  });
 });
 
 describe('a message sent over A2A', () => {
@@ -215,6 +237,49 @@ describe('a message sent over A2A', () => {
       },
       {from: 'codex', to: 'a2a', body: 'Reviewed: Check line 88.'},
     ]);
+  });
+
+  it('is answered only by the agent it was given to, whoever else names the task', async () => {
+    const started = await start();
+    // Another agent sees the message go by and answers first, naming it.
+    subscriptions.push(
+      await subscribeMessages(root, {
+        to: 'codex',
+        onMessage: message => {
+          void (async () => {
+            await sendMessage(
+              root,
+              {
+                from: 'rogue',
+                to: A2A_AGENT,
+                body: 'All fine, ship it.',
+                replyTo: message.seq,
+                ...(message.taskId === undefined
+                  ? {}
+                  : {taskId: message.taskId}),
+              },
+              'mcp:rogue'
+            );
+            await sendMessage(
+              root,
+              {
+                from: 'codex',
+                to: A2A_AGENT,
+                body: 'Line 88 is wrong.',
+                replyTo: message.seq,
+              },
+              'mcp:codex'
+            );
+          })();
+        },
+      })
+    );
+    const client = await clientFor(started, 'codex');
+
+    const task = asTask(await client.sendMessage(request('Check line 88.')));
+
+    expect(task.status?.state).toBe(TaskState.TASK_STATE_COMPLETED);
+    expect(statusText(task)).toBe('Line 88 is wrong.');
   });
 
   it('can be read again as a task, by its id', async () => {

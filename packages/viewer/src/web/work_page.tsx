@@ -142,7 +142,10 @@ function Item({
             <dd>
               {forge.pr === null ? (
                 'none'
-              ) : forge.pr.url === null ? (
+              ) : forge.pr.url === null ||
+                // A link only to a web page: the address comes from another
+                // program's output, and is not followed whatever it is.
+                !/^https?:\/\//i.test(forge.pr.url) ? (
                 `#${forge.pr.number}`
               ) : (
                 <a href={forge.pr.url} rel="noreferrer">

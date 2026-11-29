@@ -73,14 +73,21 @@ export async function routeNext(
     };
   }
 
-  const facts = routingFacts(ctx, cursor);
+  // A dry run changes nothing, and running a route's command is something:
+  // it is the repository's own line, started on this machine. So a dry run
+  // runs none, takes each as not met, and says that it did.
+  const unrun = {count: 0};
+  const facts = routingFacts(ctx, cursor, dryRun ? unrun : undefined);
   const {route, traces} = await selectRoute(orchestrator, facts);
   const fingerprint = stateFingerprint(facts);
   let target = route?.to ?? ROUTE_HALT;
   let reason =
-    route === null
+    (route === null
       ? 'No route matched the current state.'
-      : (route.reason ?? `Route "${route.id}" matched.`);
+      : (route.reason ?? `Route "${route.id}" matched.`)) +
+    (unrun.count === 0
+      ? ''
+      : ` (A dry run runs no command: ${unrun.count} condition(s) that need one were taken as not met, so the route really taken may differ.)`);
   if (route !== null && target !== ROUTE_DONE && target !== ROUTE_HALT) {
     if (cursor.hops >= orchestrator.maxHops) {
       target = ROUTE_HALT;
@@ -140,7 +147,12 @@ export async function routeNext(
 /** Everything routing may read, scoped to the cursor's current epoch. */
 export function routingFacts(
   ctx: EngineContext,
-  cursor: CursorRow
+  cursor: CursorRow,
+  /**
+   * Given for a dry run: no command is run, and each that would have been
+   * is counted here.
+   */
+  unrun?: {count: number}
 ): RoutingFacts {
   const {db} = ctx.store;
   const root = ctx.root;
@@ -181,7 +193,16 @@ export function routingFacts(
   const context: GateContext = {
     root,
     phase: ROUTE_GATE_PHASE,
-    exec: (command, options) => execCommand(root, command, options),
+    exec: (command, options) => {
+      if (unrun === undefined) return execCommand(root, command, options);
+      unrun.count++;
+      return Promise.resolve({
+        code: 1,
+        timedOut: false,
+        ran: false,
+        output: '[not run: a dry run runs no command]',
+      });
+    },
     evidence: () => [],
     outputs: () => recorded,
     approvals: () => [],

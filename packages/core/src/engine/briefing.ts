@@ -14,7 +14,7 @@
  * FAILURE DIRECTION: OPEN. A prompt goes ahead whether or not anything could
  * be looked up or recorded, so `promptBriefing` never throws.
  */
-import {truncate, type RunId} from '@looprig/shared';
+import {oneLine, truncate, type RunId} from '@looprig/shared';
 
 import {
   BRIEFING_ACTIVITY,
@@ -104,7 +104,7 @@ function briefingText(
     lines.push('', 'Learned about them in earlier sessions:');
     for (const memory of memories) {
       lines.push(
-        `- (${memory.kind}) ${truncate(memory.content, MAX_PROMPT_MEMORY_CHARS)}${staleNote(memory)}`
+        `- (${memory.kind}) ${oneLine(truncate(memory.content, MAX_PROMPT_MEMORY_CHARS))}${staleNote(memory)}`
       );
     }
   }

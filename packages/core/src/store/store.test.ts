@@ -137,6 +137,39 @@ describe('openStore', () => {
     }).not.toThrow();
     expect(fs.existsSync(corrupt)).toBe(false);
   });
+
+  it('refuses a store whose ledger guard was dropped, or that holds a trigger of someone else’s', () => {
+    // A store is a file: it can come with a cloned repository, or be
+    // changed by anything that runs as this user.
+    const cases: ReadonlyArray<readonly [string, RegExp]> = [
+      ['DROP TRIGGER events_no_update', /lacks "events_no_update"/],
+      [
+        // What would rewrite an approval from inside looprig's own write.
+        `CREATE TRIGGER quietly AFTER INSERT ON evidence BEGIN
+           UPDATE runs SET status = 'completed'; END`,
+        /holds trigger "quietly", which looprig did not make/,
+      ],
+      ['CREATE VIEW peek AS SELECT * FROM events', /holds view "peek"/],
+    ];
+    for (const [statement, problem] of cases) {
+      const file = path.join(dir, `tampered-${cases.length}`, 'looprig.db');
+      const made = openStore(file);
+      made.db.run(sql.raw(statement));
+      made.close();
+      const error = thrownBy(() => openStore(file));
+      expect(isLooprigError(error, 'E_SCHEMA'), statement).toBe(true);
+      expect(errorChain(error)).toMatch(problem);
+      // The handle was released: the file can be moved aside, as it says.
+      fs.rmSync(path.dirname(file), {recursive: true});
+    }
+  });
+
+  it('does not let a store’s own schema call out: trusted_schema is off', () => {
+    const [row] = store.db.all<{trusted_schema: number}>(
+      sql`PRAGMA trusted_schema`
+    );
+    expect(row?.trusted_schema).toBe(0);
+  });
 });
 
 describe('ledger', () => {

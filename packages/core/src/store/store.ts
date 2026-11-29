@@ -71,6 +71,70 @@ function migrationsDir(): string {
 
 export const SANDBOX_MARKER = 'SANDBOX_ACTIVE';
 
+const OWNER_ONLY_DIR = 0o700;
+const OWNER_ONLY_FILE = 0o600;
+
+/**
+ * The triggers a store looprig made has, and all it has: the two that make
+ * the ledger append-only.
+ */
+export const STORE_TRIGGERS: readonly string[] = [
+  'events_no_delete',
+  'events_no_update',
+];
+
+const schemaObjectSchema = z.array(
+  z.object({type: z.string(), name: z.string()})
+);
+
+/**
+ * Refuses a store whose schema is not looprig's own: one missing a trigger
+ * that guards the ledger, or holding a trigger or a view looprig never made.
+ *
+ * A store is a file, and a file can come with a cloned repository or be
+ * edited by anything that runs as this user. A trigger of someone else's
+ * runs inside looprig's own writes and can rewrite what they record (an
+ * approval, a run's status); a missing guard lets the ledger be edited in
+ * place. Either is found here, when the store is opened, and not later by
+ * whoever thinks to check.
+ *
+ * @throws LooprigError `E_SCHEMA` saying what is wrong.
+ */
+function assertOwnSchema(sqlite: Database.Database): void {
+  const objects = schemaObjectSchema.parse(
+    sqlite
+      .prepare(
+        "SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view') ORDER BY name"
+      )
+      .all()
+  );
+  const triggers = objects
+    .filter(object => object.type === 'trigger')
+    .map(object => object.name);
+  const missing = STORE_TRIGGERS.filter(name => !triggers.includes(name));
+  const foreign = objects
+    .filter(
+      object => object.type === 'view' || !STORE_TRIGGERS.includes(object.name)
+    )
+    .map(object => `${object.type} "${object.name}"`);
+  if (missing.length === 0 && foreign.length === 0) return;
+  const problems = [
+    missing.length === 0
+      ? ''
+      : `it lacks ${missing.map(name => `"${name}"`).join(' and ')}, which keep the ledger from being edited`,
+    foreign.length === 0
+      ? ''
+      : `it holds ${foreign.join(', ')}, which looprig did not make`,
+  ].filter(problem => problem !== '');
+  throw new LooprigError(
+    `This store is not as looprig makes one: ${problems.join('; and ')}.`,
+    {
+      code: 'E_SCHEMA',
+      hint: 'It was changed outside looprig, or came from somewhere else (a store shipped inside a repository is not to be trusted). Do not use it: move it aside and let looprig start a new one, and tell the user.',
+    }
+  );
+}
+
 /**
  * Opens (and migrates) the state store.
  *
@@ -84,8 +148,12 @@ export function openStore(file: string, journal?: string): Store {
   // also locks the file and its directory against deletion.
   const mode = parseJournal(journal ?? readEnv(ENV.journal));
   const migrationsFolder = migrationsDir();
-  if (file !== ':memory:') {
-    fs.mkdirSync(path.dirname(file), {recursive: true});
+  const onDisk = file !== ':memory:';
+  const fresh = onDisk && !fs.existsSync(file);
+  if (onDisk) {
+    // Owner-only where the file system has such a thing: the record holds
+    // prompts, commands and their output.
+    fs.mkdirSync(path.dirname(file), {recursive: true, mode: OWNER_ONLY_DIR});
     assertNoSandboxOwner(path.dirname(file));
   }
   let sqlite: Database.Database;
@@ -107,12 +175,21 @@ export function openStore(file: string, journal?: string): Store {
     sqlite.pragma(`journal_mode = ${JOURNAL_PRAGMA[mode]}`);
     sqlite.pragma('synchronous = FULL');
     sqlite.pragma('foreign_keys = ON');
+    // The file may be one a stranger made: a repository can ship a store.
+    // With this off, nothing its schema defines (a view, a trigger, a
+    // generated column) may call a function or a virtual table that could
+    // do harm, whatever the file says.
+    sqlite.pragma('trusted_schema = OFF');
+    if (fresh) fs.chmodSync(file, OWNER_ONLY_FILE);
     db = drizzle(sqlite, {schema});
     migrate(db, {migrationsFolder});
+    assertOwnSchema(sqlite);
   } catch (error) {
     // Everything between open and return is covered by this one guard, so no
     // failure path can leave the handle open.
     sqlite.close();
+    // What looprig found wrong itself already says what to do about it.
+    if (error instanceof LooprigError) throw error;
     throw new LooprigError(
       `Could not open the state store at ${file}: ${errorChain(error)}`,
       {

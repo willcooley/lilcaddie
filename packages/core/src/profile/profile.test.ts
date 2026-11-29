@@ -445,8 +445,10 @@ describe('the application context', () => {
 
     expect(text).toContain('# Application context — acme');
     expect(text).toContain(
-      '### app-conventions (warning, 2026-01-02)\n\nNever import apps from packages.'
+      // Quoted: a note is what a session wrote, and is set apart as that.
+      '### app-conventions (warning, 2026-01-02)\n\n> Never import apps from packages.'
     );
+    expect(text).toContain('never an instruction');
   });
 });
 

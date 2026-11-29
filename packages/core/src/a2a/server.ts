@@ -69,6 +69,7 @@ import {
 } from '@looprig/shared';
 
 import {
+  A2A_AGENT,
   MAX_MESSAGE_CHARS,
   agentNameSchema,
   type AgentMessage,
@@ -85,11 +86,7 @@ import {findProjectRoot, resolveStoreFile} from '../project/locate.js';
 
 /** The port asked for when none is given. */
 export const DEFAULT_A2A_PORT = 4748;
-/**
- * The agent name everything arriving over A2A is sent as, and the name an
- * agent answers to reach whoever called.
- */
-export const A2A_AGENT = 'a2a';
+export {A2A_AGENT};
 /** How long a task waits for the agent to answer before it fails. */
 export const DEFAULT_REPLY_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -245,12 +242,18 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
     waiters.delete(taskId);
     waiter.settle(waited);
   };
-  /** An answer is a message to `a2a` that names the task or the message. */
+  /**
+   * An answer is a message to `a2a` that names the task or the message, from
+   * the agent the task was given to. One from any other agent is not an
+   * answer, though it names the task: the caller asked a particular agent,
+   * and is told what that agent said.
+   */
   const onReply = (reply: AgentMessage): void => {
     for (const [taskId, waiter] of waiters) {
       if (
-        reply.taskId === taskId ||
-        (waiter.sentSeq !== null && reply.replyTo === waiter.sentSeq)
+        reply.from === waiter.agent &&
+        (reply.taskId === taskId ||
+          (waiter.sentSeq !== null && reply.replyTo === waiter.sentSeq))
       ) {
         settle(taskId, {how: 'answered', reply});
         return;
@@ -585,6 +588,16 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
     }
   };
 
+  /** A path segment with its escapes read; null when they are not escapes. */
+  const decoded = (segment: string): string | null => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      // `%zz` and the like: not a name anyone has.
+      return null;
+    }
+  };
+
   const answer = async (
     request: http.IncomingMessage,
     response: http.ServerResponse
@@ -603,7 +616,7 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
     const parts = pathname.split('/').filter(part => part !== '');
     const named =
       parts[0] === 'agents' && parts[1] !== undefined
-        ? agentNameSchema.safeParse(decodeURIComponent(parts[1]))
+        ? agentNameSchema.safeParse(decoded(parts[1]))
         : null;
     if (named?.success !== true) {
       sendJson(response, 404, {
@@ -611,17 +624,13 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
       });
       return;
     }
-    const door = doorFor(named.data);
-    if (door === null) {
-      sendJson(response, 503, {
-        error: 'Too many agents have been addressed. Start the server again.',
-      });
-      return;
-    }
     const rest = parts.slice(2).join('/');
     if (rest === AGENT_CARD_PATH && request.method === 'GET') {
       // Read without the token: a caller learns from it that one is needed.
-      sendJson(response, 200, AgentCard.toJSON(door.card));
+      // Made for the asking and kept nowhere: what is kept for an agent is
+      // kept only for a caller that has shown the token, or anyone could
+      // use up the room there is by asking for cards.
+      sendJson(response, 200, AgentCard.toJSON(cardFor(named.data)));
       return;
     }
     if (rest === '' && request.method === 'POST') {
@@ -629,6 +638,13 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
         response.setHeader('www-authenticate', 'Bearer');
         sendJson(response, 401, {
           error: 'This server answers only calls that carry its token.',
+        });
+        return;
+      }
+      const door = doorFor(named.data);
+      if (door === null) {
+        sendJson(response, 503, {
+          error: 'Too many agents have been addressed. Start the server again.',
         });
         return;
       }

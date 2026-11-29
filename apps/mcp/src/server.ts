@@ -40,7 +40,8 @@ import {
   recordExposure,
   relevantMemories,
   sessionAgentName,
-  staleNote,
+  MEMORY_IS_NOT_INSTRUCTION,
+  memoryLine,
   type Engine,
   type GateResult,
   type MessageInput,
@@ -89,6 +90,10 @@ export const SERVER_VERSION = '0.1.0';
 /** Bound on any one tool result (ENGINEERING.md D10). */
 const MAX_RESULT_CHARS = 24_000;
 const MAX_EVENT_CHARS = 300;
+/** The longest goal a run may be started with: a sentence or two. */
+const MAX_GOAL_CHARS = 2_000;
+/** The longest name of a loop that is asked for. */
+const MAX_NAME_CHARS = 120;
 
 const INSTRUCTIONS =
   'looprig holds this repository’s loop state, gates and memory outside the agent harness. Call loop_status first, in every session. Do the current phase, recording evidence and outputs as you go, then call loop_advance: looprig evaluates the gates and decides what happens next. Before working on the code, call app_context: it says what this application is, how it is built and tested, and what earlier sessions learned about it. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, map_affected lists what depends on it.';
@@ -235,9 +240,13 @@ export function createMcpServer(
       description:
         'Start a named loop. Fails while another run is live. Prefer loop_route unless the user named the loop.',
       inputSchema: {
-        loop: z.string().describe('Loop name, e.g. "bugfix".'),
+        loop: z
+          .string()
+          .max(MAX_NAME_CHARS)
+          .describe('Loop name, e.g. "bugfix".'),
         goal: z
           .string()
+          .max(MAX_GOAL_CHARS)
           .optional()
           .describe('One sentence: what this run is for.'),
       },
@@ -463,12 +472,16 @@ export function createMcpServer(
         ];
         return memories.length === 0
           ? 'No matching memories.'
-          : memories
-              .map(
-                memory =>
-                  `- [${memory.id}] (${memory.kind}, ${memory.scope}) ${memory.content}${staleNote(memory)}`
-              )
-              .join('\n');
+          : [
+              MEMORY_IS_NOT_INSTRUCTION,
+              '',
+              ...memories.map(memory =>
+                memoryLine(
+                  memory,
+                  `[${memory.id}] (${memory.kind}, ${memory.scope})`
+                )
+              ),
+            ].join('\n');
       })
   );
 

@@ -26,7 +26,7 @@ import {
   runs,
 } from '../store/schema.js';
 import {type Conn} from '../store/store.js';
-import {pinDrift, type EngineContext} from './context.js';
+import {isAgentActor, pinDrift, type EngineContext} from './context.js';
 import {verifyArtifacts} from './run_artifacts.js';
 import {signatureProblem} from './signing.js';
 
@@ -43,9 +43,6 @@ export interface ConformanceCheck {
 
 /** Most offending records named in one check's detail. */
 const MAX_NAMED = 5;
-
-/** Actors that are an agent or its harness, by the prefix they record under. */
-const AGENT_ACTORS = ['mcp:', 'hook:', 'harness:'] as const;
 
 /** What only a person may do, by the event it leaves. */
 const HUMAN_ONLY: readonly EventKind[] = [
@@ -245,7 +242,7 @@ function humansDidHumanThings(
     .orderBy(asc(events.seq))
     .all();
   const byAgent = rows
-    .filter(row => AGENT_ACTORS.some(prefix => row.actor.startsWith(prefix)))
+    .filter(row => isAgentActor(row.actor))
     .map(row => `#${row.seq} ${row.kind} by ${row.actor}`);
   return byAgent.length === 0
     ? {title, pass: true, detail: `${rows.length} human-only actions.`}

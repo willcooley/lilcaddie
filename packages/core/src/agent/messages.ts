@@ -41,6 +41,13 @@ export const agentNameSchema = z
     'An agent name is 1 to 64 characters: lower-case letters, digits and . _ : - , starting with a letter or digit.'
   );
 
+/**
+ * The agent name everything arriving over A2A is sent as, and the name an
+ * agent answers to reach whoever called. What comes from it comes from
+ * outside this machine.
+ */
+export const A2A_AGENT = 'a2a';
+
 /** One message to record. Parsed, because it arrives from outside. */
 export const messageInputSchema = z.strictObject({
   /** Who is sending. */

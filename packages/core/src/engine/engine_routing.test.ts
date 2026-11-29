@@ -433,9 +433,16 @@ describe('conditions against the real repository and store', () => {
         to: 'bugfix',
       },
     ]);
-    expect(await engine.route({dryRun: true})).toMatchObject({to: 'bugfix'});
+    // A dry run changes nothing, so it runs no command: the condition that
+    // needs one is taken as not met, and the answer says so.
+    const dry = await engine.route({dryRun: true});
+    expect(dry).toMatchObject({action: 'halt', to: null});
+    expect(dry.reason).toContain('A dry run runs no command: 1 condition(s)');
     write('docs/adr/0001-store.md', '# ADR');
     expect(await engine.route({dryRun: true})).toMatchObject({to: 'feature'});
+    // Routing for real runs it.
+    fs.rmSync(path.join(root, 'docs'), {recursive: true});
+    expect(await engine.route()).toMatchObject({to: 'bugfix'});
   });
 
   it('routes on an artifact only while the file is unedited', async () => {

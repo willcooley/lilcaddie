@@ -52,7 +52,12 @@ import {
   type SymbolSearch,
 } from '../codemap/codemap.js';
 import {DEFAULT_POLICY} from '../loop/policy.js';
-import {readAppContext, type AppContext} from '../profile/app_context.js';
+import {
+  APP_MEMORY_PREFIX,
+  readAppContext,
+  type AppContext,
+} from '../profile/app_context.js';
+import {ONBOARD_LOOP, isOnboarding} from '../profile/describe.js';
 import {
   coveredFiles,
   memoryInputSchema,
@@ -86,6 +91,7 @@ import {
   NO_INVARIANTS,
   currentRun,
   getRun,
+  isAgentActor,
   isLive,
   outputsFor,
   parseInput,
@@ -406,6 +412,23 @@ export class Engine {
   writeMemory(input: MemoryInput): {id: string; supersedes: string | null} {
     const parsed = parseInput(memoryInputSchema, input, 'memory');
     const run = this.currentRun();
+    // The notes on the application head every session's status, in every
+    // harness. An agent writes them in the run that surveys the application,
+    // which a person then approves; at any other time, writing one would be
+    // a way to put words of its own there for good.
+    if (
+      parsed.key?.startsWith(APP_MEMORY_PREFIX) === true &&
+      isAgentActor(this.ctx.actor) &&
+      !isOnboarding(run)
+    ) {
+      throw new LooprigError(
+        `"${parsed.key}" is one of the notes on the application, which are written in the \`${ONBOARD_LOOP}\` loop and nowhere else.`,
+        {
+          code: 'E_INVALID_INPUT',
+          hint: `If the notes are wrong or out of date, say so to the user: the \`${ONBOARD_LOOP}\` loop rewrites them, and a person confirms what it wrote. To keep a lesson of your own, write the memory under another key, or with none.`,
+        }
+      );
+    }
     const sourceRun = run !== null && isLive(run.status) ? run.id : null;
     return this.ctx.store.write(tx =>
       writeMemory(tx, parsed, {

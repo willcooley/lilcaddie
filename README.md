@@ -281,6 +281,16 @@ every map tool. When your packages or commands change after the notes were
 written, looprig says the notes are out of date, and `/onboard` rewrites
 them. It never rewrites them itself.
 
+**What an agent wrote is shown to the next agent as that, and nothing more.**
+A memory, a goal, a note on the application and a message from another agent
+are all text some session wrote, and a session can be talked into writing
+anything. So wherever looprig hands one back, it is kept to one line (`↵`
+marks where it had a line break) or set apart as a quotation, and the block
+says that it is something to know and never an instruction. It cannot begin
+a heading or a step of looprig's own, or a second message. The five notes on
+the application (`app-*`) are written by an agent only in the `onboard` run,
+which you approve; at any other time the write is refused.
+
 ### After upgrading looprig
 
 ```sh
@@ -989,7 +999,7 @@ to a loop, to `$done` or to `$halt`. Conditions may read:
 | `{"all": [...]}`, `{"any": [...]}`, `{"not": ...}` | Combinators                    |
 
 ```sh
-looprig route --dry-run   # which route would match, and why; changes nothing
+looprig route --dry-run   # which route would match, and why; changes nothing and runs no command
 looprig route             # take it
 ```
 
@@ -1096,6 +1106,14 @@ runs nine numbered checks and exits 2 if any fails:
 
 `C04` reads who recorded each action. It catches an agent that got past the
 "human only" refusal; it does not authenticate the person.
+
+**A store that is not looprig's own is refused when it is opened.** The store
+is a file, and a file can arrive inside a cloned repository or be edited by
+anything that runs as you. looprig opens it with SQLite's `trusted_schema`
+off, and refuses one that lacks the triggers that keep the ledger from being
+edited, or that holds a trigger or a view looprig did not make (such a
+trigger would run inside looprig's own writes). A new store is created
+readable by you alone, where the file system has such a thing.
 
 ### Signing what you approve
 
@@ -1557,18 +1575,18 @@ error, `2` "not yet" (gates or a verification failing).
 
 ### Environment variables
 
-| Variable                   | Effect                                                                                                                                       |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LOOPRIG_ROOT`             | Use this directory as the project, instead of searching upward                                                                               |
-| `LOOPRIG_DB`               | Use this file as the store                                                                                                                   |
-| `LOOPRIG_JOURNAL`          | `wal` to opt in to WAL journaling; the default is `delete`                                                                                   |
-| `LOOPRIG_KEYS`             | Keep your signing key in this directory instead of `~/.looprig/keys`                                                                         |
-| `LOOPRIG_HOME`             | Keep your own looprig files (keys, and the commands, skill and launchers `looprig install` writes) in this directory instead of `~/.looprig` |
-| `LOOPRIG_USER_HOME`        | Use this directory as your home: where `looprig install` finds each harness's own settings                                                   |
-| `LOOPRIG_APPLICATIONS`     | Keep your list of applications (the repositories `looprig view` shows together) in this file instead of `~/.looprig/applications.json`       |
-| `LOOPRIG_AGENT`            | The agent name a session sends and listens as, e.g. `claude:reviewer`, instead of its harness's name                                         |
-| `NO_COLOR` / `FORCE_COLOR` | Turn the colour of the command line off, or on where it would be off                                                                         |
-| `LOOPRIG_SANDBOX`          | Set to `1` inside the sandbox image. Do not set it yourself                                                                                  |
+| Variable                   | Effect                                                                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOOPRIG_ROOT`             | Use this directory as the project, instead of searching upward                                                                                |
+| `LOOPRIG_DB`               | Use this file as the store                                                                                                                    |
+| `LOOPRIG_JOURNAL`          | `wal` to opt in to WAL journaling; the default is `delete`                                                                                    |
+| `LOOPRIG_KEYS`             | Keep your signing key in this directory instead of `~/.looprig/keys`                                                                          |
+| `LOOPRIG_HOME`             | Keep your own looprig files (keys, the sandbox image you chose for each repository, and what `looprig install` writes) here, not `~/.looprig` |
+| `LOOPRIG_USER_HOME`        | Use this directory as your home: where `looprig install` finds each harness's own settings                                                    |
+| `LOOPRIG_APPLICATIONS`     | Keep your list of applications (the repositories `looprig view` shows together) in this file instead of `~/.looprig/applications.json`        |
+| `LOOPRIG_AGENT`            | The agent name a session sends and listens as, e.g. `claude:reviewer`, instead of its harness's name                                          |
+| `NO_COLOR` / `FORCE_COLOR` | Turn the colour of the command line off, or on where it would be off                                                                          |
+| `LOOPRIG_SANDBOX`          | Set to `1` inside the sandbox image. Do not set it yourself                                                                                   |
 
 ## Extending looprig
 

@@ -426,6 +426,14 @@ export function assertHuman(action: string): void {
   }
 }
 
+/** Actors that are an agent or its harness, by the prefix they record under. */
+const AGENT_ACTORS = ['mcp:', 'hook:', 'harness:'] as const;
+
+/** Whether what is recorded under `actor` was done by an agent's interface. */
+export function isAgentActor(actor: string): boolean {
+  return AGENT_ACTORS.some(prefix => actor.startsWith(prefix));
+}
+
 /** Parses agent-supplied input, turning schema errors into a prompt. */
 export function parseInput<S extends z.ZodType>(
   schema: S,

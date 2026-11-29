@@ -92,13 +92,23 @@ const ASSETS: Readonly<Record<string, {file: string; type: string}>> = {
   ),
 };
 
+/** A path segment with its escapes read, or as it stands when it has none. */
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    // `%zz` and the like are not escapes at all.
+    return segment;
+  }
+}
+
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'cache-control': 'no-store',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   // React Flow positions its nodes with inline styles.
   'content-security-policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
 };
 
 /** How long what was worked out about checkouts is given again. */
@@ -397,7 +407,9 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
                 ? teachView(session.engine, checkout)
                 : runDetailView(
                     session.engine,
-                    decodeURIComponent(pathname.slice(API.run.length))
+                    // Left as written when its escapes are not escapes: it
+                    // is then no run's id, and is answered as that.
+                    safeDecode(pathname.slice(API.run.length))
                   )
         );
       } finally {

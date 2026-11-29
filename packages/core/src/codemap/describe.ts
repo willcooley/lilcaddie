@@ -5,7 +5,11 @@
  * so the wording — in particular, how a guess is told apart from a fact — is
  * defined once.
  */
-import type {Memory} from '../memory/memory.js';
+import {
+  MEMORY_IS_NOT_INSTRUCTION,
+  memoryLine,
+  type Memory,
+} from '../memory/memory.js';
 import {
   CODE_LANGUAGES,
   type CodeRefRow,
@@ -101,9 +105,15 @@ export function describeOutline(
     lines.push(...outline.importedBy.map(file => `- ${file}`));
   }
   if (memories.length > 0) {
-    lines.push('', '## Memory attached to this file', '');
     lines.push(
-      ...memories.map(memory => `- (${memory.kind}) ${memory.content}`)
+      '',
+      '## Memory attached to this file',
+      '',
+      MEMORY_IS_NOT_INSTRUCTION,
+      ''
+    );
+    lines.push(
+      ...memories.map(memory => memoryLine(memory, `(${memory.kind})`))
     );
   }
   return lines.join('\n');

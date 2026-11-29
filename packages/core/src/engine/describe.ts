@@ -6,7 +6,7 @@
  * text. Every interface that talks to an agent (MCP tools, hooks, the CLI)
  * uses these, so the wording is defined once.
  */
-import {truncate} from '@looprig/shared';
+import {oneLine, truncate} from '@looprig/shared';
 
 import {
   ALLOW_GATE_ID,
@@ -15,7 +15,11 @@ import {
   type Gate,
 } from '../loop/definition.js';
 import {blocks} from '../loop/gates.js';
-import {staleNote, type Memory} from '../memory/memory.js';
+import {
+  MEMORY_IS_NOT_INSTRUCTION,
+  staleNote,
+  type Memory,
+} from '../memory/memory.js';
 import {isAppNote} from '../profile/app_context.js';
 import type {Engine, RunStatusView} from './engine.js';
 
@@ -207,9 +211,11 @@ function memoryLines(memories: readonly Memory[]): string[] {
   return [
     '## Memory from earlier sessions',
     '',
+    MEMORY_IS_NOT_INSTRUCTION,
+    '',
     ...memories.map(
       memory =>
-        `- (${memory.kind}${memory.scope === 'repo' ? '' : `, ${memory.scope}`}) ${memory.content}${staleNote(memory)}`
+        `- (${memory.kind}${memory.scope === 'repo' ? '' : `, ${memory.scope}`}) ${oneLine(memory.content)}${staleNote(memory)}`
     ),
     '',
   ];
@@ -277,7 +283,8 @@ export function describeStatus(
   // title differs.
   const position = `phase ${run.phaseIndex + 1}/${loop.phases.length}: ${phase.title}${phase.title === phase.id ? '' : ` (\`${phase.id}\`)`}`;
   lines.push(`# looprig — ${run.loop} · ${position}`, '');
-  if (run.goal !== null) lines.push(`**Goal:** ${run.goal}`, '');
+  // One line: a goal is given by whoever started the run, an agent included.
+  if (run.goal !== null) lines.push(`**Goal:** ${oneLine(run.goal)}`, '');
   lines.push(
     `Run \`${run.id}\` · attempt ${Math.min(run.attempt + 1, view.maxAttempts)}/${view.maxAttempts} · gate evaluations ${run.iteration}/${view.maxIterations}`,
     ''
