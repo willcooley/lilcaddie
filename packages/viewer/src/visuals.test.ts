@@ -1,10 +1,10 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {openProject} from '@looprig/core';
-import {allowLongTests, writeFixture} from '@looprig/testing';
+import {allowLongTests, stubFetchHeaders, writeFixture} from '@looprig/testing';
 
 import {API, SCREENSHOT_PARAM, problemSchema, runDetailSchema} from './api.js';
 import {startViewer, type Viewer} from './server.js';
@@ -43,6 +43,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await viewer?.close();
   viewer = undefined;
   fs.rmSync(root, {recursive: true, force: true});
@@ -72,12 +73,14 @@ async function reviewed(data: unknown, advance = false): Promise<string> {
   }
 }
 
+/** Starts the viewer, with every `fetch` of the test carrying its key. */
 async function open(): Promise<string> {
   viewer = await startViewer({
     cwd: root,
     port: 0,
     assetsDir: path.join(root, 'page'),
   });
+  stubFetchHeaders({authorization: `Bearer ${viewer.key}`});
   return viewer.url;
 }
 

@@ -40,13 +40,15 @@ export const USE: DocSection = {
       ),
       code('sh', 'looprig init'),
       text(
-        'That writes `.looprig/loops/example.json`: one phase, finished when evidence of kind `done` has been recorded. Start a run and ask to advance:'
+        'That writes `.looprig/loops/example.json`: one phase, finished when evidence of kind `done` has been recorded. looprig runs nothing a repository defines until you have agreed to it, so say so once, then start a run and ask to advance:'
       ),
       code(
         'sh',
-        ['looprig start example --goal "Try looprig"', 'looprig advance'].join(
-          '\n'
-        )
+        [
+          'looprig trust   # lists what the loops and gates would run; see Security',
+          'looprig start example --goal "Try looprig"',
+          'looprig advance',
+        ].join('\n')
       ),
       text(
         'Nothing has been recorded, so looprig answers “not yet” and exits with code 2:'

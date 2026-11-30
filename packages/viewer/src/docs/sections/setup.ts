@@ -143,6 +143,9 @@ export const SETUP: DocSection = {
       text(
         '`setup` is safe to run again: it never replaces a project, a file it did not write, or a setting that is already right.'
       ),
+      text(
+        'Before the first run, and again whenever the loops or gates change, agree to run what the repository defines: `looprig trust`. [Agreeing to run a repository’s definitions](#security-trust) says why.'
+      ),
       note(
         'Hooks are installed by a person. Run by an agent, `setup` does everything else and tells you the one command to run yourself. Until looprig is published, the settings it writes name your clone by its full path, so review them before committing.'
       )

@@ -81,6 +81,26 @@ export const SECURITY: DocSection = {
       )
     ),
     topic(
+      'security-trust',
+      'Agreeing to run a repository’s definitions',
+      text(
+        'A loop file names shell commands, and a custom gate is code. They arrive with a clone, and an agent that can write the repository can write them. So looprig runs none of it until you have said, once, that this repository’s definitions are yours to run:'
+      ),
+      code(
+        'sh',
+        'looprig trust   # lists what its loops and gates would run, then records that you agree'
+      ),
+      text(
+        'Read the list. It is the same decision as running a script someone sent you. Until you have agreed, `advance`, `check`, `observe`, `route`, `artifact render`, the agent’s tools and the stop hook refuse, saying so, and run nothing. What only reads (`status`, the ledger, the code map, a dry-run route) works as always.'
+      ),
+      bullets(
+        'What you agreed to is a hash of the files that decide what is run: `.looprig/loops/`, `gates/`, `artifacts/`, `orchestrator.json`, `config.json` and `approvers.json`.',
+        'It is kept in your own looprig directory (`~/.looprig/trusted.json`), by repository, and never in the repository.',
+        '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `looprig trust` once more. That is also what stops an agent from writing itself an easier loop between runs.',
+        '`trust` is human-only, like `approve`: it needs a terminal. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'
+      )
+    ),
+    topic(
       'security-files',
       'Keeping an agent’s hands off files',
       table(

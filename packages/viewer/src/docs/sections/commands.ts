@@ -146,6 +146,10 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
+          '`looprig trust`',
+          'Lists what this repository’s loops and gates would run, and records that you agree to run them. Asked again whenever those files change',
+        ],
+        [
           '`looprig approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]`',
           'Approves a decision, or a run and its pending decisions',
         ],
