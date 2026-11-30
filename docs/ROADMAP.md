@@ -1,7 +1,7 @@
 # Roadmap
 
 Requirements that are agreed but not built, in the order they should be done.
-Status of what exists is in `README.md`; the design is in `ARCHITECTURE.md`.
+Status of what exists is in `GUIDE.md`; the design is in `ARCHITECTURE.md`.
 
 ## 1. Restructure to monorepo best practice — done, one item open
 
@@ -423,7 +423,7 @@ adopting it, and close each gap without loosening a security rule.
 | No work queue, and one run at a time per checkout.                                                              | **Built.** `looprig work`: work items as `work.*` events with a `work_items` table (`packages/core/src/work`), an agent's work held as a proposal until a person accepts it, claims as leases with an expiry, at most eight claimed at once, and work done on a completed run or by a person. A worktree whose definitions are exactly a trusted repository's, and which that repository's git lists, is not asked for `looprig trust` again. Built after it: the MCP tools, `work start`, bundles, and the limit on claims set by `work.maxClaimed` in `config.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Still open, gathered from the rows above, section 6 and the status table in
-`README.md`:
+`GUIDE.md`:
 
 - **Publishing.** Nothing is published; looprig is run from a clone, and
   `install` and `setup` write the checkout's full path into settings.

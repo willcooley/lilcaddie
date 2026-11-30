@@ -183,7 +183,7 @@ export function focusOn(body: string, question: string): string {
   return kept.join('\n');
 }
 
-const GUIDE_LOCATIONS = ['./guide.md', '../../../README.md'] as const;
+const GUIDE_LOCATIONS = ['./guide.md', '../../../docs/GUIDE.md'] as const;
 
 export function readGuide(
   directory: string = path.dirname(fileURLToPath(import.meta.url))

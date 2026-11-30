@@ -2,7 +2,8 @@
 
 | Document                                                     | Read it when                                                                                                            |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| [`../README.md`](../README.md)                               | You want to set looprig up and use it                                                                                   |
+| [`../README.md`](../README.md)                               | You want to install looprig and run a first loop                                                                        |
+| [`GUIDE.md`](GUIDE.md)                                       | You want the full manual: every feature, the command reference, the status table. `looprig ask` searches it             |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md)                         | You want the design, the reasons behind it, and what is built                                                           |
 | [`ENGINEERING.md`](ENGINEERING.md)                           | You are about to change code here. It is binding                                                                        |
 | [`ROADMAP.md`](ROADMAP.md)                                   | You want to know what is agreed but not built, and in what order                                                        |
@@ -20,7 +21,7 @@ saying what it holds, how data moves through it and how to add to it.
 
 | To understand                                             | Read                                                                       |
 | --------------------------------------------------------- | -------------------------------------------------------------------------- |
-| How the packages fit together                             | [`../README.md`](../README.md#how-it-works)                                |
+| How the packages fit together                             | [`GUIDE.md`](GUIDE.md#how-it-works)                                        |
 | The engine's folders and their dependencies               | `packages/core/README.md`                                                  |
 | The ledger and the tables                                 | `packages/core/src/store/README.md`                                        |
 | Loops, gates and the policy                               | `packages/core/src/loop/README.md`                                         |

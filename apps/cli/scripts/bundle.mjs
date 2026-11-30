@@ -25,7 +25,7 @@ const flows = fileURLToPath(
   new URL('../flows', import.meta.resolve('@looprig/harness'))
 );
 const bundledFlows = path.join(dist, 'flows');
-const guide = path.join(packageDir, '..', '..', 'README.md');
+const guide = path.join(packageDir, '..', '..', 'docs', 'GUIDE.md');
 const bundledGuide = path.join(dist, 'guide.md');
 const mcpEntry = path.join(packageDir, '..', 'mcp', 'dist', 'bin.js');
 const mcpOutfile = path.join(dist, 'looprig-mcp.js');

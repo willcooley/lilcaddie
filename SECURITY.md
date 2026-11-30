@@ -16,7 +16,7 @@ looprig is not yet released, so there is no fixed time for an answer.
 ## What looprig defends, and what it does not
 
 looprig runs beside a coding agent that has a shell on your machine.
-[Security at a glance](README.md#security-at-a-glance) in `README.md` lists
+[Security at a glance](docs/GUIDE.md#security-at-a-glance) in `docs/GUIDE.md` lists
 every measure and links to its section. Read these before relying on it:
 
 - **Trusting a repository** (`looprig trust`): nothing a repository defines

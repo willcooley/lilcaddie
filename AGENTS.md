@@ -10,7 +10,7 @@ built, its MCP server has served one real session from a container, and
 Claude Code has worked inside it, in a throwaway repository on Windows; no
 other harness has. The autonomous driver (`looprig run`) is built for the
 sandbox only and has driven Claude Code there through two small loops. Read the
-status table in `README.md` before assuming a feature exists. Each package
+status table in `docs/GUIDE.md` before assuming a feature exists. Each package
 has a README saying what it is for and how to add to it, and so does each
 folder of the engine; read the one for the code you are changing.
 `docs/README.md` lists them.
@@ -78,7 +78,7 @@ docs/ENGINEERING.md          the rules
 docs/ARCHITECTURE.md         the design, and what is built versus only designed
 docs/ROADMAP.md              agreed work that is not built, in order
 docs/design/reference-js     leftover notes from the first draft (do not import)
-site/index.html              the project's web page (GitHub Pages); keep it true to README.md
+site/index.html              the project's web page (GitHub Pages); keep it true to docs/GUIDE.md
 site/docs.html               the guide, written from packages/viewer/src/docs; never edit it by hand
 site/run-graph.js            the run's graph on the web page, bundled from the viewer's drawing code; never edit it by hand
 CONTRIBUTING.md              setup, where things go, what to ask first
