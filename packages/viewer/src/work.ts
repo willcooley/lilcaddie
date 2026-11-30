@@ -12,13 +12,9 @@ import {
 import {LooprigError, errorChain, sha256} from '@looprig/shared';
 
 import type {QueueItemView, WorkItemView, WorkState, WorkView} from './api.js';
+import {canonical} from './applications.js';
 import {stateView} from './snapshot.js';
 import type {Forge} from './worktrunk.js';
-
-function canonical(where: string): string {
-  const resolved = path.resolve(where);
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-}
 
 export function checkoutId(where: string): string {
   return sha256(canonical(where)).slice(0, 12);

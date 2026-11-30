@@ -5,11 +5,14 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {openProject} from '@looprig/core';
 import {sha256} from '@looprig/shared';
-import {writeFixture} from '@looprig/testing';
+import {allowLongTests, writeFixture} from '@looprig/testing';
 
 import {API, teachSchema, type TeachRunView, type TeachView} from './api.js';
 import {startViewer, type Viewer} from './server.js';
 import {teachView} from './teach.js';
+
+// Each test fills a real store and runs a gate's module.
+allowLongTests();
 
 let root: string;
 let viewer: Viewer | undefined;

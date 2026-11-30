@@ -27,7 +27,13 @@ export function applicationsFile(): string {
 }
 
 export function canonical(where: string): string {
-  const resolved = path.resolve(where);
+  let resolved = path.resolve(where);
+  try {
+    // A short Windows name (RUNNER~1) or a link names the same folder as its real path.
+    resolved = fs.realpathSync.native(resolved);
+  } catch {
+    // Not there: compared as written.
+  }
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 

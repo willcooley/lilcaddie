@@ -5,7 +5,12 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV, errorChain, isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, thrownBy, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  clearLooprigEnv,
+  thrownBy,
+  writeFixture,
+} from '@looprig/testing';
 
 import {openProject, type OpenProject} from '../project/project.js';
 import type {LedgerEvent} from '../store/ledger.js';
@@ -20,6 +25,9 @@ import {
   signingKeyLocked,
   type Approver,
 } from './signing.js';
+
+// A passphrase is stretched on purpose: each key made or unlocked takes about a second.
+allowLongTests();
 
 let root: string;
 let keys: string;
