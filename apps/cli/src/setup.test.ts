@@ -661,6 +661,21 @@ describe('flow', () => {
     expect(read('.looprig/skills/looprig-security-scope/SKILL.md')).toBe(
       'ours\n'
     );
+    // Not for an agent: replacing the gates that are here is how it would
+    // give itself easier ones. Its shell has no terminal.
+    const unattended = await runIn(
+      root,
+      ['flow', 'install', 'security', '--force'],
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+    expect(unattended.code).toBe(EXIT_ERROR);
+    expect(unattended.err).toContain('only a person may do that');
+    expect(read('.looprig/skills/looprig-security-scope/SKILL.md')).toBe(
+      'ours\n'
+    );
     expect((await looprig('flow', 'install', 'security', '--force')).code).toBe(
       EXIT_OK
     );

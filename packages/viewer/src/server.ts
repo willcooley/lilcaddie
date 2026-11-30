@@ -69,6 +69,10 @@ const KEEPALIVE_MS = 20_000;
 const AGENT_MESSAGES = 300;
 /** Pages watching at once; more are refused (ENGINEERING.md D10). */
 const MAX_WATCHERS = 32;
+/** How long a caller has to send its request line and headers (D10). */
+const HEADERS_TIMEOUT_MS = 10_000;
+/** How long a caller has to send a whole request (D10). */
+const REQUEST_TIMEOUT_MS = 30_000;
 /** Everything the page reads is under this; all of it needs the key. */
 const API_PREFIX = '/api/';
 /** The name the key travels under in the address looprig prints. */
@@ -537,6 +541,10 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       sendJson(response, status, body);
     }
   });
+  // A caller that opens a connection and sends nothing, or sends a request
+  // a byte at a time, is dropped. Neither applies to a stream once open.
+  server.headersTimeout = HEADERS_TIMEOUT_MS;
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
 
   try {
     await new Promise<void>((resolve, reject) => {

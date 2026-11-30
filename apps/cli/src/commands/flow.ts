@@ -8,6 +8,8 @@ import {
   missingPrograms,
   scaffoldFlow,
 } from '@looprig/harness';
+import {LooprigError} from '@looprig/shared';
+
 import {
   EXIT_OK,
   UsageError,
@@ -99,6 +101,17 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'nothing',
     run: ({io, args}) => {
       const root = findProjectRoot(io.cwd);
+      if (args.values['force'] === true && io.attended !== true) {
+        // Replacing the loops and gates that are here is how an agent would
+        // give itself easier ones between runs.
+        throw new LooprigError(
+          '`looprig flow install --force` replaces loops and gates that are already here, and only a person may do that. Nobody is at a terminal here.',
+          {
+            code: 'E_HUMAN_ONLY',
+            hint: 'Say which files differ and end your turn: a person runs it from their own terminal. Without --force, a flow is installed only where it replaces nothing.',
+          }
+        );
+      }
       const flow = findFlow(
         required(args, 0, 'the flow name or folder'),
         io.cwd

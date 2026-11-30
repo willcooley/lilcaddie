@@ -481,7 +481,10 @@ names (`looprig start feature`), and so does anything you write yourself. A
 project set up before the prefix still has the earlier names (`/feature`,
 `/loop-next`): `looprig update` says so for each flow, and
 `looprig flow install <flow> --force` followed by `looprig sync` replaces
-them.
+them. `--force` replaces loops and gates that are already here, so it is
+yours to run: it needs a terminal, as the human-only commands do, and an
+agent's shell has none. A value given with `--set` is written into a gate's
+code as a value: it cannot end the string it is put into.
 
 Every run writes its documents into its own folder, `docs/<area>/<slug>/`
 (`docs/features/csv-export/`, `docs/bugs/...`), and every phase ends at a gate
@@ -1516,8 +1519,8 @@ What to know:
 - **You approve from your own terminal, as always.** `looprig approve`,
   `reject`, `break-glass` and `repin` are run in a container of their own
   that ends with the command. It is told the command is a person's, is
-  given your key directory to read and nothing to write, and has no
-  network. The helper never holds your keys. An agent's attempt is refused
+  given your key directory to read, the record to write the approval
+  into, and no network. The helper never holds your keys. An agent's attempt is refused
   there as it is on the host. A key with a passphrase asks for it in that
   container's terminal. Run here at a real Windows console: with no
   terminal the approval was refused, a wrong passphrase was refused, and
@@ -1656,7 +1659,7 @@ What it does not do:
 | `looprig doctor`                                                                      | Checks the repository is set up to work: definitions, the record, each harness's MCP entry and hooks, and the programs the gates run. Says what to do about each thing it finds; changes nothing                                                                                                                                   |
 | `looprig ask "<question>" [--more]`                                                   | Answers a question about using looprig from this guide: the section that fits, cut to the rows of a table that fit, and the commands that go with it. A search, not a model: the same question gets the same answer, with no network. In a harness, `/looprig-help <question>` has the agent run it and answer from what it prints |
 | `looprig flow list`                                                                   | Lists the flows looprig ships                                                                                                                                                                                                                                                                                                      |
-| `looprig flow install <name\|folder> [--set k=v] [--no-scanners] [--force]`           | Installs a flow; names any tool it needs that is missing. `--no-scanners` clears the scanner commands                                                                                                                                                                                                                              |
+| `looprig flow install <name\|folder> [--set k=v] [--no-scanners] [--force]`           | Installs a flow; names any tool it needs that is missing. `--no-scanners` clears the scanner commands. `--force` needs a terminal                                                                                                                                                                                                  |
 | `looprig flow new <name>`                                                             | Starts a flow of your own                                                                                                                                                                                                                                                                                                          |
 | `looprig schema <kind>` / `--write`                                                   | Prints a JSON Schema, or writes them all for editors                                                                                                                                                                                                                                                                               |
 | `looprig sync [--check] [--force] [--harness]`                                        | Writes skills and commands out for each harness; keeps its block in a context file up to date                                                                                                                                                                                                                                      |

@@ -24,6 +24,7 @@ import {
   canonicalJson,
   errorChain,
   stripBom,
+  writeFileWhole,
   type HarnessId,
 } from '@looprig/shared';
 
@@ -200,10 +201,10 @@ export function installMcp(
     if (existing !== undefined) return done('kept');
     const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
     const before = text.trim() === '' ? '' : `${text.trimEnd()}\n\n`;
-    fs.writeFileSync(file, `${before}${tomlTable(entry)}\n`);
+    writeFileWhole(file, `${before}${tomlTable(entry)}\n`);
     return done('added');
   }
-  fs.writeFileSync(
+  writeFileWhole(
     file,
     `${JSON.stringify(withValueAt(table, entry.path, entry.value, entry), null, 2)}\n`
   );
@@ -268,7 +269,7 @@ export function uninstallMcp(
     return {file: entry.file, change: 'absent'};
   }
   if (entry.format === 'toml') return {file: entry.file, change: 'kept'};
-  fs.writeFileSync(
+  writeFileWhole(
     file,
     `${JSON.stringify(withoutValueAt(table, entry.path, entry), null, 2)}\n`
   );

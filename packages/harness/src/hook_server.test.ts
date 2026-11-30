@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {openProject, startCommandRunner} from '@looprig/core';
-import {isLooprigError} from '@looprig/shared';
+import {ENV, isLooprigError} from '@looprig/shared';
 import {clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {
@@ -29,6 +29,8 @@ let address: string;
 beforeEach(async () => {
   clearLooprigEnv();
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hook-server-'));
+  // Where a helper's address is remembered: this test's own, not a person's.
+  vi.stubEnv(ENV.home, path.join(root, 'home'));
   writeFixture(root, '.looprig/loops/work.json', {
     name: 'work',
     phases: [
@@ -55,9 +57,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  vi.unstubAllEnvs();
   await server.close();
   clearHelperEndpoint(root);
+  vi.unstubAllEnvs();
   fs.rmSync(root, {recursive: true, force: true});
 });
 

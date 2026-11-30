@@ -22,6 +22,15 @@ catalog:
   vitest: ~5.1.1
   zod: ^4.1.0
 
+# drizzle-kit still loads its configuration through @esbuild-kit, which asks
+# for esbuild 0.18: the version with GHSA-67mh-4wv8-2f99 (its development
+# server answers any web page). looprig never starts that server, but the
+# version is held to the one drizzle-kit itself already uses, so that there
+# is no vulnerable copy to reach. Remove this when drizzle-kit drops
+# @esbuild-kit.
+overrides:
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
+
 # pnpm 10 blocks dependency install scripts unless a package is listed here.
 #
 # better-sqlite3 is deliberately NOT listed: v13 ships prebuilt binaries for

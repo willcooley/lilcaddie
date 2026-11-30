@@ -22,7 +22,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import type {AppContext} from '@looprig/core';
-import {LooprigError, lf, stripBom, type HarnessId} from '@looprig/shared';
+import {
+  LooprigError,
+  lf,
+  stripBom,
+  writeFileWhole,
+  type HarnessId,
+} from '@looprig/shared';
 
 /** The context file each harness reads from the repository root. */
 export const CONTEXT_FILE: Readonly<Record<HarnessId, string>> = {
@@ -215,7 +221,7 @@ export function writeContextFiles(
   if (options.check !== true) {
     for (const plan of planned) {
       if (plan.change === 'current') continue;
-      fs.writeFileSync(path.join(root, plan.file), plan.text);
+      writeFileWhole(path.join(root, plan.file), plan.text);
     }
   }
   return planned.map(({file, change}) => ({file, change}));

@@ -831,12 +831,15 @@ terminal and programs (§2).
 build context (the bundled CLI, and a manifest naming `better-sqlite3` at
 the version the host runs) and the `docker run` arguments: removed on exit,
 no capabilities, no new privileges, memory and process limits, `bridge` or
-`none` networking, the repository as the only mount, and variables passed by
-name from an allow-list. `looprig sandbox build` and `looprig sandbox run`
-(`apps/cli/src/commands/sandbox.ts`) run `docker` with them; `--print` shows
-what would run. `LOOPRIG_SANDBOX` counts as an agent marker, so the
-human-only commands are refused inside. Options that would weaken the
-container are refused before anything starts.
+`none` networking, the repository mounted with the files the host runs
+afterwards read-only over it, a home volume shared by every repository, and
+variables passed by name from an allow-list. `looprig sandbox build` and
+`looprig sandbox run` (`apps/cli/src/commands/sandbox.ts`) run `docker` with
+them; `--print` shows what would run. `LOOPRIG_SANDBOX` counts as an agent
+marker, so the human-only commands are refused inside. Three options a
+person may give do weaken it, and are accepted: `--writable-definitions`
+(no read-only mounts), `--env NAME` (any variable of theirs but looprig's
+own) and `--network bridge` (the default: the network is open).
 
 **Established,** once, on Docker Desktop 29.9.3 (WSL 2) on Windows 11, in a
 throwaway project (2026-11-29):

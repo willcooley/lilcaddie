@@ -57,6 +57,8 @@ import {
 const MAX_REPORTED = 50;
 /** Files larger than this are skipped by the grep gate. */
 const MAX_GREP_FILE_BYTES = 2 * 1024 * 1024;
+/** How much of one line the grep gate's pattern is run over. */
+const MAX_GREP_LINE_CHARS = 10_000;
 /** Captured output kept from one command (its tail). */
 const MAX_COMMAND_OUTPUT_CHARS = 64_000;
 const OUTPUT_DROPPED_NOTE = '… [earlier output truncated]';
@@ -497,7 +499,10 @@ function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
     const lines = fs.readFileSync(absolute, 'utf8').split(/\r?\n/);
     for (const [index, line] of lines.entries()) {
       if (hits.length >= MAX_REPORTED) break;
-      if (pattern.test(line)) {
+      // The pattern is a person's and the line may be an agent's: a line
+      // is looked at only so far, so that no line can be made long enough
+      // to keep a pattern that backtracks busy for good.
+      if (pattern.test(line.slice(0, MAX_GREP_LINE_CHARS))) {
         hits.push(`${file}:${index + 1}: ${line.trim().slice(0, 160)}`);
       }
     }
@@ -523,6 +528,13 @@ function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
   };
 }
 
+/**
+ * What a passing evidence gate says when looprig observed nothing itself.
+ * Exported for the tests that hold a report to saying it.
+ */
+export const SELF_REPORTED =
+  'as the agent reported them: looprig did not observe what they describe';
+
 function evidenceGate(ctx: GateContext, gate: GateOf<'evidence'>): GateOutcome {
   if (gate.observed === true) return observedEvidenceGate(ctx, gate);
   const records = ctx.evidence(gate.kind, gate.scope);
@@ -531,8 +543,10 @@ function evidenceGate(ctx: GateContext, gate: GateOf<'evidence'>): GateOutcome {
   if (pass) {
     return {
       pass,
-      message: `${records.length} "${gate.kind}" evidence record(s).`,
-      evidence,
+      // Said every time, so that a report of the run does not read as
+      // though something was checked: this gate counts what was written.
+      message: `${records.length} "${gate.kind}" evidence record(s), ${SELF_REPORTED}.`,
+      evidence: {...evidence, selfReported: true},
     };
   }
   const where = gate.scope === 'phase' ? ' in this phase' : ' in this run';

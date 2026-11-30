@@ -45,6 +45,8 @@ import {findProgram} from './detect.js';
 const MANIFEST = 'flow.json';
 /** Files in a flow's folder that describe it and are not installed. */
 const NOT_INSTALLED: ReadonlySet<string> = new Set([MANIFEST, 'README.md']);
+/** A file of a flow that is code: a custom gate, or what one imports. */
+const CODE_FILE = /\.[cm]?[jt]s$/;
 /** The parts of a project a flow may write into. */
 const FLOW_FOLDERS = ['loops', 'gates', 'skills', 'commands', 'artifacts'];
 
@@ -309,10 +311,20 @@ export function installFlow(
         );
       }
       for (const [key, value] of Object.entries(variables)) {
-        // Inside JSON a value must be escaped as JSON; elsewhere it is literal.
+        // Inside JSON a value must be escaped as JSON. Inside code it is
+        // escaped for a string literal of any kind, so a value stays a
+        // value: without that, one holding a quote would end the string
+        // it was put into and the rest would be run as the gate's code.
+        // Elsewhere (a skill, a template) it is literal.
         const written = posix.endsWith('.json')
           ? JSON.stringify(value).slice(1, -1)
-          : value;
+          : CODE_FILE.test(posix)
+            ? JSON.stringify(value)
+                .slice(1, -1)
+                .replaceAll("'", "\\'")
+                .replaceAll('`', '\\`')
+                .replaceAll('${', '\\${')
+            : value;
         content = content.replaceAll(tokenOf(key), written);
       }
       planned.set(`${PROJECT_DIR}/${posix}`, content);

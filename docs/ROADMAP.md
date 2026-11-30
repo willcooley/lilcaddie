@@ -103,11 +103,19 @@ Known rough edges:
   file ownership is the open question. No test starts a container, so CI
   does not cover it.
 - `sandbox run` mounts the files the host runs afterwards read-only: loop
-  definitions, custom gates, hook and MCP settings, git's configuration and
-  hooks (`ARCHITECTURE.md` §9). Still open: the helper container has them
-  writable, one that did not exist can be created (it is named when the run
-  ends), and nothing asks a person to accept a change between runs. Its
-  network is all or nothing.
+  definitions, custom gates, each harness's folder whole, the context files,
+  git's configuration and hooks (`ARCHITECTURE.md` §9). Still open: the
+  helper container has them writable, one that did not exist can be created
+  (it is named when the run ends), and nothing asks a person to accept a
+  change between runs. Its network is all or nothing.
+- **`.git` and `.looprig` are writable in `sandbox run`, so what is mounted
+  read-only inside them can be got round** by renaming the folder and making
+  another (`mv .git .g && cp -a .g .git`). This is found out when the run
+  ends and not prevented. Preventing it means the agent works on a copy of
+  the repository, in a volume, and its work comes back as a branch the host
+  fetches from a bundle: nothing of the agent's is then in the tree the
+  host runs. Not built: it needs a harness working in the container to be
+  tried, which has not happened yet.
 - A sandbox with `--state volume` keeps its record where the host never
   opens it. That record cannot be approved, and nothing brings it into the
   repository's store.

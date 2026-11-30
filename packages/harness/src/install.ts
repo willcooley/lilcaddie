@@ -19,6 +19,7 @@ import {
   agentEnvMarker,
   errorChain,
   stripBom,
+  writeFileWhole,
   type HarnessId,
 } from '@looprig/shared';
 
@@ -159,7 +160,7 @@ function commandsOf(entry: unknown): string[] {
 
 function writeSettings(file: string, settings: unknown): void {
   fs.mkdirSync(path.dirname(file), {recursive: true});
-  fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+  writeFileWhole(file, `${JSON.stringify(settings, null, 2)}\n`);
 }
 
 /**

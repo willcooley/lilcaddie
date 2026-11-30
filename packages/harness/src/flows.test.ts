@@ -695,6 +695,37 @@ describe('a flow of your own', () => {
     ).toMatchObject({run: 'make test'});
   });
 
+  it('writes a value into a gate’s code as a value, whatever it holds', () => {
+    write(
+      'team/house/flow.json',
+      manifest({
+        variables: {report: {description: 'Where.', default: 'out.json'}},
+      })
+    );
+    write(
+      'team/house/gates/ready.mjs',
+      "export default () => ({pass: true, message: '__REPORT__'});\n"
+    );
+    // What would end the string and run the rest, written in literally.
+    const value = "x'}); process.exit(7); ({a: `${1}`, b: '";
+    installFlow(root, findFlow('team/house', root), {
+      variables: {report: value},
+    });
+
+    const code = read('.looprig/gates/ready.mjs');
+    expect(code).toContain("\\'");
+    // Still one string literal, and it says what was given: read back as
+    // the literal it is, with nothing of it left over as code.
+    const literal = /message: '((?:[^'\\]|\\.)*)'\}\);\n$/.exec(code);
+    expect(literal).not.toBeNull();
+    expect(
+      (literal?.[1] ?? '').replaceAll(
+        /\\(['`$\\"])/g,
+        (_, char: string) => char
+      )
+    ).toBe(value);
+  });
+
   it('may include another folder, and its own files win over the included ones', () => {
     write('team/common/gates/ready.mjs', 'export default () => "common";\n');
     write('team/common/commands/help.md', 'Common help.\n');

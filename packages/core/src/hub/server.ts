@@ -47,11 +47,13 @@ import {findProjectRoot} from '../project/locate.js';
 import {postMessage, readMessages} from '../project/message_log.js';
 import {ALL_TOPICS, Bus} from './bus.js';
 import {
+  claimSocketDirectory,
   hubEndpoint,
   newHubToken,
   removeHubInfo,
   writeHubInfo,
 } from './endpoint.js';
+import {refusalRecorder} from './refusals.js';
 import {
   ACTOR_HEADER,
   ACTOR_PATTERN,
@@ -65,6 +67,10 @@ import {
 
 /** The actor recorded for a message whose sender did not name itself. */
 const UNNAMED_CALLER = 'hub:unnamed';
+/** How long a caller has to send its request line and headers (D10). */
+const HEADERS_TIMEOUT_MS = 10_000;
+/** How long a caller has to send a whole request, body included (D10). */
+const REQUEST_TIMEOUT_MS = 30_000;
 /** A comment line this often keeps an idle stream from being closed. */
 const KEEPALIVE_MS = 20_000;
 /** Streams open at once; more are refused (ENGINEERING.md D10). */
@@ -199,6 +205,7 @@ export async function startHub(options: HubOptions): Promise<Hub> {
   const bus = new Bus();
   /** Open streams, each with the way to stop its subscription. */
   const streams = new Map<http.ServerResponse, () => void>();
+  const refused = refusalRecorder(root, 'hub');
 
   const authorized = (request: http.IncomingMessage): boolean => {
     const given = request.headers.authorization ?? '';
@@ -290,6 +297,9 @@ export async function startHub(options: HubOptions): Promise<Hub> {
     response: http.ServerResponse
   ): Promise<void> => {
     if (!authorized(request)) {
+      refused(
+        `A call to ${request.method ?? ''} ${(request.url ?? '/').split('?')[0] ?? '/'} came without the hub's token.`
+      );
       refuse(
         response,
         401,
@@ -363,7 +373,12 @@ export async function startHub(options: HubOptions): Promise<Hub> {
       );
     });
   });
+  // A caller that opens a connection and sends nothing, or sends a request
+  // a byte at a time, is dropped. Neither applies to a stream once open.
+  server.headersTimeout = HEADERS_TIMEOUT_MS;
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
 
+  claimSocketDirectory();
   try {
     if (process.platform !== 'win32') {
       // Nothing answered there, so a file at that path is a dead hub's.

@@ -1,0 +1,14 @@
+# Security updates only: version updates stay a person's decision, taken
+# with `pnpm-workspace.yaml`'s minimum release age in mind (AGENTS.md, N5).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # No pull requests for ordinary new versions.
+    open-pull-requests-limit: 0
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

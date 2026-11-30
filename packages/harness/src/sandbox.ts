@@ -36,7 +36,6 @@
  * outside the mount) is refused before anything is started.
  */
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import {z} from 'zod';
 
@@ -1246,11 +1245,14 @@ export type HelperEndpoint = z.infer<typeof helperEndpointSchema>;
 /**
  * The file that remembers a repository's helper endpoint between commands,
  * so that a hook can ask the helper without first asking Docker where it is.
- * It is in the user's temporary directory, readable by them alone: it is as
- * secret as the helper is, which runs hooks and nothing more.
+ * It is in the person's own looprig directory, in a folder only they can
+ * open: it is as secret as the helper is, which runs hooks. Not the
+ * temporary directory, which on a machine with several users is shared:
+ * its name can be worked out from the repository's path, and whoever made a
+ * file of that name first would be sent every hook's request.
  */
 function helperEndpointPath(root: string): string {
-  return path.join(os.tmpdir(), `${sandboxHelperName(root)}.json`);
+  return path.join(userDirectory(), 'run', `${sandboxHelperName(root)}.json`);
 }
 
 /** The address a helper's hook server is asked at, secret included. */
@@ -1281,11 +1283,12 @@ export function writeHelperEndpoint(
   root: string,
   endpoint: HelperEndpoint
 ): void {
-  fs.writeFileSync(
-    helperEndpointPath(root),
-    JSON.stringify(helperEndpointSchema.parse(endpoint)),
-    {mode: 0o600}
-  );
+  const parsed = helperEndpointSchema.parse(endpoint);
+  const file = helperEndpointPath(root);
+  fs.mkdirSync(path.dirname(file), {recursive: true, mode: 0o700});
+  // Removed first so the mode applies: it is only set when a file is made.
+  fs.rmSync(file, {force: true});
+  fs.writeFileSync(file, JSON.stringify(parsed), {mode: 0o600});
 }
 
 /** Forgets a repository's helper endpoint. Safe when none is remembered. */

@@ -11,6 +11,7 @@
  * from fwcd/tree-sitter-kotlin and committed in `vendor/`; `vendor/README.md`
  * says from what and how.
  */
+import {createHash} from 'node:crypto';
 import * as fs from 'node:fs';
 import {createRequire} from 'node:module';
 import * as path from 'node:path';
@@ -33,8 +34,18 @@ const FROM_PACKAGES = [
   ['tree-sitter-rust', 'tree-sitter-rust.wasm'],
   ['@tree-sitter-grammars/tree-sitter-zig', 'tree-sitter-zig.wasm'],
 ];
-/** Built by us and committed, because nothing publishes them prebuilt. */
-const FROM_VENDOR = ['tree-sitter-kotlin.wasm'];
+/**
+ * Built by us and committed, because nothing publishes them prebuilt: each
+ * with the sha256 `vendor/README.md` records for it. A committed binary is
+ * code nobody reads in a diff, so one that is not the file that was built
+ * stops the build instead of being loaded into every code map.
+ */
+const FROM_VENDOR = [
+  [
+    'tree-sitter-kotlin.wasm',
+    '8b1bf3ae5ebb462697ffc54c9c80465aa3f9636e3404778f3c373dd5266994f8',
+  ],
+];
 
 fs.rmSync(out, {recursive: true, force: true});
 fs.mkdirSync(out, {recursive: true});
@@ -56,9 +67,18 @@ for (const [name, file] of FROM_PACKAGES) {
   fs.copyFileSync(source, path.join(out, file));
 }
 
-for (const file of FROM_VENDOR) {
+for (const [file, expected] of FROM_VENDOR) {
   const source = path.join(vendor, file);
   if (fs.existsSync(source)) {
+    const actual = createHash('sha256')
+      .update(fs.readFileSync(source))
+      .digest('hex');
+    if (actual !== expected) {
+      console.error(
+        `grammars: vendor/${file} is not the file vendor/README.md records (sha256 ${actual}, expected ${expected}). If you rebuilt it, update the hash there and in scripts/grammars.mjs; if you did not, do not use it.`
+      );
+      process.exit(1);
+    }
     fs.copyFileSync(source, path.join(out, file));
   } else {
     console.warn(

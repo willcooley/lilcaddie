@@ -81,6 +81,7 @@ import {
   type Subscription,
 } from '../hub/client.js';
 import {newHubToken} from '../hub/endpoint.js';
+import {refusalRecorder} from '../hub/refusals.js';
 import {startHub, type Hub} from '../hub/server.js';
 import {findProjectRoot, resolveStoreFile} from '../project/locate.js';
 
@@ -97,6 +98,10 @@ const A2A_FILE = 'a2a.json';
 const OWNER_ONLY = 0o600;
 /** The most bytes a request body may be (ENGINEERING.md D10). */
 const MAX_REQUEST_BYTES = 256 * 1024;
+/** How long a caller has to send its request line and headers (D10). */
+const HEADERS_TIMEOUT_MS = 10_000;
+/** How long a caller has to send a whole request, body included (D10). */
+const REQUEST_TIMEOUT_MS = 30_000;
 /** Agents with a handler of their own at once; more are refused. */
 const MAX_AGENTS = 64;
 const AGENT_VERSION = '0.1.0';
@@ -234,6 +239,7 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
   const tokenDigest = Buffer.from(sha256(token), 'hex');
   const startedAt = nowIso();
 
+  const refused = refusalRecorder(root, 'a2a');
   /** Tasks waiting for an answer, by task id. */
   const waiters = new Map<string, Waiter>();
   const settle = (taskId: string, waited: Waited): void => {
@@ -606,6 +612,9 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
       !allowedHosts.has(request.headers.host ?? '') ||
       request.headers.origin !== undefined
     ) {
+      refused(
+        'A call came from a web page, or for an address this server does not answer at.'
+      );
       sendJson(response, 403, {
         error:
           'This server answers agents on this machine, at the address it printed, and no web page.',
@@ -635,6 +644,9 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
     }
     if (rest === '' && request.method === 'POST') {
       if (!authorized(request)) {
+        refused(
+          `A call to the agent "${named.data}" came without the server's token.`
+        );
         response.setHeader('www-authenticate', 'Bearer');
         sendJson(response, 401, {
           error: 'This server answers only calls that carry its token.',
@@ -695,9 +707,19 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
           response.end();
           return;
         }
-        sendJson(response, 500, {error: errorChain(error)});
+        // In general terms: the caller may be on another machine, and what
+        // went wrong here names paths on this one. Said in full here.
+        process.stderr.write(
+          `looprig a2a: a call failed: ${errorChain(error)}\n`
+        );
+        sendJson(response, 500, {
+          error:
+            'The server could not answer that. Its own output says why, on the machine it runs on.',
+        });
       });
     });
+    created.headersTimeout = HEADERS_TIMEOUT_MS;
+    created.requestTimeout = REQUEST_TIMEOUT_MS;
     await new Promise<void>((resolve, reject) => {
       created.once('error', reject);
       created.listen(port, HOST, () => {

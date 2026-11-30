@@ -18,7 +18,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {sha256} from '@looprig/shared';
+import {LooprigError, sha256} from '@looprig/shared';
 
 import {resolveStoreFile} from '../project/locate.js';
 
@@ -29,6 +29,8 @@ const ENDPOINT_ID_CHARS = 16;
 const TOKEN_BYTES = 32;
 /** Readable and writable by the owner only. Windows ignores it. */
 const OWNER_ONLY = 0o600;
+/** Opened, listed and written by the owner only. */
+const OWNER_ONLY_DIRECTORY = 0o700;
 
 /** What a running hub writes down about itself. Parsed when read back. */
 const hubInfoSchema = z.strictObject({
@@ -53,8 +55,48 @@ export function hubEndpoint(root: string): string {
   ).slice(0, ENDPOINT_ID_CHARS);
   return process.platform === 'win32'
     ? `\\\\.\\pipe\\looprig-hub-${id}`
-    : // Not under the project: a socket path has a short length limit.
-      path.join(os.tmpdir(), `looprig-hub-${id}.sock`);
+    : // Not under the project: a socket path has a short length limit. And
+      // not in the temporary directory itself, which every user of the
+      // machine can write: whoever made a file of this name first would
+      // keep the hub from starting. A folder of the person's own instead.
+      path.join(hubSocketDirectory(), `hub-${id}.sock`);
+}
+
+/**
+ * Where hub sockets are kept on a system that has them: a folder in the
+ * temporary directory named for the user, which {@link claimSocketDirectory}
+ * makes theirs alone. Short, because a socket's path may be little over a
+ * hundred characters.
+ */
+function hubSocketDirectory(): string {
+  return path.join(os.tmpdir(), `looprig-${os.userInfo().uid}`);
+}
+
+/**
+ * Makes the folder a hub's socket goes in, for this user only, before the
+ * hub listens. Nothing to do on Windows, where a hub listens on a pipe.
+ *
+ * @throws LooprigError `E_STORE` when the folder is there and is someone
+ *     else's, or is not a folder: a hub that listened in it could be
+ *     listened in on, or stopped.
+ */
+export function claimSocketDirectory(): void {
+  if (process.platform === 'win32') return;
+  const directory = hubSocketDirectory();
+  fs.mkdirSync(directory, {recursive: true, mode: OWNER_ONLY_DIRECTORY});
+  // Not followed: a link put there by someone else is not a folder of ours.
+  const stat = fs.lstatSync(directory);
+  if (!stat.isDirectory() || stat.uid !== os.userInfo().uid) {
+    throw new LooprigError(
+      `${directory} is where this hub would listen, and it is not a folder of yours.`,
+      {
+        code: 'E_STORE',
+        hint: 'Something else on this machine made it. Look at what it is (`ls -ld`), remove it if it should not be there, and start the hub again.',
+      }
+    );
+  }
+  // Made by an earlier looprig, or with a looser umask: closed now.
+  fs.chmodSync(directory, OWNER_ONLY_DIRECTORY);
 }
 
 /** A new secret for one run of the hub. */

@@ -9,6 +9,7 @@ import {clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import type {AgentMessage} from '../agent/messages.js';
 import {readMessages} from '../project/message_log.js';
+import {openRecord} from '../project/record.js';
 import {
   hubHealth,
   sendMessage,
@@ -16,6 +17,7 @@ import {
   type Subscription,
 } from './client.js';
 import {readHubInfo, writeHubInfo} from './endpoint.js';
+import {MAX_REFUSALS_RECORDED} from './refusals.js';
 import {startHub, type Hub} from './server.js';
 import {HUB_PATHS} from './wire.js';
 
@@ -329,6 +331,30 @@ describe('without a hub', () => {
     expect(readMessages(root)).toEqual([sent.message]);
     await started.close();
     hub = undefined;
+  });
+
+  it('records a call that came without its token, and only so many of them', async () => {
+    await start();
+    const left = readHubInfo(root);
+    if (left === null) throw new Error('The hub left no note.');
+    // As anything on the machine that guessed the pipe's name would call.
+    writeHubInfo(root, {...left, token: 'not-the-token'});
+    for (let call = 0; call < MAX_REFUSALS_RECORDED + 5; call += 1) {
+      expect(await hubHealth(root)).toBeNull();
+    }
+    writeHubInfo(root, left);
+
+    const record = openRecord(root);
+    try {
+      const refusals = record
+        .activity({limit: 200})
+        .filter(row => row.name === 'hub:refused');
+      // Whoever is refused cannot fill the store by asking again.
+      expect(refusals).toHaveLength(MAX_REFUSALS_RECORDED);
+      expect(refusals.every(row => !row.ok)).toBe(true);
+    } finally {
+      record.close();
+    }
   });
 
   it('says to start one when asked to listen', async () => {
