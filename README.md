@@ -148,7 +148,8 @@ the programs on your `PATH`, and for each one:
    reads in every repository
 3. installs the hooks there too
 4. copies looprig's own commands (`/looprig-status`, `/looprig-next`,
-   `/looprig-audit`, `/looprig-create`, `/looprig-help`) and its help skill to
+   `/looprig-audit`, `/looprig-create`, `/looprig-help`, `/looprig-visual`) and the
+   two skills they use to
    `~/.looprig`, and writes them out in that harness's layout
 
 | Harness     | MCP entry                          | Hooks                     | Commands and skills                               |
@@ -453,22 +454,23 @@ looprig flow list
 looprig flow install bug --set test_command="pnpm test"
 ```
 
-| Flow           | For                                                                         | Phases                                                                                                                                                                                           |
-| -------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `feature`      | Building something new, from an idea                                        | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → verify → audit → shipping approval                       |
-| `bug`          | Fixing something broken                                                     | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → verify → audit → shipping approval                                                          |
-| `migration`    | Moving to another library, framework or version, behaviour unchanged        | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → parity check → audit → shipping approval |
-| `tech-debt`    | Restructuring code, behaviour unchanged                                     | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                             |
-| `product-idea` | Deciding whether an idea is worth building                                  | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                          |
-| `security`     | Assessing a codebase by OWASP standards                                     | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                       |
-| `onboard`      | Recording what the application is, for every later session                  | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                        |
-| `teach`        | Making a cheaper model follow an instruction file as well as a stronger one | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                   |
+| Flow           | For                                                                         | Phases                                                                                                                                                                                                           |
+| -------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `feature`      | Building something new, from an idea                                        | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → accessibility → verify → audit → shipping approval                       |
+| `bug`          | Fixing something broken                                                     | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → accessibility → verify → audit → shipping approval                                                          |
+| `migration`    | Moving to another library, framework or version, behaviour unchanged        | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → accessibility → parity check → audit → shipping approval |
+| `tech-debt`    | Restructuring code, behaviour unchanged                                     | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                                             |
+| `product-idea` | Deciding whether an idea is worth building                                  | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                                          |
+| `security`     | Assessing a codebase by OWASP standards                                     | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                                       |
+| `onboard`      | Recording what the application is, for every later session                  | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                                        |
+| `teach`        | Making a cheaper model follow an instruction file as well as a stronger one | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                                   |
 
 Start one from the terminal, `looprig start bug --goal "<what is wrong>"`, or
 from your harness after `looprig sync`: `/looprig-feature <idea>` (and
 `/looprig-feature-clarify`, to ask the open questions in its specification), `/looprig-bug`, `/looprig-migrate`,
 `/looprig-tech-debt`, `/looprig-product-idea`, `/looprig-security`, `/looprig-onboard`, `/looprig-teach`. `/looprig-next`,
-`/looprig-status` and `/looprig-audit` work with any of them, and `/looprig-create`
+`/looprig-status` and `/looprig-audit` work with any of them, `/looprig-visual`
+reviews a screen from screenshots with or without a run, and `/looprig-create`
 helps you write a loop of your own. Every one of these
 commands asks looprig what the application is (`app_context`) before it acts.
 
@@ -611,6 +613,73 @@ its vulnerability database (about 140 MB) and Semgrep fetches its rules.
 Semgrep exits 1 on any finding, including ones about your repository's
 configuration rather than the change in hand; expect to triage on first use.
 
+### Accessibility
+
+`feature`, `bug`, `migration` and `tech-debt` have an **accessibility** phase
+after the security review. It applies to work with a user interface (the
+run's `has_ui` output); for anything else the agent records that there is
+none and every gate of the phase stands down.
+
+The agent checks each screen the change touches against WCAG 2.2 level AA
+three ways: with an accessibility testing tool, with the keyboard alone, and
+by reading what the screen tells a screen reader. It writes
+`accessibility.md` and sets `accessibility_verdict`; `fail` sends the work
+back to the build.
+
+The tool is one your project already has. Name its command and looprig runs
+it itself at the gate, on work with a user interface, and requires exit 0:
+
+```sh
+looprig flow install feature --force \
+  --set accessibility_command="npx playwright test a11y"
+```
+
+| Tool                                                                                                                          | A command that exits non-zero on a violation       |
+| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| [axe-core](https://github.com/dequelabs/axe-core) in a test runner (`@axe-core/playwright`, `cypress-axe`, `jest-axe`)        | your test command, e.g. `npx playwright test a11y` |
+| axe-core's command line (`@axe-core/cli`)                                                                                     | `npx @axe-core/cli http://localhost:3000 --exit`   |
+| [Pa11y](https://pa11y.org) (`pa11y-ci`)                                                                                       | `npx pa11y-ci`                                     |
+| [Lighthouse CI](https://github.com/GoogleChrome/lighthouse-ci) (`@lhci/cli`), with an assertion on the accessibility category | `npx lhci autorun`                                 |
+
+looprig installs none of them, and a tool that is not installed fails the
+gate: it is never taken as "no violations". With no command set, the agent
+runs whichever of these the project has, and the gate passes saying that the
+check rests on the agent's word. A tool finds only what a program can find,
+which is why the keyboard and screen-reader passes are done either way.
+
+### Looking at the interface
+
+`/looprig-visual <screen>` has the agent photograph a user interface and hold
+each picture to a fixed list of rules, with or without a run. The
+verification phase of the four code flows does the same when the work has a
+user interface. The method is one skill, `looprig-visual-review`:
+
+- **What is captured:** each state a user meets (with content, empty,
+  loading, after an error, after success), at 320 and 1280 CSS pixels wide
+  and at 768 for the ordinary state, with the longest content, with keyboard
+  focus on a control, with text at 200%, and in each colour theme.
+- **What each picture is held to:** 31 numbered rules, each something that
+  can be seen or measured: it shows what was asked for, layout, text, colour
+  and contrast, controls, forms, states and feedback, movement. They are the
+  published ones (WCAG 2.2 AA, Nielsen Norman Group's usability heuristics,
+  Apple's Human Interface Guidelines, Material Design 3, Core Web Vitals),
+  written as what to look for and the number to measure against; the sources
+  are listed in `packages/harness/scripts/flows/visual.cjs`.
+- **What comes back:** findings, each with the rule, what was measured and
+  how to put it right, marked Critical, Important or Minor. The review
+  passes with no Critical and no Important finding. Nothing is fixed: the
+  review reports.
+
+The agent takes the pictures with what is there: the project's own
+screenshot command, a browser test tool the project has, or a browser tool
+the harness offers. It installs nothing, and stops if there is none.
+
+During a run the review is recorded as evidence of kind `visual-review`, and
+`looprig view` shows it on the run's page under **What it looked like**: every
+screenshot the run recorded, whether looprig opened it at a check or the
+agent listed it, and the findings. The review is the agent's own account,
+and the page says so.
+
 ### What a gate proves
 
 A gate that only counts what the agent says is not proof. The flows' test
@@ -654,8 +723,9 @@ counts, the report's SHA-256, and for screenshots each image's size and
 SHA-256. With a visual command that compares against baseline images, as
 Playwright's `toHaveScreenshot` does, a visual difference fails the gate.
 
-What is still the agent's word, and says so: the review, security and audit
-verdicts, and the written documents. Those gates check form, not truth.
+What is still the agent's word, and says so: the review, security,
+accessibility and audit verdicts, the visual review's findings, and the
+written documents. Those gates check form, not truth.
 
 ### Your own flows
 
@@ -1918,7 +1988,7 @@ understands JSON Schema:
 | `onboard` flow                                                                                           | Built, tested; run once from `/looprig-onboard` in Claude Code; approved by a person                                                                         |
 | `teach` flow: a student model taught to a teacher model's benchmark score                                | Built; driven end to end in tests with stand-in models. No run with real models yet                                                                          |
 | Security phase in every flow; Semgrep, Trivy, Gitleaks                                                   | Built; tests use stand-ins. Run by hand with the real three, Windows only                                                                                    |
-| Viewer (`looprig view`): eleven pages, live, read-only, on 127.0.0.1                                     | Built, tested; used on this repository, in Chrome on Windows only                                                                                            |
+| Viewer (`looprig view`): twelve pages, live, read-only, on 127.0.0.1                                     | Built, tested; used on this repository, in Chrome on Windows only                                                                                            |
 | Viewer's Agents page: who is talking to whom, tasks handed over, the messages                            | Built, tested; seen once in headless Edge on Windows with messages sent by hand, **none sent by an agent in a harness**                                      |
 | Viewer's Applications and Work pages: the repositories on your list, and each checkout's branch and run  | Built, tested; seen in headless Chrome on Windows with a demonstration repository. **Worktrunk's part not tried**: it is read from its documented output     |
 | Prompts and token use, recorded by the hooks                                                             | Built, tested; tokens are read for Claude Code only                                                                                                          |
@@ -1993,4 +2063,5 @@ the terms are in [`LICENSE`](LICENSE). It is not open source.
 - It comes as is, with no warranty and no liability.
 
 Third-party files keep their own licences, which sit beside them
-(`packages/core/vendor`, `packages/viewer/src/web/fonts`).
+(`packages/core/vendor`, `packages/viewer/src/web/fonts`,
+`packages/viewer/src/web/ui`).

@@ -45,9 +45,16 @@ import {
 
 import {agentsView} from './agents.js';
 import {applicationsView, readableRoots} from './applications.js';
-import {API, CHECKOUT_PARAM, type AgentsView, type ProblemView} from './api.js';
+import {
+  API,
+  CHECKOUT_PARAM,
+  SCREENSHOT_PARAM,
+  type AgentsView,
+  type ProblemView,
+} from './api.js';
 import {recordsView, runDetailView, stateView} from './snapshot.js';
 import {teachView} from './teach.js';
+import {readScreenshot} from './visuals.js';
 import {resolveCheckout, workView} from './work.js';
 import {readWorktrunk} from './worktrunk.js';
 
@@ -97,7 +104,8 @@ const FONT_FILES = [
   'architects-daughter-latin-400-normal.woff2',
 ] as const;
 
-/** The files of the page, by URL path. Nothing else is ever read from disk. */
+/** The files of the page, by URL path. Beside them only a screenshot a run
+ * recorded is ever read from disk (visuals.ts). */
 const ASSETS: Readonly<Record<string, {file: string; type: string}>> = {
   '/': {file: 'index.html', type: 'text/html; charset=utf-8'},
   '/app.js': {file: 'app.js', type: 'text/javascript; charset=utf-8'},
@@ -477,9 +485,29 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
                     session.engine,
                     // Left as written when its escapes are not escapes: it
                     // is then no run's id, and is answered as that.
-                    safeDecode(pathname.slice(API.run.length))
+                    safeDecode(pathname.slice(API.run.length)),
+                    checkout
                   )
         );
+      } finally {
+        session.close();
+      }
+      return;
+    }
+
+    if (pathname.startsWith(API.screenshot)) {
+      // The one answer that is a file of the repository's: an image the run
+      // named recorded, and nothing else (see visuals.ts).
+      const checkout = asked();
+      const session = openProject(checkout, {actor: 'viewer'});
+      try {
+        const image = readScreenshot(
+          session.engine,
+          checkout,
+          safeDecode(pathname.slice(API.screenshot.length)),
+          searchParams.get(SCREENSHOT_PARAM) ?? ''
+        );
+        send(response, 200, image.type, image.bytes);
       } finally {
         session.close();
       }

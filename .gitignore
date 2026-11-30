@@ -10,3 +10,5 @@ coverage/
 .looprig/state/
 *.log
 .DS_Store
+# Compiled by Tailwind on the way to the viewer's bundle.
+packages/viewer/.tailwind/

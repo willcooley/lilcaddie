@@ -23,7 +23,8 @@
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
-    "test": "vitest run"
+    "test": "vitest run",
+    "docs:site": "node scripts/site_docs.mjs"
   },
   "dependencies": {
     "@looprig/core": "workspace:*",
@@ -34,14 +35,21 @@
     "@looprig/eslint-config": "workspace:*",
     "@looprig/testing": "workspace:*",
     "@looprig/typescript-config": "workspace:*",
+    "@tailwindcss/cli": "4.3.5",
     "@types/node": "catalog:",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@untitledui/icons": "0.0.23",
     "@xyflow/react": "13.0.3",
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "react": "19.3.1",
+    "react-aria-components": "1.22.1",
     "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.1",
+    "tailwindcss": "4.3.5",
+    "tailwindcss-animate": "1.0.7",
+    "tailwindcss-react-aria-components": "2.2.0",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

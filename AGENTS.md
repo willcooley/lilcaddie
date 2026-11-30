@@ -78,6 +78,7 @@ docs/ARCHITECTURE.md         the design, and what is built versus only designed
 docs/ROADMAP.md              agreed work that is not built, in order
 docs/design/reference-js     leftover notes from the first draft (do not import)
 site/index.html              the project's web page (GitHub Pages); keep it true to README.md
+site/docs.html               the guide, written from packages/viewer/src/docs; never edit it by hand
 CONTRIBUTING.md              setup, where things go, what to ask first
 ```
 

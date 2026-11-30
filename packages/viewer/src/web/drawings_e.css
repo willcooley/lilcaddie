@@ -1,0 +1,67 @@
+/*
+ * The Agents page's diagram (agents_page.tsx): what React Flow draws inside
+ * it, which utilities on our own markup cannot reach. Everything is scoped to
+ * the diagram's frame, `.dw-agents`.
+ */
+.dw-agents .react-flow {
+  --xy-background-color: transparent;
+  --xy-controls-button-background-color: var(--panel);
+  --xy-controls-button-background-color-hover: var(--paper);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-border-color: var(--rule);
+  --xy-controls-box-shadow: 0 1px 2px
+    color-mix(in srgb, var(--ink) 6%, transparent);
+  --xy-attribution-background-color: transparent;
+}
+
+.dw-agents .react-flow__controls {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.dw-agents .react-flow__attribution a {
+  color: var(--soft);
+}
+
+/* The handles only anchor the lines; nothing is ever connected by hand. */
+.dw-agents .react-flow__handle {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* A line between two agents that have exchanged messages. */
+.dw-agents .react-flow__edge.dw-talk .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.dw-agents .react-flow__arrowhead polyline {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.dw-agents .react-flow__edge.dw-talk .react-flow__edge-textbg {
+  fill: var(--panel);
+}
+
+.dw-agents .react-flow__edge.dw-talk .react-flow__edge-text {
+  fill: var(--ink);
+  font-size: 12px;
+}
+
+/* With one agent chosen, the lines that do not reach it step back. */
+.dw-agents .react-flow__edge.dw-talk-quiet {
+  opacity: 0.25;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dw-agents .react-flow__edge.animated path {
+    animation: none;
+  }
+}

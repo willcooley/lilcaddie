@@ -1,0 +1,280 @@
+/** The guide's FAQ section: each topic is a question, in a person's words. */
+import {bullets, code, table, text, topic, type DocSection} from '../model.js';
+
+export const FAQ: DocSection = {
+  id: 'faq',
+  title: 'Common questions',
+  lead: 'The questions people ask first, answered plainly, with what is not built or not tested said as such.',
+  topics: [
+    topic(
+      'faq-what',
+      'What is looprig, in a sentence?',
+      text(
+        'looprig is a loop-engineering framework for coding agents: it holds the loop an agent works in (the phases, the checks that decide when each is finished, what happens when they fail, and a full record) in one file outside the agent harness, so the work is judged by something other than the agent and continues across sessions and tools.'
+      )
+    ),
+    topic(
+      'faq-harness',
+      'Does it replace my harness, or run the model?',
+      text(
+        'No. Claude Code, Codex CLI, Gemini CLI or OpenCode still runs the model and its tools. looprig plugs into the harness through MCP tools, hooks, skills and commands, and decides what happens around the agent’s own loop. looprig makes no model calls of its own; the one exception is the `teach` flow, which runs the model commands you give it.'
+      )
+    ),
+    topic(
+      'faq-ralph',
+      'How is this different from a Ralph loop?',
+      text(
+        'A Ralph loop keeps one agent on one task by feeding it the same prompt again and again; it ends when a person stops it, or when the agent prints an agreed phrase. looprig leaves the agent in its harness and holds it to something outside itself:'
+      ),
+      table(
+        ['', 'Ralph loop', 'looprig'],
+        [
+          'What repeats',
+          'One prompt, for the whole job',
+          'A named sequence of phases, each with its own instructions',
+        ],
+        [
+          'When a pass ends',
+          'The agent exits, or prints the completion phrase',
+          'Every gate of the phase passes. looprig runs the checks itself',
+        ],
+        [
+          'Where the work is kept',
+          'The session, and files the agent can rewrite',
+          'One SQLite file outside the harness, with a tamper-evident ledger',
+        ],
+        [
+          'How long it runs',
+          'Until stopped, or an iteration cap',
+          'A policy: retry, go back, escalate to a person, or abort',
+        ]
+      ),
+      text(
+        'The two combine: a Ralph loop can be what keeps a harness turning, and looprig what it is held to while it turns.'
+      )
+    ),
+    topic(
+      'faq-platforms',
+      'Which harnesses and systems does it work with?',
+      table(
+        ['Thing', 'State'],
+        [
+          'Claude Code',
+          'MCP tools driven by a model; every hook has run, in short sessions',
+        ],
+        [
+          'Codex CLI, Gemini CLI, OpenCode',
+          'Built from each vendor’s documentation; **not tried** in those harnesses',
+        ],
+        ['Windows 11', 'Where everything has been tested'],
+        [
+          'macOS, Linux',
+          'Written to work the same; **not tested**. CI for Linux is written and has never run',
+        ],
+        [
+          'The sandbox',
+          'looprig’s server and record in it have been used by Claude Code; **no harness has run inside it**',
+        ],
+        ['An autonomous driver (`looprig run`)', 'Planned, not built'],
+        ['Published packages', 'None. You run looprig from a clone']
+      )
+    ),
+    topic(
+      'faq-data',
+      'Where is my data kept, and does anything leave my machine?',
+      text(
+        'Everything looprig records is in one SQLite file in the repository, `.looprig/state/looprig.db`, or in a Docker volume on your machine if you use the sandbox. looprig sends it nowhere. The dashboard listens on `127.0.0.1` only and answers nothing but reads.'
+      ),
+      text(
+        'What does use the network is what you ask for: `looprig commands install` uses your `git` to fetch commands, the security scanners download their rules and databases, and your harness talks to its model as it always does.'
+      )
+    ),
+    topic(
+      'faq-commit',
+      'What should I commit to git?',
+      table(
+        ['Path', 'Commit?'],
+        [
+          '`.looprig/loops`, `config.json`, `orchestrator.json`, `gates`, `artifacts`, `skills`, `commands`, `schema`',
+          'Yes. They are the project’s definitions',
+        ],
+        [
+          '`.looprig/sync.lock.json` and the files `sync` wrote into `.claude/`, `.agents/` and so on',
+          'Yes, so a clone works without running anything',
+        ],
+        [
+          '`.looprig/approvers.json`',
+          'Yes. A new approver should arrive as a reviewable change',
+        ],
+        [
+          '`.looprig/state/`',
+          'No. `looprig init` writes a `.gitignore` that keeps it out',
+        ],
+        [
+          'Settings `setup --project` wrote (`.mcp.json`, hook settings)',
+          'Review first: until looprig is published they name your clone by its full path',
+        ]
+      )
+    ),
+    topic(
+      'faq-exit-2',
+      'Why did `looprig advance` exit with code 2?',
+      text(
+        'Code 2 means “not yet”, not an error: the phase’s gates did not all pass, so the run did not move. The output names each failing gate and says what to do. Fix that and advance again. `looprig check` evaluates the gates without moving the run.'
+      )
+    ),
+    topic(
+      'faq-stuck',
+      'The agent keeps being sent back. Will it loop forever?',
+      text(
+        'No. Every loop has budgets. By default a phase may fail its gates 3 times and be retried; the fourth failure hands the run to a person. A run stops after 30 gate evaluations in total. A gate that could not be judged at all, because a tool is missing, skips the retries and goes straight to you.'
+      ),
+      text('To step in sooner:'),
+      code(
+        'sh',
+        [
+          'looprig status    # which gate fails, and its message',
+          'looprig pause     # hold the run while you look',
+          'looprig abort     # or end it',
+        ].join('\n')
+      )
+    ),
+    topic(
+      'faq-waiting',
+      'A run says “Waiting on you”. What do I do?',
+      text(
+        'Open it on the dashboard, or run `looprig status`: it says why. Then either let it continue with `looprig approve` or end it with `looprig abort`. If what waits is a decision the agent raised, `looprig approve <decision-id>` or `looprig reject <decision-id>` settles it. See [Approve, reject or end a waiting run](#howto-approve).'
+      )
+    ),
+    topic(
+      'faq-self-approve',
+      'Can the agent approve its own work?',
+      text(
+        'It is built not to. There is no agent tool for approving anything, and `approve`, `reject`, `break-glass` and `repin` refuse to run inside an agent process. `looprig conformance` checks afterwards that none of them was recorded by an agent.'
+      ),
+      text(
+        'That refusal is a guardrail, not authentication: an agent with a shell runs as you. To make an approval prove a person was there, sign with a key that has a passphrase; see [Check the record is what happened](#howto-verify).'
+      )
+    ),
+    topic(
+      'faq-dashboard-act',
+      'Can I approve or start things from the dashboard?',
+      text(
+        'No, on purpose. The dashboard is read-only: it answers reads and nothing else, so it is safe to leave running. Wherever a page asks you to do something it shows the command, with a Copy button, and you run it in a terminal.'
+      )
+    ),
+    topic(
+      'faq-dashboard-empty',
+      'Why are Prompts or Usage empty on the dashboard?',
+      text(
+        'Both are recorded by looprig’s hooks, so a run made without hooks shows neither. Token counts are read for Claude Code only, and the Usage page is listed once there is a reading. `looprig doctor` says whether hooks are installed.'
+      )
+    ),
+    topic(
+      'faq-disconnected',
+      'The dashboard says “Disconnected”.',
+      text(
+        'The page has lost the program that serves it, usually because the terminal running `looprig view` was closed. Start `looprig view` again and reload.'
+      )
+    ),
+    topic(
+      'faq-not-found',
+      '`looprig` is not recognised as a command.',
+      text(
+        'Building does not put it on your `PATH`. Run `node /path/to/looprig/apps/cli/dist/looprig.js install`, which writes launchers to `~/.looprig/bin` and says how to put that on the `PATH`, or define a shell alias. See [Run it by name](#setup-path).'
+      )
+    ),
+    topic(
+      'faq-hooks',
+      'Do I need the hooks?',
+      text(
+        'No, but they are what makes the rules hold without the agent’s cooperation. MCP tools rely on the agent choosing to call them. With hooks, the harness calls looprig itself:'
+      ),
+      bullets(
+        'the status is given when a session starts',
+        'the agent is sent back if it tries to stop while gates fail',
+        'an edit to a protected file is refused before it happens',
+        'a command a gate wants observed is sent through `looprig observe`',
+        'each prompt is recorded, and a search for a name is answered from the code map'
+      ),
+      text(
+        'Each hook call starts a process and takes about 120 ms. Hooks always exit 0 and fail open: a broken hook never traps the agent.'
+      )
+    ),
+    topic(
+      'faq-git',
+      'Does my project have to be a git repository?',
+      text(
+        'No, but three things need one: `allow` (the only paths a phase may change), the freshness of observed evidence (“nothing was edited since”), and the dashboard’s view of checkouts. Without git, a gate that needs it cannot be judged, which fails and goes to a person.'
+      )
+    ),
+    topic(
+      'faq-edit-loop',
+      'I edited a loop file and the run stopped. Why?',
+      text(
+        'A run is held to the rules it started under, so that a failing gate cannot be passed by editing the gate. Put the file back and the run continues. If the change to a loop is meant, abort the run and start another; a change to the policy, an invariant or a custom gate can instead be accepted for that run by a person with `looprig repin`. See [Continue a run that stopped because its rules changed](#howto-drift).'
+      )
+    ),
+    topic(
+      'faq-scanner',
+      'A security gate failed because a scanner is not installed.',
+      text(
+        'A missing scanner is never taken as “no findings”: the gate fails and the run goes to a person. Install the tool it names, or choose to do without it when you install the flow. See [Set up, change or do without the security scanners](#howto-scanners).'
+      )
+    ),
+    topic(
+      'faq-tamper',
+      'Is the record tamper-proof?',
+      text(
+        'It is tamper-evident. Each event carries the hash of the one before, so an edit breaks the chain and `looprig ledger verify` reports it. Someone who can write the file could rebuild the whole chain, which is why you keep a head hash somewhere the store’s writers cannot reach and check it with `--expect-head`. The sandbox adds distance by keeping the file where the agent has no path to it.'
+      )
+    ),
+    topic(
+      'faq-new-work',
+      'How do I start over, or begin the next piece of work?',
+      table(
+        ['Situation', 'Do'],
+        [
+          'A run is live and you want a different one',
+          '`looprig start <loop> --goal "…" --force`, which aborts the live run first',
+        ],
+        ['A run finished', 'Start the next one. Nothing has to be cleared'],
+        [
+          'The orchestrator says done or halted',
+          '`looprig reset --goal "…"` begins a new piece of work',
+        ],
+        [
+          'You want an empty record',
+          'The record is `.looprig/state/looprig.db`. Deleting it deletes the history, and cannot be undone',
+        ]
+      )
+    ),
+    topic(
+      'faq-own-loop',
+      'Do I have to use the shipped flows?',
+      text(
+        'No. A loop is a JSON file you can write in a few minutes. Start from [Custom loop examples](#examples), from `looprig flow new <name>`, or from `/looprig-create` in your harness, which asks what the stages of your work are and what must be true to leave each one.'
+      )
+    ),
+    topic(
+      'faq-licence',
+      'What does it cost, and what is the licence?',
+      text(
+        'looprig is released under the PolyForm Strict License 1.0.0. Anyone may use it for noncommercial purposes; commercial use needs a separate written licence. It may not be changed or distributed without permission, and it is not open source.'
+      )
+    ),
+    topic(
+      'faq-help',
+      'Where do I get help?',
+      code(
+        'sh',
+        [
+          'looprig ask "<your question>"   # searches this guide',
+          'looprig doctor                  # checks the setup, and says what to fix',
+          'looprig <command> --help        # one command’s usage',
+        ].join('\n')
+      ),
+      text('In a harness, `/looprig-help <question>` does the first for you.')
+    ),
+  ],
+};

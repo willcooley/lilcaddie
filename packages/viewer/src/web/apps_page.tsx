@@ -5,15 +5,29 @@
  * This is the widest view there is, and the place to start a day from:
  * which application needs me, what is being worked on where. An item goes
  * to its run; an application goes to its work, checkout by checkout.
+ *
+ * Built from Untitled UI components (ui/) and the page kit (kit.tsx), in
+ * looprig's theme: each application is a card, each item under way a row of
+ * it.
  */
 import type {ReactElement} from 'react';
 
 import type {ApplicationView, ApplicationsView, WorkItemView} from '../api.js';
 import {addressOf} from './client.js';
-import {Command} from './command.js';
 import {whereabouts} from './format.js';
-import {StateIcon} from './icons.js';
+import {
+  Act,
+  Notice,
+  Page,
+  PageHeader,
+  Part,
+  Row,
+  RowList,
+  Section,
+  StandingMark,
+} from './kit.js';
 import {runTitle, statusWords} from './plain.js';
+import {Badge, Button} from './ui/index.js';
 import {STANDING_ICON, STANDING_TONE, standingOf} from './workflows.js';
 
 function plural(number: number, one: string, many = `${one}s`): string {
@@ -57,72 +71,95 @@ function Application({
   const scopeOf = (item: WorkItemView): string | null =>
     item.here ? null : item.id;
   return (
-    <li className="app-card">
-      <header className="app-head">
-        <div>
-          <h2>{application.name}</h2>
-          <p className="app-path" title={application.path}>
+    <li className="min-w-0">
+      <Section
+        flush
+        title={application.name}
+        description={
+          <span
+            className="font-mono text-xs break-all"
+            title={application.path}
+          >
             {application.path}
             {application.here && ' · this viewer was started here'}
-          </p>
-        </div>
-        {door !== undefined && (
-          <a className="button" href={addressOf(scopeOf(door), '#/work')}>
-            See its work, checkout by checkout
-          </a>
+          </span>
+        }
+        aside={
+          door === undefined ? undefined : (
+            <Button
+              color="secondary"
+              size="md"
+              href={addressOf(scopeOf(door), '#/work')}
+            >
+              See its work, checkout by checkout
+            </Button>
+          )
+        }
+      >
+        {application.problem !== null ? (
+          <div className="p-4 sm:p-6">
+            <Notice tone="danger">{application.problem}</Notice>
+          </div>
+        ) : (
+          <>
+            <p className="px-4 py-4 text-md break-words text-secondary sm:px-6">
+              {applicationSentence(items)}{' '}
+              <span className="text-tertiary">
+                {plural(items.length, 'checkout')}
+                {items.length > 1 && ', one per piece of work'}.
+              </span>
+            </p>
+            {under.length > 0 && (
+              <div className="border-t border-secondary">
+                <RowList>
+                  {under.map(item => {
+                    const {run} = item;
+                    if (run === null) return null;
+                    const standing = standingOf(run);
+                    return (
+                      <Row
+                        key={item.id}
+                        href={addressOf(
+                          scopeOf(item),
+                          `#/runs/${encodeURIComponent(run.id)}`
+                        )}
+                        title={run.goal ?? undefined}
+                      >
+                        <span className="shrink-0 sm:w-36">
+                          <StandingMark
+                            tone={STANDING_TONE[standing]}
+                            icon={STANDING_ICON[standing]}
+                          >
+                            {statusWords(run.status)}
+                          </StandingMark>
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col gap-1">
+                          <span className="flex min-w-0 flex-wrap items-center gap-2">
+                            <Badge type="pill-color" color="gray" size="sm">
+                              {kindWords(run.loop)}
+                            </Badge>
+                            <span className="min-w-0 text-md font-semibold break-words text-primary">
+                              {runTitle(run.goal, run.loop)}
+                            </span>
+                          </span>
+                          <span className="text-sm break-words text-tertiary">
+                            {run.live
+                              ? whereabouts(run)
+                              : (run.reason ?? 'All phases passed')}
+                          </span>
+                        </span>
+                        <code className="min-w-0 font-mono text-xs break-all text-tertiary sm:max-w-56 sm:shrink-0 sm:text-right">
+                          {item.branch ?? 'detached'}
+                        </code>
+                      </Row>
+                    );
+                  })}
+                </RowList>
+              </div>
+            )}
+          </>
         )}
-      </header>
-      {application.problem !== null ? (
-        <p className="notice tone-danger">{application.problem}</p>
-      ) : (
-        <>
-          <p className="app-sentence">
-            {applicationSentence(items)}{' '}
-            <span className="quiet">
-              {plural(items.length, 'checkout')}
-              {items.length > 1 && ', one per piece of work'}.
-            </span>
-          </p>
-          {under.length > 0 && (
-            <ul className="app-items">
-              {under.map(item => {
-                const {run} = item;
-                if (run === null) return null;
-                const standing = standingOf(run);
-                return (
-                  <li key={item.id}>
-                    <a
-                      className={`app-item tone-${STANDING_TONE[standing]}`}
-                      href={addressOf(
-                        scopeOf(item),
-                        `#/runs/${encodeURIComponent(run.id)}`
-                      )}
-                      title={run.goal ?? undefined}
-                    >
-                      <span className="app-item-state">
-                        <StateIcon name={STANDING_ICON[standing]} />
-                        {statusWords(run.status)}
-                      </span>
-                      <span className="app-item-title">
-                        <span className="work-kind">{kindWords(run.loop)}</span>
-                        {runTitle(run.goal, run.loop)}
-                      </span>
-                      <span className="app-item-note">
-                        {run.live
-                          ? whereabouts(run)
-                          : (run.reason ?? 'All phases passed')}
-                      </span>
-                      <code className="app-item-branch">
-                        {item.branch ?? 'detached'}
-                      </code>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </>
-      )}
+      </Section>
     </li>
   );
 }
@@ -135,54 +172,56 @@ export interface AppsPageProps {
 export function AppsPage({applications}: AppsPageProps): ReactElement {
   const {applications: listed} = applications;
   return (
-    <main className="list-page work-page">
-      <header className="page-head">
-        <div>
-          <h1>Your applications</h1>
-          <p>
-            Every repository you have added, with the work going on in each: the
-            bug, feature or other run under way in each of its checkouts. Open
-            an item to read its run, or an application to see all of its work.
-          </p>
-        </div>
-      </header>
+    <Page>
+      <PageHeader
+        title="Your applications"
+        lead="Every repository you have added, with the work going on in each: the bug, feature or other run under way in each of its checkouts. Open an item to read its run, or an application to see all of its work."
+      />
       {applications.problem !== null && (
-        <p className="notice tone-danger page-notice">
+        <Notice tone="danger">
           Your list of applications could not be read, so only this repository
           is shown. {applications.problem}
-        </p>
+        </Notice>
       )}
-      <ul className="app-cards">
+      <ul className="flex min-w-0 flex-col gap-6">
         {listed.map(application => (
           <Application key={application.id} application={application} />
         ))}
       </ul>
-      <section className="home-part" aria-label="Adding an application">
-        <h2>
-          {listed.length < 2
+      <Part
+        label="Adding an application"
+        title={
+          listed.length < 2
             ? 'Add the other repositories you work in'
-            : 'Adding and removing'}
-        </h2>
-        <div className="home-empty work-hint">
-          <p>
-            {listed.length < 2
-              ? 'Only the repository this viewer was started in is listed. Add each of the others once, and they are all here every time you open the viewer:'
-              : 'A repository is listed because you added it. The list is yours, kept outside every repository:'}
-          </p>
-          <p>
-            To add one:{' '}
-            <Command text="looprig view --add <path to a repository>" />
-          </p>
-          <p>
-            To take one off:{' '}
-            <Command text="looprig view --forget <path to a repository>" />
-          </p>
-          <p className="quiet">
-            The list is kept in <code>{applications.file}</code>. The viewer
-            reads only the repositories on it; it never searches your disk.
-          </p>
-        </div>
-      </section>
-    </main>
+            : 'Adding and removing'
+        }
+      >
+        <Section>
+          <div className="flex min-w-0 flex-col gap-3">
+            <p className="max-w-3xl text-sm text-secondary">
+              {listed.length < 2
+                ? 'Only the repository this viewer was started in is listed. Add each of the others once, and they are all here every time you open the viewer:'
+                : 'A repository is listed because you added it. The list is yours, kept outside every repository:'}
+            </p>
+            <Act
+              lead="To add one:"
+              command="looprig view --add <path to a repository>"
+            />
+            <Act
+              lead="To take one off:"
+              command="looprig view --forget <path to a repository>"
+            />
+            <p className="max-w-3xl text-sm text-tertiary">
+              The list is kept in{' '}
+              <code className="rounded-md bg-tertiary px-1.5 py-0.5 font-mono text-[0.88em] break-all text-primary">
+                {applications.file}
+              </code>
+              . The viewer reads only the repositories on it; it never searches
+              your disk.
+            </p>
+          </div>
+        </Section>
+      </Part>
+    </Page>
   );
 }

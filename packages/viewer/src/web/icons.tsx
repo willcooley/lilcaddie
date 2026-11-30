@@ -25,7 +25,10 @@ export function StateIcon({
     height: 16,
     viewBox: '0 0 16 16',
     'aria-hidden': true,
-    className: `state-icon is-${name}`,
+    className:
+      name === 'running'
+        ? 'block shrink-0 animate-spin [animation-duration:1.1s]'
+        : 'block shrink-0',
   } as const;
   switch (name) {
     case 'running':
@@ -93,7 +96,7 @@ export function Logo(): ReactElement {
       viewBox="0 0 32 32"
       fill="none"
       aria-hidden="true"
-      className="logo"
+      className="shrink-0"
     >
       <rect
         x="3"
@@ -104,8 +107,8 @@ export function Logo(): ReactElement {
         stroke="currentColor"
         strokeWidth="3"
       />
-      <circle className="logo-cut" cx="21" cy="10" r="6" />
-      <circle className="logo-lamp" cx="21" cy="10" r="3.75" />
+      <circle className="fill-panel" cx="21" cy="10" r="6" />
+      <circle className="fill-proceed" cx="21" cy="10" r="3.75" />
     </svg>
   );
 }

@@ -59,6 +59,30 @@ describe('routes', () => {
     );
   });
 
+  it('reads the guide, a section of it, and a topic in that section', () => {
+    expect(parseRoute('#/docs')).toEqual({
+      page: 'docs',
+      section: null,
+      topic: null,
+    });
+    expect(parseRoute('#/docs/howto')).toEqual({
+      page: 'docs',
+      section: 'howto',
+      topic: null,
+    });
+    expect(parseRoute('#/docs/howto/howto-route')).toEqual({
+      page: 'docs',
+      section: 'howto',
+      topic: 'howto-route',
+    });
+    expect(
+      formatRoute({page: 'docs', section: 'howto', topic: 'howto-route'})
+    ).toBe('#/docs/howto/howto-route');
+    expect(formatRoute({page: 'docs', section: null, topic: null})).toBe(
+      '#/docs'
+    );
+  });
+
   it('reads the teach page, and one run on it', () => {
     expect(parseRoute('#/teach')).toEqual({page: 'teach', run: null});
     expect(parseRoute('#/teach/r_mx0abc123456')).toEqual({

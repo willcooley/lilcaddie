@@ -1,0 +1,102 @@
+/*
+ * The viewer's stylesheet, compiled by Tailwind (scripts/bundle_web.mjs).
+ *
+ * The pages are built from Untitled UI React components (ui/), which are
+ * styled with Tailwind utilities. theme.css gives Untitled UI's colour names
+ * looprig's palette. The palette itself is not in any of these files: it is
+ * defined once, in @looprig/shared/theme, and the build writes it in as
+ * custom properties ahead of this stylesheet.
+ *
+ * React Flow's own stylesheet and what the drawings need of it sit in the
+ * `components` layer, under the utilities, so a class on our own markup
+ * always wins.
+ */
+@layer theme, base, components, utilities;
+
+@import 'tailwindcss' source(none);
+@import './theme.css';
+@import '@xyflow/react/dist/style.css' layer(components);
+/* What React Flow draws inside the Agents page's diagram, which utilities cannot reach. */
+@import './drawings_e.css' layer(components);
+
+@plugin 'tailwindcss-react-aria-components';
+@plugin 'tailwindcss-animate';
+
+/* Classes are read from the page's own source, and nowhere else. */
+@source './**/*.{ts,tsx}';
+
+/*
+ * `dark:` follows the theme the page is showing, which the shell writes on
+ * the root element as data-theme (app.tsx), whether a person chose it or
+ * their system did.
+ */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+@custom-variant label (& [data-label]);
+@custom-variant focus-input-within (&:has(input:focus));
+
+@utility scrollbar-hide {
+  &::-webkit-scrollbar {
+    display: none;
+    -webkit-appearance: none;
+  }
+
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@utility transition-inherit-all {
+  transition-property: inherit;
+  transition-duration: inherit;
+  transition-timing-function: inherit;
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-kerning: normal;
+  }
+
+  code,
+  kbd,
+  pre {
+    font-family: var(--font-mono);
+  }
+
+  /* The marker of a details element is drawn by the component, where there is one. */
+  details summary::-webkit-details-marker {
+    display: none;
+  }
+
+  /* The clear button of a search field is the component's own. */
+  input[type='search']::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

@@ -1,0 +1,50 @@
+/*
+ * The typefaces: the project's web page's (site/index.html). Overpass,
+ * Overpass Mono, and Architects Daughter for a note written on a drawing.
+ * The viewer runs offline, so the files ship with it, in fonts/ beside this
+ * file; the fonts already on the machine are the fallback.
+ *
+ * Kept apart from app.css because esbuild, not Tailwind, bundles this file:
+ * it is what copies each typeface beside the stylesheet.
+ */
+@font-face {
+  font-family: Overpass;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/overpass-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Overpass;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/overpass-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Overpass;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/overpass-latin-800-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Overpass Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/overpass-mono-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Overpass Mono';
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/overpass-mono-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Architects Daughter';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/architects-daughter-latin-400-normal.woff2') format('woff2');
+}

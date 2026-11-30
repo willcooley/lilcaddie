@@ -2,10 +2,13 @@
  * What happened in a run, four ways: the questions the agent raised and how
  * each was answered, what the person typed, the ledger events, and the tool
  * calls.
+ *
+ * Built from Untitled UI components (ui/) and the page kit (kit.tsx), in
+ * looprig's theme: tabs, a search field, badges, and tables.
  */
-import type {Route} from './route.js';
 import type {Tone} from '@looprig/shared/theme';
-import {useState, type ReactElement} from 'react';
+import {Check} from '@untitledui/icons';
+import {useState, type ReactElement, type ReactNode} from 'react';
 
 import type {
   ActivityView,
@@ -16,12 +19,37 @@ import type {
 } from '../api.js';
 import {eventSentence} from './events.js';
 import {clockTime, fullTime} from './format.js';
+import {
+  CommandLine,
+  CountBadge,
+  Empty,
+  SearchField,
+  TONE_BADGE,
+  ToneBadge,
+} from './kit.js';
+import type {Route} from './route.js';
+import {
+  Badge,
+  Button,
+  Tab,
+  TabList,
+  TabPanel,
+  Table,
+  TableBody,
+  TableCard,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
+  cx,
+} from './ui/index.js';
 import {matches} from './workflows.js';
 
 const TABS = ['decisions', 'prompts', 'ledger', 'activity'] as const;
-type Tab = (typeof TABS)[number];
+type TabName = (typeof TABS)[number];
 
-const TAB_NAMES: Readonly<Record<Tab, string>> = {
+const TAB_NAMES: Readonly<Record<TabName, string>> = {
   decisions: 'Decisions',
   prompts: 'Prompts',
   ledger: 'Ledger',
@@ -71,19 +99,25 @@ export function Payload({text}: {readonly text: string}): ReactElement {
     parsed = undefined;
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return <code className="raw">{text}</code>;
+    return (
+      <code className="font-mono text-xs break-all text-tertiary">{text}</code>
+    );
   }
   const fields = Object.entries(parsed as Record<string, unknown>).filter(
     ([, value]) => value !== null
   );
-  if (fields.length === 0) return <span className="none">—</span>;
+  if (fields.length === 0) return <span className="text-quaternary">—</span>;
   return (
-    <span className="fields">
+    <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-1 align-middle">
       {fields.slice(0, FIELDS_SHOWN).map(([name, value]) => {
         const shown = typeof value === 'string' ? value : JSON.stringify(value);
         return (
-          <span key={name} className="field" title={shown}>
-            <span className="field-name">{name}</span>
+          <span
+            key={name}
+            className="inline-block max-w-full rounded-md bg-secondary px-1.5 py-0.5 font-mono text-xs break-all text-secondary ring-1 ring-secondary ring-inset"
+            title={shown}
+          >
+            <span className="mr-1.5 text-quaternary">{name}</span>
             {shown.length > FIELD_CHARS
               ? `${shown.slice(0, FIELD_CHARS)}…`
               : shown}
@@ -91,12 +125,46 @@ export function Payload({text}: {readonly text: string}): ReactElement {
         );
       })}
       {fields.length > FIELDS_SHOWN && (
-        <span className="none">+{fields.length - FIELDS_SHOWN} more</span>
+        <span className="text-xs text-quaternary">
+          +{fields.length - FIELDS_SHOWN} more
+        </span>
       )}
     </span>
   );
 }
 
+/** One answer the agent considered; the one it chose is marked. */
+function Option({
+  chosen,
+  children,
+}: {
+  readonly chosen: boolean;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <li
+      className={cx(
+        'inline-flex max-w-full min-w-0 items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-sm break-words ring-1 ring-inset',
+        chosen
+          ? 'bg-brand-primary font-semibold text-brand-secondary ring-brand'
+          : 'bg-primary text-tertiary ring-secondary'
+      )}
+    >
+      {chosen && (
+        <>
+          <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span className="sr-only">Chosen: </span>
+        </>
+      )}
+      <span className="min-w-0">{children}</span>
+    </li>
+  );
+}
+
+/**
+ * The questions the agent raised, newest first: how each was settled, the
+ * answers considered, and why it chose the one it did.
+ */
 export function Decisions({
   decisions,
   go,
@@ -113,32 +181,36 @@ export function Decisions({
   ).length;
   return (
     <>
-      <p className="tab-summary">
+      <p className="text-sm text-tertiary">
         {decisions.length} question{decisions.length === 1 ? '' : 's'} raised:{' '}
         {autonomous} answered autonomously
         {waiting > 0 && `, ${waiting} waiting for you`}.
       </p>
-      <ol className="decisions">
+      <ol className="mt-3 flex flex-col gap-3">
         {/* Newest first: what is waiting is usually the latest. */}
         {[...decisions].reverse().map(decision => {
           const settled = SETTLED[decision.status];
           const options =
             decision.options.length > 0 ? decision.options : [decision.chosen];
           return (
-            <li key={decision.id} className={`decision tone-${settled.tone}`}>
-              <header>
-                <span className="chip">{settled.words}</span>
-                <span className="quiet">
+            <li
+              key={decision.id}
+              className="min-w-0 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary"
+            >
+              <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <ToneBadge tone={settled.tone}>{settled.words}</ToneBadge>
+                <span className="text-sm text-tertiary">
                   {go === undefined
                     ? clockTime(decision.createdAt)
                     : fullTime(decision.createdAt)}
                   {decision.phase !== null && ` · in ${decision.phase}`}
                 </span>
                 {go !== undefined && decision.loop !== null && (
-                  <button
-                    type="button"
-                    className="link decision-origin"
-                    onClick={() => {
+                  <Button
+                    color="link-color"
+                    size="sm"
+                    className="sm:ml-auto"
+                    onPress={() => {
                       go(
                         decision.runId === null
                           ? {
@@ -151,54 +223,56 @@ export function Decisions({
                     }}
                   >
                     {decision.loop}
-                  </button>
+                  </Button>
                 )}
               </header>
-              <h3>{decision.question}</h3>
-              <ul className="options" aria-label="Answers considered">
+              <h3 className="mt-2.5 text-md font-semibold break-words text-primary">
+                {decision.question}
+              </h3>
+              <ul
+                className="mt-2.5 flex flex-wrap gap-1.5"
+                aria-label="Answers considered"
+              >
                 {options.map(option => (
-                  <li
-                    key={option}
-                    className={
-                      option === decision.chosen ? 'is-chosen' : undefined
-                    }
-                  >
-                    {option === decision.chosen && (
-                      <span className="visually-hidden">Chosen: </span>
-                    )}
+                  <Option key={option} chosen={option === decision.chosen}>
                     {option}
-                  </li>
+                  </Option>
                 ))}
                 {!options.includes(decision.chosen) && (
-                  <li className="is-chosen">
-                    <span className="visually-hidden">Chosen: </span>
-                    {decision.chosen}
-                  </li>
+                  <Option chosen>{decision.chosen}</Option>
                 )}
               </ul>
               {decision.rationale !== '' && (
-                <p className="rationale">{decision.rationale}</p>
+                <p className="mt-2.5 max-w-3xl text-sm break-words text-secondary">
+                  {decision.rationale}
+                </p>
               )}
-              <p className="decision-meta">
+              <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-tertiary">
                 <span>{Math.round(decision.confidence * 100)}% confident</span>
                 <span>
                   {decision.reversibility === 'one-way'
                     ? 'One-way door: hard to undo'
                     : 'Two-way door: cheap to undo'}
                 </span>
-                <span>{decision.rule}</span>
+                <span className="min-w-0 break-words">{decision.rule}</span>
                 {decision.resolvedBy !== null && (
                   <span>by {decision.resolvedBy}</span>
                 )}
               </p>
               {decision.note !== null && decision.note !== '' && (
-                <p className="rationale">{decision.note}</p>
+                <p className="mt-2.5 max-w-3xl text-sm break-words text-secondary">
+                  {decision.note}
+                </p>
               )}
               {decision.status === 'pending-approval' && (
-                <p className="decision-act">
-                  The run cannot complete until this is settled. In a terminal:{' '}
-                  <code>looprig approve {decision.id}</code> or{' '}
-                  <code>looprig reject {decision.id}</code>
+                <p className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-warning-primary p-3 text-sm text-secondary ring-1 ring-caution/30 ring-inset">
+                  <span>
+                    The run cannot complete until this is settled. In a
+                    terminal:
+                  </span>
+                  <CommandLine text={`looprig approve ${decision.id}`} />
+                  <span>or</span>
+                  <CommandLine text={`looprig reject ${decision.id}`} />
                 </p>
               )}
             </li>
@@ -215,18 +289,38 @@ function Prompts({
   readonly prompts: readonly PromptView[];
 }): ReactElement {
   return (
-    <ol className="prompts">
+    <ol className="flex flex-col gap-3">
       {[...prompts].reverse().map(prompt => (
-        <li key={prompt.id} className="prompt">
-          <p className="quiet" title={fullTime(prompt.createdAt)}>
+        <li
+          key={prompt.id}
+          className="min-w-0 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary"
+        >
+          <p
+            className="text-xs text-tertiary"
+            title={fullTime(prompt.createdAt)}
+          >
             {clockTime(prompt.createdAt)} · {prompt.actor}
             {prompt.chars > prompt.text.length &&
               ` · first ${prompt.text.length} of ${prompt.chars} characters`}
           </p>
-          <p className="prompt-text">{prompt.text}</p>
+          <p className="mt-1.5 text-sm break-words whitespace-pre-wrap text-primary">
+            {prompt.text}
+          </p>
         </li>
       ))}
     </ol>
+  );
+}
+
+/** A clock time in a table cell, with the date a hover away. */
+function Time({at}: {readonly at: string}): ReactElement {
+  return (
+    <span
+      className="font-mono text-xs whitespace-nowrap tabular-nums"
+      title={fullTime(at)}
+    >
+      {clockTime(at)}
+    </span>
   );
 }
 
@@ -236,40 +330,49 @@ function LedgerRows({
   readonly events: readonly EventView[];
 }): ReactElement {
   return (
-    <table className="log">
-      <thead>
-        <tr>
-          <th scope="col">No.</th>
-          <th scope="col">Time</th>
-          <th scope="col">What happened</th>
-          <th scope="col">By</th>
-          <th scope="col">As recorded</th>
-        </tr>
-      </thead>
-      <tbody>
-        {events.map(event => {
-          const tone = eventTone(event.kind);
-          return (
-            <tr key={event.seq}>
-              <td className="num">{event.seq}</td>
-              <td className="time" title={fullTime(event.createdAt)}>
-                {clockTime(event.createdAt)}
-              </td>
-              <td className="said">
-                {eventSentence(event.kind, event.payload)}
-              </td>
-              <td className="who">{event.actor}</td>
-              <td className="payload">
-                <span className={`kind${tone === null ? '' : ` tone-${tone}`}`}>
-                  {event.kind}
-                </span>{' '}
-                <Payload text={event.payload} />
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <TableCard size="sm">
+      <Table aria-label="Ledger events" className="min-w-180">
+        <TableHeader>
+          <TableHead label="No." />
+          <TableHead label="Time" />
+          <TableHead label="What happened" isRowHeader />
+          <TableHead label="By" />
+          <TableHead label="As recorded" />
+        </TableHeader>
+        <TableBody>
+          {events.map(event => {
+            const tone = eventTone(event.kind);
+            return (
+              <TableRow key={event.seq} id={event.seq} className="h-auto">
+                <TableCell className="align-top font-mono text-xs tabular-nums">
+                  {event.seq}
+                </TableCell>
+                <TableCell className="align-top">
+                  <Time at={event.createdAt} />
+                </TableCell>
+                <TableCell className="min-w-56 align-top text-primary">
+                  {eventSentence(event.kind, event.payload)}
+                </TableCell>
+                <TableCell className="align-top whitespace-nowrap">
+                  {event.actor}
+                </TableCell>
+                <TableCell className="min-w-64 align-top">
+                  <Badge
+                    type="badge-color"
+                    size="sm"
+                    color={tone === null ? 'gray' : TONE_BADGE[tone]}
+                    className="font-mono"
+                  >
+                    {event.kind}
+                  </Badge>{' '}
+                  <Payload text={event.payload} />
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </TableCard>
   );
 }
 
@@ -279,52 +382,74 @@ function ActivityRows({
   readonly activity: readonly ActivityView[];
 }): ReactElement {
   return (
-    <table className="log">
-      <thead>
-        <tr>
-          <th scope="col">Time</th>
-          <th scope="col">Call</th>
-          <th scope="col">From</th>
-          <th scope="col">Result</th>
-          <th scope="col">With</th>
-        </tr>
-      </thead>
-      <tbody>
-        {activity.map(call => (
-          <tr key={call.id} className={call.ok ? undefined : 'is-failed'}>
-            <td className="time" title={fullTime(call.createdAt)}>
-              {clockTime(call.createdAt)}
-            </td>
-            <td>
-              <span className={call.ok ? 'kind' : 'kind tone-danger'}>
-                {call.name}
-              </span>
-            </td>
-            <td className="who">{call.source}</td>
-            <td className="result">
-              {call.ok
-                ? `${call.durationMs} ms`
-                : (call.errorMessage ?? 'Failed, with no reason given.')}
-            </td>
-            <td className="payload">
-              <Payload text={call.args} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <TableCard size="sm">
+      <Table aria-label="Tool calls" className="min-w-180">
+        <TableHeader>
+          <TableHead label="Time" />
+          <TableHead label="Call" isRowHeader />
+          <TableHead label="From" />
+          <TableHead label="Result" />
+          <TableHead label="With" />
+        </TableHeader>
+        <TableBody>
+          {activity.map(call => (
+            <TableRow key={call.id} id={call.id} className="h-auto">
+              <TableCell className="align-top">
+                <Time at={call.createdAt} />
+              </TableCell>
+              <TableCell className="align-top">
+                <Badge
+                  type="badge-color"
+                  size="sm"
+                  color={call.ok ? 'gray' : 'error'}
+                  className="font-mono"
+                >
+                  {call.name}
+                </Badge>
+              </TableCell>
+              <TableCell className="align-top whitespace-nowrap">
+                {call.source}
+              </TableCell>
+              <TableCell
+                className={cx(
+                  'align-top',
+                  call.ok
+                    ? 'whitespace-nowrap tabular-nums'
+                    : 'min-w-48 font-medium break-words text-error-primary'
+                )}
+              >
+                {call.ok
+                  ? `${call.durationMs} ms`
+                  : (call.errorMessage ?? 'Failed, with no reason given.')}
+              </TableCell>
+              <TableCell className="min-w-64 align-top">
+                <Payload text={call.args} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableCard>
   );
 }
 
 /** Said in a tab that has nothing to show, and why. */
-const NOTHING: Readonly<Record<Tab, string>> = {
-  decisions:
-    'The agent has raised no questions in this run. When it has a choice to make it records one with decision_record: a confident, cheap-to-undo choice takes effect at once and shows here as answered autonomously; anything else waits for you.',
-  prompts:
-    'No prompts were recorded during this run. looprig’s prompt hook records what is typed into the harness; `looprig setup` installs it.',
-  ledger: 'Nothing has been recorded for this run yet.',
-  activity:
-    'No tool calls were recorded during this run. Calls through the MCP server and the command line always are; a harness’s own tools are with its recording hooks installed.',
+const NOTHING: Readonly<
+  Record<TabName, {readonly title: string; readonly more?: string}>
+> = {
+  decisions: {
+    title: 'The agent has raised no questions in this run.',
+    more: 'When it has a choice to make it records one with decision_record: a confident, cheap-to-undo choice takes effect at once and shows here as answered autonomously; anything else waits for you.',
+  },
+  prompts: {
+    title: 'No prompts were recorded during this run.',
+    more: 'looprig’s prompt hook records what is typed into the harness; `looprig setup` installs it.',
+  },
+  ledger: {title: 'Nothing has been recorded for this run yet.'},
+  activity: {
+    title: 'No tool calls were recorded during this run.',
+    more: 'Calls through the MCP server and the command line always are; a harness’s own tools are with its recording hooks installed.',
+  },
 };
 
 /** One run's decisions, prompts, ledger and tool calls, behind tabs. */
@@ -333,7 +458,7 @@ export function History({
 }: {
   readonly detail: RunDetailView | null;
 }): ReactElement {
-  const [tab, setTab] = useState<Tab>('decisions');
+  const [tab, setTab] = useState<TabName>('decisions');
   const [query, setQuery] = useState('');
   const shown = {
     decisions: (detail?.decisions ?? []).filter(decision =>
@@ -355,7 +480,7 @@ export function History({
       )
     ),
   } as const;
-  const unfiltered: Readonly<Record<Tab, number>> = {
+  const unfiltered: Readonly<Record<TabName, number>> = {
     decisions: detail?.decisions.length ?? 0,
     prompts: detail?.prompts.length ?? 0,
     ledger: detail?.events.length ?? 0,
@@ -365,67 +490,71 @@ export function History({
     decision => decision.status === 'pending-approval'
   ).length;
 
+  const body =
+    detail === null ? (
+      <Empty title="Reading the record…" />
+    ) : shown[tab].length === 0 ? (
+      unfiltered[tab] > 0 ? (
+        <Empty title={`Nothing matches “${query}”.`} />
+      ) : (
+        <Empty title={NOTHING[tab].title}>{NOTHING[tab].more}</Empty>
+      )
+    ) : tab === 'decisions' ? (
+      <Decisions decisions={shown.decisions} />
+    ) : tab === 'prompts' ? (
+      <Prompts prompts={shown.prompts} />
+    ) : tab === 'ledger' ? (
+      <LedgerRows events={shown.ledger} />
+    ) : (
+      <ActivityRows activity={shown.activity} />
+    );
+
   return (
-    <section className="history" aria-label="History of this run">
-      <div className="history-bar">
-        <div className="tabs" role="tablist">
-          {TABS.map(name => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={tab === name}
-              className={tab === name ? 'tab is-on' : 'tab'}
-              onClick={() => {
-                setTab(name);
-              }}
-            >
-              {TAB_NAMES[name]}
-              {detail !== null && (
-                <span className="count">{shown[name].length}</span>
-              )}
-              {name === 'decisions' && waiting > 0 && (
-                <span className="chip tone-caution">{waiting} waiting</span>
-              )}
-            </button>
-          ))}
+    <section className="min-w-0 p-4 sm:p-6" aria-label="History of this run">
+      <Tabs
+        selectedKey={tab}
+        onSelectionChange={key => {
+          const next = TABS.find(name => name === key);
+          if (next !== undefined) setTab(next);
+        }}
+      >
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="scrollbar-hide -mx-1 max-w-full min-w-0 overflow-x-auto px-1 py-1">
+            <TabList type="button-gray" size="sm" aria-label="The record">
+              {TABS.map(name => (
+                <Tab key={name} id={name}>
+                  {TAB_NAMES[name]}
+                  {detail !== null && <CountBadge value={shown[name].length} />}
+                  {name === 'decisions' && waiting > 0 && (
+                    <ToneBadge tone="caution">{waiting} waiting</ToneBadge>
+                  )}
+                </Tab>
+              ))}
+            </TabList>
+          </div>
+          <SearchField
+            label={`Filter ${TAB_NAMES[tab].toLowerCase()}`}
+            value={query}
+            onChange={setQuery}
+          />
         </div>
-        <input
-          type="search"
-          className="filter"
-          placeholder={`Filter ${TAB_NAMES[tab].toLowerCase()}`}
-          aria-label={`Filter ${TAB_NAMES[tab].toLowerCase()}`}
-          value={query}
-          onChange={event => {
-            setQuery(event.target.value);
-          }}
-        />
-      </div>
-      <div className="history-body" role="tabpanel">
-        {detail === null ? (
-          <p className="empty">Reading the record…</p>
-        ) : shown[tab].length === 0 ? (
-          <p className="empty">
-            {unfiltered[tab] > 0 ? `Nothing matches “${query}”.` : NOTHING[tab]}
-          </p>
-        ) : tab === 'decisions' ? (
-          <Decisions decisions={shown.decisions} />
-        ) : tab === 'prompts' ? (
-          <Prompts prompts={shown.prompts} />
-        ) : tab === 'ledger' ? (
-          <LedgerRows events={shown.ledger} />
-        ) : (
-          <ActivityRows activity={shown.activity} />
-        )}
-        {(tab === 'ledger' || tab === 'activity') &&
-          detail?.truncated === true && (
-            <p className="empty">
-              Older entries are not shown here.{' '}
-              <code>looprig ledger query --run {detail.run.id}</code> reads them
-              all.
-            </p>
-          )}
-      </div>
+        {TABS.map(name => (
+          <TabPanel key={name} id={name} className="mt-4 min-w-0">
+            {name === tab && body}
+            {name === tab &&
+              (tab === 'ledger' || tab === 'activity') &&
+              detail?.truncated === true && (
+                <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm text-tertiary">
+                  <span>Older entries are not shown here.</span>
+                  <CommandLine
+                    text={`looprig ledger query --run ${detail.run.id}`}
+                  />
+                  <span>reads them all.</span>
+                </p>
+              )}
+          </TabPanel>
+        ))}
+      </Tabs>
     </section>
   );
 }

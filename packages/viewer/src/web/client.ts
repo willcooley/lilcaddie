@@ -8,6 +8,7 @@ import type {z} from 'zod';
 import {
   API,
   CHECKOUT_PARAM,
+  SCREENSHOT_PARAM,
   agentsSchema,
   applicationsSchema,
   problemSchema,
@@ -49,6 +50,14 @@ function scoped(url: string): string {
   return checkout === null
     ? url
     : `${url}?${CHECKOUT_PARAM}=${encodeURIComponent(checkout)}`;
+}
+
+/** Where the image of one screenshot of a run is read from. */
+export function screenshotAddress(runId: string, file: string): string {
+  const query = new URLSearchParams({[SCREENSHOT_PARAM]: file});
+  const checkout = checkoutScope();
+  if (checkout !== null) query.set(CHECKOUT_PARAM, checkout);
+  return `${API.screenshot}${encodeURIComponent(runId)}?${query.toString()}`;
 }
 
 /** Reads one answer and parses it; a refusal becomes an Error with its text. */

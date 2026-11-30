@@ -17,6 +17,9 @@
  *   #/workflows/<name>              one workflow, its current run
  *   #/workflows/<name>/<run id>     one workflow, one run
  *   #/decisions  #/prompts  #/activity   the project's records, by category
+ *   #/docs                          the guide, at its first section
+ *   #/docs/<section>                one section of the guide
+ *   #/docs/<section>/<topic>        one topic in it
  */
 import {useCallback, useEffect, useState} from 'react';
 
@@ -34,11 +37,24 @@ export const PAGES = [
   'decisions',
   'prompts',
   'activity',
+  'docs',
 ] as const;
 export type Page = (typeof PAGES)[number];
 
 export type Route =
-  | {readonly page: Exclude<Page, 'workflows' | 'teach' | 'runs' | 'agents'>}
+  | {
+      readonly page: Exclude<
+        Page,
+        'workflows' | 'teach' | 'runs' | 'agents' | 'docs'
+      >;
+    }
+  | {
+      readonly page: 'docs';
+      /** The section of the guide shown, or null for the first. */
+      readonly section: string | null;
+      /** The topic in it to bring into view, or null for its top. */
+      readonly topic: string | null;
+    }
   | {
       readonly page: 'agents';
       /** The agent whose messages are shown, or null for all of them. */
@@ -83,6 +99,13 @@ export function parseRoute(hash: string): Route {
       agent: workflow === undefined || workflow === '' ? null : workflow,
     };
   }
+  if (page === 'docs') {
+    return {
+      page,
+      section: workflow === undefined || workflow === '' ? null : workflow,
+      topic: run === undefined || run === '' ? null : run,
+    };
+  }
   if (page !== 'workflows') return {page};
   return {
     page,
@@ -103,6 +126,12 @@ export function formatRoute(route: Route): string {
     return route.agent === null
       ? '#/agents'
       : `#/agents/${encodeURIComponent(route.agent)}`;
+  }
+  if (route.page === 'docs') {
+    const parts = ['docs', route.section, route.topic]
+      .filter((part): part is string => part !== null)
+      .map(part => encodeURIComponent(part));
+    return `#/${parts.join('/')}`;
   }
   if (route.page !== 'workflows') return `#/${route.page}`;
   const parts = ['workflows', route.workflow, route.run]

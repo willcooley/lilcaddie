@@ -23,19 +23,23 @@ prompts, commands and their output, and being on the machine is not being
 you. Another user is on it, and so is any container that can reach the port.
 The `Host` check stops a web page elsewhere; it does not stop them.
 
-| Module                | Holds                                                                         |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `src/api.ts`          | The shapes the server sends, as zod schemas the page parses with              |
-| `src/snapshot.ts`     | Building those shapes from an engine                                          |
-| `src/teach.ts`        | Building what the Teach page shows, from the store and a teach run's files    |
-| `src/diff.ts`         | A line-by-line comparison of two texts                                        |
-| `src/agents.ts`       | Building what the Agents page shows, from the messages agents sent each other |
-| `src/applications.ts` | The person's list of applications, and the work in each                       |
-| `src/work.ts`         | Work in progress across a repository's checkouts                              |
-| `src/worktrunk.ts`    | What Worktrunk knows about those checkouts, when it is installed              |
-| `src/server.ts`       | `startViewer`: the HTTP server                                                |
-| `src/index.ts`        | The package's exports                                                         |
-| `src/web/`            | The page: React, with React Flow for the diagram                              |
+| Module                | Holds                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| `src/api.ts`          | The shapes the server sends, as zod schemas the page parses with                                       |
+| `src/snapshot.ts`     | Building those shapes from an engine                                                                   |
+| `src/teach.ts`        | Building what the Teach page shows, from the store and a teach run's files                             |
+| `src/diff.ts`         | A line-by-line comparison of two texts                                                                 |
+| `src/agents.ts`       | Building what the Agents page shows, from the messages agents sent each other                          |
+| `src/applications.ts` | The person's list of applications, and the work in each                                                |
+| `src/work.ts`         | Work in progress across a repository's checkouts                                                       |
+| `src/worktrunk.ts`    | What Worktrunk knows about those checkouts, when it is installed                                       |
+| `src/visuals.ts`      | A run's screenshots and what reviewing them found; the one place a file of the repository's is read    |
+| `src/server.ts`       | `startViewer`: the HTTP server                                                                         |
+| `src/index.ts`        | The package's exports                                                                                  |
+| `src/docs/`           | looprig's guide, as data: drawn by the Docs page and written out as `site/docs.html`                   |
+| `src/web/`            | The page: React, built from Untitled UI components, with React Flow for the diagram                    |
+| `src/web/ui/`         | Untitled UI React's components (MIT), ported to this repository's rules                                |
+| `src/web/kit.tsx`     | The viewer's own building blocks, made from those: page header, section, badges, filters, command line |
 
 ## What it shows
 
@@ -58,6 +62,7 @@ its own address, so it can be linked to, reloaded, and left with Back.
 |                        | Prompts          | `#/prompts`   | Everything typed into a harness                                                                                                                                                      |
 |                        | Activity         | `#/activity`  | What happened, as sentences, each opening to the fields recorded; looprig's own upkeep is left out until asked for. Tool calls, narrowed by where they came from, or to the failures |
 |                        | Usage            | `#/usage`     | Tokens: in total, by workflow, by run, and reading by reading. Listed only once there is a reading                                                                                   |
+| Help                   | Docs             | `#/docs`      | The guide: setup, how to use it, terminology, every command, how-to guides, custom loop examples, security and sandboxes, common questions                                           |
 
 `#/inbox` still answers, with the same list Home shows under "Waiting on
 you"; the count beside Home is that list's length.
@@ -116,10 +121,12 @@ to change it:
 | A timestamp                            | "Today 14:42", "Yesterday 10:59", then a date, against the server's clock              |
 
 **What the words mean**, in the bar at the top of every page, opens a short
-glossary: workflow, run, phase, check, evidence, decision, the record.
+glossary: workflow, run, phase, check, evidence, decision, the record. The
+words are the guide's (`src/docs/sections/terms.ts`), whose Terminology
+section has every other term.
 
 Wherever a page asks a person to do something, it shows the command the same
-way, as a terminal line with a Copy button (`src/web/command.tsx`). The
+way, as a terminal line with a Copy button (`CommandLine` in `src/web/kit.tsx`). The
 viewer never acts itself.
 
 ### Home (`#/`)
@@ -137,13 +144,14 @@ Three things and nothing else, under a sentence that says how things stand
 
 The one place a run's story is told, top to bottom:
 
-| Part             | Shows                                                                                                                                                                                                                                                                                         |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Heading          | A short title, one sentence on how it stands, and, when it waits on a person, the commands that continue or end it. The goal in full opens beneath                                                                                                                                            |
-| What it produced | The outputs the run wrote down and the report it rendered, read from the checks that asked for them                                                                                                                                                                                           |
-| Step by step     | Each phase in order as a stop on one line: how it stands and how long it took, what the agent was asked to do, what had to be true to finish it and what each check found, what looprig did each time the checks ran, the questions the agent raised there, and what a person typed during it |
-| The record       | Closed until opened: every ledger event and tool call of the run, as recorded                                                                                                                                                                                                                 |
-| Other runs       | The run before this one and the run after                                                                                                                                                                                                                                                     |
+| Part                | Shows                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Heading             | A short title, one sentence on how it stands, and, when it waits on a person, the commands that continue or end it. The goal in full opens beneath                                                                                                                                                                                                         |
+| What it produced    | The outputs the run wrote down and the report it rendered, read from the checks that asked for them                                                                                                                                                                                                                                                        |
+| What it looked like | Shown when the run recorded screenshots or a visual review: each picture with what it shows and who vouches for it (looprig opened it when a check ran, or the agent listed it), opening at full size; then the latest review's verdict and findings, most serious marked, with earlier reviews closed beneath. A picture deleted since is said to be gone |
+| Step by step        | Each phase in order as a stop on one line: how it stands and how long it took, what the agent was asked to do, what had to be true to finish it and what each check found, what looprig did each time the checks ran, the questions the agent raised there, and what a person typed during it                                                              |
+| The record          | Closed until opened: every ledger event and tool call of the run, as recorded                                                                                                                                                                                                                                                                              |
+| Other runs          | The run before this one and the run after                                                                                                                                                                                                                                                                                                                  |
 
 The words for an event are in `src/web/events.ts`, and what is worked out
 for a run's story in `src/web/story.ts`; add a new event kind's sentence in
@@ -214,15 +222,46 @@ judged, read from the store. The rest is read from the files the benchmark
 gates write in the run's folder, `docs/teach/<slug>/`. The page computes
 nothing but the layout.
 
+### Docs (`#/docs/<section>/<topic>`)
+
+looprig's guide, read in the viewer: one section at a time, its topics as
+cards, a search across every topic, and an address for each topic. What it
+says is not in the page. It is data in `src/docs/sections/`, one file per
+section, in a small model (`src/docs/model.ts`): text, notes, code, lists
+and tables, with three marks (code, strong, link). Two things draw it:
+
+| Drawn by                | Where                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `src/web/docs_page.tsx` | The viewer's Docs page                                                                    |
+| `src/docs/site.ts`      | `site/docs.html`, the project's web page, as static HTML with no script needed to read it |
+
+After changing the guide, write the web page again; a test fails until you do:
+
+```sh
+pnpm --filter @looprig/viewer build
+pnpm --filter @looprig/viewer docs:site
+```
+
+What keeps the guide true: every whole loop and route file it shows is
+parsed by the engine's own schema (`src/docs/docs.test.ts`), every link
+inside it must lead to a topic that exists, and a test in `apps/cli` fails
+when its command reference and `looprig help` disagree.
+
+### Narrow screens
+
+Every page is laid out for a phone first and gains columns as there is
+room. Below 1024px the navigation is a menu that slides over the page; a
+wide table becomes a list of cards; two panes become one above the other.
+
 ### Keyboard
 
-| Key               | Does                                                                                                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Ctrl K` / `⌘K`   | Opens the palette: type to jump to any workflow or run                                                                                                                                 |
-| `G` then a letter | Goes to a page: `E` applications, `I` work in this one, `H` home, `R` runs, `T` teach, `M` agents (their messages), `W` workflows, `D` decisions, `P` prompts, `A` activity, `U` usage |
-| `/`               | Focuses the search (workflows page)                                                                                                                                                    |
-| `J` `K`           | Moves down and up the workflows                                                                                                                                                        |
-| `Esc`             | Closes the palette or the opened phase                                                                                                                                                 |
+| Key               | Does                                                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Ctrl K` / `⌘K`   | Opens the palette: type to jump to any workflow, run or topic of the guide                                                                                                                       |
+| `G` then a letter | Goes to a page: `E` applications, `I` work in this one, `H` home, `R` runs, `T` teach, `M` agents (their messages), `W` workflows, `D` decisions, `P` prompts, `A` activity, `U` usage, `O` docs |
+| `/`               | Focuses the search (workflows page)                                                                                                                                                              |
+| `J` `K`           | Moves down and up the workflows                                                                                                                                                                  |
+| `Esc`             | Closes the palette or the opened phase                                                                                                                                                           |
 
 The button at the foot of the navigation switches between the light and dark
 themes; with no choice made, the page follows the system.
@@ -259,13 +298,33 @@ it never holds the store between requests.
   of its own at your machine.
 - Whatever path is asked for, it serves only the page's own files: the
   page, its script, its stylesheet and its typefaces.
+- For a run's page it also sends the screenshots that run recorded
+  (`src/visuals.ts`): an image is sent only when the run's record names it,
+  it has an image's extension and an image's first bytes, it is inside the
+  repository as the file system has it, and it is no larger than 15 MB.
 - For the Teach page it also reads a teach run's records, and the
   instruction file that run's benchmark names, to show what changed in it.
   Both paths come from what a run recorded, so each is checked to be
   inside the repository before it is opened, and a file over 1 MB is not
   read.
 
-## The theme
+## The components and the theme
+
+The pages are built from [Untitled UI React](https://www.untitledui.com/react)
+components. Untitled UI is not a package: its source is copied into the
+project, so `src/web/ui/` holds the components used here, ported to this
+repository's rules (named function exports, read-only props) on
+[React Aria Components](https://react-spectrum.adobe.com/react-aria/) and
+styled with Tailwind CSS. Its licence (MIT) is beside them. To add another
+component, port it from https://github.com/untitleduico/react the same way.
+
+They are drawn in looprig's theme, not Untitled UI's. `src/web/theme.css`
+gives every one of Untitled UI's colour names (`bg-primary`,
+`text-secondary`, `border-secondary`, `bg-brand-solid` …) a value made from
+looprig's palette, so nothing in it is a colour of its own, and light and
+dark both follow. A page uses only those names and the palette's own
+(`bg-paper`, `text-proceed` …): never a hex value, never one of Tailwind's
+stock palettes.
 
 The page's colours are not in its stylesheet. They are defined once, in
 `@looprig/shared` (`theme.ts`), with what each one means; the command line
@@ -274,14 +333,17 @@ into the stylesheet as custom properties. To change a colour, change it there.
 
 ## Building and changing it
 
-`pnpm build` compiles `src/` and bundles `src/web/` into `web/` with esbuild:
+`pnpm build` compiles `src/`, has Tailwind compile `src/web/app.css` (reading
+the classes the page's source uses) into `.tailwind/`, and bundles
+`src/web/` into `web/` with esbuild:
 `index.html`, `app.js`, `app.css`, and the typefaces in `fonts/`. The CLI's own bundle copies `web/` to
 `dist/viewer/`, where the bundled server looks.
 
 To work on the page: `node scripts/bundle_web.mjs --watch` in one terminal,
 `looprig view` in another, and reload.
 
-React, React Flow and their types are development dependencies: they are in
+React, React Flow, React Aria Components, Tailwind and their types are
+development dependencies: they are in
 the bundle, not installed with looprig.
 
 `src/web/*.tsx` has one reviewed lint exception, in `eslint.config.js`: React

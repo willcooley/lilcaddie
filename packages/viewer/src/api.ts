@@ -265,8 +265,75 @@ const tokenReadingViewSchema = z.object({
 });
 export type TokenReadingView = Readonly<z.infer<typeof tokenReadingViewSchema>>;
 
+/** Who vouches that a screenshot shows the work. */
+export const SCREENSHOT_SOURCES = [
+  /** looprig opened it itself when a check ran. */
+  'check',
+  /** The agent listed it in a visual review. */
+  'review',
+] as const;
+export type ScreenshotSource = (typeof SCREENSHOT_SOURCES)[number];
+
+const screenshotSchema = z.object({
+  /** Where it is, from the repository's root: also what its address names. */
+  file: z.string(),
+  /** What the agent said it shows; empty when it said nothing. */
+  shows: z.string(),
+  /** The phase it was taken in. */
+  phase: z.string(),
+  source: z.enum(SCREENSHOT_SOURCES),
+  /** False when the file is gone, or is not one the viewer will show. */
+  present: z.boolean(),
+  at: z.string(),
+});
+export type ScreenshotView = Readonly<z.infer<typeof screenshotSchema>>;
+
+/** How much a finding of a visual review matters, most serious first. */
+export const FINDING_SEVERITIES = ['critical', 'important', 'minor'] as const;
+export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
+
+const visualFindingSchema = z.object({
+  id: z.string(),
+  severity: z.enum(FINDING_SEVERITIES),
+  /** The screenshot it was found in, or empty. */
+  file: z.string(),
+  where: z.string(),
+  rule: z.string(),
+  problem: z.string(),
+  fix: z.string(),
+});
+export type VisualFindingView = Readonly<z.infer<typeof visualFindingSchema>>;
+
+/** What a visual review concluded; `unknown` when it did not say. */
+export const REVIEW_VERDICTS = ['pass', 'fail', 'unknown'] as const;
+export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
+
+const visualReviewSchema = z.object({
+  phase: z.string(),
+  at: z.string(),
+  /** The agent's one line on it. */
+  summary: z.string(),
+  verdict: z.enum(REVIEW_VERDICTS),
+  /** How many screenshots it looked at. */
+  screenshots: z.number(),
+  findings: z.array(visualFindingSchema),
+  /** Rules it says it could not check, each with its reason. */
+  notChecked: z.array(z.string()),
+});
+export type VisualReviewView = Readonly<z.infer<typeof visualReviewSchema>>;
+
+const visualsSchema = z.object({
+  /** Oldest first. */
+  screenshots: z.array(screenshotSchema),
+  /** Oldest first. */
+  reviews: z.array(visualReviewSchema),
+});
+export type VisualsView = Readonly<z.infer<typeof visualsSchema>>;
+
 export const runDetailSchema = z.object({
   run: runSchema,
+  /** The screenshots taken during the run, and what reviewing them found. */
+  visuals: visualsSchema,
   /** The questions the agent raised and how each was answered. Oldest first. */
   decisions: z.array(decisionSchema),
   /** What the person typed during the run. Oldest first. */
@@ -612,6 +679,8 @@ export type ApplicationsView = Readonly<z.infer<typeof applicationsSchema>>;
  * about. Without it, a request is about the one the viewer was started in.
  */
 export const CHECKOUT_PARAM = 'w';
+/** The name of the query parameter that says which screenshot is asked for. */
+export const SCREENSHOT_PARAM = 'f';
 
 /** What the server sends instead when it cannot answer. */
 export const problemSchema = z.object({error: z.string()});
@@ -632,6 +701,11 @@ export const API = {
   work: '/api/work',
   /** The agents, who sent what to whom, and the tasks handed over. */
   agents: '/api/agents',
+  /**
+   * Followed by a run id, with the screenshot's file as the `f` parameter.
+   * Answers with the image itself, and only for a file that run recorded.
+   */
+  screenshot: '/api/screenshots/',
   /** A server-sent event stream: one `change` event each time `head` grows. */
   changes: '/api/changes',
 } as const;

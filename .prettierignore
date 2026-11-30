@@ -16,3 +16,7 @@ coverage
 # Built by the viewer's bundle step.
 packages/viewer/web
 packages/core/grammars
+# Compiled by Tailwind on the way to the viewer's bundle.
+packages/viewer/.tailwind
+# Written by packages/viewer/scripts/site_docs.mjs; a test holds it to the guide.
+site/docs.html

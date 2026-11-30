@@ -2027,6 +2027,7 @@
             <li><a href="#use">Use</a></li>
             <li><a href="#agent">Connect an agent</a></li>
             <li><a href="#status">Status</a></li>
+            <li><a href="docs.html">Docs</a></li>
             <li hidden><a data-repo-path="">GitHub</a></li>
           </ul>
         </nav>
@@ -2578,21 +2579,22 @@ Recorded "done" evidence #1.
               <svg
                 viewBox="0 0 670 130"
                 role="img"
-                aria-label="The bug flow as eleven stops on one line: report, reproduce, root cause, plan, fix, run tests, code review, security, verify, audit, shipping approval. A run passes each stop's gate in turn; the last is a person's approval."
+                aria-label="The bug flow as twelve stops on one line: report, reproduce, root cause, plan, fix, run tests, code review, security, accessibility, verify, audit, shipping approval. A run passes each stop's gate in turn; the last is a person's approval."
               >
                 <path class="wire" d="M30 62H630" />
                 <circle class="runner" cx="30" cy="62" r="6" />
                 <g class="stops">
                   <circle style="--i: 0" cx="30" cy="62" r="8" />
-                  <circle style="--i: 1" cx="90" cy="62" r="8" />
-                  <circle style="--i: 2" cx="150" cy="62" r="8" />
-                  <circle style="--i: 3" cx="210" cy="62" r="8" />
-                  <circle style="--i: 4" cx="270" cy="62" r="8" />
-                  <circle style="--i: 5" cx="330" cy="62" r="8" />
-                  <circle style="--i: 6" cx="390" cy="62" r="8" />
-                  <circle style="--i: 7" cx="450" cy="62" r="8" />
-                  <circle style="--i: 8" cx="510" cy="62" r="8" />
-                  <circle style="--i: 9" cx="570" cy="62" r="8" />
+                  <circle style="--i: 0.91" cx="84.5" cy="62" r="8" />
+                  <circle style="--i: 1.82" cx="139.1" cy="62" r="8" />
+                  <circle style="--i: 2.73" cx="193.6" cy="62" r="8" />
+                  <circle style="--i: 3.64" cx="248.2" cy="62" r="8" />
+                  <circle style="--i: 4.55" cx="302.7" cy="62" r="8" />
+                  <circle style="--i: 5.45" cx="357.3" cy="62" r="8" />
+                  <circle style="--i: 6.36" cx="411.8" cy="62" r="8" />
+                  <circle style="--i: 7.27" cx="466.4" cy="62" r="8" />
+                  <circle style="--i: 8.18" cx="520.9" cy="62" r="8" />
+                  <circle style="--i: 9.09" cx="575.5" cy="62" r="8" />
                   <circle
                     class="person"
                     style="--i: 10"
@@ -2603,16 +2605,17 @@ Recorded "done" evidence #1.
                 </g>
                 <g class="small" text-anchor="middle">
                   <text x="30" y="40">report</text>
-                  <text x="90" y="92">reproduce</text>
-                  <text x="150" y="40">root cause</text>
-                  <text x="210" y="92">plan</text>
-                  <text x="270" y="40">fix</text>
-                  <text x="330" y="92">run tests</text>
-                  <text x="390" y="40">code review</text>
-                  <text x="450" y="92">security</text>
-                  <text x="510" y="40">verify</text>
-                  <text x="570" y="92">audit</text>
-                  <text x="612" y="40">shipping approval</text>
+                  <text x="84.5" y="92">reproduce</text>
+                  <text x="139.1" y="40">root cause</text>
+                  <text x="193.6" y="92">plan</text>
+                  <text x="248.2" y="40">fix</text>
+                  <text x="302.7" y="92">run tests</text>
+                  <text x="357.3" y="40">code review</text>
+                  <text x="411.8" y="92">security</text>
+                  <text x="466.4" y="40">accessibility</text>
+                  <text x="520.9" y="92">verify</text>
+                  <text x="575.5" y="40">audit</text>
+                  <text x="612" y="92">shipping approval</text>
                 </g>
                 <text class="hand" x="640" y="122" text-anchor="end">
                   the last gate is a person
@@ -3203,7 +3206,9 @@ pnpm build</code></pre>
                 A local, read-only page of the project: an inbox of what is
                 waiting on you, an overview, every run, token use, each workflow
                 as a live diagram, and the decisions, prompts and activity
-                recorded across runs.
+                recorded across runs. Its Docs page is the
+                <a href="docs.html">guide</a>: setup, every command, how-to
+                guides, custom loop examples, security and the sandbox.
               </p>
             </li>
           </ol>
@@ -3907,7 +3912,7 @@ looprig route             # take it</code></pre>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    Viewer (<code>looprig view</code>): eleven pages, live,
+                    Viewer (<code>looprig view</code>): twelve pages, live,
                     read-only, on 127.0.0.1
                   </td>
                   <td>

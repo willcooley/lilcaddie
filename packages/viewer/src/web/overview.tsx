@@ -10,31 +10,45 @@
  * Nothing else. Figures, the list of events and the workflows have pages of
  * their own; here they would be what the reader has to look past.
  *
- * The pieces other pages build with (a card, a tile, a run's phases as
- * segments, the sorting of a run table) are kept here too.
+ * Built from Untitled UI components (ui/) and the page kit (kit.tsx), in
+ * looprig's theme.
+ *
+ * Kept here too: the sorting of a run table, which the Runs page uses.
  */
 import {RUN_STATUS_TONE} from '@looprig/shared/theme';
 import type {ReactElement, ReactNode} from 'react';
 
+import type {Tone} from '@looprig/shared';
+
 import type {RunView, StateView} from '../api.js';
-import {Command} from './command.js';
 import {between, duration, latestInstant, whereabouts} from './format.js';
-import {StateIcon} from './icons.js';
+import type {StateIconName} from './icons.js';
+import {
+  Act,
+  CARD_FRAME,
+  CommandLine,
+  Empty,
+  Notice,
+  Page,
+  PageHeader,
+  Part,
+  PhaseSteps,
+  Section,
+  StandingMark,
+} from './kit.js';
 import {runTitle, statusWords, whenWords} from './plain.js';
 import type {Route} from './route.js';
 import {shortTokens} from './timeline.js';
+import {Button, cx} from './ui/index.js';
 import {
   STANDING_ICON,
-  STANDING_TONE,
   inboxOf,
   standingOf,
-  type Standing,
   type WorkflowEntry,
 } from './workflows.js';
 
 /** Runs the home page shows as having ended, before it points to the rest. */
 const RESULTS = 6;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The columns the recent runs can be sorted by. */
 export const SORT_KEYS = [
@@ -69,125 +83,6 @@ export function sortValue(run: RunView, key: SortKey): string | number {
       // A run with no readings sorts as though it used none.
       return run.tokens ?? -1;
   }
-}
-
-/**
- * A row of small bars: the shape of a series, with no axis. It decorates a
- * figure that is written out beside it, so it carries no label of its own.
- */
-function Spark({values}: {readonly values: readonly number[]}): ReactElement {
-  const most = Math.max(1, ...values);
-  return (
-    <span className="spark" aria-hidden="true">
-      {values.map((value, index) => (
-        <span
-          // The bars are positions in a series, never reordered.
-          key={index}
-          className={value === 0 ? 'is-empty' : undefined}
-          style={{height: `${Math.max(8, (value / most) * 100)}%`}}
-        />
-      ))}
-    </span>
-  );
-}
-
-/** How many runs started on each of the last days, oldest first. */
-export function runsPerDay(runs: readonly RunView[], days: number): number[] {
-  const starts = runs.map(run => Date.parse(run.startedAt));
-  // "Today" is the day of the newest run: the page has no clock of its own.
-  const end = Math.max(...starts);
-  const counts = new Array<number>(days).fill(0);
-  if (!Number.isFinite(end)) return counts;
-  const lastDay = Math.floor(end / DAY_MS);
-  for (const start of starts) {
-    const slot = days - 1 - (lastDay - Math.floor(start / DAY_MS));
-    if (slot >= 0 && slot < days) counts[slot] = (counts[slot] ?? 0) + 1;
-  }
-  return counts;
-}
-
-/** A framed widget: a title, an optional aside, and its content. */
-export function Card({
-  title,
-  aside,
-  className,
-  children,
-}: {
-  readonly title: string;
-  readonly aside?: ReactNode;
-  readonly className?: string;
-  readonly children: ReactNode;
-}): ReactElement {
-  return (
-    <section className={className === undefined ? 'card' : `card ${className}`}>
-      <header className="card-head">
-        <h2>{title}</h2>
-        {aside !== undefined && <div className="card-aside">{aside}</div>}
-      </header>
-      {children}
-    </section>
-  );
-}
-
-/** A run's phases as a row of segments: how far it has got. */
-export function Steps({run}: {readonly run: RunView}): ReactElement | null {
-  const phases = run.phases ?? [];
-  if (phases.length === 0) return null;
-  return (
-    <span
-      className="steps"
-      role="img"
-      aria-label={`${phases.filter(phase => phase.state === 'done').length} of ${phases.length} phases passed`}
-    >
-      {phases.map(phase => (
-        <span key={phase.id} className={`is-${phase.state}`} />
-      ))}
-    </span>
-  );
-}
-
-export function Tile({
-  label,
-  value,
-  note,
-  standing,
-  trend,
-  onOpen,
-}: {
-  readonly label: string;
-  readonly value: string;
-  readonly note: string;
-  readonly standing?: Standing;
-  /** A series whose shape is drawn beside the figure. */
-  readonly trend?: readonly number[];
-  readonly onOpen?: () => void;
-}): ReactElement {
-  const content = (
-    <>
-      <span className="tile-label">
-        {standing !== undefined && (
-          <span className={`tone-${STANDING_TONE[standing]}`}>
-            <StateIcon name={STANDING_ICON[standing]} />
-          </span>
-        )}
-        {label}
-      </span>
-      <span className="tile-figure">
-        <span className="tile-value">{value}</span>
-        {trend !== undefined && trend.some(point => point > 0) && (
-          <Spark values={trend} />
-        )}
-      </span>
-      <span className="tile-note">{note}</span>
-    </>
-  );
-  return onOpen === undefined ? (
-    <div className="tile">{content}</div>
-  ) : (
-    <button type="button" className="tile is-link" onClick={onOpen}>
-      {content}
-    </button>
-  );
 }
 
 export interface OverviewProps {
@@ -239,23 +134,93 @@ function Waiting({
   readonly onOpen: () => void;
 }): ReactElement {
   return (
-    <li className={`queue-item tone-${tone}`}>
-      <span className="queue-kind">{kind}</span>
-      <button type="button" className="link queue-title" onClick={onOpen}>
+    <li
+      className={cx(CARD_FRAME, 'flex flex-col items-start gap-2 p-4 sm:p-5')}
+    >
+      <StandingMark
+        tone={tone}
+        icon={tone === 'caution' ? 'waiting' : 'stopped'}
+      >
+        {kind}
+      </StandingMark>
+      <button
+        type="button"
+        className="max-w-full cursor-pointer rounded-sm text-left text-md font-semibold break-words text-primary transition duration-100 hover:text-brand-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        onClick={onOpen}
+      >
         {title}
       </button>
-      <span className="queue-note">{note}</span>
-      {commands.map(([lead, command]) => (
-        <span key={command} className="queue-act">
-          {lead} <Command text={command} />
-        </span>
-      ))}
-      <button type="button" className="link card-link" onClick={onOpen}>
+      <span className="max-w-full text-sm break-words text-tertiary">
+        {note}
+      </span>
+      <div className="flex w-full min-w-0 flex-col gap-2 pt-1">
+        {commands.map(([lead, command]) => (
+          <Act key={command} lead={lead} command={command} />
+        ))}
+      </div>
+      <Button color="link-color" size="md" onPress={onOpen}>
         See what happened
+      </Button>
+    </li>
+  );
+}
+
+/** A run as a card: how it stands first, then what it is; it opens the run. */
+function RunCard({
+  run,
+  tone,
+  icon,
+  note,
+  meta,
+  steps = false,
+  hover,
+  onOpen,
+}: {
+  readonly run: RunView;
+  readonly tone: Tone;
+  readonly icon: StateIconName;
+  /** A line under the title: where it has got to, or why it ended. */
+  readonly note: string | null;
+  readonly meta: ReactNode;
+  /** Draw its phases as segments. */
+  readonly steps?: boolean;
+  /** Shown on hover: the goal in full. */
+  readonly hover?: string;
+  readonly onOpen: () => void;
+}): ReactElement {
+  return (
+    <li className="flex min-w-0">
+      <button
+        type="button"
+        title={hover}
+        onClick={onOpen}
+        className={cx(
+          CARD_FRAME,
+          'flex w-full cursor-pointer flex-col items-start gap-2 p-4 text-left transition duration-100 hover:ring-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:p-5'
+        )}
+      >
+        <StandingMark tone={tone} icon={icon}>
+          {statusWords(run.status)}
+        </StandingMark>
+        <span className="max-w-full text-md font-semibold break-words text-primary">
+          {runTitle(run.goal, run.loop)}
+        </span>
+        {note !== null && (
+          <span className="max-w-full text-sm break-words text-tertiary">
+            {note}
+          </span>
+        )}
+        {steps && <PhaseSteps run={run} className="w-full" />}
+        <span className="mt-auto max-w-full pt-1 text-xs break-words text-quaternary">
+          {meta}
+        </span>
       </button>
     </li>
   );
 }
+
+/** The cards of a part, in as many columns as the page has room for. */
+const CARD_GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3';
 
 /** The home page. */
 export function Overview({state, entries, go}: OverviewProps): ReactElement {
@@ -269,30 +234,27 @@ export function Overview({state, entries, go}: OverviewProps): ReactElement {
   };
 
   return (
-    <main className="overview home">
-      <header className="page-head">
-        <div>
-          <h1>{homeSentence(inbox.count, working.length, runs.length)}</h1>
-          <p>
+    <Page>
+      <PageHeader
+        title={homeSentence(inbox.count, working.length, runs.length)}
+        lead={
+          <>
             This is {state.project}: what is waiting on you, what agents are
             working on now, and how the latest runs ended.
-          </p>
-        </div>
-      </header>
+          </>
+        }
+      />
       {state.cursor.status === 'halted' && (
-        <p className="notice tone-caution page-notice">
+        <Notice tone="caution">
           looprig has stopped starting new work:{' '}
           {state.cursor.reason ?? 'no reason recorded'} Nothing more will start
-          until a person runs <Command text="looprig reset" />
-        </p>
+          until a person runs <CommandLine text="looprig reset" />
+        </Notice>
       )}
 
       {inbox.count > 0 && (
-        <section className="home-part" aria-label="Waiting on you">
-          <h2>
-            Waiting on you <span className="count">{inbox.count}</span>
-          </h2>
-          <ul className="queue">
+        <Part label="Waiting on you" title="Waiting on you" count={inbox.count}>
+          <ul className="grid grid-cols-1 gap-4">
             {state.waiting.map(item => (
               <Waiting
                 key={item.id}
@@ -343,104 +305,98 @@ export function Overview({state, entries, go}: OverviewProps): ReactElement {
               />
             ))}
           </ul>
-        </section>
+        </Part>
       )}
 
-      <section className="home-part" aria-label="Working now">
-        <h2>
-          Working now <span className="count">{working.length}</span>
-        </h2>
+      <Part label="Working now" title="Working now" count={working.length}>
         {working.length === 0 ? (
-          <p className="home-empty">
-            No agent is working on a run. To start one:{' '}
-            <Command
-              text={`looprig start ${first} --goal "<what you want done>"`}
-            />
-          </p>
+          <Section>
+            <Empty title="No agent is working on a run.">
+              <span className="flex flex-col items-center gap-2">
+                <span>To start one:</span>
+                <CommandLine
+                  text={`looprig start ${first} --goal "<what you want done>"`}
+                />
+              </span>
+            </Empty>
+          </Section>
         ) : (
-          <ul className="results">
+          <ul className={CARD_GRID}>
             {working.map(run => (
-              <li key={run.id}>
-                <button
-                  type="button"
-                  className="result tone-proceed"
-                  onClick={() => {
-                    openRun(run);
-                  }}
-                >
-                  <span className="result-state">
-                    <StateIcon name="running" />
-                    {statusWords(run.status)}
-                  </span>
-                  <span className="result-title">
-                    {runTitle(run.goal, run.loop)}
-                  </span>
-                  <span className="result-note">{whereabouts(run)}</span>
-                  <Steps run={run} />
-                  <span className="result-meta">
+              <RunCard
+                key={run.id}
+                run={run}
+                tone="proceed"
+                icon="running"
+                note={whereabouts(run)}
+                steps
+                meta={
+                  <>
                     {run.loop} · started {whenWords(run.startedAt, now)}
                     {run.tokens !== null &&
                       ` · ${shortTokens(run.tokens)} tokens`}
-                  </span>
-                </button>
-              </li>
+                  </>
+                }
+                onOpen={() => {
+                  openRun(run);
+                }}
+              />
             ))}
           </ul>
         )}
-      </section>
+      </Part>
 
-      <section className="home-part" aria-label="How the latest runs ended">
-        <h2>
-          How the latest runs ended
-          {ended.length > 0 && (
-            <button
-              type="button"
-              className="link card-link"
-              onClick={() => {
+      <Part
+        label="How the latest runs ended"
+        title="How the latest runs ended"
+        aside={
+          ended.length === 0 ? undefined : (
+            <Button
+              color="link-color"
+              size="md"
+              onPress={() => {
                 go({page: 'runs', run: null});
               }}
             >
               See all {runs.length}
-            </button>
-          )}
-        </h2>
+            </Button>
+          )
+        }
+      >
         {ended.length === 0 ? (
-          <p className="home-empty">
-            No run has ended yet. Each one appears here when it does, with how
-            it came out.
-          </p>
+          <Section>
+            <Empty title="No run has ended yet.">
+              Each one appears here when it does, with how it came out.
+            </Empty>
+          </Section>
         ) : (
-          <ul className="results">
+          <ul className={CARD_GRID}>
             {ended.slice(0, RESULTS).map(run => (
-              <li key={run.id}>
-                <button
-                  type="button"
-                  className={`result tone-${RUN_STATUS_TONE[run.status] ?? 'unlit'}`}
-                  title={run.goal ?? undefined}
-                  onClick={() => {
-                    openRun(run);
-                  }}
-                >
-                  <span className="result-state">
-                    <StateIcon name={STANDING_ICON[standingOf(run)]} />
-                    {statusWords(run.status)}
-                  </span>
-                  <span className="result-title">
-                    {runTitle(run.goal, run.loop)}
-                  </span>
-                  {run.status !== 'completed' && run.reason !== null && (
-                    <span className="result-note">{run.reason}</span>
-                  )}
-                  <span className="result-meta">
+              <RunCard
+                key={run.id}
+                run={run}
+                tone={RUN_STATUS_TONE[run.status] ?? 'unlit'}
+                icon={STANDING_ICON[standingOf(run)]}
+                note={
+                  run.status !== 'completed' && run.reason !== null
+                    ? run.reason
+                    : null
+                }
+                {...(run.goal === null ? {} : {hover: run.goal})}
+                meta={
+                  <>
                     {run.loop} · {whenWords(latestInstant(run), now)} · took{' '}
                     {duration(between(run.startedAt, latestInstant(run)))}
-                  </span>
-                </button>
-              </li>
+                  </>
+                }
+                onOpen={() => {
+                  openRun(run);
+                }}
+              />
             ))}
           </ul>
         )}
-      </section>
-    </main>
+      </Part>
+    </Page>
   );
 }

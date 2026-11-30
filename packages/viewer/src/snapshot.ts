@@ -42,6 +42,7 @@ import type {
   RunView,
   StateView,
 } from './api.js';
+import {visualsView} from './visuals.js';
 
 /** Bounds on one answer (ENGINEERING.md D10). */
 const MAX_RUNS = 50;
@@ -446,10 +447,15 @@ export function recordsView(engine: Engine): RecordsView {
  * One run with its ledger events and activity, newest first.
  *
  * @param rawId The run id as it arrived in the URL; it is parsed, not trusted.
+ * @param root The checkout the run happened in, where its screenshots are.
  * @throws LooprigError `E_INVALID_INPUT` for something that is not a run id,
  *     `E_NOT_FOUND` for one that names no run.
  */
-export function runDetailView(engine: Engine, rawId: string): RunDetailView {
+export function runDetailView(
+  engine: Engine,
+  rawId: string,
+  root: string
+): RunDetailView {
   const runId = parseId('run', rawId);
   const run = engine
     .runs(MAX_RUNS * 4)
@@ -482,6 +488,7 @@ export function runDetailView(engine: Engine, rawId: string): RunDetailView {
   );
   return {
     run: runView(engine, run),
+    visuals: visualsView(engine, root, runId),
     // What the loop's own policy decided (advance, retry) is in the ledger;
     // this is the questions an agent raised. Told in order, oldest first.
     decisions: engine

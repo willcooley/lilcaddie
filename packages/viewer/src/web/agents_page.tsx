@@ -6,10 +6,13 @@
  * that have exchanged messages, with an arrowhead for each direction used.
  * The line the newest message travelled moves. Like the workflow diagram it
  * is a picture of state: nothing in it can be dragged or connected.
+ *
+ * The page is built from Untitled UI components in looprig's theme (the kit
+ * and ui/). The diagram is React Flow's; what utilities cannot reach inside
+ * it is styled in drawings_e.css.
  */
+import {XClose} from '@untitledui/icons';
 import {
-  Background,
-  BackgroundVariant,
   Controls,
   Handle,
   MarkerType,
@@ -28,10 +31,28 @@ import type {
   AgentsView,
 } from '../api.js';
 import {fullTime} from './format.js';
-import {Card} from './overview.js';
-import {Command} from './command.js';
-import {PageFrame} from './pages.js';
+import {
+  CommandLine,
+  Empty,
+  Notice,
+  Page,
+  PageHeader,
+  Section,
+  ToneBadge,
+} from './kit.js';
 import type {Route} from './route.js';
+import {
+  Button,
+  Table,
+  TableBody,
+  TableCard,
+  TableCardHeader,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  cx,
+} from './ui/index.js';
 
 type Go = (route: Route) => void;
 
@@ -71,7 +92,12 @@ type AgentNode = Node<AgentData, 'agent'>;
 function AgentCard({data}: NodeProps<AgentNode>): ReactElement {
   const {agent, selected} = data;
   return (
-    <div className={selected ? 'agent is-selected' : 'agent'}>
+    <div
+      className={cx(
+        'w-[196px] cursor-pointer rounded-xl bg-primary px-3 py-2.5 shadow-xs ring-1 transition duration-100',
+        selected ? 'ring-2 ring-brand' : 'ring-secondary hover:ring-primary'
+      )}
+    >
       {SIDES.map(side => (
         <Handle
           key={`out-${side}`}
@@ -88,8 +114,10 @@ function AgentCard({data}: NodeProps<AgentNode>): ReactElement {
           id={`in-${side}`}
         />
       ))}
-      <h3 className="agent-name">{agent.name}</h3>
-      <p className="agent-counts">
+      <h3 className="truncate font-mono text-sm font-semibold text-primary">
+        {agent.name}
+      </h3>
+      <p className="mt-0.5 text-xs text-tertiary">
         sent {agent.sent} · received {agent.received}
       </p>
     </div>
@@ -186,7 +214,7 @@ function layout(
       animated:
         newest !== undefined &&
         [newest.from, newest.to].sort().join('\n') === id,
-      className: involved ? 'talk' : 'talk is-quiet',
+      className: involved ? 'dw-talk' : 'dw-talk dw-talk-quiet',
       ...(there === undefined
         ? {}
         : {markerEnd: {type: MarkerType.ArrowClosed}}),
@@ -198,6 +226,20 @@ function layout(
   return {nodes, edges};
 }
 
+/** How a link in running text looks: an agent's name, an earlier message. */
+const LINK =
+  'font-semibold text-brand-secondary underline decoration-transparent underline-offset-3 hover:decoration-current';
+
+/** The row of a table that is the one whose messages are shown. */
+const ROW = 'cursor-pointer data-selected:bg-brand-primary';
+
+/** The one key a table's selection holds, or null when it holds none. */
+function chosen(keys: 'all' | Iterable<string | number>): string | null {
+  if (keys === 'all') return null;
+  for (const key of keys) return String(key);
+  return null;
+}
+
 function Message({
   message,
   go,
@@ -207,7 +249,7 @@ function Message({
 }): ReactElement {
   const agentLink = (name: string): ReactElement => (
     <a
-      className="card-link"
+      className={cx(LINK, 'font-mono break-all')}
       href={`#/agents/${encodeURIComponent(name)}`}
       onClick={event => {
         event.preventDefault();
@@ -218,24 +260,33 @@ function Message({
     </a>
   );
   return (
-    <li id={`message-${message.seq}`}>
-      <p className="record-meta">
-        <span>#{message.seq}</span>
+    <li id={`message-${message.seq}`} className="min-w-0 px-4 py-3.5 sm:px-6">
+      <p className="flex min-w-0 flex-wrap gap-x-3.5 gap-y-0.5 text-xs text-tertiary">
+        <span className="tabular-nums">#{message.seq}</span>
         <span title={fullTime(message.createdAt)}>
           {fullTime(message.createdAt)}
         </span>
-        <span>
+        <span className="min-w-0">
           {agentLink(message.from)} → {agentLink(message.to)}
         </span>
-        <span title="The interface that recorded it, and the caller it knew">
+        <span
+          className="min-w-0 break-words"
+          title="The interface that recorded it, and the caller it knew"
+        >
           through {message.sentBy}
         </span>
-        {message.taskId !== null && <span>task {message.taskId}</span>}
-        {message.contextId !== null && <span>context {message.contextId}</span>}
+        {message.taskId !== null && (
+          <span className="min-w-0 break-all">task {message.taskId}</span>
+        )}
+        {message.contextId !== null && (
+          <span className="min-w-0 break-all">context {message.contextId}</span>
+        )}
         {message.replyTo !== null && (
           <span>
             answers{' '}
-            <a href={`#message-${message.replyTo}`}>#{message.replyTo}</a>
+            <a className={LINK} href={`#message-${message.replyTo}`}>
+              #{message.replyTo}
+            </a>
           </span>
         )}
         {message.chars > message.body.length && (
@@ -244,7 +295,9 @@ function Message({
           </span>
         )}
       </p>
-      <p className="prompt-text">{message.body}</p>
+      <p className="mt-1 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap text-primary">
+        {message.body}
+      </p>
     </li>
   );
 }
@@ -277,168 +330,171 @@ export function AgentsPage({
   };
 
   return (
-    <PageFrame
-      title="Agents"
-      lead="What agents have said to each other through looprig, in any harness: who is talking to whom, which tasks were handed over, and the messages. A message is a claim by its sender; only a gate says work is done."
-    >
+    <Page>
+      <PageHeader
+        title="Agents"
+        lead="What agents have said to each other through looprig, in any harness: who is talking to whom, which tasks were handed over, and the messages. A message is a claim by its sender; only a gate says work is done."
+      />
+
       {view.listening === null ? (
-        <p className="notice tone-caution page-notice">
+        <Notice tone="caution">
           No hub is running, so messages are recorded and nobody is told of them
           as they are sent. Start one in a terminal that stays open:{' '}
-          <Command text="looprig hub" />
-        </p>
+          <CommandLine text="looprig hub" />
+        </Notice>
       ) : (
-        <p className="notice tone-proceed page-notice">
+        <Notice tone="proceed">
           The hub is running, with {view.listening} listening. A message is
           handed to whoever listens as the name it is for, as it is recorded.
-        </p>
+        </Notice>
       )}
 
       {view.messages.length === 0 ? (
-        <Card title="Messages">
-          <p className="card-empty">
-            No agent has sent a message yet. An agent sends one with the{' '}
-            <code>agent_send</code> tool; a person, with{' '}
-            <code>looprig hub send &lt;to&gt; &lt;text&gt;</code>.
-          </p>
-        </Card>
+        <Section title="Messages">
+          <Empty title="No agent has sent a message yet.">
+            An agent sends one with the{' '}
+            <code className="font-mono text-secondary">agent_send</code> tool; a
+            person, with{' '}
+            <code className="font-mono break-words text-secondary">
+              looprig hub send &lt;to&gt; &lt;text&gt;
+            </code>
+            .
+          </Empty>
+        </Section>
       ) : (
         <>
-          <Card
-            title="Who is talking to whom"
-            aside={`${view.agents.length} agents · the newest ${view.messages.length} messages`}
-            className="span-7"
-          >
-            <div className="agents-diagram">
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                nodeTypes={NODE_TYPES}
-                fitView
-                fitViewOptions={FIT}
-                minZoom={0.3}
-                maxZoom={1.5}
-                nodesDraggable={false}
-                nodesConnectable={false}
-                edgesFocusable={false}
-                onNodeClick={(_event, node) => {
-                  select(node.id);
-                }}
-                onPaneClick={() => {
-                  if (selected !== null) select(null);
-                }}
-                aria-label="Agents, and the messages between them"
-              >
-                <Background
-                  variant={BackgroundVariant.Dots}
-                  gap={18}
-                  size={1}
-                />
-                <Controls showInteractive={false} position="bottom-right" />
-              </ReactFlow>
-            </div>
-          </Card>
-
-          <Card title="Agents" className="span-5">
-            <div className="table-wrap">
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th scope="col">Agent</th>
-                    <th scope="col" className="is-number">
-                      Sent
-                    </th>
-                    <th scope="col" className="is-number">
-                      Received
-                    </th>
-                    <th scope="col">Last heard</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.agents.map(agent => (
-                    <tr
-                      key={agent.name}
-                      className={agent.name === selected ? 'is-on' : undefined}
-                      aria-selected={agent.name === selected}
-                      onClick={() => {
-                        select(agent.name);
-                      }}
-                    >
-                      <td>{agent.name}</td>
-                      <td className="is-number">{agent.sent}</td>
-                      <td className="is-number">{agent.received}</td>
-                      <td className="quiet" title={fullTime(agent.lastAt)}>
-                        {fullTime(agent.lastAt)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-
-          <Card
-            title="Tasks handed over"
-            aside="Messages that name the same task"
-          >
-            {view.tasks.length === 0 ? (
-              <p className="card-empty">
-                No message has named a task. One that does, with{' '}
-                <code>task_id</code>, starts a row here: who handed it to whom,
-                and whether they have answered.
-              </p>
-            ) : (
-              <div className="table-wrap">
-                <table className="grid">
-                  <thead>
-                    <tr>
-                      <th scope="col">Task</th>
-                      <th scope="col">Handed by</th>
-                      <th scope="col">To</th>
-                      <th scope="col">Standing</th>
-                      <th scope="col" className="is-number">
-                        Messages
-                      </th>
-                      <th scope="col">Last message</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {view.tasks.map(handed => (
-                      <tr
-                        key={handed.id}
-                        className={handed.id === task ? 'is-on' : undefined}
-                        aria-selected={handed.id === task}
-                        onClick={() => {
-                          setTask(handed.id === task ? null : handed.id);
-                        }}
-                      >
-                        <td>{handed.id}</td>
-                        <td>{handed.from}</td>
-                        <td>{handed.to}</td>
-                        <td>
-                          <span
-                            className={
-                              handed.answered
-                                ? 'chip tone-proceed'
-                                : 'chip tone-caution'
-                            }
-                          >
-                            {handed.answered ? 'Answered' : 'No answer yet'}
-                          </span>
-                        </td>
-                        <td className="is-number">{handed.messages}</td>
-                        <td className="quiet" title={fullTime(handed.lastAt)}>
-                          {fullTime(handed.lastAt)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <div className="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start">
+            <Section
+              title="Who is talking to whom"
+              aside={`${view.agents.length} agents · the newest ${view.messages.length} messages`}
+              flush
+              className="lg:flex-7"
+            >
+              <div className="dw-agents h-[clamp(300px,46vh,460px)] bg-secondary">
+                <ReactFlow
+                  nodes={nodes}
+                  edges={edges}
+                  nodeTypes={NODE_TYPES}
+                  fitView
+                  fitViewOptions={FIT}
+                  minZoom={0.3}
+                  maxZoom={1.5}
+                  nodesDraggable={false}
+                  nodesConnectable={false}
+                  edgesFocusable={false}
+                  onNodeClick={(_event, node) => {
+                    select(node.id);
+                  }}
+                  onPaneClick={() => {
+                    if (selected !== null) select(null);
+                  }}
+                  aria-label="Agents, and the messages between them"
+                >
+                  <Controls showInteractive={false} position="bottom-right" />
+                </ReactFlow>
               </div>
-            )}
-          </Card>
+            </Section>
 
-          <Card
+            <TableCard size="sm" className="min-w-0 lg:flex-5">
+              <TableCardHeader title="Agents" />
+              <Table
+                aria-label="Agents"
+                selectionMode="single"
+                selectedKeys={selected === null ? [] : [selected]}
+                onSelectionChange={keys => {
+                  go({page: 'agents', agent: chosen(keys)});
+                }}
+              >
+                <TableHeader>
+                  <TableHead id="agent" label="Agent" isRowHeader />
+                  <TableHead id="sent" label="Sent" align="right" />
+                  <TableHead id="received" label="Received" align="right" />
+                  <TableHead id="last" label="Last heard" />
+                </TableHeader>
+                <TableBody>
+                  {view.agents.map(agent => (
+                    <TableRow key={agent.name} id={agent.name} className={ROW}>
+                      <TableCell className="font-mono font-medium break-all text-primary">
+                        {agent.name}
+                      </TableCell>
+                      <TableCell align="right" className="tabular-nums">
+                        {agent.sent}
+                      </TableCell>
+                      <TableCell align="right" className="tabular-nums">
+                        {agent.received}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <span title={fullTime(agent.lastAt)}>
+                          {fullTime(agent.lastAt)}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableCard>
+          </div>
+
+          <TableCard size="sm" className="min-w-0">
+            <TableCardHeader
+              title="Tasks handed over"
+              description="Messages that name the same task"
+            />
+            {view.tasks.length === 0 ? (
+              <Empty title="No message has named a task.">
+                One that does, with{' '}
+                <code className="font-mono text-secondary">task_id</code>,
+                starts a row here: who handed it to whom, and whether they have
+                answered.
+              </Empty>
+            ) : (
+              <Table
+                aria-label="Tasks handed over"
+                selectionMode="single"
+                selectedKeys={task === null ? [] : [task]}
+                onSelectionChange={keys => {
+                  setTask(chosen(keys));
+                }}
+              >
+                <TableHeader>
+                  <TableHead id="task" label="Task" isRowHeader />
+                  <TableHead id="from" label="Handed by" />
+                  <TableHead id="to" label="To" />
+                  <TableHead id="standing" label="Standing" />
+                  <TableHead id="messages" label="Messages" align="right" />
+                  <TableHead id="last" label="Last message" />
+                </TableHeader>
+                <TableBody>
+                  {view.tasks.map(handed => (
+                    <TableRow key={handed.id} id={handed.id} className={ROW}>
+                      <TableCell className="font-mono font-medium break-all text-primary">
+                        {handed.id}
+                      </TableCell>
+                      <TableCell className="font-mono">{handed.from}</TableCell>
+                      <TableCell className="font-mono">{handed.to}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <ToneBadge
+                          tone={handed.answered ? 'proceed' : 'caution'}
+                        >
+                          {handed.answered ? 'Answered' : 'No answer yet'}
+                        </ToneBadge>
+                      </TableCell>
+                      <TableCell align="right" className="tabular-nums">
+                        {handed.messages}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <span title={fullTime(handed.lastAt)}>
+                          {fullTime(handed.lastAt)}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </TableCard>
+
+          <Section
             title={
               selected === null
                 ? 'Messages'
@@ -447,34 +503,41 @@ export function AgentsPage({
             aside={
               <>
                 {task !== null && (
-                  <button
-                    type="button"
-                    className="chip-button is-on"
-                    onClick={() => {
+                  <Button
+                    color="secondary"
+                    size="xs"
+                    iconTrailing={XClose}
+                    aria-label={`task ${task} ×`}
+                    onPress={() => {
                       setTask(null);
                     }}
                   >
-                    task {task} ×
-                  </button>
-                )}{' '}
-                Showing {shown.length} of {view.messages.length}, newest first
+                    <span className="block max-w-40 truncate font-mono">
+                      task {task}
+                    </span>
+                  </Button>
+                )}
+                <span>
+                  Showing {shown.length} of {view.messages.length}, newest first
+                </span>
               </>
             }
+            flush
           >
             {shown.length === 0 ? (
-              <p className="card-empty">
-                No message matches. Choose another agent or task, or none.
-              </p>
+              <Empty title="No message matches.">
+                Choose another agent or task, or none.
+              </Empty>
             ) : (
-              <ol className="record-list">
+              <ol className="divide-y divide-secondary">
                 {shown.map(message => (
                   <Message key={message.seq} message={message} go={go} />
                 ))}
               </ol>
             )}
-          </Card>
+          </Section>
         </>
       )}
-    </PageFrame>
+    </Page>
   );
 }

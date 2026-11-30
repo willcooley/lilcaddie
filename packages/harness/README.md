@@ -51,7 +51,14 @@ Tests never touch the real home directory: `clearLooprigEnv()` points
 the user calls `stubHome()` from `@looprig/testing`.
 
 `flows/` holds the eight built-in flows, and `flows/shared/` the gates and
-the commands they share. Each flow folder is installed into a project as it is; the root README,
+the commands they share. Two phases are written once and placed in each code
+flow: the security review (`scripts/flows/security-phase.cjs`) and the
+accessibility check (`scripts/flows/accessibility-phase.cjs`), whose gates
+stand down for work with no user interface. The visual review
+(`scripts/flows/visual.cjs`) is a command and a skill every flow shares; its
+header lists the published rules it is written from, and it records evidence
+of kind `visual-review`, which the viewer reads (`packages/viewer/src/visuals.ts`;
+`apps/cli/src/visual_review.test.ts` holds the two to one form). Each flow folder is installed into a project as it is; the root README,
 "Flows", says what each does. The flows are driven end to end in
 `src/flows.test.ts`.
 

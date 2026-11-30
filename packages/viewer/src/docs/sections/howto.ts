@@ -1,0 +1,550 @@
+/** The guide's How-to section: one task per topic, each with the lines to type. */
+import {
+  bullets,
+  code,
+  note,
+  steps,
+  table,
+  text,
+  topic,
+  type DocSection,
+} from '../model.js';
+
+export const HOWTO: DocSection = {
+  id: 'howto',
+  title: 'How-to guides',
+  lead: 'One task per guide, each with the lines to type. Most of what you will want to change is data in `.looprig/`, and needs no code.',
+  topics: [
+    topic(
+      'howto-start',
+      'Start a piece of work',
+      text('In your harness, with a flow’s command:'),
+      code(
+        'text',
+        '/looprig-feature Export the orders table as CSV',
+        'In the harness'
+      ),
+      text('Or in a terminal, naming any loop the project defines:'),
+      code(
+        'sh',
+        [
+          'looprig loops                                   # what can be started',
+          'looprig start feature --goal "Export the orders table as CSV"',
+          'looprig status                                  # the first phase, and what it asks',
+        ].join('\n')
+      ),
+      text(
+        'A checkout has one live run at a time. `looprig start <loop> --force` aborts the live run first. To work on two things at once, use a git worktree for each: every checkout has its own record, and the dashboard’s **Work in this one** page shows them side by side.'
+      )
+    ),
+    topic(
+      'howto-continue',
+      'Continue in another session, or another harness',
+      text(
+        'Nothing has to be handed over. The run is in looprig’s record, not in the session.'
+      ),
+      steps(
+        'Open any harness you set up, in the same repository.',
+        'Type `/looprig-next`, or just ask the agent to continue. Its first call, `loop_status`, tells it the phase, what to do now, the checks, and what earlier sessions learned.',
+        'To look without changing anything, use `/looprig-status` in the harness or `looprig status` in a terminal.'
+      )
+    ),
+    topic(
+      'howto-approve',
+      'Approve, reject or end a waiting run',
+      code(
+        'sh',
+        [
+          'looprig status                                # why it waits',
+          'looprig approve                               # the current run continues',
+          'looprig approve <run-id> --note "Reviewed the diff"',
+          'looprig approve <decision-id>                 # one pending decision',
+          'looprig reject <decision-id> --note "Keep the old schema"',
+          'looprig abort --reason "Superseded"           # end it instead',
+        ].join('\n')
+      ),
+      text(
+        'Approving a run that was handed to you lets it continue from the phase it stopped in. These commands are yours alone: run from inside an agent, they are refused. The dashboard shows the exact line for each thing that waits, with a Copy button.'
+      )
+    ),
+    topic(
+      'howto-protect',
+      'Stop an agent rewriting its own tests',
+      text(
+        'Name the paths a phase must leave unchanged with `protect`. looprig hashes them when the phase begins and fails the phase if they differ when it ends. With hooks installed, the edit is refused before it is made.'
+      ),
+      code(
+        'json',
+        [
+          '{',
+          '  "id": "fix",',
+          '  "instructions": "Fix the bug without changing the test.",',
+          '  "protect": ["test/**"],',
+          '  "gates": [{"type": "command", "run": "npm test"}]',
+          '}',
+        ].join('\n'),
+        'A phase in .looprig/loops/<name>.json'
+      )
+    ),
+    topic(
+      'howto-allow',
+      'Keep a phase to the files it is about',
+      text(
+        '`allow` is the inverse of `protect`: the only paths that may change during the phase. Anything else that changed fails the phase. It needs a git repository.'
+      ),
+      code(
+        'json',
+        [
+          '{',
+          '  "id": "write-docs",',
+          '  "instructions": "Document the new endpoint.",',
+          '  "allow": ["docs/**", "README.md"],',
+          '  "gates": [{"type": "file", "path": "docs/api/*.md"}]',
+          '}',
+        ].join('\n'),
+        'A phase in .looprig/loops/<name>.json'
+      )
+    ),
+    topic(
+      'howto-observed',
+      'Require proof that a command really passed',
+      text(
+        'Evidence recorded with `evidence add` is the agent’s word: “the tests pass” is a sentence it wrote. A gate with `"observed": true` counts only a command looprig ran itself:'
+      ),
+      code(
+        'json',
+        '{"type": "evidence", "kind": "test-run", "observed": true, "commands": ["npm test"]}',
+        'A gate'
+      ),
+      code('sh', 'looprig observe --kind test-run -- npm test'),
+      bullets(
+        'looprig records the exit code it saw and a fingerprint of the working tree. The run counts only while **nothing has been edited since**, which needs a git repository; `"fresh": false` drops that.',
+        '`commands` names the run the gate asks for. Without it, any observed command of that kind counts, and `looprig observe --kind test-run -- true` exits 0.',
+        'A run that proves little is flagged: no tests ran, or the command selects part of a suite. `"rejectWeak": true` refuses it.',
+        'An agent does the same with the `evidence_observe` tool. With hooks installed, an agent that starts the command in its own shell is refused once and told the line to run instead.'
+      ),
+      text(
+        'A `command` gate is the alternative where looprig should run the command at the gate, every time. Observed evidence is for a run that is expensive, or that has to have happened at a particular point.'
+      )
+    ),
+    topic(
+      'howto-invariants',
+      'Keep every run away from a file',
+      text(
+        '`protect` belongs to a phase, and a loop file can leave it out. An invariant belongs to the project and holds in every phase of every loop:'
+      ),
+      code(
+        'json',
+        '{"invariants": {"protect": [".env", "pnpm-lock.yaml", "infra/prod/**"]}}',
+        '.looprig/config.json'
+      ),
+      text(
+        'The files are compared with how they stood when the run started, so a change cannot be hidden by moving to another phase. When a run really must change one, a person says so, from their own terminal:'
+      ),
+      code(
+        'sh',
+        'looprig break-glass --reason "This run rotates the staging secret." --path .env --minutes 30'
+      ),
+      text(
+        'That overrides the invariant for one run, for the paths named, until it expires: an hour unless you say, a day at most. Each accepted change is recorded with the reason.'
+      )
+    ),
+    topic(
+      'howto-policy',
+      'Change how forgiving a step is',
+      text(
+        'By default a phase may fail its gates 3 times and be retried; the fourth failure escalates the run to a person. A run stops after 30 gate evaluations in total. Change the defaults for the project:'
+      ),
+      code(
+        'json',
+        [
+          '{',
+          '  "policy": {',
+          '    "retry": 3,',
+          '    "then": "escalate",',
+          '    "maxIterations": 30,',
+          '    "stallAfter": 0',
+          '  }',
+          '}',
+        ].join('\n'),
+        '.looprig/config.json'
+      ),
+      table(
+        ['To', 'Set'],
+        [
+          'Give one phase more or fewer retries',
+          '`"onFail": {"retry": 5, "then": "escalate"}` on the phase',
+        ],
+        [
+          'Send a failing phase back to an earlier one',
+          '`"onFail": {"retry": 2, "then": {"goto": "plan"}}`',
+        ],
+        ['End the run instead of asking a person', '`"then": "abort"`'],
+        [
+          'Give one loop a bigger total',
+          '`"budget": {"maxIterations": 50}` on the loop',
+        ],
+        [
+          'Stop retrying when nothing changes',
+          '`"stallAfter": 3`: three identical failures running escalate at once',
+        ]
+      )
+    ),
+    topic(
+      'howto-try-gate',
+      'Try a gate before it can block',
+      text(
+        'A new gate that blocks correct work costs more than it saves. Put it in observe mode first:'
+      ),
+      code(
+        'json',
+        '{"type": "custom", "name": "license-check", "mode": "observe"}',
+        'A gate'
+      ),
+      text(
+        'It is evaluated and recorded exactly as it would be, and never blocks. Read what it has been saying, and remove `mode` when it is right:'
+      ),
+      code('sh', 'looprig ledger query --kind gates.*'),
+      note(
+        'Decide beforehand when that will be. A gate left in observe mode for good checks nothing.'
+      )
+    ),
+    topic(
+      'howto-custom-gate',
+      'Check something no built-in gate does',
+      text(
+        'A custom gate is a file, `.looprig/gates/<name>.mjs`, whose default export decides pass or fail. A loop refers to it by the file’s name.'
+      ),
+      code(
+        'js',
+        [
+          'export default async (context, gate) => {',
+          "  const result = await context.exec('npm run coverage --silent');",
+          '  const percent = Number(/(\\d+(\\.\\d+)?)%/.exec(result.output)?.[1]);',
+          '  const wanted = Number(gate.options.percent ?? 80);',
+          '  return {',
+          '    pass: percent >= wanted,',
+          "    message: 'Coverage is ' + percent + '%; ' + wanted + '% is required. Add tests for the uncovered lines.',",
+          '  };',
+          '};',
+        ].join('\n'),
+        '.looprig/gates/coverage-above.mjs'
+      ),
+      code(
+        'json',
+        '{"type": "custom", "name": "coverage-above", "options": {"percent": 85}}',
+        'A gate'
+      ),
+      table(
+        ['`context.`', 'Gives'],
+        ['`root`', 'Absolute path of the repository'],
+        ['`phase`', 'The current phase’s definition'],
+        [
+          '`exec(command, options)`',
+          'Runs a shell command; resolves to `{code, timedOut, output}`',
+        ],
+        [
+          '`evidence(kind, scope)`',
+          'Evidence records of that kind, in this `phase` or `run`',
+        ],
+        ['`outputs()`', 'Outputs recorded so far in this run'],
+        ['`approvals()`', 'Human approvals granted in this phase'],
+        [
+          '`artifact(name)`',
+          'The latest render of an artifact: `{path, sha256}` or null',
+        ],
+        [
+          '`fingerprint()`',
+          'The working tree’s fingerprint now, or null outside git',
+        ],
+        [
+          '`changes()`',
+          'Files changed since the phase began, or null if unknowable',
+        ],
+        [
+          '`memories(prefix)`',
+          'Active repository memories whose key starts with `prefix`',
+        ]
+      ),
+      bullets(
+        '**The message is a prompt.** The agent reads it, so say what is wrong and what to do.',
+        '**It fails closed.** A gate that throws, has a syntax error or returns anything but `{pass, message}` is a failed gate.',
+        '**When it cannot judge at all**, because a tool is missing, return `{pass: false, evaluated: false, message}`: the run goes to a person instead of spending retries.',
+        '**An edit stops the runs it was judging**, until the file is put back or a person runs `looprig repin`.'
+      )
+    ),
+    topic(
+      'howto-signoff',
+      'Require a person’s sign-off',
+      text(
+        'Add an `approval` gate to the phase that must not pass without you:'
+      ),
+      code(
+        'json',
+        [
+          '{',
+          '  "id": "ship",',
+          '  "instructions": "Summarise what changed and wait for approval.",',
+          '  "gates": [{"type": "approval"}]',
+          '}',
+        ].join('\n'),
+        'A phase'
+      ),
+      text(
+        'When the run reaches it, the agent is told to stop and the run shows under “Waiting on you”. `looprig approve` lets it through.'
+      )
+    ),
+    topic(
+      'howto-route',
+      'Chain loops together',
+      text(
+        'Without an orchestrator, you start each loop by name. With `.looprig/orchestrator.json`, looprig chooses the next loop from what has been recorded. Routes are tried in order and the first whose `when` holds wins. A route goes to a loop, to `$done` or to `$halt`.'
+      ),
+      table(
+        ['Condition', 'True when'],
+        [
+          '`{"output": "triage.kind", "equals": "bug"}`',
+          'That loop recorded that output',
+        ],
+        ['`{"run": "bugfix", "status": "completed"}`', 'Such a run happened'],
+        [
+          '`{"last": "bugfix", "status": "failed"}`',
+          'The most recent run is that',
+        ],
+        ['`{"artifact": "report"}`', 'It is rendered and unedited'],
+        ['`{"file": "docs/adr/*.md"}`', 'A file matches'],
+        [
+          '`{"gate": {"type": "command", "run": "npm test"}}`',
+          'That gate passes',
+        ],
+        ['`{"all": [...]}`, `{"any": [...]}`, `{"not": ...}`', 'Combinators']
+      ),
+      code(
+        'sh',
+        [
+          'looprig route --dry-run   # which route would match, and why; changes nothing',
+          'looprig route             # take it',
+          'looprig reset             # after $done or a halt: begin a new piece of work',
+        ].join('\n')
+      ),
+      text(
+        'Routing happens only between runs. If the same route would be taken twice with nothing changed in between, the orchestrator halts instead of looping. [A triage loop that routes](#examples-routing) is a complete example.'
+      )
+    ),
+    topic(
+      'howto-report',
+      'Produce a report from the record',
+      text(
+        'An artifact is a file rendered from the record of a run. Two files define one: where it goes, and its template.'
+      ),
+      code(
+        'json',
+        '{"output": "docs/runs/{{run.id}}.md", "template": "report.md"}',
+        '.looprig/artifacts/report.json'
+      ),
+      code(
+        'markdown',
+        [
+          '# {{loop.name}} — {{run.id}}',
+          '',
+          '**Goal:** {{run.goal}}',
+          '',
+          '{{#each phases}}- [{{state}}] {{title}}',
+          '{{/each}}',
+          '## Evidence',
+          '',
+          '{{#each evidence}}- {{kind}}: {{summary}}',
+          '{{else}}None recorded.',
+          '{{/each}}',
+        ].join('\n'),
+        '.looprig/artifacts/report.md'
+      ),
+      text(
+        'Name it in a phase to have it rendered, and gate on it to require it:'
+      ),
+      code(
+        'json',
+        [
+          '{',
+          '  "id": "report",',
+          '  "artifacts": ["report"],',
+          '  "gates": [{"type": "artifact", "name": "report"}]',
+          '}',
+        ].join('\n'),
+        'A phase'
+      ),
+      text(
+        'A template can read `run`, `loop`, `phases`, `decisions`, `evidence`, `outputs` and `ledger`. It has values, a few filters (`json`, `len`, `upper`, `lower`, `trim`, `mark`, `passfail`) and `each`, `if` and `unless` blocks. It has no clock and no I/O, which is what makes a render reproducible.'
+      ),
+      note(
+        'Never edit a rendered artifact: an edited report fails its gate. Record what is missing and render again. `looprig artifact verify` checks every one.'
+      )
+    ),
+    topic(
+      'howto-sync',
+      'Give every harness the same skill or command',
+      text(
+        'Each harness reads skills and commands from its own folders, in its own format. Keep one copy in `.looprig/` and let `sync` write the rest.'
+      ),
+      code(
+        'markdown',
+        [
+          '---',
+          'description: Fix a numbered issue',
+          '---',
+          'Fix issue $ARGUMENTS. Start with loop_status.',
+        ].join('\n'),
+        '.looprig/commands/fix-issue.md'
+      ),
+      code(
+        'sh',
+        [
+          'looprig sync            # write the harness files',
+          'looprig sync --check    # exit 2 if any of them has drifted; for CI',
+        ].join('\n')
+      ),
+      bullets(
+        'A skill is a folder, `.looprig/skills/<name>/SKILL.md`, plus any files beside it. A phase names the skill an agent should use with `"skill": "<name>"`.',
+        '`sync` records what it wrote in `.looprig/sync.lock.json`. It will not overwrite a file it did not write, or one edited after it wrote it; `--force` replaces them.',
+        'Commit the lockfile and the generated files, so a clone works without running anything.',
+        'To pull commands from another repository, declare them in `agents.toml` and run `looprig commands install`.'
+      )
+    ),
+    topic(
+      'howto-memory',
+      'Keep a lesson for later sessions',
+      code(
+        'sh',
+        [
+          'looprig memory add "Integration tests need the local database started first." --kind learning',
+          'looprig memory add "Never edit generated files under api/gen." --kind warning --scope "path:api/gen/**"',
+          'looprig memory recall "database"',
+        ].join('\n')
+      ),
+      table(
+        ['Scope', 'Shown'],
+        ['`repo` (the default)', 'In every session in this repository'],
+        ['`loop:<name>`', 'To runs of that loop'],
+        [
+          '`path:<glob>`',
+          'When an agent is about to work on a file that matches',
+        ]
+      ),
+      text(
+        'An agent does the same with `memory_write` and `memory_recall`. Kinds are `fact`, `correction`, `decision`, `learning`, `preference` and `warning`. Writing under a `--key` that exists replaces that memory.'
+      )
+    ),
+    topic(
+      'howto-verify',
+      'Check the record is what happened',
+      code(
+        'sh',
+        [
+          'looprig ledger verify                        # no event was edited; prints the head hash',
+          'looprig ledger verify --expect-head 9f2c…e41a  # and it is still the history you kept',
+          'looprig conformance                          # nine numbered checks; exits 2 if any fails',
+        ].join('\n')
+      ),
+      text(
+        'Each event carries the hash of the one before, so an edited event breaks every hash after it. That proves the events agree with each other. It cannot prove they are the events you had last week: someone who can write the file can rebuild the whole chain. What settles that is a head hash kept **somewhere the store’s writers cannot reach**: a commit message, a ticket, a report in git. `approve`, `break-glass` and `repin` print the head when a person acts.'
+      ),
+      text('To have what you approve signed:'),
+      code(
+        'sh',
+        [
+          'looprig key init      # an Ed25519 key in ~/.looprig/keys; give it a passphrase',
+          'looprig key enroll    # adds your public key to .looprig/approvers.json; commit it',
+        ].join('\n')
+      ),
+      note(
+        'With a passphrase, looprig asks for it at the terminal each time and takes it from nowhere else, so an agent that reads the key file cannot sign with it. Without one, a signature shows only that the key was used.'
+      )
+    ),
+    topic(
+      'howto-drift',
+      'Continue a run that stopped because its rules changed',
+      text(
+        'A run records the hash of its loop, the policy and invariants in `config.json`, and every custom gate it uses. If any of them changes while the run is in progress, the run stops: otherwise the shortest way past a failing gate would be to edit the gate.'
+      ),
+      table(
+        ['What changed', 'Do'],
+        ['By accident', 'Put the file back. The run continues'],
+        [
+          'The policy, an invariant, a custom gate, or the approvers, on purpose',
+          '`looprig repin`: a person accepts the change for that run, and it is recorded',
+        ],
+        [
+          'The loop file itself',
+          '`looprig abort`, then start another run. A changed loop cannot be accepted',
+        ]
+      )
+    ),
+    topic(
+      'howto-test-proof',
+      'Make the flows’ test gates prove more',
+      text(
+        'A gate that only sees an exit code cannot tell a crash from a failing test. Tell a flow where your commands write their reports, and its gates read them: JUnit XML, CTRF, Jest or Vitest JSON and Playwright JSON are understood, with no package to install.'
+      ),
+      code(
+        'sh',
+        [
+          'looprig flow install feature --force \\',
+          '  --set test_command="node --test --test-reporter=junit --test-reporter-destination=reports/tests.xml" \\',
+          '  --set test_report="reports/tests.xml"',
+        ].join('\n')
+      ),
+      text(
+        'With a report, the run carries proof from phase to phase: where tests are written they must fail, and their names are recorded; where they must pass, each recorded test must be in the report as passed, under the same name. One that was deleted, skipped or renamed fails the gate.'
+      )
+    ),
+    topic(
+      'howto-scanners',
+      'Set up, change or do without the security scanners',
+      text(
+        'The security phase of every code flow runs Semgrep, Trivy and Gitleaks by default. looprig does not install them: `setup` and `flow install` name the ones that are missing.'
+      ),
+      code(
+        'sh',
+        [
+          'looprig flow install feature --force --set sast_command="semgrep scan --config p/python --error --metrics=off ."',
+          'looprig flow install feature --force --set secrets_command=""   # do without Gitleaks',
+          'looprig flow install feature --force --no-scanners              # do without all of them',
+        ].join('\n')
+      ),
+      text(
+        'A scanner that is not installed fails its gate with a message saying so. It is never taken as “no findings”. Without scanners the security phase rests on the written review alone, and its gate says so each time.'
+      )
+    ),
+    topic(
+      'howto-many',
+      'Watch several repositories and worktrees',
+      code(
+        'sh',
+        [
+          'looprig view --add ~/code/shop-api',
+          'looprig view --add ~/code/shop-web',
+          'looprig view',
+        ].join('\n')
+      ),
+      text(
+        '**Applications** then shows each repository with one sentence on how its work stands. **Work in this one** shows a repository checkout by checkout: the branch each is on, the run going on there, and how many files are changed and not committed. Opening a checkout shows every page for that checkout, with a strip across the top saying so.'
+      )
+    ),
+    topic(
+      'howto-help',
+      'Find out how to do something else',
+      code(
+        'sh',
+        [
+          'looprig ask "how do I write a custom gate?"',
+          'looprig ask "how do I write a custom gate?" --more   # the whole section',
+          'looprig <command> --help',
+          'looprig doctor',
+        ].join('\n')
+      ),
+      text(
+        '`ask` is a search of looprig’s own guide, not a model: the same question gets the same answer, with no network. In a harness, `/looprig-help <question>` has the agent run it and answer from what it prints.'
+      )
+    ),
+  ],
+};
