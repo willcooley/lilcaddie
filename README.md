@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="site/looprig.svg" width="96" height="96" alt="looprig" />
+</p>
+
 # looprig
 
 The control plane for coding agents: loop state, gates and memory, kept

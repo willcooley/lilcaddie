@@ -1181,7 +1181,8 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'nothing',
     run: async ({io}) => {
       const root = findProjectRoot(io.cwd);
-      await stopHelpersIfAny(root);
+      // No helper was started here: Docker is not asked, and need not be running.
+      if (readHelperEndpoint(root) !== null) await stopHelpersIfAny(root);
       io.out(
         clearSandboxSetting(root)
           ? `Commands and hooks here use the repository’s own store again. The sandbox’s record is still in the Docker volume ${sandboxStateVolume(root)}; \`docker volume rm\` deletes it. Your harness’s MCP entry is not changed: \`looprig update\` rewrites it.`
