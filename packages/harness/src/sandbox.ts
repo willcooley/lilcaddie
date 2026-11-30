@@ -181,18 +181,55 @@ export const SANDBOX_PROTECTED_PATHS: readonly string[] = [
   `${PROJECT_DIR}/orchestrator.json`,
   `${PROJECT_DIR}/approvers.json`,
   `${PROJECT_DIR}/sandbox.json`,
-  '.claude/settings.json',
-  '.claude/settings.local.json',
+  // What `looprig sync` copies into each harness, and its record of them.
+  `${PROJECT_DIR}/skills`,
+  `${PROJECT_DIR}/commands`,
+  `${PROJECT_DIR}/sync.lock.json`,
+  // Each harness's own folder, whole: its settings name commands the
+  // harness starts on this machine, and its skills, commands and agents are
+  // what the next session here is told. Whole, and not file by file: a file
+  // mounted read-only inside a writable folder is got round by renaming the
+  // folder and making another, which a folder at the root cannot be.
+  '.claude',
+  '.codex',
+  '.gemini',
+  '.opencode',
+  '.cursor',
+  // An editor's tasks and settings, and hooks kept in the tree.
+  '.vscode',
+  '.husky',
   '.mcp.json',
-  '.codex/config.toml',
-  '.codex/hooks.json',
-  '.gemini/settings.json',
   'opencode.json',
-  '.opencode/plugins',
+  'opencode.jsonc',
   'agents.toml',
+  // What every later session in this repository reads as its instructions.
+  'CLAUDE.md',
+  'AGENTS.md',
+  'GEMINI.md',
+  // What tells git to run a filter, or where a submodule comes from.
+  '.gitattributes',
+  '.gitmodules',
+  '.envrc',
   '.git/config',
+  '.git/config.worktree',
   '.git/hooks',
+  '.git/info',
 ];
+
+/**
+ * Folders that hold protected paths and must themselves stay writable: git
+ * writes its locks and objects in one, and looprig its record and reports
+ * in the other. A file mounted read-only inside one of them is got round by
+ * renaming the folder and making another in its place, and no mount stops
+ * that. So what cannot be prevented is found out: each is known by the
+ * file system's own number for it, and a run that ends with another folder
+ * under the same name has replaced it. See {@link executableSurface}.
+ */
+const SANDBOX_WATCHED_FOLDERS: readonly string[] = ['.git', PROJECT_DIR];
+
+/** How a watched folder's own identity is named among the surface's paths. */
+const folderItself = (relative: string): string =>
+  `${relative} (the folder itself)`;
 
 /** Files hashed under one protected directory before the rest are left out. */
 const MAX_SURFACE_FILES = 2_000;
@@ -258,17 +295,33 @@ export function executableSurface(root: string): ReadonlyMap<string, string> {
       }
       const entries = fs
         .readdirSync(file, {recursive: true, withFileTypes: true})
-        .filter(entry => entry.isFile())
-        .map(entry => path.join(entry.parentPath, entry.name))
-        .sort()
-        .slice(0, MAX_SURFACE_FILES);
+        // A link counts too, by where it points: one left among the hooks
+        // is run as what it leads to.
+        .filter(entry => entry.isFile() || entry.isSymbolicLink())
+        .map(entry => ({
+          at: path.join(entry.parentPath, entry.name),
+          link: entry.isSymbolicLink(),
+        }))
+        .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+      if (entries.length > MAX_SURFACE_FILES) {
+        // More than is hashed: said to be so, and never taken for the same.
+        surface.set(
+          relative,
+          `too many files to vouch for (${entries.length})`
+        );
+        continue;
+      }
       surface.set(
         relative,
         sha256(
           entries
             .map(
               entry =>
-                `${path.relative(file, entry).split(path.sep).join('/')}\0${sha256(fs.readFileSync(entry))}`
+                `${path.relative(file, entry.at).split(path.sep).join('/')}\0${
+                  entry.link
+                    ? `link to ${fs.readlinkSync(entry.at)}`
+                    : sha256(fs.readFileSync(entry.at))
+                }`
             )
             .join('\n')
         )
@@ -276,6 +329,15 @@ export function executableSurface(root: string): ReadonlyMap<string, string> {
     } catch (error) {
       // What cannot be read cannot be vouched for: it counts as changed.
       surface.set(relative, `unreadable: ${errorChain(error)}`);
+    }
+  }
+  for (const relative of SANDBOX_WATCHED_FOLDERS) {
+    try {
+      const stat = fs.lstatSync(path.join(root, relative), {bigint: true});
+      if (!stat.isDirectory()) continue;
+      surface.set(folderItself(relative), `${stat.dev}:${stat.ino}`);
+    } catch {
+      // Not there: there is no folder to have been replaced.
     }
   }
   return surface;
@@ -296,6 +358,16 @@ export function surfaceChanges(
     if (was === is) continue;
     changes.push(
       `${relative} (${was === undefined ? 'created' : is === undefined ? 'removed' : 'changed'})`
+    );
+  }
+  for (const relative of SANDBOX_WATCHED_FOLDERS) {
+    const was = before.get(folderItself(relative));
+    const is = after.get(folderItself(relative));
+    // Made during the run where there was none is ordinary (`git init`);
+    // another folder under the same name is not.
+    if (was === undefined || was === is) continue;
+    changes.push(
+      `${relative} (${is === undefined ? 'removed' : 'replaced by another folder of the same name: nothing in it is as it was mounted, whatever it now holds'})`
     );
   }
   return changes;

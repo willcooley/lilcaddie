@@ -391,10 +391,21 @@ export function openProject(
      * code that made the definitions itself, as a test does.
      */
     readonly requireTrust?: boolean | undefined;
+    /**
+     * False for a caller that only looks: where the project has no store
+     * yet, none is made, and what is asked is answered from an empty one
+     * held in memory. A viewer passes it, so that asking to see a project
+     * never writes a file into it.
+     */
+    readonly createStore?: boolean | undefined;
   } = {}
 ): OpenProject {
   const project = loadProject(start);
-  const store: Store = openStore(project.storeFile);
+  const store: Store = openStore(
+    options.createStore === false && !fs.existsSync(project.storeFile)
+      ? ':memory:'
+      : project.storeFile
+  );
   try {
     const engine = new Engine({
       store,

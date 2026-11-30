@@ -52,7 +52,9 @@ import {
 import {
   EXIT_NOT_YET,
   EXIT_OK,
+  SYNC_AFTER_TRUST,
   UsageError,
+  unsyncable,
   type CliIo,
   type Command,
   whoami,
@@ -442,12 +444,19 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
         io.out(`✓ ${declared} command(s) from ${AGENTS_TOML} installed.`);
         printCommands(io, commands, false);
       }
-      const synced = syncHarnesses(root, {harnesses});
-      io.out(
-        synced.entries.length === 0
-          ? '· No skills or commands to write out yet.'
-          : `✓ ${synced.skills.length} skill(s) and ${synced.commands.length} command(s) of this repository written out for each harness.`
-      );
+      const unread = unsyncable(io, root);
+      if (unread === null) {
+        const synced = syncHarnesses(root, {harnesses});
+        io.out(
+          synced.entries.length === 0
+            ? '· No skills or commands to write out yet.'
+            : `✓ ${synced.skills.length} skill(s) and ${synced.commands.length} command(s) of this repository written out for each harness.`
+        );
+      } else {
+        io.out(
+          `· This repository's skills and commands were not written out for the harnesses. ${unread} ${SYNC_AFTER_TRUST}`
+        );
+      }
       const context = await indexWhereTheRecordIs(io, root);
       if (withContextFiles) writeContextFilesFor(io, root, harnesses, context);
 
@@ -527,6 +536,13 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       }
       if (!result.applied) io.out('Every command is already installed.');
       if (args.values['no-sync'] === true) return EXIT_OK;
+      const unread = unsyncable(io, root);
+      if (unread !== null) {
+        io.out(
+          `Not written out for the harnesses. ${unread} ${SYNC_AFTER_TRUST}`
+        );
+        return EXIT_OK;
+      }
       const synced = syncHarnesses(root, {
         harnesses: config.harnesses ?? undefined,
       });

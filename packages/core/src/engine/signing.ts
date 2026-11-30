@@ -31,9 +31,13 @@
  * action; it is never quietly recorded unsigned.
  */
 import {
+  createCipheriv,
+  createDecipheriv,
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
+  randomBytes,
+  scryptSync,
   sign as signBytes,
   verify as verifyBytes,
   type KeyObject,
@@ -64,9 +68,11 @@ import {type Tx} from '../store/store.js';
 import {assertHuman, emit, type EngineContext} from './context.js';
 
 const PRIVATE_KEY_FILE = 'approver.key';
-/** How a private key is encrypted when it is given a passphrase. */
-const KEY_CIPHER = 'aes-256-cbc';
-/** What a PEM private key that is encrypted says on its first line. */
+/**
+ * What a PEM private key encrypted the older way says on its first line:
+ * PKCS#8's own encryption, whose key derivation is cheap to guess against.
+ * Such a key is still read; none is written that way any more.
+ */
 const ENCRYPTED_MARK = 'ENCRYPTED PRIVATE KEY';
 const PUBLIC_KEY_FILE = 'approver.pub';
 /** The file, in the project directory, that lists whose signatures count. */
@@ -143,7 +149,8 @@ function readPrivateKeyFile(): {file: string; pem: string} | null {
  * False when there is no key.
  */
 export function signingKeyLocked(): boolean {
-  return readPrivateKeyFile()?.pem.includes(ENCRYPTED_MARK) === true;
+  const key = readPrivateKeyFile();
+  return key !== null && isLocked(key.pem);
 }
 
 /**
@@ -156,7 +163,7 @@ function unlock(
   key: {readonly file: string; readonly pem: string},
   passphrase: string | undefined
 ): KeyObject {
-  const locked = key.pem.includes(ENCRYPTED_MARK);
+  const locked = isLocked(key.pem);
   if (locked && passphrase === undefined) {
     throw new LooprigError(
       `The signing key at ${key.file} is protected by a passphrase, and there is nobody here to type it.`,
@@ -167,7 +174,11 @@ function unlock(
     );
   }
   try {
-    return createPrivateKey({key: key.pem, format: 'pem', passphrase});
+    // A key protected before scrypt was used is still read as it was
+    // written; `looprig key protect` writes it again as it is written now.
+    return key.pem.includes(WRAPPED_HEADER) && passphrase !== undefined
+      ? unwrapKey(key.pem, passphrase)
+      : createPrivateKey({key: key.pem, format: 'pem', passphrase});
   } catch (error) {
     throw new LooprigError(
       locked
@@ -184,16 +195,120 @@ function unlock(
   }
 }
 
-/** The PEM a private key is stored as, encrypted when given a passphrase. */
-function storedKey(privateKey: KeyObject, passphrase: string | undefined) {
-  return passphrase === undefined
-    ? privateKey.export({type: 'pkcs8', format: 'pem'})
-    : privateKey.export({
-        type: 'pkcs8',
-        format: 'pem',
-        cipher: KEY_CIPHER,
-        passphrase,
-      });
+/**
+ * How a passphrase is turned into the key a private key is encrypted under:
+ * scrypt, at a cost that makes each guess take a good part of a second and
+ * over a hundred megabytes. The file is readable by anything that runs as
+ * the person, an agent included, so what protects the key is how much each
+ * guess at the passphrase costs. The parameters are stored with the key, so
+ * they can be raised without orphaning keys made before.
+ */
+const SCRYPT = {n: 2 ** 17, r: 8, p: 1} as const;
+/** scrypt needs about 128 * n * r bytes; this leaves it room. */
+const SCRYPT_MAX_MEMORY = 256 * 1024 * 1024;
+const WRAPPING_CIPHER = 'aes-256-gcm';
+const WRAPPING_KEY_BYTES = 32;
+const SALT_BYTES = 16;
+const NONCE_BYTES = 12;
+/** The first line of a key file encrypted as above. */
+const WRAPPED_HEADER = '-----BEGIN LOOPRIG ENCRYPTED KEY-----';
+const WRAPPED_FOOTER = '-----END LOOPRIG ENCRYPTED KEY-----';
+const BASE64_LINE_CHARS = 64;
+
+const wrappedKeySchema = z.strictObject({
+  v: z.literal(1),
+  kdf: z.literal('scrypt'),
+  n: z.number().int().positive(),
+  r: z.number().int().positive(),
+  p: z.number().int().positive(),
+  salt: z.string(),
+  nonce: z.string(),
+  tag: z.string(),
+  data: z.string(),
+});
+
+/** Whether a key file's text is one that needs a passphrase to use. */
+function isLocked(pem: string): boolean {
+  return pem.includes(WRAPPED_HEADER) || pem.includes(ENCRYPTED_MARK);
+}
+
+/** The key a passphrase gives, for encrypting or decrypting a private key. */
+function wrappingKey(
+  passphrase: string,
+  salt: Buffer,
+  cost: {readonly n: number; readonly r: number; readonly p: number}
+): Buffer {
+  return scryptSync(passphrase, salt, WRAPPING_KEY_BYTES, {
+    N: cost.n,
+    r: cost.r,
+    p: cost.p,
+    maxmem: SCRYPT_MAX_MEMORY,
+  });
+}
+
+/** The text a private key is stored as, encrypted when given a passphrase. */
+function storedKey(
+  privateKey: KeyObject,
+  passphrase: string | undefined
+): string | Buffer {
+  if (passphrase === undefined) {
+    return privateKey.export({type: 'pkcs8', format: 'pem'});
+  }
+  const salt = randomBytes(SALT_BYTES);
+  const nonce = randomBytes(NONCE_BYTES);
+  const cipher = createCipheriv(
+    WRAPPING_CIPHER,
+    wrappingKey(passphrase, salt, SCRYPT),
+    nonce
+  );
+  const data = Buffer.concat([
+    cipher.update(privateKey.export({type: 'pkcs8', format: 'der'})),
+    cipher.final(),
+  ]);
+  const body = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      kdf: 'scrypt',
+      ...SCRYPT,
+      salt: salt.toString('base64'),
+      nonce: nonce.toString('base64'),
+      tag: cipher.getAuthTag().toString('base64'),
+      data: data.toString('base64'),
+    } satisfies z.infer<typeof wrappedKeySchema>),
+    'utf8'
+  ).toString('base64');
+  const lines: string[] = [];
+  for (let at = 0; at < body.length; at += BASE64_LINE_CHARS) {
+    lines.push(body.slice(at, at + BASE64_LINE_CHARS));
+  }
+  return `${WRAPPED_HEADER}\n${lines.join('\n')}\n${WRAPPED_FOOTER}\n`;
+}
+
+/**
+ * Reads a private key from a file encrypted by {@link storedKey}.
+ *
+ * @throws Error when the passphrase is wrong (the cipher says the text was
+ *     not made with this key) or the file is not such a file.
+ */
+function unwrapKey(pem: string, passphrase: string): KeyObject {
+  const body = pem
+    .replace(WRAPPED_HEADER, '')
+    .replace(WRAPPED_FOOTER, '')
+    .replace(/\s+/g, '');
+  const wrapped = wrappedKeySchema.parse(
+    JSON.parse(Buffer.from(body, 'base64').toString('utf8')) as unknown
+  );
+  const decipher = createDecipheriv(
+    WRAPPING_CIPHER,
+    wrappingKey(passphrase, Buffer.from(wrapped.salt, 'base64'), wrapped),
+    Buffer.from(wrapped.nonce, 'base64')
+  );
+  decipher.setAuthTag(Buffer.from(wrapped.tag, 'base64'));
+  const der = Buffer.concat([
+    decipher.update(Buffer.from(wrapped.data, 'base64')),
+    decipher.final(),
+  ]);
+  return createPrivateKey({key: der, format: 'der', type: 'pkcs8'});
 }
 
 /**
@@ -248,7 +363,7 @@ export function createSigningKey(
   }
   const pair = generateKeyPairSync('ed25519');
   const publicKey = pair.publicKey.export({type: 'spki', format: 'pem'});
-  fs.mkdirSync(directory, {recursive: true});
+  fs.mkdirSync(directory, {recursive: true, mode: 0o700});
   // Owner-only where the file system has such a thing; Windows ignores it.
   fs.writeFileSync(file, storedKey(pair.privateKey, passphrase), {
     mode: 0o600,

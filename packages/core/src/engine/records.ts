@@ -46,6 +46,7 @@ import {
   type EvidenceInput,
   type HumanAction,
 } from './context.js';
+import {freshnessFingerprint} from './observe.js';
 import {setRunStatus} from './runs.js';
 import {emitHuman} from './signing.js';
 
@@ -219,6 +220,11 @@ export function approveRun(
   }
   const by = action.by ?? 'human';
   const note = action.note ?? null;
+  // What was approved: the working tree as it stands now. Recorded (and,
+  // with a key, signed) with the approval, so that an approval gate counts
+  // it only for that tree. Null where it cannot be taken (no git): the
+  // approval is then of the phase and no more, as it always was.
+  const tree = freshnessFingerprint(ctx);
   ctx.store.write(tx => {
     for (const decision of pendingDecisionsIn(tx, run.id)) {
       settleDecision(ctx, tx, decision, 'approved', note, by);
@@ -227,7 +233,7 @@ export function approveRun(
       ctx,
       tx,
       'approval.granted',
-      {phase: run.phase, note, by, resumed: run.status === 'escalated'},
+      {phase: run.phase, note, by, resumed: run.status === 'escalated', tree},
       run.id
     );
     tx.insert(approvals)

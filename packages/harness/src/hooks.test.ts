@@ -149,6 +149,34 @@ describe('stop', () => {
     expect(reason).toMatch(/evidence:reproduction/);
   });
 
+  it('judges the project the session was started in, not one the agent made and walked into', async () => {
+    writeProject();
+    withEngine(engine => engine.startRun('bugfix'));
+    // What an agent would do to be let go: a project of its own, with no
+    // run and no gates, nearer than the real one.
+    fs.mkdirSync(path.join(root, 'scratch', '.looprig'), {recursive: true});
+    const from = JSON.stringify({cwd: path.join(root, 'scratch')});
+
+    // Where the harness says where the session began, that project judges.
+    const held = await handleHook('claude', 'stop', from, {
+      cwd: root,
+      sessionRoot: root,
+    });
+    expect(held.output).toMatchObject({decision: 'block'});
+
+    // A session that was started somewhere else is not this project's.
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-else-'));
+    try {
+      const reply = await handleHook('claude', 'stop', from, {
+        cwd: root,
+        sessionRoot: other,
+      });
+      expect(reply.output).toBeNull();
+    } finally {
+      fs.rmSync(other, {recursive: true, force: true});
+    }
+  });
+
   it('uses each harness’s own word for "keep going"', async () => {
     for (const harness of HARNESS_IDS) {
       fs.rmSync(path.join(root, '.looprig'), {recursive: true, force: true});

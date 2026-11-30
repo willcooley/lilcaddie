@@ -38,7 +38,12 @@ import {
   type HarnessId,
 } from '@looprig/shared';
 
-import {EXIT_OK, type Command} from '../command.js';
+import {
+  EXIT_OK,
+  SYNC_AFTER_TRUST,
+  unsyncable,
+  type Command,
+} from '../command.js';
 import {mcpStartFor, selfCommands} from '../self.js';
 import {
   chooseHarnesses,
@@ -151,12 +156,19 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
         );
         printCommands(io, commands, false);
       }
-      const synced = syncHarnesses(root, {harnesses});
-      io.out(
-        synced.applied
-          ? `✓ Skills and commands written out again for each harness (${synced.entries.filter(entry => entry.state !== 'current').length} file(s) changed).`
-          : '✓ Skills and commands for each harness are current.'
-      );
+      const unread = unsyncable(io, root);
+      if (unread === null) {
+        const synced = syncHarnesses(root, {harnesses});
+        io.out(
+          synced.applied
+            ? `✓ Skills and commands written out again for each harness (${synced.entries.filter(entry => entry.state !== 'current').length} file(s) changed).`
+            : '✓ Skills and commands for each harness are current.'
+        );
+      } else {
+        io.out(
+          `· This repository's skills and commands were not written out for the harnesses. ${unread} ${SYNC_AFTER_TRUST}`
+        );
+      }
 
       const context = await indexWhereTheRecordIs(io, root);
       if (args.values['no-context-files'] !== true) {

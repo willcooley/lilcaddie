@@ -45,6 +45,7 @@ import {
   describeReferences,
   describeStatus,
   describeSymbols,
+  findProjectRoot,
   PROMPT_ACTIVITY,
   TOKENS_ACTIVITY,
   logActivity,
@@ -94,6 +95,12 @@ export interface HookReply {
 export interface HookOptions {
   /** Used when the payload carries no `cwd` of its own. */
   readonly cwd: string;
+  /**
+   * The directory the harness says the session was started in, where it
+   * says (`CLAUDE_PROJECT_DIR`, `GEMINI_PROJECT_DIR`). The project there is
+   * the one acted on while the agent is under it, wherever it has gone.
+   */
+  readonly sessionRoot?: string | undefined;
   /**
    * Where a transcript may be read from. Defaults to the user's home
    * directory. Only tests pass it.
@@ -838,6 +845,37 @@ async function prompt(
 }
 
 /**
+ * The directory whose project a hook acts on.
+ *
+ * The payload's directory is wherever the agent last went, and the nearest
+ * project above it is the agent's to choose: `mkdir -p x/.looprig && cd x`
+ * makes one with no run and no gates, and a stop hook that looked there
+ * would let the agent stop. So where the harness says which directory the
+ * session was started in, and that directory has a project and the agent is
+ * still under it, that project is the one. Outside it, or with no word from
+ * the harness, the nearest project is used as before.
+ */
+function projectDirectory(
+  calledFrom: string,
+  sessionRoot: string | undefined
+): string {
+  if (sessionRoot === undefined) return calledFrom;
+  if (
+    path.resolve(sessionRoot) !== path.resolve(calledFrom) &&
+    !isInside(sessionRoot, calledFrom)
+  ) {
+    return calledFrom;
+  }
+  try {
+    findProjectRoot(sessionRoot);
+    return sessionRoot;
+  } catch {
+    // The session was not started in a project: the nearest one, if any.
+    return calledFrom;
+  }
+}
+
+/**
  * Handles one hook invocation. Never throws: see FAILURE DIRECTION above.
  *
  * @param rawInput The hook payload exactly as the harness wrote it to stdin.
@@ -854,7 +892,9 @@ export async function handleHook(
   // gates: that would run the gate that started it, from inside itself.
   if (envFlag(ENV.gate)) return NOTHING;
   const payload = parsePayload(rawInput);
-  const cwd = payload.cwd ?? options.cwd;
+  // Where the tool call's own paths are resolved from: the agent's directory.
+  const calledFrom = payload.cwd ?? options.cwd;
+  const cwd = projectDirectory(calledFrom, options.sessionRoot);
   try {
     if (event === 'post-tool' || event === 'post-tool-failure') {
       return postTool(harness, payload, cwd, event === 'post-tool-failure');
@@ -906,7 +946,7 @@ export async function handleHook(
             session.engine,
             payload,
             session.project.root,
-            cwd
+            calledFrom
           );
       }
     } finally {

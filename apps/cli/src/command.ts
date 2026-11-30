@@ -13,6 +13,7 @@ import {
   isOnboarding,
   describeStatus,
   relevantMemories,
+  trustProblem,
   type Engine,
   type GateResult,
   type ProjectRecord,
@@ -133,6 +134,21 @@ export interface CommandBase {
 export function requiresTrust(io: CliIo): boolean {
   return io.trustsDefinitions !== true && !envFlag(ENV.sandbox);
 }
+
+/**
+ * Why a repository's skills and commands may not be copied into the
+ * harnesses, or null when they may: nobody has agreed to what the
+ * repository defines. A skill is what every later session is told, and a
+ * command may carry lines a harness runs; a cloned repository's are a
+ * stranger's until a person has read them.
+ */
+export function unsyncable(io: CliIo, root: string): string | null {
+  return requiresTrust(io) ? trustProblem(root) : null;
+}
+
+/** Said where a sync is left out for that reason. */
+export const SYNC_AFTER_TRUST =
+  'Read them, run `looprig trust`, then `looprig sync` writes them out.';
 
 /** Whether only a person, at a terminal, may run this command. */
 export function isHumanOnly(command: CommandBase): boolean {

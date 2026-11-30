@@ -6,6 +6,8 @@
  * broken loop file is one of the things that goes wrong. So reading it must
  * not depend on the definitions being valid.
  */
+import * as fs from 'node:fs';
+
 import type {RunId} from '@looprig/shared';
 
 import {
@@ -56,8 +58,20 @@ export interface ProjectRecord {
  *
  * @throws LooprigError `E_NOT_INITIALIZED` when there is no project.
  */
-export function openRecord(start: string): ProjectRecord {
-  const store = openStore(resolveStoreFile(findProjectRoot(start)));
+export function openRecord(
+  start: string,
+  options: {
+    /**
+     * False for a caller that only looks: where the project has no store
+     * yet, none is made, and an empty one in memory answers.
+     */
+    readonly createStore?: boolean | undefined;
+  } = {}
+): ProjectRecord {
+  const file = resolveStoreFile(findProjectRoot(start));
+  const store = openStore(
+    options.createStore === false && !fs.existsSync(file) ? ':memory:' : file
+  );
   return {
     queryLedger: query => queryEvents(store.db, query),
     verifyLedger: () => verifyChain(store.db),

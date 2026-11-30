@@ -3,6 +3,7 @@
  * and how the record is held to it. Driven through a project on disk, since
  * the key and the list of approvers are both files.
  */
+import {createPrivateKey} from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -138,7 +139,7 @@ describe('a key with a passphrase', () => {
     expect(created.locked).toBe(true);
     expect(signingKeyLocked()).toBe(true);
     expect(fs.readFileSync(created.file, 'utf8')).toContain(
-      'ENCRYPTED PRIVATE KEY'
+      'BEGIN LOOPRIG ENCRYPTED KEY'
     );
     const unattended = thrownBy(() => loadSigner());
     expect(isLooprigError(unattended, 'E_INVALID_INPUT')).toBe(true);
@@ -146,6 +147,51 @@ describe('a key with a passphrase', () => {
     const wrong = thrownBy(() => loadSigner('correct house'));
     expect(isLooprigError(wrong, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(wrong)).toContain('That is not the passphrase');
+    expect(loadSigner(PASSPHRASE)?.keyId).toBe(created.keyId);
+  });
+
+  it('is kept under a key that is costly to guess at, with what it cost written beside it', () => {
+    const created = createSigningKey({passphrase: PASSPHRASE});
+    const text = fs.readFileSync(created.file, 'utf8');
+    const body = text.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+    const stored = JSON.parse(
+      Buffer.from(body, 'base64').toString('utf8')
+    ) as unknown;
+    // scrypt, at a cost of over a hundred megabytes a guess: the file can be
+    // read by anything that runs as the person, so the cost of a guess is
+    // what stands between that and the key.
+    expect(stored).toMatchObject({v: 1, kdf: 'scrypt', n: 131072, r: 8, p: 1});
+    // Nothing of the key is in the file as it is.
+    expect(text).not.toContain('PRIVATE KEY');
+    // Two keys made with one passphrase share nothing: each has its own salt.
+    fs.rmSync(keys, {recursive: true, force: true});
+    const again = createSigningKey({passphrase: PASSPHRASE});
+    expect(fs.readFileSync(again.file, 'utf8')).not.toBe(text);
+  });
+
+  it('still opens a key protected the older way, and writes it the new way when its passphrase is set again', () => {
+    // As looprig wrote a protected key before: PKCS#8's own encryption.
+    const created = createSigningKey();
+    const plain = createPrivateKey(fs.readFileSync(created.file, 'utf8'));
+    fs.writeFileSync(
+      created.file,
+      plain.export({
+        type: 'pkcs8',
+        format: 'pem',
+        cipher: 'aes-256-cbc',
+        passphrase: PASSPHRASE,
+      })
+    );
+    expect(signingKeyLocked()).toBe(true);
+    expect(loadSigner(PASSPHRASE)?.keyId).toBe(created.keyId);
+    expect(errorChain(thrownBy(() => loadSigner('correct house')))).toContain(
+      'That is not the passphrase'
+    );
+
+    protectSigningKey(PASSPHRASE, PASSPHRASE);
+    expect(fs.readFileSync(created.file, 'utf8')).toContain(
+      'BEGIN LOOPRIG ENCRYPTED KEY'
+    );
     expect(loadSigner(PASSPHRASE)?.keyId).toBe(created.keyId);
   });
 

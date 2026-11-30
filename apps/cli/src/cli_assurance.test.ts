@@ -518,7 +518,7 @@ describe('key', () => {
     );
     expect(
       fs.readFileSync(path.join(root, 'home-keys', 'approver.key'), 'utf8')
-    ).toContain('ENCRYPTED PRIVATE KEY');
+    ).toContain('BEGIN LOOPRIG ENCRYPTED KEY');
     write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
     expect((await looprig('key', 'enroll', '--name', 'chris')).code).toBe(
       EXIT_OK

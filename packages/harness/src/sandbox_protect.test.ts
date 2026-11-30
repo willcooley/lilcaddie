@@ -69,11 +69,30 @@ describe('what the host runs afterwards', () => {
     expect(list.slice(1)).toEqual([
       readOnly('.looprig/loops'),
       readOnly('.looprig/config.json'),
-      readOnly('.claude/settings.json'),
+      // The harness's folder whole, not the one file in it.
+      readOnly('.claude'),
       readOnly('.mcp.json'),
       readOnly('.git/config'),
       readOnly('.git/hooks'),
     ]);
+  });
+
+  it('mounts a harness’s folder whole, so that renaming it and making another gets nowhere', () => {
+    // A file mounted read-only inside a writable folder is got round by
+    // `mv .claude .c && mkdir .claude`. A folder at the root of the mount
+    // is itself the mount point, which cannot be renamed or removed.
+    for (const folder of ['.claude', '.codex', '.gemini', '.opencode']) {
+      expect(SANDBOX_PROTECTED_PATHS).toContain(folder);
+      expect(
+        SANDBOX_PROTECTED_PATHS.filter(protectedPath =>
+          protectedPath.startsWith(`${folder}/`)
+        )
+      ).toEqual([]);
+    }
+    // What the next session here is told, and what tells git to run a filter.
+    for (const file of ['CLAUDE.md', 'AGENTS.md', '.gitattributes']) {
+      expect(SANDBOX_PROTECTED_PATHS).toContain(file);
+    }
   });
 
   it('is left writable unless protection is asked for: looprig’s own commands write it for a person', () => {
@@ -123,10 +142,10 @@ describe('what the host runs afterwards', () => {
       '.looprig/gates',
       '.looprig/config.json',
       '.looprig/sandbox.json',
-      '.claude/settings.json',
+      '.claude',
       '.mcp.json',
-      '.codex/config.toml',
-      '.gemini/settings.json',
+      '.codex',
+      '.gemini',
       'opencode.json',
       '.git/config',
       '.git/hooks',
@@ -157,8 +176,53 @@ describe('what a sandboxed run left to be run here', () => {
     });
 
     expect(surfaceChanges(before, executableSurface(root))).toEqual([
-      '.claude/settings.json (created)',
+      '.claude (created)',
     ]);
+  });
+
+  it('names a folder that was replaced by another of the same name, whatever the new one holds', () => {
+    // `.git` has to stay writable for git to work in, so nothing stops
+    // `mv .git .g && cp -a .g .git`, after which the read-only config and
+    // hooks are no longer the ones in use. What cannot be stopped is seen.
+    write('.git/config', '[core]\n');
+    write('.git/hooks/pre-commit.sample', '#!/bin/sh\n');
+    const before = executableSurface(root);
+
+    fs.renameSync(path.join(root, '.git'), path.join(root, '.g'));
+    fs.cpSync(path.join(root, '.g'), path.join(root, '.git'), {
+      recursive: true,
+    });
+
+    // Byte for byte the same files, and still not the folder that was there.
+    expect(surfaceChanges(before, executableSurface(root))).toEqual([
+      expect.stringContaining(
+        '.git (replaced by another folder of the same name'
+      ) as unknown,
+    ]);
+  });
+
+  it('counts a link left among the hooks, by where it points', () => {
+    write('.git/config', '[core]\n');
+    write('.git/hooks/pre-commit.sample', '#!/bin/sh\n');
+    write('elsewhere/run.sh', '#!/bin/sh\n');
+    const before = executableSurface(root);
+
+    // A junction on Windows, a symbolic link elsewhere.
+    fs.symlinkSync(
+      path.join(root, 'elsewhere'),
+      path.join(root, '.git', 'hooks', 'more'),
+      'junction'
+    );
+    try {
+      expect(surfaceChanges(before, executableSurface(root))).toEqual([
+        '.git/hooks (changed)',
+      ]);
+    } finally {
+      fs.rmSync(path.join(root, '.git', 'hooks', 'more'), {
+        recursive: true,
+        force: true,
+      });
+    }
   });
 
   it('names a file that changed, one added under a directory, and one removed', () => {

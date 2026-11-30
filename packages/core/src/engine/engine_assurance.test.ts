@@ -540,6 +540,45 @@ describe('what looprig renders', () => {
   });
 });
 
+describe('an approval', () => {
+  const shipLoop = {
+    name: 'ship',
+    phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+  };
+
+  it('is of the working tree as the person saw it, and of no later one', async () => {
+    gitRepository();
+    write('src/pay.ts', 'export const fee = 1;\n');
+    const engine = engineFor([shipLoop]);
+    const run = engine.startRun('ship');
+    await engine.advance();
+    engine.approveRun(run.id, {by: 'chris'});
+    expect((await engine.checkGates(run.id))[0]?.pass).toBe(true);
+
+    // What an agent would do with an approval in hand: change the work,
+    // then advance on the strength of it.
+    write('src/pay.ts', 'export const fee = 100;\n');
+    const [after] = await engine.checkGates(run.id);
+    expect(after?.pass).toBe(false);
+    expect(after?.message).toContain(
+      'was of the working tree as it stood then, and files have changed since'
+    );
+
+    // Put back as it was approved, the approval stands again.
+    write('src/pay.ts', 'export const fee = 1;\n');
+    expect((await engine.checkGates(run.id))[0]?.pass).toBe(true);
+  });
+
+  it('is of the phase alone where there is no git to say how the tree stood', async () => {
+    const engine = engineFor([shipLoop]);
+    const run = engine.startRun('ship');
+    await engine.advance();
+    engine.approveRun(run.id);
+    write('src/pay.ts', 'changed\n');
+    expect((await engine.checkGates(run.id))[0]?.pass).toBe(true);
+  });
+});
+
 describe('a row the ledger does not back', () => {
   // Every table but `events` is unguarded: anything that can open the file
   // can write a row. A gate believes a row only with its event.

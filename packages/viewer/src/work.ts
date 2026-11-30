@@ -127,7 +127,10 @@ function itemView(
     return {...item, project, problem: null, run: null, runs: 0, waiting: 0};
   }
   try {
-    const session = openProject(tree.path, {actor: 'viewer'});
+    const session = openProject(tree.path, {
+      actor: 'viewer',
+      createStore: false,
+    });
     try {
       const state = stateView(session.engine, tree.path);
       const held = state.runs.filter(

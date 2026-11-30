@@ -77,7 +77,13 @@ export function readHubInfo(root: string): HubInfo | null {
   }
   try {
     const parsed = hubInfoSchema.safeParse(JSON.parse(raw) as unknown);
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) return null;
+    // A project's hub listens in one place, which follows from where the
+    // project is. A note that names another was not written by its hub:
+    // whoever wrote it would be sent the token and every message, and
+    // could answer "sent" for messages it dropped. No hub, as far as a
+    // client is concerned; the message is then recorded without one.
+    return parsed.data.endpoint === hubEndpoint(root) ? parsed.data : null;
   } catch {
     // Not JSON: a half-written note from a hub that died. See the header.
     return null;

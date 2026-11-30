@@ -20,6 +20,7 @@ import {
   HOOK_EVENTS,
   isHarnessId,
   isHookEvent,
+  readEnv,
   userHome,
   type HarnessId,
 } from '@looprig/shared';
@@ -35,6 +36,15 @@ import {
 } from '../command.js';
 import {selfCommands, selfSandboxMcp} from '../self.js';
 import {SCOPE_OPTIONS, SCOPE_USAGE, scopeFlag, scopeIn} from './wiring.js';
+
+/**
+ * Where a harness says, to the hooks it starts, which directory its session
+ * was started in. Not looprig's own variables.
+ */
+const SESSION_ROOT_VARIABLES: readonly string[] = [
+  'CLAUDE_PROJECT_DIR',
+  'GEMINI_PROJECT_DIR',
+];
 
 function harnessArgument(args: Parsed): HarnessId {
   const harness = required(args, 0, 'the harness');
@@ -89,7 +99,14 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
         harness,
         event,
         io.stdin === undefined ? '' : await io.stdin(),
-        {cwd: io.cwd, requireTrust: requiresTrust(io)}
+        {
+          cwd: io.cwd,
+          requireTrust: requiresTrust(io),
+          // Set by the harness for the hooks it starts, not by the agent.
+          sessionRoot: SESSION_ROOT_VARIABLES.map(readEnv).find(
+            value => value !== undefined
+          ),
+        }
       );
       if (reply.note !== undefined) io.err(reply.note);
       if (reply.output !== null) io.out(JSON.stringify(reply.output));

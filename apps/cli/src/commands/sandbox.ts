@@ -937,22 +937,28 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         return EXIT_OK;
       }
       const before = executableSurface(options.root);
+      let left: string[];
+      let code: number;
       try {
-        return await runInSandbox(options, startDocker(program));
+        code = await runInSandbox(options, startDocker(program));
       } finally {
         // Said however the run ended: this is what the person must read
         // before anything here is run on their own machine.
-        const left = surfaceChanges(before, executableSurface(options.root));
+        left = surfaceChanges(before, executableSurface(options.root));
         if (left.length > 0) {
           io.err(
             `looprig: the sandboxed run left files that are run on this machine, by looprig, your harness or git:`
           );
           for (const change of left) io.err(`  ${change}`);
           io.err(
-            'Read them (`git status`, `git diff`) before you run looprig, a harness or git here.'
+            // Not `git status` or `git diff`: where git's own files are
+            // among them, running git is what would run them.
+            'Open each in an editor, or list the folder, before you run looprig, a harness or git here. Do not use git to look: a changed .git/config or hook is run by git itself, for `git status` too.'
           );
         }
       }
+      // A run that left such files did not end well, whatever it exited with.
+      return left.length > 0 && code === EXIT_OK ? EXIT_NOT_YET : code;
     },
   },
 };

@@ -137,6 +137,16 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
           `  ${PROJECT_DIR}/orchestrator.json: routes, which may run commands of their own to choose a loop`
         );
       }
+      const told = definitions.files.filter(
+        file =>
+          file.startsWith(`${PROJECT_DIR}/skills/`) ||
+          file.startsWith(`${PROJECT_DIR}/commands/`)
+      );
+      if (told.length > 0) {
+        io.out(
+          `  ${told.length} skill and command file(s), which \`looprig sync\` copies into each harness: they become what every session there is told, and a command may carry lines a harness runs`
+        );
+      }
       recordTrust(root);
       io.out('');
       io.out(

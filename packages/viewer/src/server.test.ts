@@ -124,6 +124,8 @@ describe('the viewer', () => {
   it('lists every workflow the project defines, run or not', async () => {
     const {url} = await start();
     const state = await getState(url);
+    // Looking made nothing: the project had no store, and still has none.
+    expect(fs.existsSync(path.join(root, '.looprig', 'state'))).toBe(false);
 
     expect(state.project).toBe(path.basename(root));
     expect(state.runs).toEqual([]);

@@ -474,6 +474,8 @@ function judgedApprovals(
     .all();
   const counted: Array<{id: number; by: string}> = [];
   const problems: string[] = [];
+  // Taken once, and only if an approval names a tree: it costs git calls.
+  let now: {tree: string | null} | undefined;
   for (const row of rows) {
     const event = eventAt(ctx.store.db, row.eventSeq);
     if (
@@ -496,6 +498,18 @@ function judgedApprovals(
         `The approval by ${row.by} ${unsigned}, and this project accepts only approvals signed by an enrolled approver.`
       );
       continue;
+    }
+    // An approval is of the work as the person saw it. One given before
+    // files were changed is not an approval of the files as they are now.
+    const approved = event.payload['tree'];
+    if (typeof approved === 'string') {
+      now ??= {tree: freshnessFingerprint(ctx)};
+      if (now.tree !== approved) {
+        problems.push(
+          `The approval by ${row.by} was of the working tree as it stood then, and files have changed since. Say what changed and end your turn: a person looks again and approves what is there now.`
+        );
+        continue;
+      }
     }
     counted.push({id: row.id, by: row.by});
   }

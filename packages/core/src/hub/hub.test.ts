@@ -312,6 +312,25 @@ describe('without a hub', () => {
     expect((await send('codex', 'hello')).delivered).toBeNull();
   });
 
+  it('treats a note that names somewhere else to listen as no hub, and sends its token nowhere', async () => {
+    const started = await start();
+    const left = readHubInfo(root);
+    expect(left).not.toBeNull();
+    if (left === null) return;
+    // What an agent would write to have every message sent to it instead:
+    // the same note, with its own pipe or socket.
+    writeHubInfo(root, {...left, endpoint: `${left.endpoint}-other`});
+
+    expect(readHubInfo(root)).toBeNull();
+    expect(await hubHealth(root)).toBeNull();
+    // Recorded all the same, and said not to have been handed to anyone.
+    const sent = await send('codex', 'hello');
+    expect(sent.delivered).toBeNull();
+    expect(readMessages(root)).toEqual([sent.message]);
+    await started.close();
+    hub = undefined;
+  });
+
   it('says to start one when asked to listen', async () => {
     const refused: unknown = await subscribeMessages(root, {
       to: 'codex',

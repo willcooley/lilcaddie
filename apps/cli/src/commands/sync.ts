@@ -10,8 +10,15 @@ import {
   type ContextFileResult,
   type SyncState,
 } from '@looprig/harness';
-import {HARNESS_IDS, type HarnessId} from '@looprig/shared';
-import {EXIT_NOT_YET, EXIT_OK, whoami, type Command} from '../command.js';
+import {HARNESS_IDS, LooprigError, type HarnessId} from '@looprig/shared';
+import {
+  EXIT_NOT_YET,
+  EXIT_OK,
+  SYNC_AFTER_TRUST,
+  unsyncable,
+  whoami,
+  type Command,
+} from '../command.js';
 import {harnessesIn} from './wiring.js';
 
 /** What `sync` did, or `--check` found, for a file in each state. */
@@ -91,6 +98,14 @@ export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
       // Asked for, else the ones agents.toml names, else all of them.
       const harnesses =
         harnessesIn(args) ?? readAgentsToml(root).harnesses ?? undefined;
+      // Reporting changes nothing; writing them out is what is asked about.
+      const problem = check ? null : unsyncable(io, root);
+      if (problem !== null) {
+        throw new LooprigError(`Nothing was written out. ${problem}`, {
+          code: 'E_UNTRUSTED',
+          hint: `Its skills and commands become what every session in these harnesses is told. ${SYNC_AFTER_TRUST}`,
+        });
+      }
       const result = syncHarnesses(root, {
         harnesses,
         check,

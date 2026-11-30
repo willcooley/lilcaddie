@@ -36,9 +36,9 @@ describe('looprig sandbox run, and what the host runs afterwards', () => {
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/target=\/workspace\/\.looprig\/loops,readonly/);
-    expect(result.out).toMatch(
-      /target=\/workspace\/\.claude\/settings\.json,readonly/
-    );
+    // The harness's folder whole: a file alone is got round by renaming
+    // the folder it is in.
+    expect(result.out).toMatch(/target=\/workspace\/\.claude,readonly/);
     // The repository itself is still the agent's to work in.
     expect(result.out).toMatch(/target=\/workspace(?!\/)(?!,readonly)/);
   });

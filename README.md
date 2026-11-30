@@ -1211,9 +1211,13 @@ Until you have agreed, `advance`, `check`, `observe`, `route`,
 run nothing; what only reads (`status`, the ledger, the code map, a dry-run
 route) works as always.
 
-What you agreed to is a hash of the files that decide what is run:
-`.looprig/loops/`, `gates/`, `artifacts/`, `orchestrator.json`,
-`config.json` and `approvers.json`. It is kept in your own looprig directory
+What you agreed to is a hash of the files that decide what is run or told
+to an agent: `.looprig/loops/`, `gates/`, `artifacts/`, `skills/`,
+`commands/`, `orchestrator.json`, `config.json` and `approvers.json`. Skills
+and commands are among them because `looprig sync` copies them into each
+harness, where they become what every session is told: until you have
+agreed, `sync` refuses to write them out, and `setup` and `update` leave
+that step out and say so. It is kept in your own looprig directory
 (`~/.looprig/trusted.json`), by repository, and never in the repository. **A
 change to any of those files is asked about again**: after you edit a loop,
 install a flow, or pull someone else's change to one, run `looprig trust`
@@ -1254,6 +1258,13 @@ place in the ledger. Once anyone is enrolled:
 
 Actions from before the first enrollment are not asked for a signature.
 
+**An approval is of the files as they stood.** In a git repository,
+`approve` records the state of the working tree with the approval (and under
+the signature, when there is one). An `approval` gate counts it only while
+the tree is the same: if files change after you approve, the gate says so
+and you are asked to look again. Without git there is nothing to compare,
+and an approval is of the phase alone.
+
 Whether signed or not, a gate believes an approval, or a run looprig
 observed, only when the ledger holds the event for it and the event says the
 same. A row written straight into the store's other tables, which nothing
@@ -1277,7 +1288,11 @@ directory. Anything running as you can read it, and an agent with a shell is
 running as you. So it depends on the passphrase:
 
 - **With a passphrase,** the file is encrypted and reading it is not enough.
-  looprig asks for the passphrase at the terminal each time you approve,
+  The key it is encrypted under is made from the passphrase with scrypt, so
+  each guess costs over a hundred megabytes and a good part of a second; a
+  short passphrase can still be guessed, a long one not in practice. (A key
+  protected by an earlier looprig still opens; `looprig key protect` writes
+  it again this way.) looprig asks for the passphrase at the terminal each time you approve,
   reject, break glass or re-pin, and takes it from nowhere else: there is no
   option, variable or pipe for it, because an agent could use one. Where
   there is no terminal the action is refused. A signature then shows the
@@ -1573,18 +1588,30 @@ What the agent in it cannot change:
 
 - **The files your machine runs afterwards.** `sandbox run` mounts them
   read-only, over the repository: looprig's loop definitions, custom gates,
-  artifact templates, policy, routes and approvers (`.looprig/`); the
-  settings that hold each harness's hooks and MCP servers
-  (`.claude/settings.json`, `.mcp.json`, and Codex's, Gemini CLI's and
-  OpenCode's); and git's configuration and hooks, which can name a program
-  git runs for any command. A write to one is refused by the kernel, and
-  the agent's own work, commits included, goes on as before.
-  `--writable-definitions` leaves them writable, for a run whose work is
-  to edit a loop.
+  artifact templates, skills, commands, policy, routes and approvers
+  (`.looprig/`); each harness's own folder, whole (`.claude`, `.codex`,
+  `.gemini`, `.opencode`, `.cursor`), with `.vscode`, `.husky`, `.mcp.json`
+  and `opencode.json`; the files every later session reads as its
+  instructions (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`); `.gitattributes`
+  and `.gitmodules`; and git's configuration and hooks, which can name a
+  program git runs for any command. A write to one is refused by the
+  kernel, and the agent's own work, commits included, goes on as before.
+  A harness that keeps something of its own in its folder in the
+  repository cannot write it there during such a run.
+  `--writable-definitions` leaves them all writable, for a run whose work
+  is to edit a loop or one of those files.
 - **What was created is named.** A file of that kind that did not exist
   cannot be mounted, so the agent can create one. When the run ends,
-  `sandbox run` lists every such file that was created or changed, and
-  says to read it before you run anything here.
+  `sandbox run` lists every such file that was created or changed, says to
+  read it before you run anything here, and exits non-zero. Open them in an
+  editor: do not use `git status` or `git diff` to look, because a changed
+  `.git/config` or hook is run by git itself.
+- **A replaced folder is named too.** `.git` and `.looprig` have to stay
+  writable, for git's objects and looprig's record, so a file mounted
+  read-only inside one can be got round by renaming the folder and making
+  another. No mount prevents that. looprig notes which folder was there
+  when the run began and reports one that was replaced, whatever the new
+  one holds. This is found out afterwards, not stopped.
 - **What goes into the image is chosen.** Each harness is installed at a
   version looprig names, the newest that was a week old when it was chosen,
   with its dependencies as the registry stood that day, on a base image

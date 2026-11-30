@@ -31,13 +31,21 @@ import {
 const TRUST_FILE = 'trusted.json';
 
 /**
- * What of `.looprig` decides what is run or written: the loops (their
- * commands), the custom gates (code), the artifact templates (where looprig
- * writes), the routes (their commands), the policy and invariants, and who
- * may approve. Skills and commands are text for an agent, and the state
- * directory is the record: neither is run.
+ * What of `.looprig` decides what is run, written or told to an agent: the
+ * loops (their commands), the custom gates (code), the artifact templates
+ * (where looprig writes), the routes (their commands), the policy and
+ * invariants, who may approve, and the skills and commands that `looprig
+ * sync` copies into each harness, where they become what every session is
+ * told and may run. The state directory is the record, and is not among
+ * them.
  */
-const TRUSTED_FOLDERS = ['loops/', 'gates/', 'artifacts/'] as const;
+const TRUSTED_FOLDERS = [
+  'loops/',
+  'gates/',
+  'artifacts/',
+  'skills/',
+  'commands/',
+] as const;
 const TRUSTED_FILES: readonly string[] = [
   'config.json',
   'orchestrator.json',

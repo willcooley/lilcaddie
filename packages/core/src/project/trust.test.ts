@@ -138,13 +138,16 @@ describe('what a repository defines', () => {
       '.looprig/artifacts/note.md',
       '.looprig/loops/build.json',
     ]);
-    // A skill is text for an agent, and the record is the record.
-    writeFixture(root, '.looprig/skills/x/SKILL.md', '# x\n');
+    // The record is the record, and a report is what looprig wrote.
     writeFixture(root, '.looprig/state/note.txt', 'x');
+    writeFixture(root, '.looprig/reports/r_1.md', 'x');
     expect(readDefinitions(root).digest).toBe(before.digest);
-    // A gate is code; the policy and who may approve decide what passes.
+    // A gate is code; the policy and who may approve decide what passes;
+    // a skill or a command is what every session in a harness is told.
     for (const [file, content] of [
       ['.looprig/gates/extra.mjs', 'export default () => ({pass: true});\n'],
+      ['.looprig/skills/x/SKILL.md', '# x\n'],
+      ['.looprig/commands/x.md', 'Do x.\n'],
       ['.looprig/config.json', {policy: {retry: 9}}],
       ['.looprig/approvers.json', {approvers: []}],
       ['.looprig/orchestrator.json', {routes: [{id: 'go', to: 'build'}]}],

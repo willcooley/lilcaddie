@@ -267,7 +267,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
 
   const readHead = (watched: string): number | null => {
     try {
-      const record = openRecord(watched);
+      const record = openRecord(watched, {createStore: false});
       try {
         return record.ledgerHead();
       } finally {
@@ -470,7 +470,12 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       pathname.startsWith(API.run)
     ) {
       const checkout = asked();
-      const session = openProject(checkout, {actor: 'viewer'});
+      // Looking makes nothing: a project with no record yet is shown as
+      // one, and is left without a store file.
+      const session = openProject(checkout, {
+        actor: 'viewer',
+        createStore: false,
+      });
       try {
         sendJson(
           response,
