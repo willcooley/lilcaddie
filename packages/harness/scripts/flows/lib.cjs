@@ -11,12 +11,18 @@ const {
   securityLoop,
   SECURITY_VARIABLES,
 } = require('./security-phase.cjs');
+const {
+  accessibilitySpec,
+  accessibilityLoop,
+  ACCESSIBILITY_VARIABLES,
+} = require('./accessibility-phase.cjs');
 SPECS.security = securitySpec;
+SPECS.accessibility = accessibilitySpec;
 // The final audit also reads the security review.
 SPECS.audit.spec.read = SPECS.audit.spec.read.map(line =>
   line.replace(
     '§review.md§, §verification.md§',
-    '§review.md§, §security.md§, §verification.md§'
+    '§review.md§, §security.md§, §accessibility.md§ where there is one, §verification.md§'
   )
 );
 
@@ -279,6 +285,8 @@ function gatesFor(area) {
       }),
     mutation: options => custom('mutation-score', options),
     security: options => custom('security-scan', options),
+    accessibility: () =>
+      custom('accessibility-check', {command: '__ACCESSIBILITY_COMMAND__'}),
     evidence: kind => ({type: 'evidence', kind}),
   };
 }
@@ -588,6 +596,9 @@ function commandsOf(loop) {
         tool => `${tool.name}, §${tool.command}§`
       );
     }
+    if (gate.name === 'accessibility-check') {
+      return [`the accessibility tool, §${options.command}§`];
+    }
     if (gate.name === 'mutation-score' && options.command !== undefined) {
       return [`mutation testing, §${options.command}§`];
     }
@@ -813,7 +824,11 @@ const shipLoop = (g, flow) => ({
     loopDescription:
       'A feature from idea to shipping approval. Every phase leaves a document in docs/features/<slug>/ and ends at a gate.',
     next: 'Start it with: looprig start feature --goal "<the idea>"  (or /looprig-feature <the idea> in your harness)',
-    variables: {...VARIABLES, ...SECURITY_VARIABLES},
+    variables: {
+      ...VARIABLES,
+      ...SECURITY_VARIABLES,
+      ...ACCESSIBILITY_VARIABLES,
+    },
     replacements: [],
     report: `
 # {{outputs.slug}} — feature report
@@ -1017,6 +1032,7 @@ Rules:
       {id: 'run-tests', loop: runTestsLoop(g, 'implement')},
       {id: 'review', loop: reviewLoop(g, 'implement')},
       {id: 'security', loop: securityLoop(g, 'implement')},
+      {id: 'accessibility', loop: accessibilityLoop(g, 'implement')},
       {
         id: 'verify',
         loop: verifyLoop(g, 'implement', [
@@ -1156,6 +1172,8 @@ module.exports = {
   renderSkill,
   securityLoop,
   SECURITY_VARIABLES,
+  accessibilityLoop,
+  ACCESSIBILITY_VARIABLES,
   emit,
   gatesFor,
   adapt,

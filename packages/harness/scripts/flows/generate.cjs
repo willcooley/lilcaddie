@@ -67,6 +67,7 @@ async function main(check, quiet = false) {
     require('./security.cjs');
     require('./onboard.cjs');
     require('./teach.cjs');
+    require('./visual.cjs');
 
     // Format exactly as `pnpm format` would, so a generated file never fails
     // the repository's format check and never differs from itself.

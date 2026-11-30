@@ -5,6 +5,8 @@ const P = require('./practices.cjs');
 const {
   securityLoop,
   SECURITY_VARIABLES,
+  accessibilityLoop,
+  ACCESSIBILITY_VARIABLES,
   emit,
   gatesFor,
   startCommand,
@@ -418,7 +420,11 @@ const fresh = (description, spec) => ({description, spec});
     loopDescription:
       'A bug from report to shipping approval. Every phase leaves a document in docs/bugs/<slug>/ and ends at a gate.',
     next: 'Start it with: looprig start bug --goal "<what is wrong>"  (or /looprig-bug <what is wrong> in your harness)',
-    variables: {...VARIABLES, ...SECURITY_VARIABLES},
+    variables: {
+      ...VARIABLES,
+      ...SECURITY_VARIABLES,
+      ...ACCESSIBILITY_VARIABLES,
+    },
     replacements,
     report: `
 # {{outputs.slug}} — bug report
@@ -812,6 +818,16 @@ Depends on: U-1
         loop: securityLoop(g, 'fix'),
       },
       {
+        id: 'accessibility',
+        over: {
+          read: [
+            'Read §{F}/bug.md§ and §{F}/review.md§.',
+            'Find every screen, dialog and message this fix changes, from the diff.',
+          ],
+        },
+        loop: accessibilityLoop(g, 'fix'),
+      },
+      {
         id: 'verify',
         over: {
           purpose:
@@ -823,6 +839,7 @@ Depends on: U-1
             'Try the neighbouring cases: the same action with other inputs, and each place listed under "Where else" in §root-cause.md§.',
             "Run the project's integration test command. Read the output.",
             'If the §has_ui§ output is §true§: capture a screenshot of the corrected behaviour into the §screenshots/§ folder, as a §.png§ file, and LOOK AT it.',
+            P.VISUAL_REVIEW_STEP,
             'List each screenshot under "Visual checks". If §has_ui§ is §false§, write "No user interface."',
             'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
             'Call §loop_advance§.',
@@ -905,7 +922,12 @@ function preserving(cfg) {
     description: cfg.description,
     loopDescription: cfg.loopDescription,
     next: cfg.next,
-    variables: {...VARIABLES, ...MUTATION_VARIABLE, ...SECURITY_VARIABLES},
+    variables: {
+      ...VARIABLES,
+      ...MUTATION_VARIABLE,
+      ...SECURITY_VARIABLES,
+      ...ACCESSIBILITY_VARIABLES,
+    },
     replacements,
     report: `
 # {{outputs.slug}} — ${cfg.flow} report
@@ -1397,6 +1419,16 @@ pass or revise, and the reason in one sentence.
         loop: securityLoop(g, cfg.changeId),
       },
       {
+        id: 'accessibility',
+        over: {
+          read: [
+            'Read §{F}/scope.md§ and §{F}/review.md§.',
+            `Find every screen, dialog and message this ${cfg.noun} touches, from the diff.`,
+          ],
+        },
+        loop: accessibilityLoop(g, cfg.changeId),
+      },
+      {
         id: 'verify',
         over: {
           title: 'Verification of parity',
@@ -1425,6 +1457,7 @@ ${cfg.completeExample}
             'For EACH §B-§ id, perform its trigger and observe the response yourself. Compare it with what the scope says the code did before. Write one row.',
             "Run the project's integration test command. Read the output.",
             'If the §has_ui§ output is §true§: capture a screenshot of each affected screen into the §screenshots/§ folder, as §.png§ files, and LOOK AT each. If §false§, write "No user interface."',
+            P.VISUAL_REVIEW_STEP,
             ...cfg.completeSteps,
             'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
             'Call §loop_advance§.',

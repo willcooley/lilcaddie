@@ -13,7 +13,7 @@ or MUST NOT, there is no exception and no judgement call.
 ## 1. Read first
 
 1. Call `loop_status`. Confirm the phase is `audit`. If it is not, STOP: you are using the wrong skill.
-2. Read, in this order and in full: `docs/features/<slug>/spec.md`, `plan.md`, `architecture.md`, `tests.md`, `review.md`, `security.md`, `verification.md`.
+2. Read, in this order and in full: `docs/features/<slug>/spec.md`, `plan.md`, `architecture.md`, `tests.md`, `review.md`, `security.md`, `accessibility.md` where there is one, `verification.md`.
 
 ## 2. Write
 

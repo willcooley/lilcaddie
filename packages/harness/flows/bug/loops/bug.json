@@ -413,6 +413,78 @@
       ]
     },
     {
+      "id": "accessibility",
+      "title": "Accessibility check",
+      "skill": "looprig-bug-accessibility",
+      "instructions": "If the work has no user interface (`has_ui` is false), set `accessibility_verdict` to `not-applicable`, record evidence of kind `accessibility-check` saying so, and advance. Otherwise check every screen this change touches against WCAG 2.2 level AA: run the accessibility tool (axe-core, Pa11y or Lighthouse) on each, go through each with the keyboard alone, and read what each tells a screen reader. Write accessibility.md, record the tool output as evidence of kind `accessibility-check`, and set `accessibility_verdict` to `pass` only if no Critical or High finding is open; `fail` sends the work back.",
+      "outputs": {
+        "accessibility_verdict": {
+          "enum": ["pass", "fail", "not-applicable"],
+          "description": "pass only if no Critical or High finding is open and the tool passes; not-applicable only when the work has no user interface."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "accessibility",
+            "sections": [
+              "Scope",
+              "Automated checks",
+              "Keyboard",
+              "Names and structure",
+              "Findings",
+              "Verdict"
+            ],
+            "onlyIf": {
+              "key": "has_ui",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "custom",
+          "name": "accessibility-check",
+          "options": {
+            "area": "bugs",
+            "command": "__ACCESSIBILITY_COMMAND__"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "accessibility_verdict",
+            "equals": "pass",
+            "onlyIf": {
+              "key": "has_ui",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "accessibility-check"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "fix"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/bugs/*/proof/**"
+      ]
+    },
+    {
       "id": "verify",
       "title": "Visual and functional verification",
       "skill": "looprig-bug-verify",

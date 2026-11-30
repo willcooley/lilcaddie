@@ -50,10 +50,11 @@ The command run, its exit code, and the counts of passed and failed.
 2. For EACH `B-` id, perform its trigger and observe the response yourself. Compare it with what the scope says the code did before. Write one row.
 3. Run the project's integration test command. Read the output.
 4. If the `has_ui` output is `true`: capture a screenshot of each affected screen into the `screenshots/` folder, as `.png` files, and LOOK AT each. If `false`, write "No user interface."
-5. For EACH condition under "Done means" in the scope, run the command that measures it. Record the value before (from the scope) and the value now, under "Improvement".
-6. If a condition is not met, write "not met" beside it. Do not adjust the condition.
-7. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`.
-8. Call `loop_advance`.
+5. If `has_ui` is `true`: use the `looprig-visual-review` skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in `looprig view`. Under "Visual checks", write each finding it gives beside the screenshot it was found in.
+6. For EACH condition under "Done means" in the scope, run the command that measures it. Record the value before (from the scope) and the value now, under "Improvement".
+7. If a condition is not met, write "not met" beside it. Do not adjust the condition.
+8. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`.
+9. Call `loop_advance`.
 
 ## 4. You MUST
 

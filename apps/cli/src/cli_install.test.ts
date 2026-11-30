@@ -78,12 +78,12 @@ describe('install', () => {
     );
     expect(inHome('.claude/skills/looprig-help/SKILL.md')).toBe(true);
     expect(inHome('.config/opencode/commands/looprig-status.md')).toBe(true);
-    // A flow's skills hold one repository's values; they are not installed here.
-    expect(
-      fs
-        .readdirSync(path.join(home, '.claude/skills'))
-        .filter(name => name !== 'looprig-help')
-    ).toEqual([]);
+    // Only the skills every flow shares. A flow's own skills hold one
+    // repository's values; they are not installed here.
+    expect(fs.readdirSync(path.join(home, '.claude/skills')).sort()).toEqual([
+      'looprig-help',
+      'looprig-visual-review',
+    ]);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 

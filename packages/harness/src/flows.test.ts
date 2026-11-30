@@ -88,6 +88,7 @@ const UNSET = new Set([
   'integration_report',
   'visual_command',
   'visual_report',
+  'accessibility_command',
 ]);
 
 /**
@@ -216,6 +217,28 @@ async function secure(run: Engine, area: string, next: string): Promise<void> {
   run.addEvidence({kind: 'security-scan', summary: 'all three scanners clean'});
   run.setOutput('security_verdict', 'pass');
   write('CLEAN', 'no findings\n');
+  await advanceTo(run, 'accessibility');
+  await accessible(run, area, next);
+}
+
+const ACCESSIBILITY = [
+  'Scope',
+  'Automated checks',
+  'Keyboard',
+  'Names and structure',
+  'Findings',
+  'Verdict',
+];
+
+/** The accessibility phase of a code flow: checked, and nothing found. */
+async function accessible(
+  run: Engine,
+  area: string,
+  next: string
+): Promise<void> {
+  doc(area, 'accessibility', sections(ACCESSIBILITY));
+  run.addEvidence({kind: 'accessibility-check', summary: 'axe-core: clean'});
+  run.setOutput('accessibility_verdict', 'pass');
   await advanceTo(run, next);
 }
 
@@ -340,6 +363,7 @@ describe('the flows looprig ships', () => {
     const project = loadProject(root);
     expect([...project.loops.keys()].sort()).toEqual(FLOWS);
     expect(Object.keys(project.gates).sort()).toEqual([
+      'accessibility-check',
       'bench-baseline',
       'bench-defined',
       'bench-kept',
@@ -356,8 +380,8 @@ describe('the flows looprig ships', () => {
       'visual-check',
     ]);
     const synced = syncHarnesses(root);
-    // One skill per phase of each flow, and the one every flow shares.
-    expect(synced.skills).toHaveLength(16 + 11 + 15 + 15 + 10 + 12 + 3 + 5 + 1);
+    // One skill per phase of each flow, and the two every flow shares.
+    expect(synced.skills).toHaveLength(17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 2);
     expect(synced.commands).toEqual([
       'looprig-audit',
       'looprig-bug',
@@ -373,6 +397,7 @@ describe('the flows looprig ships', () => {
       'looprig-status',
       'looprig-teach',
       'looprig-tech-debt',
+      'looprig-visual',
     ]);
     expect(
       synced.skills.filter(skill => !skill.startsWith('looprig-'))
@@ -387,7 +412,7 @@ describe('the flows looprig ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.looprig', 'commands'));
 
-    expect(commands).toHaveLength(14);
+    expect(commands).toHaveLength(15);
     for (const command of commands) {
       expect(read(`.looprig/commands/${command}`), command).toContain(
         'Call `app_context`.'
@@ -531,6 +556,7 @@ describe('the flows looprig ships', () => {
       'run-tests',
       'review',
       'security',
+      'accessibility',
       'verify',
       'audit',
       'ship',
@@ -1553,6 +1579,7 @@ describe('the migration flow, run', () => {
       'run-tests',
       'review',
       'security',
+      'accessibility',
       'verify',
       'audit',
       'ship',
@@ -1812,7 +1839,7 @@ describe('the security phase of a code flow', () => {
     doc(F, 'security', sections(REVIEW, TOP_10));
     run.addEvidence({kind: 'security-scan', summary: 'no scanners set'});
     run.setOutput('security_verdict', 'pass');
-    await advanceTo(run, 'verify');
+    await advanceTo(run, 'accessibility');
   });
 
   it('the default commands are Semgrep, Trivy and Gitleaks', () => {
@@ -1825,6 +1852,148 @@ describe('the security phase of a code flow', () => {
       'trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress .'
     );
     expect(loop).toContain('gitleaks dir .');
+  });
+});
+
+// ------------------------------------------------------ accessibility phase
+describe('the accessibility phase', () => {
+  const F = 'features';
+
+  /** Ends in the feature flow's `accessibility` phase; the work has a UI. */
+  async function toAccessibility(run: Engine): Promise<void> {
+    await featureToReview(run);
+    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.setOutput('review_verdict', 'approve');
+    await advanceTo(run, 'security');
+    doc(
+      F,
+      'security',
+      sections(
+        ['Threat model', 'OWASP Top 10', 'Scans', 'Findings', 'Verdict'],
+        'A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 each checked.'
+      )
+    );
+    run.addEvidence({kind: 'security-scan', summary: 'clean'});
+    run.setOutput('security_verdict', 'pass');
+    write('CLEAN', 'no findings\n');
+    await advanceTo(run, 'accessibility');
+  }
+  const withTool = (command: string): void => {
+    installFlow(root, findFlow('feature', root), {
+      variables: {...testVariables('feature'), accessibility_command: command},
+    });
+  };
+
+  it('work with an interface needs the document, the verdict and the record', async () => {
+    install('feature');
+    const run = engine();
+    await toAccessibility(run);
+    const message = await refusal(run);
+    expect(message).toMatch(/accessibility\.md does not exist/);
+    expect(message).toMatch(/"accessibility_verdict" output is not set/);
+    expect(message).toMatch(/accessibility-check/);
+    await accessible(run, F, 'verify');
+  });
+
+  it('the tool the loop file names is run, and its violations fail the phase', async () => {
+    withTool(printFile('A11Y-CLEAN'));
+    const run = engine();
+    await toAccessibility(run);
+    doc(F, 'accessibility', sections(ACCESSIBILITY));
+    run.addEvidence({kind: 'accessibility-check', summary: 'ran'});
+    run.setOutput('accessibility_verdict', 'pass');
+    // A11Y-CLEAN is absent, so the stand-in tool exits non-zero.
+    expect(await refusal(run)).toMatch(
+      /reports accessibility violations \(exit \d+\)\. Fix each one in the interface\. Do not switch a rule off/
+    );
+    write('A11Y-CLEAN', 'no violations\n');
+    const passed = await gateOf(run, 'custom:accessibility-check');
+    expect(passed.pass, passed.message).toBe(true);
+    expect(passed.evidence).toMatchObject({basis: 'command', code: 0});
+  });
+
+  it('without a tool in the loop file, the gate says the check rests on the agent', async () => {
+    install('feature');
+    const run = engine();
+    await toAccessibility(run);
+    const result = await gateOf(run, 'custom:accessibility-check');
+    expect(result.pass).toBe(true);
+    expect(result.message).toMatch(/rests on the agent's word/);
+    expect(result.evidence).toMatchObject({basis: 'report'});
+  });
+
+  it('a tool that is not installed is never taken as "no violations"', async () => {
+    withTool('looprig-no-such-a11y-tool-xyz http://localhost');
+    const run = engine();
+    await toAccessibility(run);
+    const result = await gateOf(run, 'custom:accessibility-check');
+    expect(result.pass).toBe(false);
+    expect(result.message).toMatch(
+      /The accessibility tool is not installed, or not on the PATH/
+    );
+  });
+
+  it('"fail" sends the work back to the build', async () => {
+    install('feature');
+    const run = engine();
+    await toAccessibility(run);
+    doc(F, 'accessibility', sections(ACCESSIBILITY));
+    run.addEvidence({kind: 'accessibility-check', summary: 'ran'});
+    run.setOutput('accessibility_verdict', 'fail');
+    await refusal(run);
+    await refusal(run);
+    expect(run.status().phase?.id).toBe('implement');
+  });
+
+  it('work with no interface passes on "not-applicable" and a record, with no document', async () => {
+    install('feature');
+    write(
+      '.looprig/loops/quiet.json',
+      JSON.stringify({
+        name: 'quiet',
+        phases: [
+          {
+            id: 'accessibility',
+            outputs: {
+              slug: {type: 'string'},
+              has_ui: {type: 'boolean'},
+              accessibility_verdict: {
+                enum: ['pass', 'fail', 'not-applicable'],
+              },
+            },
+            gates: loadProject(root)
+              .loops.get('feature')
+              ?.phases.find(phase => phase.id === 'accessibility')
+              // Declaring the outputs above adds the gates that want them set.
+              ?.gates.filter(gate => gate.type !== 'output'),
+          },
+        ],
+      })
+    );
+    const run = engine();
+    run.startRun('quiet', {goal: 'Change a background job'});
+    run.setOutput('slug', SLUG);
+    // Not recorded yet: nothing can be assumed either way.
+    expect(await refusal(run)).toMatch(
+      /Whether this work has a user interface is not recorded/
+    );
+    run.setOutput('has_ui', false);
+    run.setOutput('accessibility_verdict', 'not-applicable');
+    expect(await refusal(run)).toMatch(/accessibility-check/);
+    run.addEvidence({
+      kind: 'accessibility-check',
+      summary: 'No user interface',
+    });
+    // The loop has this one phase, so passing it ends the run.
+    const advanced = await run.advance();
+    expect(advanced.outcome).toBe('completed');
+    if (advanced.outcome === 'completed') {
+      expect(advanced.results.map(result => result.message).join(' ')).toMatch(
+        /No user interface, so there is nothing to check/
+      );
+    }
+    expect(exists(`docs/${F}/${SLUG}/accessibility.md`)).toBe(false);
   });
 });
 

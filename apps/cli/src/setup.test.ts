@@ -641,7 +641,7 @@ describe('flow', () => {
     await looprig('flow', 'install', 'bug');
     const started = await looprig('start', 'bug', '--goal', 'Totals are off');
     // Skills say "confirm the phase is `report`"; the title alone hid that.
-    expect(started.out).toContain('phase 1/11: Bug report (`report`)');
+    expect(started.out).toContain('phase 1/12: Bug report (`report`)');
     await looprig('output', 'set', 'slug', 'totals');
     await looprig('abort');
     // Two gates of one kind are told apart by the id their results carry.

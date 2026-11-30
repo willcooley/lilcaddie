@@ -49,9 +49,10 @@ The command run, its exit code, and the counts of passed and failed.
 4. Run the project's integration test command. Read the output.
 5. If the `has_ui` output is `true`: capture one screenshot for each state a user sees (normal, empty, error) into the `screenshots/` folder, as `.png` files.
 6. Open and LOOK AT each screenshot. Confirm it shows the feature, not a blank page, a spinner or an error.
-7. List each screenshot under "Visual checks" with what it shows. If `has_ui` is `false`, write "No user interface."
-8. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`.
-9. Call `loop_advance`.
+7. If `has_ui` is `true`: use the `looprig-visual-review` skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in `looprig view`. Under "Visual checks", write each finding it gives beside the screenshot it was found in.
+8. List each screenshot under "Visual checks" with what it shows. If `has_ui` is `false`, write "No user interface."
+9. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`.
+10. Call `loop_advance`.
 
 ## 4. You MUST
 

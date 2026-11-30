@@ -770,6 +770,7 @@ The command run, its exit code, and the counts of passed and failed.
       "Run the project's integration test command. Read the output.",
       'If the §has_ui§ output is §true§: capture one screenshot for each state a user sees (normal, empty, error) into the §screenshots/§ folder, as §.png§ files.',
       'Open and LOOK AT each screenshot. Confirm it shows the feature, not a blank page, a spinner or an error.',
+      P.VISUAL_REVIEW_STEP,
       'List each screenshot under "Visual checks" with what it shows. If §has_ui§ is §false§, write "No user interface."',
       'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
       'Call §loop_advance§.',

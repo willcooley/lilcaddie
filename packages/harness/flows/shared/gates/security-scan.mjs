@@ -23,25 +23,10 @@
 // reports that it could not be judged (`evaluated: false`): the agent cannot
 // install a scanner by doing the work again, so looprig sends the run to a
 // person instead of spending the phase's retries.
+import {couldNotStart, tail} from './lib/commands.mjs';
 import {notApplicable} from './lib/work.mjs';
 
 const HALF_AN_HOUR = 30 * 60 * 1000;
-/** Exit codes a shell gives for a command it cannot find. */
-const NOT_FOUND_CODES = new Set([127, 9009]);
-const NOT_FOUND_TEXT =
-  /command not found|is not recognized as an internal or external command|not found$/im;
-
-/** Colour codes a tool prints for a terminal; noise to a reader of text. */
-const COLOUR = /\u001b\[[0-9;]*m/g;
-
-function tail(output, lines) {
-  return output
-    .replace(COLOUR, '')
-    .trimEnd()
-    .split(/\r?\n/)
-    .slice(-lines)
-    .join('\n');
-}
 
 export default async (context, gate) => {
   const skip = notApplicable(context, gate);
@@ -71,10 +56,7 @@ export default async (context, gate) => {
     results.push({name, command, code: result.code, timedOut: result.timedOut});
     if (result.timedOut) {
       problems.push(`${name}: \`${command}\` did not finish in time`);
-    } else if (
-      NOT_FOUND_CODES.has(result.code) ||
-      (result.code !== 0 && NOT_FOUND_TEXT.test(result.output))
-    ) {
+    } else if (couldNotStart(result)) {
       missing.push(name);
       problems.push(
         `${name} is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it; looprig does not install tools`

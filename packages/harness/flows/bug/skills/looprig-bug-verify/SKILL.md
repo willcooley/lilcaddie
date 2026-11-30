@@ -48,9 +48,10 @@ The command run, its exit code, and the counts of passed and failed.
 3. Try the neighbouring cases: the same action with other inputs, and each place listed under "Where else" in `root-cause.md`.
 4. Run the project's integration test command. Read the output.
 5. If the `has_ui` output is `true`: capture a screenshot of the corrected behaviour into the `screenshots/` folder, as a `.png` file, and LOOK AT it.
-6. List each screenshot under "Visual checks". If `has_ui` is `false`, write "No user interface."
-7. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`.
-8. Call `loop_advance`.
+6. If `has_ui` is `true`: use the `looprig-visual-review` skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in `looprig view`. Under "Visual checks", write each finding it gives beside the screenshot it was found in.
+7. List each screenshot under "Visual checks". If `has_ui` is `false`, write "No user interface."
+8. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`.
+9. Call `loop_advance`.
 
 ## 4. You MUST
 

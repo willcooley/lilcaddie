@@ -171,7 +171,15 @@ const VERIFY_MUST = [
   'When a criterion states a speed, a size or a limit, measure it with the input size it names: at least five runs, reporting the middle value, the lowest and the highest. Where it compares with how things were before, run the old code and the new code in turn on the same machine in the same sitting. One run is not a measurement.',
 ];
 
+/**
+ * The step a verification phase gives work that has a user interface. The
+ * method is the shared skill's (visual.cjs); this only sends the agent to it.
+ */
+const VISUAL_REVIEW_STEP =
+  'If §has_ui§ is §true§: use the §looprig-visual-review§ skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in §looprig view§. Under "Visual checks", write each finding it gives beside the screenshot it was found in.';
+
 module.exports = {
+  VISUAL_REVIEW_STEP,
   TRUTH_MUST,
   TRUTH_MUST_NOT,
   REVIEW_MUST,
