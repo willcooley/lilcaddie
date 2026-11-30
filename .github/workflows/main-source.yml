@@ -1,0 +1,27 @@
+name: main-source
+
+# main is merged only from develop of this repository. GitHub has no rule
+# for that, so this check fails any other pull request into main, and the
+# ruleset on main requires the check.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  only-from-develop:
+    name: only-from-develop
+    runs-on: ubuntu-latest
+    steps:
+      - name: The pull request comes from develop of this repository
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" != "develop" ] || [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+            echo "::error::main is merged only from develop of this repository. This pull request comes from $HEAD_REPO:$HEAD_REF."
+            exit 1
+          fi
