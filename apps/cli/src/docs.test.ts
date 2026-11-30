@@ -4,6 +4,10 @@ import {DOCS} from '@looprig/viewer';
 
 import {EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
+import {allowLongTests} from '@looprig/testing';
+
+// Each test runs whole looprig commands.
+allowLongTests();
 
 describe("the guide's command reference", () => {
   const section = DOCS.find(found => found.id === 'commands');

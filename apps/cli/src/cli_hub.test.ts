@@ -11,10 +11,13 @@ import {
   type Hub,
 } from '@looprig/core';
 import {ENV} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
+
+// Each test runs whole looprig commands.
+allowLongTests();
 
 let root: string;
 let hub: Hub | undefined;

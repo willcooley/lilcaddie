@@ -3,11 +3,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {clearLooprigEnv} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv} from '@looprig/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {focusOn} from './guide.js';
 import {runIn} from './testing/run.js';
+
+// Each test runs whole looprig commands.
+allowLongTests();
 
 let root: string;
 

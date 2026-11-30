@@ -5,10 +5,13 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {hubHealth, startHub, type Hub} from '@looprig/core';
 import {readA2aInfo, startA2a, type A2aServer} from '@looprig/core/a2a';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
+
+// Each test runs whole looprig commands.
+allowLongTests();
 
 let root: string;
 let hub: Hub | undefined;

@@ -1665,6 +1665,8 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         return EXIT_OK;
       }
       assertOnHost();
+      // Refuses options it cannot use before Docker is asked for anything.
+      sandboxRunArgs(options);
       const checked = {
         ...options,
         image: await builtImage(program, options.image),

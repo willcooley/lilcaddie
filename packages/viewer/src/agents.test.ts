@@ -10,11 +10,14 @@ import {
   type AgentMessage,
   type Hub,
 } from '@looprig/core';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
 
 import {agentsView} from './agents.js';
 import {API, agentsSchema, type AgentsView} from './api.js';
 import {startViewer, type Viewer} from './server.js';
+
+// Each test fills a real store and starts a server.
+allowLongTests();
 
 function newestFirst(
   ...sent: ReadonlyArray<Omit<AgentMessage, 'seq' | 'createdAt' | 'sentBy'>>
