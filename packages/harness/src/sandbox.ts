@@ -562,8 +562,17 @@ export interface SandboxRunOptions {
   readonly user?: {readonly uid: number; readonly gid: number} | undefined;
 }
 
-/** The names of the variables that cross into the container, in order. */
-function passedEnv(extra: readonly string[]): string[] {
+/**
+ * The names of the variables that cross into the container, in order.
+ *
+ * @param modelKeys Whether the keys a harness reads are among them. They
+ *     are for a container that runs a harness, and for no other: looprig's
+ *     own programs (the helper, the MCP server, the viewer, a command that
+ *     signs) call no model, some of them stay up for hours with the network
+ *     on, and a key they were given would be there for anything that got to
+ *     run in them.
+ */
+function passedEnv(extra: readonly string[], modelKeys: boolean): string[] {
   for (const name of extra) {
     if (!ENV_NAME.test(name)) {
       throw invalid(
@@ -571,7 +580,7 @@ function passedEnv(extra: readonly string[]): string[] {
         'Pass a name only, such as --env MY_API_KEY. Its value is taken from your environment.'
       );
     }
-    // LOOPRIG_ALLOW_AGENT_APPROVAL and the like would undo what the sandbox is for.
+    // LOOPRIG_SANDBOX_HUMAN and the like would undo what the sandbox is for.
     if (name.toUpperCase().startsWith('LOOPRIG_')) {
       throw invalid(
         `${name} is one of looprig's own variables and is not passed into the sandbox.`,
@@ -579,9 +588,9 @@ function passedEnv(extra: readonly string[]): string[] {
       );
     }
   }
-  return [...new Set([...SANDBOX_ENV_ALLOWED, ...extra])].filter(
-    name => readEnv(name) !== undefined
-  );
+  return [
+    ...new Set([...(modelKeys ? SANDBOX_ENV_ALLOWED : []), ...extra]),
+  ].filter(name => readEnv(name) !== undefined);
 }
 
 function sandboxHome(home: string | undefined): SandboxHome {
@@ -862,7 +871,9 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
     ...runnerEnv(options.runner, program),
     ...ownStore.env,
     ...keyMount.env,
-    ...passedEnv(options.env ?? []).flatMap(name => ['--env', name]),
+    ...passedEnv(options.env ?? [], !LOOPRIG_PROGRAMS.has(program)).flatMap(
+      name => ['--env', name]
+    ),
     image,
     ...options.command,
   ];

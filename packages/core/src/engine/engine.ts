@@ -222,6 +222,7 @@ export class Engine {
       signer: options.signer ?? (() => null),
       approvers: options.approvers ?? [],
       gateFiles: options.gateFiles ?? (() => ({})),
+      untrusted: options.untrusted ?? (() => null),
     };
   }
 

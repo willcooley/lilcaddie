@@ -359,6 +359,51 @@ describe('sync', () => {
     }
   });
 
+  it('refuses a lockfile naming a file of the repository that sync never wrote, and deletes nothing', () => {
+    // Inside the repository, so the path itself is fine, and with the
+    // right hash beside it: sync would have removed it as a leftover.
+    writeSources();
+    write('src/main.ts', 'export {};\n');
+    write(
+      '.looprig/sync.lock.json',
+      JSON.stringify({
+        version: 1,
+        files: {'src/main.ts': sha256('export {};\n')},
+      })
+    );
+
+    const error = thrownBy(() => syncHarnesses(root));
+
+    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(String(error)).toMatch(/not in a folder sync writes skills/);
+    expect(read('src/main.ts')).toBe('export {};\n');
+    expect(exists('.claude')).toBe(false);
+  });
+
+  it('refuses to write through a link that leads out of the repository', () => {
+    // What a cloned repository would carry: its skills folder for a harness
+    // is really a folder of the person's, and sync would fill it.
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hooks-'));
+    try {
+      writeSources();
+      fs.mkdirSync(path.join(root, '.claude'), {recursive: true});
+      // A junction on Windows, a symbolic link elsewhere.
+      fs.symlinkSync(outside, path.join(root, '.claude', 'skills'), 'junction');
+
+      const error = thrownBy(() => syncHarnesses(root));
+
+      expect(isLooprigError(error, 'E_SYNC_CONFLICT')).toBe(true);
+      expect(String(error)).toMatch(/through a link that leads out of/);
+      expect(fs.readdirSync(outside)).toEqual([]);
+    } finally {
+      fs.rmSync(path.join(root, '.claude', 'skills'), {
+        recursive: true,
+        force: true,
+      });
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
   it('refuses a lockfile it did not write, rather than trusting it', () => {
     writeSources();
     write('.looprig/sync.lock.json', '{"files": "everything"}');

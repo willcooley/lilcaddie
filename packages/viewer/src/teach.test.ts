@@ -340,7 +340,9 @@ describe('the viewer', () => {
       assetsDir: path.join(root, 'page'),
     });
 
-    const response = await fetch(`${viewer.url}${API.teach.slice(1)}`);
+    const response = await fetch(`${viewer.url}${API.teach.slice(1)}`, {
+      headers: {authorization: `Bearer ${viewer.key}`},
+    });
 
     expect(response.status).toBe(200);
     const view = teachSchema.parse(await response.json());

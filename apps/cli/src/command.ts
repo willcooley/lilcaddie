@@ -17,7 +17,7 @@ import {
   type GateResult,
   type ProjectRecord,
 } from '@looprig/core';
-import {ENV, firstLine, readEnv} from '@looprig/shared';
+import {ENV, envFlag, firstLine, readEnv} from '@looprig/shared';
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
@@ -46,6 +46,14 @@ export interface CliIo {
    * not of the environment.
    */
   readonly attended?: boolean;
+  /**
+   * True when what the repository defines may be run without asking whether
+   * a person has agreed to it. Only tests set it, for projects they have
+   * just written themselves. The command line never does: it runs a
+   * repository's loops and gates only once `looprig trust` has been run for
+   * them (see `trustProblem` in `@looprig/core`).
+   */
+  readonly trustsDefinitions?: boolean;
   /**
    * Runs a looprig command line in the sandbox, for a repository that keeps
    * its record there, and gives its exit code. What it prints goes straight
@@ -114,6 +122,16 @@ export interface CommandBase {
    * signs, it is refused where nobody is at a terminal.
    */
   readonly humanOnly?: true;
+}
+
+/**
+ * Whether what the repository defines is run only if a person has agreed to
+ * it. Not inside the sandbox: there the definitions are run in a container,
+ * and what they have run on the person's machine is asked about on that
+ * machine, before it is sent.
+ */
+export function requiresTrust(io: CliIo): boolean {
+  return io.trustsDefinitions !== true && !envFlag(ENV.sandbox);
 }
 
 /** Whether only a person, at a terminal, may run this command. */

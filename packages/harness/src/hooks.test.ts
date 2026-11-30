@@ -307,6 +307,47 @@ describe('pre-tool', () => {
     }
   });
 
+  it('sees through a link to the protected folder it leads to', async () => {
+    await intoFixPhase();
+    fs.mkdirSync(path.join(root, 'test'), {recursive: true});
+    // `t` is the protected folder under another name (a junction on
+    // Windows, a symbolic link elsewhere): an edit through it is an edit
+    // there, however the path is spelt.
+    fs.symlinkSync(path.join(root, 'test'), path.join(root, 't'), 'junction');
+    try {
+      const reply = await hook('claude', 'pre-tool', {
+        tool_name: 'Edit',
+        tool_input: {file_path: 't/login.test.ts'},
+      });
+      expect(reply.output).toMatchObject({
+        hookSpecificOutput: {permissionDecision: 'deny'},
+      });
+    } finally {
+      fs.rmSync(path.join(root, 't'), {recursive: true, force: true});
+    }
+  });
+
+  it('reads where a patch moves a file to, not only the file it starts from', async () => {
+    await intoFixPhase();
+    // An unprotected file, updated and moved onto a protected path.
+    const reply = await hook('codex', 'pre-tool', {
+      tool_name: 'apply_patch',
+      tool_input: {
+        input: [
+          '*** Begin Patch',
+          '*** Update File: scratch.txt',
+          '*** Move to: test/login.test.ts',
+          '@@',
+          '-old',
+          '+new',
+          '*** End Patch',
+        ].join('\n'),
+      },
+    });
+    expect(JSON.stringify(reply.output)).toContain('test/login.test.ts');
+    expect(JSON.stringify(reply.output)).toContain('is protected');
+  });
+
   it('does not protect anything in a phase that protects nothing', async () => {
     writeProject();
     withEngine(engine => engine.startRun('bugfix'));

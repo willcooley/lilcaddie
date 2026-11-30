@@ -92,6 +92,8 @@ const MAX_RESULT_CHARS = 24_000;
 const MAX_EVENT_CHARS = 300;
 /** The longest goal a run may be started with: a sentence or two. */
 const MAX_GOAL_CHARS = 2_000;
+/** The longest name a client is recorded under. */
+const MAX_CLIENT_NAME_CHARS = 64;
 /** The longest name of a loop that is asked for. */
 const MAX_NAME_CHARS = 120;
 
@@ -138,9 +140,21 @@ export function createMcpServer(
     {instructions: INSTRUCTIONS}
   );
 
-  /** The harness on the other end, as it named itself when it connected. */
-  const clientName = (): string =>
-    server.server.getClientVersion()?.name ?? 'client';
+  /**
+   * The harness on the other end, as it named itself when it connected. The
+   * name is the client's own word, recorded on every event it causes: it is
+   * kept to what a name is (letters, digits and a few marks, of a bounded
+   * length), so that it cannot be a paragraph, or carry a line of its own
+   * into what is shown from the record.
+   */
+  const clientName = (): string => {
+    const named = server.server.getClientVersion()?.name ?? '';
+    const kept = named
+      .replace(/[^A-Za-z0-9._:@ -]/g, '')
+      .trim()
+      .slice(0, MAX_CLIENT_NAME_CHARS);
+    return kept === '' ? 'client' : kept;
+  };
 
   /** Runs one tool call against a fresh session, never throwing. */
   const run = (

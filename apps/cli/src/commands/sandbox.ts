@@ -16,6 +16,7 @@ import {
   findProjectRoot,
   keysDirectory,
   startCommandRunner,
+  trustProblem,
 } from '@looprig/core';
 import {
   SANDBOX_ENV_ALLOWED,
@@ -75,6 +76,7 @@ import {
   EXIT_NOT_YET,
   EXIT_OK,
   UsageError,
+  requiresTrust,
   text,
   whoami,
   whole,
@@ -893,6 +895,17 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       if (args.values['print'] === true) {
         io.out([program, ...sandboxRunArgs(options)].map(shown).join(' '));
         return EXIT_OK;
+      }
+      // The server is given a runner: what the repository's gates have run
+      // is run on this machine. A person agrees to that here, first.
+      if (requiresTrust(io)) {
+        const problem = trustProblem(options.root);
+        if (problem !== null) {
+          throw new LooprigError(`The server was not started. ${problem}`, {
+            code: 'E_UNTRUSTED',
+            hint: 'A person reads what its loops and gates would run, then runs `looprig trust` in their own terminal.',
+          });
+        }
       }
       return withRunner(options.root, environment =>
         runInSandbox(options, startDocker(program, undefined, environment))

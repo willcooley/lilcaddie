@@ -204,10 +204,13 @@ function workspacePackages(
 
 function statFile(absolute: string): fs.Stats | null {
   try {
-    const stat = fs.statSync(absolute);
+    // Not followed: git lists a link it tracks, and one that points out of
+    // the repository would have a file of someone else's read and its names
+    // put in the map.
+    const stat = fs.lstatSync(absolute);
     return stat.isFile() ? stat : null;
   } catch {
-    // Listed but gone (deleted and not yet staged, or a broken link).
+    // Listed but gone (deleted and not yet staged).
     return null;
   }
 }
@@ -351,17 +354,21 @@ async function readAndParse(
     const updates: Update[] = [];
     for (const {file, language, prior} of candidates) {
       const absolute = path.join(root, file);
-      let bytes: Buffer;
+      let bytes: Buffer | null;
       let stat: fs.Stats;
       try {
-        bytes = fs.readFileSync(absolute);
-        stat = fs.statSync(absolute);
+        // Looked at before it is read: a link is not followed, and a file
+        // too large to parse is not read at all (its size and time stand
+        // in for its content), so no file can cost more than the cap.
+        stat = fs.lstatSync(absolute);
+        if (!stat.isFile()) continue;
+        bytes = stat.size > MAX_PARSE_BYTES ? null : fs.readFileSync(absolute);
       } catch {
         // Vanished or unreadable since it was listed: keep what we had. The
         // next refresh sees it as removed if it is really gone.
         continue;
       }
-      const hash = sha256(bytes);
+      const hash = sha256(bytes ?? `unread:${stat.size}:${stat.mtimeMs}`);
       // A full refresh parses again even what it has already parsed.
       const sameContent =
         !full &&
@@ -386,7 +393,7 @@ async function readAndParse(
         continue;
       }
       const extraction =
-        bytes.length > MAX_PARSE_BYTES
+        bytes === null
           ? null
           : extractor.extract(language, bytes.toString('utf8'));
       const stillUnparsed =

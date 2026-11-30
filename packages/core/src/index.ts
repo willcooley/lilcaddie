@@ -37,6 +37,7 @@ export * from './project/log_activity.js';
 export * from './project/message_log.js';
 export * from './project/project.js';
 export * from './project/record.js';
+export * from './project/trust.js';
 export * from './store/ledger.js';
 export * from './store/schema.js';
 export * from './store/store.js';

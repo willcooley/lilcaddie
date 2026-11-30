@@ -1124,6 +1124,36 @@ edited, or that holds a trigger or a view looprig did not make (such a
 trigger would run inside looprig's own writes). A new store is created
 readable by you alone, where the file system has such a thing.
 
+### Agreeing to what a repository would run
+
+A loop file names shell commands, and a custom gate is code. They arrive with
+a clone, and an agent that can write the repository can write them. So
+looprig runs none of it until you have said, once, that this repository's
+definitions are yours to run:
+
+```sh
+looprig trust   # lists what its loops and gates would run, then records that you agree
+```
+
+Read the list. It is the same decision as running a script someone sent you.
+Until you have agreed, `advance`, `check`, `observe`, `route`,
+`artifact render`, the agent's tools and the stop hook refuse, saying so, and
+run nothing; what only reads (`status`, the ledger, the code map, a dry-run
+route) works as always.
+
+What you agreed to is a hash of the files that decide what is run:
+`.looprig/loops/`, `gates/`, `artifacts/`, `orchestrator.json`,
+`config.json` and `approvers.json`. It is kept in your own looprig directory
+(`~/.looprig/trusted.json`), by repository, and never in the repository. **A
+change to any of those files is asked about again**: after you edit a loop,
+install a flow, or pull someone else's change to one, run `looprig trust`
+once more. That is also what stops an agent from writing itself an easier
+loop between runs: the loop it wrote is not run until you have read it.
+
+`trust` is human-only, like `approve`: it needs a terminal. For a repository
+that keeps its record in the sandbox, it is asked on your machine before a
+command is sent there, because your machine is where a gate's command runs.
+
 ### Signing what you approve
 
 By default an approval is recorded with a name and nothing behind it. To have
@@ -1389,7 +1419,9 @@ What to know:
 - **Tokens are still counted.** The session's transcript is on your machine,
   so the host's looprig reads it and sends the count along with the hook.
 - **`looprig view` shows the sandbox's record.** The viewer runs in a
-  container of its own, with its port published on this machine only.
+  container of its own, with its port published on this machine only. Open
+  the address it prints: it carries the viewer's key, which the record is
+  not shown without, so the browser is not opened for you here.
 - **Your record so far comes along.** `looprig sandbox on` copies what is in
   `.looprig/state/` into the volume before switching, and refuses to switch
   if it cannot. `--fresh` starts a new record instead. The copy in the
@@ -1488,9 +1520,14 @@ What the agent in it cannot change:
   with its dependencies as the registry stood that day, on a base image
   named by its digest. Claude Code's own updater is switched off.
 
-looprig's own calls to git ignore a repository's `core.fsmonitor` and its
-hooks, in the sandbox or out of it, so asking how the working tree stands
-does not run a program the repository names.
+looprig's own calls to git ignore a repository's `core.fsmonitor`, its
+hooks, the filter drivers its own configuration defines (Git LFS's standard
+one is left alone) and any `textconv`, in the sandbox or out of it, so asking
+how the working tree stands does not run a program the repository names.
+looprig asks git only a few things that read (`ls-files`, `diff`,
+`rev-parse`, `worktree list`), and the runner that answers for a sandboxed
+looprig refuses anything else. The keys a harness reads are passed only to a
+container that runs a harness: looprig's own containers get none.
 
 What it does not do:
 
@@ -1561,6 +1598,7 @@ What it does not do:
 | `looprig conformance`                                                                 | Checks the record backs what it claims: nine numbered checks                                                                                                                                                                                                                                                                       |
 | `looprig key init [--no-passphrase]` / `enroll`                                       | **Human only.** Your signing key: create it, enroll it in this repository                                                                                                                                                                                                                                                          |
 | `looprig key protect`                                                                 | **Human only.** Give your signing key a passphrase, or change it. Needs a terminal                                                                                                                                                                                                                                                 |
+| `looprig trust`                                                                       | **Human only.** Lists what this repository's loops and gates would run, and records that you agree to run them. Asked again when any of them changes                                                                                                                                                                               |
 | `looprig key show`                                                                    | Prints your public signing key                                                                                                                                                                                                                                                                                                     |
 | `looprig activity [--errors]`                                                         | Every tool call and command, newest first (`--tool`, `--source`, `--run`, `--before`, `--limit`)                                                                                                                                                                                                                                   |
 | `looprig activity summary [--run]`                                                    | Calls and errors per tool and command                                                                                                                                                                                                                                                                                              |

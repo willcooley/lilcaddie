@@ -3,9 +3,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {resolveProgram, sha256} from '@looprig/shared';
+import {childEnv, resolveProgram, sha256} from '@looprig/shared';
 
 import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
+import {filterOverrides} from './git_filters.js';
 
 const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
@@ -20,10 +21,10 @@ const GIT_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
  * the person's machine merely by being asked how the tree stands. looprig
  * needs neither, so both are switched off for its own calls.
  *
- * It does not cover everything a configuration can make git run: a clean
- * filter named in `.gitattributes` still runs. That needs the
- * configuration itself kept from being written (the sandbox mounts
- * `.git/config` read-only) or checked before it is trusted.
+ * A filter driver is a third way, and has no switch of its own: the
+ * drivers the repository defines are overridden one by one for each call
+ * (`git_filters.ts`). A `textconv` driver is a fourth; the one command that
+ * could use it is told not to.
  */
 export const SAFE_GIT_OPTIONS: readonly string[] = [
   '-c',
@@ -31,6 +32,61 @@ export const SAFE_GIT_OPTIONS: readonly string[] = [
   '-c',
   `core.hooksPath=${os.devNull}`,
 ];
+
+/** The git commands looprig runs: each only reads. */
+const GIT_QUESTIONS: ReadonlySet<string> = new Set([
+  'ls-files',
+  'diff',
+  'rev-parse',
+  'worktree',
+]);
+
+/**
+ * Options that would make one of those commands do more than answer: write
+ * a file, or start a program.
+ */
+const GIT_REFUSED_OPTIONS: readonly string[] = [
+  '--output',
+  '--ext-diff',
+  '--textconv',
+  '--exec-path',
+  '--upload-pack',
+  '--receive-pack',
+];
+
+/**
+ * Whether `args` is a question looprig asks git: one of the few commands it
+ * uses, named first (so nothing can stand in front of it to reconfigure
+ * git: `-c`, `-C`, `--git-dir`), and without an option that writes a file
+ * or starts a program. `worktree` only ever lists.
+ */
+export function isGitQuestion(args: readonly string[]): boolean {
+  const [command, ...rest] = args;
+  if (command === undefined || !GIT_QUESTIONS.has(command)) return false;
+  if (command === 'worktree' && rest[0] !== 'list') return false;
+  // Options end at `--`; what follows are paths, whatever they look like.
+  const end = rest.indexOf('--');
+  const options = end === -1 ? rest : rest.slice(0, end);
+  return !options.some(option =>
+    GIT_REFUSED_OPTIONS.some(
+      refused => option === refused || option.startsWith(`${refused}=`)
+    )
+  );
+}
+
+/** A commit's name as git prints it: nothing that could be read as an option. */
+const COMMIT_NAME = /^[0-9a-f]{40,64}$/;
+
+/**
+ * The environment git is given: this one's, without the variables that
+ * tell git where its repository or configuration is. looprig asks about
+ * the repository it is in, with that repository's configuration.
+ */
+function gitEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(childEnv()).filter(([name]) => !name.startsWith('GIT_'))
+  );
+}
 
 /** looprig's own state must not count as a change to the working tree. */
 const EXCLUDE_STATE = ':(exclude).looprig/state';
@@ -50,16 +106,27 @@ function git(root: string, args: readonly string[]): string | null {
  * sent. Returns stdout, or null if it failed for any reason.
  */
 export function gitHere(root: string, args: readonly string[]): string | null {
+  // Only what looprig itself asks: a caller may be the sandbox's side of
+  // the runner, and what it sends is not trusted to be one of these.
+  if (!isGitQuestion(args)) return null;
   // Never the repository's own `git.exe`: see `resolveProgram`.
   const program = resolveProgram('git', root);
   if (program === null) return null;
-  const result = spawnSync(program, [...SAFE_GIT_OPTIONS, ...args], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: GIT_TIMEOUT_MS,
-    maxBuffer: GIT_MAX_BUFFER_BYTES,
-    windowsHide: true,
-  });
+  // Nor a program its own configuration names as a filter.
+  const filters = filterOverrides(root);
+  if (filters === null) return null;
+  const result = spawnSync(
+    program,
+    [...SAFE_GIT_OPTIONS, ...filters, ...args],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: GIT_TIMEOUT_MS,
+      maxBuffer: GIT_MAX_BUFFER_BYTES,
+      windowsHide: true,
+      env: gitEnv(),
+    }
+  );
   // `stdout` is typed as string but is null when git could not be spawned.
   const stdout: unknown = result.stdout;
   return result.status === 0 && typeof stdout === 'string' ? stdout : null;
@@ -82,7 +149,14 @@ export function worktreeFingerprint(
 ): string | null {
   const scope = ['--', '.', EXCLUDE_STATE, ...exclude.map(excludeLiteral)];
   const staged = git(root, ['ls-files', '--stage', '-z', ...scope]);
-  const unstaged = git(root, ['diff', '--no-ext-diff', '--no-color', ...scope]);
+  const unstaged = git(root, [
+    'diff',
+    '--no-ext-diff',
+    // A `textconv` driver is a program too.
+    '--no-textconv',
+    '--no-color',
+    ...scope,
+  ]);
   const untracked = git(root, [
     'ls-files',
     '--others',
@@ -170,6 +244,10 @@ export function changedSince(
     // Without both commits there is nothing to compare; say so rather than
     // guess.
     if (now.head === null || before.head === null) return null;
+    // Read back from the record: a commit's name, or it is not compared.
+    if (!COMMIT_NAME.test(before.head) || !COMMIT_NAME.test(now.head)) {
+      return null;
+    }
     const committed = git(root, [
       'diff',
       '--name-only',

@@ -18,6 +18,7 @@ import {
   type RunRow,
 } from '../store/schema.js';
 import {
+  assertTrusted,
   emit,
   fileMatches,
   lastResults,
@@ -33,6 +34,8 @@ export function renderRunArtifact(
   name: string,
   runId?: RunId
 ): {name: string; path: string; sha256: string; unchanged: boolean} {
+  // A template says where looprig writes, and is the repository's own.
+  assertTrusted(ctx);
   const template = artifactTemplate(ctx, name);
   const run = resolveRun(ctx, runId);
   // Only what the run's loop asks for. A file looprig rendered is its own

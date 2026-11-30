@@ -89,6 +89,28 @@ export interface EngineContext {
    * time it is judged, so what is pinned must be read afresh too.
    */
   readonly gateFiles: () => Readonly<Record<string, string>>;
+  /**
+   * Why what the repository defines may not be run, or null when it may:
+   * see `project/trust.ts`. Asked before anything of the repository's is
+   * started.
+   */
+  readonly untrusted: () => string | null;
+}
+
+/**
+ * Refuses to go on to run anything the repository defines (a gate's
+ * command, a custom gate, a route's command) unless a person has agreed to
+ * these definitions on this machine.
+ *
+ * @throws LooprigError `E_UNTRUSTED` saying what a person does about it.
+ */
+export function assertTrusted(ctx: EngineContext): void {
+  const problem = ctx.untrusted();
+  if (problem === null) return;
+  throw new LooprigError(`Nothing was run. ${problem}`, {
+    code: 'E_UNTRUSTED',
+    hint: "Running them is a person's decision, made once for each set of definitions: they read what the loops and gates would run and then run `looprig trust` in their own terminal. If you are an agent, say so and end your turn; do not look for another way to run them.",
+  });
 }
 
 /**
@@ -248,6 +270,11 @@ export interface EngineOptions {
    * each. A run pins them when it starts and compares on every step.
    */
   readonly gateFiles?: (() => Readonly<Record<string, string>>) | undefined;
+  /**
+   * Says why the repository's definitions may not be run, or null. Omitted:
+   * they may, which is right for code that made them itself.
+   */
+  readonly untrusted?: (() => string | null) | undefined;
 }
 
 /** One artifact's state, from {@link Engine.verifyArtifacts}. */

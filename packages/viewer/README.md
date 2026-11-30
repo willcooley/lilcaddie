@@ -12,6 +12,17 @@ looprig view --no-open  # print the address only
 It is for watching. Nothing can be changed through it: approving, rejecting
 and aborting stay with the commands a person types.
 
+**The address it prints carries a key, and the record is shown only to a
+page opened from it.** The key is made anew each time the viewer starts.
+Opening the printed address hands it to the server once, which keeps it in a
+cookie the page's scripts cannot read and no other site's request carries
+(`HttpOnly`, `SameSite=Strict`), and sends the browser on to the plain
+address. Everything under `/api/` is refused without it (or without
+`Authorization: Bearer <key>`, for a script). The reason: the record holds
+prompts, commands and their output, and being on the machine is not being
+you. Another user is on it, and so is any container that can reach the port.
+The `Host` check stops a web page elsewhere; it does not stop them.
+
 | Module                | Holds                                                                         |
 | --------------------- | ----------------------------------------------------------------------------- |
 | `src/api.ts`          | The shapes the server sends, as zod schemas the page parses with              |

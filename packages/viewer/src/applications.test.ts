@@ -175,21 +175,23 @@ describe('the viewer, asked about another application', () => {
       assetsDir: path.join(base, 'page'),
     });
 
+    const {url, key} = viewer;
+    const get = (pathAndQuery: string): Promise<Response> =>
+      fetch(`${url}${pathAndQuery}`, {
+        headers: {authorization: `Bearer ${key}`},
+      });
+
     const view = applicationsSchema.parse(
-      await (await fetch(`${viewer.url}api/applications`)).json()
+      await (await get('api/applications')).json()
     );
     const blogId = view.applications[1]?.items[0]?.id ?? '';
     const there = stateSchema.parse(
-      await (
-        await fetch(`${viewer.url}api/state?${CHECKOUT_PARAM}=${blogId}`)
-      ).json()
+      await (await get(`api/state?${CHECKOUT_PARAM}=${blogId}`)).json()
     );
     expect(there.runs.map(run => run.goal)).toEqual(['Feed is empty']);
 
     const strayId = applicationsView(stray).applications[0]?.items[0]?.id;
-    const refused = await fetch(
-      `${viewer.url}api/state?${CHECKOUT_PARAM}=${strayId ?? ''}`
-    );
+    const refused = await get(`api/state?${CHECKOUT_PARAM}=${strayId ?? ''}`);
     expect(refused.status).toBe(404);
   });
 });

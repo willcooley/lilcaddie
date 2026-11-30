@@ -186,7 +186,9 @@ describe('the agents the viewer serves', () => {
       port: 0,
       assetsDir: path.join(root, 'page'),
     });
-    const response = await fetch(new URL(API.agents, viewer.url));
+    const response = await fetch(new URL(API.agents, viewer.url), {
+      headers: {authorization: `Bearer ${viewer.key}`},
+    });
     expect(response.status).toBe(200);
     return agentsSchema.parse(await response.json());
   }

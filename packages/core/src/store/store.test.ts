@@ -218,6 +218,26 @@ describe('ledger', () => {
     });
   });
 
+  it('detects a payload stored other than as it was written, though it parses to the same value', () => {
+    append('run.started', 1);
+    append('evidence.added', 2);
+    store.db.run(sql`DROP TRIGGER events_no_update`);
+    // A key given twice. Parsed here, the last one wins and the hash still
+    // fits; a reader that takes the first (`json_extract` does) sees 999.
+    store.db.run(
+      sql`UPDATE events SET payload = '{"n":999,"n":2}' WHERE seq = 2`
+    );
+    expect(verifyChain(store.db)).toMatchObject({
+      ok: false,
+      brokenAt: 2,
+      problem:
+        'its payload is not stored as looprig writes it (edited after write)',
+    });
+    // And one that is not JSON is a broken link, not a crash.
+    store.db.run(sql`UPDATE events SET payload = 'not json' WHERE seq = 2`);
+    expect(verifyChain(store.db)).toMatchObject({ok: false, brokenAt: 2});
+  });
+
   it('detects a deleted event as a sequence gap', () => {
     append('run.started', 1);
     append('evidence.added', 2);

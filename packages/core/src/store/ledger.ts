@@ -170,21 +170,37 @@ export function verifyChain(conn: Conn): ChainVerdict {
   let count = 0;
   for (const row of conn.select().from(events).orderBy(asc(events.seq)).all()) {
     count++;
+    // The text as it is stored, not only what it parses to. looprig writes
+    // canonical JSON; text that parses to the same value and is not that
+    // (a key given twice, say) was put there by something else, and readers
+    // that take the first of two keys would see another payload than the
+    // one the hash covers.
+    let payload: unknown;
+    let stored: boolean;
+    try {
+      payload = JSON.parse(row.payload);
+      stored = canonicalJson(payload) === row.payload;
+    } catch {
+      // Not JSON at all: nothing looprig wrote.
+      stored = false;
+    }
     const problem =
       row.seq !== expectedSeq
         ? `sequence gap: expected ${expectedSeq}, found ${row.seq}`
         : row.prevHash !== prev
           ? 'prev_hash does not match the previous event'
-          : chainHash(prev, {
-                seq: row.seq,
-                run_id: row.runId,
-                kind: row.kind,
-                actor: row.actor,
-                payload: JSON.parse(row.payload) as unknown,
-                created_at: row.createdAt,
-              }) !== row.hash
-            ? 'content does not match its hash (edited after write)'
-            : null;
+          : !stored
+            ? 'its payload is not stored as looprig writes it (edited after write)'
+            : chainHash(prev, {
+                  seq: row.seq,
+                  run_id: row.runId,
+                  kind: row.kind,
+                  actor: row.actor,
+                  payload,
+                  created_at: row.createdAt,
+                }) !== row.hash
+              ? 'content does not match its hash (edited after write)'
+              : null;
     if (problem !== null) return {ok: false, count, brokenAt: row.seq, problem};
     prev = row.hash;
     expectedSeq++;

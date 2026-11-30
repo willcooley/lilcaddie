@@ -23,6 +23,9 @@ export interface CliResult {
  * @param unattended True when nobody is at a terminal, as for a command an
  *     agent's shell tool runs. Omitted: a person is, since most tests of
  *     human-only commands are about what the command then does.
+ * @param untrusted True to have the command ask, as the real command line
+ *     does, whether a person has agreed to run what the project defines.
+ *     Omitted: it is not asked, since a test wrote the project itself.
  */
 export async function runIn(
   cwd: string,
@@ -30,7 +33,8 @@ export async function runIn(
   stdin?: string,
   typed?: readonly string[],
   inSandbox?: (request: SandboxRequest) => Promise<number>,
-  unattended?: boolean
+  unattended?: boolean,
+  untrusted?: boolean
 ): Promise<CliResult> {
   const answers = [...(typed ?? [])];
   const out: string[] = [];
@@ -40,6 +44,7 @@ export async function runIn(
     out: line => out.push(line),
     err: line => err.push(line),
     attended: unattended !== true,
+    trustsDefinitions: untrusted !== true,
     ...(stdin === undefined ? {} : {stdin: () => Promise.resolve(stdin)}),
     ...(inSandbox === undefined ? {} : {inSandbox}),
     ...(typed === undefined

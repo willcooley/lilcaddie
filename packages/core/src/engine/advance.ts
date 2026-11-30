@@ -43,6 +43,7 @@ import {
   MAX_GATE_EVIDENCE_CHARS,
   MAX_MESSAGE_CHARS,
   OUTCOME_OF,
+  assertTrusted,
   currentPins,
   emit,
   getRun,
@@ -83,6 +84,9 @@ async function judge(
   run: RunRow,
   phase: Phase
 ): Promise<Judgement> {
+  // Before a template is rendered or a gate is run: both are the
+  // repository's own, and are run only once a person has agreed to them.
+  assertTrusted(ctx);
   renderPhaseArtifacts(ctx, run, phase);
   // Before anything of the phase's is run. A command gate runs what the
   // agent wrote; were the files it may not touch looked at only afterwards,
@@ -162,6 +166,7 @@ export async function assertGuardsHold(
   ctx: EngineContext,
   runId?: RunId
 ): Promise<void> {
+  assertTrusted(ctx);
   const run = resolveRun(ctx, runId);
   // Not active: what is asked next says so, in its own words.
   if (run.status !== 'active') return;

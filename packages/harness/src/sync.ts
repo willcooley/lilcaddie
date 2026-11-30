@@ -446,6 +446,39 @@ export function syncHarnesses(
     ownDirs === null ||
     ownDirs.some(directory => relative.startsWith(`${directory}/`));
   const lock = readLock(lockFile, root);
+  // Every folder sync ever writes into, for any harness. The lockfile comes
+  // with a clone, and sync removes what it names: a name anywhere else (a
+  // source file, `.git/HEAD`) with the right hash beside it would be a file
+  // of the person's deleted as a leftover.
+  const everyDir = HARNESS_IDS.flatMap(harness => {
+    const targets = targetsOf(harness, scope);
+    return targets.commands === null
+      ? [targets.skills]
+      : [targets.skills, targets.commands];
+  });
+  for (const relative of Object.keys(lock)) {
+    if (!everyDir.some(directory => relative.startsWith(`${directory}/`))) {
+      invalid(
+        `${PROJECT_DIR}/${LOCK_FILE}`,
+        `names "${relative}", which is not in a folder sync writes skills or commands to.`,
+        'sync would remove that file as a leftover. Restore the lockfile from git, or remove that entry.'
+      );
+    }
+  }
+  // Nor through a link: a skills folder that is really a link to somewhere
+  // else (`.git/hooks`, a folder in the home directory) would have sync
+  // write a repository's files there.
+  for (const relative of wanted.keys()) {
+    if (!isInside(root, path.join(root, relative))) {
+      throw new LooprigError(
+        `sync would write "${relative}" through a link that leads out of ${root}.`,
+        {
+          code: 'E_SYNC_CONFLICT',
+          hint: 'A folder on the way to it is a link. Look at where it points and remove it: sync makes ordinary folders. If you did not put it there, treat the repository as tampered with. Nothing was written.',
+        }
+      );
+    }
+  }
 
   const entries: SyncEntry[] = [];
   for (const [relative, content] of wanted) {

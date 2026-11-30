@@ -51,9 +51,6 @@ function openInBrowser(url: string): void {
   }
 }
 
-/** How long a viewer in the sandbox is given before the browser is opened. */
-const SANDBOX_VIEWER_START_MS = 2_500;
-
 /**
  * The sandbox a repository keeps its record in, when this process is not
  * already in it. Null for a repository that keeps its own, or none at all.
@@ -121,13 +118,9 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
         // be: the two sides must agree on the number beforehand.
         const asked = whole(args, 'port', 0) ?? DEFAULT_PORT;
         const port = asked === 0 ? DEFAULT_PORT : asked;
-        const url = `http://127.0.0.1:${port}/`;
-        if (args.values['no-open'] !== true) {
-          // Once it has had time to start; the page retries by itself.
-          setTimeout(() => {
-            openInBrowser(url);
-          }, SANDBOX_VIEWER_START_MS).unref();
-        }
+        // Not opened from here: the address to open carries the viewer's
+        // key, which only the viewer has. It prints that address, and what
+        // it prints is shown here.
         return io.inSandbox({
           ...elsewhere,
           argv: [
@@ -147,11 +140,17 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
         listen: text(args, 'listen'),
       });
       try {
-        io.out(`${MARKS.pass} looprig viewer: ${viewer.url}`);
+        io.out(`${MARKS.pass} looprig viewer: ${viewer.openUrl}`);
         io.out(
-          `${MARKS.none} Read-only, and reachable from this machine only. Approve, reject and abort from the command line.`
+          `${MARKS.none} Read-only. The address carries this viewer's key: the record is shown only to a page opened from it. Approve, reject and abort from the command line.`
         );
-        if (args.values['no-open'] !== true) openInBrowser(viewer.url);
+        const listen = text(args, 'listen');
+        if (listen !== undefined && !envFlag(ENV.sandbox)) {
+          io.out(
+            `${MARKS.none} Listening on ${listen}, not only on this machine's own address: anything that can reach it and has that address can read the record.`
+          );
+        }
+        if (args.values['no-open'] !== true) openInBrowser(viewer.openUrl);
         if (io.untilStopped === undefined) {
           io.out(
             `${MARKS.none} Nothing here can wait for it to be stopped, so it was closed again.`

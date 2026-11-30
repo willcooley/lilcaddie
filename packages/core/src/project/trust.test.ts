@@ -1,0 +1,200 @@
+/**
+ * That nothing a repository defines is run until a person has agreed to
+ * exactly those definitions, and that a change to them is asked about again.
+ */
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {ENV, isLooprigError, type ErrorCode} from '@looprig/shared';
+import {
+  allowLongTests,
+  clearLooprigEnv,
+  exitWith,
+  writeFixture,
+} from '@looprig/testing';
+
+import {openProject, type OpenProject} from './project.js';
+import {readDefinitions, recordTrust, trustProblem} from './trust.js';
+
+// Gates here run shell commands.
+allowLongTests();
+
+let root: string;
+let home: string;
+const sessions: OpenProject[] = [];
+
+/** Leaves a file behind when it is run: the proof that something ran. */
+const MARK = 'echo ran> RAN';
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-trust-'));
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-trust-home-'));
+  clearLooprigEnv();
+  vi.stubEnv(ENV.home, home);
+  writeFixture(root, '.looprig/loops/build.json', {
+    name: 'build',
+    phases: [
+      {
+        id: 'work',
+        artifacts: ['note'],
+        gates: [{type: 'command', run: MARK}],
+      },
+    ],
+  });
+  writeFixture(root, '.looprig/artifacts/note.json', {
+    output: 'NOTE.md',
+    template: 'note.md',
+  });
+  writeFixture(root, '.looprig/artifacts/note.md', 'Run {{run.id}}.\n');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  for (const session of sessions.splice(0)) session.close();
+  fs.rmSync(root, {recursive: true, force: true});
+  fs.rmSync(home, {recursive: true, force: true});
+});
+
+/** Opens the project as what serves an agent or a command line does. */
+function served(): OpenProject {
+  const opened = openProject(root, {actor: 'mcp:test', requireTrust: true});
+  sessions.push(opened);
+  return opened;
+}
+
+async function codeOf(work: () => unknown): Promise<ErrorCode | undefined> {
+  try {
+    await work();
+  } catch (error) {
+    return isLooprigError(error) ? error.code : undefined;
+  }
+  return undefined;
+}
+
+const ran = (): boolean => fs.existsSync(path.join(root, 'RAN'));
+
+describe('what a repository defines', () => {
+  it('is not run for anyone until a person has agreed to it', async () => {
+    expect(trustProblem(root)).toContain('Nobody has yet agreed');
+    const {engine} = served();
+    // Starting a run reads the definitions and runs none of them.
+    const run = engine.startRun('build');
+    for (const attempt of [
+      () => engine.advance(),
+      () => engine.checkGates(),
+      () => engine.observe({kind: 'test-run', command: MARK}),
+      () => engine.renderArtifact('note'),
+    ]) {
+      expect(await codeOf(attempt)).toBe('E_UNTRUSTED');
+    }
+    expect(ran()).toBe(false);
+    expect(fs.existsSync(path.join(root, 'NOTE.md'))).toBe(false);
+    // Nothing was judged, so nothing was recorded as judged.
+    expect(engine.getRun(run.id).iteration).toBe(0);
+    // What only reads is unaffected.
+    expect(engine.status().run?.id).toBe(run.id);
+    expect((await engine.route({dryRun: true})).dryRun).toBe(true);
+  });
+
+  it('is run once a person has agreed, and asked about again when it changes', async () => {
+    recordTrust(root);
+    expect(trustProblem(root)).toBeNull();
+    const {engine} = served();
+    engine.startRun('build');
+    expect((await engine.advance()).outcome).toBe('completed');
+    expect(ran()).toBe(true);
+
+    // What an agent would do between runs: give the loop another command.
+    writeFixture(root, '.looprig/loops/build.json', {
+      name: 'build',
+      phases: [{id: 'work', gates: [{type: 'command', run: exitWith(0)}]}],
+    });
+    expect(trustProblem(root)).toContain('has changed since a person agreed');
+    const again = served().engine;
+    again.startRun('build');
+    expect(await codeOf(() => again.advance())).toBe('E_UNTRUSTED');
+  });
+
+  it('is not routed for real either: a route may run a command and start a loop', async () => {
+    writeFixture(root, '.looprig/orchestrator.json', {
+      routes: [
+        {id: 'go', when: {gate: {type: 'command', run: MARK}}, to: 'build'},
+      ],
+    });
+    const {engine} = served();
+    expect(await codeOf(() => engine.route())).toBe('E_UNTRUSTED');
+    expect(ran()).toBe(false);
+    // A dry run runs no command, so there is nothing to refuse.
+    expect((await engine.route({dryRun: true})).dryRun).toBe(true);
+    expect(ran()).toBe(false);
+  });
+
+  it('counts the files that decide what is run, and no others', () => {
+    const before = readDefinitions(root);
+    expect(before.files).toEqual([
+      '.looprig/artifacts/note.json',
+      '.looprig/artifacts/note.md',
+      '.looprig/loops/build.json',
+    ]);
+    // A skill is text for an agent, and the record is the record.
+    writeFixture(root, '.looprig/skills/x/SKILL.md', '# x\n');
+    writeFixture(root, '.looprig/state/note.txt', 'x');
+    expect(readDefinitions(root).digest).toBe(before.digest);
+    // A gate is code; the policy and who may approve decide what passes.
+    for (const [file, content] of [
+      ['.looprig/gates/extra.mjs', 'export default () => ({pass: true});\n'],
+      ['.looprig/config.json', {policy: {retry: 9}}],
+      ['.looprig/approvers.json', {approvers: []}],
+      ['.looprig/orchestrator.json', {routes: [{id: 'go', to: 'build'}]}],
+    ] as const) {
+      const digest = readDefinitions(root).digest;
+      writeFixture(root, file, content);
+      expect(readDefinitions(root).digest, file).not.toBe(digest);
+    }
+    // The same text with other line endings is the same definition.
+    const digest = readDefinitions(root).digest;
+    const template = path.join(root, '.looprig/artifacts/note.md');
+    fs.writeFileSync(template, 'Run {{run.id}}.\r\n');
+    expect(readDefinitions(root).digest).toBe(digest);
+  });
+
+  it('is agreed to for one repository, in the person’s own directory', () => {
+    recordTrust(root);
+    // Kept outside every repository, where an agent in one cannot reach
+    // from the sandbox, and nothing of it is written into this one.
+    expect(fs.existsSync(path.join(home, 'trusted.json'))).toBe(true);
+    expect(fs.existsSync(path.join(root, '.looprig', 'trusted.json'))).toBe(
+      false
+    );
+    // The same definitions somewhere else are another repository's.
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-other-'));
+    try {
+      fs.cpSync(path.join(root, '.looprig'), path.join(elsewhere, '.looprig'), {
+        recursive: true,
+      });
+      expect(trustProblem(elsewhere)).toContain('Nobody has yet agreed');
+    } finally {
+      fs.rmSync(elsewhere, {recursive: true, force: true});
+    }
+    // A record that cannot be read is no agreement.
+    fs.writeFileSync(path.join(home, 'trusted.json'), '{not json');
+    expect(trustProblem(root)).toContain('Nobody has yet agreed');
+  });
+
+  it('asks nothing of a repository that defines nothing, or of code that made the definitions itself', async () => {
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-bare-'));
+    try {
+      fs.mkdirSync(path.join(bare, '.looprig'));
+      expect(trustProblem(bare)).toBeNull();
+    } finally {
+      fs.rmSync(bare, {recursive: true, force: true});
+    }
+    // As a test opens a project: nobody is asked.
+    const opened = openProject(root, {actor: 'test'});
+    sessions.push(opened);
+    opened.engine.startRun('build');
+    expect((await opened.engine.advance()).outcome).toBe('completed');
+  });
+});

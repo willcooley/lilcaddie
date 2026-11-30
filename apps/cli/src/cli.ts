@@ -23,6 +23,7 @@ import {
   openProject,
   openRecord,
   signingKeyLocked,
+  trustProblem,
   type Signer,
 } from '@looprig/core';
 import {
@@ -43,6 +44,7 @@ import {
   EXIT_OK,
   UsageError,
   isHumanOnly,
+  requiresTrust,
   type CliIo,
   type Command,
   type Parsed,
@@ -370,6 +372,22 @@ function hookPayloadForSandbox(raw: string, root: string): string {
 }
 
 /**
+ * The commands that may have a gate's command, a custom gate or a route's
+ * command run: the ones a sandboxed repository's runner runs on this machine.
+ */
+const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
+  'advance',
+  'check',
+  'observe',
+  'route',
+  'artifact render',
+  'hook',
+]);
+
+const TRUST_HINT =
+  'A person reads what its loops and gates would run, then runs `looprig trust` in their own terminal.';
+
+/**
  * Runs a command in the sandbox instead of here, for a repository that
  * keeps its record there: every command that reads or writes the record,
  * and the hooks. Commands that set a repository up, and the sandbox's own,
@@ -395,6 +413,23 @@ async function runInItsSandbox(
   }
   if (project === null || io.inSandbox === undefined) return undefined;
   const argv = [...found.name.split(' '), ...found.rest];
+  // What the sandbox's looprig has run for a gate is run here, on this
+  // machine, by the runner it is given. So it is here that a person must
+  // have agreed to what the repository defines, before anything is sent.
+  if (RUNS_DEFINITIONS.has(found.name) && requiresTrust(io)) {
+    const problem = trustProblem(project.root);
+    if (problem !== null) {
+      if (isHook) {
+        // A hook must never trap the agent: say why and let it go on.
+        io.err(`looprig: the hook did nothing. ${problem} ${TRUST_HINT}`);
+        return EXIT_OK;
+      }
+      throw new LooprigError(`Nothing was run. ${problem}`, {
+        code: 'E_UNTRUSTED',
+        hint: TRUST_HINT,
+      });
+    }
+  }
   // A harness that a gate's own command started is not the agent doing the
   // loop's work: its hooks do nothing, here as in `handleHook`, which the
   // sandbox could not tell.
@@ -477,6 +512,7 @@ async function execute(
         const session = openProject(io.cwd, {
           actor: `cli:${whoami()}`,
           signer: command.signs === true ? await unlockedSigner(io) : undefined,
+          requireTrust: requiresTrust(io),
         });
         release = () => {
           session.close();

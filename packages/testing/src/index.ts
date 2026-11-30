@@ -10,6 +10,7 @@
  * its tests keep their own copy of `thrownBy`.
  */
 export * from './env.js';
+export * from './fetch.js';
 export * from './files.js';
 export * from './shell.js';
 export * from './slow.js';

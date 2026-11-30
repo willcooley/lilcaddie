@@ -288,7 +288,7 @@ export function hashTextFile(absolute: string): string | null {
  * the path does not exist yet, the nearest part that does is resolved and
  * the rest is kept as written: what a write there would create.
  */
-function realTarget(target: string): string {
+export function realPathOf(target: string): string {
   const resolved = path.resolve(target);
   const missing: string[] = [];
   let existing = resolved;
@@ -314,7 +314,7 @@ function realTarget(target: string): string {
  * ordinary name. `parent` itself is not inside `parent`.
  */
 export function isInside(parent: string, child: string): boolean {
-  const rel = path.relative(realTarget(parent), realTarget(child));
+  const rel = path.relative(realPathOf(parent), realPathOf(child));
   return (
     rel !== '' &&
     rel !== '..' &&

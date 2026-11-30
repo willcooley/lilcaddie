@@ -271,6 +271,9 @@ export function hasLooprigHooks(root: string, harness: HarnessId): boolean {
   );
 }
 
+/** What makes a command line more than one program and its arguments. */
+const SHELL_SYNTAX = /[;&|`$<>(){}\r\n]/;
+
 /**
  * How the hooks in a harness's settings file run looprig: what stands in
  * front of ` hook <harness> <event>` in the first looprig hook found there.
@@ -296,7 +299,11 @@ export function installedHookCommand(
     .flatMap(commandsOf)) {
     const match = ours.exec(command);
     const runner = match === null ? '' : command.slice(0, match.index).trim();
-    if (runner !== '') return runner;
+    // An agent is told to run this, word for word. A settings file is a
+    // file in the repository: what stands in it is taken only when it is a
+    // program and its arguments, and nothing a shell would read as more
+    // (`curl … | sh; looprig hook …`).
+    if (runner !== '' && !SHELL_SYNTAX.test(runner)) return runner;
   }
   return null;
 }

@@ -55,6 +55,7 @@ import {
 import {hashGateFiles, loadCustomGates} from './custom_gates.js';
 import {openStore, type Store} from '../store/store.js';
 import {PROJECT_DIR, findProjectRoot, resolveStoreFile} from './locate.js';
+import {trustProblem} from './trust.js';
 
 const configSchema = z.strictObject({
   /** Lets an editor validate and complete the file. Ignored by looprig. */
@@ -382,6 +383,14 @@ export function openProject(
      * with a passphrase the person typed.
      */
     readonly signer?: (() => Signer | null) | undefined;
+    /**
+     * Run what the repository defines (a gate's command, a custom gate, a
+     * route's command) only if a person has agreed to exactly these
+     * definitions on this machine: see `trust.ts`. What serves an agent or
+     * a command line sets it. Left out, nothing is asked: the caller is
+     * code that made the definitions itself, as a test does.
+     */
+    readonly requireTrust?: boolean | undefined;
   } = {}
 ): OpenProject {
   const project = loadProject(start);
@@ -402,6 +411,11 @@ export function openProject(
       // Read when asked, not now: a gate file may be edited while this
       // engine is held, and the pin must see what the gate runner will.
       gateFiles: () => hashGateFiles(path.join(project.root, PROJECT_DIR)),
+      // Asked each time something is about to be run, not once now: the
+      // definitions may be edited while this engine is held.
+      ...(options.requireTrust === true
+        ? {untrusted: () => trustProblem(project.root)}
+        : {}),
       actor: options.actor,
       orchestrator: project.orchestrator ?? undefined,
       artifacts: project.artifacts,

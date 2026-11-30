@@ -84,7 +84,14 @@ describe('git, as looprig runs it', () => {
   });
 
   it('runs neither the repository’s fsmonitor nor its hooks when asked how the tree stands', () => {
-    expect(gitHere(root, ['status', '--porcelain'])).toContain('a.txt');
+    expect(
+      gitHere(root, [
+        'ls-files',
+        '--modified',
+        '--others',
+        '--exclude-standard',
+      ])
+    ).toContain('a.txt');
     expect(worktreeFingerprint(root)).not.toBeNull();
     const state = worktreeState(root);
     expect(state).not.toBeNull();

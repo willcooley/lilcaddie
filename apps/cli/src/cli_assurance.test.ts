@@ -62,6 +62,67 @@ function writeObservedProject(): void {
   });
 }
 
+describe('trust', () => {
+  /** As the real command line runs it: asking whether a person has agreed. */
+  const asShipped = (...argv: string[]) =>
+    runIn(root, argv, undefined, undefined, undefined, false, true);
+  /** The same, as an agent's shell tool runs it: nobody at a terminal. */
+  const asAgent = (...argv: string[]) =>
+    runIn(root, argv, undefined, undefined, undefined, true, true);
+
+  it('is what lets a repository’s gates run, and only a person gives it', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-home-'));
+    try {
+      vi.stubEnv(ENV.home, home);
+      write('.looprig/loops/build.json', {
+        name: 'build',
+        phases: [
+          {id: 'work', gates: [{type: 'command', run: 'echo ran> RAN'}]},
+        ],
+      });
+      const ran = (): boolean => fs.existsSync(path.join(root, 'RAN'));
+
+      // What a cloned repository meets: its loop can be started and read,
+      // and its command is not run for anyone.
+      expect((await asShipped('start', 'build')).code).toBe(EXIT_OK);
+      for (const argv of [['advance'], ['check']]) {
+        const refused = await asShipped(...argv);
+        expect(refused.code, argv.join(' ')).toBe(EXIT_ERROR);
+        expect(refused.err).toContain('Nothing was run.');
+        expect(refused.err).toContain('looprig trust');
+      }
+      expect(ran()).toBe(false);
+
+      // An agent cannot give it to itself.
+      const byAgent = await asAgent('trust');
+      expect(byAgent.code).toBe(EXIT_ERROR);
+      expect(byAgent.err).toContain('nobody is at a terminal');
+      expect((await asShipped('advance')).code).toBe(EXIT_ERROR);
+
+      // A person reads what would run, and agrees.
+      const agreed = await asShipped('trust');
+      expect(agreed.code).toBe(EXIT_OK);
+      expect(agreed.out).toContain('build / work: runs `echo ran> RAN`');
+      expect(agreed.out).toContain('.looprig/loops/build.json');
+      const advanced = await asShipped('advance');
+      expect(advanced.out).toMatch(/^completed:/);
+      expect(ran()).toBe(true);
+
+      // Changed since: asked about again.
+      write('.looprig/loops/build.json', {
+        name: 'build',
+        phases: [{id: 'work', gates: [{type: 'command', run: exitWith(0)}]}],
+      });
+      await asShipped('start', 'build');
+      const changed = await asShipped('advance');
+      expect(changed.code).toBe(EXIT_ERROR);
+      expect(changed.err).toContain('has changed since a person agreed');
+    } finally {
+      fs.rmSync(home, {recursive: true, force: true});
+    }
+  });
+});
+
 describe('a command only a person may run', () => {
   /** As an agent's shell tool runs it: nobody at a terminal. */
   const piped = (...argv: string[]) =>
@@ -86,6 +147,7 @@ describe('a command only a person may run', () => {
       ['start', 'ship', '--force'],
       ['key', 'init', '--no-passphrase'],
       ['key', 'enroll'],
+      ['trust'],
       ['hooks', 'install', 'claude'],
       ['hooks', 'uninstall', 'claude'],
     ]) {

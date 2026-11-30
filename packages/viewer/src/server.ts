@@ -9,7 +9,10 @@
  *   approving, rejecting and aborting stay in the CLI, where a person is;
  * - it refuses a request whose `Host` is not the address it is listening on,
  *   which is what stops a web page elsewhere from reading it by pointing a
- *   name of its own at 127.0.0.1.
+ *   name of its own at 127.0.0.1;
+ * - it answers nothing under `/api/` without the key it made when it
+ *   started, which the address it prints carries once: another user of the
+ *   machine, or a container that can reach the port, can send any `Host`.
  *
  * Like the MCP server, it opens the project for each answer and closes it
  * again, so it never holds the store between requests and always sees the
@@ -18,6 +21,7 @@
  * FAILURE DIRECTION: a request never brings the server down. A project that
  * cannot be read becomes an error the page shows; the page keeps what it had.
  */
+import {createHash, randomBytes, timingSafeEqual} from 'node:crypto';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type {AddressInfo} from 'node:net';
@@ -58,6 +62,20 @@ const KEEPALIVE_MS = 20_000;
 const AGENT_MESSAGES = 300;
 /** Pages watching at once; more are refused (ENGINEERING.md D10). */
 const MAX_WATCHERS = 32;
+/** Everything the page reads is under this; all of it needs the key. */
+const API_PREFIX = '/api/';
+/** The name the key travels under in the address looprig prints. */
+const KEY_PARAM = 'key';
+const KEY_BYTES = 32;
+const NOT_THIS_VIEWER =
+  'This viewer answers only a page opened from the address looprig printed when it started, which carries its key. Open that address (run `looprig view` again if you no longer have it).';
+
+/** Compares two secrets without the time taken saying where they differ. */
+function sameSecret(given: string, expected: string): boolean {
+  const digest = (value: string): Buffer =>
+    createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}
 
 /**
  * Where the built page may be, relative to this file: beside the package when
@@ -133,8 +151,19 @@ export interface ViewerOptions {
 }
 
 export interface Viewer {
-  /** The address to open in a browser. */
+  /** The address the page is at, ending in `/`. */
   readonly url: string;
+  /**
+   * The address to open in a browser: `url` with this viewer's key, which
+   * the server takes once, keeps in a cookie the page cannot read, and
+   * sends the browser on to `url` without.
+   */
+  readonly openUrl: string;
+  /**
+   * What a request for anything under `/api/` must carry, as that cookie or
+   * as `Authorization: Bearer <key>`. Made anew each time the viewer starts.
+   */
+  readonly key: string;
   readonly port: number;
   /** Stops listening and ends every open connection. Safe to call twice. */
   close(): Promise<void>;
@@ -284,6 +313,21 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     return view;
   };
 
+  const key = randomBytes(KEY_BYTES).toString('hex');
+  let listeningOn = 0;
+  // One name per port: a browser keeps cookies by host, not by port, and
+  // two viewers on one machine must not take each other's.
+  const cookieName = (): string => `looprig_viewer_${listeningOn}`;
+  /** Whether a request carries this viewer's key, as a cookie or a header. */
+  const carriesKey = (request: http.IncomingMessage): boolean => {
+    const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? '');
+    if (bearer?.[1] !== undefined && sameSecret(bearer[1], key)) return true;
+    return (request.headers.cookie ?? '').split(';').some(part => {
+      const [name, value] = part.trim().split('=');
+      return name === cookieName() && sameSecret(value ?? '', key);
+    });
+  };
+
   const answer = (
     request: http.IncomingMessage,
     response: http.ServerResponse
@@ -305,6 +349,30 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       request.url ?? '/',
       `http://${HOST}`
     );
+    const offered = pathname === '/' ? searchParams.get(KEY_PARAM) : null;
+    if (offered !== null) {
+      // The address looprig printed. The key is taken out of the address
+      // bar at once, into a cookie no script can read and no other site's
+      // request carries.
+      if (!sameSecret(offered, key)) {
+        sendJson(response, 403, {error: NOT_THIS_VIEWER} satisfies ProblemView);
+        return;
+      }
+      response.writeHead(302, {
+        ...SECURITY_HEADERS,
+        location: '/',
+        'set-cookie': `${cookieName()}=${key}; HttpOnly; SameSite=Strict; Path=/`,
+      });
+      response.end();
+      return;
+    }
+    if (pathname.startsWith(API_PREFIX) && !carriesKey(request)) {
+      // The record holds prompts, commands and their output. Being on this
+      // machine is not enough to read it: another user is, and so is every
+      // container that can reach the port.
+      sendJson(response, 401, {error: NOT_THIS_VIEWER} satisfies ProblemView);
+      return;
+    }
     /**
      * The checkout this request is about: the one named, which has to be one
      * git lists for this repository, or the one the viewer was started in.
@@ -461,10 +529,14 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   }
 
   const listening = (server.address() as AddressInfo).port;
+  listeningOn = listening;
   allowedHosts = new Set([`${HOST}:${listening}`, `localhost:${listening}`]);
   let closed = false;
+  const url = `http://${HOST}:${listening}/`;
   return {
-    url: `http://${HOST}:${listening}/`,
+    url,
+    openUrl: `${url}?${KEY_PARAM}=${key}`,
+    key,
     port: listening,
     close: async () => {
       if (closed) return;

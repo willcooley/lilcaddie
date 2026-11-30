@@ -8,10 +8,14 @@ import {
   createSigningKey,
   enrollApprover,
   findProjectRoot,
+  loadProject,
   protectSigningKey,
+  readDefinitions,
   readPublicKey,
+  recordTrust,
   signingKeyLocked,
   type Engine,
+  type Project,
 } from '@looprig/core';
 import {
   EXIT_OK,
@@ -74,7 +78,75 @@ async function choosePassphrase(
   return first;
 }
 
+/**
+ * What the loops of a project would have looprig run, a line for each: the
+ * commands their gates name, and the gates that are code. It is what a
+ * person reads before agreeing to it.
+ */
+function whatWouldRun(project: Project): string[] {
+  const lines: string[] = [];
+  for (const loop of project.loops.values()) {
+    for (const phase of loop.phases) {
+      for (const gate of phase.gates) {
+        const where = `${loop.name} / ${phase.id}`;
+        if (gate.type === 'command') {
+          lines.push(`  ${where}: runs \`${gate.run}\``);
+        } else if (gate.type === 'evidence' && gate.observed === true) {
+          for (const command of gate.commands ?? []) {
+            lines.push(`  ${where}: runs \`${command}\` when asked to observe`);
+          }
+        } else if (gate.type === 'custom') {
+          lines.push(
+            `  ${where}: runs the code in ${PROJECT_DIR}/gates/${gate.name}.mjs`
+          );
+        }
+      }
+    }
+  }
+  return lines;
+}
+
 export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
+  trust: {
+    usage: 'looprig trust',
+    summary:
+      'Human only. Agree to run what this repository defines: its loops name commands, and its gates are code.',
+    needs: 'nothing',
+    humanOnly: true,
+    run: ({io}) => {
+      const root = findProjectRoot(io.cwd);
+      // Loaded first: definitions that do not load are said to be so here,
+      // and nothing is agreed to.
+      const project = loadProject(root);
+      const definitions = readDefinitions(root);
+      if (definitions.files.length === 0) {
+        io.out(
+          `${root} defines nothing under ${PROJECT_DIR}/ that looprig would run, so there is nothing to agree to.`
+        );
+        return EXIT_OK;
+      }
+      io.out(`${root} defines, in ${definitions.files.length} file(s):`);
+      const lines = whatWouldRun(project);
+      io.out(
+        lines.length === 0
+          ? '  no command and no custom gate. Its loops check files, evidence and approvals only.'
+          : lines.join('\n')
+      );
+      if (project.orchestrator !== null) {
+        io.out(
+          `  ${PROJECT_DIR}/orchestrator.json: routes, which may run commands of their own to choose a loop`
+        );
+      }
+      recordTrust(root);
+      io.out('');
+      io.out(
+        'Agreed, for these files as they are now: looprig will run them for you and for an agent working here. Read them if you have not; this is the same decision as running a script someone sent you. A change to any of them is asked about again.'
+      );
+      io.out(`Files: ${definitions.files.join(', ')}`);
+      return EXIT_OK;
+    },
+  },
+
   approve: {
     signs: true,
     usage:

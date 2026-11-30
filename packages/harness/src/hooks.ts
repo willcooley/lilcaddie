@@ -72,6 +72,7 @@ import {
   isInside,
   nowIso,
   oneLine,
+  realPathOf,
   stripBom,
   toPosix,
   userHome,
@@ -99,6 +100,12 @@ export interface HookOptions {
    */
   readonly transcriptRoots?: readonly string[] | undefined;
   readonly gates?: GateRegistry | undefined;
+  /**
+   * Run what the repository defines only if a person has agreed to it: see
+   * `openProject`. The command line sets it; a stop hook that would judge
+   * the gates of an untrusted repository then does nothing, and says why.
+   */
+  readonly requireTrust?: boolean | undefined;
   /**
    * What the session has used, when the caller has read it: the transcript
    * is on the caller's machine and this process cannot see it. `null` says
@@ -427,16 +434,22 @@ export function targetPaths(
     const text = Array.isArray(value) ? value.join(' ') : value;
     if (typeof text !== 'string') continue;
     for (const match of text.matchAll(
-      /^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm
+      // `Move to` names where an updated file ends up: a protected path
+      // can be written by moving another file onto it.
+      /^\*\*\* (?:(?:Update|Add|Delete) File|Move to): (.+)$/gm
     )) {
       if (match[1] !== undefined) candidates.push(match[1].trim());
     }
   }
+  // Compared as the file system has them, not as they are spelt: a path
+  // through a link to a protected folder (`t/a.test.ts`, with `t` a link to
+  // `tests`) is a path in that folder.
+  const realRoot = realPathOf(root);
   const relative: string[] = [];
   for (const candidate of candidates) {
     const absolute = path.resolve(cwd, candidate);
     if (isInside(root, absolute)) {
-      relative.push(toPosix(path.relative(root, absolute)));
+      relative.push(toPosix(path.relative(realRoot, realPathOf(absolute))));
     }
   }
   return relative;
@@ -873,6 +886,7 @@ export async function handleHook(
     const session = openProject(cwd, {
       actor: `hook:${harness}`,
       gates: options.gates,
+      requireTrust: options.requireTrust,
     });
     let started: string | null = null;
     let stopped: HookReply = NOTHING;

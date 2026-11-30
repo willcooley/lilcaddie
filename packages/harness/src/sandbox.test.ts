@@ -116,6 +116,24 @@ describe('sandboxRunArgs', () => {
     expect(list.join(' ')).not.toMatch(/secret|not-asked-for/);
   });
 
+  it('gives a model key to a container that runs a harness, and to no other', () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-secret-value');
+    // looprig's own programs call no model. The helper stays up for hours
+    // with the network on: a key there is a key for whatever runs in it.
+    for (const command of [
+      ['looprig', 'sandbox', 'serve'],
+      ['looprig-mcp'],
+      ['looprig', 'approve'],
+    ]) {
+      expect(valuesOf(args({command}), '--env'), command.join(' ')).toEqual([
+        `${ENV.sandbox}=1`,
+      ]);
+    }
+    expect(valuesOf(args({command: ['claude']}), '--env')).toContain(
+      'ANTHROPIC_API_KEY'
+    );
+  });
+
   it('keeps the home in one volume for every repository, so a login is made once', () => {
     const here = args();
     const there = args({root: path.join(root, 'another')});

@@ -4,12 +4,27 @@ import {runLooprigInSandbox} from './commands/sandbox.js';
 import {readSecret} from './secret.js';
 import {colorWanted, paint, terminalMode} from './theme.js';
 
-/** Reads all of standard input, or nothing when it is a terminal. */
+/**
+ * The most standard input that is read: what the hook server takes too. A
+ * hook's payload is a few kilobytes; one larger than this is not one, and
+ * holding it all would be the point of sending it.
+ */
+const MAX_STDIN_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Reads standard input, or nothing when it is a terminal. Input past
+ * {@link MAX_STDIN_BYTES} is not kept, and what was read is then given up
+ * as well: half a payload is not a payload.
+ */
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) return '';
   const chunks: Buffer[] = [];
+  let size = 0;
   for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+    size += bytes.length;
+    if (size > MAX_STDIN_BYTES) return '';
+    chunks.push(bytes);
   }
   return Buffer.concat(chunks).toString('utf8');
 }

@@ -27,6 +27,7 @@ import {
   EXIT_OK,
   UsageError,
   required,
+  requiresTrust,
   text,
   type CliIo,
   type Command,
@@ -88,7 +89,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
         harness,
         event,
         io.stdin === undefined ? '' : await io.stdin(),
-        {cwd: io.cwd}
+        {cwd: io.cwd, requireTrust: requiresTrust(io)}
       );
       if (reply.note !== undefined) io.err(reply.note);
       if (reply.output !== null) io.out(JSON.stringify(reply.output));

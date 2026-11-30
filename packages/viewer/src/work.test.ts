@@ -238,31 +238,29 @@ describe('the viewer, asked about another checkout', () => {
       assetsDir: path.join(base, 'page'),
     });
 
-    const work = workSchema.parse(
-      await (await fetch(`${viewer.url}api/work`)).json()
-    );
+    const {url, key} = viewer;
+    const get = (pathAndQuery: string): Promise<Response> =>
+      fetch(`${url}${pathAndQuery}`, {
+        headers: {authorization: `Bearer ${key}`},
+      });
+
+    const work = workSchema.parse(await (await get('api/work')).json());
     const added = on(work, 'fix/login');
     expect(added?.run?.id).toBe(fixRun);
 
     const there = stateSchema.parse(
-      await (
-        await fetch(
-          `${viewer.url}api/state?${CHECKOUT_PARAM}=${added?.id ?? ''}`
-        )
-      ).json()
+      await (await get(`api/state?${CHECKOUT_PARAM}=${added?.id ?? ''}`)).json()
     );
     expect(there.project).toBe('app.fix-login');
     expect(there.runs.map(run => run.goal)).toEqual([
       'Login fails for emails with a plus sign',
     ]);
 
-    const here = stateSchema.parse(
-      await (await fetch(`${viewer.url}api/state`)).json()
-    );
+    const here = stateSchema.parse(await (await get('api/state')).json());
     expect(here.runs.map(run => run.goal)).toEqual(['Something on main']);
 
-    const unknown = await fetch(
-      `${viewer.url}api/state?${CHECKOUT_PARAM}=${checkoutId(base)}`
+    const unknown = await get(
+      `api/state?${CHECKOUT_PARAM}=${checkoutId(base)}`
     );
     expect(unknown.status).toBe(404);
   });

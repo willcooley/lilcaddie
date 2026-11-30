@@ -17,6 +17,7 @@ import {worktreeFingerprint} from '../orchestrator/worktree.js';
 import {artifacts, events, runs, type CursorRow} from '../store/schema.js';
 import {
   MAIN_CURSOR,
+  assertTrusted,
   ROUTE_GATE_PHASE,
   fileMatches,
   findRun,
@@ -77,6 +78,8 @@ export async function routeNext(
   // it is the repository's own line, started on this machine. So a dry run
   // runs none, takes each as not met, and says that it did.
   const unrun = {count: 0};
+  // Routing for real may run a route's command and start a loop.
+  if (!dryRun) assertTrusted(ctx);
   const facts = routingFacts(ctx, cursor, dryRun ? unrun : undefined);
   const {route, traces} = await selectRoute(orchestrator, facts);
   const fingerprint = stateFingerprint(facts);

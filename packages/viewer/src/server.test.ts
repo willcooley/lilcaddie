@@ -2,11 +2,11 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {PROMPT_ACTIVITY, TOKENS_ACTIVITY, openProject} from '@looprig/core';
 import {isLooprigError} from '@looprig/shared';
-import {allowLongTests, writeFixture} from '@looprig/testing';
+import {allowLongTests, stubFetchHeaders, writeFixture} from '@looprig/testing';
 
 import {
   API,
@@ -57,14 +57,17 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await viewer?.close();
   viewer = undefined;
   // Fails on Windows if the server left the store open.
   fs.rmSync(root, {recursive: true, force: true});
 });
 
+/** Starts the viewer, with every `fetch` of the test carrying its key. */
 async function start(): Promise<Viewer> {
   viewer = await startViewer({cwd: root, port: 0, assetsDir: assets});
+  stubFetchHeaders({authorization: `Bearer ${viewer.key}`});
   return viewer;
 }
 
@@ -382,17 +385,77 @@ describe('the viewer', () => {
   });
 
   it('refuses a request sent to it under another host name', async () => {
-    const {port} = await start();
+    const {port, key} = await start();
+    const authorization = `Bearer ${key}`;
     const rebound = await rawRequest(port, {
       path: '/api/state',
-      headers: {host: 'attacker.example'},
+      headers: {host: 'attacker.example', authorization},
     });
     expect(rebound.status).toBe(403);
     const honest = await rawRequest(port, {
       path: '/api/state',
-      headers: {host: `localhost:${port}`},
+      headers: {host: `localhost:${port}`, authorization},
     });
     expect(honest.status).toBe(200);
+  });
+
+  it('shows the record only to a page opened from the address it printed', async () => {
+    const {port, key, openUrl, url} = await start();
+    const host = `127.0.0.1:${port}`;
+    // Another user of the machine, or a container that can reach the port:
+    // the right address and the right Host, and no key.
+    for (const path of [
+      '/api/state',
+      '/api/records',
+      '/api/agents',
+      '/api/work',
+      '/api/applications',
+      '/api/teach',
+      '/api/changes',
+      '/api/runs/r_x',
+    ]) {
+      const refused = await rawRequest(port, {path, headers: {host}});
+      expect(refused.status, path).toBe(401);
+      expect(refused.body, path).toContain('carries its key');
+    }
+    // A wrong key is no key, as a header, a cookie or in the address.
+    for (const headers of [
+      {host, authorization: `Bearer ${'0'.repeat(64)}`},
+      {host, cookie: `looprig_viewer_${port}=${'0'.repeat(64)}`},
+      // Another viewer's cookie, on another port of the same machine.
+      {host, cookie: `looprig_viewer_${port + 1}=${key}`},
+    ]) {
+      const refused = await rawRequest(port, {path: '/api/state', headers});
+      expect(refused.status).toBe(401);
+    }
+    expect(
+      (await rawRequest(port, {path: '/?key=wrong', headers: {host}})).status
+    ).toBe(403);
+
+    // The printed address is taken once: it sets a cookie no script can
+    // read and no other site's request carries, and goes on without the key.
+    expect(openUrl).toBe(`${url}?key=${key}`);
+    const opened = await new Promise<http.IncomingMessage>(
+      (resolve, reject) => {
+        http.get(openUrl, {headers: {host}}, resolve).on('error', reject);
+      }
+    );
+    opened.resume();
+    expect(opened.statusCode).toBe(302);
+    expect(opened.headers.location).toBe('/');
+    const [cookie] = opened.headers['set-cookie'] ?? [];
+    expect(cookie).toBe(
+      `looprig_viewer_${port}=${key}; HttpOnly; SameSite=Strict; Path=/`
+    );
+    const withCookie = await rawRequest(port, {
+      path: '/api/state',
+      headers: {host, cookie: (cookie ?? '').split(';')[0]},
+    });
+    expect(withCookie.status).toBe(200);
+    // The page itself holds nothing of the record, and is served to anyone.
+    expect((await rawRequest(port, {path: '/', headers: {host}})).status).toBe(
+      200
+    );
   });
 
   it('tells a watching page when something happens, without being asked again', async () => {
