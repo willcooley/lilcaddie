@@ -1,0 +1,315 @@
+import {
+  bullets,
+  code,
+  note,
+  steps,
+  table,
+  text,
+  topic,
+  type DocSection,
+} from '../model.js';
+
+export const USE: DocSection = {
+  id: 'use',
+  title: 'How to use it',
+  lead: 'What looprig does while an agent works, a first loop run by hand, the same thing with an agent, and how to read the dashboard.',
+  topics: [
+    topic(
+      'use-idea',
+      'The idea in one minute',
+      text(
+        'An agent harness runs a loop: prompt, act, stop. looprig decides what happens around that loop: what the agent is told on entry, what must be true before it may stop, what happens when it is not, and what comes next.'
+      ),
+      steps(
+        '**A workflow is written down once**, as a short list of phases. Each phase has instructions and the checks that decide when it is finished. looprig calls a workflow a loop and a check a gate.',
+        '**You start a run** of it, with a goal.',
+        '**The agent does the current phase** and records what it saw.',
+        '**The agent asks to advance.** looprig runs the checks itself. If they pass, the run moves on. If they fail, the agent is told what is wrong and sent back.',
+        '**A person decides what only a person may.** A run that keeps failing, or reaches an approval, waits for you.'
+      ),
+      text(
+        'Everything is kept in one SQLite file outside the harness, so the work survives a session and can continue in another tool. looprig, not the agent, decides whether a phase is finished.'
+      )
+    ),
+    topic(
+      'use-first-loop',
+      'Your first loop, by hand',
+      text(
+        'If you ran `looprig setup`, you already have the example loop. Otherwise create it:'
+      ),
+      code('sh', 'looprig init'),
+      text(
+        'That writes `.looprig/loops/example.json`: one phase, finished when evidence of kind `done` has been recorded. looprig runs nothing a repository defines until you have agreed to it, so say so once, then start a run and ask to advance:'
+      ),
+      code(
+        'sh',
+        [
+          'looprig trust   # lists what the loops and gates would run; see Security',
+          'looprig start example --goal "Try looprig"',
+          'looprig advance',
+        ].join('\n')
+      ),
+      text(
+        'Nothing has been recorded, so looprig answers “not yet” and exits with code 2:'
+      ),
+      code(
+        'text',
+        [
+          'retry: Gates failed (attempt 1 of 4).',
+          '✗ evidence:done — Found 0 "done" evidence record(s) in this phase; 1 required. ...',
+        ].join('\n')
+      ),
+      text('Record the evidence and advance again:'),
+      code(
+        'sh',
+        [
+          'looprig evidence add done "Ran the example by hand"',
+          'looprig advance',
+        ].join('\n')
+      ),
+      code('text', 'completed: All exit gates of the final phase passed.'),
+      text(
+        'The run rendered a report at `.looprig/reports/<run-id>.md`, and everything that happened is in the record:'
+      ),
+      code('sh', ['looprig ledger query', 'looprig ledger verify'].join('\n')),
+      text(
+        'That is the whole model. An agent does the same thing through tools instead of a terminal.'
+      )
+    ),
+    topic(
+      'use-agent',
+      'Working with an agent',
+      text(
+        'After `looprig setup`, open your harness in the repository and start work with a command. Each of these starts a run of a ready-made flow:'
+      ),
+      code(
+        'text',
+        [
+          '/looprig-feature Export the orders table as CSV',
+          '/looprig-bug Login fails for emails with a plus sign',
+        ].join('\n'),
+        'In the harness'
+      ),
+      text('From then on the agent works the same way every session:'),
+      steps(
+        'It calls `loop_status` first. The answer says which phase the run is in, what to do now, the checks that must pass, and what earlier sessions learned.',
+        'It does the phase, recording evidence (`evidence_add`, `evidence_observe`) and the values the phase asks for (`output_set`).',
+        'It calls `loop_advance`. looprig runs the checks and answers with the new status: the next phase, or why this one is not done.'
+      ),
+      table(
+        ['Command in the harness', 'Does'],
+        [
+          '`/looprig-next`',
+          'Continues the current run: do the phase and advance',
+        ],
+        ['`/looprig-status`', 'Shows where the run stands, changing nothing'],
+        [
+          '`/looprig-audit`',
+          'Looks for gaps and contradictions in the run, changing nothing',
+        ],
+        ['`/looprig-create`', 'Helps you write a loop of your own'],
+        [
+          '`/looprig-visual <screen>`',
+          'Reviews a screen from screenshots, with or without a run',
+        ],
+        [
+          '`/looprig-help <question>`',
+          'Answers a question about using looprig, from this guide',
+        ]
+      ),
+      text(
+        'With hooks installed, the harness calls looprig by itself: the status is given when a session starts, the agent is sent back if it tries to stop while checks fail, and an edit to a protected file is refused before it happens. Without hooks, all of that depends on the agent choosing to ask.'
+      ),
+      note(
+        'Close the session, open another harness, and the work continues: the next session’s first `loop_status` reads the same record.'
+      )
+    ),
+    topic(
+      'use-flows',
+      'Pick a ready-made flow',
+      text(
+        'A flow is a ready-made way of working: a loop, the checks that judge each phase, one skill per phase telling the agent exactly what to do, the commands that start it, and a report template. `setup` installs `feature` and `onboard`. Install the others when you want them:'
+      ),
+      code(
+        'sh',
+        [
+          'looprig flow list',
+          'looprig flow install bug --set test_command="pnpm test"',
+        ].join('\n')
+      ),
+      table(
+        ['Flow', 'Start it with', 'For'],
+        [
+          '`feature`',
+          '`/looprig-feature <idea>`',
+          'Building something new, from an idea to a shipping approval',
+        ],
+        [
+          '`bug`',
+          '`/looprig-bug <what is wrong>`',
+          'Fixing something broken, starting from a failing test',
+        ],
+        [
+          '`migration`',
+          '`/looprig-migrate`',
+          'Moving to another library, framework or version, behaviour unchanged',
+        ],
+        [
+          '`tech-debt`',
+          '`/looprig-tech-debt`',
+          'Restructuring code, behaviour unchanged',
+        ],
+        [
+          '`product-idea`',
+          '`/looprig-product-idea`',
+          'Deciding whether an idea is worth building',
+        ],
+        [
+          '`security`',
+          '`/looprig-security`',
+          'Assessing a codebase by OWASP standards',
+        ],
+        [
+          '`onboard`',
+          '`/looprig-onboard`',
+          'Recording what the application is, for every later session',
+        ],
+        [
+          '`teach`',
+          '`/looprig-teach <file>`',
+          'Making a cheaper model follow an instruction file as well as a stronger one',
+        ],
+        [
+          '`quick`',
+          '`/looprig-quick <the change>`',
+          'A small change: a one-page plan, the change and its tests, the scanners, approval. A gate measures that it stays small (ten files; no dependency, migration, deployment or secret) and stops the run for you when it does not',
+        ]
+      ),
+      text(
+        'From a terminal, any of them starts with `looprig start <flow> --goal "<what you want>"`. Every run writes its documents into its own folder, `docs/<area>/<slug>/`, and every flow ends with an approval only a person can give.'
+      )
+    ),
+    topic(
+      'use-waiting',
+      'When a run waits on you',
+      text('A run waits for a person in three cases:'),
+      bullets(
+        '**Its checks kept failing.** By default a phase may fail 3 times and be retried; the fourth failure hands the run to you.',
+        '**A phase asks for approval**, as the last phase of every shipped flow does.',
+        '**The agent recorded a decision that is hard to undo.** It waits until you approve or reject it.'
+      ),
+      text(
+        'The dashboard lists these under “Waiting on you”, each with the command that settles it. In a terminal:'
+      ),
+      code(
+        'sh',
+        [
+          'looprig status                       # what is waiting, and why',
+          'looprig approve                      # let the run continue',
+          'looprig reject <decision-id>         # refuse a pending decision',
+          'looprig abort --reason "Not needed"  # end the run',
+        ].join('\n')
+      ),
+      note(
+        '`approve`, `reject`, `break-glass` and `repin` refuse to run inside an agent process. There is deliberately no agent tool for approving anything.'
+      )
+    ),
+    topic(
+      'use-dashboard',
+      'Reading the dashboard',
+      text(
+        '`looprig view` opens it. It is laid out like the editor it sits beside: a column down the left with the repository and branch, five areas (Now, Work, Runs, Workflows, Record) and the runs working now by name, and the pages of an area as tabs above it. It is read at three widths, each a click from the next: every application on your list, the checkouts of one repository, and one run told from start to finish.'
+      ),
+      table(
+        ['Page', 'Answers'],
+        [
+          '**Work › All applications**',
+          'How does work stand in every repository on my list?',
+        ],
+        [
+          '**Work › This repository**',
+          'What is each checkout (git worktree) of this repository doing, on which branch?',
+        ],
+        [
+          '**Now**',
+          'Does anything need me, what is working now, and how did the latest runs end? At the top, how much of your subscription is used and left, as a burn-down of each 5-hour and weekly limit a harness reports: Claude Code’s once `looprig statusline install` has made looprig its status line, and Codex’s from its session files; then the tokens Claude Code, Codex and Gemini CLI have used over the last 24 hours or 7 days, counted from the session files each keeps on this machine. Only Claude Code’s have been read on a real machine',
+        ],
+        [
+          '**Runs**',
+          'Every run, sortable and searchable. Open one to read it start to finish. Its page draws what the run reached for as a network that lights up: the agent in the middle, its tools around it, and beyond them the files of your code map, gathered by where they are in the repository and joined by their imports. Each call the hooks recorded travels as a pulse from the agent through the tool to what it reached; a working run plays each call as it happens, and “Play it back” replays a finished one from its first call, in half a minute at most. A call that failed travels in red. It shows what the agent asked its tools for, not what a model computed, and a harness with no hooks installed shows only looprig’s own tools',
+        ],
+        [
+          '**Runs › Teaching**',
+          'How a student model is scoring against a teacher, measurement by measurement. The tab appears once a run has taught',
+        ],
+        [
+          '**Runs › Agents**',
+          'What agents said to each other, and which tasks were handed over. The tab appears once an agent has spoken',
+        ],
+        [
+          '**Workflows**',
+          'What the project defines: each workflow’s phases and what each one checks',
+        ],
+        [
+          '**Decisions**',
+          'Every question an agent raised, and how it was settled',
+        ],
+        ['**Prompts**', 'What people typed into a harness'],
+        [
+          '**Activity**',
+          'What happened, as sentences, each opening to exactly what was recorded',
+        ],
+        [
+          '**Usage**',
+          'Tokens used, in total and by workflow and run. Listed once there is a reading',
+        ],
+        ['**Docs**', 'This guide']
+      ),
+      text(
+        'The dashboard uses ordinary words and keeps looprig’s own terms a hover or a click away: a run that is `escalated` reads “Waiting on you”. **What the words mean**, at the top of every page, opens a short glossary; [Terminology](#terms) has the full list.'
+      ),
+      table(
+        ['Key', 'Does'],
+        [
+          '`Ctrl K` / `⌘K`',
+          'Opens the palette: type to jump to any workflow or run',
+        ],
+        [
+          '`G` then a letter',
+          'Goes to a page. Hover over a page’s name to see its letter',
+        ],
+        ['`/`', 'Focuses the search, on the Workflows page'],
+        ['`J` `K`', 'Moves down and up the workflows'],
+        ['`Esc`', 'Closes what is open']
+      ),
+      note(
+        'The dashboard only shows. Wherever a page asks you to do something, it gives the command as a terminal line with a Copy button: approving, rejecting, starting and ending are a person’s decisions, made at the command line. It listens on `127.0.0.1` only and answers nothing but reads.'
+      )
+    ),
+    topic(
+      'use-finished',
+      'When a run ends',
+      table(
+        ['It ended as', 'Means', 'What next'],
+        [
+          'Completed',
+          'Every check of the last phase passed',
+          'Read its report; start the next piece of work',
+        ],
+        [
+          'Ended early',
+          'A person or `start --force` aborted it',
+          'Start another run when you are ready',
+        ],
+        [
+          'Failed',
+          'Its policy said to stop instead of handing it to a person',
+          'Read why on the run’s page, then start another',
+        ]
+      ),
+      text(
+        'With an orchestrator, `looprig route` chooses the next loop from what was recorded; see [Chain loops together](#howto-route). After the orchestrator says the work is done or halts, `looprig reset` begins a new piece of work.'
+      )
+    ),
+  ],
+};

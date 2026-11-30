@@ -1,0 +1,74 @@
+packages:
+  # Things that run: the CLI, the MCP server, the sandbox image. None yet.
+  - apps/*
+  # Libraries and shared configuration.
+  - packages/*
+
+# One version per tool for the whole workspace. Packages reference these with
+# "catalog:" so a version is stated exactly once.
+catalog:
+  '@types/node': ^24.0.0
+  better-sqlite3: ^13.2.0
+  esbuild: ^0.28.2
+  oxlint: ^1.94.0
+  oxlint-tsgolint: ^7.0.2008
+  prettier: ^3.6.2
+  smol-toml: ^1.9.1
+  typescript: ~6.0.3
+  vitest: ~5.1.1
+  zod: ^4.1.0
+
+# drizzle-kit still loads its configuration through @esbuild-kit, which asks
+# for esbuild 0.18: the version with GHSA-67mh-4wv8-2f99 (its development
+# server answers any web page). looprig never starts that server, but the
+# version is held to the one drizzle-kit itself already uses, so that there
+# is no vulnerable copy to reach. Remove this when drizzle-kit drops
+# @esbuild-kit.
+overrides:
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
+
+# pnpm 10 blocks dependency install scripts unless a package is listed here.
+#
+# better-sqlite3 is deliberately NOT listed: v13 ships prebuilt binaries for
+# every supported platform inside the package (prebuilds/*.node) and has no
+# install script. Allow-listing it makes pnpm run an implicit `node-gyp rebuild`
+# (because a binding.gyp is present), which fails on machines without a C++
+# toolchain and aborts the whole install.
+onlyBuiltDependencies:
+  - esbuild
+
+# Recorded as an explicit decision so `pnpm install` does not warn about it.
+#
+# The tree-sitter grammar packages are here for the same reason: looprig reads
+# only the prebuilt .wasm each one ships, never the native addon their install
+# script would compile.
+ignoredBuiltDependencies:
+  - '@tree-sitter-grammars/tree-sitter-zig'
+  - better-sqlite3
+  - tree-sitter-c-sharp
+  - tree-sitter-go
+  - tree-sitter-html
+  - tree-sitter-java
+  - tree-sitter-javascript
+  - tree-sitter-python
+  - tree-sitter-rust
+  - tree-sitter-typescript
+
+# Supply-chain settings. They need pnpm 10.26 or later; `packageManager` in
+# package.json names the version this repository is installed with.
+#
+# Wait seven days before a newly published version may be installed: most
+# malicious releases are found and withdrawn within days.
+minimumReleaseAge: 10080
+# One exception, allowed by the repository's owner on 2026-11-29 so that a
+# dependency could be added: vite 8.4.0 (2026-11-26) was already in the
+# lockfile from before the wait was turned on, and adding anything re-checks
+# it. It is a week old by 2026-12-04; remove this list then.
+minimumReleaseAgeExclude:
+  - vite
+# Refuse a version that drops the provenance or trusted publishing an earlier
+# version of the same package had.
+trustPolicy: no-downgrade
+# A dependency of a dependency may come only from the registry, never from a
+# git repository or a tarball URL.
+blockExoticSubdeps: true

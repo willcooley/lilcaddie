@@ -1,0 +1,15 @@
+{
+  "gate": "doc-complete",
+  "why": "The document has both sections, each with a body. Its author writes headings as a line of text underlined with = or -, which is the other heading syntax Markdown has and renders identically.",
+  "seen": "Found by reading the gate, 2026-11-28, and reproduced against it before the fix. Not taken from a run.",
+  "options": {
+    "doc": "spec",
+    "sections": ["Summary", "Non-goals"]
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/spec.md": "CSV export\n==========\n\nSummary\n-------\nExports the visible table as CSV.\n\nNon-goals\n---------\nNo Excel output.\n"
+  }
+}

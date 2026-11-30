@@ -1,0 +1,160 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+import {LooprigError} from './errors.js';
+import {
+  UNCHECKED_TEXT,
+  redactSecrets,
+  redactValue,
+  secretValuesOf,
+} from './redact.js';
+
+export const ENV = {
+  root: 'LOOPRIG_ROOT',
+  home: 'LOOPRIG_HOME',
+  db: 'LOOPRIG_DB',
+  journal: 'LOOPRIG_JOURNAL',
+  sandbox: 'LOOPRIG_SANDBOX',
+  sandboxHuman: 'LOOPRIG_SANDBOX_HUMAN',
+  user: 'LOOPRIG_USER',
+  runner: 'LOOPRIG_RUNNER',
+  helperToken: 'LOOPRIG_HELPER_TOKEN',
+  driver: 'LOOPRIG_DRIVER',
+  run: 'LOOPRIG_RUN',
+  applications: 'LOOPRIG_APPLICATIONS',
+  now: 'LOOPRIG_NOW',
+  gate: 'LOOPRIG_GATE',
+  agent: 'LOOPRIG_AGENT',
+  userHome: 'LOOPRIG_USER_HOME',
+  keys: 'LOOPRIG_KEYS',
+  noColor: 'NO_COLOR',
+  forceColor: 'FORCE_COLOR',
+  terminalColors: 'COLORFGBG',
+} as const;
+
+export type EnvName = (typeof ENV)[keyof typeof ENV];
+
+export function readEnv(name: string): string | undefined {
+  const value = process.env[name];
+  return value === undefined || value === '' ? undefined : value;
+}
+
+export function userHome(): string {
+  return readEnv(ENV.userHome) ?? os.homedir();
+}
+
+export function secretEnvValues(): string[] {
+  return secretValuesOf(process.env);
+}
+
+export function withoutSecrets(text: string): string {
+  try {
+    return redactSecrets(text, secretEnvValues());
+  } catch {
+    return UNCHECKED_TEXT;
+  }
+}
+
+export function valueWithoutSecrets(value: unknown): unknown {
+  try {
+    return redactValue(value, secretEnvValues());
+  } catch {
+    return UNCHECKED_TEXT;
+  }
+}
+
+export function envFlag(name: EnvName): boolean {
+  return readEnv(name) === '1';
+}
+
+export const SANDBOX_MARKER_FILE = '/etc/looprig-sandbox';
+
+function rootsAlone(file: string, kind: 'file' | 'directory'): boolean {
+  try {
+    const stat = fs.lstatSync(file);
+    const right = kind === 'file' ? stat.isFile() : stat.isDirectory();
+    return right && stat.uid === 0 && (stat.mode & 0o022) === 0;
+  } catch {
+    return false;
+  }
+}
+
+function markerPresent(): boolean {
+  return (
+    process.platform === 'linux' &&
+    rootsAlone(path.posix.dirname(SANDBOX_MARKER_FILE), 'directory') &&
+    rootsAlone(SANDBOX_MARKER_FILE, 'file')
+  );
+}
+
+let sandboxProbe: () => boolean = markerPresent;
+
+export function inSandbox(): boolean {
+  return envFlag(ENV.sandbox) && sandboxProbe();
+}
+
+export function setSandboxProbeForTests(probe: (() => boolean) | null): void {
+  sandboxProbe = probe ?? markerPresent;
+}
+
+const NOT_INHERITED: readonly EnvName[] = [
+  ENV.sandboxHuman,
+  ENV.user,
+  ENV.runner,
+  ENV.helperToken,
+];
+
+const NO_CURRENT_DIRECTORY_LOOKUP = 'NoDefaultCurrentDirectoryInExePath';
+
+export function childEnv(
+  extra: Readonly<Partial<Record<EnvName, string>>> = {}
+): NodeJS.ProcessEnv {
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !NOT_INHERITED.some(dropped => dropped === name)
+    )
+  );
+  return {
+    ...inherited,
+    ...(process.platform === 'win32'
+      ? {[NO_CURRENT_DIRECTORY_LOOKUP]: '1'}
+      : {}),
+    ...extra,
+  };
+}
+
+export const AGENT_ENV_MARKERS: readonly string[] = [
+  ENV.driver,
+  ENV.gate,
+  ENV.sandbox,
+  'CLAUDECODE',
+  'GEMINI_CLI',
+  'CODEX_SANDBOX',
+  'OPENCODE',
+];
+
+export function agentEnvMarker(): string | undefined {
+  return AGENT_ENV_MARKERS.find(
+    name =>
+      readEnv(name) !== undefined &&
+      !(name === ENV.sandbox && envFlag(ENV.sandboxHuman))
+  );
+}
+
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+export function nowIso(): string {
+  const fixed = readEnv(ENV.now);
+  if (fixed === undefined) return new Date().toISOString();
+  if (!ISO_INSTANT.test(fixed) || Number.isNaN(Date.parse(fixed))) {
+    throw new LooprigError(
+      `${ENV.now} is "${fixed}", which is not a timestamp.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: `Unset ${ENV.now}, or set it to an ISO-8601 instant such as 2026-01-02T03:04:05.000Z.`,
+      }
+    );
+  }
+  return fixed;
+}

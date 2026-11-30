@@ -1,0 +1,48 @@
+{
+  "name": "bug",
+  "description": "Fix a bug: report it precisely, reproduce it with a failing test, find the root cause, plan, fix, and prove it is gone.",
+  "include": ["../shared"],
+  "variables": {
+    "test_command": {
+      "description": "The command that runs the project's tests. Exit 0 means they pass.",
+      "default": "npm test"
+    },
+    "test_report": {
+      "description": "The report test_command writes, as a path in the repository: JUnit XML, CTRF, Jest or Vitest JSON, or Playwright JSON. With it the gates count the tests that ran, refuse a crash as a \"failing test\", and prove that each test which failed before the work now passes. Empty means the gates have only the exit code.",
+      "default": ""
+    },
+    "integration_command": {
+      "description": "The command that runs integration or end-to-end tests.",
+      "default": "npm test"
+    },
+    "integration_report": {
+      "description": "The report integration_command writes, in the same formats as test_report. Empty means exit code only.",
+      "default": ""
+    },
+    "visual_command": {
+      "description": "Optional. A command that takes the screenshots of the user interface and exits non-zero on a visual difference, e.g. \"npx playwright test\". With it only screenshots that command writes count. Empty means the agent takes them and the gate only checks that they are real images.",
+      "default": ""
+    },
+    "visual_report": {
+      "description": "The report visual_command writes, in the same formats as test_report. Empty means exit code only.",
+      "default": ""
+    },
+    "sast_command": {
+      "description": "Static analysis for security bugs in the code. Exit 0 means nothing found. Empty means it is not run.",
+      "default": "semgrep scan --config p/default --error --metrics=off ."
+    },
+    "sca_command": {
+      "description": "Known-vulnerable dependencies, leaked secrets and insecure configuration. Exit 0 means nothing found. Empty means it is not run.",
+      "default": "trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress ."
+    },
+    "secrets_command": {
+      "description": "Secrets committed to the repository. Exit 0 means none found. Empty means it is not run.",
+      "default": "gitleaks dir ."
+    },
+    "accessibility_command": {
+      "description": "Optional. A command that checks the running user interface for accessibility violations and exits non-zero when it finds one, e.g. \"npx playwright test a11y\" (axe-core through @axe-core/playwright), \"npx @axe-core/cli http://localhost:3000 --exit\", \"npx pa11y-ci\" or \"npx lhci autorun\". looprig runs it at the accessibility phase of work that has a user interface. Empty means the agent runs whichever of those tools the project has, and the gate has only its word.",
+      "default": ""
+    }
+  },
+  "next": "Start it with: looprig start bug --goal \"<what is wrong>\"  (or /looprig-bug <what is wrong> in your harness)"
+}

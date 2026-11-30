@@ -1,0 +1,398 @@
+import {eq} from 'drizzle-orm';
+import {
+  GENESIS_HASH,
+  LooprigError,
+  canonicalJson,
+  newId,
+  nowIso,
+  truncate,
+  withoutSecrets,
+  type DecisionId,
+  type RunId,
+} from '@looprig/shared';
+import {checkOutput} from '../loop/definition.js';
+import {classifyDecision, type DecisionClass} from '../loop/policy.js';
+import {memoryInputSchema, writeMemory} from '../memory/memory.js';
+import {
+  approvals,
+  decisions,
+  evidence,
+  outputs,
+  runs,
+  type DecisionRow,
+  type RunRow,
+} from '../store/schema.js';
+import {ledgerTip, type EventPayload} from '../store/ledger.js';
+import {type Tx} from '../store/store.js';
+import {
+  MAX_DECISION_MEMORY_CHARS,
+  MAX_EVIDENCE_DATA_CHARS,
+  MAX_SUMMARY_CHARS,
+  assertHuman,
+  decisionInputSchema,
+  emit,
+  evidenceInputSchema,
+  findRun,
+  getRun,
+  isLive,
+  parseInput,
+  pendingDecisionsIn,
+  positionOf,
+  requireActive,
+  resolveRun,
+  type DecisionInput,
+  type EngineContext,
+  type EvidenceInput,
+  type HumanAction,
+} from './context.js';
+import {keepLearning} from './learning.js';
+import {retireOnApproval} from './retirement.js';
+import {freshnessFingerprint} from './observe.js';
+import {setRunStatus} from './runs.js';
+import {emitHuman, signedMessage} from './signing.js';
+import {assertTurn} from './roles.js';
+
+export function addEvidence(
+  ctx: EngineContext,
+  input: EvidenceInput,
+  runId?: RunId
+): {id: number; seq: number} {
+  const parsed = parseInput(evidenceInputSchema, input, 'evidence');
+  const run = requireActive(ctx, runId);
+  const loop = ctx.loops.get(run.loop);
+  const phase =
+    loop?.hash === run.loopHash ? loop.phases[run.phaseIndex] : undefined;
+  if (phase !== undefined) assertTurn(ctx, run, phase);
+  const summary = truncate(withoutSecrets(parsed.summary), MAX_SUMMARY_CHARS);
+  const data =
+    parsed.data === undefined
+      ? null
+      : truncate(withoutSecrets(parsed.data), MAX_EVIDENCE_DATA_CHARS);
+  return ctx.store.write(tx => {
+    const event = emit(
+      ctx,
+      tx,
+      'evidence.added',
+      {kind: parsed.kind, summary, data, phase: run.phase},
+      run.id
+    );
+    const inserted = tx
+      .insert(evidence)
+      .values({
+        runId: run.id,
+        phase: run.phase,
+        kind: parsed.kind,
+        summary,
+        data,
+        eventSeq: event.seq,
+        createdAt: event.createdAt,
+      })
+      .run();
+    return {id: Number(inserted.lastInsertRowid), seq: event.seq};
+  });
+}
+
+export function setOutput(
+  ctx: EngineContext,
+  key: string,
+  value: unknown,
+  runId?: RunId
+): void {
+  const run = requireActive(ctx, runId);
+  const {loop, phase} = positionOf(ctx, run);
+  assertTurn(ctx, run, phase);
+  const spec = Object.hasOwn(phase.outputs, key)
+    ? phase.outputs[key]
+    : undefined;
+  if (spec === undefined) {
+    const declared = Object.keys(phase.outputs).sort().join(', ');
+    throw new LooprigError(
+      `Phase "${phase.id}" does not declare an output "${key}".`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: declared
+          ? `Declared outputs: ${declared}.`
+          : 'This phase declares no outputs.',
+      }
+    );
+  }
+  const problem = checkOutput(spec, value);
+  if (problem !== null) {
+    throw new LooprigError(`Output "${key}" ${problem}.`, {
+      code: 'E_INVALID_INPUT',
+      hint:
+        typeof value === spec.type
+          ? 'Use a value the phase allows; loop_status lists them.'
+          : `Pass a ${spec.type}, not a ${typeof value}. Values are never converted.`,
+    });
+  }
+  ctx.store.write(tx => {
+    const event = emit(
+      ctx,
+      tx,
+      'output.set',
+      {key, value, phase: phase.id, loop: loop.name},
+      run.id
+    );
+    tx.insert(outputs)
+      .values({
+        runId: run.id,
+        loop: loop.name,
+        phase: phase.id,
+        key,
+        value: canonicalJson(value),
+        eventSeq: event.seq,
+        createdAt: event.createdAt,
+      })
+      .run();
+  });
+}
+
+export function recordDecision(
+  ctx: EngineContext,
+  input: DecisionInput,
+  runId?: RunId
+): DecisionClass & {id: DecisionId} {
+  const parsed = parseInput(decisionInputSchema, input, 'decision');
+  const run = requireActive(ctx, runId);
+  const {phase} = positionOf(ctx, run);
+  const classified = classifyDecision(
+    parsed,
+    ctx.policy,
+    phase.decisionsRequireApproval
+  );
+  const id = newId('decision');
+  ctx.store.write(tx => {
+    const event = emit(
+      ctx,
+      tx,
+      'decision.recorded',
+      {id, source: 'agent', phase: run.phase, ...parsed, ...classified},
+      run.id
+    );
+    tx.insert(decisions)
+      .values({
+        id,
+        runId: run.id,
+        phase: run.phase,
+        source: 'agent',
+        question: parsed.question,
+        chosen: parsed.chosen,
+        options: canonicalJson(parsed.options),
+        rationale: parsed.rationale,
+        reversibility: parsed.reversibility,
+        confidence: parsed.confidence,
+        status: classified.status,
+        rule: classified.rule,
+        eventSeq: event.seq,
+        createdAt: event.createdAt,
+      })
+      .run();
+    if (classified.status === 'applied') {
+      rememberDecision(ctx, tx, parsed, run);
+    }
+  });
+  return {id, ...classified};
+}
+
+export function approveDecision(
+  ctx: EngineContext,
+  id: DecisionId,
+  action: HumanAction = {}
+): void {
+  resolveDecision(ctx, id, 'approved', action);
+}
+
+export function rejectDecision(
+  ctx: EngineContext,
+  id: DecisionId,
+  action: HumanAction = {}
+): void {
+  resolveDecision(ctx, id, 'rejected', action);
+}
+
+const APPROVAL_KIND = 'approval.granted';
+
+function approvalPayload(
+  ctx: EngineContext,
+  run: RunRow,
+  by: string,
+  note: string | null
+): EventPayload {
+  const tree = freshnessFingerprint(ctx);
+  return {
+    phase: run.phase,
+    note,
+    by,
+    resumed: run.status === 'escalated',
+    tree,
+  };
+}
+
+export interface ApprovalToSign {
+  readonly run: RunRow;
+  readonly message: string;
+}
+
+export function approvalToSign(
+  ctx: EngineContext,
+  runId?: RunId,
+  action: HumanAction = {}
+): ApprovalToSign {
+  const run = resolveRun(ctx, runId);
+  if (!isLive(run.status)) {
+    throw new LooprigError(`Run ${run.id} already ${run.status}.`, {
+      code: 'E_NOT_ACTIVE',
+      hint: 'Only a live run can be approved.',
+    });
+  }
+  const waiting = pendingDecisionsIn(ctx.store.db, run.id).length;
+  if (waiting > 0) {
+    throw new LooprigError(
+      `Run ${run.id} has ${waiting} question(s) waiting for an answer, and a device signs one thing at a time.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Answer them at a terminal first (`looprig approve <decision-id>` or `looprig reject <decision-id>`), or approve the run and its questions together there with `looprig approve`.',
+      }
+    );
+  }
+  const payload = approvalPayload(
+    ctx,
+    run,
+    action.by ?? 'human',
+    action.note ?? null
+  );
+  const after = ledgerTip(ctx.store.db)?.hash ?? GENESIS_HASH;
+  return {run, message: signedMessage(APPROVAL_KIND, run.id, payload, after)};
+}
+
+export function approveRun(
+  ctx: EngineContext,
+  runId?: RunId,
+  action: HumanAction = {}
+): RunRow {
+  assertHuman('approve a run');
+  const run = resolveRun(ctx, runId);
+  if (!isLive(run.status)) {
+    throw new LooprigError(`Run ${run.id} already ${run.status}.`, {
+      code: 'E_NOT_ACTIVE',
+      hint: 'Only a live run can be approved.',
+    });
+  }
+  const by = action.by ?? 'human';
+  const note = action.note ?? null;
+  const payload = approvalPayload(ctx, run, by, note);
+  ctx.store.write(tx => {
+    for (const decision of pendingDecisionsIn(tx, run.id)) {
+      settleDecision(ctx, tx, decision, 'approved', note, by);
+    }
+    const event = emitHuman(ctx, tx, APPROVAL_KIND, payload, run.id);
+    tx.insert(approvals)
+      .values({
+        runId: run.id,
+        phase: run.phase,
+        note,
+        by,
+        eventSeq: event.seq,
+        createdAt: event.createdAt,
+      })
+      .run();
+    if (run.status === 'escalated') {
+      tx.update(runs)
+        .set({attempt: 0, updatedAt: nowIso()})
+        .where(eq(runs.id, run.id))
+        .run();
+      setRunStatus(ctx, tx, run, 'active', note ?? 'Approved to continue.');
+    }
+  });
+  return getRun(ctx, run.id);
+}
+
+export function resolveDecision(
+  ctx: EngineContext,
+  id: DecisionId,
+  status: 'approved' | 'rejected',
+  action: HumanAction
+): void {
+  assertHuman(`mark a decision ${status}`);
+  ctx.store.write(tx => {
+    const decision = tx
+      .select()
+      .from(decisions)
+      .where(eq(decisions.id, id))
+      .get();
+    if (decision === undefined) {
+      throw new LooprigError(`No decision "${id}".`, {code: 'E_NOT_FOUND'});
+    }
+    if (decision.status !== 'pending-approval') {
+      throw new LooprigError(
+        `Decision ${id} is ${decision.status}, not pending.`,
+        {
+          code: 'E_INVALID_INPUT',
+          hint: 'Only a pending decision can be resolved.',
+        }
+      );
+    }
+    settleDecision(
+      ctx,
+      tx,
+      decision,
+      status,
+      action.note ?? null,
+      action.by ?? 'human'
+    );
+  });
+}
+
+export function settleDecision(
+  ctx: EngineContext,
+  tx: Tx,
+  decision: DecisionRow,
+  status: 'approved' | 'rejected',
+  note: string | null,
+  by: string
+): void {
+  const event = emitHuman(
+    ctx,
+    tx,
+    status === 'approved' ? 'decision.approved' : 'decision.rejected',
+    {id: decision.id, note, by},
+    decision.runId
+  );
+  tx.update(decisions)
+    .set({status, note, resolvedBy: by, resolvedAt: event.createdAt})
+    .where(eq(decisions.id, decision.id))
+    .run();
+  if (status !== 'approved') return;
+  if (decision.source === 'learning') {
+    keepLearning(ctx, tx, decision);
+    return;
+  }
+  if (decision.source === 'retirement') {
+    retireOnApproval(ctx, tx, decision);
+    return;
+  }
+  const run = decision.runId === null ? undefined : findRun(tx, decision.runId);
+  rememberDecision(ctx, tx, decision, run ?? null);
+}
+
+export function rememberDecision(
+  ctx: EngineContext,
+  tx: Tx,
+  decision: {question: string; chosen: string; rationale: string},
+  run: RunRow | null
+): void {
+  const content = truncate(
+    `${decision.question} → ${decision.chosen} (${decision.rationale})`,
+    MAX_DECISION_MEMORY_CHARS
+  );
+  writeMemory(
+    tx,
+    memoryInputSchema.parse({
+      content,
+      kind: 'decision',
+      scope: run === null ? 'repo' : `loop:${run.loop}`,
+    }),
+    {actor: ctx.actor, sourceRun: run?.id ?? null}
+  );
+}

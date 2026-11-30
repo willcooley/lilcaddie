@@ -1,0 +1,12 @@
+{
+  "gate": "tasks-done",
+  "why": "Every task is ticked. The plan numbers its tasks, uses a plus sign as a bullet for one, and sets the task ids in bold or italics. Markdown accepts a checkbox in a numbered item and after any bullet, and emphasis on an id does not change which id it is.",
+  "seen": "Found by reading the gate, 2026-11-28, and reproduced against it before the fix. Not taken from a run.",
+  "options": {},
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/plan.md": "## Tasks\n\n1. [x] **T-1** [AC-1] Add the export endpoint (src/api/export.ts)\n2. [x] __T-2__ [AC-2] Format dates (src/api/dates.ts)\n3) [X] _T-3_ [AC-3] Handle the empty table (src/api/export.ts)\n\n+ [x] T-4 [AC-1] Document the endpoint (docs/api.md)\n"
+  }
+}

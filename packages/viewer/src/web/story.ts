@@ -1,0 +1,113 @@
+import {z} from 'zod';
+
+import type {EventView, PhaseView, RunView} from '../api.js';
+import {between, duration, latestInstant} from './format.js';
+
+export function count(number: number, one: string, many = `${one}s`): string {
+  return `${number} ${number === 1 ? one : many}`;
+}
+
+export function runSentence(run: RunView): string {
+  const phases = run.phases ?? [];
+  const title =
+    phases.find(phase => phase.id === run.phase)?.title ?? run.phase;
+  const took = duration(between(run.startedAt, latestInstant(run)));
+  const because = run.reason === null ? '' : ` ${run.reason}`;
+  switch (run.status) {
+    case 'completed':
+      return `Completed in ${took}. Every phase passed its checks.`;
+    case 'active': {
+      const where =
+        phases.length === 0
+          ? `Working on “${title}”`
+          : `Working on “${title}”, phase ${run.phaseIndex + 1} of ${phases.length}`;
+      return run.attempt > 0
+        ? `${where}. Its checks have failed ${count(run.attempt, 'time')} so far.`
+        : `${where}.`;
+    }
+    case 'escalated':
+      return `Waiting on you in “${title}”.${because}`;
+    case 'paused':
+      return `Paused in “${title}”.${because}`;
+    case 'failed':
+      return `Failed in “${title}” after ${took}.${because}`;
+    case 'aborted':
+      return `Ended early in “${title}” after ${took}.${because}`;
+    default:
+      return `${run.status} in “${title}”.${because}`;
+  }
+}
+
+export function phaseAt(
+  phases: readonly PhaseView[],
+  at: string
+): string | null {
+  const moment = Date.parse(at);
+  let found: string | null = null;
+  let latest = -Infinity;
+  for (const phase of phases) {
+    if (phase.enteredAt === null) continue;
+    const entered = Date.parse(phase.enteredAt);
+    if (entered <= moment && entered >= latest) {
+      latest = entered;
+      found = phase.id;
+    }
+  }
+  return found;
+}
+
+const rulingSchema = z.object({
+  action: z.string(),
+  phase: z.string(),
+  reason: z.string(),
+  failing: z.array(z.string()).default([]),
+});
+
+export interface Check {
+  readonly seq: number;
+  readonly at: string;
+  readonly phase: string;
+  readonly passed: boolean;
+  readonly reason: string;
+  readonly failing: readonly string[];
+  readonly outcome: string;
+}
+
+const OUTCOMES: Readonly<Record<string, string>> = {
+  advance: 'The run moved on to the next phase.',
+  complete: 'The run completed.',
+  retry: 'The agent was sent back to try again.',
+  goto: 'The work was sent back to an earlier phase.',
+  escalate: 'The run was held for a person.',
+  abort: 'The run was ended.',
+  fail: 'The run was ended.',
+};
+
+export function checksOf(events: readonly EventView[]): Check[] {
+  const checks: Check[] = [];
+  for (const event of events) {
+    if (event.kind !== 'decision.made') continue;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(event.payload);
+    } catch {
+      continue;
+    }
+    const ruling = rulingSchema.safeParse(raw);
+    if (!ruling.success) continue;
+    const {action, phase, reason, failing} = ruling.data;
+    checks.push({
+      seq: event.seq,
+      at: event.createdAt,
+      phase,
+      passed:
+        failing.length === 0 && (action === 'advance' || action === 'complete'),
+      reason,
+      failing,
+      outcome: Object.hasOwn(OUTCOMES, action)
+        ? (OUTCOMES[action] ?? action)
+        : `looprig chose to ${action}.`,
+    });
+  }
+  return checks.sort((a, b) => a.seq - b.seq);
+}

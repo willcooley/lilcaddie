@@ -1,0 +1,250 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+
+import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
+import {runIn} from './testing/run.js';
+
+let root: string;
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-scenario-'));
+  clearLooprigEnv();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, {recursive: true, force: true});
+});
+
+const looprig = (...argv: string[]) => runIn(root, argv);
+
+const write = (relative: string, content: unknown): void => {
+  writeFixture(root, relative, content);
+};
+
+function writeProject(): void {
+  write('.looprig/loops/work.json', {
+    name: 'work',
+    phases: [
+      {
+        id: 'do',
+        gates: [{type: 'evidence', kind: 'done'}],
+        outputs: {count: {type: 'number', required: false}},
+      },
+    ],
+  });
+}
+
+describe('numeric options', () => {
+  it.each([
+    'ledger query --limit abc',
+    'ledger query --limit 0',
+    'ledger query --limit=-5',
+    'ledger query --limit 1.5',
+    'ledger query --after abc',
+    'activity --limit abc',
+    'activity --before abc',
+    'memory recall --limit abc',
+  ])('"%s" is a usage error, not a silent default', async line => {
+    writeProject();
+    const result = await looprig(...line.split(' '));
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/must be a whole number of at least [01]/);
+    expect(result.err).toMatch(/^usage: /m);
+    expect(result.out).toBe('');
+  });
+
+  it('accepts whole numbers, including --after 0', async () => {
+    writeProject();
+    await looprig('start', 'work');
+    const page = await looprig(
+      'ledger',
+      'query',
+      '--after',
+      '0',
+      '--limit',
+      '1'
+    );
+    expect(page.code).toBe(EXIT_OK);
+    expect(page.out).toMatch(/next: 1$/);
+  });
+});
+
+describe('ledger query --kind', () => {
+  it('refuses a kind that does not exist and lists the ones that do', async () => {
+    writeProject();
+    const result = await looprig('ledger', 'query', '--kind', 'run.strated');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(
+      /Unknown --kind "run\.strated"\. Kinds: run\.started,/
+    );
+    const family = await looprig('ledger', 'query', '--kind', 'nope.*');
+    expect(family.code).toBe(EXIT_ERROR);
+  });
+
+  it('still accepts a kind and a family of kinds', async () => {
+    writeProject();
+    await looprig('start', 'work');
+    expect(
+      (await looprig('ledger', 'query', '--kind', 'run.started')).out
+    ).toMatch(/run\.started/);
+    expect((await looprig('ledger', 'query', '--kind', 'run.*')).out).toMatch(
+      /run\.started/
+    );
+  });
+});
+
+describe('reading the record while a definition is broken', () => {
+  it('ledger and activity commands still work; commands that need the loops say which file', async () => {
+    writeProject();
+    await looprig('start', 'work');
+    fs.writeFileSync(path.join(root, '.looprig/loops/work.json'), '{ "name": ');
+    const status = await looprig('status');
+    expect(status.code).toBe(EXIT_ERROR);
+    expect(status.err).toMatch(
+      /\.looprig\/loops\/work\.json: is not valid JSON/
+    );
+
+    expect((await looprig('ledger', 'verify')).out).toMatch(
+      /the chain is intact/
+    );
+    expect(
+      (await looprig('ledger', 'query', '--kind', 'run.started')).out
+    ).toMatch(/run\.started/);
+    const failures = await looprig('activity', '--errors');
+    expect(failures.code).toBe(EXIT_OK);
+    expect(failures.out).toMatch(/ERROR cli:status/);
+    expect((await looprig('activity', 'summary')).out).toMatch(/cli:status/);
+  });
+});
+
+describe('advance', () => {
+  it('a jump to another phase because gates failed is "not yet", and says which gates', async () => {
+    write('.looprig/loops/work.json', {
+      name: 'work',
+      phases: [
+        {id: 'plan'},
+        {
+          id: 'build',
+          onFail: {retry: 0, then: {goto: 'plan'}},
+          gates: [{type: 'file', path: 'BUILT'}],
+        },
+      ],
+    });
+    await looprig('start', 'work');
+    expect((await looprig('advance')).code).toBe(EXIT_OK);
+    const jumped = await looprig('advance');
+    expect(jumped.code).toBe(EXIT_NOT_YET);
+    expect(jumped.out).toMatch(/^goto: .* returning to phase "plan"/);
+    expect(jumped.out).toMatch(/✗ file:BUILT/);
+  });
+});
+
+describe('output set', () => {
+  it('reads a number only from a plain decimal', async () => {
+    writeProject();
+    await looprig('start', 'work');
+    expect((await looprig('output', 'set', 'count', '42')).out).toBe(
+      'count = 42'
+    );
+    expect((await looprig('output', 'set', 'count', '--', '-1.5e2')).out).toBe(
+      'count = -150'
+    );
+    for (const notDecimal of ['0x10', ' 42 ', 'Infinity', '1,000']) {
+      const result = await looprig('output', 'set', 'count', notDecimal);
+      expect(result.code, notDecimal).toBe(EXIT_ERROR);
+      expect(result.err).toMatch(/must be a number/);
+    }
+  });
+});
+
+describe('start --goal', () => {
+  it('treats an empty goal as no goal', async () => {
+    writeProject();
+    const started = await looprig('start', 'work', '--goal', '  ');
+    expect(started.code).toBe(EXIT_OK);
+    expect(started.out).not.toMatch(/\*\*Goal:\*\*/);
+  });
+});
+
+describe('errors', () => {
+  it('do not repeat themselves, and point only at commands that exist', async () => {
+    write('.looprig/loops/bad.json', '{ nope');
+    const broken = await looprig('loops');
+    expect(broken.err.match(/is not valid JSON/g)).toHaveLength(1);
+    fs.rmSync(path.join(root, '.looprig/loops/bad.json'));
+    writeProject();
+    const badId = await looprig('abort', 'garbage');
+    expect(badId.err).toMatch(/is not a valid run id/);
+    expect(badId.err).not.toMatch(/looprig runs/);
+  });
+});
+
+describe('a run escalated for a decision', () => {
+  const decide = (question: string) =>
+    looprig(
+      'decide',
+      question,
+      '--chosen',
+      'yes',
+      '--rationale',
+      'because',
+      '--reversibility',
+      'one-way'
+    );
+  const idIn = (text: string): string => /d_[a-z0-9]+/.exec(text)?.[0] ?? '';
+
+  it('says the run still waits after its decisions are settled, and how to release it', async () => {
+    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    await looprig('start', 'work');
+    const first = idIn((await decide('Drop the table?')).out);
+    const second = idIn((await decide('Delete the bucket?')).out);
+    expect((await looprig('advance')).out).toMatch(/^escalated/);
+
+    const approved = await looprig('approve', first);
+    expect(approved.out).toMatch(/still escalated: 1 more decision\(s\) wait/);
+    const rejected = await looprig('reject', second);
+    expect(rejected.out).toMatch(
+      /still escalated\. Let it continue with: looprig approve/
+    );
+
+    expect((await looprig('approve')).code).toBe(EXIT_OK);
+    expect((await looprig('advance')).out).toMatch(/^completed/);
+  });
+
+  it('does not tell a stopped agent to "do the work", or count an attempt past the last', async () => {
+    write('.looprig/loops/work.json', {
+      name: 'work',
+      phases: [
+        {
+          id: 'do',
+          onFail: {retry: 0},
+          gates: [{type: 'evidence', kind: 'done'}],
+        },
+      ],
+    });
+    await looprig('start', 'work');
+    const escalated = await looprig('advance');
+    expect(escalated.out).toMatch(/Gates failed once; a human needs to look/);
+    const status = (await looprig('status')).out;
+    expect(status).toContain('Escalated to a human');
+    expect(status).toContain('attempt 1/1');
+    expect(status).not.toContain('How to proceed');
+    await looprig('approve');
+    expect((await looprig('status')).out).toContain('How to proceed');
+    await looprig('pause');
+    expect((await looprig('status')).out).not.toContain('How to proceed');
+  });
+});
+
+describe('a directory that is not a project', () => {
+  it('is told about `looprig init`, not only how to write a loop by hand', async () => {
+    const result = await looprig('status');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain('Run `looprig init`');
+  });
+});

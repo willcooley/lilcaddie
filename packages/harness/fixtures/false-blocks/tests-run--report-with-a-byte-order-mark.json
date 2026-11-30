@@ -1,0 +1,16 @@
+{
+  "gate": "tests-run",
+  "why": "The command exits 0 and writes a valid CTRF report in which the one test passed. The tool that wrote the report put a byte-order mark at the start of the file, as tools on Windows and .NET commonly do. The mark is not part of the JSON: the report is readable and says the tests pass.",
+  "seen": "Found by reading the gate, 2026-11-28, and reproduced against it before the fix. Not taken from a run.",
+  "options": {
+    "command": "node write-report.mjs",
+    "expect": "pass",
+    "report": "reports/tests.json"
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "write-report.mjs": "// Stands in for a test runner whose reporter writes a byte-order mark.\nimport * as fs from 'node:fs';\n\nfs.mkdirSync('reports', {recursive: true});\nfs.writeFileSync(\n  'reports/tests.json',\n  '\\uFEFF' +\n    JSON.stringify({\n      results: {\n        tool: {name: 'example'},\n        tests: [{name: 'exports the header row', status: 'passed'}],\n      },\n    })\n);\n"
+  }
+}

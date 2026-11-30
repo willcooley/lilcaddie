@@ -1,0 +1,12 @@
+{
+  "gate": "tasks-done",
+  "why": "Every task is ticked. The plan shows the format of a task line twice as an example: once in a block fenced with tildes, and once in a block fenced with four backticks so that it can show a three-backtick fence inside it. Both are code blocks in Markdown, and an example in a code block is not a task.",
+  "seen": "Found by reading the gate, 2026-11-28, and reproduced against it before the fix. Not taken from a run.",
+  "options": {},
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/plan.md": "## Tasks\n\n- [x] T-1 [AC-1] Add the export endpoint (src/api/export.ts)\n\nA task line looks like this:\n\n~~~\n- [ ] T-8 [AC-8] An example, not a task\n~~~\n\nand in the plan it sits in a block:\n\n````md\n```\n- [ ] T-9 [AC-9] An example, not a task\n```\n````\n"
+  }
+}

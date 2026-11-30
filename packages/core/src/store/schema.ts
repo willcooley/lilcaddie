@@ -1,0 +1,432 @@
+import type {DecisionId, MemoryId, RunId, WorkId} from '@looprig/shared';
+import {index, integer, real, sqliteTable, text} from 'drizzle-orm/sqlite-core';
+
+export const RUN_STATUSES = [
+  'active',
+  'paused',
+  'escalated',
+  'completed',
+  'failed',
+  'aborted',
+] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+
+export const LIVE_STATUSES: readonly RunStatus[] = [
+  'active',
+  'paused',
+  'escalated',
+];
+
+export const CURSOR_STATUSES = ['idle', 'running', 'done', 'halted'] as const;
+
+export const DECISION_STATUSES = [
+  'applied',
+  'pending-approval',
+  'approved',
+  'rejected',
+] as const;
+
+export const DECISION_SOURCES = [
+  'policy',
+  'agent',
+  'learning',
+  'retirement',
+] as const;
+
+export const REVERSIBILITY = ['two-way', 'one-way'] as const;
+export type Reversibility = (typeof REVERSIBILITY)[number];
+
+export const EVIDENCE_SOURCES = ['reported', 'observed'] as const;
+export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number];
+
+export const events = sqliteTable(
+  'events',
+  {
+    seq: integer('seq').primaryKey(),
+    runId: text('run_id').$type<RunId>(),
+    kind: text('kind').notNull(),
+    actor: text('actor').notNull(),
+    payload: text('payload').notNull(),
+    createdAt: text('created_at').notNull(),
+    prevHash: text('prev_hash').notNull(),
+    hash: text('hash').notNull().unique(),
+    idemKey: text('idem_key').unique(),
+  },
+  t => [
+    index('events_run').on(t.runId, t.seq),
+    index('events_kind').on(t.kind, t.seq),
+  ]
+);
+
+export const cursors = sqliteTable('cursors', {
+  id: text('id').primaryKey(),
+  epoch: integer('epoch').notNull().default(1),
+  status: text('status', {enum: CURSOR_STATUSES}).notNull(),
+  loop: text('loop'),
+  runId: text('run_id').$type<RunId>(),
+  phase: text('phase'),
+  route: text('route'),
+  goal: text('goal'),
+  hops: integer('hops').notNull().default(0),
+  version: integer('version').notNull().default(0),
+  reason: text('reason'),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const runs = sqliteTable(
+  'runs',
+  {
+    id: text('id').primaryKey().$type<RunId>(),
+    loop: text('loop').notNull(),
+    loopVersion: text('loop_version').notNull(),
+    loopHash: text('loop_hash').notNull(),
+    goal: text('goal'),
+    status: text('status', {enum: RUN_STATUSES}).notNull(),
+    phaseIndex: integer('phase_index').notNull().default(0),
+    phase: text('phase').notNull(),
+    attempt: integer('attempt').notNull().default(0),
+    iteration: integer('iteration').notNull().default(0),
+    harness: text('harness'),
+    cursorId: text('cursor_id').notNull(),
+    cursorEpoch: integer('cursor_epoch').notNull(),
+    pins: text('pins'),
+    leaseOwner: text('lease_owner'),
+    leaseExpires: text('lease_expires'),
+    reason: text('reason'),
+    startedAt: text('started_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    endedAt: text('ended_at'),
+  },
+  t => [
+    index('runs_status').on(t.status, t.startedAt),
+    index('runs_cursor').on(t.cursorId, t.cursorEpoch, t.startedAt),
+  ]
+);
+
+export const gateResults = sqliteTable(
+  'gate_results',
+  {
+    id: integer('id').primaryKey(),
+    runId: text('run_id').notNull().$type<RunId>(),
+    phase: text('phase').notNull(),
+    attempt: integer('attempt').notNull(),
+    gate: text('gate').notNull(),
+    pass: integer('pass', {mode: 'boolean'}).notNull(),
+    evaluated: integer('evaluated', {mode: 'boolean'}).notNull().default(true),
+    enforced: integer('enforced', {mode: 'boolean'}).notNull().default(true),
+    message: text('message').notNull(),
+    evidence: text('evidence').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('gate_results_run').on(t.runId, t.phase, t.eventSeq)]
+);
+
+export const decisions = sqliteTable(
+  'decisions',
+  {
+    id: text('id').primaryKey().$type<DecisionId>(),
+    runId: text('run_id').$type<RunId>(),
+    phase: text('phase'),
+    source: text('source', {enum: DECISION_SOURCES}).notNull(),
+    question: text('question').notNull(),
+    chosen: text('chosen').notNull(),
+    options: text('options').notNull(),
+    rationale: text('rationale').notNull(),
+    reversibility: text('reversibility', {enum: REVERSIBILITY}).notNull(),
+    confidence: real('confidence').notNull(),
+    status: text('status', {enum: DECISION_STATUSES}).notNull(),
+    rule: text('rule').notNull(),
+    note: text('note'),
+    resolvedBy: text('resolved_by'),
+    resolvedAt: text('resolved_at'),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('decisions_run').on(t.runId, t.status)]
+);
+
+export const approvals = sqliteTable('approvals', {
+  id: integer('id').primaryKey(),
+  runId: text('run_id').notNull().$type<RunId>(),
+  phase: text('phase').notNull(),
+  target: text('target'),
+  note: text('note'),
+  by: text('by').notNull(),
+  eventSeq: integer('event_seq').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+export const evidence = sqliteTable(
+  'evidence',
+  {
+    id: integer('id').primaryKey(),
+    runId: text('run_id').notNull().$type<RunId>(),
+    phase: text('phase').notNull(),
+    kind: text('kind').notNull(),
+    summary: text('summary').notNull(),
+    data: text('data'),
+    source: text('source', {enum: EVIDENCE_SOURCES})
+      .notNull()
+      .default('reported'),
+    command: text('command'),
+    exitCode: integer('exit_code'),
+    fingerprint: text('fingerprint'),
+    weak: text('weak'),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('evidence_run').on(t.runId, t.kind)]
+);
+
+export const breakGlass = sqliteTable(
+  'break_glass',
+  {
+    id: integer('id').primaryKey(),
+    runId: text('run_id').notNull().$type<RunId>(),
+    reason: text('reason').notNull(),
+    by: text('by').notNull(),
+    paths: text('paths').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('break_glass_run').on(t.runId, t.id)]
+);
+
+export const outputs = sqliteTable(
+  'outputs',
+  {
+    id: integer('id').primaryKey(),
+    runId: text('run_id').notNull().$type<RunId>(),
+    loop: text('loop').notNull(),
+    phase: text('phase').notNull(),
+    key: text('key').notNull(),
+    value: text('value').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('outputs_run').on(t.runId, t.key, t.id)]
+);
+
+export const memories = sqliteTable(
+  'memories',
+  {
+    id: text('id').primaryKey().$type<MemoryId>(),
+    scope: text('scope').notNull(),
+    kind: text('kind').notNull(),
+    key: text('key'),
+    content: text('content').notNull(),
+    tags: text('tags').notNull(),
+    sourceRun: text('source_run').$type<RunId>(),
+    files: text('files'),
+    supersededBy: text('superseded_by').$type<MemoryId>(),
+    retiredAt: text('retired_at'),
+    retiredReason: text('retired_reason'),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('memories_scope').on(t.scope, t.key)]
+);
+
+export const WORK_STATUSES = [
+  'proposed',
+  'open',
+  'claimed',
+  'done',
+  'dropped',
+] as const;
+export type WorkStatus = (typeof WORK_STATUSES)[number];
+
+export const workItems = sqliteTable(
+  'work_items',
+  {
+    id: text('id').primaryKey().$type<WorkId>(),
+    goal: text('goal').notNull(),
+    loop: text('loop'),
+    dependsOn: text('depends_on').notNull(),
+    status: text('status', {enum: WORK_STATUSES}).notNull(),
+    addedBy: text('added_by').notNull(),
+    claimedBy: text('claimed_by'),
+    claimExpires: text('claim_expires'),
+    runId: text('run_id').$type<RunId>(),
+    note: text('note'),
+    version: integer('version').notNull().default(0),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  t => [index('work_items_status').on(t.status, t.createdAt)]
+);
+
+export const checkoutClaims = sqliteTable('checkout_claims', {
+  id: text('id').primaryKey(),
+  session: text('session').notNull(),
+  harness: text('harness').notNull(),
+  claimedAt: text('claimed_at').notNull(),
+  renewedAt: text('renewed_at').notNull(),
+  eventSeq: integer('event_seq').notNull(),
+});
+
+export const fileReservations = sqliteTable(
+  'file_reservations',
+  {
+    id: integer('id').primaryKey(),
+    glob: text('glob').notNull(),
+    agent: text('agent').notNull(),
+    note: text('note'),
+    reservedAt: text('reserved_at').notNull(),
+    expires: text('expires').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+  },
+  t => [index('file_reservations_agent').on(t.agent, t.id)]
+);
+
+export const ACTIVITY_SOURCES = ['mcp', 'cli', 'harness'] as const;
+export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
+
+export const activity = sqliteTable(
+  'activity',
+  {
+    id: integer('id').primaryKey(),
+    source: text('source', {enum: ACTIVITY_SOURCES}).notNull(),
+    name: text('name').notNull(),
+    runId: text('run_id').$type<RunId>(),
+    ok: integer('ok', {mode: 'boolean'}).notNull(),
+    errorCode: text('error_code'),
+    errorMessage: text('error_message'),
+    durationMs: integer('duration_ms').notNull(),
+    args: text('args').notNull(),
+    actor: text('actor').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [
+    index('activity_ok').on(t.ok, t.id),
+    index('activity_name').on(t.name, t.id),
+    index('activity_run').on(t.runId, t.id),
+  ]
+);
+
+export const artifacts = sqliteTable(
+  'artifacts',
+  {
+    id: integer('id').primaryKey(),
+    runId: text('run_id').$type<RunId>(),
+    name: text('name').notNull(),
+    path: text('path').notNull(),
+    sha256: text('sha256').notNull(),
+    templateSha256: text('template_sha256').notNull(),
+    dataSha256: text('data_sha256').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('artifacts_run').on(t.runId, t.name, t.id)]
+);
+
+export const CODE_LANGUAGES = [
+  'typescript',
+  'tsx',
+  'javascript',
+  'java',
+  'kotlin',
+  'csharp',
+  'rust',
+  'zig',
+  'html',
+  'python',
+  'go',
+] as const;
+export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
+
+export const SYMBOL_KINDS = [
+  'class',
+  'interface',
+  'enum',
+  'struct',
+  'trait',
+  'type',
+  'function',
+  'method',
+  'variable',
+  'namespace',
+  'module',
+  'element',
+] as const;
+export type SymbolKind = (typeof SYMBOL_KINDS)[number];
+
+export const CODE_RELATIONS = ['imports', 'inherits', 'calls'] as const;
+export type CodeRelation = (typeof CODE_RELATIONS)[number];
+
+export const indexedFiles = sqliteTable('indexed_files', {
+  path: text('path').primaryKey(),
+  sha256: text('sha256').notNull(),
+  size: integer('size').notNull(),
+  mtimeMs: real('mtime_ms').notNull(),
+  language: text('language', {enum: CODE_LANGUAGES}).notNull(),
+  extractor: integer('extractor').notNull(),
+  parsed: integer('parsed', {mode: 'boolean'}).notNull(),
+  eventSeq: integer('event_seq').notNull(),
+  indexedAt: text('indexed_at').notNull(),
+});
+
+export const codeSymbols = sqliteTable(
+  'code_symbols',
+  {
+    id: integer('id').primaryKey(),
+    file: text('file').notNull(),
+    name: text('name').notNull(),
+    kind: text('kind', {enum: SYMBOL_KINDS}).notNull(),
+    container: text('container'),
+    startLine: integer('start_line').notNull(),
+    endLine: integer('end_line').notNull(),
+  },
+  t => [
+    index('code_symbols_file').on(t.file, t.startLine),
+    index('code_symbols_name').on(t.name),
+  ]
+);
+
+export const codeRefs = sqliteTable(
+  'code_refs',
+  {
+    id: integer('id').primaryKey(),
+    file: text('file').notNull(),
+    fromSymbol: text('from_symbol'),
+    relation: text('relation', {enum: CODE_RELATIONS}).notNull(),
+    target: text('target').notNull(),
+    targetFile: text('target_file'),
+    line: integer('line').notNull(),
+  },
+  t => [
+    index('code_refs_file').on(t.file, t.line),
+    index('code_refs_target').on(t.target),
+    index('code_refs_target_file').on(t.targetFile),
+  ]
+);
+
+export const appProfile = sqliteTable('app_profile', {
+  id: integer('id').primaryKey(),
+  stamp: text('stamp').notNull(),
+  profile: text('profile').notNull(),
+  shape: text('shape').notNull(),
+  shapeChangedAt: text('shape_changed_at').notNull(),
+  eventSeq: integer('event_seq').notNull(),
+  builtAt: text('built_at').notNull(),
+});
+
+export type EventRow = typeof events.$inferSelect;
+export type CursorRow = typeof cursors.$inferSelect;
+export type RunRow = typeof runs.$inferSelect;
+export type DecisionRow = typeof decisions.$inferSelect;
+export type MemoryRow = typeof memories.$inferSelect;
+export type WorkItemRow = typeof workItems.$inferSelect;
+export type CheckoutClaimRow = typeof checkoutClaims.$inferSelect;
+export type FileReservationRow = typeof fileReservations.$inferSelect;
+export type EvidenceRow = typeof evidence.$inferSelect;
+export type BreakGlassRow = typeof breakGlass.$inferSelect;
+export type ArtifactRow = typeof artifacts.$inferSelect;
+export type ActivityRow = typeof activity.$inferSelect;
+export type IndexedFileRow = typeof indexedFiles.$inferSelect;
+export type CodeSymbolRow = typeof codeSymbols.$inferSelect;
+export type CodeRefRow = typeof codeRefs.$inferSelect;

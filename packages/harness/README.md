@@ -1,0 +1,246 @@
+# @looprig/harness
+
+Translates one hook lifecycle for each agent harness. Depends on
+`@looprig/core` and `@looprig/shared`.
+
+| Module            | Holds                                                                                                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hooks.ts`        | `handleHook`: session-start, prompt, stop, pre-tool, pre-search, post-tool, post-tool-failure                                                                                                              |
+| `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript                                                                                                                                          |
+| `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs                                                                                                                                                 |
+| `scope.ts`        | `INSTALL_SCOPES`: `user` (the home directory, every repository) or `project` (one repository's files)                                                                                                      |
+| `user_install.ts` | `installSharedFiles`, `writeLaunchers` and their removal: what looprig keeps in `~/.looprig`                                                                                                               |
+| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file; `hasLooprigHooks`, `installedHookCommand`; `installStatusLine`                                                                         |
+| `sync.ts`         | `syncHarnesses`: skills and commands written out per harness                                                                                                                                               |
+| `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust                                                                                                                                              |
+| `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares                                                                                                                                                    |
+| `install_mcp.ts`  | `installMcp`, `uninstallMcp`, `hasMcpEntry`: the MCP entry in a harness's config                                                                                                                           |
+| `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use                                                                                                                                            |
+| `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows                                                                                                                                              |
+| `context_file.ts` | `writeContextFiles`: looprig's block in `CLAUDE.md` and the like                                                                                                                                           |
+| `sandbox.ts`      | The sandbox image's files and the `docker` arguments; starts nothing                                                                                                                                       |
+| `driver.ts`       | `HARNESS_DRIVERS`, `driverCommand`: how each harness is started with nobody there, for the sandbox only. `HARNESS_ACP`: how each is started as an Agent Client Protocol agent                              |
+| `acp.ts`          | The package's `./acp` entry: one round of a driven harness over the Agent Client Protocol (`acpRound`, `acpAgent`), on `@agentclientprotocol/sdk`. Loaded only by the command that drives, never by a hook |
+| `hook_server.ts`  | `startHookServer`, `askHookServer`: answers hooks from a process that stays up, in the sandbox's helper container                                                                                          |
+| `index.ts`        | The package's exports                                                                                                                                                                                      |
+
+## Two places to install
+
+Every installer here takes a base directory and writes paths relative to it.
+For a repository that is its root. For a person it is their home directory
+(`userHome()`, which `LOOPRIG_USER_HOME` overrides), with `scope: 'user'`:
+
+| What                | In a repository        | In the home directory (`user`)                                   |
+| ------------------- | ---------------------- | ---------------------------------------------------------------- |
+| MCP entry, Claude   | `.mcp.json`            | `.claude.json`                                                   |
+| MCP entry, OpenCode | `opencode.json`        | `.config/opencode/opencode.json`                                 |
+| OpenCode commands   | `.opencode/commands`   | `.config/opencode/commands`                                      |
+| Everything else     | the same relative path | the same relative path                                           |
+| Sources for `sync`  | `<root>/.looprig`      | `userDirectory()` (`~/.looprig`), filled by `installSharedFiles` |
+
+To support a harness, give both columns in `mcpEntry`, `hookConfig` and
+`targetsOf` (`sync.ts`), and mark a shape `verified` only for the scope it
+has been run in. No `user` shape has been run in its harness yet.
+
+`~/.looprig` has a project's layout and is never one: `findProjectRoot`
+skips the home directory, or every folder below it would belong to a project
+rooted there. Only `flows/shared`'s commands and skills are installed for a
+person. A flow's own skills hold one repository's values (its test command),
+so they are installed into that repository alone.
+
+Tests never touch the real home directory: `clearLooprigEnv()` points
+`LOOPRIG_USER_HOME` where nothing can be written, and a test that installs for
+the user calls `stubHome()` from `@looprig/testing`.
+
+`flows/` holds the nine built-in flows, and `flows/shared/` the gates and
+the commands they share. Two phases are written once and placed in each code
+flow: the security review (`scripts/flows/security-phase.cjs`) and the
+accessibility check (`scripts/flows/accessibility-phase.cjs`), whose gates
+stand down for work with no user interface. The visual review
+(`scripts/flows/visual.cjs`) is a command and a skill every flow shares; its
+header lists the published rules it is written from, and it records evidence
+of kind `visual-review`, which the viewer reads (`packages/viewer/src/visuals.ts`;
+`apps/cli/src/visual_review.test.ts` holds the two to one form). Each flow folder is installed into a project as it is; the root README,
+"Flows", says what each does. The flows are driven end to end in
+`src/flows.test.ts`.
+
+**Every shipped skill and command is named `looprig-<name>`.** They are
+written into people's own harness folders, beside their skills and other
+tools', so a bare `feature` would take someone else's name. `named()` in
+`scripts/flows/lib.cjs` gives the prefix and `out()` refuses a skill or
+command without it; `SHIPPED_PREFIX` in `src/flows.ts` is the same fact for
+the TypeScript side, and `flows_generated.test.ts` holds both to it. Loop
+names are not prefixed. `earlierName` knows what each file was called
+before, so a forced install can take the old ones out.
+
+**The flows are generated.** Everything under `flows/` except
+`flows/shared/gates/` is written by `scripts/flows/`, because the flows
+share most of their wording: a rule is written once there and each flow says
+only how it differs. Never edit a generated file. Change the scripts, then:
+
+```sh
+pnpm --filter @looprig/harness flows:generate   # write the flows
+pnpm --filter @looprig/harness flows:check      # fail if any file has drifted
+```
+
+The same check runs as a test (`src/flows_generated.test.ts`), so a hand edit or a stale file fails
+`pnpm verify`. `scripts/flows/generate.cjs` says what each script holds. The
+gates in `flows/shared/gates/` are ordinary hand-written source.
+
+A harness runs `looprig hook <harness> <event>` (in `apps/cli`) with its hook
+payload on stdin; that command calls `handleHook` and prints the reply.
+
+## How a hook flows
+
+```
+harness reaches a lifecycle point (the agent is about to stop, or to edit a file)
+  │  runs: looprig hook claude stop          payload as JSON on stdin
+  ▼
+apps/cli  commands/hooks.ts   reads stdin, calls handleHook
+  ▼
+handleHook (hooks.ts)
+  │  parse the payload (zod; anything unreadable is an empty payload)
+  │  openProject(payload.cwd)
+  │
+  ├─ session-start  → the status text, as context for the agent
+  ├─ prompt         → record what was typed, and the tokens the session has
+  │                   used so far (activity "prompt" and "tokens"). For the
+  │                   names in it that the code map knows: add where they are
+  │                   defined and what was learned about them, at most 6 and
+  │                   3, nothing twice in a session (activity "briefing").
+  │                   No model is asked and the prompt is never changed.
+  ├─ stop           → engine.advance()
+  │                     gates failing  → "block": the reason becomes the next prompt
+  │                     phase passed   → "block": go on to the next phase
+  │                     run ended      → engine.route(); keep working only if a loop started
+  │                     escalated      → nothing: the agent may stop
+  ├─ pre-tool       → is the file the tool names under a project invariant, with
+  │                   no break-glass covering it? or protected in this phase? then deny.
+  │                   a shell line holding a command a gate wants observed: deny,
+  │                   and give the `looprig observe` line to run instead, with
+  │                   looprig named as this repository's hooks run it
+  ├─ pre-search     → a search for a name the map knows: add where it is defined
+  │                   and used; otherwise point at the map tools, at most 3 times
+  │                   in 30 minutes and never once the agent has used one.
+  │                   Never refuses or changes the search.
+  └─ post-tool*     → logActivity(source: harness)
+
+  session-start, prompt, post-tool and stop also hand the session the
+  messages other agents sent it since it last looked (see below)
+  ▼
+reply shaped for that harness (Claude and Codex say "block", Gemini says "deny")
+  │  printed as one JSON document on stdout; exit code always 0
+  ▼
+harness acts on it
+```
+
+### Messages from other agents
+
+A harness session cannot listen to the hub: it is reached only when one of
+its hooks runs. So four hooks ask the ledger for what was sent to the
+session's agent name since that session last looked, and add it to what the
+harness shows the model.
+
+| Hook            | How the messages arrive                                                          |
+| --------------- | -------------------------------------------------------------------------------- |
+| `session-start` | After the status, in the same context                                            |
+| `prompt`        | As context added to the prompt                                                   |
+| `post-tool`     | As context added to the tool's result: the soonest a working session can be told |
+| `stop`          | As the reason it may not stop yet, unless a gate already sent it back            |
+
+- **The name** is the harness's (`claude`, `codex`, `gemini`, `opencode`),
+  or `LOOPRIG_AGENT` when that is set. The MCP server's `agent_send` signs
+  with the same name (`sessionAgentName` in `@looprig/core`), so a reply
+  finds its way back.
+- **Once each.** What a session was handed is an activity record
+  (`agent:delivery`): the agent, the session and the last message number.
+  Two sessions listening as one name each get every message once; a new
+  session starts where the last one of that name got to.
+- **Bounded.** At most twenty messages at a time, each cut to 2,000
+  characters. After three stops in a row held by messages the agent is let
+  stop, and what is waiting comes with its next prompt or tool call: two
+  agents answering each other cannot hold each other working forever.
+- **Framed.** The text says the messages come from peers and not from the
+  person, and that none is proof or permission.
+
+What this does not do: reach a session that is idle. Nothing runs in an idle
+session, so a message waits there until the person types or another session
+of the same name picks it up. None of this has been run inside a harness;
+the reply shapes for Codex, Gemini CLI and OpenCode follow the shapes the
+other hooks already use for them.
+
+**Hooks fail open.** A hook must never trap or break the agent, so any failure
+yields an empty reply. Gates still fail closed: the stop hook only sends the
+agent back when a gate has positively failed.
+
+## The false-block corpus
+
+A gate that blocks correct work is worse than one that misses a fault: it
+sends the agent to fix what is right, and people stop trusting it.
+`fixtures/false-blocks/` holds work that was correct and that a shared flow
+gate must therefore pass, one JSON file per case, and
+`src/false_blocks.test.ts` runs them all. When a gate is found blocking
+correct work, the input goes there in the same change that fixes the gate,
+and it is never removed. `fixtures/false-blocks/README.md` has the format.
+
+## How sync flows
+
+```
+.looprig/skills/<name>/**      .looprig/commands/<name>.md
+            │                              │
+            └──────── readSources ─────────┘      names checked, commands parsed,
+                          │                       binary files refused
+                          ▼
+                   plan(sources, harnesses)       every target file and its content
+                          │
+          compare each with the disk and .looprig/sync.lock.json
+                          ▼
+   current · missing · stale · edited · foreign · orphan
+                          │
+     --check ─► report, exit 2 if anything is not current; write nothing
+                          │
+     edited or foreign, and no --force ─► E_SYNC_CONFLICT; write nothing
+                          │
+                          ▼
+     write targets, remove orphans, then write the lockfile last
+```
+
+The lockfile is what makes "ours" a fact. A file sync wrote and nobody
+touched may be replaced or removed; anything else stops the sync.
+
+## Installing commands from agents.toml
+
+```
+agents.toml  [[commands]]            readAgentsToml: strict for looprig's tables,
+        │                            loose for everything dotagents owns
+        ▼
+parseCommandSource → distrust        every command, before any network
+        ▼
+fetchAll                             a local folder, or one shallow git fetch per
+        │                            repository and ref, read with no working tree
+        ▼
+compare with .looprig/commands/ and commands.lock.json
+        │   edited or foreign, and no --force → E_SYNC_CONFLICT; nothing written
+        ▼
+write commands, remove undeclared ones looprig installed, write the lock last
+```
+
+From there a command is an ordinary file in `.looprig/commands/`, and
+`syncHarnesses` writes it out. Nothing fetched is ever executed.
+
+## Installing hooks
+
+`installHooks` merges `hookConfig`'s entries into the harness's settings file:
+it adds what is missing, keeps every other key in the order the user wrote
+it, and changes nothing the second time. `uninstallHooks` removes entries
+whose command ends in `hook <harness> <event>`, whatever looprig was invoked
+as. Both refuse inside an agent process, and both leave a file they cannot
+read as a JSON object exactly as it was.
+
+**To support another harness:** add it to `HARNESS_IDS` in `@looprig/shared`.
+The compiler then points at every `switch` that needs a case — the reply
+shapes in `hooks.ts`, the settings in `config.ts` and the layout in
+`sync.ts`.
+
+Every hook has run inside Claude Code and none in any other harness; see
+`docs/ARCHITECTURE.md` §8 for what is and is not established.

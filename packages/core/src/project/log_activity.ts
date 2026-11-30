@@ -1,0 +1,47 @@
+import {errorChain, firstLine, isLooprigError} from '@looprig/shared';
+
+import {recordActivity, type ActivityInput} from '../activity/activity.js';
+import {openStore} from '../store/store.js';
+import {findProjectRoot, resolveStoreFile} from './locate.js';
+
+const MAX_ERROR_CHARS = 500;
+
+export type LogOutcome =
+  | {readonly recorded: true}
+  | {
+      readonly recorded: false;
+      readonly noProject: boolean;
+      readonly problem: string;
+    };
+
+export function logActivity(
+  start: string,
+  input: ActivityInput,
+  actor: string
+): LogOutcome {
+  let storeFile: string;
+  try {
+    storeFile = resolveStoreFile(findProjectRoot(start));
+  } catch (error) {
+    return {
+      recorded: false,
+      noProject: isLooprigError(error, 'E_NOT_INITIALIZED'),
+      problem: firstLine(errorChain(error), MAX_ERROR_CHARS),
+    };
+  }
+  try {
+    const store = openStore(storeFile);
+    try {
+      store.write(tx => recordActivity(tx, input, actor));
+    } finally {
+      store.close();
+    }
+    return {recorded: true};
+  } catch (error) {
+    return {
+      recorded: false,
+      noProject: false,
+      problem: firstLine(errorChain(error), MAX_ERROR_CHARS),
+    };
+  }
+}

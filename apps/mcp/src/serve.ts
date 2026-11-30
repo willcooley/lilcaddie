@@ -1,0 +1,38 @@
+import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
+import type {Transport} from '@modelcontextprotocol/sdk/shared/transport.js';
+
+import {logActivity} from '@looprig/core';
+
+import {observeToolCalls} from './observe.js';
+
+export interface ServeOptions {
+  readonly cwd: string;
+  readonly warn: (line: string) => void;
+}
+
+export async function connectRecorded(
+  server: McpServer,
+  transport: Transport,
+  options: ServeOptions
+): Promise<void> {
+  const observed = observeToolCalls(
+    transport,
+    call => {
+      const client = server.server.getClientVersion()?.name ?? 'client';
+      const outcome = logActivity(
+        options.cwd,
+        {source: 'mcp', ...call},
+        `mcp:${client}`
+      );
+      if (!outcome.recorded && !outcome.noProject) {
+        options.warn(
+          `looprig: could not record the "${call.name}" call: ${outcome.problem}`
+        );
+      }
+    },
+    problem => {
+      options.warn(`looprig: could not record a tool call: ${problem}`);
+    }
+  );
+  await server.connect(observed);
+}

@@ -1,0 +1,335 @@
+import * as fs from 'node:fs';
+
+import {
+  PROJECT_DIR,
+  findProjectRoot,
+  listGitWorktrees,
+  loadProject,
+  openRecord,
+  resolveStoreFile,
+  type Project,
+} from '@looprig/core';
+import {
+  detectHarnesses,
+  findProgram,
+  hasLooprigHooks,
+  hasMcpEntry,
+  hookConfig,
+  installedHookCommand,
+  mcpEntry,
+  shownPath,
+  type InstallScope,
+} from '@looprig/harness';
+import {
+  MARKS,
+  errorChain,
+  firstLine,
+  userHome,
+  type HarnessId,
+} from '@looprig/shared';
+
+import {EXIT_ERROR, EXIT_OK, type CliIo, type Command} from '../command.js';
+import {printJson, wantsJson} from '../json.js';
+import {awayFindings, printFindings, type Finding} from './readiness.js';
+
+const NODE_MAJOR = 22;
+const NODE_MINOR = 18;
+const MAX_PROBLEM_CHARS = 400;
+
+function nodeFinding(): Finding {
+  const [major = 0, minor = 0] = process.versions.node
+    .split('.')
+    .map(part => Number.parseInt(part, 10));
+  const enough =
+    major > NODE_MAJOR || (major === NODE_MAJOR && minor >= NODE_MINOR);
+  return enough
+    ? {verdict: 'ok', text: `Node ${process.versions.node}.`}
+    : {
+        verdict: 'problem',
+        text: `Node ${process.versions.node} is older than looprig needs.`,
+        fix: `Install Node ${NODE_MAJOR}.${NODE_MINOR} or newer.`,
+      };
+}
+
+function programsOf(gate: unknown, found: Set<string>, depth = 0): void {
+  if (typeof gate !== 'object' || gate === null || depth > 8) return;
+  if (Array.isArray(gate)) {
+    for (const item of gate) programsOf(item, found, depth + 1);
+    return;
+  }
+  for (const [key, value] of Object.entries(
+    gate as Readonly<Record<string, unknown>>
+  )) {
+    if ((key === 'run' || key === 'command') && typeof value === 'string') {
+      const program = value.trim().split(/\s+/)[0] ?? '';
+      if (/^[A-Za-z0-9_.-]+$/.test(program)) found.add(program);
+    } else {
+      programsOf(value, found, depth + 1);
+    }
+  }
+}
+
+function definitionFindings(project: Project): Finding[] {
+  const findings: Finding[] = [
+    {
+      verdict: 'ok',
+      text: `Definitions are valid: ${project.loops.size} loop(s), ${Object.keys(project.gates).length} custom gate(s).`,
+    },
+  ];
+  const needed = new Map<string, string>();
+  for (const loop of project.loops.values()) {
+    for (const phase of loop.phases) {
+      for (const gate of phase.gates) {
+        if (
+          gate.type === 'custom' &&
+          !Object.hasOwn(project.gates, gate.name)
+        ) {
+          findings.push({
+            verdict: 'problem',
+            text: `Loop "${loop.name}", phase "${phase.id}": custom gate "${gate.name}" has no file, so it always fails.`,
+            fix: `Create ${PROJECT_DIR}/gates/${gate.name}.mjs, or take the gate out of the loop.`,
+          });
+        }
+        const programs = new Set<string>();
+        programsOf(gate, programs);
+        for (const program of programs) {
+          if (!needed.has(program)) needed.set(program, loop.name);
+        }
+      }
+    }
+  }
+  const approved = [...project.loops.values()]
+    .filter(loop =>
+      loop.phases.some(phase =>
+        phase.gates.some(gate => gate.type === 'approval')
+      )
+    )
+    .map(loop => loop.name)
+    .sort();
+  if (approved.length > 0 && project.approvers.length === 0) {
+    findings.push({
+      verdict: 'note',
+      text: `${approved.length === 1 ? `The "${approved[0] ?? ''}" loop waits` : `${approved.length} loops (${approved.join(', ')}) wait`} for a person's approval, and no approver is enrolled, so an approval is recorded unsigned: nothing proves a person gave it.`,
+      fix: 'looprig key init, then looprig key enroll  (a person runs them; give the key a passphrase)',
+    });
+  }
+  const missing = [...needed].filter(
+    ([program]) => findProgram(program) === null
+  );
+  if (needed.size > 0 && missing.length === 0) {
+    findings.push({
+      verdict: 'ok',
+      text: `Every program the gates run is installed: ${[...needed.keys()].sort().join(', ')}.`,
+    });
+  }
+  for (const [program, loop] of missing) {
+    findings.push({
+      verdict: 'problem',
+      text: `\`${program}\` is not installed, and a gate of the "${loop}" loop runs it. That gate cannot be judged, so a run that reaches it stops and waits for you.`,
+      fix: `Install ${program}, or change the command in ${PROJECT_DIR}/loops/ (a flow's: looprig flow install ${loop} --force --set <setting>="").`,
+    });
+  }
+  return findings;
+}
+
+function recordFinding(root: string): Finding {
+  if (!fs.existsSync(resolveStoreFile(root))) {
+    return {
+      verdict: 'note',
+      text: 'Nothing has been run here yet, so there is no record.',
+    };
+  }
+  try {
+    const record = openRecord(root);
+    try {
+      return {
+        verdict: 'ok',
+        text: `The record opens: ${record.ledgerHead()} entries.`,
+      };
+    } finally {
+      record.close();
+    }
+  } catch (error) {
+    return {
+      verdict: 'problem',
+      text: `The record cannot be opened: ${firstLine(errorChain(error), MAX_PROBLEM_CHARS)}`,
+      fix: 'Close whatever else has it open and try again. `looprig ledger verify` checks it once it opens.',
+    };
+  }
+}
+
+function holds(check: () => boolean): boolean {
+  try {
+    return check();
+  } catch {
+    return false;
+  }
+}
+
+function mcpFile(harness: HarnessId, scope: InstallScope): string {
+  return shownPath(scope, mcpEntry(harness, 'looprig-mcp', [], scope).file);
+}
+
+function launcherFinding(): Finding {
+  return findProgram('looprig') === null
+    ? {
+        verdict: 'note',
+        text: '`looprig` is not on your PATH, so it does not run by name. Settings that name it by its full path still work.',
+        fix: 'looprig install  (writes launchers to ~/.looprig/bin, and says how to put that on the PATH)',
+      }
+    : {verdict: 'ok', text: '`looprig` is on your PATH.'};
+}
+
+function harnessFindings(root: string): Finding[] {
+  const home = userHome();
+  const harnesses = detectHarnesses(root);
+  if (harnesses.length === 0) {
+    return [
+      {
+        verdict: 'note',
+        text: 'No agent harness was found, in this repository or installed.',
+        fix: 'Install one (Claude Code, Codex, Gemini CLI or OpenCode), then run `looprig setup`.',
+      },
+    ];
+  }
+  return harnesses.flatMap(({harness, because}): Finding[] => {
+    const usedHere = because.endsWith('is in this repository');
+    const mine = holds(() => hasMcpEntry(home, harness, 'user'));
+    const here = holds(() => hasMcpEntry(root, harness, 'project'));
+    const files = `${mcpFile(harness, 'user')} or ${mcpFile(harness, 'project')}`;
+    const myHooks = holds(() => hasLooprigHooks(home, harness));
+    const hooksHere = holds(() => hasLooprigHooks(root, harness));
+    const byName = (base: string): boolean =>
+      holds(() => installedHookCommand(base, harness) === 'looprig');
+    const unrunnable =
+      findProgram('looprig') === null
+        ? (
+            [
+              ['user', home],
+              ['project', root],
+            ] as const
+          ).filter(([, base]) => byName(base))
+        : [];
+    return [
+      mine || here
+        ? {
+            verdict: 'ok',
+            text: `${harness}: looprig's MCP server is in ${
+              here
+                ? mcpFile(harness, 'project')
+                : `${mcpFile(harness, 'user')}, for every repository`
+            }.`,
+          }
+        : usedHere
+          ? {
+              verdict: 'problem',
+              text: `${harness}: looprig's MCP server is not in ${files}, so an agent there has none of its tools.`,
+              fix: 'looprig setup',
+            }
+          : {
+              verdict: 'note',
+              text: `${harness} is installed, and is not connected to looprig: its MCP server is not in ${files}.`,
+              fix: 'looprig install',
+            },
+      unrunnable[0] !== undefined
+        ? {
+            verdict: 'problem',
+            text: `${harness}: looprig's hooks are in ${shownPath(unrunnable[0][0], hookConfig(harness, 'looprig')?.file ?? 'its settings')} and call \`looprig\` by name, which is not on your PATH. None of them runs: nothing sends an agent back when it stops early, and no prompt or token is recorded.`,
+            fix: `looprig hooks install ${harness}${unrunnable[0][0] === 'project' ? ' --project' : ''}  (a person runs it, not an agent; it rewrites them to run looprig by its full path)`,
+          }
+        : myHooks && hooksHere
+          ? {
+              verdict: 'note',
+              text: `${harness}: looprig's hooks are in your own settings and in this repository's, so each runs twice here.`,
+              fix: `looprig hooks uninstall ${harness} --project  (a person runs it, not an agent)`,
+            }
+          : myHooks || hooksHere
+            ? {
+                verdict: 'ok',
+                text: `${harness}: looprig's hooks are installed${hooksHere ? '' : ', in your own settings'}.`,
+              }
+            : {
+                verdict: 'note',
+                text: `${harness}: looprig's hooks are not installed. Without them nothing stops an agent that stops early; the MCP tools still work.`,
+                fix: `looprig hooks install ${harness}  (a person runs it, not an agent)`,
+              },
+    ];
+  });
+}
+
+function examine(io: CliIo, away: boolean): Finding[] {
+  const findings: Finding[] = [nodeFinding(), launcherFinding()];
+  let root: string;
+  try {
+    root = findProjectRoot(io.cwd);
+  } catch {
+    return [
+      ...findings,
+      {
+        verdict: 'problem',
+        text: 'There is no looprig project here, or in any folder above.',
+        fix: 'looprig setup',
+      },
+      ...(away ? awayFindings(null) : []),
+    ];
+  }
+  findings.push({verdict: 'ok', text: `Project at ${root}.`});
+  try {
+    findings.push(...definitionFindings(loadProject(root)));
+  } catch (error) {
+    findings.push({
+      verdict: 'problem',
+      text: `A definition is invalid, and nothing can start until it is fixed: ${firstLine(errorChain(error), MAX_PROBLEM_CHARS)}`,
+      fix: 'looprig validate  (lists every problem, with the line it is on)',
+    });
+  }
+  findings.push(recordFinding(root));
+  if (listGitWorktrees(root) === null) {
+    findings.push({
+      verdict: 'note',
+      text: 'This is not a git repository. Gates that ask what changed (`allow`, `protect`, evidence looprig saw "since your last edit") cannot be judged without one.',
+      fix: 'git init',
+    });
+  }
+  findings.push(...harnessFindings(root));
+  if (away) findings.push(...awayFindings(root));
+  return findings;
+}
+
+export const DOCTOR_COMMANDS: Readonly<Record<string, Command>> = {
+  doctor: {
+    usage: 'looprig doctor [--away]',
+    summary:
+      'Check this repository is set up to work, and say what to do about anything that is not. --away also checks what working from a phone rests on: notices, the viewer, a heartbeat, a way to approve.',
+    options: {away: {type: 'boolean'}},
+    needs: 'nothing',
+    unrecorded: true,
+    json: true,
+    run: ({io, args}) => {
+      const findings = examine(io, args.values['away'] === true);
+      if (wantsJson(args)) {
+        const ok = findings.every(finding => finding.verdict !== 'problem');
+        printJson(io, 'doctor', {
+          ok,
+          findings: findings.map(finding => ({
+            verdict: finding.verdict,
+            text: finding.text,
+            fix: finding.fix ?? null,
+          })),
+        });
+        return ok ? EXIT_OK : EXIT_ERROR;
+      }
+      printFindings(io, findings);
+      const problems = findings.filter(
+        finding => finding.verdict === 'problem'
+      ).length;
+      io.out('');
+      io.out(
+        problems === 0
+          ? 'Nothing needs fixing.'
+          : `${problems} thing(s) to fix, marked ${MARKS.fail} above.`
+      );
+      return problems === 0 ? EXIT_OK : EXIT_ERROR;
+    },
+  },
+};

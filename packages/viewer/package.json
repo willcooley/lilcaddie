@@ -1,0 +1,57 @@
+{
+  "name": "@looprig/viewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "looprig viewer: a local, read-only web page that shows loops in progress, their gates, and each run's ledger and activity, live.",
+  "type": "module",
+  "license": "PolyForm-Shield-1.0.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/bundle_web.mjs",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src && looprig-no-inline-config src",
+    "test": "vitest run",
+    "docs:site": "node scripts/site_docs.mjs && node scripts/site_graph.mjs"
+  },
+  "dependencies": {
+    "@looprig/core": "workspace:*",
+    "@looprig/shared": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@looprig/oxlint-config": "workspace:*",
+    "@looprig/testing": "workspace:*",
+    "@looprig/typescript-config": "workspace:*",
+    "@tailwindcss/cli": "4.3.5",
+    "@types/node": "catalog:",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@untitledui/icons": "0.0.23",
+    "@xyflow/react": "13.0.3",
+    "esbuild": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "react": "19.3.1",
+    "react-aria-components": "1.22.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.1",
+    "tailwindcss": "4.3.5",
+    "tailwindcss-animate": "1.0.7",
+    "tailwindcss-react-aria-components": "2.2.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

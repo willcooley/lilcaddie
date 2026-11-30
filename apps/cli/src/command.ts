@@ -1,0 +1,223 @@
+import * as os from 'node:os';
+import {type ParseArgsConfig} from 'node:util';
+import {
+  codeMapBriefing,
+  describeAppBrief,
+  isOnboarding,
+  describeStatus,
+  recordExposure,
+  relevantMemories,
+  TOOL_COMMANDS,
+  forTerminal,
+  trustProblem,
+  type Engine,
+  type GateResult,
+  type ProjectRecord,
+} from '@looprig/core';
+import {
+  ENV,
+  agentEnvMarker,
+  firstLine,
+  inSandbox,
+  readEnv,
+} from '@looprig/shared';
+
+export const EXIT_OK = 0;
+export const EXIT_ERROR = 1;
+export const EXIT_NOT_YET = 2;
+
+export interface CliIo {
+  readonly cwd: string;
+  out(text: string): void;
+  err(text: string): void;
+  stdin?(): Promise<string>;
+  readonly secret?: (prompt: string) => Promise<string>;
+  readonly attended?: boolean;
+  readonly trustsDefinitions?: boolean;
+  readonly inSandbox?: (request: SandboxRequest) => Promise<number>;
+  untilStopped?(): Promise<void>;
+}
+
+export interface SandboxRequest {
+  readonly root: string;
+  readonly image: string | undefined;
+  readonly argv: readonly string[];
+  readonly input?: string | undefined;
+  readonly human?: boolean | undefined;
+  readonly publish?: number | undefined;
+  readonly keys?: boolean | undefined;
+}
+
+export type Options = NonNullable<ParseArgsConfig['options']>;
+
+export interface Parsed {
+  readonly positionals: readonly string[];
+  readonly values: Readonly<
+    Record<string, string | boolean | string[] | undefined>
+  >;
+}
+
+export interface CommandBase {
+  readonly usage: string;
+  readonly summary: string;
+  readonly options?: Options;
+  readonly unrecorded?: true;
+  readonly signs?: true;
+  readonly humanOnly?: true;
+  readonly json?: true;
+}
+
+export function requiresTrust(io: CliIo): boolean {
+  return io.trustsDefinitions !== true && !inSandbox();
+}
+
+export function unsyncable(io: CliIo, root: string): string | null {
+  return requiresTrust(io) ? trustProblem(root) : null;
+}
+
+export const SYNC_AFTER_TRUST =
+  'Read them, run `looprig trust`, then `looprig sync` writes them out.';
+
+export function isHumanOnly(command: CommandBase): boolean {
+  return command.signs === true || command.humanOnly === true;
+}
+
+export type Command =
+  | (CommandBase & {
+      readonly needs: 'project';
+      run(context: {
+        readonly io: CliIo;
+        readonly args: Parsed;
+        readonly engine: Engine;
+      }): number | Promise<number>;
+    })
+  | (CommandBase & {
+      readonly needs: 'record';
+      run(context: {
+        readonly io: CliIo;
+        readonly args: Parsed;
+        readonly record: ProjectRecord;
+      }): number | Promise<number>;
+    })
+  | (CommandBase & {
+      readonly needs: 'nothing';
+      run(context: {
+        readonly io: CliIo;
+        readonly args: Parsed;
+      }): number | Promise<number>;
+    });
+
+const MAX_PASS_MESSAGE_CHARS = 300;
+
+const NAMED_AT_A_TERMINAL = [
+  'loop_status',
+  'loop_advance',
+  'gate_check',
+  'evidence_add',
+  'evidence_observe',
+  'output_set',
+  'decision_record',
+  'memory_write',
+] as const;
+
+export const TERMINAL_NAMES = `From a terminal: ${NAMED_AT_A_TERMINAL.map(
+  tool =>
+    `${tool} is \`${(TOOL_COMMANDS[tool] ?? '').split(/ [<-]/)[0] ?? ''}\``
+).join(', ')}.`;
+
+export function resultLine(result: GateResult): string {
+  const message = forTerminal(result.message);
+  if (result.pass) {
+    const found = firstLine(message, MAX_PASS_MESSAGE_CHARS);
+    return found === '' ? `✓ ${result.gate}` : `✓ ${result.gate} — ${found}`;
+  }
+  if (!result.enforced) {
+    return `~ ${result.gate} (observed only, does not block) — ${message}`;
+  }
+  return result.evaluated
+    ? `✗ ${result.gate} — ${message}`
+    : `? ${result.gate} (could not be judged) — ${message}`;
+}
+
+export class UsageError extends Error {}
+
+export function text(args: Parsed, name: string): string | undefined {
+  const value = args.values[name];
+  return typeof value === 'string' ? value : undefined;
+}
+
+export function each(args: Parsed, name: string): string[] {
+  const value = args.values[name];
+  return Array.isArray(value) ? value : [];
+}
+
+export function nonEmpty(args: Parsed, name: string): string | undefined {
+  const value = text(args, name);
+  return value === undefined || value.trim() === '' ? undefined : value;
+}
+
+export function whole(args: Parsed, name: string, min = 1): number | undefined {
+  const raw = text(args, name);
+  if (raw === undefined) return undefined;
+  if (!/^\d+$/.test(raw) || Number(raw) < min) {
+    throw new UsageError(
+      `--${name} must be a whole number of at least ${min}, got "${raw}".`
+    );
+  }
+  return Number(raw);
+}
+
+export function required(args: Parsed, index: number, what: string): string {
+  const value = args.positionals[index];
+  if (value === undefined || value === '') {
+    throw new UsageError(`Missing ${what}.`);
+  }
+  return value;
+}
+
+export function whoami(): string {
+  const named = readEnv(ENV.user);
+  if (named !== undefined) return named;
+  try {
+    return os.userInfo().username;
+  } catch {
+    return 'human';
+  }
+}
+
+export function recordStatusShown(engine: Engine): void {
+  if (agentEnvMarker() === undefined) return;
+  const view = engine.status();
+  recordExposure(engine, view, relevantMemories(engine, view), 'cli');
+}
+
+export async function printStatus(io: CliIo, engine: Engine): Promise<void> {
+  recordStatusShown(engine);
+  const view = engine.status();
+  const memories = relevantMemories(engine, view);
+  const {cursor} = view;
+  const waiting =
+    view.run !== null &&
+    view.run.status !== 'active' &&
+    cursor.status === 'running'
+      ? ` (its run is ${view.run.status})`
+      : '';
+  io.out(
+    `cursor ${cursor.id} · epoch ${cursor.epoch} · ${cursor.status}${waiting} · hops ${cursor.hops}`
+  );
+  io.out('');
+  io.out(
+    forTerminal(
+      describeStatus(
+        view,
+        memories,
+        await codeMapBriefing(engine, view),
+        describeAppBrief(engine.appContext(), isOnboarding(view.run))
+      )
+    )
+  );
+  if (view.run !== null) {
+    io.out('');
+    io.out(TERMINAL_NAMES);
+  }
+}

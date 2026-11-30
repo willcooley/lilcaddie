@@ -1,0 +1,10 @@
+{
+  "gate": "tasks-done",
+  "why": "Every task is ticked. The plan uses asterisk bullets and a capital X, both of which Markdown accepts for a checked box, and it shows an unticked box inside a code block as an example of the format.",
+  "seen": "seed",
+  "options": {},
+  "outputs": {"slug": "csv-export"},
+  "files": {
+    "docs/features/csv-export/plan.md": "## Tasks\n\n* [X] T-1 [AC-1] Add the export endpoint (src/api/export.ts)\n* [x] T-2 [AC-2] Format dates (src/api/dates.ts)\n\nA task line looks like this:\n\n```\n- [ ] T-9 [AC-9] An example, not a task\n```\n"
+  }
+}

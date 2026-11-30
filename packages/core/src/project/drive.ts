@@ -1,0 +1,386 @@
+import {
+  ENV,
+  LooprigError,
+  envFlag,
+  inSandbox,
+  readEnv,
+  type RunId,
+} from '@looprig/shared';
+
+import type {Engine} from '../engine/engine.js';
+import {fitsRole} from '../engine/roles.js';
+import {MAX_GATE_TIMEOUT_MS} from '../loop/definition.js';
+import {blocks, execCommandHere} from '../loop/gates.js';
+import {LIVE_STATUSES, type RunStatus} from '../store/schema.js';
+
+export const DEFAULT_DRIVE_ROUNDS = 10;
+export const MAX_DRIVE_ROUNDS = 50;
+const MAX_OUTPUT_CHARS = 4_000;
+const MAX_PHASES_PER_ROUND = 100;
+
+export const DEFAULT_DRIVE_WAITS = 0;
+export const MAX_DRIVE_WAITS = 12;
+export const DEFAULT_DRIVE_WAIT_MINUTES = 30;
+export const MAX_DRIVE_WAIT_MINUTES = 300;
+
+export const DRIVE_ENDS = [
+  'completed',
+  'stopped',
+  'rounds',
+  'command',
+  'unstaffed',
+] as const;
+export type DriveEnd = (typeof DRIVE_ENDS)[number];
+
+export interface DriveRound {
+  readonly round: number;
+  readonly agent: string | null;
+  readonly code: number;
+  readonly timedOut: boolean;
+  readonly status: RunStatus;
+  readonly phase: string | null;
+}
+
+export interface DriveRoundResult {
+  readonly ran: boolean;
+  readonly code: number;
+  readonly timedOut: boolean;
+  readonly output: string;
+}
+
+export interface DriveRoundContext {
+  readonly root: string;
+  readonly marks: Readonly<Record<string, string>>;
+  readonly timeoutMs: number;
+}
+
+export interface DriveAgent {
+  readonly name: string | null;
+  round(context: DriveRoundContext): Promise<DriveRoundResult>;
+}
+
+export function shellAgent(name: string | null, command: string): DriveAgent {
+  return {
+    name,
+    round: async ({root, marks, timeoutMs}) => {
+      const ran = await execCommandHere(root, command, {timeoutMs}, marks);
+      return {
+        ran: ran.ran !== false,
+        code: ran.code,
+        timedOut: ran.timedOut,
+        output: ran.output,
+      };
+    },
+  };
+}
+
+export const MAX_DRIVE_AGENTS = 8;
+
+export interface DriveOptions {
+  readonly command?: string | undefined;
+  readonly agents?: readonly DriveAgent[] | undefined;
+  readonly loop?: string | undefined;
+  readonly goal?: string | undefined;
+  readonly rounds?: number | undefined;
+  readonly timeoutMs?: number | undefined;
+  readonly onStart?: (() => void) | undefined;
+  readonly onRound?: ((round: DriveRound) => void) | undefined;
+  readonly waits?: number | undefined;
+  readonly waitMinutes?: number | undefined;
+  readonly onWait?: ((wait: number, minutes: number) => void) | undefined;
+  readonly sleep?: ((ms: number) => Promise<void>) | undefined;
+}
+
+export interface Drive {
+  readonly run: RunId;
+  readonly loop: string;
+  readonly started: boolean;
+  readonly status: RunStatus;
+  readonly phase: string | null;
+  readonly rounds: number;
+  readonly end: DriveEnd;
+  readonly failed: readonly string[];
+  readonly waited: number;
+  readonly output: string;
+}
+
+export function roundCount(
+  rounds: number | undefined,
+  fallback: number,
+  most: number
+): number {
+  const count = rounds ?? fallback;
+  if (!Number.isInteger(count) || count < 1 || count > most) {
+    throw new LooprigError(`${count} is not a number of rounds.`, {
+      code: 'E_INVALID_INPUT',
+      hint: `Give a whole number from 1 to ${most}: how many times the command may be started while the run is still going.`,
+    });
+  }
+  return count;
+}
+
+export function driveWaits(
+  waits: number | undefined,
+  minutes: number | undefined
+): {readonly waits: number; readonly minutes: number} {
+  const count = waits ?? DEFAULT_DRIVE_WAITS;
+  if (!Number.isInteger(count) || count < 0 || count > MAX_DRIVE_WAITS) {
+    throw new LooprigError(`${count} is not a number of waits.`, {
+      code: 'E_INVALID_INPUT',
+      hint: `Give a whole number from 0 to ${MAX_DRIVE_WAITS}: how many times the driving may wait and start every harness again, once each has ended with an error.`,
+    });
+  }
+  const length = minutes ?? DEFAULT_DRIVE_WAIT_MINUTES;
+  if (
+    !Number.isInteger(length) ||
+    length < 1 ||
+    length > MAX_DRIVE_WAIT_MINUTES
+  ) {
+    throw new LooprigError(`${length} minutes is not a time to wait.`, {
+      code: 'E_INVALID_INPUT',
+      hint: `Give whole minutes from 1 to ${MAX_DRIVE_WAIT_MINUTES}.`,
+    });
+  }
+  return {waits: count, minutes: length};
+}
+
+function sleepFor(ms: number): Promise<void> {
+  return new Promise(resolve => {
+    setTimeout(resolve, ms);
+  });
+}
+
+export function roundTime(timeoutMs: number | undefined): number {
+  const time = timeoutMs ?? MAX_GATE_TIMEOUT_MS;
+  if (!Number.isInteger(time) || time < 1 || time > MAX_GATE_TIMEOUT_MS) {
+    throw new LooprigError(`${time} ms is not a time one round may take.`, {
+      code: 'E_INVALID_INPUT',
+      hint: `Give milliseconds from 1 to ${MAX_GATE_TIMEOUT_MS} (an hour).`,
+    });
+  }
+  return time;
+}
+
+export async function judgeRun(
+  engine: Engine,
+  runId: RunId,
+  startedOn?: number,
+  agent?: string
+): Promise<RunStatus> {
+  const behalf = agent === undefined ? undefined : {agent};
+  let worked =
+    startedOn === undefined || engine.getRun(runId).phaseIndex === startedOn;
+  for (let phases = 0; phases < MAX_PHASES_PER_ROUND; phases++) {
+    if (!worked) {
+      if (engine.getRun(runId).status !== 'active') break;
+      const ahead = await engine.checkGates(runId);
+      if (ahead.some(blocks)) break;
+    }
+    if (!worked && !mayDo(engine, runId, agent ?? null)) break;
+    const result = await engine.advance(runId, behalf);
+    if (result.outcome !== 'advanced') break;
+    worked = false;
+  }
+  return engine.getRun(runId).status;
+}
+
+function mayDo(engine: Engine, runId: RunId, name: string | null): boolean {
+  const {phase} = engine.status();
+  if (phase === null) return true;
+  if (phase.by !== undefined && (name === null || !fitsRole(name, phase.by))) {
+    return false;
+  }
+  return (
+    name === null ||
+    !(phase.apartFrom ?? []).some(
+      other => engine.passedBy(runId, other) === name
+    )
+  );
+}
+
+function assertDrivable(): void {
+  if (!inSandbox()) {
+    throw new LooprigError(
+      'Nothing was started: a harness is driven only inside the sandbox, where what it may change is a copy.',
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'If you are the person: `looprig run` in your own terminal starts the sandbox and drives the run there. If you are an agent: say so and end your turn.',
+      }
+    );
+  }
+  if (envFlag(ENV.driver) || envFlag(ENV.gate)) {
+    throw new LooprigError(
+      'Nothing was started: this process was itself started by a driver or by a gate, and neither drives another run.',
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Do the work of the current phase (`looprig status` says what it is) and stop; the driver that started you judges it.',
+      }
+    );
+  }
+  if (readEnv(ENV.runner) !== undefined) {
+    throw new LooprigError(
+      'Nothing was started: this sandbox sends what its gates run to the person’s own machine, and a driven run’s gates are run where its work is.',
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Drive from the host with `looprig run`, which works on a copy of the repository in a container of its own.',
+      }
+    );
+  }
+}
+
+function runToDrive(
+  engine: Engine,
+  options: DriveOptions
+): {readonly id: RunId; readonly loop: string; readonly started: boolean} {
+  const current = engine.currentRun();
+  const live = current !== null && LIVE_STATUSES.includes(current.status);
+  if (options.loop !== undefined) {
+    if (live) {
+      throw new LooprigError(
+        `Nothing was started: run ${current.id} (${current.loop}) is ${current.status}, and a driver ends no run to begin another.`,
+        {
+          code: 'E_INVALID_INPUT',
+          hint: 'Drive that run by leaving the loop out, or have the person end it first.',
+        }
+      );
+    }
+    const run = engine.startRun(options.loop, {
+      goal: options.goal,
+      harness: 'driver',
+    });
+    return {id: run.id, loop: run.loop, started: true};
+  }
+  if (current?.status === 'active') {
+    return {id: current.id, loop: current.loop, started: false};
+  }
+  if (current !== null && live) {
+    throw new LooprigError(
+      `Nothing was started: run ${current.id} (${current.loop}) is ${current.status}, and waits for a person.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'The person looks at it with `looprig status` and decides; a driver approves nothing and resumes nothing.',
+      }
+    );
+  }
+  throw new LooprigError(
+    'Nothing was started: no run is active here to drive.',
+    {
+      code: 'E_INVALID_INPUT',
+      hint: 'Name a loop to start a run of, and what it is for: --loop <name> --goal <text>.',
+    }
+  );
+}
+
+export async function driveRun(
+  engine: Engine,
+  root: string,
+  options: DriveOptions
+): Promise<Drive> {
+  assertDrivable();
+  const rounds = roundCount(
+    options.rounds,
+    DEFAULT_DRIVE_ROUNDS,
+    MAX_DRIVE_ROUNDS
+  );
+  const timeoutMs = roundTime(options.timeoutMs);
+  const waiting = driveWaits(options.waits, options.waitMinutes);
+  const agents: readonly DriveAgent[] =
+    options.agents ??
+    (options.command === undefined || options.command.trim() === ''
+      ? []
+      : [shellAgent(null, options.command)]);
+  if (agents.length === 0 || agents.length > MAX_DRIVE_AGENTS) {
+    throw new LooprigError(
+      agents.length === 0
+        ? 'There is no command to start as the agent.'
+        : `A driving is given at most ${MAX_DRIVE_AGENTS} agents; ${agents.length} were given.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Name a harness, or give the command that starts one.',
+      }
+    );
+  }
+  const run = runToDrive(engine, options);
+
+  let status: RunStatus = engine.getRun(run.id).status;
+  let end: DriveEnd = 'rounds';
+  let output = '';
+  let done = 0;
+  const out = new Set<DriveAgent>();
+  const failed: string[] = [];
+  let waited = 0;
+  while (done < rounds && status === 'active') {
+    if (agents.every(candidate => out.has(candidate))) {
+      if (waited >= waiting.waits) {
+        end = 'command';
+        break;
+      }
+      waited += 1;
+      options.onWait?.(waited, waiting.minutes);
+      await (options.sleep ?? sleepFor)(waiting.minutes * 60_000);
+      out.clear();
+    }
+    const left = agents.filter(agent => !out.has(agent));
+    const agent = left.find(candidate => mayDo(engine, run.id, candidate.name));
+    if (agent === undefined) {
+      end = 'unstaffed';
+      break;
+    }
+    done += 1;
+    if (done === 1) options.onStart?.();
+    const startedOn = engine.getRun(run.id).phaseIndex;
+    const ran = await agent.round({
+      root,
+      marks: {
+        [ENV.driver]: '1',
+        [ENV.run]: run.id,
+        ...(agent.name === null ? {} : {[ENV.agent]: agent.name}),
+      },
+      timeoutMs,
+    });
+    output = ran.output.slice(-MAX_OUTPUT_CHARS);
+    const worked = ran.ran && ran.code === 0 && !ran.timedOut;
+    if (worked) {
+      status = await judgeRun(
+        engine,
+        run.id,
+        startedOn,
+        agent.name ?? undefined
+      );
+    }
+    options.onRound?.({
+      round: done,
+      agent: agent.name,
+      code: ran.code,
+      timedOut: ran.timedOut,
+      status,
+      phase: engine.status().phase?.id ?? null,
+    });
+    if (!worked) {
+      out.add(agent);
+      failed.push(agent.name ?? 'command');
+    }
+  }
+  if (
+    end === 'rounds' &&
+    status === 'active' &&
+    agents.every(candidate => out.has(candidate))
+  ) {
+    end = 'command';
+  }
+  if (end === 'rounds' && status !== 'active') {
+    end = status === 'completed' ? 'completed' : 'stopped';
+  }
+  return {
+    run: run.id,
+    loop: run.loop,
+    started: run.started,
+    status,
+    phase: engine.status().phase?.id ?? null,
+    rounds: done,
+    end,
+    failed,
+    waited,
+    output,
+  };
+}

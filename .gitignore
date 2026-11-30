@@ -1,0 +1,20 @@
+node_modules/
+dist/
+# Collected from the grammar packages by the core build.
+packages/core/grammars/
+# The viewer's page, bundled by its build.
+packages/viewer/web/
+.turbo/
+coverage/
+*.tsbuildinfo
+# What looprig installs and writes when it is used on this repository: its
+# definitions, reports and record, the harness files it sets up, and the
+# block it adds to a context file. A person's own, never the project's.
+.looprig/
+.claude/
+.mcp.json
+CLAUDE.local.md
+*.log
+.DS_Store
+# Compiled by Tailwind on the way to the viewer's bundle.
+packages/viewer/.tailwind/

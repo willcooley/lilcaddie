@@ -1,0 +1,27 @@
+{
+  "name": "@looprig/oxlint-config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The one Oxlint configuration every looprig package extends. Enforces docs/ENGINEERING.md.",
+  "type": "module",
+  "license": "PolyForm-Shield-1.0.0",
+  "exports": {
+    ".": "./index.js",
+    "./plugin": "./plugin.js"
+  },
+  "bin": {
+    "looprig-no-inline-config": "./no_inline_config.js"
+  },
+  "files": [
+    "index.js",
+    "no_inline_config.js",
+    "plugin.js"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "peerDependencies": {
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "gate": "doc-complete",
+  "why": "The document is complete. It was saved by an editor that writes a byte-order mark at the start of a UTF-8 file, and its first line is the Summary heading. The mark is invisible and is not part of the text: the heading is there.",
+  "seen": "Found by reading the gate, 2026-11-28, and reproduced against it before the fix. Not taken from a run.",
+  "options": {
+    "doc": "spec",
+    "sections": ["Summary", "Non-goals"]
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/spec.md": "\uFEFF## Summary\r\nExports the visible table as CSV.\r\n\r\n## Non-goals\r\nNo Excel output.\r\n"
+  }
+}

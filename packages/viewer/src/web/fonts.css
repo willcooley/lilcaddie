@@ -1,0 +1,41 @@
+@font-face {
+  font-family: Overpass;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/overpass-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Overpass;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/overpass-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Overpass;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/overpass-latin-800-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Overpass Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/overpass-mono-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Overpass Mono';
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/overpass-mono-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Architects Daughter';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/architects-daughter-latin-400-normal.woff2') format('woff2');
+}

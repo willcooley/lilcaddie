@@ -1,0 +1,85 @@
+# work
+
+The queue that stands before runs: pieces of work waiting to be done, what
+each waits on, and who has taken which. A run is one piece of work in one
+checkout; the queue is how several are lined up and handed out.
+
+`work.ts` holds everything: the input schema, the changes (`addWork`,
+`acceptWork`, `claimWork`, `releaseWork`, `closeWork`) and the reads
+(`listWork`, `getWork`). The engine (`../engine/engine.ts`) decides who is
+asking and calls them.
+
+`checkout.ts` is a second, smaller claim: which session may write this
+checkout's files, where the project sets `checkout.oneWriter`. One row at
+most (`checkout_claims`), changed with its `checkout.*` event; a hook takes
+or keeps it for a session about to write (`claimCheckout`), and only a
+person ends another's (`releaseCheckout`). It is a lease: 30 minutes
+without a write and it is nobody's.
+
+`reservations.ts` is the finer claim, for agents working side by side in
+one checkout: globs an agent has reserved (`file_reservations`), changed
+with their `files.*` events. `reserveFiles` takes or keeps them for an
+agent name, for an hour unless told; `reservedByOther` is what a pre-tool
+hook asks before a write, and answers with the earliest live reservation
+that covers the path when it is another's; `releaseFiles` ends an agent's
+own, or anyone's for a person. A glob must be inside the repository, and a
+record holds 200 at most.
+
+## A piece of work
+
+```
+proposed ──accept (a person)──► open ──claim──► claimed ──done──► done
+                                  ▲               │
+                                  └──release──────┘      drop (a person) ► dropped
+```
+
+| Status     | Means                                                           |
+| ---------- | --------------------------------------------------------------- |
+| `proposed` | Filed by an agent. Nobody can take it until a person accepts it |
+| `open`     | May be taken, once everything it waits on is done (`ready`)     |
+| `claimed`  | Someone holds it, until they release it or the claim runs out   |
+| `done`     | Finished                                                        |
+| `dropped`  | A person decided it will not be done                            |
+
+Each change is one `work.*` event and the row's change in one transaction.
+Nothing is deleted. A row's `event_seq` is that of its `work.added` event,
+which is what `conformance` checks the table against.
+
+## Rules
+
+- **A goal is what the next session is told to do.** Work filed through an
+  agent's interface (`mcp:`, `hook:`) or from a process a harness started is
+  `proposed`. Only a person accepts it (`Engine.acceptWork` calls
+  `assertHuman`; the command is human-only).
+- **A claim is a lease.** It is taken by compare-and-swap on the row's
+  `version`, names its holder and when it runs out, and lasts at most a day.
+  A claim that has run out is no claim: `listWork` shows the work as open,
+  and the next claim records that the old one ended. The holder claims again
+  to keep it.
+- **Work waits only on work filed before it,** so the queue can hold no
+  cycle. Dependencies are fixed when work is filed.
+- **Closing rests on something.** An agent may mark work done by naming a
+  run of this store that completed. Without a run (the work was done in
+  another checkout, whose record is its own), and for dropping work, a
+  person decides.
+- **Bounded.** At most `MAX_CLAIMED` pieces are claimed at once, or what
+  `work.maxClaimed` in `config.json` says (1 to 64); a goal, a
+  note and a holder's name are cut to a length; a goal and a note pass
+  through `withoutSecrets`.
+
+## What it does not do
+
+It starts no run. `Engine.startWork` (human-only) claims a piece and makes
+its git worktree with `addWorktree` in `../orchestrator/worktree.ts`: the
+one git command looprig runs that writes, never sent to a runner, with the
+repository's hooks and filters off. An agent claims with `claimWork` and
+makes its own worktree.
+
+A run done in a worktree is in that worktree's record. It comes back as a
+bundle (`../engine/bundle.ts`): `Engine.finishWorkOnBundle` closes work on
+one that holds and whose run completed, and lets an agent do so only when
+the bundle carries a signature of an approver this project enrolls.
+
+A worktree does not ask for `looprig trust` again while its definitions are
+exactly those of a repository the person trusts, and that repository's own
+git lists it (`vouchedFor` in `../project/trust.ts`).

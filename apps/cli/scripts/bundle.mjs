@@ -1,0 +1,97 @@
+import {spawn} from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+import {build, context} from 'esbuild';
+
+const packageDir = fileURLToPath(new URL('..', import.meta.url));
+const dist = path.join(packageDir, 'dist');
+const entry = path.join(dist, 'bin.js');
+const outfile = path.join(dist, 'looprig.js');
+const migrations = fileURLToPath(
+  new URL('../drizzle', import.meta.resolve('@looprig/core'))
+);
+const bundledMigrations = path.join(dist, 'drizzle');
+const grammars = fileURLToPath(
+  new URL('../grammars', import.meta.resolve('@looprig/core'))
+);
+const bundledGrammars = path.join(dist, 'grammars');
+const viewerPage = fileURLToPath(
+  new URL('../web', import.meta.resolve('@looprig/viewer'))
+);
+const bundledViewerPage = path.join(dist, 'viewer');
+const flows = fileURLToPath(
+  new URL('../flows', import.meta.resolve('@looprig/harness'))
+);
+const bundledFlows = path.join(dist, 'flows');
+const guide = path.join(packageDir, '..', '..', 'README.md');
+const bundledGuide = path.join(dist, 'guide.md');
+const mcpEntry = path.join(packageDir, '..', 'mcp', 'dist', 'bin.js');
+const mcpOutfile = path.join(dist, 'looprig-mcp.js');
+
+for (const [what, location] of [
+  ['the compiled CLI', entry],
+  ['the migrations', path.join(migrations, 'meta', '_journal.json')],
+  ['the grammars', path.join(grammars, 'web-tree-sitter.wasm')],
+  ["the viewer's page", path.join(viewerPage, 'index.html')],
+  ['the flows', path.join(flows, 'feature', 'flow.json')],
+  ['the compiled MCP server', mcpEntry],
+]) {
+  if (!fs.existsSync(location)) {
+    console.error(
+      `bundle: ${what} not found at ${location}. Run the TypeScript build first.`
+    );
+    process.exit(1);
+  }
+}
+
+const options = {
+  entryPoints: [entry],
+  outfile,
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  external: ['better-sqlite3'],
+  banner: {
+    js: [
+      "import {createRequire as looprigCreateRequire} from 'node:module';",
+      'const require = looprigCreateRequire(import.meta.url);',
+    ].join('\n'),
+  },
+  legalComments: 'none',
+  logLevel: 'warning',
+};
+
+if (process.argv.includes('--watch')) {
+  const tsc = spawn(
+    process.execPath,
+    [
+      fileURLToPath(import.meta.resolve('typescript/bin/tsc')),
+      '-p',
+      'tsconfig.build.json',
+      '--watch',
+      '--preserveWatchOutput',
+    ],
+    {cwd: packageDir, stdio: 'inherit'}
+  );
+  const watching = await context({...options, logLevel: 'info'});
+  await watching.watch();
+  tsc.on('exit', code => {
+    void watching.dispose().then(() => process.exit(code ?? 1));
+  });
+} else {
+  await build(options);
+}
+await build({...options, entryPoints: [mcpEntry], outfile: mcpOutfile});
+
+fs.rmSync(bundledMigrations, {recursive: true, force: true});
+fs.cpSync(migrations, bundledMigrations, {recursive: true});
+fs.rmSync(bundledGrammars, {recursive: true, force: true});
+fs.cpSync(grammars, bundledGrammars, {recursive: true});
+fs.rmSync(bundledViewerPage, {recursive: true, force: true});
+fs.cpSync(viewerPage, bundledViewerPage, {recursive: true});
+fs.rmSync(bundledFlows, {recursive: true, force: true});
+fs.cpSync(flows, bundledFlows, {recursive: true});
+if (fs.existsSync(guide)) fs.copyFileSync(guide, bundledGuide);

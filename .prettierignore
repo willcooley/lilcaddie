@@ -1,0 +1,24 @@
+dist
+node_modules
+pnpm-lock.yaml
+packages/core/drizzle
+# Unported design draft, kept verbatim as a reference. Not shipped, not linted.
+docs/design/reference-js
+.looprig/state
+.turbo
+coverage
+# Artifact templates are rendered byte-for-byte: formatting them changes output.
+.looprig/artifacts/*.md
+# Rendered artifacts must stay exactly as rendered.
+.looprig/reports
+# Claude Code writes this machine-local file; git ignores it and so does Prettier.
+.claude/settings.local.json
+# Built by the viewer's bundle step.
+packages/viewer/web
+packages/core/grammars
+# Compiled by Tailwind on the way to the viewer's bundle.
+packages/viewer/.tailwind
+# Written by packages/viewer/scripts/site_docs.mjs; a test holds it to the guide.
+site/docs.html
+# Written by packages/viewer/scripts/site_graph.mjs; a test holds it to the viewer's code.
+site/run-graph.js

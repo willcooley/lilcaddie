@@ -1,0 +1,633 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "bug",
+  "description": "A bug from report to shipping approval. Every phase leaves a document in docs/bugs/<slug>/ and ends at a gate.",
+  "budget": {
+    "maxIterations": 150
+  },
+  "phases": [
+    {
+      "id": "report",
+      "title": "Bug report",
+      "skill": "looprig-bug-report",
+      "instructions": "Write bug.md: the symptom, the steps to reproduce it, what happens, and what should happen as numbered criteria (AC-1, ...). Set `slug` first, then `severity` and `has_ui`. Do not look for the cause yet.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for the bug. It names the bug's folder."
+        },
+        "severity": {
+          "enum": ["low", "medium", "high", "critical"],
+          "description": "How bad it is for the people affected."
+        },
+        "has_ui": {
+          "type": "boolean",
+          "description": "True if the bug is visible on a screen."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "bug",
+            "sections": [
+              "Symptom",
+              "Steps to reproduce",
+              "Actual behaviour",
+              "Expected behaviour",
+              "Severity"
+            ],
+            "ids": "AC"
+          }
+        }
+      ]
+    },
+    {
+      "id": "reproduce",
+      "title": "Reproduce",
+      "skill": "looprig-bug-reproduce",
+      "instructions": "Write a test that fails because of the bug, one per expected-behaviour criterion, and list them in tests.md. Run the suite: it must FAIL. Record the failing run as evidence of kind `reproduction`. Do not fix anything yet.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "tests",
+            "sections": ["Reproduction", "Observed failure", "Other tests"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "bugs",
+            "from": "bug",
+            "ids": "AC",
+            "in": ["tests"]
+          },
+          "id": "trace:AC:bug>tests"
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "bugs",
+            "command": "__TEST_COMMAND__",
+            "expect": "fail",
+            "report": "__TEST_REPORT__",
+            "proof": "record-red",
+            "unlessSet": ["review_verdict", "summary"]
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "reproduction"
+        }
+      ]
+    },
+    {
+      "id": "root-cause",
+      "title": "Root cause",
+      "skill": "looprig-bug-root-cause",
+      "instructions": "Find why the bug happens, from the code: follow the failing test to the first wrong step. Write root-cause.md, including where else the same mistake exists. Record what you ran as evidence of kind `investigation`. Leave nothing fixed.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "root-cause",
+            "sections": [
+              "Cause",
+              "Why it was not caught",
+              "Where else",
+              "Blast radius of the fix"
+            ]
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "investigation"
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "bugs",
+            "command": "__TEST_COMMAND__",
+            "expect": "fail",
+            "report": "__TEST_REPORT__",
+            "unlessSet": ["review_verdict", "summary"]
+          }
+        }
+      ],
+      "protect": ["docs/bugs/*/proof/**"]
+    },
+    {
+      "id": "plan",
+      "title": "Plan",
+      "skill": "looprig-bug-plan",
+      "instructions": "First review the report, the reproduction and the root cause against each other. Then plan the smallest change that removes the cause, including every other place the same mistake exists: tasks as checkbox lines `- [ ] T-1 [AC-1] ...`, grouped into work units `### U-1 <name>` that each own their files, with no file in two units.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "plan",
+            "sections": ["Review of inputs", "Approach", "Work units"],
+            "ids": "T"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "bugs"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "bugs",
+            "from": "bug",
+            "ids": "AC",
+            "in": ["plan"]
+          },
+          "id": "trace:AC:bug>plan"
+        }
+      ],
+      "protect": ["docs/bugs/*/proof/**"]
+    },
+    {
+      "id": "fix",
+      "title": "Fix",
+      "skill": "looprig-bug-fix",
+      "instructions": "Make the fix one work unit at a time, in the order plan.md gives. Where your harness has subagents, give each unit to its own subagent, restricted to that unit's files; units that do not depend on each other may run at the same time. Tick each task in plan.md only after you have checked its work. Do not edit the tests: they are protected in this phase. Set `summary` to one sentence saying what was done.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/bugs/*/proof/**"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what was done."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "bugs"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tasks-done",
+          "options": {
+            "area": "bugs"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "id": "trace:R:review>plan",
+          "options": {
+            "area": "bugs",
+            "from": "review",
+            "ids": "R",
+            "in": ["plan"],
+            "allowNone": true,
+            "optionalSource": true,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": {
+          "goto": "plan"
+        }
+      }
+    },
+    {
+      "id": "run-tests",
+      "title": "Run the tests",
+      "skill": "looprig-bug-run-tests",
+      "instructions": "Run the whole test suite, fresh. It must pass. Record the run as evidence of kind `test-run`, with the real output. A failure sends the work back.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/bugs/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "bugs",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__",
+            "proof": "require-green"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "test-run"
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "fix"
+        }
+      }
+    },
+    {
+      "id": "review",
+      "title": "Code review",
+      "skill": "looprig-bug-review",
+      "instructions": "Review the change as someone who did not write it. Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open; `changes` sends the work back.",
+      "outputs": {
+        "review_verdict": {
+          "enum": ["approve", "changes"],
+          "description": "approve, or changes to send the work back."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "review",
+            "sections": ["Scope", "Findings", "Verdict"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "review_verdict",
+            "equals": "approve"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "id": "findings-numbered",
+          "options": {
+            "area": "bugs",
+            "doc": "review",
+            "sections": [],
+            "ids": "R",
+            "minIds": 1,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "review"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "reproduce"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/bugs/*/proof/**"
+      ]
+    },
+    {
+      "id": "security",
+      "title": "Security review",
+      "skill": "looprig-bug-security",
+      "instructions": "Review this change for security: a short threat model, one row for each OWASP Top 10:2025 category (A01 to A10), and the security scanners the loop file sets. Write security.md and record the scan output as evidence of kind `security-scan`. Set `security_verdict` to `pass` only if no Critical or High finding is open; `fail` sends the work back.",
+      "outputs": {
+        "security_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if no Critical or High finding is open and the scanners pass."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "security",
+            "sections": [
+              "Threat model",
+              "OWASP Top 10",
+              "Scans",
+              "Findings",
+              "Verdict"
+            ],
+            "mentions": [
+              "A01",
+              "A02",
+              "A03",
+              "A04",
+              "A05",
+              "A06",
+              "A07",
+              "A08",
+              "A09",
+              "A10"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "security-scan",
+          "options": {
+            "area": "bugs",
+            "tools": [
+              {
+                "name": "semgrep",
+                "command": "__SAST_COMMAND__"
+              },
+              {
+                "name": "trivy",
+                "command": "__SCA_COMMAND__"
+              },
+              {
+                "name": "gitleaks",
+                "command": "__SECRETS_COMMAND__"
+              }
+            ],
+            "mode": "clean"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "security_verdict",
+            "equals": "pass"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "security-scan"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "fix"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/bugs/*/proof/**"
+      ]
+    },
+    {
+      "id": "accessibility",
+      "title": "Accessibility check",
+      "skill": "looprig-bug-accessibility",
+      "instructions": "If the work has no user interface (`has_ui` is false), set `accessibility_verdict` to `not-applicable`, record evidence of kind `accessibility-check` saying so, and advance. Otherwise check every screen this change touches against WCAG 2.2 level AA: run the accessibility tool (axe-core, Pa11y or Lighthouse) on each, go through each with the keyboard alone, and read what each tells a screen reader. Write accessibility.md, record the tool output as evidence of kind `accessibility-check`, and set `accessibility_verdict` to `pass` only if no Critical or High finding is open; `fail` sends the work back.",
+      "outputs": {
+        "accessibility_verdict": {
+          "enum": ["pass", "fail", "not-applicable"],
+          "description": "pass only if no Critical or High finding is open and the tool passes; not-applicable only when the work has no user interface."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "accessibility",
+            "sections": [
+              "Scope",
+              "Automated checks",
+              "Keyboard",
+              "Names and structure",
+              "Findings",
+              "Verdict"
+            ],
+            "onlyIf": {
+              "key": "has_ui",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "custom",
+          "name": "accessibility-check",
+          "options": {
+            "area": "bugs",
+            "command": "__ACCESSIBILITY_COMMAND__"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "accessibility_verdict",
+            "equals": "pass",
+            "onlyIf": {
+              "key": "has_ui",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "accessibility-check"
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "fix"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/bugs/*/proof/**"
+      ]
+    },
+    {
+      "id": "verify",
+      "title": "Visual and functional verification",
+      "skill": "looprig-bug-verify",
+      "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "verification",
+            "sections": [
+              "Functional checks",
+              "Visual checks",
+              "Integration tests"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "bugs",
+            "command": "__INTEGRATION_COMMAND__",
+            "expect": "pass",
+            "report": "__INTEGRATION_REPORT__"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "visual-check",
+          "options": {
+            "area": "bugs",
+            "min": 1,
+            "command": "__VISUAL_COMMAND__",
+            "report": "__VISUAL_REPORT__"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "verification"
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "fix"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/bugs/*/proof/**"
+      ]
+    },
+    {
+      "id": "audit",
+      "title": "Final audit",
+      "skill": "looprig-bug-audit",
+      "instructions": "Check the fix against everything written before it: the report, the reproduction, the root cause, the plan, the review and the verification. Write audit.md with one row per expected-behaviour criterion. Set `audit_verdict` to `pass` only if every criterion is met with evidence and the cause, not only the symptom, is gone.",
+      "artifacts": ["bug-report"],
+      "outputs": {
+        "audit_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if every item is met with evidence."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "bugs",
+            "doc": "audit",
+            "sections": ["Traceability", "Deviations", "Verdict"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "bugs",
+            "from": "bug",
+            "ids": "AC",
+            "in": ["audit"]
+          },
+          "id": "trace:AC:bug>audit"
+        },
+        {
+          "type": "custom",
+          "name": "tasks-done",
+          "options": {
+            "area": "bugs"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "audit_verdict",
+            "equals": "pass"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": "escalate"
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/bugs/*/proof/**"
+      ]
+    },
+    {
+      "id": "ship",
+      "title": "Shipping approval",
+      "skill": "looprig-bug-ship",
+      "instructions": "The work is finished and audited. Summarize it for the person who will approve it, pointing at report.md, then end your turn. Only a human approves shipping.",
+      "artifacts": ["bug-report"],
+      "gates": [
+        {
+          "type": "artifact",
+          "name": "bug-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/bugs/*/proof/**"
+      ]
+    }
+  ]
+}

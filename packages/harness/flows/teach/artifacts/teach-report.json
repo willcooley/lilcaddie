@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/artifact.schema.json",
+  "output": "docs/teach/{{outputs.slug}}/report.md",
+  "template": "teach-report.md",
+  "description": "What a teach run did: the teacher’s score, the student’s, and each round, rendered from the ledger."
+}

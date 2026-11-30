@@ -1,0 +1,555 @@
+import {
+  bullets,
+  code,
+  note,
+  steps,
+  table,
+  text,
+  topic,
+  type DocSection,
+} from '../model.js';
+
+export const SECURITY: DocSection = {
+  id: 'security',
+  title: 'Security and sandboxes',
+  lead: 'The measures looprig takes around an agent’s work, what a person alone may do, how the record is kept, and what the Docker sandbox adds. They are made with best effort and none is a guarantee: each part says what it does not do.',
+  topics: [
+    topic(
+      'security-model',
+      'What looprig does, and why',
+      text(
+        'A coding agent runs as you, with a shell. The risk looprig is built around is not a stranger on the network; it is the agent itself taking the shortest way to “done”: saying the tests pass, editing the test, editing the check, or approving its own work. Each measure below is aimed at one of those.'
+      ),
+      table(
+        ['The shortcut', 'The measure aimed at it'],
+        [
+          'Saying the work is finished',
+          'Gates: looprig runs the checks itself. The agent’s word is not counted',
+        ],
+        [
+          'Saying a command passed',
+          'Observed evidence: only a command looprig ran, with nothing edited since',
+        ],
+        [
+          'Rewriting the tests, or files outside the task',
+          '`protect`, `allow`, and project invariants',
+        ],
+        [
+          'Editing the gate, the policy or the loop mid-run',
+          'Pinning: the run stops when what judges it changes',
+        ],
+        [
+          'Approving its own work',
+          'Human-only commands, and no agent tool for approval',
+        ],
+        [
+          'Rewriting the history',
+          'A hash-chained ledger, a head hash you keep, and `conformance`',
+        ],
+        [
+          'Calling a decision small and safe, so nobody is asked',
+          '`decisionsRequireApproval`: every decision is held for a person, whatever the agent says of it',
+        ],
+        [
+          'Writing itself an easier loop between runs',
+          '`looprig trust`: a changed definition runs nothing until you agree again',
+        ],
+        [
+          'Leaving a key or a password in the history',
+          'Secrets are taken out before anything is written to the record',
+        ],
+        [
+          'Editing the record file, or reading your keys',
+          'The sandbox: the record in a volume, or the whole harness in a container on a copy of the repository',
+        ],
+        [
+          'Sending your code or a key somewhere',
+          'The sandbox’s list of hosts (`--network allow`), which you ask for',
+        ]
+      ),
+      note(
+        'These are guardrails around a cooperative-but-fallible agent, made with best effort. Nothing here is perfect: looprig does not promise that an agent is prevented from doing anything, or that your code, keys or machine are secure. On your own machine they are not a security boundary against a process that sets out to defeat them: it runs as you. The sandbox adds separation, and its limits are listed below.'
+      )
+    ),
+    topic(
+      'security-human',
+      'What only a person may do',
+      table(
+        ['Action', 'Command'],
+        ['Agree to run what a repository defines', '`looprig trust`'],
+        ['Let a run or a decision go ahead', '`looprig approve`'],
+        ['Refuse a decision', '`looprig reject`'],
+        ['Allow a change to an invariant file', '`looprig break-glass`'],
+        ['Accept a change to what judges a run', '`looprig repin`'],
+        [
+          'Install or remove hooks',
+          '`looprig hooks install`, `looprig hooks uninstall`, `looprig statusline install`',
+        ],
+        [
+          'Create, protect or enroll a signing key',
+          '`looprig key init`, `key protect`, `key enroll`',
+        ],
+        [
+          'Resume, end or reset a run',
+          '`looprig resume`, `looprig abort`, `looprig reset`',
+        ],
+        [
+          'Accept, start or drop queued work',
+          '`looprig work accept`, `work start`, `work drop`',
+        ],
+        ['Retire a memory', '`looprig memory retire`'],
+        [
+          'Start an unattended run, or replay a case',
+          '`looprig run`, `looprig case replay`',
+        ]
+      ),
+      bullets(
+        'Each refuses to run inside an agent process, and there is deliberately no MCP tool for any of them.',
+        'What changes a run is recorded with who did it. `looprig conformance` check `C04` fails if an approval, a rejection, a break-glass or a re-pin was recorded by an agent.',
+        'That refusal is a check of the environment, not proof of who typed. To make an approval prove a person was there, [sign it](#security-signing). `looprig doctor` says so wherever a loop waits for an approval and no approver is enrolled.'
+      )
+    ),
+    topic(
+      'security-trust',
+      'Agreeing to run a repository’s definitions',
+      text(
+        'A loop file names shell commands, and a custom gate is code. They arrive with a clone, and an agent that can write the repository can write them. So looprig runs none of it until you have said, once, that this repository’s definitions are yours to run:'
+      ),
+      code(
+        'sh',
+        'looprig trust   # lists what its loops and gates would run, then records that you agree'
+      ),
+      text(
+        'Read the list. It is the same decision as running a script someone sent you. Until you have agreed, `advance`, `check`, `observe`, `route`, `artifact render`, the agent’s tools and the stop hook refuse, saying so, and run nothing. What only reads (`status`, the ledger, the code map, a dry-run route) works as always.'
+      ),
+      bullets(
+        'What you agreed to is a hash of the files that decide what is run: `.looprig/loops/`, `gates/`, `artifacts/`, `orchestrator.json`, `config.json` and `approvers.json`.',
+        'It is kept in your own looprig directory (`~/.looprig/trusted.json`), by repository, and never in the repository.',
+        '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `looprig trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
+        '`trust` is human-only, like `approve`: it needs a terminal. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'
+      )
+    ),
+    topic(
+      'security-files',
+      'Rules about which files may change',
+      table(
+        ['Rule', 'Set in', 'Holds'],
+        [
+          '`protect`',
+          'A phase',
+          'Those paths are unchanged when the phase ends',
+        ],
+        [
+          '`allow`',
+          'A phase',
+          'Nothing but those paths changed during the phase',
+        ],
+        [
+          '`invariants.protect`',
+          '`.looprig/config.json`',
+          'In every phase of every loop, compared with how the files stood when the run started',
+        ]
+      ),
+      text(
+        'With hooks installed, an edit to a protected or invariant file is refused before it is made; without them, it fails the gate afterwards. An invariant can be overridden only by a person, for one run and a limited time, with a reason that is recorded:'
+      ),
+      code(
+        'sh',
+        'looprig break-glass --reason "This run rotates the staging secret." --path .env --minutes 30'
+      ),
+      text(
+        'Good candidates for invariants: secrets (`.env`), lockfiles, production infrastructure, CI configuration, and looprig’s own definitions.'
+      )
+    ),
+    topic(
+      'security-pinning',
+      'A run is held to the rules it started under',
+      text(
+        'When a run starts, looprig records the hash of its loop and of everything else that judges it: the policy and invariants in `config.json`, every custom gate file, and `.looprig/approvers.json`. Each gate evaluation records them again. If any of them changes while the run is in progress, the run stops, because otherwise the shortest way past a failing gate would be to edit the gate.'
+      ),
+      text(
+        'Put the file back and the run continues. If the change is meant, a person accepts it for that run with `looprig repin`, which is recorded. A changed loop file cannot be accepted: abort the run and start another.'
+      )
+    ),
+    topic(
+      'security-decisions',
+      'Decisions an agent may not take alone',
+      text(
+        'An agent records its decisions with how reversible each is and how sure it is. Those are its own words: `minConfidence` and `oneWayRequiresApproval` hold only an agent that reports itself fairly. To hold every decision for a person, whatever the agent says of it, set this in the policy in `.looprig/config.json`:'
+      ),
+      code('json', '{"policy": {"decisionsRequireApproval": true}}'),
+      bullets(
+        'A phase may set `"decisionsRequireApproval"` itself, and its value then stands in place of the policy’s for decisions recorded in that phase: `true` on a `design` phase holds what is decided there and nowhere else.',
+        '`looprig approve` names the decisions of a run that took effect without a person, so you see them before you let the run go on.',
+        'The policy is one of the files that judge a run: changing it mid-run stops the run, and changing it between runs is asked about by `looprig trust`.'
+      )
+    ),
+    topic(
+      'security-secrets',
+      'Secrets and the record',
+      text(
+        'The ledger is not meant to be edited afterwards, so what goes into it is checked first. What you type to your agent, the arguments of every recorded tool call and command, memories, goals and evidence all pass through one filter before they are written, and what looks like a secret is replaced by a marker such as `[redacted:github-token]`.'
+      ),
+      table(
+        ['Taken out', 'Recognised by'],
+        [
+          'Tokens of GitHub, AWS, Slack, Google, Stripe, `sk-…`',
+          'Their prefix and length',
+        ],
+        [
+          'Private keys, JSON Web Tokens, `Bearer` and `Basic`',
+          'Their armour or layout',
+        ],
+        ['The password in a URL', '`scheme://user:…@host`'],
+        [
+          'A value given to `password`, `token`, `apiKey` and kin',
+          'The name, and a value with a letter and a digit',
+        ],
+        [
+          'Your own keys',
+          'The exact values of the environment variables whose names say they are secrets (`*_API_KEY`…)',
+        ]
+      ),
+      text(
+        'To keep no prompt text at all, set `{"record": {"prompts": false}}` in `.looprig/config.json`: each prompt is then recorded by its length alone. That file is one `looprig trust` covers, so a change that switches recording off is asked about.'
+      ),
+      note(
+        'It goes by shape, never by how random something looks, so a secret of no recognisable shape that is not in your environment is kept. Treat this as what lowers the risk, not as proof the record holds no secret. One that does get in can only be dealt with by changing it. The log of a sandbox run (`~/.looprig/logs/`) is whatever the run printed, and is not filtered.'
+      )
+    ),
+    topic(
+      'security-record',
+      'A record built to show an edit',
+      text(
+        'Every state change is one ledger event, and each event carries the hash of the one before. An edited event breaks every hash after it.'
+      ),
+      code(
+        'sh',
+        [
+          'looprig ledger verify                          # the chain is intact; prints the head',
+          'looprig ledger verify --expect-head 9f2c…e41a  # and still holds the head you kept',
+          'looprig conformance                            # nine numbered checks',
+        ].join('\n')
+      ),
+      table(
+        ['Check', 'What it checks'],
+        ['`C01`', 'The ledger is intact'],
+        [
+          '`C02`',
+          'No run advanced or completed while an enforced gate was failing',
+        ],
+        ['`C03`', 'Every completed run was completed by a recorded decision'],
+        [
+          '`C04`',
+          'Approvals, rejections, break-glass and re-pins were not made by an agent',
+        ],
+        [
+          '`C05`',
+          'Every record in a table has its ledger event, and the reverse',
+        ],
+        [
+          '`C06`',
+          'Every rendered artifact is unedited and reproduces from its recorded data',
+        ],
+        [
+          '`C07`',
+          'Every live run is still judged by the loop, policy and gates it started with',
+        ],
+        [
+          '`C08`',
+          'Every accepted change to an invariant file was made under a break-glass',
+        ],
+        [
+          '`C09`',
+          'Every human-only action since an approver was enrolled is validly signed',
+        ]
+      ),
+      note(
+        'The chain shows the events agree with each other. It cannot show they are the events you had last week: someone who can write the file can rebuild the whole chain. Keep a head hash somewhere the store’s writers cannot reach (a commit message, a ticket, a report in git) and check it with `--expect-head`.'
+      )
+    ),
+    topic(
+      'security-signing',
+      'Signing what you approve',
+      text(
+        'By default an approval is recorded with a name and nothing behind it. To have yours signed, create a key once per machine and enroll it in each repository:'
+      ),
+      code(
+        'sh',
+        [
+          'looprig key init      # an Ed25519 key in ~/.looprig/keys; give it a passphrase',
+          'looprig key enroll    # adds your public key to .looprig/approvers.json; commit it',
+        ].join('\n')
+      ),
+      text(
+        'From then on `approve`, `reject`, `break-glass` and `repin` are signed. The signature covers what was done and the hash of the event before it, which is meant to keep it from being forged without the key, altered, or copied to another place in the ledger.'
+      ),
+      table(
+        ['Your key has', 'What a signature shows'],
+        [
+          'A passphrase',
+          'The action was made by someone who typed the passphrase. looprig asks for it at the terminal each time and takes it from nowhere else: no option, variable or pipe',
+        ],
+        [
+          'No passphrase',
+          'Only that the key was used, by anything that could read the file. An agent with a shell can read it',
+        ]
+      ),
+      text(
+        'What a passphrase does not stop is an agent that watches you type it, or that replaces the program you type it into. Keeping that out means keeping the agent off your machine: [run the harness in the sandbox](#security-sandbox-harness).'
+      )
+    ),
+    topic(
+      'security-scans',
+      'Security review of the work itself',
+      text(
+        'Security is a phase of every code flow. Each reviews its change against all ten OWASP Top 10:2025 categories and runs three scanners, which must come back clean:'
+      ),
+      table(
+        ['Tool', 'Checks'],
+        [
+          '[Semgrep](https://github.com/semgrep/semgrep) CE',
+          'Security bugs in the code',
+        ],
+        [
+          '[Trivy](https://github.com/aquasecurity/trivy)',
+          'Vulnerable dependencies, secrets, insecure configuration',
+        ],
+        [
+          '[Gitleaks](https://github.com/gitleaks/gitleaks)',
+          'Secrets committed to the repository',
+        ]
+      ),
+      bullets(
+        'looprig does not install them. A scanner that is missing fails its gate; it is never taken as “no findings”.',
+        'The `security` flow assesses a whole codebase: scope and ASVS level, threat model, scans, a manual OWASP Top 10 review, findings, a remediation plan, regression tests, the fixes, a re-scan, and a person’s sign-off.',
+        'The `product-idea` flow lists the data, the privacy duties and the abuse cases before a brief is written.',
+        'The written review, the findings and the audit verdict are the agent’s word, and their gates say so: they check form, not truth. The scanners and the tests are what looprig saw itself, and a clean scan shows only that these tools found nothing.'
+      ),
+      text(
+        '[Set up, change or do without the scanners](#howto-scanners) has the commands.'
+      )
+    ),
+    topic(
+      'security-dashboard',
+      'What the dashboard answers, and to whom',
+      bullets(
+        'It listens on `127.0.0.1` only.',
+        'It answers `GET` and nothing else. Nothing can be approved, started or changed through it.',
+        'It shows the record only to a page opened from the address `looprig view` prints. That address carries a key made anew each time the viewer starts; the page keeps it as a cookie no script can read, and without it nothing of the record is answered. That is meant to keep another program on your machine that finds the port from reading the record.',
+        'It refuses a request whose `Host` header is not `127.0.0.1` or `localhost` at its port, a measure against a web page elsewhere reading it by pointing a name of its own at your machine.',
+        'Whatever path is asked for, it serves only its own page, script, stylesheet and typefaces.',
+        'It reads only the repository it was started in, that repository’s checkouts, and the repositories you put on your list. It never searches the disk for projects.'
+      )
+    ),
+    topic(
+      'security-a2a',
+      'Agents that call from outside',
+      text(
+        '`looprig a2a` lets an agent that is not looprig’s send a message to one of the project’s agents over the Agent2Agent protocol. It is a narrow door:'
+      ),
+      bullets(
+        '**Every token is one named caller’s.** `looprig a2a --caller reviewer` makes a token for `reviewer`. There is no token that is everyone’s, and the server does not start without a caller. Tokens are kept in `.looprig/state/a2a.json`, which is not committed, and are never printed.',
+        '**A caller sees only its own tasks.** A task is kept for the caller whose token sent it: no other caller can read, list or cancel it, and the ledger says which caller passed a message on (`a2a:caller:<name>`).',
+        '**A caller can ask, and nothing more.** It can have text passed to an agent and read what comes back. It cannot approve, advance or change a run, and nothing from outside is passed to the names `human` or `a2a`.',
+        '**It stays on this machine.** It listens on `127.0.0.1` only, refuses a request whose `Host` is not that address, and refuses any request with an `Origin`: no web page is a caller.',
+        '**There is an end to what it holds:** 64 tasks waiting at once, and 2,000 in one run of the server.'
+      ),
+      note(
+        'Two agents handed the same caller’s token cannot be told apart: give each its own. The tokens are in a file of the repository’s own (`.looprig/state/a2a.json`), so an agent working in that repository on this machine can read them and call as any caller: a token tells outside callers apart, not the agents already here. What comes back from an agent is that agent’s claim, not proof that anything was done.'
+      )
+    ),
+    topic(
+      'security-server',
+      'A server that is the looprig you built',
+      bullets(
+        '**A running MCP server refuses once looprig is rebuilt or upgraded under it** (`E_STALE_SERVER`), saying how to get a current one. A server keeps the code it started with, so without this an old server would go on judging gates by rules you have since fixed.',
+        '**A store that is not looprig’s own is refused when it is opened:** one that lacks the triggers that keep the ledger from being edited, or holds a trigger or a view looprig did not make. A database file can arrive inside a clone.',
+        '**Programs are found on the `PATH`, never in the repository.** looprig starts `git`, `docker` and the like by absolute path, so a `git.exe` an agent leaves in the working directory is not what runs.',
+        '**looprig’s own calls to git run nothing the repository names:** its `core.fsmonitor`, hooks, filter drivers and `textconv` are ignored.',
+        '**Saying “this is the sandbox” takes more than a variable.** Inside the sandbox looprig does not ask for `looprig trust` again and sends a gate’s command to your machine to be run. Both would be shortcuts on your own machine, so looprig takes itself to be in the sandbox only where `LOOPRIG_SANDBOX` is set and the image’s own marker file is there, which only root can make. Setting the variable in a shell changes nothing, and `LOOPRIG_RUNNER` is ignored outside the image.'
+      )
+    ),
+    topic(
+      'security-sandbox',
+      'The sandbox, and its two uses',
+      text(
+        'The sandbox is a Docker container that holds looprig and one repository, and nothing else of yours. It has two uses, and neither needs an API key.'
+      ),
+      table(
+        [
+          'Use',
+          'What runs in the container',
+          'What it is meant to keep from the agent',
+        ],
+        [
+          '[The record in the sandbox](#security-sandbox-record)',
+          'looprig’s MCP server and its database. Your harness stays on your machine',
+          'A file path to the record, so the database is not edited in passing',
+        ],
+        [
+          '[The harness in the sandbox](#security-sandbox-harness)',
+          'The harness itself, and looprig',
+          'Your home directory: signing keys, harness logins, SSH keys, your terminal',
+        ]
+      ),
+      code(
+        'sh',
+        'looprig sandbox build      # once: the image (Node, git, looprig, Claude Code)'
+      ),
+      note(
+        'Tested on Docker Desktop for Windows only. The first use has served real Claude Code sessions. **One harness has worked inside the container, once:** Claude Code, logged in there, wrote a file that came back as a branch and called looprig’s server. The other harnesses have not.'
+      )
+    ),
+    topic(
+      'security-sandbox-record',
+      'Keep looprig’s record in the sandbox',
+      code(
+        'sh',
+        [
+          'looprig setup --sandbox                 # a new repository',
+          'looprig sandbox on && looprig update    # one already set up',
+          'looprig sandbox off                     # go back',
+        ].join('\n')
+      ),
+      text(
+        'Either writes `.looprig/sandbox.json`, which says the record is kept in the sandbox, and an MCP entry that makes the harness start the server there. Every tool call the agent makes is served in the container, and the loop state, evidence, ledger and memory are kept in a Docker volume, `looprig-state-<id>`, one per repository. From then on `looprig status` in your terminal, the hooks and the agent’s tools all read that one record.'
+      ),
+      bullets(
+        '**Commands, and `git`, run on your machine.** A gate’s command, and what `looprig observe` runs, is run in the repository with your own tools. looprig in the sandbox asks the looprig that started it to run the command, and records the result.',
+        '**A custom gate runs in the sandbox**, because it is code looprig loads: one that starts programs itself finds Linux and the image’s tools, not yours.',
+        '**You approve from your own terminal.** `approve`, `reject`, `break-glass` and `repin` run in a container of their own that ends with the command, is given your key directory to read and nothing to write, and has no network.',
+        '**Your record so far comes along.** `sandbox on` copies `.looprig/state/` into the volume before switching, and refuses to switch if it cannot. `--fresh` starts a new record.',
+        '**The repository does not choose the image.** `.looprig/sandbox.json` says only that the record is kept in the sandbox; one that names an image is refused. The image is the one `looprig sandbox build` made, unless you name another with `sandbox on --image`, which is kept in your own looprig directory. Docker is never asked to fetch one.',
+        '**looprig’s own containers are given your repository read-only,** but for the folders its reports are written to, and they are given none of your harness’s keys.',
+        '**Hooks cost a little more:** about 0.3 s against 0.2 s, answered by a helper container that is left running. `looprig sandbox stop` stops it.',
+        '**The dashboard shows the sandbox’s record**, from a container of its own with its port published on this machine only.'
+      ),
+      note(
+        'It is a guardrail, not a wall. An agent on your machine that can run `docker` can reach the volume. What this stops is an agent editing the database file in passing.'
+      )
+    ),
+    topic(
+      'security-sandbox-harness',
+      'Run the harness in the sandbox too',
+      text(
+        'An agent on your machine runs as you: it can read your signing key, watch your terminal and change any program you run. Running the harness itself in the container is meant to keep it away from that. It lowers the risk and does not remove it: read [What the sandbox does not do](#security-sandbox-limits) before you give a harness permissive flags there.'
+      ),
+      code(
+        'sh',
+        [
+          'looprig sandbox build --harness claude --harness codex',
+          'looprig sandbox scan                     # known vulnerabilities in the image, with Trivy',
+          'looprig sandbox run -- claude            # log in once, with /login',
+          'looprig sandbox run -- claude --mcp-config /opt/looprig/mcp.json --strict-mcp-config',
+          'looprig sandbox run --network allow -- claude   # reach the model’s hosts and nothing else',
+        ].join('\n')
+      ),
+      table(
+        ['The container gets', 'Detail'],
+        [
+          'A copy of the repository',
+          'At `/workspace`: what is committed, and the work you have not committed yet as one commit on top. Your repository and its `.git` are never mounted, and what the run commits comes back as a new branch (`--branch <name>`). The copy has your git name and email, so its commits are made as you, and no other setting of yours. `--committed-only` leaves uncommitted work behind; `--include .env` copies in a file git ignores; `--in-place` mounts the repository itself. Nothing else of the host: not your home directory',
+        ],
+        [
+          'A home of its own',
+          'The Docker volume `looprig-sandbox-home`. A harness you log in there stays logged in. `--home none` gives an empty one each time',
+        ],
+        [
+          'Keys only if you set them',
+          '`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY`, and anything named with `--env NAME`',
+        ],
+        [
+          'Limits',
+          'No Linux capabilities, no gaining privileges, not root, 4 GB of memory, 512 processes and 2 processors (`--memory`, `--pids`, `--cpus`). A run that does nothing for 60 minutes is stopped (`--idle <minutes>`; `0` never)',
+        ],
+        [
+          'A log',
+          'What the run printed is kept in your own looprig directory, `~/.looprig/logs/`, when the container is removed: the newest twenty runs to a repository. Not for a session you sat at a terminal for, which is a screen with what you typed on it',
+        ],
+        [
+          'The image',
+          'Its own files are read-only; the container writes to the repository, its volumes and a temporary directory in memory. `--writable-root` leaves the image writable',
+        ],
+        [
+          'Network',
+          'A Docker network of looprig’s own, set up so that one container does not reach another. On it the container still reaches the internet, this machine’s services and your local network. `--network allow` lets it reach only the hosts its harness calls, and those you add with `--allow-host`, through a proxy that is its one way out. `--network none` cuts it off',
+        ],
+        [
+          'looprig',
+          '`looprig` and `looprig-mcp` on the `PATH`, and an MCP entry at `/opt/looprig/mcp.json`',
+        ]
+      ),
+      text(
+        'On a copy, your own repository is not mounted: you read the branch it comes back as, and looprig names the files on it that your machine would run once merged. With `--in-place`, what is mounted read-only, and what is only reported:'
+      ),
+      bullets(
+        '**The files your machine runs afterwards** are mounted read-only: looprig’s loop definitions, custom gates, artifact templates, policy, routes and approvers; each harness’s hook and MCP settings; and git’s configuration and hooks. `--writable-definitions` leaves them writable, for a run whose work is to edit a loop.',
+        '**What was created is named.** A file of that kind that did not exist cannot be mounted, so the agent can create one. When the run ends, `sandbox run` lists every such file that was created or changed, and says to read it before you run anything.',
+        '**A `.git` that must stay writable can be got round,** by renaming the folder and making another. That is found out when the run ends, not stopped, which is why a copy is what a run gets unless you ask for `--in-place`.'
+      ),
+      text('About the image:'),
+      bullets(
+        '**What goes into it is chosen:** each harness at a version looprig names, on a base image named by its digest. Debian’s packages, those already in the base image included, come from Debian’s dated archive as it stood on a day looprig names, and npm itself is replaced by a version looprig names.',
+        '**Install scripts do not run as root.** npm installs as the image’s unprivileged user, and what it installed is made root’s afterwards.',
+        '**The image that runs is the one that was built.** `sandbox build` records the image’s own identity, every sandbox is started from it, and a name found to lead to another image is refused.',
+        '**It can be scanned:** `looprig sandbox scan` runs Trivy, which you install yourself, over the image.'
+      ),
+      text(
+        'A run on a copy keeps its record in the sandbox’s own volume, where `looprig status` on your machine does not look: when the run ends, looprig tells you if a run there waits on you and how to answer it (`looprig sandbox on`, then `looprig status` and `looprig approve`). With `--in-place` and its default `--state bind` the sandbox uses the repository’s own store, and every looprig command on the host is refused until it exits; `--state volume` keeps the record in the sandbox’s volume instead.'
+      )
+    ),
+    topic(
+      'security-sandbox-driver',
+      'Driving a run with nobody there',
+      text(
+        '`looprig run` starts a harness round after round, in its own ask-nothing mode, and has looprig judge the run’s gates after each round. It is the one place looprig itself gives a harness its “skip permissions” switch, so it is held to the sandbox:'
+      ),
+      code(
+        'sh',
+        'looprig run --loop change --goal "Fix the flaky retry test" --network allow'
+      ),
+      bullets(
+        '**Only in the sandbox, on a copy.** There is no way to drive a harness on your machine itself, and `looprig drive`, which does the rounds, refuses to run anywhere but the container.',
+        '**Only a person starts it.** It is refused inside an agent process, like `approve`.',
+        '**A driven round approves nothing.** A run that escalates, or reaches an approval, waits for you.',
+        '**It ends.** After 10 rounds unless `--rounds` says (50 at most), or an hour to a round. A round that ends with an error ends the drive and is not judged, so a harness that is not logged in does not spend the run’s attempts.',
+        '**The work comes back as a branch,** to read before you take it.'
+      ),
+      note(
+        'Its rounds, the judging and the branch were run in a real container with Claude Code, through two small loops. **No other harness has been driven by it.** On the default network a driven agent can send what is in the copy anywhere, and `looprig run` says so each time it starts on it; `--network allow` is the list of hosts its harness needs.'
+      )
+    ),
+    topic(
+      'security-sandbox-limits',
+      'What the sandbox does not do',
+      bullets(
+        '**It does not make the agent’s own work safe to run.** A gate’s command such as `npm test` runs the tests and scripts the agent wrote, and for a repository that keeps its record in the sandbox looprig runs that command on your machine. Read the work (`git diff`) as you would anyone’s.',
+        '**The network is open unless you ask for the list.** On the default network, what is in the copy, and any key you pass in, can be sent anywhere. `--network allow` is the list; it is not the default because only Claude Code has been run through its proxy. `--network none` cuts it off.',
+        '**looprig’s own containers mount the repository itself, read-only.** The helper that answers hooks, the MCP server and the viewer serve a harness working in your repository, so they see it and not a copy. It is read-only to them, but for the folders looprig’s reports are written to. A command you type yourself, such as `looprig setup`, runs in a container of its own that can.',
+        '**The list of hosts is not a list of what may be sent.** `--network allow` decides which hosts are reached, and the proxy never sees inside a connection. An agent can still send what is in the copy to a host on the list: to the model’s own service under another account’s key, say. Keep out of the copy what must not leave (`--include .env` puts it in), and pass in no key the run does not need.',
+        '**git runs more than looprig switches off.** looprig’s own calls ignore a repository’s `core.fsmonitor` and hooks, but a filter named in `.gitattributes` still runs when you run git yourself.',
+        '**A clone of looprig itself** gives the agent the program too.',
+        '**An agent that can run `docker` on your machine** can reach the volumes.'
+      )
+    ),
+    topic(
+      'security-checklist',
+      'A checklist of the measures',
+      steps(
+        'Install the hooks (`looprig setup` does), so rules are checked as the agent works, not only at the gate. `looprig doctor` confirms it.',
+        'Put secrets, lockfiles and production configuration under `invariants.protect`.',
+        'Use `"observed": true` with `commands` wherever a gate rests on a command having passed.',
+        'End every loop that ships something with an `approval` gate.',
+        'Create a signing key **with a passphrase** and enroll it.',
+        'Run `looprig trust` only after reading what it lists, and again whenever it asks.',
+        'Set `"decisionsRequireApproval": true` where an agent’s decisions should wait for you.',
+        'Keep the record in the sandbox: `looprig sandbox on`.',
+        'Run an agent you give permissive flags to in the sandbox, on a copy (`looprig sandbox run`), with `--network allow` once your harness works through it. Scan the image first: `looprig sandbox scan`.',
+        'Give each outside agent a token of its own: `looprig a2a --caller <name>`.',
+        'Keep a ledger head hash outside the repository’s reach, and run `looprig conformance` before you trust a run’s result.',
+        'Install the scanners, and read the diff before you run what the agent wrote.'
+      )
+    ),
+  ],
+};

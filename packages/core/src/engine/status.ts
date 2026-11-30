@@ -1,0 +1,86 @@
+import {and, desc, eq, gt} from 'drizzle-orm';
+
+import {type Phase} from '../loop/definition.js';
+import {approvals, type RunRow} from '../store/schema.js';
+
+import {
+  MAIN_CURSOR,
+  findRun,
+  lastResults,
+  outputsFor,
+  pendingDecisions,
+  phaseEntry,
+  pinDrift,
+  readCursor,
+  type EngineContext,
+  type RunStatusView,
+} from './context.js';
+import {invariantView} from './invariants.js';
+import {turnOf} from './roles.js';
+
+function currentResults(
+  ctx: EngineContext,
+  run: RunRow,
+  phase: Phase
+): ReturnType<typeof lastResults> {
+  const results = lastResults(ctx, run, phase);
+  const approvalGates = new Set(
+    phase.gates.filter(gate => gate.type === 'approval').map(gate => gate.id)
+  );
+  if (!results.some(result => !result.pass && approvalGates.has(result.gate))) {
+    return results;
+  }
+  const granted = ctx.store.db
+    .select({by: approvals.by})
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.runId, run.id),
+        eq(approvals.phase, phase.id),
+        gt(approvals.eventSeq, phaseEntry(ctx, run.id, phase.id).seq)
+      )
+    )
+    .orderBy(desc(approvals.id))
+    .limit(1)
+    .get();
+  if (granted === undefined) return results;
+  return results.map(result =>
+    approvalGates.has(result.gate)
+      ? {...result, pass: true, message: `Approved by ${granted.by}.`}
+      : result
+  );
+}
+
+export function readStatus(
+  ctx: EngineContext,
+  cursorId = MAIN_CURSOR
+): RunStatusView {
+  const cursor = readCursor(ctx, cursorId);
+  const run =
+    cursor.runId === null
+      ? null
+      : (findRun(ctx.store.db, cursor.runId) ?? null);
+  const loop = run === null ? null : (ctx.loops.get(run.loop) ?? null);
+  let phase: Phase | null = null;
+  if (run !== null && loop?.hash === run.loopHash) {
+    phase = loop.phases[run.phaseIndex] ?? null;
+  }
+  return {
+    cursor,
+    run,
+    loop,
+    phase,
+    drift:
+      run === null || loop === null || phase === null
+        ? null
+        : pinDrift(ctx, run, loop),
+    invariants: invariantView(ctx, run),
+    lastResults:
+      run === null || phase === null ? [] : currentResults(ctx, run, phase),
+    outputs: run === null ? {} : outputsFor(ctx, run.id),
+    pendingDecisions: run === null ? [] : pendingDecisions(ctx, run.id),
+    maxAttempts: (phase?.onFail?.retry ?? ctx.policy.retry) + 1,
+    maxIterations: loop?.budget.maxIterations ?? ctx.policy.maxIterations,
+    turn: run === null || phase === null ? null : turnOf(ctx, run, phase),
+  };
+}

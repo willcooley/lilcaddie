@@ -1,0 +1,11 @@
+{
+  "gate": "ids-traced",
+  "why": "The plan covers every acceptance criterion. It refers to them in running prose, so each id sits next to a comma, a bracket or a full stop, and one is mentioned twice. An id beside punctuation is still that id.",
+  "seen": "seed",
+  "options": {"from": "spec", "ids": "AC", "in": ["plan"]},
+  "outputs": {"slug": "csv-export"},
+  "files": {
+    "docs/features/csv-export/spec.md": "## Acceptance criteria\n- AC-1 The file downloads.\n- AC-2 Dates are ISO 8601.\n- AC-10 Ten thousand rows export in under a second.\n",
+    "docs/features/csv-export/plan.md": "## Approach\nThe endpoint serves the download (AC-1), and formats every date on the way out, which is AC-2. Streaming keeps it fast: AC-10. See AC-1, again, for the headers.\n"
+  }
+}

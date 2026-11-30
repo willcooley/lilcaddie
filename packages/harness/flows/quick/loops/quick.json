@@ -1,0 +1,136 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "quick",
+  "description": "A small change, start to approval: one page saying what and why, the change with its tests, the security scanners, and a person's approval. For work of at most 10 files that touches no dependency, migration, deployment or secret; a gate measures that, and anything larger goes to the feature or bug flow.",
+  "budget": {
+    "maxIterations": 30
+  },
+  "phases": [
+    {
+      "id": "plan",
+      "title": "Plan",
+      "skill": "looprig-quick-plan",
+      "instructions": "Say what this change is on one page. Choose a slug and set it as the `slug` output first, then write docs/changes/<slug>/change.md with three sections: \"What changes\", \"Why\", and \"Done when\" (numbered AC-1, AC-2, …: things a test can check). Change no code yet.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for the change, e.g. fix-plus-sign-login. It names the change's folder."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "changes",
+            "doc": "change",
+            "sections": ["What changes", "Why", "Done when"],
+            "ids": "AC",
+            "minIds": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Build",
+      "skill": "looprig-quick-build",
+      "instructions": "Make the change described in docs/changes/<slug>/change.md, and a test for each acceptance criterion. Keep it small: at most 10 files, and no dependency, migration, deployment or secret file. The gate measures this from git, and runs the tests itself.",
+      "allow": ["**"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "change-size",
+          "options": {
+            "maxFiles": 10,
+            "ignore": ["docs/changes/"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "changes",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "check",
+      "title": "Check",
+      "skill": "looprig-quick-check",
+      "instructions": "Read the whole diff of this change once more, as someone who did not write it. The gate runs the security scanners the project has set and requires them clean. Record one evidence record of kind \"checked\" saying what you read and what you looked for.",
+      "allow": ["**"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "security-scan",
+          "options": {
+            "area": "changes",
+            "tools": [
+              {
+                "name": "semgrep",
+                "command": "__SAST_COMMAND__"
+              },
+              {
+                "name": "trivy",
+                "command": "__SCA_COMMAND__"
+              },
+              {
+                "name": "gitleaks",
+                "command": "__SECRETS_COMMAND__"
+              }
+            ],
+            "mode": "clean"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "checked"
+        },
+        {
+          "type": "custom",
+          "name": "change-size",
+          "options": {
+            "maxFiles": 10,
+            "ignore": ["docs/changes/"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "changes",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "build"
+        }
+      }
+    },
+    {
+      "id": "ship",
+      "title": "Ship",
+      "skill": "looprig-quick-ship",
+      "instructions": "The change is made and checked. Show the person what changed, against each acceptance criterion, and end your turn. Only a human approves.",
+      "gates": [
+        {
+          "type": "approval"
+        }
+      ]
+    }
+  ]
+}

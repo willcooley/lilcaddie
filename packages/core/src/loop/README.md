@@ -1,0 +1,111 @@
+# loop
+
+What a loop is, how its gates are judged, and what happens after they are.
+Nothing here touches the database: these are parsers and pure functions, and
+the engine supplies the data they need.
+
+| Module           | Holds                                                                                                            |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `definition.ts`  | The zod schema for a loop file; `parseLoop` normalizes it                                                        |
+| `gates.ts`       | `evaluateGates`: one function per gate type, plus `execCommand`                                                  |
+| `policy.ts`      | `decideAfterGates`, `classifyDecision`: bounded autonomy                                                         |
+| `remote_exec.ts` | The asking side: `withCommandRunner`, `execOnRunner`, `gitOnRunner` send a command or a git question to a runner |
+| `runner.ts`      | The answering side: `startCommandRunner` runs them on the host, for looprig in the sandbox                       |
+
+Where a runner is named (`LOOPRIG_RUNNER`, or `withCommandRunner`),
+`execCommand` does not start the command itself: the runner does. Only
+inside the sandbox image (`inSandbox`): anywhere else a named runner is
+ignored and the command is run here, since a runner's answer is taken as
+what the command did.
+
+## From a file to a decision
+
+```
+.looprig/loops/bugfix.json
+   │  parseLoop        unknown keys rejected, defaults filled in, definition hashed
+   ▼
+Loop { name, hash, phases: [ Phase { gates, outputs, protect, onFail } ] }
+   │  evaluateGates(context, phase.gates)      every gate runs; none is skipped
+   ▼
+GateResult[] { gate, pass, evaluated, enforced, message }
+   │  decideAfterGates({allPass, unjudged, repeats, attempt, ...})     pure
+   ▼
+GateDecision: advance | complete | retry | goto | escalate | abort
+```
+
+A loop is data only. It is hashed when parsed, and a run records that hash, so
+the ledger shows which version of a loop ran, and a run refuses to continue if
+its definition changed underneath it.
+
+## Gate types
+
+| Type        | Passes when                                                        |
+| ----------- | ------------------------------------------------------------------ |
+| `command`   | The command exits with `expectExit` (default 0) before `timeoutMs` |
+| `file`      | A path matches the glob (or, with `absent`, none does)             |
+| `grep`      | The pattern is found in the files (or, with `absent`, is not)      |
+| `evidence`  | At least `min` records of `kind` exist in this phase or run        |
+|             | With `observed`: runs looprig saw exit as expected, still fresh    |
+|             | With `commands` too: only a run of exactly one of those commands   |
+| `output`    | A declared output is set and valid. Added for you per output       |
+| `unchanged` | The paths match their hashes from phase entry. Added by `protect`  |
+| `scope`     | Nothing outside the paths changed in the phase. Added by `allow`   |
+| `approval`  | A human approved this phase                                        |
+| `artifact`  | The artifact was rendered and the file is unedited                 |
+| `custom`    | A function registered under that name returns `{pass, message}`    |
+
+A phase's `by` and `apartFrom` say whose the phase is. They add no gate:
+an agent the phase is not for is refused before anything is judged, in
+`../engine/roles.ts`. `parseLoop` checks only that `apartFrom` names other
+phases of the loop.
+
+## Rules for gates
+
+- **A gate fails closed.** Throwing, timing out or returning something
+  malformed is a failure. Nothing unevaluated ever counts as passed.
+- **A gate has three outcomes.** Passed, failed, or could not be judged
+  (`evaluated: false`): a missing tool, no baseline, no git repository. The
+  third still fails closed. It exists so the policy can tell "do the work
+  again" from "nothing you do will change this": the first spends an
+  attempt, the second escalates at once.
+- **A gate may be observed before it is enforced.** `"mode": "observe"`
+  evaluates and records a gate and marks its result `enforced: false`, which
+  never blocks. `gatesPass` and `blocks` are the one definition of "blocks".
+- **A new gate field is optional and has no default.** A default would be
+  written into every normalized gate, change every loop's hash, and strand
+  every run in progress. `definition.test.ts` pins a hash to catch it.
+- **A failure message is a prompt.** It is shown to the agent verbatim, so it
+  says what is wrong and what to do next.
+- **Gates read through `GateContext`,** never the database. That is what
+  keeps them testable with a plain object.
+
+## Adding a gate type
+
+1. Add its schema to the union in `definition.ts`. If it reads only the
+   repository, add it to `statelessGateSchema` too, and the orchestrator may
+   use it in a route condition.
+2. Add its case to the evaluator in `gates.ts`. The `switch` is exhaustive, so
+   the compiler points at it.
+3. Describe it for the agent in `../engine/describe.ts` (`describeGate`).
+4. Test both directions in `gates.test.ts`, including the failure message.
+
+## Custom gates
+
+A `custom` gate names a function in the `GateRegistry` handed to
+`evaluateGates`. This folder does not know where the registry comes from;
+`../project/custom_gates.ts` builds it from `.looprig/gates/*.mjs`. What a
+gate returns is parsed against `gateOutcomeSchema`, never trusted, so a gate
+that forgets to return a result fails instead of passing.
+
+## The policy
+
+`DEFAULT_POLICY` is retry 3, then escalate, at most 30 gate evaluations per
+run; decisions below 0.5 confidence or marked one-way wait for a human. Its
+breaker, `stallAfter`, is off: set, it escalates a phase that has failed that
+many times running with the same gates and the same messages. Its token
+budget, `maxTokens`, is off too: set, a failing phase escalates once the run
+has used that many tokens as the hooks recorded them, counted since the run
+started or a person last approved it. The engine reads the count only where
+a budget is set, and a budget that is off is left out of what a run pins. A
+project overrides it in `.looprig/config.json`, and a phase overrides retry
+and `then` with `onFail`.

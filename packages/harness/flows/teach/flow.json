@@ -1,0 +1,20 @@
+{
+  "name": "teach",
+  "description": "Teach a cheaper model to match a stronger one: benchmark an instruction file with a teacher model, then rewrite it until a student model scores the same.",
+  "include": ["../shared"],
+  "variables": {
+    "teacher_command": {
+      "description": "The command that runs the TEACHER model on one task: the stronger model whose score is the bar. looprig replaces {prompt} with a file holding the instructions and then the task ({instructions} and {input} hold each alone), and takes what the command prints as the answer; if the command names {answer}, it reads the answer from that file instead. Run it with no tools, so the model cannot read the other answers in the repository.",
+      "default": "claude -p --model claude-fable-5-2 --tools \"\" < {prompt}"
+    },
+    "student_command": {
+      "description": "The command that runs the STUDENT model on one task: the cheaper model being taught. The same placeholders as teacher_command.",
+      "default": "claude -p --model claude-haiku-5-5 --tools \"\" < {prompt}"
+    },
+    "judge_command": {
+      "description": "Optional. The command that runs the model which grades answers to tasks that have a rubric. The same placeholders. Empty means the teacher command.",
+      "default": ""
+    }
+  },
+  "next": "Start it with: looprig start teach --goal \"<the instruction file to teach>\"  (or /looprig-teach <the instruction file> in your harness). looprig runs the teacher and student commands itself, once per task: check both in .looprig/loops/teach.json first."
+}

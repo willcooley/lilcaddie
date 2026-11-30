@@ -1,0 +1,32 @@
+# @looprig/shared
+
+Primitives every other looprig package builds on. No runtime dependencies, and
+it imports nothing else from this repository.
+
+| Module           | Holds                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `errors.ts`      | `LooprigError` (code + hint), `errorChain`, `assertNever`                                     |
+| `hash.ts`        | `sha256`, `canonicalJson` (stable bytes for hashing)                                          |
+|                  | `describeValue`: a value as text for a message; never hashed                                  |
+| `ids.ts`         | Branded ids: `newId`, `parseId`                                                               |
+| `env.ts`         | The one registry of environment variables, and the clock                                      |
+| `glob.ts`        | Globbing, file hashing, `isInside` (path-escape check)                                        |
+| `text.ts`        | `truncate`, `tailLines`, `firstLine`, `stripBom`                                              |
+| `numbers.ts`     | `requireWhole`, `pageLimit`: checked page sizes and positions                                 |
+| `harness_ids.ts` | The supported harnesses, the hook events looprig understands, `PROJECT_DIR`, `NAME_PATTERN`   |
+| `theme.ts`       | The theme the command line and the viewer share: colours, what each means, as CSS and as ANSI |
+| `index.ts`       | The package's exports (the theme has its own entry, `@looprig/shared/theme`)                  |
+
+`canonicalJson` is what every ledger hash is made from, so its output is
+pinned by golden vectors in `vectors/canonical_json.json`: each input, the
+exact bytes it must give, and their SHA-256. A vector that stops passing
+means ledgers already written no longer verify. It refuses what JSON would
+silently turn into something else: `NaN` and `Infinity` (written as `null`),
+a `Map` or a `Set` (written as `{}`).
+
+**Add something here when** two packages need it and it has no opinion about
+loops, stores or harnesses. **Do not** add a dependency: this package staying
+dependency-free is what lets everything else import it.
+
+`env.ts` and `ids.ts` are the only modules in the repository allowed to read
+the clock, randomness or `process.env`; the lint config enforces that.

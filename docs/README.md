@@ -1,0 +1,49 @@
+# docs
+
+| Document                                                     | Read it when                                                                                                            |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| [`../README.md`](../README.md)                               | You want to set looprig up and use it                                                                                   |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md)                         | You want the design, the reasons behind it, and what is built                                                           |
+| [`ENGINEERING.md`](ENGINEERING.md)                           | You are about to change code here. It is binding                                                                        |
+| [`ROADMAP.md`](ROADMAP.md)                                   | You want to know what is agreed but not built, and in what order                                                        |
+| [`../CONTRIBUTING.md`](../CONTRIBUTING.md)                   | You want setup, where things go, and what to ask first                                                                  |
+| [`../AGENTS.md`](../AGENTS.md)                               | You are an agent working here; `CLAUDE.md` imports it                                                                   |
+| [`design/device-approval.md`](design/device-approval.md)     | You want to know how a run is approved from a phone, and why it is built as it is. Agreed and built                     |
+| [`design/away-queue.md`](design/away-queue.md)               | You want to know how accepted work is driven from the queue while you are away, and what was left out. Agreed and built |
+| [`design/standing-approval.md`](design/standing-approval.md) | You want to know how an approval page stays open while you are away, and what that does not prove. Agreed and built     |
+| `design/reference-js/`                                       | Never, for code: leftover notes from the first draft                                                                    |
+
+## Where the code is explained
+
+Every package and every folder of the engine has a README beside the code,
+saying what it holds, how data moves through it and how to add to it.
+
+| To understand                                             | Read                                                                       |
+| --------------------------------------------------------- | -------------------------------------------------------------------------- |
+| How the packages fit together                             | [`../README.md`](../README.md#how-it-works)                                |
+| The engine's folders and their dependencies               | `packages/core/README.md`                                                  |
+| The ledger and the tables                                 | `packages/core/src/store/README.md`                                        |
+| Loops, gates and the policy                               | `packages/core/src/loop/README.md`                                         |
+| How a run moves, and `advance` step by step               | `packages/core/src/engine/README.md`                                       |
+| Routing between loops                                     | `packages/core/src/orchestrator/README.md`                                 |
+| Memory                                                    | `packages/core/src/memory/README.md`                                       |
+| The work queue                                            | `packages/core/src/work/README.md`                                         |
+| The device server: a passkey enrolled, or approving a run | `packages/core/src/device/README.md`                                       |
+| The code map: indexing, languages, links                  | `packages/core/src/codemap/README.md`                                      |
+| What a session is told about the application              | `packages/core/src/profile/README.md`                                      |
+| Artifacts and the template language                       | `packages/core/src/artifact/README.md`                                     |
+| The activity record                                       | `packages/core/src/activity/README.md`                                     |
+| Messages between agents                                   | `packages/core/src/agent/README.md`                                        |
+| The hub: publishing messages to subscribers               | `packages/core/src/hub/README.md`                                          |
+| The A2A server: the agents, over the Agent2Agent protocol | `packages/core/src/a2a/README.md`                                          |
+| How project files become an engine                        | `packages/core/src/project/README.md`                                      |
+| How an MCP tool call flows                                | `apps/mcp/README.md`                                                       |
+| How a command line runs; adding a command                 | `apps/cli/README.md`, `apps/cli/src/commands/README.md`                    |
+| The built-in flows and their gates                        | `packages/harness/README.md`, `packages/harness/flows/`                    |
+| How a harness hook flows                                  | `packages/harness/README.md`                                               |
+| The live viewer, and the shared theme                     | `packages/viewer/README.md`                                                |
+| Errors, hashing, ids, env, text, the theme                | `packages/shared/README.md`                                                |
+| Helpers the test suites share                             | `packages/testing/README.md`                                               |
+| The one tsconfig and the one Oxlint config                | `packages/typescript-config/README.md`, `packages/oxlint-config/README.md` |
+| The Kotlin grammar built here                             | `packages/core/vendor/README.md`                                           |
+| Cases a gate once refused wrongly                         | `packages/harness/fixtures/false-blocks/README.md`                         |

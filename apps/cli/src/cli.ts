@@ -1,0 +1,487 @@
+import * as fs from 'node:fs';
+import {parseArgs} from 'node:util';
+import {
+  forTerminal,
+  describeFailure,
+  findProjectRoot,
+  loadSigner,
+  logActivity,
+  openProject,
+  openRecord,
+  signingKeyLocked,
+  trustProblem,
+  type Signer,
+} from '@looprig/core';
+import {
+  readSandboxImage,
+  readSandboxSetting,
+  toSandboxPaths,
+} from '@looprig/harness';
+import {
+  ENV,
+  LooprigError,
+  agentEnvMarker,
+  assertNever,
+  envFlag,
+  errorChain,
+  inSandbox,
+} from '@looprig/shared';
+import {
+  EXIT_ERROR,
+  EXIT_OK,
+  UsageError,
+  isHumanOnly,
+  requiresTrust,
+  type CliIo,
+  type Command,
+  type Parsed,
+  whoami,
+} from './command.js';
+import {JSON_OPTION, JSON_OPTIONS, printJson} from './json.js';
+import {PROJECT_COMMANDS} from './commands/project.js';
+import {INSTALL_COMMANDS} from './commands/install.js';
+import {SETUP_COMMANDS} from './commands/setup.js';
+import {UPDATE_COMMANDS} from './commands/update.js';
+import {VIEW_COMMANDS} from './commands/view.js';
+import {FLOW_COMMANDS} from './commands/flow.js';
+import {RUN_COMMANDS} from './commands/run.js';
+import {APPROVAL_COMMANDS} from './commands/approval.js';
+import {RECORD_COMMANDS} from './commands/record.js';
+import {MAP_COMMANDS} from './commands/map.js';
+import {ARTIFACT_COMMANDS} from './commands/artifact.js';
+import {LEDGER_COMMANDS} from './commands/ledger.js';
+import {SYNC_COMMANDS} from './commands/sync.js';
+import {HOOK_COMMANDS} from './commands/hooks.js';
+import {DRIVE_COMMANDS} from './commands/drive.js';
+import {SANDBOX_COMMANDS} from './commands/sandbox.js';
+import {TUNE_COMMANDS} from './commands/tune.js';
+import {askCommands} from './commands/ask.js';
+import {DOCTOR_COMMANDS} from './commands/doctor.js';
+import {HUB_COMMANDS} from './commands/hub.js';
+import {A2A_COMMANDS} from './commands/a2a.js';
+import {BUNDLE_COMMANDS} from './commands/bundle.js';
+import {CI_COMMANDS} from './commands/ci.js';
+import {AWAY_COMMANDS} from './commands/away.js';
+import {BRIEF_COMMANDS} from './commands/brief.js';
+import {REPORT_COMMANDS} from './commands/report.js';
+import {DEMO_COMMANDS} from './commands/demo.js';
+import {GATE_COMMANDS} from './commands/gate.js';
+import {CHECKOUT_COMMANDS} from './commands/checkout.js';
+import {DEVICE_COMMANDS} from './commands/device.js';
+import {FILES_COMMANDS} from './commands/files.js';
+import {WORK_COMMANDS} from './commands/work.js';
+
+export {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './command.js';
+export type {CliIo} from './command.js';
+
+const GROUPS: ReadonlyArray<
+  readonly [title: string, commands: Readonly<Record<string, Command>>]
+> = [
+  [
+    'Install looprig, set a repository up, and keep both working',
+    {
+      ...INSTALL_COMMANDS,
+      ...SETUP_COMMANDS,
+      ...DOCTOR_COMMANDS,
+      ...DEMO_COMMANDS,
+      ...askCommands(() => COMMANDS),
+      ...UPDATE_COMMANDS,
+    },
+  ],
+  ['Flows: ready-made ways of working, and your own', FLOW_COMMANDS],
+  [
+    'Definitions, and where things stand',
+    {
+      ...PROJECT_COMMANDS,
+      ...BRIEF_COMMANDS,
+      ...REPORT_COMMANDS,
+      ...GATE_COMMANDS,
+    },
+  ],
+  ['Run a loop', RUN_COMMANDS],
+  [
+    'The queue: work waiting to be done',
+    {...WORK_COMMANDS, ...CHECKOUT_COMMANDS, ...FILES_COMMANDS},
+  ],
+  ['What only a person decides', {...APPROVAL_COMMANDS, ...DEVICE_COMMANDS}],
+  ['Record what happened', RECORD_COMMANDS],
+  ['Know the code', MAP_COMMANDS],
+  [
+    'Watch the work, and let agents talk',
+    {
+      ...VIEW_COMMANDS,
+      ...AWAY_COMMANDS,
+      ...HUB_COMMANDS,
+      ...A2A_COMMANDS,
+    },
+  ],
+  [
+    'Check the record',
+    {
+      ...ARTIFACT_COMMANDS,
+      ...LEDGER_COMMANDS,
+      ...TUNE_COMMANDS,
+      ...CI_COMMANDS,
+      ...BUNDLE_COMMANDS,
+    },
+  ],
+  [
+    'Wire a harness in, and the sandbox',
+    {
+      ...SYNC_COMMANDS,
+      ...HOOK_COMMANDS,
+      ...SANDBOX_COMMANDS,
+      ...DRIVE_COMMANDS,
+    },
+  ],
+];
+
+const COMMANDS: Readonly<Record<string, Command>> = Object.fromEntries(
+  GROUPS.flatMap(([, commands]) => Object.entries(commands))
+);
+
+function isPlumbing(command: Command): boolean {
+  return /Called by a harness|Not for a person/.test(command.summary);
+}
+
+function opening(summary: string): string {
+  const sentences = summary.split(/(?<=[.!?])\s+/);
+  let shown = '';
+  for (const sentence of sentences) {
+    shown += `${shown === '' ? '' : ' '}${sentence}`;
+    if (shown.trim().length >= HELP_OPENING_CHARS) break;
+  }
+  return shown.trim() || summary;
+}
+
+const HELP_OPENING_CHARS = 28;
+
+function cliVersion(): string {
+  const manifest: unknown = JSON.parse(
+    fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+  );
+  return typeof manifest === 'object' &&
+    manifest !== null &&
+    'version' in manifest &&
+    typeof manifest.version === 'string'
+    ? manifest.version
+    : 'unknown';
+}
+
+function help(io: CliIo): void {
+  io.out('looprig — loops, gates and memory for coding agents');
+  io.out('');
+  io.out('Start here:');
+  io.out(
+    '  looprig install                    install looprig for you, in every repository'
+  );
+  io.out(
+    '  looprig demo                       see a loop run, in a temporary folder'
+  );
+  io.out('  looprig setup                      set this repository up');
+  io.out('  looprig doctor                     check it is set up to work');
+  io.out('  looprig start <loop> --goal "…"    start a piece of work');
+  io.out(
+    '  looprig status                     where it stands, and what to do now'
+  );
+  io.out('  looprig view                       watch it in a browser');
+  io.out(
+    '  looprig ask "<question>"           how to do something with looprig'
+  );
+  const width = Math.max(...Object.keys(COMMANDS).map(name => name.length));
+  const plumbing: string[] = [];
+  for (const [title, commands] of GROUPS) {
+    const shown = Object.entries(commands).filter(([name, command]) => {
+      if (isPlumbing(command)) plumbing.push(name);
+      return !isPlumbing(command);
+    });
+    if (shown.length === 0) continue;
+    io.out('');
+    io.out(`${title}:`);
+    for (const [name, command] of shown) {
+      io.out(`  ${name.padEnd(width)}  ${opening(command.summary)}`);
+    }
+  }
+  if (plumbing.length > 0) {
+    io.out('');
+    io.out(
+      `Run by a harness or by looprig itself, not by you: ${plumbing.join(', ')}.`
+    );
+  }
+  io.out('');
+  io.out(
+    'looprig <command> --help shows a command’s usage; looprig --version, the version.'
+  );
+  io.out(
+    'Exit codes: 0 ok · 1 error · 2 not yet (gates failing, not advanced).'
+  );
+}
+
+function resolve(
+  argv: readonly string[]
+): {name: string; command: Command; rest: string[]} | null {
+  const two = `${argv[0] ?? ''} ${argv[1] ?? ''}`;
+  if (Object.hasOwn(COMMANDS, two)) {
+    const command = COMMANDS[two];
+    if (command !== undefined) return {name: two, command, rest: argv.slice(2)};
+  }
+  const one = argv[0] ?? '';
+  if (Object.hasOwn(COMMANDS, one)) {
+    const command = COMMANDS[one];
+    if (command !== undefined) return {name: one, command, rest: argv.slice(1)};
+  }
+  return null;
+}
+
+interface Ended {
+  readonly code: number;
+  readonly failure?: {errorCode: string | undefined; errorMessage: string};
+  readonly record: boolean;
+}
+
+export async function runCli(
+  argv: readonly string[],
+  io: CliIo
+): Promise<number> {
+  if (argv.length === 0 || argv[0] === 'help' || argv[0] === '--help') {
+    help(io);
+    return EXIT_OK;
+  }
+  if (argv[0] === '--version' || argv[0] === 'version') {
+    io.out(cliVersion());
+    return EXIT_OK;
+  }
+  const found = resolve(argv);
+  const startedAt = performance.now();
+  let ended: Ended;
+  if (found === null) {
+    const message = `unknown command "${argv.slice(0, 2).join(' ')}".`;
+    io.err(`looprig: ${message}`);
+    io.err('Run `looprig help` for the list of commands.');
+    ended = {
+      code: EXIT_ERROR,
+      failure: {errorCode: undefined, errorMessage: message},
+      record: true,
+    };
+  } else {
+    ended = await execute(found, io);
+  }
+  if (
+    ended.record &&
+    found?.command.unrecorded !== true &&
+    !recordIsElsewhere(io)
+  ) {
+    const outcome = logActivity(
+      io.cwd,
+      {
+        source: 'cli',
+        name: found?.name ?? 'unknown',
+        args: found?.rest ?? argv,
+        ok: ended.failure === undefined,
+        ...ended.failure,
+        durationMs: performance.now() - startedAt,
+      },
+      `cli:${whoami()}`
+    );
+    if (!outcome.recorded && !outcome.noProject) {
+      io.err(`looprig: this command was not recorded: ${outcome.problem}`);
+    }
+  }
+  return ended.code;
+}
+
+async function unlockedSigner(
+  io: CliIo
+): Promise<(() => Signer | null) | undefined> {
+  if (!signingKeyLocked() || io.secret === undefined) return undefined;
+  const signer = loadSigner(
+    await io.secret('Passphrase for your signing key: ')
+  );
+  return () => signer;
+}
+
+function sandboxedProject(
+  io: CliIo
+): {root: string; image: string | undefined} | null {
+  if (io.inSandbox === undefined || inSandbox()) return null;
+  let root: string;
+  try {
+    root = findProjectRoot(io.cwd);
+  } catch {
+    return null;
+  }
+  const setting = readSandboxSetting(root);
+  return setting === null ? null : {root, image: readSandboxImage(root)};
+}
+
+function recordIsElsewhere(io: CliIo): boolean {
+  try {
+    return sandboxedProject(io) !== null;
+  } catch {
+    return true;
+  }
+}
+
+function hookPayloadForSandbox(raw: string, root: string): string {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+  return JSON.stringify(toSandboxPaths(payload, root));
+}
+
+const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
+  'advance',
+  'check',
+  'observe',
+  'route',
+  'artifact render',
+  'hook',
+]);
+
+const TRUST_HINT =
+  'A person reads what its loops and gates would run, then runs `looprig trust` in their own terminal.';
+
+async function runInItsSandbox(
+  found: {name: string; command: Command; rest: string[]},
+  io: CliIo
+): Promise<number | undefined> {
+  const {command} = found;
+  const isHook = found.name === 'hook';
+  if (command.needs === 'nothing' && !isHook) return undefined;
+  let project: ReturnType<typeof sandboxedProject>;
+  try {
+    project = sandboxedProject(io);
+  } catch (error) {
+    if (!isHook) throw error;
+    io.err(`looprig: ${errorChain(error)}`);
+    return EXIT_OK;
+  }
+  if (project === null || io.inSandbox === undefined) return undefined;
+  const argv = [...found.name.split(' '), ...found.rest];
+  if (RUNS_DEFINITIONS.has(found.name) && requiresTrust(io)) {
+    const problem = trustProblem(project.root);
+    if (problem !== null) {
+      if (isHook) {
+        io.err(`looprig: the hook did nothing. ${problem} ${TRUST_HINT}`);
+        return EXIT_OK;
+      }
+      throw new LooprigError(`Nothing was run. ${problem}`, {
+        code: 'E_UNTRUSTED',
+        hint: TRUST_HINT,
+      });
+    }
+  }
+  if (isHook && envFlag(ENV.gate)) return EXIT_OK;
+  if (!isHook) {
+    const human = agentEnvMarker() === undefined;
+    const keys = human && command.signs === true;
+    return io.inSandbox({...project, argv, human, keys});
+  }
+  try {
+    const raw = io.stdin === undefined ? '' : await io.stdin();
+    await io.inSandbox({
+      ...project,
+      argv,
+      input: hookPayloadForSandbox(raw, project.root),
+    });
+  } catch (error) {
+    io.err(
+      `looprig: the hook could not run in the sandbox: ${errorChain(error)}`
+    );
+  }
+  return EXIT_OK;
+}
+
+async function execute(
+  found: {name: string; command: Command; rest: string[]},
+  io: CliIo
+): Promise<Ended> {
+  const {command} = found;
+  let release: (() => void) | undefined;
+  try {
+    let parsed: Parsed;
+    try {
+      parsed = parseArgs({
+        args: found.rest,
+        options: {
+          ...command.options,
+          ...(command.json === true ? JSON_OPTIONS : {}),
+          help: {type: 'boolean'},
+        },
+        allowPositionals: true,
+        strict: true,
+      });
+    } catch (error) {
+      throw new UsageError(errorChain(error));
+    }
+    if (parsed.values['help'] === true) {
+      io.out(`${command.summary}\n\n  ${command.usage}`);
+      return {code: EXIT_OK, record: false};
+    }
+    if (isHumanOnly(command) && io.attended !== true) {
+      throw new LooprigError(
+        `\`looprig ${found.name}\` is for a person, and nobody is at a terminal here.`,
+        {
+          code: 'E_HUMAN_ONLY',
+          hint: 'If you are an agent: say what needs doing and end your turn; the person runs this themselves. If you are the person: run it in your own terminal, not through a pipe or a script.',
+        }
+      );
+    }
+    const elsewhere = await runInItsSandbox(found, io);
+    if (elsewhere !== undefined) return {code: elsewhere, record: false};
+    switch (command.needs) {
+      case 'nothing':
+        return {code: await command.run({io, args: parsed}), record: true};
+      case 'record': {
+        const record = openRecord(io.cwd);
+        release = () => {
+          record.close();
+        };
+        const code = await command.run({io, args: parsed, record});
+        return {code, record: true};
+      }
+      case 'project': {
+        const session = openProject(io.cwd, {
+          actor: `cli:${whoami()}`,
+          signer: command.signs === true ? await unlockedSigner(io) : undefined,
+          requireTrust: requiresTrust(io),
+        });
+        release = () => {
+          session.close();
+        };
+        const code = await command.run({
+          io,
+          args: parsed,
+          engine: session.engine,
+        });
+        return {code, record: true};
+      }
+      default:
+        return assertNever(command, 'command');
+    }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      io.err(`looprig: ${error.message}`);
+      io.err(`usage: ${command.usage}`);
+    } else {
+      const said = errorChain(error);
+      io.err(`looprig: ${found.name === 'hook' ? said : forTerminal(said)}`);
+    }
+    const failure = describeFailure(error);
+    if (command.json === true && found.rest.includes(`--${JSON_OPTION}`)) {
+      printJson(io, 'error', {
+        error: {
+          code: failure.errorCode ?? null,
+          message: failure.errorMessage,
+          usage: error instanceof UsageError ? command.usage : null,
+        },
+      });
+    }
+    return {code: EXIT_ERROR, failure, record: true};
+  } finally {
+    release?.();
+  }
+}

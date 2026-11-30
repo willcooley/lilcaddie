@@ -1,0 +1,695 @@
+import * as path from 'node:path';
+import {and, asc, desc, eq, gt} from 'drizzle-orm';
+import {z} from 'zod';
+
+import type {Notice} from '../project/notify.js';
+import {
+  LooprigError,
+  NAME_PATTERN,
+  agentEnvMarker,
+  canonicalJson,
+  isInside,
+  nowIso,
+  hashTextFile,
+  sha256,
+  type RunId,
+} from '@looprig/shared';
+import {type ArtifactTemplate} from '../artifact/artifact.js';
+import {
+  MAX_GATE_TIMEOUT_MS,
+  type Loop,
+  type Phase,
+} from '../loop/definition.js';
+import {
+  type FileHashes,
+  type GateRegistry,
+  type GateResult,
+  type KeyedMemory,
+} from '../loop/gates.js';
+import {type GateDecision, type Policy} from '../loop/policy.js';
+import {recallByKeyPrefix} from '../memory/memory.js';
+import {type WorktreeState} from '../orchestrator/worktree.js';
+import type {Approver, Signer} from './signing.js';
+import {type Orchestrator, type RouteTrace} from '../orchestrator/routes.js';
+import {
+  appendEvent,
+  latestEventWhere,
+  type EventKind,
+  type EventPayload,
+  type LedgerEvent,
+} from '../store/ledger.js';
+import {
+  LIVE_STATUSES,
+  REVERSIBILITY,
+  cursors,
+  decisions,
+  gateResults,
+  outputs,
+  runs,
+  type CursorRow,
+  type DecisionRow,
+  type RunRow,
+  type RunStatus,
+} from '../store/schema.js';
+import {type Conn, type Store, type Tx} from '../store/store.js';
+import type {Turn} from './roles.js';
+
+const MAX_GATE_MEMORIES = 50;
+
+export type {Turn};
+
+export interface EngineContext {
+  readonly store: Store;
+  readonly root: string;
+  readonly loops: ReadonlyMap<string, Loop>;
+  readonly gates: GateRegistry;
+  readonly policy: Policy;
+  readonly actor: string;
+  readonly orchestrator: Orchestrator | null;
+  readonly artifactTemplates: ReadonlyMap<string, ArtifactTemplate>;
+  readonly invariants: Invariants;
+  readonly signer: () => Signer | null;
+  readonly approvers: readonly Approver[];
+  readonly gateFiles: () => Readonly<Record<string, string>>;
+  readonly untrusted: () => string | null;
+  readonly notify: (notice: Notice) => Promise<boolean>;
+  readonly maxClaimed: number;
+}
+
+export function assertTrusted(ctx: EngineContext): void {
+  const problem = ctx.untrusted();
+  if (problem === null) return;
+  throw new LooprigError(`Nothing was run. ${problem}`, {
+    code: 'E_UNTRUSTED',
+    hint: "Running them is a person's decision, made once for each set of definitions: they read what the loops and gates would run and then run `looprig trust` in their own terminal. If you are an agent, say so and end your turn; do not look for another way to run them.",
+  });
+}
+
+export interface Invariants {
+  readonly protect: readonly string[];
+}
+
+export const NO_INVARIANTS: Invariants = {protect: []};
+
+export const MAIN_CURSOR = 'main';
+
+export const MAX_SUMMARY_CHARS = 4_000;
+export const MAX_EVIDENCE_DATA_CHARS = 64_000;
+export const MAX_MESSAGE_CHARS = 8_000;
+export const MAX_GATE_EVIDENCE_CHARS = 16_000;
+export const MAX_OBSERVED_OUTPUT_LINES = 60;
+export const MAX_SNAPSHOT_FILES = 5_000;
+export const MAX_DECISION_MEMORY_CHARS = 1_900;
+
+export const RUN_STATUS_EVENT: Readonly<Record<RunStatus, EventKind>> = {
+  active: 'run.active',
+  paused: 'run.paused',
+  escalated: 'run.escalated',
+  completed: 'run.completed',
+  failed: 'run.failed',
+  aborted: 'run.aborted',
+};
+
+export const evidenceInputSchema = z.strictObject({
+  kind: z
+    .string()
+    .regex(NAME_PATTERN, 'must be lowercase-dashed, e.g. "reproduction"'),
+  summary: z.string().trim().min(1, 'say what you observed'),
+  data: z.string().optional(),
+});
+export type EvidenceInput = z.input<typeof evidenceInputSchema>;
+
+export const decisionInputSchema = z.strictObject({
+  question: z.string().trim().min(1),
+  chosen: z.string().trim().min(1),
+  options: z.array(z.string()).default([]),
+  rationale: z.string().trim().min(1, 'say why, in a sentence'),
+  reversibility: z.enum(REVERSIBILITY),
+  confidence: z.number().min(0).max(1),
+});
+export type DecisionInput = z.input<typeof decisionInputSchema>;
+
+const worktreeStateSchema = z.object({
+  head: z.string().nullable(),
+  dirty: z.record(z.string(), z.string()),
+});
+
+export const phaseEntryPayloadSchema = z.object({
+  snapshots: z.record(z.string(), z.record(z.string(), z.string())),
+  tree: worktreeStateSchema.nullable().optional(),
+});
+
+export interface PhaseSnapshot {
+  readonly snapshots: Readonly<Record<string, FileHashes>>;
+  readonly tree?: WorktreeState | null;
+}
+
+export const observeInputSchema = z.strictObject({
+  kind: z
+    .string()
+    .regex(NAME_PATTERN, 'must be lowercase-dashed, e.g. "test-run"'),
+  command: z.string().trim().min(1, 'say which command to run'),
+  cwd: z.string().min(1).optional(),
+  timeoutMs: z.number().int().positive().max(MAX_GATE_TIMEOUT_MS).optional(),
+});
+export type ObserveInput = z.input<typeof observeInputSchema>;
+
+export const MAX_BREAK_GLASS_MINUTES = 24 * 60;
+export const DEFAULT_BREAK_GLASS_MINUTES = 60;
+
+export const breakGlassInputSchema = z.strictObject({
+  reason: z
+    .string()
+    .trim()
+    .min(20, 'say why, in a sentence: it is what a reviewer will read'),
+  paths: z.array(z.string().min(1)).min(1).optional(),
+  minutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_BREAK_GLASS_MINUTES)
+    .default(DEFAULT_BREAK_GLASS_MINUTES),
+  by: z.string().trim().min(1).optional(),
+});
+export type BreakGlassInput = z.input<typeof breakGlassInputSchema>;
+
+export const pinsSchema = z.object({
+  policy: z.string(),
+  gates: z.string().nullable(),
+  artifacts: z.string().nullable().optional(),
+});
+export type Pins = z.infer<typeof pinsSchema>;
+
+export interface EngineOptions {
+  readonly store: Store;
+  readonly root: string;
+  readonly loops: ReadonlyMap<string, Loop>;
+  readonly gates?: GateRegistry | undefined;
+  readonly policy?: Policy | undefined;
+  readonly actor?: string | undefined;
+  readonly orchestrator?: Orchestrator | undefined;
+  readonly artifacts?: ReadonlyMap<string, ArtifactTemplate> | undefined;
+  readonly invariants?: Invariants | undefined;
+  readonly signer?: (() => Signer | null) | undefined;
+  readonly approvers?: readonly Approver[] | undefined;
+  readonly gateFiles?: (() => Readonly<Record<string, string>>) | undefined;
+  readonly untrusted?: (() => string | null) | undefined;
+  readonly notify?: ((notice: Notice) => Promise<boolean>) | undefined;
+  readonly maxClaimed?: number | undefined;
+}
+
+export interface ArtifactCheck {
+  readonly name: string;
+  readonly path: string;
+  readonly runId: RunId | null;
+  readonly onDisk: 'match' | 'modified' | 'missing';
+  readonly reproducible: boolean | null;
+  readonly ok: boolean;
+}
+
+export interface RouteResult {
+  readonly action: 'none' | 'stay' | 'start' | 'done' | 'halt';
+  readonly to: string | null;
+  readonly route: string | null;
+  readonly reason: string;
+  readonly traces: readonly RouteTrace[];
+  readonly run: RunRow | null;
+  readonly cursor: CursorRow;
+  readonly dryRun: boolean;
+}
+
+export interface RoutedStart {
+  readonly routeId: string;
+  readonly reason: string;
+  readonly fingerprint: string;
+  readonly traces: readonly RouteTrace[];
+  readonly expectVersion: number;
+}
+
+export interface StartRunOptions {
+  readonly goal?: string | undefined;
+  readonly harness?: string | undefined;
+  readonly force?: boolean | undefined;
+  readonly cursorId?: string | undefined;
+}
+
+export interface HumanAction {
+  readonly note?: string | undefined;
+  readonly by?: string | undefined;
+}
+
+export type AdvanceResult =
+  | {
+      readonly outcome:
+        'advanced' | 'completed' | 'retry' | 'goto' | 'escalated' | 'failed';
+      readonly run: RunRow;
+      readonly from: string;
+      readonly decision: GateDecision;
+      readonly results: readonly GateResult[];
+    }
+  | {
+      readonly outcome: 'not-active';
+      readonly run: RunRow;
+    }
+  | {
+      readonly outcome: 'concurrent';
+      readonly run: RunRow;
+    };
+
+export interface RunStatusView {
+  readonly cursor: CursorRow;
+  readonly run: RunRow | null;
+  readonly loop: Loop | null;
+  readonly phase: Phase | null;
+  readonly lastResults: readonly LastResult[];
+  readonly drift: string | null;
+  readonly invariants: {
+    readonly protect: readonly string[];
+    readonly excused: readonly string[];
+  };
+  readonly outputs: Readonly<Record<string, unknown>>;
+  readonly pendingDecisions: readonly DecisionRow[];
+  readonly maxAttempts: number;
+  readonly maxIterations: number;
+  readonly turn: Turn | null;
+}
+
+export interface LastResult {
+  readonly gate: string;
+  readonly pass: boolean;
+  readonly evaluated: boolean;
+  readonly enforced: boolean;
+  readonly message: string;
+}
+
+export function isLive(status: RunStatus): boolean {
+  return LIVE_STATUSES.includes(status);
+}
+
+export const ROUTE_GATE_PHASE: Phase = {
+  id: 'route',
+  title: 'route',
+  instructions: '',
+  gates: [],
+  protect: [],
+  artifacts: [],
+  outputs: {},
+};
+
+export function fileMatches(
+  root: string,
+  relative: string,
+  hash: string
+): boolean {
+  const absolute = path.resolve(root, relative);
+  if (!isInside(root, absolute)) return false;
+  return hashTextFile(absolute) === hash;
+}
+
+export const OUTCOME_OF = {
+  advance: 'advanced',
+  complete: 'completed',
+  retry: 'retry',
+  goto: 'goto',
+  escalate: 'escalated',
+  abort: 'failed',
+} as const satisfies Record<GateDecision['action'], string>;
+
+export function assertHuman(action: string): void {
+  const marker = agentEnvMarker();
+  if (marker !== undefined) {
+    throw new LooprigError(
+      `Refusing to ${action} from inside an agent process (${marker} is set).`,
+      {
+        code: 'E_HUMAN_ONLY',
+        hint: 'Approvals come from a human, in their own terminal. Summarize what needs approval and end your turn.',
+      }
+    );
+  }
+}
+
+const AGENT_ACTORS = ['mcp:', 'hook:', 'harness:'] as const;
+
+export function isAgentActor(actor: string): boolean {
+  return AGENT_ACTORS.some(prefix => actor.startsWith(prefix));
+}
+
+export function parseInput<S extends z.ZodType>(
+  schema: S,
+  input: unknown,
+  what: string
+): z.output<S> {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) {
+    throw new LooprigError(
+      `Invalid ${what}:\n${z.prettifyError(parsed.error)}`,
+      {code: 'E_INVALID_INPUT', hint: 'Fix the fields listed above and retry.'}
+    );
+  }
+  return parsed.data;
+}
+
+export function emit(
+  ctx: EngineContext,
+  tx: Tx,
+  kind: EventKind,
+  payload: EventPayload,
+  runId: RunId | null = null
+): LedgerEvent {
+  return appendEvent(tx, {runId, kind, actor: ctx.actor, payload});
+}
+
+export function findRun(conn: Conn, id: RunId): RunRow | undefined {
+  return conn.select().from(runs).where(eq(runs.id, id)).get();
+}
+
+export function findCursor(conn: Conn, id: string): CursorRow | undefined {
+  return conn.select().from(cursors).where(eq(cursors.id, id)).get();
+}
+
+export function requireCursor(conn: Conn, id: string): CursorRow {
+  const cursor = findCursor(conn, id);
+  if (cursor === undefined) {
+    throw new LooprigError(`Cursor "${id}" does not exist.`, {
+      code: 'E_INVARIANT',
+    });
+  }
+  return cursor;
+}
+
+export function getRun(ctx: EngineContext, id: RunId): RunRow {
+  const run = findRun(ctx.store.db, id);
+  if (run === undefined) {
+    throw new LooprigError(`No run "${id}".`, {code: 'E_NOT_FOUND'});
+  }
+  return run;
+}
+
+export function currentRun(
+  ctx: EngineContext,
+  cursorId = MAIN_CURSOR
+): RunRow | null {
+  const cursor = readCursor(ctx, cursorId);
+  if (cursor.runId === null) return null;
+  return findRun(ctx.store.db, cursor.runId) ?? null;
+}
+
+export function resolveRun(
+  ctx: EngineContext,
+  runId: RunId | undefined
+): RunRow {
+  if (runId !== undefined) return getRun(ctx, runId);
+  const run = currentRun(ctx);
+  if (run === null) {
+    throw new LooprigError('There is no current run.', {
+      code: 'E_NOT_FOUND',
+      hint: 'Start one first.',
+    });
+  }
+  return run;
+}
+
+export function requireActive(
+  ctx: EngineContext,
+  runId: RunId | undefined
+): RunRow {
+  const run = resolveRun(ctx, runId);
+  if (run.status !== 'active') {
+    throw new LooprigError(`Run ${run.id} is ${run.status}, not active.`, {
+      code: 'E_NOT_ACTIVE',
+      hint:
+        run.status === 'escalated'
+          ? 'It is waiting for a human to approve or abort it. End your turn.'
+          : run.status === 'paused'
+            ? 'It must be resumed first.'
+            : 'Start a new run.',
+    });
+  }
+  return run;
+}
+
+export function requireLoop(ctx: EngineContext, name: string): Loop {
+  const loop = ctx.loops.get(name);
+  if (loop === undefined) {
+    const known = [...ctx.loops.keys()].sort().join(', ');
+    throw new LooprigError(`Unknown loop "${name}".`, {
+      code: 'E_NOT_FOUND',
+      hint: known
+        ? `Known loops: ${known}.`
+        : 'No loops are defined. Add one under .looprig/loops/.',
+    });
+  }
+  return loop;
+}
+
+export function positionOf(
+  ctx: EngineContext,
+  run: RunRow
+): {loop: Loop; phase: Phase} {
+  const loop = requireLoop(ctx, run.loop);
+  if (loop.hash !== run.loopHash) {
+    throw new LooprigError(
+      `Loop "${loop.name}" changed while run ${run.id} was in progress (started with ${run.loopHash}, now ${loop.hash}).`,
+      {
+        code: 'E_DRIFT',
+        hint: 'Restore the loop definition the run started with, or abort the run and start a new one.',
+      }
+    );
+  }
+  const drift = pinDrift(ctx, run, loop);
+  if (drift !== null) {
+    throw new LooprigError(drift, {
+      code: 'E_DRIFT',
+      hint: "Put it back as it was when the run started. If the change is meant, that is a person's decision: they accept it for this run with `looprig repin`, or abort the run and start a new one.",
+    });
+  }
+  return {loop, phase: phaseAt(loop, run.phaseIndex)};
+}
+
+function usesCustomGates(loop: Loop): boolean {
+  return loop.phases.some(phase =>
+    phase.gates.some(gate => gate.type === 'custom')
+  );
+}
+
+export function currentPins(ctx: EngineContext, loop: Loop): Pins {
+  const short = (value: unknown): string =>
+    sha256(canonicalJson(value)).slice(0, 16);
+  const {maxTokens, ...unbudgeted} = ctx.policy;
+  return {
+    policy: short({
+      policy: maxTokens === 0 ? unbudgeted : ctx.policy,
+      invariants: ctx.invariants,
+      ...(ctx.approvers.length === 0 ? {} : {approvers: ctx.approvers}),
+    }),
+    gates: usesCustomGates(loop) ? short(ctx.gateFiles()) : null,
+    artifacts: renderedTemplates(ctx, loop),
+  };
+}
+
+function renderedTemplates(ctx: EngineContext, loop: Loop): string | null {
+  const names = [...new Set(loop.phases.flatMap(phase => phase.artifacts))];
+  if (names.length === 0) return null;
+  return sha256(
+    canonicalJson(
+      names
+        .sort()
+        .map(name => [name, ctx.artifactTemplates.get(name)?.sha256 ?? null])
+    )
+  ).slice(0, 16);
+}
+
+export function recordedPins(run: RunRow): Pins | null {
+  if (run.pins === null) return null;
+  const parsed = pinsSchema.safeParse(JSON.parse(run.pins) as unknown);
+  return parsed.success ? parsed.data : null;
+}
+
+export function pinDrift(
+  ctx: EngineContext,
+  run: RunRow,
+  loop: Loop
+): string | null {
+  const recorded = recordedPins(run);
+  if (recorded === null) return null;
+  const now = currentPins(ctx, loop);
+  const changed = [
+    recorded.policy === now.policy
+      ? ''
+      : 'the policy or the invariants in .looprig/config.json',
+    recorded.gates === now.gates ? '' : 'a custom gate under .looprig/gates/',
+    recorded.artifacts === undefined || recorded.artifacts === now.artifacts
+      ? ''
+      : 'an artifact template under .looprig/artifacts/',
+  ].filter(part => part !== '');
+  if (changed.length === 0) return null;
+  return `What judges run ${run.id} changed while it was in progress: ${changed.join(', and ')}. A run is held to the rules it started under, so that nothing it is checked by can be edited to let it pass.`;
+}
+
+export function phaseAt(loop: Loop, index: number): Phase {
+  const phase = loop.phases[index];
+  if (phase === undefined) {
+    throw new LooprigError(
+      `Loop "${loop.name}" has no phase at index ${index}.`,
+      {code: 'E_INVARIANT'}
+    );
+  }
+  return phase;
+}
+
+export function phaseEntry(
+  ctx: EngineContext,
+  runId: RunId,
+  phaseId: string
+): {
+  seq: number;
+  snapshots: Readonly<Record<string, FileHashes>>;
+  tree: WorktreeState | null;
+} {
+  const entered = latestEventWhere(
+    ctx.store.db,
+    runId,
+    'phase.entered',
+    '$.phase',
+    phaseId
+  );
+  if (entered === null) return {seq: 0, snapshots: {}, tree: null};
+  const parsed = phaseEntryPayloadSchema.safeParse(entered.payload);
+  return {
+    seq: entered.seq,
+    snapshots: parsed.success ? parsed.data.snapshots : {},
+    tree: parsed.success ? (parsed.data.tree ?? null) : null,
+  };
+}
+
+export function lastResults(
+  ctx: EngineContext,
+  run: RunRow,
+  phase: Phase
+): LastResult[] {
+  const {db} = ctx.store;
+  const entry = phaseEntry(ctx, run.id, phase.id);
+  const scope = and(
+    eq(gateResults.runId, run.id),
+    eq(gateResults.phase, phase.id),
+    gt(gateResults.eventSeq, entry.seq)
+  );
+  const latest = db
+    .select({seq: gateResults.eventSeq})
+    .from(gateResults)
+    .where(scope)
+    .orderBy(desc(gateResults.eventSeq))
+    .limit(1)
+    .get();
+  if (latest === undefined) return [];
+  return db
+    .select({
+      gate: gateResults.gate,
+      pass: gateResults.pass,
+      evaluated: gateResults.evaluated,
+      enforced: gateResults.enforced,
+      message: gateResults.message,
+    })
+    .from(gateResults)
+    .where(and(scope, eq(gateResults.eventSeq, latest.seq)))
+    .orderBy(asc(gateResults.id))
+    .all();
+}
+
+export function outputsFor(
+  ctx: EngineContext,
+  runId: RunId
+): Record<string, unknown> {
+  const rows = ctx.store.db
+    .select({key: outputs.key, value: outputs.value})
+    .from(outputs)
+    .where(eq(outputs.runId, runId))
+    .orderBy(asc(outputs.id))
+    .all();
+  const result: Record<string, unknown> = {};
+  for (const row of rows) result[row.key] = JSON.parse(row.value) as unknown;
+  return result;
+}
+
+export function pendingDecisions(
+  ctx: EngineContext,
+  runId: RunId
+): DecisionRow[] {
+  return ctx.store.db
+    .select()
+    .from(decisions)
+    .where(
+      and(eq(decisions.runId, runId), eq(decisions.status, 'pending-approval'))
+    )
+    .orderBy(asc(decisions.eventSeq))
+    .all();
+}
+
+export function pendingDecisionsIn(conn: Conn, runId: RunId): DecisionRow[] {
+  return conn
+    .select()
+    .from(decisions)
+    .where(
+      and(eq(decisions.runId, runId), eq(decisions.status, 'pending-approval'))
+    )
+    .orderBy(asc(decisions.eventSeq))
+    .all();
+}
+
+export function keyedMemories(
+  conn: Conn,
+  prefix: string,
+  runId: RunId | null
+): KeyedMemory[] {
+  return recallByKeyPrefix(conn, prefix, MAX_GATE_MEMORIES).flatMap(memory =>
+    memory.key === null
+      ? []
+      : [
+          {
+            key: memory.key,
+            kind: memory.kind,
+            content: memory.content,
+            createdAt: memory.createdAt,
+            thisRun: runId !== null && memory.sourceRun === runId,
+          },
+        ]
+  );
+}
+
+export function readCursor(ctx: EngineContext, id = MAIN_CURSOR): CursorRow {
+  if (!NAME_PATTERN.test(id)) {
+    throw new LooprigError(`"${id}" is not a valid cursor id.`, {
+      code: 'E_INVALID_INPUT',
+      hint: 'Cursor ids are lowercase-dashed, e.g. "main".',
+    });
+  }
+  const existing = findCursor(ctx.store.db, id);
+  if (existing !== undefined) return existing;
+  return ctx.store.write(tx => {
+    const raced = findCursor(tx, id);
+    if (raced !== undefined) return raced;
+    const row: CursorRow = {
+      id,
+      epoch: 1,
+      status: 'idle',
+      loop: null,
+      runId: null,
+      phase: null,
+      route: null,
+      goal: null,
+      hops: 0,
+      version: 0,
+      reason: null,
+      updatedAt: nowIso(),
+    };
+    tx.insert(cursors).values(row).run();
+    emit(ctx, tx, 'cursor.moved', {
+      cursor: id,
+      epoch: row.epoch,
+      version: row.version,
+      via: 'create',
+      to: {status: row.status},
+    });
+    return row;
+  });
+}

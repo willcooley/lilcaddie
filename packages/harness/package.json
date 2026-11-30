@@ -1,0 +1,52 @@
+{
+  "name": "@looprig/harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "looprig harness adapters: one hook lifecycle translated for Claude Code, Codex, Gemini CLI and OpenCode.",
+  "type": "module",
+  "license": "PolyForm-Shield-1.0.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./acp": {
+      "types": "./dist/acp.d.ts",
+      "import": "./dist/acp.js"
+    }
+  },
+  "files": [
+    "dist",
+    "flows"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src && looprig-no-inline-config src",
+    "flows:generate": "node scripts/flows/generate.cjs",
+    "flows:check": "node scripts/flows/generate.cjs --check",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^2.9.1",
+    "@looprig/core": "workspace:*",
+    "@looprig/shared": "workspace:*",
+    "smol-toml": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@looprig/oxlint-config": "workspace:*",
+    "@looprig/testing": "workspace:*",
+    "@looprig/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

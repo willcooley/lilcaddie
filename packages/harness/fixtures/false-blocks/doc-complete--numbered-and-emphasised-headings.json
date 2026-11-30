@@ -1,0 +1,15 @@
+{
+  "gate": "doc-complete",
+  "why": "The document has all three sections, each with a body. Its headings are numbered, one is set in bold, one ends in a colon and one is indented by two spaces, which Markdown still reads as a heading. A section called \"2. **Non-goals**\" is the Non-goals section.",
+  "seen": "Found by reading the gate, 2026-11-28, and reproduced against it before the fix. Not taken from a run.",
+  "options": {
+    "doc": "spec",
+    "sections": ["Summary", "Non-goals", "Risks"]
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/spec.md": "## 1. Summary\nExports the visible table as CSV.\n\n## 2. **Non-goals**\nNo Excel output.\n\n  ## Risks:\nLarge tables may be slow; the export streams.\n"
+  }
+}

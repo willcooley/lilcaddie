@@ -1,0 +1,101 @@
+# commands
+
+One file per group of commands. Each file exports a record of `Command`
+values; `../cli.ts` spreads them into one table, and `help`, dispatch,
+option parsing and the activity record all work from that table.
+
+| File          | Commands                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project.ts`  | `init`, `validate`, `schema`, `status`, `loops`                                                                                                                     |
+| `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset`                                                                                           |
+| `approval.ts` | `approve`, `reject`, `break-glass`, `repin`, `key init`, `key protect`, `key enroll` (human only), `key show`                                                       |
+| `record.ts`   | `evidence add`, `observe`, `output set`, `decide`, `memory add`, `memory recall`, `memory list`, `memory retire` (human only)                                       |
+| `map.ts`      | `index`, `context`, `map search`, `map file`, `map refs`, `map affected`                                                                                            |
+| `artifact.ts` | `artifact render`, `artifact verify`                                                                                                                                |
+| `ledger.ts`   | `ledger query`, `ledger verify`, `conformance`, `activity`, `activity summary`, `usage`                                                                             |
+| `work.ts`     | `work add`, `work list`, `work accept`, `work start`, `work claim`, `work release`, `work done`, `work drop`: the queue                                             |
+| `checkout.ts` | `checkout`, `checkout release`: which session holds the checkout's files                                                                                            |
+| `demo.ts`     | `demo`: one loop run start to finish in a temporary folder                                                                                                          |
+| `away.ts`     | `away`: check, start the viewer for a phone and keep watch; `notify test`. What `doctor --away` looks at is in `readiness.ts`                                       |
+| `brief.ts`    | `brief`: what needs a person, what is running and what ended since the last brief, in a few lines                                                                   |
+| `gate.ts`     | `gate test`: try a custom gate on its cases, without a run; `rehearse`: judge a phase's gates in a record that is thrown away                                       |
+| `bundle.ts`   | `bundle export`, `bundle verify`, `bundle import`, `case freeze`, `case replay`                                                                                     |
+| `drive.ts`    | `drive`: the driver's rounds, inside the sandbox; what it and `run` both take. `run` itself, which starts the sandbox, is in `sandbox.ts`                           |
+| `ci.ts`       | `ci`: judge a checkout in a CI job, by the base branch's definitions                                                                                                |
+| `tune.ts`     | `tune report`: how phases came out, beside what the agent was shown                                                                                                 |
+| `setup.ts`    | `setup`, `commands install`                                                                                                                                         |
+| `install.ts`  | `install`, `uninstall`: looprig in a person's own harness settings, for every repository                                                                            |
+| `wiring.ts`   | What `install`, `setup`, `update` and `hooks` share: `--user`/`--project`, and connecting a harness in either place                                                 |
+| `flow.ts`     | `flow list`, `flow install`, `flow new`                                                                                                                             |
+| `update.ts`   | `update`: refresh what looprig wrote, after an upgrade                                                                                                              |
+| `view.ts`     | `view`: serve the live viewer until stopped                                                                                                                         |
+| `hub.ts`      | `hub`: run the hub until stopped; `hub status`, `hub send`, `hub listen`                                                                                            |
+| `a2a.ts`      | `a2a`: serve the project's agents over the Agent2Agent protocol until stopped                                                                                       |
+| `sync.ts`     | `sync`                                                                                                                                                              |
+| `hooks.ts`    | `hook`, `statusline`, `statusline install`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`                                                        |
+| `sandbox.ts`  | `sandbox adopt`, `sandbox on`, `sandbox off`, `sandbox serve`, `sandbox stop`, `sandbox build`, `sandbox mcp`, `sandbox run`: the only commands that start `docker` |
+
+## How a command line runs
+
+```
+looprig advance
+  │  bin.ts          process.argv, stdout, stderr → runCli(argv, io)
+  ▼
+runCli (../cli.ts)
+  │  resolve         "memory add" (two words) is tried before "memory"
+  │  parseArgs       against the command's `options`; unknown flags are usage errors
+  │  open what the command `needs`:
+  │      'project' → openProject   (definitions + store + engine)
+  │      'record'  → openRecord    (store only; works while a loop file is broken)
+  │      'nothing' → nothing       (init, hook)
+  │  command.run({io, args, engine | record})  →  exit code
+  │  close, on every path
+  ▼
+logActivity         the command, its arguments, duration, and any error
+                    (not for a command marked `unrecorded`, such as `hook`,
+                    nor for `--help`)
+  ▼
+exit code           0 ok · 1 error · 2 not yet (gates failing, checks failing)
+```
+
+`runCli` never throws. A `LooprigError` is printed as its message and its
+hint; a `UsageError` is printed with the command's usage line.
+
+## Adding a command
+
+Add an entry to the group it belongs to:
+
+```ts
+pause: {
+  usage: 'looprig pause',
+  summary: 'Pause the active run.',
+  needs: 'project',
+  run: ({io, engine}) => {
+    io.out(`Paused run ${engine.pause().id}.`);
+    return EXIT_OK;
+  },
+},
+```
+
+That is all: it is listed in `help` and dispatched by name. A new group is a
+new file here plus one line in `COMMANDS` in `../cli.ts`.
+
+Things to get right:
+
+- **Pick the weakest `needs` that works.** A command that only reads history
+  should be `'record'`, so it still works when a definition is broken.
+- **Print with `io.out` and `io.err`,** never `console`. Commands are tested
+  in-process by passing an `io` that collects lines (`../testing/run.ts`).
+- **Parse options with the helpers** in `../command.ts`: `required`, `text`,
+  `nonEmpty`, `whole`. A bad value is a `UsageError`, never a silent default.
+- **Return `EXIT_NOT_YET` (2)** when the command worked but the answer is
+  "not done": gates failing, verification failing. Scripts branch on it.
+- **A command that only reports can answer as JSON.** Mark it `json: true`,
+  and when `wantsJson(args)` print one document with `printJson` (`../json.ts`)
+  and return the same exit code. Text a session wrote goes through
+  `agentText`, never in as a bare string. A new kind of document is a new
+  entry in `JSON_KINDS`.
+- **Keep logic in the engine.** A command parses arguments, calls one engine
+  method and prints. If it needs more, the engine is missing an operation.
+- **Human-only commands** rely on the engine's `assertHuman`; do not check
+  environment variables here.

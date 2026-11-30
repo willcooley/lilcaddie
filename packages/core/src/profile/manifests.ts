@@ -1,0 +1,182 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+import {compileGlob, stripBom} from '@looprig/shared';
+
+export const MAX_MANIFEST_BYTES = 512_000;
+const MAX_MANIFEST_LINE_CHARS = 2_000;
+const MAX_WORKSPACE_PATTERNS = 200;
+
+export const PNPM_WORKSPACE_FILE = 'pnpm-workspace.yaml';
+
+export interface ManifestFacts {
+  readonly name: string | null;
+  readonly description: string | null;
+  readonly pytest: boolean;
+}
+
+const NO_FACTS: ManifestFacts = {name: null, description: null, pytest: false};
+
+export function readManifestText(absolute: string): string | null {
+  try {
+    if (fs.statSync(absolute).size > MAX_MANIFEST_BYTES) return null;
+    return stripBom(fs.readFileSync(absolute, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+const TOML_TABLE = /^\s*\[\s*([^[\]]+?)\s*\]\s*(?:#.*)?$/;
+const TOML_BASIC_STRING =
+  /^\s*([A-Za-z0-9_-]+)\s*=\s*"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/;
+const TOML_LITERAL_STRING = /^\s*([A-Za-z0-9_-]+)\s*=\s*'([^']*)'\s*(?:#.*)?$/;
+
+function tomlTables(text: string): Map<string, Map<string, string>> {
+  const tables = new Map<string, Map<string, string>>();
+  let current = new Map<string, string>();
+  tables.set('', current);
+  for (const line of text.split(/\r?\n/)) {
+    if (line.length > MAX_MANIFEST_LINE_CHARS) continue;
+    const table = TOML_TABLE.exec(line);
+    if (table?.[1] !== undefined) {
+      current = tables.get(table[1]) ?? new Map<string, string>();
+      tables.set(table[1], current);
+      continue;
+    }
+    const basic = TOML_BASIC_STRING.exec(line);
+    if (basic?.[1] !== undefined && basic[2] !== undefined) {
+      current.set(
+        basic[1],
+        basic[2].replaceAll('\\"', '"').replaceAll('\\\\', '\\')
+      );
+      continue;
+    }
+    const literal = TOML_LITERAL_STRING.exec(line);
+    if (literal?.[1] !== undefined && literal[2] !== undefined) {
+      current.set(literal[1], literal[2]);
+    }
+  }
+  return tables;
+}
+
+function fromToml(
+  tables: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  names: readonly string[]
+): Pick<ManifestFacts, 'name' | 'description'> {
+  for (const name of names) {
+    const table = tables.get(name);
+    if (table?.has('name') === true) {
+      return {
+        name: table.get('name') ?? null,
+        description: table.get('description') ?? null,
+      };
+    }
+  }
+  return {name: null, description: null};
+}
+
+function withoutElement(xml: string, element: string): string {
+  const from = xml.indexOf(`<${element}>`);
+  if (from === -1) return xml;
+  const close = `</${element}>`;
+  const to = xml.indexOf(close, from);
+  return to === -1 ? xml : xml.slice(0, from) + xml.slice(to + close.length);
+}
+
+function xmlText(xml: string, element: string): string | null {
+  const open = `<${element}>`;
+  const from = xml.indexOf(open);
+  if (from === -1) return null;
+  const to = xml.indexOf(`</${element}>`, from);
+  if (to === -1) return null;
+  const text = xml.slice(from + open.length, to).trim();
+  return text === '' || text.includes('<') ? null : text;
+}
+
+export function readManifestFacts(
+  ecosystem: 'rust' | 'go' | 'dotnet' | 'maven' | 'gradle' | 'zig' | 'python',
+  absolute: string
+): ManifestFacts {
+  switch (ecosystem) {
+    case 'dotnet':
+      return {...NO_FACTS, name: path.parse(absolute).name};
+    case 'gradle':
+    case 'zig':
+      return NO_FACTS;
+    case 'rust':
+    case 'go':
+    case 'maven':
+    case 'python':
+      break;
+  }
+  const text = readManifestText(absolute);
+  if (text === null) return NO_FACTS;
+  switch (ecosystem) {
+    case 'rust':
+      return {...fromToml(tomlTables(text), ['package']), pytest: false};
+    case 'python': {
+      const tables = tomlTables(text);
+      return {
+        ...fromToml(tables, ['project', 'tool.poetry']),
+        pytest: [...tables.keys()].some(
+          table => table === 'tool.pytest' || table.startsWith('tool.pytest.')
+        ),
+      };
+    }
+    case 'go':
+      return {
+        ...NO_FACTS,
+        name: /^module\s+(\S+)/m.exec(text)?.[1] ?? null,
+      };
+    case 'maven': {
+      const own = withoutElement(text, 'parent');
+      return {
+        name: xmlText(own, 'artifactId'),
+        description: xmlText(own, 'description'),
+        pytest: false,
+      };
+    }
+  }
+}
+
+export type WorkspaceMember = (dir: string) => boolean;
+
+function pnpmPatterns(text: string): string[] {
+  const patterns: string[] = [];
+  let inPackages = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (line.length > MAX_MANIFEST_LINE_CHARS) continue;
+    if (/^\s*(?:#.*)?$/.test(line)) continue;
+    if (/^\S/.test(line)) {
+      inPackages = /^packages\s*:\s*(?:#.*)?$/.test(line);
+      continue;
+    }
+    if (!inPackages) continue;
+    const item = /^\s+-\s*(['"]?)(.+?)\1\s*(?:#.*)?$/.exec(line);
+    if (item?.[2] !== undefined) patterns.push(item[2]);
+  }
+  return patterns;
+}
+
+export function workspaceMembers(
+  declared: readonly string[] | undefined,
+  pnpmWorkspace: string | null
+): WorkspaceMember | null {
+  const patterns = [
+    ...(declared ?? []),
+    ...(pnpmWorkspace === null ? [] : pnpmPatterns(pnpmWorkspace)),
+  ]
+    .map(pattern => pattern.trim().replace(/\/+$/, ''))
+    .filter(pattern => pattern !== '' && pattern !== '!')
+    .slice(0, MAX_WORKSPACE_PATTERNS);
+  const include = patterns
+    .filter(pattern => !pattern.startsWith('!'))
+    .map(pattern => compileGlob(pattern));
+  if (include.length === 0) return null;
+  const exclude = patterns
+    .filter(pattern => pattern.startsWith('!'))
+    .map(pattern => compileGlob(pattern.slice(1)));
+  return dir =>
+    include.some(pattern => pattern.test(dir)) &&
+    !exclude.some(pattern => pattern.test(dir));
+}

@@ -1,0 +1,159 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "teach",
+  "description": "Teach a cheaper model to do a job as well as a stronger one: agree a benchmark, measure the teacher model on it, then rewrite the instruction file until the student model scores the same, measured twice. looprig runs both models and scores every answer. Each run leaves its documents in docs/teach/<slug>/.",
+  "budget": {
+    "maxIterations": 60
+  },
+  "phases": [
+    {
+      "id": "benchmark",
+      "title": "Benchmark",
+      "skill": "looprig-teach-benchmark",
+      "instructions": "Agree what is being taught and how it will be measured. Choose a slug and set it as the `slug` output first. Write docs/teach/<slug>/bench.json: the instruction file (\"target\") and at least 5 tasks, each scored by a \"check\" command or by a \"rubric\", at least 1 of them held out. Show it to the person and end your turn. Only a human approves the benchmark: it decides what \"as good as the teacher\" means, and its check commands are run afterwards.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for what is being taught, e.g. support-replies. It names the run's folder."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "bench-defined",
+          "options": {
+            "area": "teach",
+            "minTasks": 5,
+            "minHoldout": 1
+          }
+        },
+        {
+          "type": "approval"
+        }
+      ]
+    },
+    {
+      "id": "baseline",
+      "title": "Baseline",
+      "skill": "looprig-teach-baseline",
+      "instructions": "looprig runs the teacher model on every task, with the instruction file as it stands, and records its scores as the bar. Call loop_advance and wait: it takes one model call per task. Change no file.",
+      "protect": ["docs/teach/*/bench.json"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "bench-baseline",
+          "options": {
+            "area": "teach",
+            "command": "__TEACHER_COMMAND__",
+            "judge": "__JUDGE_COMMAND__",
+            "minBaseline": 0.5
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "teach",
+      "title": "Teach",
+      "skill": "looprig-teach-teach",
+      "instructions": "Rewrite the instruction file until the student model scores what the teacher scored. Call loop_advance: looprig runs the student on every task and answers with the tasks it is behind on, and where its answers and the teacher's are. Read each pair, find what the teacher did that the instructions never said, write it into the instruction file as a rule that holds for any such task, and call loop_advance again. Note each round in lessons.md. Edit nothing else. You have 9 measurements.",
+      "protect": [
+        "docs/teach/*/bench.json",
+        "docs/teach/*/proof/**",
+        "docs/teach/*/runs/teacher/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "bench-met",
+          "options": {
+            "area": "teach",
+            "command": "__STUDENT_COMMAND__",
+            "teacher": "__TEACHER_COMMAND__",
+            "judge": "__JUDGE_COMMAND__",
+            "margin": 0.05,
+            "heldOutMargin": 0.1
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 8,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "confirm",
+      "title": "Confirm",
+      "skill": "looprig-teach-confirm",
+      "instructions": "looprig measures the student once more, with the instruction file exactly as it is. A score that only holds once was chance. Call loop_advance and wait. Change no file.",
+      "protect": [
+        "docs/teach/*/bench.json",
+        "docs/teach/*/proof/**",
+        "docs/teach/*/runs/teacher/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "bench-met",
+          "options": {
+            "area": "teach",
+            "command": "__STUDENT_COMMAND__",
+            "teacher": "__TEACHER_COMMAND__",
+            "judge": "__JUDGE_COMMAND__",
+            "margin": 0.05,
+            "heldOutMargin": 0.1
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 0,
+        "then": {
+          "goto": "teach"
+        }
+      }
+    },
+    {
+      "id": "ship",
+      "title": "Ship",
+      "skill": "looprig-teach-ship",
+      "instructions": "The student has met the teacher twice. Set `summary` to one sentence saying what the instructions now tell the student that they did not before. Show the person the scores and what changed in the instruction file, pointing at report.md, then end your turn. Only a human approves. Do not change the instruction file: it is approved as it was measured.",
+      "artifacts": ["teach-report"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "bench-kept",
+          "options": {
+            "area": "teach"
+          }
+        },
+        {
+          "type": "artifact",
+          "name": "teach-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "protect": [
+        "docs/teach/*/bench.json",
+        "docs/teach/*/proof/**",
+        "docs/teach/*/runs/teacher/**",
+        "docs/teach/*/results.json"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what the instructions now tell the student that they did not before."
+        }
+      },
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "confirm"
+        }
+      }
+    }
+  ]
+}

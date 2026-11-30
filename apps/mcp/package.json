@@ -1,0 +1,46 @@
+{
+  "name": "@looprig/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "looprig MCP server: loop state, gates, routing and memory exposed to any MCP-capable agent harness over stdio.",
+  "type": "module",
+  "license": "PolyForm-Shield-1.0.0",
+  "bin": {
+    "looprig-mcp": "dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src && looprig-no-inline-config src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@looprig/core": "workspace:*",
+    "@looprig/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@looprig/oxlint-config": "workspace:*",
+    "@looprig/testing": "workspace:*",
+    "@looprig/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

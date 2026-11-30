@@ -1,0 +1,232 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {ENV} from '@looprig/shared';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+
+import {EXIT_ERROR, EXIT_OK} from './cli.js';
+import {runIn} from './testing/run.js';
+
+allowLongTests();
+
+let root: string;
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-doctor-'));
+  clearLooprigEnv();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, {recursive: true, force: true});
+});
+
+const looprig = (...argv: string[]) => runIn(root, argv);
+
+describe('doctor', () => {
+  it('says there is no project, and how to make one', async () => {
+    const result = await looprig('doctor');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.out).toMatch(/✗ There is no looprig project here/);
+    expect(result.out).toMatch(/→ looprig setup/);
+    expect(result.out).toMatch(/1 thing\(s\) to fix/);
+  });
+
+  it('finds nothing to fix in a project whose gates run nothing that is missing', async () => {
+    writeFixture(root, '.looprig/loops/work.json', {
+      name: 'work',
+      phases: [{id: 'do', gates: [{type: 'evidence', kind: 'done'}]}],
+    });
+    const result = await looprig('doctor');
+    expect(result.out).toMatch(/✓ Definitions are valid: 1 loop\(s\)/);
+    expect(result.out).toMatch(/· Nothing has been run here yet/);
+    expect(fs.existsSync(path.join(root, '.looprig', 'state'))).toBe(false);
+    expect(result.out).not.toMatch(/^✗/m);
+    expect(result.out).toMatch(/Nothing needs fixing\./);
+    expect(result.code).toBe(EXIT_OK);
+  });
+
+  it('says an approval is unsigned where a loop waits for one and no approver is enrolled', async () => {
+    writeFixture(root, '.looprig/loops/ship.json', {
+      name: 'ship',
+      phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+    });
+    const result = await looprig('doctor');
+    expect(result.out).toMatch(
+      /· The "ship" loop waits for a person's approval, and no approver is enrolled/
+    );
+    expect(result.out).toMatch(/→ looprig key init, then looprig key enroll/);
+    expect(result.code).toBe(EXIT_OK);
+  });
+
+  it('names a program a gate runs that is not installed, wherever in the gate it is', async () => {
+    writeFixture(root, '.looprig/loops/work.json', {
+      name: 'work',
+      phases: [
+        {
+          id: 'do',
+          gates: [
+            {type: 'command', run: 'no-such-program-a1 --check'},
+            {
+              type: 'custom',
+              name: 'scan',
+              options: {tools: [{command: 'no-such-program-b2 scan .'}]},
+            },
+          ],
+        },
+      ],
+    });
+    writeFixture(
+      root,
+      '.looprig/gates/scan.mjs',
+      'export default () => ({pass: true, message: ""});\n'
+    );
+    const result = await looprig('doctor');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.out).toMatch(/✗ `no-such-program-a1` is not installed/);
+    expect(result.out).toMatch(/✗ `no-such-program-b2` is not installed/);
+    expect(result.out).toMatch(/gate of the "work" loop runs it/);
+    expect(result.out).toMatch(/2 thing\(s\) to fix/);
+  });
+
+  it('reports an invalid definition, and a custom gate with no file, as things to fix', async () => {
+    writeFixture(root, '.looprig/loops/work.json', {
+      name: 'work',
+      phases: [{id: 'do', gates: [{type: 'custom', name: 'missing'}]}],
+    });
+    const missing = await looprig('doctor');
+    expect(missing.out).toMatch(/custom gate "missing" has no file/);
+    expect(missing.code).toBe(EXIT_ERROR);
+
+    fs.writeFileSync(path.join(root, '.looprig/loops/work.json'), '{ "name": ');
+    const broken = await looprig('doctor');
+    expect(broken.code).toBe(EXIT_ERROR);
+    expect(broken.out).toMatch(/✗ A definition is invalid/);
+    expect(broken.out).toMatch(/→ looprig validate/);
+  });
+
+  it('says hooks that call looprig by name cannot run where it is not on the PATH', async () => {
+    writeFixture(root, '.looprig/loops/work.json', {
+      name: 'work',
+      phases: [{id: 'do', gates: [{type: 'evidence', kind: 'done'}]}],
+    });
+    writeFixture(root, '.claude/settings.json', {
+      hooks: {
+        Stop: [
+          {hooks: [{type: 'command', command: 'looprig hook claude stop'}]},
+        ],
+      },
+    });
+    vi.stubEnv('PATH', root);
+    vi.stubEnv(ENV.userHome, path.join(root, 'home'));
+
+    const result = await looprig('doctor');
+
+    expect(result.out).toMatch(
+      /✗ claude: looprig's hooks are in \.claude\/settings\.json and call `looprig` by name, which is not on your PATH\. None of them runs/
+    );
+    expect(result.out).toMatch(/→ looprig hooks install claude --project/);
+    expect(result.code).toBe(EXIT_ERROR);
+  });
+
+  it('finds nothing wrong with hooks that run looprig by its path', async () => {
+    writeFixture(root, '.looprig/loops/work.json', {
+      name: 'work',
+      phases: [{id: 'do', gates: [{type: 'evidence', kind: 'done'}]}],
+    });
+    writeFixture(root, '.claude/settings.json', {
+      hooks: {
+        Stop: [
+          {
+            hooks: [
+              {
+                type: 'command',
+                command: 'node "/opt/looprig.js" hook claude stop',
+              },
+            ],
+          },
+        ],
+      },
+    });
+    vi.stubEnv('PATH', root);
+    vi.stubEnv(ENV.userHome, path.join(root, 'home'));
+
+    const result = await looprig('doctor');
+
+    expect(result.out).toMatch(/✓ claude: looprig's hooks are installed\./);
+  });
+});
+
+describe('statusline', () => {
+  it('keeps the limits it is told and prints them, and prints its name when told none', async () => {
+    vi.stubEnv(ENV.home, path.join(root, 'home'));
+    vi.stubEnv(ENV.now, '2026-11-30T10:00:00.000Z');
+    const input = JSON.stringify({
+      rate_limits: {
+        five_hour: {
+          used_percentage: 41.5,
+          resets_at: Date.parse('2026-11-30T14:00:00.000Z') / 1000,
+        },
+      },
+    });
+
+    const told = await runIn(root, ['statusline'], input);
+    const untold = await runIn(root, ['statusline'], '{}');
+
+    expect(told).toMatchObject({code: EXIT_OK, out: 'looprig · 5h 42% used'});
+    expect(untold).toMatchObject({code: EXIT_OK, out: 'looprig'});
+    expect(
+      fs.readFileSync(path.join(root, 'home', 'limits.jsonl'), 'utf8')
+    ).toMatch(/"window":"five_hour","used":41\.5/);
+  });
+
+  it('is installed by a person, and refused where nobody is at a terminal', async () => {
+    vi.stubEnv(ENV.userHome, path.join(root, 'home'));
+
+    const refused = await runIn(
+      root,
+      ['statusline', 'install'],
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+    expect(refused.code).toBe(EXIT_ERROR);
+    expect(fs.existsSync(path.join(root, 'home', '.claude'))).toBe(false);
+
+    const done = await looprig('statusline', 'install', '--command', 'looprig');
+    expect(done.out).toMatch(
+      /Added looprig's status line to ~\/\.claude\/settings\.json\./
+    );
+    expect(
+      JSON.parse(
+        fs.readFileSync(
+          path.join(root, 'home', '.claude', 'settings.json'),
+          'utf8'
+        )
+      )
+    ).toEqual({statusLine: {type: 'command', command: 'looprig statusline'}});
+  });
+});
+
+describe('help', () => {
+  it('opens with where to start, groups the commands, and keeps plumbing to one line', async () => {
+    const {out, code} = await looprig('help');
+    expect(code).toBe(EXIT_OK);
+    expect(out).toMatch(/^Start here:$/m);
+    expect(out).toMatch(/^Run a loop:$/m);
+    expect(out).toMatch(
+      /^ {2}doctor +Check this repository is set up to work/m
+    );
+    expect(out).toMatch(
+      /^ {2}init +Create \.looprig\/ here, with an example loop\.$/m
+    );
+    expect(out).not.toMatch(/--no-context-files/);
+    expect(out).toMatch(
+      /^Run by a harness or by looprig itself, not by you: .*\bhook\b/m
+    );
+    expect(out).not.toMatch(/^ {2}hook /m);
+  });
+});

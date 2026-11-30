@@ -1,0 +1,171 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {openProject, type Engine} from '@looprig/core';
+import {ENV, type HarnessId} from '@looprig/shared';
+import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+
+import {handleHook} from './hooks.js';
+
+let root: string;
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hooks-checkout-'));
+  clearLooprigEnv();
+  vi.stubEnv(ENV.now, '2026-01-01T00:00:00.000Z');
+  writeFixture(root, '.looprig/loops/easy.json', {
+    name: 'easy',
+    phases: [{id: 'do', protect: ['locked/**']}],
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, {recursive: true, force: true});
+});
+
+function oneWriter(): void {
+  writeFixture(root, '.looprig/config.json', {checkout: {oneWriter: true}});
+}
+
+function withEngine<T>(use: (engine: Engine) => T): T {
+  const session = openProject(root, {actor: 'test'});
+  try {
+    return use(session.engine);
+  } finally {
+    session.close();
+  }
+}
+
+const holder = (): string | null =>
+  withEngine(engine => engine.checkoutHolder()?.session ?? null);
+
+const writes = (
+  session: string | undefined,
+  file: string,
+  harness: HarnessId = 'claude',
+  tool = 'Edit'
+) =>
+  handleHook(
+    harness,
+    'pre-tool',
+    JSON.stringify({
+      cwd: root,
+      tool_name: tool,
+      tool_input: {file_path: path.join(root, file)},
+      ...(session === undefined ? {} : {session_id: session}),
+    }),
+    {cwd: root}
+  );
+
+function refusal(reply: Awaited<ReturnType<typeof writes>>): string | null {
+  return reply.output === null ? null : JSON.stringify(reply.output);
+}
+
+describe('a second session writing to one checkout', () => {
+  it('is let through where the project has not asked for one writer', async () => {
+    expect(refusal(await writes('session-a', 'src/a.ts'))).toBeNull();
+    expect(refusal(await writes('session-b', 'src/a.ts'))).toBeNull();
+    expect(holder()).toBeNull();
+  });
+
+  it('is refused, and told who holds the checkout and what to do', async () => {
+    oneWriter();
+
+    expect(refusal(await writes('session-a', 'src/a.ts'))).toBeNull();
+    const second = refusal(await writes('session-b', 'src/b.ts'));
+
+    expect(holder()).toBe('session-a');
+    expect(second).toContain('src/b.ts');
+    expect(second).toContain('Another session holds this checkout');
+    expect(second).toContain('2026-01-01T00:30:00.000Z');
+    expect(second).toContain('looprig checkout release');
+    expect(second).toContain('"permissionDecision":"deny"');
+  });
+
+  it('never holds back the session that holds the checkout', async () => {
+    oneWriter();
+    await writes('session-a', 'src/a.ts');
+    await writes('session-b', 'src/b.ts');
+
+    expect(refusal(await writes('session-a', 'src/c.ts'))).toBeNull();
+  });
+
+  it('lets the second session write once the first has written nothing for half an hour', async () => {
+    oneWriter();
+    await writes('session-a', 'src/a.ts');
+
+    vi.stubEnv(ENV.now, '2026-01-01T00:30:00.000Z');
+
+    expect(refusal(await writes('session-b', 'src/b.ts'))).toBeNull();
+    expect(holder()).toBe('session-b');
+    expect(refusal(await writes('session-a', 'src/a.ts'))).toContain(
+      'Another session holds this checkout'
+    );
+  });
+
+  it('holds sessions of different harnesses apart too', async () => {
+    oneWriter();
+    await writes('session-a', 'src/a.ts', 'claude');
+
+    const second = await writes('session-b', 'src/b.ts', 'gemini', 'replace');
+
+    expect(refusal(second)).toContain('Another session holds this checkout');
+  });
+
+  it('refuses nothing that is not a write to a file here', async () => {
+    oneWriter();
+    await writes('session-a', 'src/a.ts');
+
+    const reads = await writes('session-b', 'src/a.ts', 'opencode', 'read');
+    const elsewhere = await handleHook(
+      'claude',
+      'pre-tool',
+      JSON.stringify({
+        cwd: root,
+        session_id: 'session-b',
+        tool_name: 'Write',
+        tool_input: {file_path: path.join(os.tmpdir(), 'looprig-not-here.txt')},
+      }),
+      {cwd: root}
+    );
+    const shell = await handleHook(
+      'claude',
+      'pre-tool',
+      JSON.stringify({
+        cwd: root,
+        session_id: 'session-b',
+        tool_name: 'Bash',
+        tool_input: {command: 'ls'},
+      }),
+      {cwd: root}
+    );
+
+    expect(refusal(reads)).toBeNull();
+    expect(refusal(elsewhere)).toBeNull();
+    expect(refusal(shell)).toBeNull();
+    expect(holder()).toBe('session-a');
+  });
+
+  it('neither holds back nor counts a session its harness does not name', async () => {
+    oneWriter();
+
+    expect(refusal(await writes(undefined, 'src/a.ts'))).toBeNull();
+    expect(holder()).toBeNull();
+
+    await writes('session-a', 'src/a.ts');
+    expect(refusal(await writes(undefined, 'src/b.ts'))).toBeNull();
+  });
+
+  it('still keeps the holder from a path its phase protects', async () => {
+    oneWriter();
+    withEngine(engine => engine.startRun('easy'));
+
+    const reply = refusal(await writes('session-a', 'locked/x.ts'));
+
+    expect(reply).toContain('is protected during phase');
+    expect(holder()).toBe('session-a');
+  });
+});

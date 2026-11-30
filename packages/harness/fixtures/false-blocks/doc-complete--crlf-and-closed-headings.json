@@ -1,0 +1,15 @@
+{
+  "gate": "doc-complete",
+  "why": "The document is complete. It was written on Windows, so its lines end in CRLF, and its author closes headings with trailing hashes and writes one of them in capitals. None of that makes a section missing or empty.",
+  "seen": "seed",
+  "options": {
+    "doc": "spec",
+    "sections": ["Summary", "Non-goals"],
+    "ids": "AC",
+    "minIds": 2
+  },
+  "outputs": {"slug": "csv-export"},
+  "files": {
+    "docs/features/csv-export/spec.md": "# CSV export\r\n\r\n## Summary ##\r\nExports the visible table as CSV.\r\n\r\n## NON-GOALS\r\nNo Excel output.\r\n\r\n## Acceptance criteria\r\n- AC-1 The file downloads.\r\n- AC-2 Dates are ISO 8601.\r\n"
+  }
+}

@@ -1,0 +1,3 @@
+{
+  "extends": "@looprig/typescript-config/build.json"
+}

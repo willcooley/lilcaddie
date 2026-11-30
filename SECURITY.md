@@ -1,0 +1,51 @@
+# Security
+
+## Reporting a vulnerability
+
+Report it privately, through GitHub: on the repository's **Security** tab,
+choose **Report a vulnerability**. That opens a private advisory only the
+maintainers can read. Please do not open a public issue for something that
+can be used against people running looprig.
+
+Say what you ran, on which operating system and with which harness, what
+happened and what you expected. A command or a small repository that shows
+it is the most useful thing you can send.
+
+looprig is not yet released, so there is no fixed time for an answer.
+
+## What looprig defends, and what it does not
+
+looprig runs beside a coding agent that has a shell on your machine.
+[Security at a glance](README.md#security-at-a-glance) in `README.md` lists
+every measure and links to its section. Read these before relying on it:
+
+- **Trusting a repository** (`looprig trust`): nothing a repository defines
+  is run until you have agreed to it, and a changed definition is asked
+  about again.
+- **Signing what you approve**: what a signature proves, with and without a
+  passphrase.
+- **Secrets and the record**: what looks like a secret is taken out before
+  it is written. It goes by shape, so a secret of no known shape is kept.
+- **The sandbox, with the record in it**: the record is in a Docker volume
+  the agent has no file path to, and the repository does not choose the
+  image. A gate's command still runs the agent's own tests on your machine,
+  and an agent that can run `docker` can reach the volume.
+- **The sandbox, with the harness in it** (`looprig sandbox run`,
+  `looprig run`): the agent works on a copy of the repository, with a home
+  of its own, in a read-only image built at chosen versions, under limits.
+  **The network is open by default**: `--network allow` is the list of
+  hosts, and no harness has been run through it yet. No harness has worked
+  inside the container, and none has been driven by `looprig run`.
+- **Agents that call from outside** (`looprig a2a`): every token is one
+  named caller's, a caller sees only the tasks it sent, and it can approve
+  or change nothing. Two agents handed the same token cannot be told apart.
+- **The viewer** (`looprig view`): read-only, on `127.0.0.1`, and shown
+  only to a page opened from the address it prints, which carries its key.
+
+An agent that runs as you, outside the sandbox, can read and write what you
+can. looprig makes what it did visible and keeps it from passing a gate it
+has not met; it does not contain it.
+
+## Supported versions
+
+Only the newest commit on `main`.

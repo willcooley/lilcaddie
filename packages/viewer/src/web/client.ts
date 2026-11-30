@@ -1,0 +1,199 @@
+import {useCallback, useEffect, useRef, useState} from 'react';
+import type {z} from 'zod';
+
+import {
+  API,
+  CHECKOUT_PARAM,
+  SCREENSHOT_PARAM,
+  agentsSchema,
+  applicationsSchema,
+  fleetSchema,
+  problemSchema,
+  recordsSchema,
+  reportSchema,
+  runDetailSchema,
+  stateSchema,
+  teachSchema,
+  usageSchema,
+  workSchema,
+  type AgentsView,
+  type ApplicationsView,
+  type FleetView,
+  type RecordsView,
+  type ReportView,
+  type RunDetailView,
+  type StateView,
+  type TeachView,
+  type UsageView,
+  type WorkView,
+} from '../api.js';
+
+export function checkoutScope(): string | null {
+  const id = new URLSearchParams(window.location.search).get(CHECKOUT_PARAM);
+  return id === null || id === '' ? null : id;
+}
+
+export function addressOf(checkout: string | null, hash: string): string {
+  const query =
+    checkout === null
+      ? ''
+      : `?${CHECKOUT_PARAM}=${encodeURIComponent(checkout)}`;
+  return `${window.location.pathname}${query}${hash}`;
+}
+
+function scoped(url: string): string {
+  const checkout = checkoutScope();
+  return checkout === null
+    ? url
+    : `${url}?${CHECKOUT_PARAM}=${encodeURIComponent(checkout)}`;
+}
+
+export function screenshotAddress(runId: string, file: string): string {
+  const query = new URLSearchParams({[SCREENSHOT_PARAM]: file});
+  const checkout = checkoutScope();
+  if (checkout !== null) query.set(CHECKOUT_PARAM, checkout);
+  return `${API.screenshot}${encodeURIComponent(runId)}?${query.toString()}`;
+}
+
+async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
+  const response = await fetch(url, {headers: {accept: 'application/json'}});
+  const body: unknown = await response.json();
+  if (!response.ok) {
+    const refused = problemSchema.safeParse(body);
+    throw new Error(
+      refused.success
+        ? refused.data.error
+        : `The viewer answered ${response.status}.`
+    );
+  }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    throw new Error(
+      'This page and the viewer serving it are different versions. Stop `looprig view` and start it again.',
+      {cause: parsed.error}
+    );
+  }
+  return parsed.data;
+}
+
+export interface Watched {
+  readonly state: StateView | null;
+  readonly records: RecordsView | null;
+  readonly teach: TeachView | null;
+  readonly agents: AgentsView | null;
+  readonly applications: ApplicationsView | null;
+  readonly work: WorkView | null;
+  readonly usage: UsageView | null;
+  readonly fleet: FleetView | null;
+  readonly report: ReportView | null;
+  readonly detail: RunDetailView | null;
+  readonly problem: string | null;
+  readonly connected: boolean;
+}
+
+export function useWatched(selectedRun: string | null): Watched {
+  const [state, setState] = useState<StateView | null>(null);
+  const [records, setRecords] = useState<RecordsView | null>(null);
+  const [teach, setTeach] = useState<TeachView | null>(null);
+  const [agents, setAgents] = useState<AgentsView | null>(null);
+  const [work, setWork] = useState<WorkView | null>(null);
+  const [applications, setApplications] = useState<ApplicationsView | null>(
+    null
+  );
+  const [usage, setUsage] = useState<UsageView | null>(null);
+  const [fleet, setFleet] = useState<FleetView | null>(null);
+  const [report, setReport] = useState<ReportView | null>(null);
+  const [detail, setDetail] = useState<RunDetailView | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [connected, setConnected] = useState(true);
+  const selected = useRef(selectedRun);
+  selected.current = selectedRun;
+
+  const refresh = useCallback(async (): Promise<void> => {
+    try {
+      const run = selected.current;
+      const [nextState, nextRecords, nextTeach, nextAgents, nextDetail] =
+        await Promise.all([
+          read(scoped(API.state), stateSchema),
+          read(scoped(API.records), recordsSchema),
+          read(scoped(API.teach), teachSchema),
+          read(scoped(API.agents), agentsSchema),
+          run === null
+            ? Promise.resolve(null)
+            : read(
+                scoped(`${API.run}${encodeURIComponent(run)}`),
+                runDetailSchema
+              ),
+        ]);
+      setState(nextState);
+      setRecords(nextRecords);
+      setTeach(nextTeach);
+      setAgents(nextAgents);
+      if (selected.current === run) setDetail(nextDetail);
+      setProblem(null);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    }
+  }, []);
+
+  const refreshWide = useCallback(async (): Promise<void> => {
+    try {
+      const [nextWork, nextApplications, nextUsage, nextFleet, nextReport] =
+        await Promise.all([
+          read(scoped(API.work), workSchema),
+          read(API.applications, applicationsSchema),
+          read(API.usage, usageSchema),
+          read(API.fleet, fleetSchema),
+          read(scoped(API.report), reportSchema),
+        ]);
+      setWork(nextWork);
+      setReport(nextReport);
+      setFleet(nextFleet);
+      setUsage(nextUsage);
+      setApplications(nextApplications);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    setDetail(null);
+    void refresh();
+  }, [refresh, selectedRun]);
+
+  useEffect(() => {
+    const stream = new EventSource(scoped(API.changes));
+    const onChange = (): void => {
+      void refresh();
+      void refreshWide();
+    };
+    stream.addEventListener('change', onChange);
+    stream.onopen = () => {
+      setConnected(true);
+      void refresh();
+      void refreshWide();
+    };
+    stream.onerror = () => {
+      setConnected(false);
+    };
+    return () => {
+      stream.removeEventListener('change', onChange);
+      stream.close();
+    };
+  }, [refresh, refreshWide]);
+
+  return {
+    state,
+    records,
+    teach,
+    agents,
+    work,
+    applications,
+    usage,
+    fleet,
+    report,
+    detail,
+    problem,
+    connected,
+  };
+}

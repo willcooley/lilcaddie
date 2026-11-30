@@ -1,0 +1,738 @@
+import {
+  createHash,
+  generateKeyPairSync,
+  sign,
+  type KeyObject,
+} from 'node:crypto';
+import * as fs from 'node:fs';
+import * as http from 'node:http';
+import type {AddressInfo} from 'node:net';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {z} from 'zod';
+
+import {ENV, isLooprigError, type RunId} from '@looprig/shared';
+import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+
+import {enrollDevice} from '../engine/engine.js';
+import {
+  assertionProblem,
+  challengeFor,
+  passkeyKeyOf,
+  toBase64Url,
+} from '../engine/passkey.js';
+import {openProject} from '../project/project.js';
+import {openRecord} from '../project/record.js';
+import {
+  deviceFingerprint,
+  forgetPendingDevice,
+  readPendingDevice,
+  startDeviceServer,
+  type DeviceServer,
+  type DeviceTask,
+} from './server.js';
+
+allowLongTests();
+
+let root: string;
+let home: string;
+let server: DeviceServer | undefined;
+let host: string;
+let port: number;
+
+interface Passkey {
+  readonly privateKey: KeyObject;
+  readonly spki: string;
+  readonly pem: string;
+  readonly credentialId: string;
+}
+
+function passkey(): Passkey {
+  const pair = generateKeyPairSync('ec', {namedCurve: 'prime256v1'});
+  return {
+    privateKey: pair.privateKey,
+    spki: pair.publicKey
+      .export({type: 'spki', format: 'der'})
+      .toString('base64'),
+    pem: pair.publicKey.export({type: 'spki', format: 'pem'}).toString(),
+    credentialId: toBase64Url(Buffer.from('credential-0001')),
+  };
+}
+
+const sha256 = (data: string | Buffer): Buffer =>
+  createHash('sha256').update(data).digest();
+
+function clientData(
+  type: string,
+  challenge: string,
+  origin = `http://${host}`
+): string {
+  return Buffer.from(
+    JSON.stringify({type, challenge, origin, crossOrigin: false})
+  ).toString('base64');
+}
+
+function assertion(
+  key: Passkey,
+  challenge: string,
+  change: {
+    readonly origin?: string;
+    readonly rpId?: string;
+    readonly flags?: number;
+    readonly type?: string;
+  } = {}
+): {
+  credentialId: string;
+  authenticatorData: string;
+  clientDataJSON: string;
+  signature: string;
+} {
+  const authenticatorData = Buffer.concat([
+    sha256(change.rpId ?? 'localhost'),
+    Buffer.from([change.flags ?? 0x05]),
+    Buffer.from([0, 0, 0, 1]),
+  ]);
+  const clientDataJSON = clientData(
+    change.type ?? 'webauthn.get',
+    challenge,
+    change.origin
+  );
+  return {
+    credentialId: key.credentialId,
+    authenticatorData: authenticatorData.toString('base64'),
+    clientDataJSON,
+    signature: sign(
+      'sha256',
+      Buffer.concat([
+        authenticatorData,
+        sha256(Buffer.from(clientDataJSON, 'base64')),
+      ]),
+      key.privateKey
+    ).toString('base64'),
+  };
+}
+
+async function freePort(): Promise<number> {
+  const probe = http.createServer();
+  await new Promise<void>(resolve => probe.listen(0, '127.0.0.1', resolve));
+  const found = (probe.address() as AddressInfo).port;
+  await new Promise<void>(resolve =>
+    probe.close(() => {
+      resolve();
+    })
+  );
+  return found;
+}
+
+const answerSchema = z.record(z.string(), z.unknown());
+
+interface Answer {
+  readonly status: number;
+  readonly headers: http.IncomingHttpHeaders;
+  readonly json: Record<string, unknown>;
+}
+
+function ask(
+  method: string,
+  where: string,
+  options: {
+    readonly cookie?: string;
+    readonly body?: unknown;
+    readonly raw?: string;
+    readonly host?: string;
+    readonly origin?: string;
+  } = {}
+): Promise<Answer> {
+  return new Promise((resolve, reject) => {
+    const payload =
+      options.raw ??
+      (options.body === undefined ? undefined : JSON.stringify(options.body));
+    const request = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        method,
+        path: where,
+        headers: {
+          host: options.host ?? host,
+          ...(options.cookie === undefined ? {} : {cookie: options.cookie}),
+          ...(options.origin === undefined ? {} : {origin: options.origin}),
+          ...(payload === undefined
+            ? {}
+            : {'content-type': 'application/json'}),
+        },
+      },
+      response => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => (text += chunk));
+        response.on('end', () => {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            // The page itself, or a redirect: not JSON.
+          }
+          const read = answerSchema.safeParse(parsed);
+          const json = read.success ? read.data : {};
+          resolve({
+            status: response.statusCode ?? 0,
+            headers: response.headers,
+            json,
+          });
+        });
+      }
+    );
+    request.on('error', reject);
+    request.end(payload);
+  });
+}
+
+async function open(
+  task: DeviceTask,
+  waitMs?: number
+): Promise<{cookie: string; challenge: string; task: Answer}> {
+  server = await startDeviceServer({
+    cwd: root,
+    task,
+    hosts: [host],
+    port,
+    waitMs,
+  });
+  const [address = ''] = server.openUrls;
+  expect(address.startsWith(`http://${host}/?key=`)).toBe(true);
+  const opened = await ask('GET', address.slice(`http://${host}`.length));
+  expect(opened.status).toBe(302);
+  const cookie = (opened.headers['set-cookie']?.[0] ?? '').split(';')[0] ?? '';
+  const told = await ask('GET', '/api/task', {cookie});
+  return {cookie, challenge: String(told.json['challenge']), task: told};
+}
+
+function withEngine<T>(
+  use: (engine: ReturnType<typeof openProject>['engine']) => T
+): T {
+  const session = openProject(root, {actor: 'test'});
+  try {
+    return use(session.engine);
+  } finally {
+    session.close();
+  }
+}
+
+function enrolled(key: Passkey, name = 'phone'): void {
+  enrollDevice(path.join(root, '.looprig'), {
+    name,
+    publicKey: key.pem,
+    device: {
+      credentialId: key.credentialId,
+      rpId: 'localhost',
+      origin: `http://${host}`,
+    },
+  });
+}
+
+function waitingRun(): RunId {
+  return withEngine(engine => engine.startRun('ship', {goal: 'Ship it'}).id);
+}
+
+const approvals = (): number => {
+  const record = openRecord(root);
+  try {
+    return record.queryLedger({kind: 'approval.granted'}).events.length;
+  } finally {
+    record.close();
+  }
+};
+
+beforeEach(async () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-device-'));
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-device-home-'));
+  clearLooprigEnv();
+  vi.stubEnv('LOOPRIG_HOME', home);
+  writeFixture(root, '.looprig/loops/ship.json', {
+    name: 'ship',
+    phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+  });
+  port = await freePort();
+  host = `localhost:${port}`;
+});
+
+afterEach(async () => {
+  await server?.close();
+  server = undefined;
+  vi.unstubAllEnvs();
+  fs.rmSync(root, {recursive: true, force: true});
+  fs.rmSync(home, {recursive: true, force: true});
+});
+
+describe('enrolling a device', () => {
+  it('takes a passkey made on the page, and leaves it to be confirmed', async () => {
+    const key = passkey();
+    const {cookie, challenge, task} = await open({
+      kind: 'enroll',
+      name: 'phone',
+    });
+    expect(task.json).toMatchObject({
+      kind: 'enroll',
+      rpId: 'localhost',
+      credentialId: null,
+      summary: {device: 'phone'},
+    });
+
+    const answered = await ask('POST', '/api/answer', {
+      cookie,
+      body: {
+        publicKey: key.spki,
+        algorithm: -7,
+        credentialId: key.credentialId,
+        clientDataJSON: clientData('webauthn.create', challenge),
+      },
+    });
+
+    expect(answered.status).toBe(200);
+    const fingerprint = deviceFingerprint(key.pem);
+    expect(answered.json).toEqual({fingerprint});
+    expect(await server?.done).toEqual({
+      kind: 'enrolled',
+      name: 'phone',
+      fingerprint,
+    });
+    expect(fs.existsSync(path.join(root, '.looprig', 'approvers.json'))).toBe(
+      false
+    );
+    expect(readPendingDevice('phone')).toMatchObject({
+      name: 'phone',
+      device: {
+        credentialId: key.credentialId,
+        rpId: 'localhost',
+        origin: `http://${host}`,
+      },
+    });
+    forgetPendingDevice('phone');
+    expect(readPendingDevice('phone')).toBeNull();
+  });
+
+  it('refuses a passkey made for another challenge, on another page, or of another kind', async () => {
+    const key = passkey();
+    const {cookie, challenge} = await open({kind: 'enroll', name: 'phone'});
+    const good = {
+      publicKey: key.spki,
+      algorithm: -7,
+      credentialId: key.credentialId,
+      clientDataJSON: clientData('webauthn.create', challenge),
+    };
+    for (const body of [
+      {...good, clientDataJSON: clientData('webauthn.create', 'another')},
+      {
+        ...good,
+        clientDataJSON: clientData(
+          'webauthn.create',
+          challenge,
+          'https://evil.example'
+        ),
+      },
+      {...good, clientDataJSON: clientData('webauthn.get', challenge)},
+      {...good, algorithm: -257},
+      {...good, publicKey: Buffer.from('not a key').toString('base64')},
+    ]) {
+      const answered = await ask('POST', '/api/answer', {cookie, body});
+      expect(answered.status, JSON.stringify(body).slice(0, 80)).toBe(400);
+    }
+    expect(readPendingDevice('phone')).toBeNull();
+    expect(await server?.done).toMatchObject({kind: 'gave-up'});
+    expect(
+      (await ask('POST', '/api/answer', {cookie, body: good})).status
+    ).toBe(409);
+    expect(readPendingDevice('phone')).toBeNull();
+  });
+});
+
+describe('approving a run from a device', () => {
+  it('records an approval the device signed, which the approval gate then counts', async () => {
+    const key = passkey();
+    enrolled(key);
+    const run = waitingRun();
+    const {cookie, challenge, task} = await open({
+      kind: 'approve',
+      name: 'phone',
+      note: 'Read the diff',
+    });
+    expect(task.json).toMatchObject({
+      kind: 'approve',
+      rpId: 'localhost',
+      credentialId: key.credentialId,
+      summary: {
+        device: 'phone',
+        run,
+        loop: 'ship',
+        phase: 'ship',
+        goal: 'Ship it',
+        note: 'Read the diff',
+      },
+    });
+
+    const answered = await ask('POST', '/api/answer', {
+      cookie,
+      body: assertion(key, challenge),
+      origin: `http://${host}`,
+    });
+
+    expect(answered.status).toBe(200);
+    expect(answered.json).toEqual({run, status: 'active'});
+    expect(await server?.done).toEqual({
+      kind: 'approved',
+      name: 'phone',
+      run,
+      status: 'active',
+    });
+    const record = openRecord(root);
+    try {
+      const [granted] = record.queryLedger({kind: 'approval.granted'}).events;
+      expect(granted).toMatchObject({
+        actor: 'device:phone',
+        payload: {by: 'phone', note: 'Read the diff', phase: 'ship'},
+      });
+      expect(granted?.payload['signature']).toMatchObject({
+        webauthn: {authenticatorData: expect.any(String) as unknown},
+      });
+      expect(record.verifyLedger().ok).toBe(true);
+    } finally {
+      record.close();
+    }
+    const session = openProject(root, {actor: 'test'});
+    try {
+      expect((await session.engine.advance(run)).outcome).toBe('completed');
+    } finally {
+      session.close();
+    }
+    expect(
+      (
+        await ask('POST', '/api/answer', {
+          cookie,
+          body: assertion(key, challenge),
+        })
+      ).status
+    ).toBe(409);
+  });
+
+  it('records nothing for a signature that does not hold', async () => {
+    const key = passkey();
+    const other = passkey();
+    enrolled(key);
+    waitingRun();
+    const {cookie, challenge} = await open({kind: 'approve', name: 'phone'});
+
+    for (const [body, said] of [
+      [assertion(other, challenge), /does not verify/],
+      [assertion(key, challengeFor('something else')), /another challenge/],
+      [
+        assertion(key, challenge, {origin: 'https://evil.example'}),
+        /page at https:\/\/evil\.example/,
+      ],
+      [assertion(key, challenge, {rpId: 'evil.example'}), /another site/],
+      [assertion(key, challenge, {flags: 0x01}), /without the device checking/],
+    ] as const) {
+      const answered = await ask('POST', '/api/answer', {cookie, body});
+      expect(answered.status).toBe(400);
+      expect(String(answered.json['error'])).toMatch(said);
+    }
+
+    expect(approvals()).toBe(0);
+    expect(await server?.done).toMatchObject({kind: 'gave-up'});
+  });
+
+  it('records nothing when the record moved after the page was shown', async () => {
+    const key = passkey();
+    enrolled(key);
+    const run = waitingRun();
+    const {cookie, challenge} = await open({kind: 'approve', name: 'phone'});
+    withEngine(engine =>
+      engine.addEvidence({kind: 'note', summary: 'One more thing.'}, run)
+    );
+
+    const answered = await ask('POST', '/api/answer', {
+      cookie,
+      body: assertion(key, challenge),
+    });
+
+    expect(answered.status).toBe(409);
+    expect(String(answered.json['error'])).toMatch(
+      /changed after this page was shown/
+    );
+    expect(approvals()).toBe(0);
+  });
+
+  const starting = (task: DeviceTask): Promise<unknown> =>
+    startDeviceServer({cwd: root, task, hosts: [host], port}).then(
+      started => {
+        server = started;
+        return null;
+      },
+      (error: unknown) => error
+    );
+
+  it('does not start for a device that is not enrolled', async () => {
+    waitingRun();
+
+    const unenrolled = await starting({kind: 'approve', name: 'phone'});
+
+    expect(isLooprigError(unenrolled, 'E_INVALID_INPUT')).toBe(true);
+    expect(String(unenrolled)).toMatch(/No device named "phone" is enrolled/);
+  });
+
+  it('does not start for a run with questions waiting: a device signs one thing', async () => {
+    enrolled(passkey());
+    waitingRun();
+    withEngine(engine =>
+      engine.recordDecision({
+        question: 'Drop the old table?',
+        chosen: 'Yes',
+        rationale: 'Unused.',
+        reversibility: 'one-way',
+        confidence: 0.9,
+        options: [],
+      })
+    );
+    const waiting = await starting({kind: 'approve', name: 'phone'});
+    expect(isLooprigError(waiting, 'E_INVALID_INPUT')).toBe(true);
+    expect(String(waiting)).toMatch(/question\(s\) waiting/);
+  });
+});
+
+describe('a page that stays open', () => {
+  const sign = async (
+    key: Passkey,
+    cookie: string
+  ): Promise<{task: Answer; answered: Answer}> => {
+    const task = await ask('GET', '/api/task', {cookie});
+    const answered = await ask('POST', '/api/answer', {
+      cookie,
+      body: assertion(key, String(task.json['challenge'])),
+      origin: `http://${host}`,
+    });
+    return {task, answered};
+  };
+
+  it('says there is nothing to approve when nothing waits, and offers nothing to sign', async () => {
+    enrolled(passkey());
+
+    const {task} = await open({kind: 'listen', name: 'phone'});
+
+    expect(task.status).toBe(200);
+    expect(task.json).toMatchObject({
+      kind: 'idle',
+      summary: {device: 'phone'},
+    });
+    expect(task.json['challenge']).toBeUndefined();
+    expect(approvals()).toBe(0);
+  });
+
+  it('approves the run that waits when the page is opened, and stays for the next', async () => {
+    const key = passkey();
+    enrolled(key);
+    const approved: string[] = [];
+    server = await startDeviceServer({
+      cwd: root,
+      task: {kind: 'listen', name: 'phone', hours: 2},
+      hosts: [host],
+      port,
+      onApproved: run => approved.push(run),
+    });
+    const [address = ''] = server.openUrls;
+    const opened = await ask('GET', address.slice(`http://${host}`.length));
+    expect(opened.headers['set-cookie']?.[0]).toContain('Max-Age=7200');
+    const cookie =
+      (opened.headers['set-cookie']?.[0] ?? '').split(';')[0] ?? '';
+
+    const first = waitingRun();
+    const one = await sign(key, cookie);
+    expect(one.task.json).toMatchObject({
+      kind: 'approve',
+      summary: {run: first, goal: 'Ship it'},
+    });
+    expect(one.answered.status).toBe(200);
+    expect(one.answered.json).toEqual({
+      run: first,
+      status: 'active',
+      again: true,
+    });
+    withEngine(engine => engine.getRun(first));
+    const session = openProject(root, {actor: 'test'});
+    try {
+      expect((await session.engine.advance(first)).outcome).toBe('completed');
+      session.engine.resetCursor({});
+    } finally {
+      session.close();
+    }
+
+    const second = waitingRun();
+    const two = await sign(key, cookie);
+    expect(two.task.json).toMatchObject({summary: {run: second}});
+    expect(two.answered.status).toBe(200);
+
+    expect(approved).toEqual([first, second]);
+    expect(approvals()).toBe(2);
+    await server.close();
+    expect(await server.done).toEqual({
+      kind: 'listened',
+      name: 'phone',
+      runs: [first, second],
+      why: 'It was stopped.',
+    });
+  });
+
+  it('signs one run for each opening: what was shown is spent once it is used', async () => {
+    const key = passkey();
+    enrolled(key);
+    const run = waitingRun();
+    const {cookie, challenge} = await open({kind: 'listen', name: 'phone'});
+    const body = assertion(key, challenge);
+    const origin = `http://${host}`;
+
+    expect(
+      (await ask('POST', '/api/answer', {cookie, body, origin})).status
+    ).toBe(200);
+    const again = await ask('POST', '/api/answer', {cookie, body, origin});
+
+    expect(again.status).not.toBe(200);
+    expect(approvals()).toBe(1);
+    expect(withEngine(engine => engine.getRun(run).status)).toBe('active');
+  });
+
+  it('will not sign what it showed more than a few minutes ago', async () => {
+    const key = passkey();
+    enrolled(key);
+    waitingRun();
+    vi.stubEnv(ENV.now, '2026-11-30T10:00:00.000Z');
+    const {cookie, challenge} = await open({kind: 'listen', name: 'phone'});
+    vi.stubEnv(ENV.now, '2026-11-30T10:06:00.000Z');
+
+    const late = await ask('POST', '/api/answer', {
+      cookie,
+      body: assertion(key, challenge),
+      origin: `http://${host}`,
+    });
+
+    expect(late.status).toBe(409);
+    expect(String(late.json['error'])).toMatch(/too old to sign/);
+    expect(approvals()).toBe(0);
+  });
+
+  it('closes when its time is up, saying what it approved', async () => {
+    enrolled(passkey());
+    await open({kind: 'listen', name: 'phone', hours: 1}, 20);
+    expect(await server?.done).toEqual({
+      kind: 'listened',
+      name: 'phone',
+      runs: [],
+      why: 'Its 1 hour(s) are up.',
+    });
+  });
+
+  it('does not start for a device that is not enrolled, or for hours out of range', async () => {
+    const start = (hours?: number) =>
+      startDeviceServer({
+        cwd: root,
+        task: {kind: 'listen', name: 'phone', hours},
+        hosts: [host],
+        port,
+      });
+    await expect(start()).rejects.toMatchObject({code: 'E_INVALID_INPUT'});
+    enrolled(passkey());
+    await expect(start(0)).rejects.toMatchObject({code: 'E_INVALID_INPUT'});
+    await expect(start(25)).rejects.toMatchObject({code: 'E_INVALID_INPUT'});
+  });
+});
+
+describe('the device server', () => {
+  it('answers only under its own name, only with its key, and takes nothing it was not started for', async () => {
+    const {cookie} = await open({kind: 'enroll', name: 'phone'});
+
+    expect((await ask('GET', '/', {host: 'evil.example'})).status).toBe(403);
+    expect((await ask('GET', '/api/task')).status).toBe(401);
+    expect((await ask('GET', '/?key=wrong')).status).toBe(403);
+    expect((await ask('POST', '/api/answer', {body: {}})).status).toBe(401);
+    expect(
+      (
+        await ask('POST', '/api/answer', {
+          cookie,
+          body: {},
+          origin: 'https://evil.example',
+        })
+      ).status
+    ).toBe(403);
+    expect((await ask('PUT', '/api/answer', {cookie})).status).toBe(405);
+    expect((await ask('POST', '/api/task', {cookie})).status).toBe(405);
+    expect((await ask('GET', '/api/nothing', {cookie})).status).toBe(404);
+    expect(
+      (await ask('POST', '/api/answer', {cookie, raw: 'x'.repeat(40_000)}))
+        .status
+    ).toBe(413);
+    for (const file of ['/', '/app.js', '/app.css']) {
+      const served = await ask('GET', file);
+      expect(served.status).toBe(200);
+      expect(served.headers['content-security-policy']).toContain(
+        "default-src 'none'"
+      );
+    }
+  });
+
+  it('gives up when nobody answers in time', async () => {
+    await open({kind: 'enroll', name: 'phone'}, 30);
+
+    expect(await server?.done).toEqual({
+      kind: 'gave-up',
+      why: 'Nobody answered in time. Nothing was recorded.',
+    });
+  });
+
+  it('refuses to start without a name a passkey can be for, or for a device with no name', async () => {
+    for (const options of [
+      {hosts: [], task: {kind: 'enroll', name: 'phone'}},
+      {hosts: ['https://box.example'], task: {kind: 'enroll', name: 'phone'}},
+      {hosts: [host], task: {kind: 'enroll', name: 'My Phone'}},
+    ] as const) {
+      const error: unknown = await startDeviceServer({
+        cwd: root,
+        port,
+        ...options,
+      }).catch((thrown: unknown) => thrown);
+      expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    }
+  });
+});
+
+describe('a passkey’s signature', () => {
+  it('holds for the text it was made over, and for no other', () => {
+    const key = passkey();
+    const device = {
+      credentialId: key.credentialId,
+      rpId: 'localhost',
+      origin: 'http://localhost:4748',
+    };
+    host = 'localhost:4748';
+    const enrolledKey = passkeyKeyOf(key.pem);
+    expect(enrolledKey).not.toBeNull();
+    if (enrolledKey === null) return;
+    const {signature, ...fields} = assertion(key, challengeFor('approve r_1'));
+    const webauthn = {
+      authenticatorData: fields.authenticatorData,
+      clientDataJSON: fields.clientDataJSON,
+    };
+
+    expect(
+      assertionProblem(enrolledKey, device, 'approve r_1', signature, webauthn)
+    ).toBeNull();
+    expect(
+      assertionProblem(enrolledKey, device, 'approve r_2', signature, webauthn)
+    ).toBe('was made for another challenge');
+    expect(
+      assertionProblem(enrolledKey, device, 'approve r_1', 'AAAA', webauthn)
+    ).toBe('does not verify');
+    const ed = generateKeyPairSync('ed25519')
+      .publicKey.export({type: 'spki', format: 'pem'})
+      .toString();
+    expect(passkeyKeyOf(ed)).toBeNull();
+  });
+});

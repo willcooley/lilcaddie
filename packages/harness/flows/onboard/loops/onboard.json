@@ -1,0 +1,70 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "onboard",
+  "description": "Survey the application and record what it is for, how it is put together and how it is worked on, as memory every later session starts with. No file is written and no code is changed. Run it once after setup, and again when looprig says the notes are out of date.",
+  "budget": {
+    "maxIterations": 40
+  },
+  "phases": [
+    {
+      "id": "survey",
+      "title": "Survey",
+      "skill": "looprig-onboard-survey",
+      "instructions": "Establish what this application is, from the repository itself. Call app_context, read the documents it lists, and outline the entry points and the most depended-on files with the code map. Record each thing you establish with evidence_add, kind \"survey\", naming the files it rests on. Write no memory yet and change no file.",
+      "gates": [
+        {
+          "type": "evidence",
+          "kind": "survey",
+          "min": 5
+        }
+      ]
+    },
+    {
+      "id": "write",
+      "title": "Write",
+      "skill": "looprig-onboard-write",
+      "instructions": "Write what the survey established as five memories, with memory_write, in the repo scope, under exactly these keys: app-purpose, app-architecture, app-conventions, app-workflow, app-pitfalls. Write every one in this run, even where a note is already on record: writing under the same key replaces it. Change no file.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "context-written",
+          "options": {
+            "prefix": "app-",
+            "notes": [
+              "purpose",
+              "architecture",
+              "conventions",
+              "workflow",
+              "pitfalls"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "confirm",
+      "title": "Confirm",
+      "skill": "looprig-onboard-confirm",
+      "instructions": "The notes are written. Show the person each of the five exactly as recorded, say which statements you are least sure of, and end your turn. Only a human approves: every later session will work from these.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "context-written",
+          "options": {
+            "prefix": "app-",
+            "notes": [
+              "purpose",
+              "architecture",
+              "conventions",
+              "workflow",
+              "pitfalls"
+            ]
+          }
+        },
+        {
+          "type": "approval"
+        }
+      ]
+    }
+  ]
+}

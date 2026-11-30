@@ -1,0 +1,48 @@
+{
+  "name": "looprig",
+  "version": "0.1.0",
+  "private": true,
+  "description": "looprig command line: start and inspect loops, and the human-only commands that approve, reject and abort them.",
+  "type": "module",
+  "license": "PolyForm-Shield-1.0.0",
+  "bin": {
+    "looprig": "dist/looprig.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs",
+    "dev": "tsc -p tsconfig.build.json && node scripts/bundle.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src && looprig-no-inline-config src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@looprig/core": "workspace:*",
+    "@looprig/harness": "workspace:*",
+    "@looprig/shared": "workspace:*",
+    "@looprig/viewer": "workspace:*",
+    "better-sqlite3": "catalog:"
+  },
+  "devDependencies": {
+    "@looprig/oxlint-config": "workspace:*",
+    "@looprig/testing": "workspace:*",
+    "@looprig/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
