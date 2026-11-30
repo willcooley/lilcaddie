@@ -95,13 +95,22 @@ function vouchedFor(
   digest: string,
   trusted: Readonly<Record<string, {digest: string; at: string}>>
 ): boolean {
-  const wanted = rootKey(root);
+  // git names a folder by its real path; a short Windows name or a link is the same folder.
+  const real = (where: string): string => {
+    try {
+      return rootKey(fs.realpathSync.native(where));
+    } catch {
+      // Not there: compared as written.
+      return rootKey(where);
+    }
+  };
+  const wanted = real(root);
   return Object.entries(trusted)
     .filter(([, agreed]) => agreed.digest === digest)
     .slice(0, MAX_VOUCHERS)
     .some(([voucher]) =>
       (listGitWorktrees(voucher) ?? []).some(
-        worktree => rootKey(worktree.path) === wanted
+        worktree => real(worktree.path) === wanted
       )
     );
 }
