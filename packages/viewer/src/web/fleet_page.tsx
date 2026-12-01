@@ -1,4 +1,4 @@
-import type {Tone} from '@looprig/shared/theme';
+import type {Tone} from '@lilcaddie/shared/theme';
 import type {ReactElement} from 'react';
 
 import {
@@ -172,8 +172,8 @@ export function FleetPage({fleet}: FleetPageProps): ReactElement {
         <Empty title="Nobody has been heard from">
           A session shows here once its harness’s hooks have recorded a prompt
           in a repository on your list. A harness with no hooks installed is not
-          seen: run <code className="font-mono text-sm">looprig doctor</code> in
-          the repository to check.
+          seen: run <code className="font-mono text-sm">lilcaddie doctor</code>{' '}
+          in the repository to check.
         </Empty>
       ) : (
         <>

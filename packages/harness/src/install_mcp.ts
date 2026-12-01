@@ -4,13 +4,13 @@ import {parse as parseToml} from 'smol-toml';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   errorChain,
   stripBom,
   writeFileWhole,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {mcpEntry, tomlTable, type McpEntry} from './config.js';
 import {type InstallScope} from './scope.js';
@@ -27,9 +27,9 @@ export interface McpChange {
 }
 
 function unusable(entry: McpEntry, problem: string, cause?: unknown): never {
-  throw new LooprigError(`${entry.file} ${problem}`, {
+  throw new LilCaddieError(`${entry.file} ${problem}`, {
     code: 'E_INVALID_INPUT',
-    hint: 'Add the entry by hand: `looprig mcp config <harness>` prints it. Nothing was changed.',
+    hint: 'Add the entry by hand: `lilcaddie mcp config <harness>` prints it. Nothing was changed.',
     cause,
   });
 }
@@ -175,7 +175,7 @@ export function hasMcpEntry(
   harness: HarnessId,
   scope: InstallScope = 'project'
 ): boolean {
-  const entry = mcpEntry(harness, 'looprig-mcp', [], scope);
+  const entry = mcpEntry(harness, 'lilcaddie-mcp', [], scope);
   const table = readTable(path.join(root, entry.file), entry);
   return tableAt(table, entry.path, entry) !== undefined;
 }
@@ -206,7 +206,7 @@ export function uninstallMcp(
   harness: HarnessId,
   scope: InstallScope = 'project'
 ): {readonly file: string; readonly change: McpRemoval} {
-  const entry = mcpEntry(harness, 'looprig-mcp', [], scope);
+  const entry = mcpEntry(harness, 'lilcaddie-mcp', [], scope);
   const file = path.join(root, entry.file);
   const table = readTable(file, entry);
   if (tableAt(table, entry.path, entry) === undefined) {

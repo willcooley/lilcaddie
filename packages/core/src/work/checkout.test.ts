@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {Engine} from '../engine/engine.js';
 import {parseLoop, type Loop} from '../loop/definition.js';
@@ -15,9 +15,9 @@ let root: string;
 let store: Store;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-checkout-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-checkout-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
+  clearLilCaddieEnv();
   vi.stubEnv(ENV.now, '2026-01-01T00:00:00.000Z');
 });
 
@@ -153,7 +153,7 @@ describe('the checkout claim', () => {
       engineAs('hook:claude').claimCheckout('  ', 'claude')
     );
 
-    expect(isLooprigError(error) && error.code).toBe('E_INVALID_INPUT');
+    expect(isLilCaddieError(error) && error.code).toBe('E_INVALID_INPUT');
     expect(kinds()).toEqual([]);
   });
 
@@ -197,7 +197,7 @@ describe('the checkout claim', () => {
 
     const error = refusal(() => engineAs('mcp:claude').releaseCheckout());
 
-    expect(isLooprigError(error) && error.code).toBe('E_HUMAN_ONLY');
+    expect(isLilCaddieError(error) && error.code).toBe('E_HUMAN_ONLY');
     expect(engineAs('mcp:claude').checkoutHolder()).not.toBeNull();
   });
 

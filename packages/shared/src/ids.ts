@@ -1,6 +1,6 @@
 import {randomBytes} from 'node:crypto';
 
-import {LooprigError} from './errors.js';
+import {LilCaddieError} from './errors.js';
 
 declare const brand: unique symbol;
 
@@ -34,9 +34,9 @@ export function parseId<K extends IdKind>(kind: K, raw: unknown): IdTypes[K] {
     !ID_PATTERN.test(raw) ||
     !raw.startsWith(`${PREFIX[kind]}_`)
   ) {
-    throw new LooprigError(`"${String(raw)}" is not a valid ${kind} id.`, {
+    throw new LilCaddieError(`"${String(raw)}" is not a valid ${kind} id.`, {
       code: 'E_INVALID_INPUT',
-      hint: `${kind} ids look like ${PREFIX[kind]}_mf3k2a1b9c (see \`looprig status\`).`,
+      hint: `${kind} ids look like ${PREFIX[kind]}_mf3k2a1b9c (see \`lilcaddie status\`).`,
     });
   }
   return raw as IdTypes[K];

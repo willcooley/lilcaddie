@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {HARNESS_IDS} from '@looprig/shared';
+import {HARNESS_IDS} from '@lilcaddie/shared';
 
 import {DRIVE_PROMPT, HARNESS_DRIVERS, driverCommand} from './driver.js';
 import {SANDBOX_MCP_CONFIG} from './sandbox.js';
@@ -17,7 +17,7 @@ describe('driverCommand', () => {
     }
   });
 
-  it('gives Claude Code its ask-nothing mode and looprig’s MCP server in the sandbox', () => {
+  it('gives Claude Code its ask-nothing mode and lilcaddie’s MCP server in the sandbox', () => {
     expect(driverCommand('claude')).toContain(
       `claude --print --dangerously-skip-permissions --mcp-config ${SANDBOX_MCP_CONFIG} -- '`
     );
@@ -42,8 +42,8 @@ describe('DRIVE_PROMPT', () => {
     expect(DRIVE_PROMPT).toMatch(/^[A-Za-z0-9 .,:]+$/);
   });
 
-  it('sends the harness to looprig for the state, and tells it to ask nothing', () => {
-    expect(DRIVE_PROMPT).toContain('looprig status');
+  it('sends the harness to lilcaddie for the state, and tells it to ask nothing', () => {
+    expect(DRIVE_PROMPT).toContain('lilcaddie status');
     expect(DRIVE_PROMPT).toContain('Ask no questions');
     expect(DRIVE_PROMPT).toContain(
       'do not try to approve, skip or weaken a gate'

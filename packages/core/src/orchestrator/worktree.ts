@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {childEnv, resolveProgram, sha256} from '@looprig/shared';
+import {childEnv, resolveProgram, sha256} from '@lilcaddie/shared';
 
 import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
 import {filterOverrides} from './git_filters.js';
@@ -54,7 +54,7 @@ export function gitEnv(): NodeJS.ProcessEnv {
   );
 }
 
-const EXCLUDE_STATE = ':(exclude).looprig/state';
+const EXCLUDE_STATE = ':(exclude).lilcaddie/state';
 
 function git(root: string, args: readonly string[]): string | null {
   const runner = commandRunner();

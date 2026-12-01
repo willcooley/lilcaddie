@@ -24,5 +24,5 @@
       "default": "gitleaks dir ."
     }
   },
-  "next": "Start it with: looprig start quick --goal \"<the change>\"  (or /looprig-quick <the change> in your harness)"
+  "next": "Start it with: lilcaddie start quick --goal \"<the change>\"  (or /lilcaddie-quick <the change> in your harness)"
 }

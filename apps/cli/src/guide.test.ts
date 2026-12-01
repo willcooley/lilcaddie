@@ -8,13 +8,13 @@ import {
   type GuideCommand,
 } from './guide.js';
 
-const GUIDE = `# looprig
+const GUIDE = `# lilcaddie
 
 A framework.
 
 ## Setup
 
-Run \`looprig setup\` in the repository you want to work in.
+Run \`lilcaddie setup\` in the repository you want to work in.
 
 ## Writing loops
 
@@ -26,34 +26,34 @@ A phase ends only when its gates pass.
 
 \`\`\`sh
 # not a heading: it is inside a code block
-looprig check
+lilcaddie check
 \`\`\`
 
 #### Custom gates
 
-When no built-in gate fits, write one: a file under \`.looprig/gates/\`.
+When no built-in gate fits, write one: a file under \`.lilcaddie/gates/\`.
 
 ## Empty
 
 ## Hooks
 
-Hooks make the harness call looprig. Install them with \`looprig hooks install\`.
+Hooks make the harness call lilcaddie. Install them with \`lilcaddie hooks install\`.
 `;
 
 const COMMANDS: readonly GuideCommand[] = [
   {
     name: 'hooks install',
-    usage: 'looprig hooks install <harness>',
-    summary: "Human only. Merge looprig's hooks into a harness's settings.",
+    usage: 'lilcaddie hooks install <harness>',
+    summary: "Human only. Merge lilcaddie's hooks into a harness's settings.",
   },
   {
     name: 'validate',
-    usage: 'looprig validate',
+    usage: 'lilcaddie validate',
     summary: 'Check every definition without starting or changing anything.',
   },
   {
     name: 'check',
-    usage: 'looprig check',
+    usage: 'lilcaddie check',
     summary: "Evaluate the current phase's gates without moving the run.",
   },
 ];
@@ -62,7 +62,7 @@ describe('parseGuide', () => {
   it('cuts a document at its headings, each with the headings above it', () => {
     const sections = parseGuide(GUIDE);
     expect(sections.map(section => section.title)).toEqual([
-      'looprig',
+      'lilcaddie',
       'Setup',
       'Writing loops',
       'Gates',
@@ -71,9 +71,9 @@ describe('parseGuide', () => {
     ]);
     expect(
       sections.find(section => section.title === 'Custom gates')?.trail
-    ).toEqual(['looprig', 'Writing loops', 'Gates']);
+    ).toEqual(['lilcaddie', 'Writing loops', 'Gates']);
     expect(sections.find(section => section.title === 'Hooks')?.trail).toEqual([
-      'looprig',
+      'lilcaddie',
     ]);
   });
 
@@ -94,7 +94,7 @@ describe('subjectWords', () => {
       subjectWords('install hook')
     );
     expect(subjectWords('merged phases')).toEqual(subjectWords('merge phase'));
-    expect(subjectWords('What is the looprig?')).toEqual([]);
+    expect(subjectWords('What is the lilcaddie?')).toEqual([]);
   });
 });
 
@@ -136,7 +136,7 @@ describe('searchGuide', () => {
   });
 });
 
-describe('the guide looprig ships', () => {
+describe('the guide lilcaddie ships', () => {
   const text = readGuide();
   const sections = text === null ? [] : parseGuide(text);
   const ask = (question: string): string | undefined =>

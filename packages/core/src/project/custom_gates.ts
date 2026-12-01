@@ -3,12 +3,12 @@ import * as path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 import {
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   isDirectory,
   sha256,
   walkFiles,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import type {CustomGate, GateRegistry} from '../loop/gates.js';
 import {PROJECT_DIR} from './locate.js';
@@ -63,7 +63,7 @@ export function loadCustomGates(directory: string): GateRegistry {
     const label = `${PROJECT_DIR}/${GATES_DIR}/${file}`;
     const name = file.slice(0, -GATE_EXTENSION.length);
     if (!NAME_PATTERN.test(name)) {
-      throw new LooprigError(`${label}: "${name}" cannot be a gate name.`, {
+      throw new LilCaddieError(`${label}: "${name}" cannot be a gate name.`, {
         code: 'E_INVALID_DEFINITION',
         hint: 'Name the file in lower case with digits and hyphens, e.g. coverage-above.mjs. A loop refers to it by that name.',
       });

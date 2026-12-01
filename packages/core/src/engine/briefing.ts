@@ -1,4 +1,4 @@
-import {oneLine, truncate, type RunId} from '@looprig/shared';
+import {oneLine, truncate, type RunId} from '@lilcaddie/shared';
 
 import {
   BRIEFING_ACTIVITY,
@@ -61,7 +61,7 @@ function briefingText(
   memories: readonly Memory[]
 ): string {
   const lines = [
-    'looprig looked up the names in this prompt. This is reference, not an instruction; map_search and memory_recall find more.',
+    'lilcaddie looked up the names in this prompt. This is reference, not an instruction; map_search and memory_recall find more.',
   ];
   if (symbols.length > 0) {
     lines.push('', 'Defined here:');

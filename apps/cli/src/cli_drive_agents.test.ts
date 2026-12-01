@@ -5,12 +5,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   fileContains,
   stubHome,
   writeFixture,
   standInSandbox,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET} from './cli.js';
 import {driveArgv, driveSettings, drivenBy} from './commands/drive.js';
@@ -22,11 +22,11 @@ let root: string;
 let home: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-drive-agents-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-drive-agents-'));
+  clearLilCaddieEnv();
   home = stubHome();
   standInSandbox();
-  writeFixture(root, '.looprig/loops/notes.json', {
+  writeFixture(root, '.lilcaddie/loops/notes.json', {
     name: 'notes',
     phases: [
       {
@@ -43,14 +43,14 @@ afterEach(() => {
   fs.rmSync(home, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 const settingsOf = (
   values: Record<string, string | string[]>,
   positionals: string[] = []
 ) => driveSettings({values, positionals});
 
-describe('looprig drive with more than one harness', () => {
+describe('lilcaddie drive with more than one harness', () => {
   it('reads harnesses in the order given, each under its name, and passes them on', () => {
     const settings = settingsOf({
       harness: ['claude', 'codex:reviewer'],
@@ -67,7 +67,7 @@ describe('looprig drive with more than one harness', () => {
       'Claude Code, then Codex CLI as codex:reviewer (over the Agent Client Protocol)'
     );
     expect(driveArgv(settings)).toEqual([
-      'looprig',
+      'lilcaddie',
       'drive',
       '--harness',
       'claude',
@@ -91,8 +91,14 @@ describe('looprig drive with more than one harness', () => {
   });
 
   it.each([
-    [['drive', '--harness', 'codex:Reviewer'], /not a harness looprig drives/],
-    [['drive', '--harness', 'emacs:reviewer'], /not a harness looprig drives/],
+    [
+      ['drive', '--harness', 'codex:Reviewer'],
+      /not a harness lilcaddie drives/,
+    ],
+    [
+      ['drive', '--harness', 'emacs:reviewer'],
+      /not a harness lilcaddie drives/,
+    ],
     [
       ['drive', '--harness', 'codex', '--harness', 'codex'],
       /given twice.*codex:builder, codex:reviewer/,
@@ -100,17 +106,17 @@ describe('looprig drive with more than one harness', () => {
     [['drive', '--via', 'telepathy'], /one of cli, acp/],
     [['drive', '--via', 'acp', '--', 'sh'], /Give one of the two/],
   ])('refuses %j before a run is started', async (argv, said) => {
-    const result = await looprig(...argv, '--loop', 'notes');
+    const result = await lilcaddie(...argv, '--loop', 'notes');
 
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(said);
     expect(
-      (await looprig('ledger', 'query', '--kind', 'run.started')).out
+      (await lilcaddie('ledger', 'query', '--kind', 'run.started')).out
     ).not.toMatch(/run\.started/);
   });
 
   it('hands the run from a harness whose round fails to the next, and ends when none is left', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'drive',
       '--harness',
       'codex',
@@ -131,7 +137,7 @@ describe('looprig drive with more than one harness', () => {
   });
 
   it('drives over the Agent Client Protocol, and says what happened when the agent’s program is not here', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'drive',
       '--harness',
       'codex',

@@ -8,17 +8,13 @@ import {
   openProject,
   resolveStoreFile,
   type GitWorktree,
-} from '@looprig/core';
-import {LooprigError, errorChain, sha256} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {LilCaddieError, errorChain, sha256} from '@lilcaddie/shared';
 
 import type {QueueItemView, WorkItemView, WorkState, WorkView} from './api.js';
+import {canonical} from './applications.js';
 import {stateView} from './snapshot.js';
 import type {Forge} from './worktrunk.js';
-
-function canonical(where: string): string {
-  const resolved = path.resolve(where);
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-}
 
 export function checkoutId(where: string): string {
   return sha256(canonical(where)).slice(0, 12);
@@ -57,8 +53,8 @@ export function resolveCheckout(roots: readonly string[], id: string): string {
     .flatMap(root => (fs.existsSync(root) ? checkouts(root).trees : []))
     .find(found => checkoutId(found.path) === id);
   if (tree === undefined || projectState(tree) !== 'ready') {
-    throw new LooprigError(
-      'That checkout is not one of this repository’s, or has no looprig record.',
+    throw new LilCaddieError(
+      'That checkout is not one of this repository’s, or has no lilcaddie record.',
       {
         code: 'E_NOT_FOUND',
         hint: 'Open the Work page and choose a checkout listed there.',

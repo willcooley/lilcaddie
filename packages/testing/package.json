@@ -1,8 +1,8 @@
 {
-  "name": "@looprig/testing",
+  "name": "@lilcaddie/testing",
   "version": "0.1.0",
   "private": true,
-  "description": "Mechanical helpers shared by looprig's test suites. Not shipped.",
+  "description": "Mechanical helpers shared by lilcaddie's test suites. Not shipped.",
   "type": "module",
   "license": "PolyForm-Shield-1.0.0",
   "exports": {
@@ -15,17 +15,17 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "oxlint src && looprig-no-inline-config src"
+    "lint": "oxlint src && lilcaddie-no-inline-config src"
   },
   "dependencies": {
-    "@looprig/shared": "workspace:*"
+    "@lilcaddie/shared": "workspace:*"
   },
   "peerDependencies": {
     "vitest": "catalog:"
   },
   "devDependencies": {
-    "@looprig/oxlint-config": "workspace:*",
-    "@looprig/typescript-config": "workspace:*",
+    "@lilcaddie/oxlint-config": "workspace:*",
+    "@lilcaddie/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",

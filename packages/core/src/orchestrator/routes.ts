@@ -1,11 +1,11 @@
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   canonicalJson,
   sha256,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {
   statelessGateSchema,
@@ -150,7 +150,7 @@ export interface RouteTrace {
 }
 
 function definitionError(source: string, problem: string, hint: string): never {
-  throw new LooprigError(`${source}: ${problem}`, {
+  throw new LilCaddieError(`${source}: ${problem}`, {
     code: 'E_INVALID_DEFINITION',
     hint,
   });

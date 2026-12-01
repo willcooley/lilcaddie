@@ -2,15 +2,15 @@ import {
   BOUNDARY_SYNTAX,
   ENV_PROPERTIES,
   GOOGLE_STYLE_SYNTAX,
-  defineLooprigConfig,
-} from '@looprig/oxlint-config';
+  defineLilCaddieConfig,
+} from '@lilcaddie/oxlint-config';
 
-export default defineLooprigConfig({
+export default defineLilCaddieConfig({
   exceptions: [
     {
       files: ['src/env.ts'],
       rules: {
-        'looprig/restricted-syntax': [
+        'lilcaddie/restricted-syntax': [
           'error',
           ...GOOGLE_STYLE_SYNTAX,
           ...BOUNDARY_SYNTAX,

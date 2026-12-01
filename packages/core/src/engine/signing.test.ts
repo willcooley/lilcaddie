@@ -4,8 +4,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, errorChain, isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, thrownBy, writeFixture} from '@looprig/testing';
+import {ENV, errorChain, isLilCaddieError} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  thrownBy,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {openProject, type OpenProject} from '../project/project.js';
 import type {LedgerEvent} from '../store/ledger.js';
@@ -21,6 +26,9 @@ import {
   type Approver,
 } from './signing.js';
 
+// A passphrase is stretched on purpose: each key made or unlocked takes about a second.
+allowLongTests();
+
 let root: string;
 let keys: string;
 const sessions: OpenProject[] = [];
@@ -30,11 +38,11 @@ const ENROLLED = '2026-03-01T10:00:00.000Z';
 const AFTER = '2026-03-01T11:00:00.000Z';
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-signing-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-signing-'));
   keys = path.join(root, 'home-keys');
-  clearLooprigEnv();
+  clearLilCaddieEnv();
   vi.stubEnv(ENV.keys, keys);
-  writeFixture(root, '.looprig/loops/ship.json', {
+  writeFixture(root, '.lilcaddie/loops/ship.json', {
     name: 'ship',
     phases: [{id: 'ship', gates: [{type: 'approval'}]}],
   });
@@ -46,7 +54,7 @@ afterEach(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const projectDir = (): string => path.join(root, '.looprig');
+const projectDir = (): string => path.join(root, '.lilcaddie');
 
 function session(): OpenProject {
   const opened = openProject(root);
@@ -93,7 +101,7 @@ describe('a signing key', () => {
   it('is never replaced silently', () => {
     const first = createSigningKey();
     const error = thrownBy(() => createSigningKey());
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(error)).toContain('already exists');
     expect(loadSigner()?.keyId).toBe(first.keyId);
   });
@@ -101,7 +109,7 @@ describe('a signing key', () => {
   it('cannot be created or enrolled by an agent', () => {
     vi.stubEnv('CLAUDECODE', '1');
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => createSigningKey()),
         'E_HUMAN_ONLY'
       )
@@ -111,7 +119,7 @@ describe('a signing key', () => {
     const {publicKey} = createSigningKey();
     vi.stubEnv('CLAUDECODE', '1');
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() =>
           enrollApprover(projectDir(), {name: 'agent', publicKey})
         ),
@@ -131,13 +139,13 @@ describe('a key with a passphrase', () => {
     expect(created.locked).toBe(true);
     expect(signingKeyLocked()).toBe(true);
     expect(fs.readFileSync(created.file, 'utf8')).toContain(
-      'BEGIN LOOPRIG ENCRYPTED KEY'
+      'BEGIN LILCADDIE ENCRYPTED KEY'
     );
     const unattended = thrownBy(() => loadSigner());
-    expect(isLooprigError(unattended, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(unattended, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(unattended)).toContain('nobody here to type it');
     const wrong = thrownBy(() => loadSigner('correct house'));
-    expect(isLooprigError(wrong, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(wrong, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(wrong)).toContain('That is not the passphrase');
     expect(loadSigner(PASSPHRASE)?.keyId).toBe(created.keyId);
   });
@@ -164,7 +172,7 @@ describe('a key with a passphrase', () => {
     fs.writeFileSync(created.file, `${header}\n${body}\n${footer}\n`);
 
     const refused = thrownBy(() => loadSigner(PASSPHRASE));
-    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('is kept under a key that is costly to guess at, with what it cost written beside it', () => {
@@ -201,14 +209,14 @@ describe('a key with a passphrase', () => {
 
     protectSigningKey(PASSPHRASE, PASSPHRASE);
     expect(fs.readFileSync(created.file, 'utf8')).toContain(
-      'BEGIN LOOPRIG ENCRYPTED KEY'
+      'BEGIN LILCADDIE ENCRYPTED KEY'
     );
     expect(loadSigner(PASSPHRASE)?.keyId).toBe(created.keyId);
   });
 
   it('must be long enough to be worth having', () => {
     const error = thrownBy(() => createSigningKey({passphrase: 'horse'}));
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
     expect(fs.existsSync(keys)).toBe(false);
   });
 
@@ -230,7 +238,7 @@ describe('a key with a passphrase', () => {
     createSigningKey();
     vi.stubEnv('CLAUDECODE', '1');
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => protectSigningKey(PASSPHRASE)),
         'E_HUMAN_ONLY'
       )
@@ -268,11 +276,11 @@ describe('enrolling an approver', () => {
   });
 
   it('refuses a file that lists something other than a public key', () => {
-    writeFixture(root, '.looprig/approvers.json', {
+    writeFixture(root, '.lilcaddie/approvers.json', {
       approvers: [{name: 'mallory', key: 'trust me', since: ENROLLED}],
     });
     const error = thrownBy(() => loadApprovers(projectDir()));
-    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
     expect(errorChain(error)).toContain(
       'the key of "mallory" is not an Ed25519 public key'
     );
@@ -312,7 +320,7 @@ describe('what a person does', () => {
   it('is signed whichever of the human-only actions it is', () => {
     enrollMe();
     writeFixture(root, '.env', 'SECRET=1\n');
-    writeFixture(root, '.looprig/config.json', {
+    writeFixture(root, '.lilcaddie/config.json', {
       invariants: {protect: ['.env']},
     });
     const {engine} = session();
@@ -326,7 +334,7 @@ describe('what a person does', () => {
     });
     engine.rejectDecision(held.id);
     engine.breakGlass({reason: 'Rotating the secret is the point here.'});
-    writeFixture(root, '.looprig/config.json', {
+    writeFixture(root, '.lilcaddie/config.json', {
       invariants: {protect: ['.env', '*.lock']},
     });
     session().engine.repin(run.id);
@@ -349,7 +357,7 @@ describe('once someone is enrolled', () => {
     await awaitingApproval();
     vi.stubEnv(ENV.keys, path.join(root, 'no-keys-here'));
     const refused = thrownBy(() => session().engine.approveRun());
-    expect(isLooprigError(refused, 'E_HUMAN_ONLY')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_HUMAN_ONLY')).toBe(true);
     expect(errorChain(refused)).toContain('accepts only signed actions');
     expect(eventsOf('approval.granted')).toEqual([]);
     expect(session().engine.status().run?.status).toBe('escalated');
@@ -452,7 +460,7 @@ describe('a key that cannot be used', () => {
     fs.writeFileSync(path.join(keys, 'approver.key'), 'not a key');
     const {engine} = session();
     const error = thrownBy(() => engine.approveRun());
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(error)).toContain('cannot be read');
     expect(eventsOf('approval.granted')).toEqual([]);
     expect(engine.currentRun()?.status).toBe('escalated');
@@ -468,7 +476,7 @@ describe('who may sign', () => {
       () => undefined,
       (caught: unknown) => caught
     );
-    expect(isLooprigError(error, 'E_DRIFT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_DRIFT')).toBe(true);
     engine.repin();
     expect(eventsOf('run.repinned')[0]?.payload['signature']).toBeDefined();
   });

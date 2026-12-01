@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {expect, it} from 'vitest';
 
 import {drift} from '../scripts/flows/generate.cjs';
-import {allowLongTests} from '@looprig/testing';
+import {allowLongTests} from '@lilcaddie/testing';
 
 import {SHIPPED_PREFIX, earlierName} from './flows.js';
 
@@ -18,7 +18,7 @@ it(
     const result = await drift();
     expect(
       result.problems,
-      'The flows are generated. Make the change in packages/harness/scripts/flows/, then run: pnpm --filter @looprig/harness flows:generate'
+      'The flows are generated. Make the change in packages/harness/scripts/flows/, then run: pnpm --filter @lilcaddie/harness flows:generate'
     ).toEqual([]);
     expect(result.files).toBeGreaterThan(100);
   },
@@ -36,7 +36,7 @@ function shipped(kind: 'skills' | 'commands'): string[] {
   });
 }
 
-it('names every skill and command looprig ships looprig-<name>', () => {
+it('names every skill and command lilcaddie ships lilcaddie-<name>', () => {
   const skills = shipped('skills');
   const commands = shipped('commands');
   expect(skills.length).toBeGreaterThan(50);
@@ -63,18 +63,20 @@ it('names every skill and command looprig ships looprig-<name>', () => {
 });
 
 it('knows the name each shipped file had before the prefix', () => {
-  expect(earlierName('skills/looprig-feature-spec/SKILL.md')).toBe(
+  expect(earlierName('skills/lilcaddie-feature-spec/SKILL.md')).toBe(
     'skills/feature-spec/SKILL.md'
   );
-  expect(earlierName('commands/looprig-feature.md')).toBe(
+  expect(earlierName('commands/lilcaddie-feature.md')).toBe(
     'commands/feature.md'
   );
-  expect(earlierName('commands/looprig-next.md')).toBe('commands/loop-next.md');
-  expect(earlierName('commands/looprig-create.md')).toBe(
+  expect(earlierName('commands/lilcaddie-next.md')).toBe(
+    'commands/loop-next.md'
+  );
+  expect(earlierName('commands/lilcaddie-create.md')).toBe(
     'commands/loop-create.md'
   );
-  expect(earlierName('commands/looprig-help.md')).toBeNull();
-  expect(earlierName('skills/looprig-help/SKILL.md')).toBeNull();
+  expect(earlierName('commands/lilcaddie-help.md')).toBeNull();
+  expect(earlierName('skills/lilcaddie-help/SKILL.md')).toBeNull();
   expect(earlierName('loops/feature.json')).toBeNull();
   expect(earlierName('skills/mine/SKILL.md')).toBeNull();
 });

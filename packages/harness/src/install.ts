@@ -3,13 +3,13 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   agentEnvMarker,
   errorChain,
   stripBom,
   writeFileWhole,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {hookConfig} from './config.js';
 import {type InstallScope} from './scope.js';
@@ -50,7 +50,7 @@ function oursPattern(harness: HarnessId): RegExp {
 function assertHumanChangesHooks(action: string): void {
   const marker = agentEnvMarker();
   if (marker !== undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Refusing to ${action} hooks from inside an agent process (${marker} is set).`,
       {
         code: 'E_HUMAN_ONLY',
@@ -68,11 +68,11 @@ function requireConfig(
 ): NonNullable<ReturnType<typeof hookConfig>> {
   const config = hookConfig(harness, command, {perToolCall, scope});
   if (config === null) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${harness} has no hook settings file: it loads plugins, which are code.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'looprig prints a plugin for it and installs none: `looprig hooks config opencode` shows the file and where it goes. It has not been run in OpenCode, so read it first. The MCP tools work there without hooks.',
+        hint: 'lilcaddie prints a plugin for it and installs none: `lilcaddie hooks config opencode` shows the file and where it goes. It has not been run in OpenCode, so read it first. The MCP tools work there without hooks.',
       }
     );
   }
@@ -85,11 +85,11 @@ function readSettings(file: string, label: string): Settings {
   try {
     json = JSON.parse(stripBom(fs.readFileSync(file, 'utf8')));
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${label} is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Fix the file, or merge the output of `looprig hooks config` into it by hand. Nothing was changed.',
+        hint: 'Fix the file, or merge the output of `lilcaddie hooks config` into it by hand. Nothing was changed.',
         cause: error,
       }
     );
@@ -99,11 +99,11 @@ function readSettings(file: string, label: string): Settings {
     parsed.success ? (parsed.data['hooks'] ?? {}) : null
   );
   if (!parsed.success || !hooks.success) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${label} is not a settings object with a "hooks" map of lists.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Merge the output of `looprig hooks config` into it by hand. Nothing was changed.',
+        hint: 'Merge the output of `lilcaddie hooks config` into it by hand. Nothing was changed.',
       }
     );
   }
@@ -199,8 +199,8 @@ export function installHooks(
   };
 }
 
-export function hasLooprigHooks(root: string, harness: HarnessId): boolean {
-  const config = hookConfig(harness, 'looprig');
+export function hasLilCaddieHooks(root: string, harness: HarnessId): boolean {
+  const config = hookConfig(harness, 'lilcaddie');
   if (config === null) return false;
   const settings = readSettings(path.join(root, config.file), config.file);
   const ours = oursPattern(harness);
@@ -215,7 +215,7 @@ export function installedHookCommand(
   root: string,
   harness: HarnessId
 ): string | null {
-  const config = hookConfig(harness, 'looprig');
+  const config = hookConfig(harness, 'lilcaddie');
   if (config === null) return null;
   const settings = readSettings(path.join(root, config.file), config.file);
   const ours = oursPattern(harness);
@@ -231,7 +231,7 @@ export function installedHookCommand(
 
 export function uninstallHooks(root: string, harness: HarnessId): HooksChange {
   assertHumanChangesHooks('remove');
-  const config = requireConfig(harness, 'looprig', true);
+  const config = requireConfig(harness, 'lilcaddie', true);
   const file = path.join(root, config.file);
   const settings = readSettings(file, config.file);
   const ours = oursPattern(harness);

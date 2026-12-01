@@ -7,26 +7,26 @@ export const FAQ: DocSection = {
   topics: [
     topic(
       'faq-what',
-      'What is looprig, in a sentence?',
+      'What is lilcaddie, in a sentence?',
       text(
-        'looprig is the control plane for coding agents: it holds the loop an agent works in (the phases, the checks that decide when each is finished, what happens when they fail, and a full record) in one file outside the agent harness, so the work is judged by something other than the agent and continues across sessions and tools.'
+        'lilcaddie is the control plane for coding agents: it holds the loop an agent works in (the phases, the checks that decide when each is finished, what happens when they fail, and a full record) in one file outside the agent harness, so the work is judged by something other than the agent and continues across sessions and tools.'
       )
     ),
     topic(
       'faq-harness',
       'Does it replace my harness, or run the model?',
       text(
-        'No. Claude Code, Codex CLI, Gemini CLI or OpenCode still runs the model and its tools. looprig plugs into the harness through MCP tools, hooks, skills and commands, and decides what happens around the agent’s own loop. looprig makes no model calls of its own; the one exception is the `teach` flow, which runs the model commands you give it.'
+        'No. Claude Code, Codex CLI, Gemini CLI or OpenCode still runs the model and its tools. lilcaddie plugs into the harness through MCP tools, hooks, skills and commands, and decides what happens around the agent’s own loop. lilcaddie makes no model calls of its own; the one exception is the `teach` flow, which runs the model commands you give it.'
       )
     ),
     topic(
       'faq-ralph',
       'How is this different from a Ralph loop?',
       text(
-        'A Ralph loop keeps one agent on one task by feeding it the same prompt again and again; it ends when a person stops it, or when the agent prints an agreed phrase. looprig leaves the agent in its harness and holds it to something outside itself:'
+        'A Ralph loop keeps one agent on one task by feeding it the same prompt again and again; it ends when a person stops it, or when the agent prints an agreed phrase. lilcaddie leaves the agent in its harness and holds it to something outside itself:'
       ),
       table(
-        ['', 'Ralph loop', 'looprig'],
+        ['', 'Ralph loop', 'lilcaddie'],
         [
           'What repeats',
           'One prompt, for the whole job',
@@ -35,7 +35,7 @@ export const FAQ: DocSection = {
         [
           'When a pass ends',
           'The agent exits, or prints the completion phrase',
-          'Every gate of the phase passes. looprig runs the checks itself',
+          'Every gate of the phase passes. lilcaddie runs the checks itself',
         ],
         [
           'Where the work is kept',
@@ -49,7 +49,7 @@ export const FAQ: DocSection = {
         ]
       ),
       text(
-        'The two combine: a Ralph loop can be what keeps a harness turning, and looprig what it is held to while it turns.'
+        'The two combine: a Ralph loop can be what keeps a harness turning, and lilcaddie what it is held to while it turns.'
       )
     ),
     topic(
@@ -72,23 +72,23 @@ export const FAQ: DocSection = {
         ],
         [
           'The sandbox',
-          'looprig’s server and record in it have been used by Claude Code, and Claude Code has worked inside it; **no other harness has**',
+          'lilcaddie’s server and record in it have been used by Claude Code, and Claude Code has worked inside it; **no other harness has**',
         ],
         [
-          'The driver (`looprig run`)',
+          'The driver (`lilcaddie run`)',
           'Built, for the sandbox only. It has driven Claude Code through two small loops in a real container; **no other harness has been driven by it**',
         ],
-        ['Published packages', 'None. You run looprig from a clone']
+        ['Published packages', 'None. You run lilcaddie from a clone']
       )
     ),
     topic(
       'faq-data',
       'Where is my data kept, and does anything leave my machine?',
       text(
-        'Everything looprig records is in one SQLite file in the repository, `.looprig/state/looprig.db`, or in a Docker volume on your machine if you use the sandbox. looprig sends it nowhere. The dashboard listens on `127.0.0.1` only, answers nothing but reads, and shows the record only to a page opened from the address it printed. What looks like a secret is [taken out](#security-secrets) before anything is written.'
+        'Everything lilcaddie records is in one SQLite file in the repository, `.lilcaddie/state/lilcaddie.db`, or in a Docker volume on your machine if you use the sandbox. lilcaddie sends it nowhere. The dashboard listens on `127.0.0.1` only, answers nothing but reads, and shows the record only to a page opened from the address it printed. What looks like a secret is [taken out](#security-secrets) before anything is written.'
       ),
       text(
-        'What does use the network is what you ask for: `looprig commands install` uses your `git` to fetch commands, the security scanners download their rules and databases, and your harness talks to its model as it always does.'
+        'What does use the network is what you ask for: `lilcaddie commands install` uses your `git` to fetch commands, the security scanners download their rules and databases, and your harness talks to its model as it always does.'
       )
     ),
     topic(
@@ -97,32 +97,32 @@ export const FAQ: DocSection = {
       table(
         ['Path', 'Commit?'],
         [
-          '`.looprig/loops`, `config.json`, `orchestrator.json`, `gates`, `artifacts`, `skills`, `commands`, `schema`',
+          '`.lilcaddie/loops`, `config.json`, `orchestrator.json`, `gates`, `artifacts`, `skills`, `commands`, `schema`',
           'Yes. They are the project’s definitions',
         ],
         [
-          '`.looprig/sync.lock.json` and the files `sync` wrote into `.claude/`, `.agents/` and so on',
+          '`.lilcaddie/sync.lock.json` and the files `sync` wrote into `.claude/`, `.agents/` and so on',
           'Yes, so a clone works without running anything',
         ],
         [
-          '`.looprig/approvers.json`',
+          '`.lilcaddie/approvers.json`',
           'Yes. A new approver should arrive as a reviewable change',
         ],
         [
-          '`.looprig/state/`',
-          'No. `looprig init` writes a `.gitignore` that keeps it out',
+          '`.lilcaddie/state/`',
+          'No. `lilcaddie init` writes a `.gitignore` that keeps it out',
         ],
         [
           'Settings `setup --project` wrote (`.mcp.json`, hook settings)',
-          'Review first: until looprig is published they name your clone by its full path',
+          'Review first: until lilcaddie is published they name your clone by its full path',
         ]
       )
     ),
     topic(
       'faq-exit-2',
-      'Why did `looprig advance` exit with code 2?',
+      'Why did `lilcaddie advance` exit with code 2?',
       text(
-        'Code 2 means “not yet”, not an error: the phase’s gates did not all pass, so the run did not move. The output names each failing gate and says what to do. Fix that and advance again. `looprig check` evaluates the gates without moving the run.'
+        'Code 2 means “not yet”, not an error: the phase’s gates did not all pass, so the run did not move. The output names each failing gate and says what to do. Fix that and advance again. `lilcaddie check` evaluates the gates without moving the run.'
       )
     ),
     topic(
@@ -135,9 +135,9 @@ export const FAQ: DocSection = {
       code(
         'sh',
         [
-          'looprig status    # which gate fails, and its message',
-          'looprig pause     # hold the run while you look',
-          'looprig abort     # or end it',
+          'lilcaddie status    # which gate fails, and its message',
+          'lilcaddie pause     # hold the run while you look',
+          'lilcaddie abort     # or end it',
         ].join('\n')
       )
     ),
@@ -145,14 +145,14 @@ export const FAQ: DocSection = {
       'faq-waiting',
       'A run says “Waiting on you”. What do I do?',
       text(
-        'Open it on the dashboard, or run `looprig status`: it says why. Then either let it continue with `looprig approve` or end it with `looprig abort`. If what waits is a decision the agent raised, `looprig approve <decision-id>` or `looprig reject <decision-id>` settles it. See [Approve, reject or end a waiting run](#howto-approve).'
+        'Open it on the dashboard, or run `lilcaddie status`: it says why. Then either let it continue with `lilcaddie approve` or end it with `lilcaddie abort`. If what waits is a decision the agent raised, `lilcaddie approve <decision-id>` or `lilcaddie reject <decision-id>` settles it. See [Approve, reject or end a waiting run](#howto-approve).'
       )
     ),
     topic(
       'faq-self-approve',
       'Can the agent approve its own work?',
       text(
-        'It is built not to. There is no agent tool for approving anything, and `approve`, `reject`, `break-glass` and `repin` refuse to run inside an agent process. `looprig conformance` checks afterwards that none of them was recorded by an agent.'
+        'It is built not to. There is no agent tool for approving anything, and `approve`, `reject`, `break-glass` and `repin` refuse to run inside an agent process. `lilcaddie conformance` checks afterwards that none of them was recorded by an agent.'
       ),
       text(
         'That refusal is a guardrail, not authentication: an agent with a shell runs as you. To make an approval prove a person was there, sign with a key that has a passphrase; see [Check the record is what happened](#howto-verify).'
@@ -169,34 +169,34 @@ export const FAQ: DocSection = {
       'faq-dashboard-empty',
       'Why are Prompts or Usage empty on the dashboard?',
       text(
-        'Both are recorded by looprig’s hooks, so a run made without hooks shows neither. Token counts are read for Claude Code only, and the Usage page is listed once there is a reading. `looprig doctor` says whether hooks are installed.'
+        'Both are recorded by lilcaddie’s hooks, so a run made without hooks shows neither. Token counts are read for Claude Code only, and the Usage page is listed once there is a reading. `lilcaddie doctor` says whether hooks are installed.'
       )
     ),
     topic(
       'faq-disconnected',
       'The dashboard says “Disconnected”.',
       text(
-        'The page has lost the program that serves it, usually because the terminal running `looprig view` was closed. Start `looprig view` again and reload.'
+        'The page has lost the program that serves it, usually because the terminal running `lilcaddie view` was closed. Start `lilcaddie view` again and reload.'
       )
     ),
     topic(
       'faq-not-found',
-      '`looprig` is not recognised as a command.',
+      '`lilcaddie` is not recognised as a command.',
       text(
-        'Building does not put it on your `PATH`. Run `node /path/to/looprig/apps/cli/dist/looprig.js install`, which writes launchers to `~/.looprig/bin` and says how to put that on the `PATH`, or define a shell alias. See [Run it by name](#setup-path).'
+        'Building does not put it on your `PATH`. Run `node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install`, which writes launchers to `~/.lilcaddie/bin` and says how to put that on the `PATH`, or define a shell alias. See [Run it by name](#setup-path).'
       )
     ),
     topic(
       'faq-hooks',
       'Do I need the hooks?',
       text(
-        'No, but they are what makes the rules hold without the agent’s cooperation. MCP tools rely on the agent choosing to call them. With hooks, the harness calls looprig itself:'
+        'No, but they are what makes the rules hold without the agent’s cooperation. MCP tools rely on the agent choosing to call them. With hooks, the harness calls lilcaddie itself:'
       ),
       bullets(
         'the status is given when a session starts',
         'the agent is sent back if it tries to stop while gates fail',
         'an edit to a protected file is refused before it happens',
-        'a command a gate wants observed is sent through `looprig observe`',
+        'a command a gate wants observed is sent through `lilcaddie observe`',
         'each prompt is recorded, and a search for a name is answered from the code map'
       ),
       text(
@@ -214,7 +214,7 @@ export const FAQ: DocSection = {
       'faq-edit-loop',
       'I edited a loop file and the run stopped. Why?',
       text(
-        'A run is held to the rules it started under, because the shortest way past a failing gate would otherwise be to edit the gate. Put the file back and the run continues. If the change to a loop is meant, abort the run and start another; a change to the policy, an invariant or a custom gate can instead be accepted for that run by a person with `looprig repin`. See [Continue a run that stopped because its rules changed](#howto-drift).'
+        'A run is held to the rules it started under, because the shortest way past a failing gate would otherwise be to edit the gate. Put the file back and the run continues. If the change to a loop is meant, abort the run and start another; a change to the policy, an invariant or a custom gate can instead be accepted for that run by a person with `lilcaddie repin`. See [Continue a run that stopped because its rules changed](#howto-drift).'
       )
     ),
     topic(
@@ -226,16 +226,16 @@ export const FAQ: DocSection = {
     ),
     topic(
       'faq-secure',
-      'Does looprig make an agent safe to run?',
+      'Does lilcaddie make an agent safe to run?',
       text(
-        'No, and it does not claim to. looprig takes measures around an agent’s work: gates it runs itself, rules about files, a hash-chained record, human-only commands and an optional Docker sandbox. They are made with best effort and each has limits, which [Security and sandboxes](#security-model) lists. Nothing is perfect: looprig does not promise that an agent is prevented from doing anything, or that your code, keys or machine are secure. Read what an agent wrote before you run it.'
+        'No, and it does not claim to. lilcaddie takes measures around an agent’s work: gates it runs itself, rules about files, a hash-chained record, human-only commands and an optional Docker sandbox. They are made with best effort and each has limits, which [Security and sandboxes](#security-model) lists. Nothing is perfect: lilcaddie does not promise that an agent is prevented from doing anything, or that your code, keys or machine are secure. Read what an agent wrote before you run it.'
       )
     ),
     topic(
       'faq-tamper',
       'Is the record tamper-proof?',
       text(
-        'No. It is built to show an edit, not to prevent one. Each event carries the hash of the one before, so an edit breaks the chain and `looprig ledger verify` reports it. Someone who can write the file could rebuild the whole chain, which is why you keep a head hash somewhere the store’s writers cannot reach and check it with `--expect-head`. The sandbox adds distance by keeping the file where the agent has no path to it.'
+        'No. It is built to show an edit, not to prevent one. Each event carries the hash of the one before, so an edit breaks the chain and `lilcaddie ledger verify` reports it. Someone who can write the file could rebuild the whole chain, which is why you keep a head hash somewhere the store’s writers cannot reach and check it with `--expect-head`. The sandbox adds distance by keeping the file where the agent has no path to it.'
       )
     ),
     topic(
@@ -245,16 +245,16 @@ export const FAQ: DocSection = {
         ['Situation', 'Do'],
         [
           'A run is live and you want a different one',
-          '`looprig start <loop> --goal "…" --force`, which aborts the live run first',
+          '`lilcaddie start <loop> --goal "…" --force`, which aborts the live run first',
         ],
         ['A run finished', 'Start the next one. Nothing has to be cleared'],
         [
           'The orchestrator says done or halted',
-          '`looprig reset --goal "…"` begins a new piece of work',
+          '`lilcaddie reset --goal "…"` begins a new piece of work',
         ],
         [
           'You want an empty record',
-          'The record is `.looprig/state/looprig.db`. Deleting it deletes the history, and cannot be undone',
+          'The record is `.lilcaddie/state/lilcaddie.db`. Deleting it deletes the history, and cannot be undone',
         ]
       )
     ),
@@ -262,14 +262,14 @@ export const FAQ: DocSection = {
       'faq-own-loop',
       'Do I have to use the shipped flows?',
       text(
-        'No. A loop is a JSON file you can write in a few minutes. Start from [Custom loop examples](#examples), from `looprig flow new <name>`, or from `/looprig-create` in your harness, which asks what the stages of your work are and what must be true to leave each one.'
+        'No. A loop is a JSON file you can write in a few minutes. Start from [Custom loop examples](#examples), from `lilcaddie flow new <name>`, or from `/lilcaddie-create` in your harness, which asks what the stages of your work are and what must be true to leave each one.'
       )
     ),
     topic(
       'faq-licence',
       'What does it cost, and what is the licence?',
       text(
-        'looprig costs nothing. It is released under the PolyForm Shield License 1.0.0. Anyone may use it, change it and share it, at work included; nobody may use it to provide a product that competes with looprig without a separate written licence. It is not open source.'
+        'lilcaddie costs nothing. It is released under the PolyForm Shield License 1.0.0. Anyone may use it, change it and share it, at work included; nobody may use it to provide a product that competes with lilcaddie without a separate written licence. It is not open source.'
       )
     ),
     topic(
@@ -278,12 +278,12 @@ export const FAQ: DocSection = {
       code(
         'sh',
         [
-          'looprig ask "<your question>"   # searches this guide',
-          'looprig doctor                  # checks the setup, and says what to fix',
-          'looprig <command> --help        # one command’s usage',
+          'lilcaddie ask "<your question>"   # searches this guide',
+          'lilcaddie doctor                  # checks the setup, and says what to fix',
+          'lilcaddie <command> --help        # one command’s usage',
         ].join('\n')
       ),
-      text('In a harness, `/looprig-help <question>` does the first for you.')
+      text('In a harness, `/lilcaddie-help <question>` does the first for you.')
     ),
   ],
 };

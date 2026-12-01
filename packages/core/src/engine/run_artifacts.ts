@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {and, asc, desc, eq} from 'drizzle-orm';
-import {LooprigError, type RunId} from '@looprig/shared';
+import {LilCaddieError, type RunId} from '@lilcaddie/shared';
 import {renderArtifact, type ArtifactTemplate} from '../artifact/artifact.js';
 import {type Phase} from '../loop/definition.js';
 import {ledgerTip, parsePayload} from '../store/ledger.js';
@@ -36,7 +36,7 @@ export function renderRunArtifact(
     .get(run.loop)
     ?.phases.some(phase => phase.artifacts.includes(name));
   if (declared !== true) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Loop "${run.loop}" does not render an artifact "${name}", so it is not rendered for run ${run.id}.`,
       {
         code: 'E_INVALID_INPUT',
@@ -146,7 +146,7 @@ export function artifactTemplate(
   const template = ctx.artifactTemplates.get(name);
   if (template === undefined) {
     const known = [...ctx.artifactTemplates.keys()].sort().join(', ');
-    throw new LooprigError(`No artifact template "${name}".`, {
+    throw new LilCaddieError(`No artifact template "${name}".`, {
       code: 'E_NOT_FOUND',
       hint: known
         ? `Known artifacts: ${known}.`

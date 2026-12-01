@@ -45,7 +45,7 @@ const TOOLS = [
 
 const securitySpec = {
   description:
-    'Use when a looprig feature run is in its security phase: checking the change against the OWASP Top 10 and running the security scanners before it is verified.',
+    'Use when a lilcaddie feature run is in its security phase: checking the change against the OWASP Top 10 and running the security scanners before it is verified.',
   spec: {
     title: 'Security review',
     purpose:
@@ -105,7 +105,7 @@ pass or fail, and the reason in one sentence.
       'You MUST NOT set §pass§ while a §Critical§ or §High§ finding is open.',
     ],
     stop: [
-      'A scanner the loop file sets is not installed. Tell the user its name and that the project needs it installed, or that a person must clear its command in §.looprig/loops/§ to do without it.',
+      'A scanner the loop file sets is not installed. Tell the user its name and that the project needs it installed, or that a person must clear its command in §.lilcaddie/loops/§ to do without it.',
       'You find a secret, a key or a credential in the repository. Tell the user where it is at once: it must be revoked, not only deleted.',
       'A finding is real but outside this change. Record it, and tell the user it needs its own run.',
     ],

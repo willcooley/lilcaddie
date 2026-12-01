@@ -1,10 +1,10 @@
-# looprig (CLI)
+# lilcaddie (CLI)
 
 The human's interface: start and inspect loops, and the commands only a human
 may issue — approve, reject, abort. Agents use the MCP server instead.
 
 ```sh
-node dist/looprig.js help      # nothing is published yet
+node dist/lilcaddie.js help      # nothing is published yet
 ```
 
 ## Layout
@@ -28,19 +28,19 @@ src/
 
 `pnpm build` compiles `src/` to `dist/` with `tsc`, then
 `scripts/bundle.mjs` bundles `dist/bin.js` and everything it imports into one
-file, `dist/looprig.js`. That file is what `looprig` runs: it starts in about
+file, `dist/lilcaddie.js`. That file is what `lilcaddie` runs: it starts in about
 a quarter of the time, which matters because a harness starts it for every
 hook.
 
-| File                  | Is                                                                                                                                     |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `dist/bin.js`         | The unbundled program; imports the other packages                                                                                      |
-| `dist/looprig.js`     | The same program in one file                                                                                                           |
-| `dist/looprig-mcp.js` | The MCP server in one file, from `apps/mcp/dist/bin.js`. Only the sandbox image runs it; the root `turbo.json` builds the server first |
-| `dist/drizzle/`       | The store's migrations, copied beside the bundle                                                                                       |
-| `dist/grammars/`      | The code map's tree-sitter grammars, likewise                                                                                          |
-| `dist/viewer/`        | The viewer's page, copied from `packages/viewer/web`                                                                                   |
-| `dist/flows/`         | The built-in flows, copied from `packages/harness/flows`                                                                               |
+| File                    | Is                                                                                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `dist/bin.js`           | The unbundled program; imports the other packages                                                                                      |
+| `dist/lilcaddie.js`     | The same program in one file                                                                                                           |
+| `dist/lilcaddie-mcp.js` | The MCP server in one file, from `apps/mcp/dist/bin.js`. Only the sandbox image runs it; the root `turbo.json` builds the server first |
+| `dist/drizzle/`         | The store's migrations, copied beside the bundle                                                                                       |
+| `dist/grammars/`        | The code map's tree-sitter grammars, likewise                                                                                          |
+| `dist/viewer/`          | The viewer's page, copied from `packages/viewer/web`                                                                                   |
+| `dist/flows/`           | The built-in flows, copied from `packages/harness/flows`                                                                               |
 
 `pnpm dev` keeps both up to date: `tsc --watch` recompiles `dist/`, and
 `scripts/bundle.mjs --watch` rewrites the bundle whenever a compiled file
@@ -50,7 +50,7 @@ would go on running the bundle from the last `pnpm build`.
 `better-sqlite3` is a native addon and stays outside the bundle, which is why
 this package declares it as a dependency although no source file here imports
 it. Tests run against `src/`, never the bundle; after changing how the bundle
-is built, run a command through `dist/looprig.js` by hand.
+is built, run a command through `dist/lilcaddie.js` by hand.
 
 **To add a command:** add an entry to the group it belongs to in `commands/`.
 It is listed in `help` and dispatched automatically. A new group is a new file

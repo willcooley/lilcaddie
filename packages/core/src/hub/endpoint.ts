@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {LooprigError, sha256} from '@looprig/shared';
+import {LilCaddieError, sha256} from '@lilcaddie/shared';
 
 import {resolveStoreFile} from '../project/locate.js';
 
@@ -28,12 +28,12 @@ export function hubEndpoint(root: string): string {
     process.platform === 'win32' ? resolved.toLowerCase() : resolved
   ).slice(0, ENDPOINT_ID_CHARS);
   return process.platform === 'win32'
-    ? `\\\\.\\pipe\\looprig-hub-${id}`
+    ? `\\\\.\\pipe\\lilcaddie-hub-${id}`
     : path.join(hubSocketDirectory(), `hub-${id}.sock`);
 }
 
 function hubSocketDirectory(): string {
-  return path.join(os.tmpdir(), `looprig-${os.userInfo().uid}`);
+  return path.join(os.tmpdir(), `lilcaddie-${os.userInfo().uid}`);
 }
 
 export function claimSocketDirectory(): void {
@@ -42,7 +42,7 @@ export function claimSocketDirectory(): void {
   fs.mkdirSync(directory, {recursive: true, mode: OWNER_ONLY_DIRECTORY});
   const stat = fs.lstatSync(directory);
   if (!stat.isDirectory() || stat.uid !== os.userInfo().uid) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${directory} is where this hub would listen, and it is not a folder of yours.`,
       {
         code: 'E_STORE',

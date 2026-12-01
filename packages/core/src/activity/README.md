@@ -14,12 +14,12 @@ written by `../engine/exposure.ts`), and what was sent along with a prompt
 (`briefing`: the definitions by file and name and the memories by id,
 written by `../engine/briefing.ts`). `../engine/tuning.ts` reads the last
 two back. `usage.ts` adds the token readings up: by run and by phase
-(`usageReport`, for `looprig usage`), for one run since its last approval
+(`usageReport`, for `lilcaddie usage`), for one run since its last approval
 (`tokensUsed`, what a token budget is held against), and by harness and by
 hour (`usageByHour`, for the viewer's home page). `limits.ts` is beside the
 record, not in it: what Claude Code tells its status line of a
 subscription's 5-hour and weekly limits, kept in the person's own folder
-(`~/.looprig/limits.jsonl`) by `looprig statusline` and read back for the
+(`~/.lilcaddie/limits.jsonl`) by `lilcaddie statusline` and read back for the
 home page's burn-down. `fleet.ts` reads the
 prompts and token readings back one session at a time (`fleetSessions`,
 for the viewer's Who is working page): which harness, when it was first
@@ -68,7 +68,7 @@ was live, and the error code and message if it failed.
 
 ## Reading it
 
-`looprig activity` (`--errors`, `--tool`, `--source`, `--run`, `--before`,
+`lilcaddie activity` (`--errors`, `--tool`, `--source`, `--run`, `--before`,
 `--limit`),
-`looprig activity summary`, or the `ledger_query` tool with kind
+`lilcaddie activity summary`, or the `ledger_query` tool with kind
 `activity.*`.

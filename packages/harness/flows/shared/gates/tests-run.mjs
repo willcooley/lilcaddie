@@ -67,7 +67,7 @@ function record(folder, list, command, report, tests) {
 
 function judgeByExitCode(command, expect, result, evidence) {
   const caveat =
-    'Judged by exit code only: no report is set, so looprig cannot see which tests ran.';
+    'Judged by exit code only: no report is set, so lilcaddie cannot see which tests ran.';
   if (expect === 'fail') {
     if (NOT_FOUND_CODES.has(result.code)) {
       return {
@@ -126,7 +126,7 @@ function againstRecord(folder, report, problems) {
   const proof = readProof(folder);
   if (proof === null) {
     problems.push(
-      `${folder.rel}/proof/${PROOF_FILE} is missing or unreadable, so there is no record of the tests from before the work was done. looprig writes that file in an earlier phase; it must not be removed or edited`
+      `${folder.rel}/proof/${PROOF_FILE} is missing or unreadable, so there is no record of the tests from before the work was done. lilcaddie writes that file in an earlier phase; it must not be removed or edited`
     );
     return {};
   }
@@ -298,7 +298,7 @@ export default async (context, gate) => {
     return {
       pass: false,
       message:
-        'This gate has no command. A person must set options.command for it in the loop file under .looprig/loops/. Stop and tell the user.',
+        'This gate has no command. A person must set options.command for it in the loop file under .lilcaddie/loops/. Stop and tell the user.',
     };
   }
   const wanted = String(gate.options.report ?? '').trim();

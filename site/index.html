@@ -6,18 +6,18 @@
       // Before anything is drawn: a reader who stopped the motion keeps it
       // stopped. Storage may be refused (a private window); then it moves.
       try {
-        if (localStorage.getItem('looprig-motion') === 'off') {
+        if (localStorage.getItem('lilcaddie-motion') === 'off') {
           document.documentElement.dataset.motion = 'off';
         }
       } catch {}
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>looprig: the control plane for coding agents</title>
+    <title>LilCaddie: the control plane for coding agents</title>
     <meta
       name="description"
-      content="looprig is the control plane for coding agents. It plugs into Claude Code, Codex, OpenCode or Gemini CLI through MCP, hooks, skills and commands, and keeps the work in one SQLite file outside the harness."
+      content="lilcaddie is the control plane for coding agents. It plugs into Claude Code, Codex, OpenCode or Gemini CLI through MCP, hooks, skills and commands, and keeps the work in one SQLite file outside the harness."
     />
-    <meta name="looprig:repo" content="" />
+    <meta name="lilcaddie:repo" content="" />
     <meta name="color-scheme" content="light dark" />
     <link
       rel="preload"
@@ -49,7 +49,7 @@
     />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d3a4d'/%3E%3Crect x='5' y='11' width='22' height='12' rx='6' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Ccircle cx='21' cy='11' r='5.5' fill='%232d3a4d'/%3E%3Ccircle cx='21' cy='11' r='3.5' fill='%233fbf8a'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236d3fc0'/%3E%3Cpath d='M16 17c-2.3-3.7-4.6-5.5-7.4-5.5a5.5 5.5 0 0 0 0 11c2.8 0 5.1-1.8 7.4-5.5s4.6-5.5 7.4-5.5a5.5 5.5 0 0 1 0 11c-2.8 0-5.1-1.8-7.4-5.5z' stroke='%23fff' stroke-width='3' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M25.5 3.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z' fill='%232fd6c8'/%3E%3C/svg%3E"
     />
     <style>
       @font-face {
@@ -96,35 +96,35 @@
       }
 
       /*
-        The colours are looprig's own theme (packages/shared/src/theme.ts), and
+        The colours are lilcaddie's own theme (packages/shared/src/theme.ts), and
         each keeps its one meaning: proceed is passed, caution is held or not
         yet known, danger is failed, unlit is not reached.
       */
       :root {
-        --paper: #f7f7f8;
+        --paper: #f7f6fb;
         --panel: #ffffff;
-        --ink: #17171a;
-        --soft: #62626b;
-        --rule: #e5e5e9;
-        --track: #2b2b31;
-        --accent: #4f46e5;
+        --ink: #1e2230;
+        --soft: #5b6072;
+        --rule: #e4e2ee;
+        --track: #2f3546;
+        --accent: #6d3fc0;
         --accent-ink: #ffffff;
-        --proceed: #0f7b56;
-        --caution: #a15c00;
+        --proceed: #06756e;
+        --caution: #935700;
         --danger: #c0362c;
-        --unlit: #a6a6ae;
+        --unlit: #a8a9b8;
 
         /* The board: dark in both modes, like an illuminated track diagram. */
-        --board: #0e0e10;
-        --board-ink: #ededef;
-        --board-soft: #9c9ca5;
-        --board-rule: #26262b;
-        --board-rail: #7d8a9c;
-        --board-accent: #8b8bff;
-        --board-proceed: #3ecf8e;
-        --board-caution: #e5a23c;
-        --board-danger: #f0736b;
-        --board-unlit: #56565f;
+        --board: #12141c;
+        --board-ink: #eeeef4;
+        --board-soft: #9ea2b4;
+        --board-rule: #2a2e3d;
+        --board-rail: #8a90a8;
+        --board-accent: #a98bf5;
+        --board-proceed: #2fd6c8;
+        --board-caution: #e8a942;
+        --board-danger: #f2766c;
+        --board-unlit: #585c70;
 
         --sans: 'Overpass', 'Segoe UI', system-ui, sans-serif;
         --mono:
@@ -136,20 +136,20 @@
 
       @media (prefers-color-scheme: dark) {
         :root {
-          --paper: #0e0e10;
-          --panel: #161618;
-          --ink: #ededef;
-          --soft: #9c9ca5;
-          --rule: #26262b;
-          --track: #cbcbd2;
-          --accent: #8b8bff;
-          --accent-ink: #0e0e10;
-          --proceed: #3ecf8e;
-          --caution: #e5a23c;
-          --danger: #f0736b;
-          --unlit: #56565f;
-          --board: #161618;
-          --board-rule: #303a4a;
+          --paper: #12141c;
+          --panel: #1a1d28;
+          --ink: #eeeef4;
+          --soft: #9ea2b4;
+          --rule: #2a2e3d;
+          --track: #cfd2e0;
+          --accent: #a98bf5;
+          --accent-ink: #12141c;
+          --proceed: #2fd6c8;
+          --caution: #e8a942;
+          --danger: #f2766c;
+          --unlit: #585c70;
+          --board: #1a1d28;
+          --board-rule: #343a4d;
         }
       }
 
@@ -266,7 +266,18 @@
         width: 2rem;
         height: 2rem;
         flex: none;
-        color: var(--track);
+        color: var(--accent);
+      }
+
+      /* The mascot is drawn on white: it sits on a white card in both modes. */
+      .mascot {
+        display: block;
+        width: min(100%, 21rem);
+        height: auto;
+        margin: 0 0 1.5rem;
+        background: #ffffff;
+        border: 1px solid var(--rule);
+        border-radius: 14px;
       }
 
       .mark .cut {
@@ -1193,18 +1204,18 @@
       */
 
       .band {
-        --paper: #0e0e10;
-        --panel: #161618;
-        --ink: #ededef;
-        --soft: #9c9ca5;
-        --rule: #26262b;
-        --track: #cbcbd2;
-        --accent: #8b8bff;
-        --accent-ink: #0e0e10;
-        --proceed: #3ecf8e;
-        --caution: #e5a23c;
-        --danger: #f0736b;
-        --unlit: #56565f;
+        --paper: #12141c;
+        --panel: #1a1d28;
+        --ink: #eeeef4;
+        --soft: #9ea2b4;
+        --rule: #2a2e3d;
+        --track: #cfd2e0;
+        --accent: #a98bf5;
+        --accent-ink: #12141c;
+        --proceed: #2fd6c8;
+        --caution: #e8a942;
+        --danger: #f2766c;
+        --unlit: #585c70;
         position: relative;
         color: var(--ink);
         background:
@@ -1218,9 +1229,9 @@
 
       @media (prefers-color-scheme: dark) {
         .band {
-          --paper: #161618;
-          --panel: #1f2632;
-          --rule: #303a4a;
+          --paper: #1a1d28;
+          --panel: #202433;
+          --rule: #343a4d;
         }
       }
 
@@ -2152,20 +2163,16 @@
       <div class="wrap nav-row">
         <a class="wordmark" href="#top">
           <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-            <rect
-              x="3"
-              y="10"
-              width="26"
-              height="14"
-              rx="7"
-              fill="none"
+            <path
+              d="M16 17c-2.3-3.7-4.6-5.5-7.4-5.5a5.5 5.5 0 0 0 0 11c2.8 0 5.1-1.8 7.4-5.5s4.6-5.5 7.4-5.5a5.5 5.5 0 0 1 0 11c-2.8 0-5.1-1.8-7.4-5.5z"
               stroke="currentColor"
               stroke-width="3"
+              stroke-linecap="round"
+              fill="none"
             />
-            <circle class="cut" cx="21" cy="10" r="6" />
-            <circle class="lamp" cx="21" cy="10" r="3.75" />
+            <path class="lamp" d="M25.5 3.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" />
           </svg>
-          looprig
+          LilCaddie
         </a>
         <nav aria-label="Sections">
           <ul class="nav-links">
@@ -2316,14 +2323,23 @@
         </svg>
         <div class="wrap hero">
           <div>
-            <h1>The control plane for your coding agents.</h1>
+            <img
+              class="mascot"
+              src="lilcaddie-mascot.png"
+              width="1536"
+              height="1024"
+              alt="LilCaddie: a small robot caddie in a purple cap, carrying a bag with a terminal and a wrench in it"
+            />
+            <h1>
+              Leave your coding agents working. Come back to work that passes.
+            </h1>
             <p class="lede">
-              An agent harness runs a loop: prompt, act, stop. looprig is the
-              framework for what happens around it, and it plugs into the
-              harness you already use, Claude Code, Codex, OpenCode or Gemini
-              CLI, through MCP, hooks, skills and commands. Gates decide when a
-              phase is finished, not the agent, and memory, context and the
-              loop's state live in one SQLite file outside the harness.
+              LilCaddie is the caddie for your coding agents. It carries what
+              they forget, keeps the scorecard, and does not let them call the
+              job finished until the checks pass. It plugs into Claude Code,
+              Codex, OpenCode and Gemini CLI, and keeps memory, context and the
+              state of the work in one SQLite file outside the harness, so the
+              work survives a session and continues in another tool.
             </p>
             <div class="actions">
               <a class="button primary" href="#setup">Set it up</a>
@@ -2378,31 +2394,31 @@
                 tabindex="0"
                 aria-label="Terminal output"
                 aria-live="polite"
-              ><span class="cmd">$ looprig start example --goal "Try looprig"</span>
+              ><span class="cmd">$ lilcaddie start example --goal "Try lilcaddie"</span>
 Started r_mx0kibdq60f5e8 (example).
 
-<span class="cmd">$ looprig advance</span>
+<span class="cmd">$ lilcaddie advance</span>
 <b class="bad">retry:</b> Gates failed (attempt 1 of 4).
 <b class="bad">✗</b> evidence:done — Found 0 "done" evidence record(s) in this phase; 1 required. Do the work, then record what you observed with the evidence_add tool (kind "done"), including the actual output.
 <span class="dim">[exit 2]</span>
 
-<span class="cmd">$ looprig evidence add done "Ran the example by hand"</span>
+<span class="cmd">$ lilcaddie evidence add done "Ran the example by hand"</span>
 Recorded "done" evidence #1.
 
-<span class="cmd">$ looprig advance</span>
+<span class="cmd">$ lilcaddie advance</span>
 <b class="good">completed:</b> All exit gates of the final phase passed.</pre>
               <div class="demo-controls" id="demo-controls" hidden>
-                <button type="button" id="do-advance">looprig advance</button>
+                <button type="button" id="do-advance">lilcaddie advance</button>
                 <button type="button" id="do-evidence">
-                  looprig evidence add done "…"
+                  lilcaddie evidence add done "…"
                 </button>
                 <button type="button" class="restart" id="do-restart">
                   Start over
                 </button>
               </div>
               <p class="demo-hint" id="demo-hint">
-                The example loop from <code>looprig init</code>, with the output
-                the real CLI prints, shortened.
+                The example loop from <code>lilcaddie init</code>, with the
+                output the real CLI prints, shortened.
               </p>
             </div>
           </div>
@@ -2425,7 +2441,7 @@ Recorded "done" evidence #1.
               <h3>Leave it working</h3>
               <p>
                 An agent on its own says it is done when it is not, or goes
-                round until the usage is spent. looprig checks the work itself
+                round until the usage is spent. lilcaddie checks the work itself
                 at every gate, and every loop has a budget. When something needs
                 you, the run stops and waits.
               </p>
@@ -2452,7 +2468,7 @@ Recorded "done" evidence #1.
               <p>
                 Every action goes into a hash-chained record built to show an
                 edit. A change to a file you protect fails the phase, or is
-                refused by the hooks. <code>looprig approve</code> is run at a
+                refused by the hooks. <code>lilcaddie approve</code> is run at a
                 terminal on your machine and refuses to run inside an agent's
                 session, so work started from a phone waits there for you.
               </p>
@@ -2460,9 +2476,9 @@ Recorded "done" evidence #1.
           </ul>
           <div class="callout">
             <p>
-              This is the direction looprig is built toward. A model has driven
-              it in Claude Code, and one such session was steered from a phone
-              through Remote Control. The other three harnesses, and two
+              This is the direction lilcaddie is built toward. A model has
+              driven it in Claude Code, and one such session was steered from a
+              phone through Remote Control. The other three harnesses, and two
               harnesses on one goal, have not been tried yet.
             </p>
           </div>
@@ -2473,9 +2489,9 @@ Recorded "done" evidence #1.
         <div class="wrap">
           <h2>Three things your harness does not keep for you</h2>
           <p class="intro">
-            looprig is the control plane for coding agents, built as an
+            lilcaddie is the control plane for coding agents, built as an
             extension of the agent harness. The harness still runs the model.
-            looprig keeps three things in one SQLite file outside it, so the
+            lilcaddie keeps three things in one SQLite file outside it, so the
             work survives a session and continues in another tool.
           </p>
 
@@ -2499,15 +2515,15 @@ Recorded "done" evidence #1.
             <li>
               <h3>Loop-engineering</h3>
               <p>
-                An agent harness runs a loop: prompt, act, stop. looprig decides
-                what happens around it: what the agent is told on entry, what
-                must be true before it may stop, what happens when it is not,
-                and what comes next.
+                An agent harness runs a loop: prompt, act, stop. lilcaddie
+                decides what happens around it: what the agent is told on entry,
+                what must be true before it may stop, what happens when it is
+                not, and what comes next.
               </p>
             </li>
           </ul>
 
-          <h3>The loop is data, and looprig enforces it</h3>
+          <h3>The loop is data, and lilcaddie enforces it</h3>
           <ul class="points">
             <li>
               <h3>Gates</h3>
@@ -2549,7 +2565,7 @@ Recorded "done" evidence #1.
               <svg
                 viewBox="0 0 620 306"
                 role="img"
-                aria-label="Three interfaces at the top: the looprig command line, the looprig-mcp server with twenty-nine tools, and the looprig hook adapters. All three lead into one engine, which leads to one SQLite file, .looprig/state/looprig.db."
+                aria-label="Three interfaces at the top: the lilcaddie command line, the lilcaddie-mcp server with twenty-nine tools, and the lilcaddie hook adapters. All three lead into one engine, which leads to one SQLite file, .lilcaddie/state/lilcaddie.db."
               >
                 <g class="ink">
                   <path class="wire" d="M100 66C100 110 310 90 310 132" />
@@ -2616,15 +2632,15 @@ Recorded "done" evidence #1.
                     rx="6"
                   />
                 </g>
-                <text class="mono" x="24" y="34">looprig</text>
+                <text class="mono" x="24" y="34">lilcaddie</text>
                 <text class="small" x="24" y="52">You, in a terminal</text>
-                <text class="mono" x="234" y="34">looprig-mcp</text>
+                <text class="mono" x="234" y="34">lilcaddie-mcp</text>
                 <text class="small" x="234" y="52">
                   An agent calls its twenty-nine tools
                 </text>
-                <text class="mono" x="444" y="34">looprig hook</text>
+                <text class="mono" x="444" y="34">lilcaddie hook</text>
                 <text class="small" x="444" y="52">
-                  The harness calls looprig
+                  The harness calls lilcaddie
                 </text>
                 <text class="on-dark" x="310" y="160" text-anchor="middle">
                   The engine
@@ -2638,7 +2654,7 @@ Recorded "done" evidence #1.
                   judges the gates, applies the policy, picks the next loop
                 </text>
                 <text class="mono" x="310" y="264" text-anchor="middle">
-                  .looprig/state/looprig.db
+                  .lilcaddie/state/lilcaddie.db
                 </text>
                 <text class="small" x="310" y="282" text-anchor="middle">
                   one SQLite file: a hash-chained ledger and the current state
@@ -2660,8 +2676,9 @@ Recorded "done" evidence #1.
           <p class="intro">
             A harness that keeps an agent's memory keeps it in its own place and
             its own format. Change tools, run out of usage or let a subscription
-            lapse, and what the agent learned stays behind. looprig takes memory
-            out of the harness so that it belongs to your repository instead.
+            lapse, and what the agent learned stays behind. lilcaddie takes
+            memory out of the harness so that it belongs to your repository
+            instead.
           </p>
 
           <ul class="points">
@@ -2669,8 +2686,8 @@ Recorded "done" evidence #1.
               <h3>Memory lives with the repository</h3>
               <p>
                 Lessons, decisions and the history of every run are in
-                <code>.looprig/state/looprig.db</code>, a SQLite file in your
-                working copy. It needs no account and no service, and no
+                <code>.lilcaddie/state/lilcaddie.db</code>, a SQLite file in
+                your working copy. It needs no account and no service, and no
                 provider holds it.
               </p>
             </li>
@@ -2698,7 +2715,7 @@ Recorded "done" evidence #1.
             <svg
               viewBox="0 0 480 206"
               role="img"
-              aria-label="Four harnesses, Claude Code, Codex, OpenCode and Gemini CLI, drawn as four lines that join and run into one file, looprig.db. The Claude Code line is solid; the other three are dotted."
+              aria-label="Four harnesses, Claude Code, Codex, OpenCode and Gemini CLI, drawn as four lines that join and run into one file, lilcaddie.db. The Claude Code line is solid; the other three are dotted."
             >
               <g class="ink">
                 <path d="M112 26H230C275 26 275 103 320 103" />
@@ -2743,7 +2760,7 @@ Recorded "done" evidence #1.
               <text x="0" y="130.5">OpenCode</text>
               <text x="0" y="180.5">Gemini CLI</text>
               <text class="file" x="419" y="107.5" text-anchor="middle">
-                looprig.db
+                lilcaddie.db
               </text>
             </svg>
             <figcaption>
@@ -2767,13 +2784,13 @@ Recorded "done" evidence #1.
         <div class="wrap">
           <h2>Watch what a run reached for</h2>
           <p class="intro">
-            looprig's hooks record every tool call an agent makes during a run.
-            The dashboard draws them on a run's page as a network laid over the
-            map of your code: the agent in the middle, its tools around it, and
-            beyond them every file looprig has indexed, gathered by where it is
-            in the repository and joined by its imports. Each call travels as a
-            pulse from the agent, through the tool, to what it reached, and on,
-            more faintly, along that file's imports.
+            lilcaddie's hooks record every tool call an agent makes during a
+            run. The dashboard draws them on a run's page as a network laid over
+            the map of your code: the agent in the middle, its tools around it,
+            and beyond them every file lilcaddie has indexed, gathered by where
+            it is in the repository and joined by its imports. Each call travels
+            as a pulse from the agent, through the tool, to what it reached, and
+            on, more faintly, along that file's imports.
           </p>
 
           <figure class="graph-fig" data-run-graph>
@@ -2794,7 +2811,7 @@ Recorded "done" evidence #1.
                 <li style="--dot: var(--board-accent)">Tool</li>
                 <li style="--dot: var(--board-proceed)">File</li>
                 <li style="--dot: var(--board-caution)">Document</li>
-                <li style="--dot: #cbcbd2">Script</li>
+                <li style="--dot: #cfd2e0">Script</li>
                 <li style="--dot: var(--board-danger)">A call that failed</li>
                 <li class="plain">Dim: not reached in this run</li>
               </ul>
@@ -2803,8 +2820,8 @@ Recorded "done" evidence #1.
               This run is made up: a small bug fix, as the hooks would have
               recorded it. The picture is the dashboard's own, drawn by the same
               code. Point at a node to name it and see how often it was reached.
-              In <code>looprig view</code> it is drawn from a run's own record,
-              each call as it happens.
+              In <code>lilcaddie view</code> it is drawn from a run's own
+              record, each call as it happens.
             </figcaption>
           </figure>
 
@@ -2837,8 +2854,8 @@ Recorded "done" evidence #1.
           <div class="callout">
             <p>
               A harness with no hooks installed records none of its own tools,
-              so only looprig's are drawn. A code map of more than 600 files is
-              not drawn whole: only the files the run touched are there, with
+              so only lilcaddie's are drawn. A code map of more than 600 files
+              is not drawn whole: only the files the run touched are there, with
               what they import and what imports them.
             </p>
           </div>
@@ -2849,17 +2866,17 @@ Recorded "done" evidence #1.
         <div class="wrap">
           <h2>What it adds to your harness</h2>
           <p class="intro">
-            looprig plugs into the harness you already use through MCP, hooks,
+            lilcaddie plugs into the harness you already use through MCP, hooks,
             skills and commands. The harness still runs the model. These are the
-            things looprig adds around it.
+            things lilcaddie adds around it.
           </p>
 
           <h3>Flows: a ready-made way of working</h3>
           <p>
             A flow is a loop, the gates that judge each phase, one skill per
             phase telling the agent exactly what to do, the commands that start
-            it, and a report template. looprig ships nine.
-            <code>looprig init</code> installs <code>feature</code> and
+            it, and a report template. lilcaddie ships nine.
+            <code>lilcaddie init</code> installs <code>feature</code> and
             <code>onboard</code>; install the others when you want them.
           </p>
           <figure class="fig">
@@ -2911,7 +2928,7 @@ Recorded "done" evidence #1.
               </svg>
             </div>
             <figcaption>
-              The <code>bug</code> flow. looprig does not move a run out of a
+              The <code>bug</code> flow. lilcaddie does not move a run out of a
               phase until that phase's gates pass, so the fix is not reached
               before a failing test has reproduced the bug.
             </figcaption>
@@ -2969,27 +2986,28 @@ Recorded "done" evidence #1.
             </table>
           </div>
           <div class="code">
-            <pre><code>looprig flow list
-looprig flow install bug --set test_command="pnpm test"
-looprig start bug --goal "Login fails for emails with a plus sign"</code></pre>
+            <pre><code>lilcaddie flow list
+lilcaddie flow install bug --set test_command="pnpm test"
+lilcaddie start bug --goal "Login fails for emails with a plus sign"</code></pre>
           </div>
 
           <h3>Agents that talk to each other</h3>
           <p>
             A session sends a message to another agent, in any harness, with the
             <code>agent_send</code> tool; you send one with
-            <code>looprig hub send</code>. Every message goes through the hub:
+            <code>lilcaddie hub send</code>. Every message goes through the hub:
             one process per project that records the message in the ledger, then
             hands it at once to everyone listening as the name it is for.
-            <code>looprig a2a</code> serves the same agents over the Agent2Agent
-            protocol (v1.0), so an agent that is not looprig's can reach them.
+            <code>lilcaddie a2a</code> serves the same agents over the
+            Agent2Agent protocol (v1.0), so an agent that is not lilcaddie's can
+            reach them.
           </p>
           <figure class="fig">
             <div class="fig-scroll">
               <svg
                 viewBox="0 0 680 232"
                 role="img"
-                aria-label="Three senders, a session using agent_send, a person using looprig hub send, and an outside agent using Agent2Agent, all send to the hub. The hub first writes the message to the record, then hands it to the agent it is for. The Agent2Agent line and the hand-over line are dotted: they are built and not yet proven in real use."
+                aria-label="Three senders, a session using agent_send, a person using lilcaddie hub send, and an outside agent using Agent2Agent, all send to the hub. The hub first writes the message to the record, then hands it to the agent it is for. The Agent2Agent line and the hand-over line are dotted: they are built and not yet proven in real use."
               >
                 <g class="ink">
                   <path class="wire" d="M200 36C250 36 250 106 290 106" />
@@ -3074,10 +3092,12 @@ looprig start bug --goal "Login fails for emails with a plus sign"</code></pre>
                 <text x="22" y="32">A session, in any harness</text>
                 <text class="small mono" x="22" y="49">agent_send</text>
                 <text x="22" y="112">You, in a terminal</text>
-                <text class="small mono" x="22" y="129">looprig hub send</text>
-                <text x="22" y="192">An agent not looprig's</text>
+                <text class="small mono" x="22" y="129">
+                  lilcaddie hub send
+                </text>
+                <text x="22" y="192">An agent not lilcaddie's</text>
                 <text class="small mono" x="22" y="209">
-                  Agent2Agent, looprig a2a
+                  Agent2Agent, lilcaddie a2a
                 </text>
                 <text class="on-dark" x="345" y="112" text-anchor="middle">
                   The hub
@@ -3088,7 +3108,7 @@ looprig start bug --goal "Login fails for emails with a plus sign"</code></pre>
                   y="130"
                   text-anchor="middle"
                 >
-                  looprig hub
+                  lilcaddie hub
                 </text>
                 <text x="482" y="48">1. The record</text>
                 <text class="small" x="482" y="65">
@@ -3110,10 +3130,10 @@ looprig start bug --goal "Login fails for emails with a plus sign"</code></pre>
             </figcaption>
           </figure>
           <div class="code">
-            <pre><code>looprig hub                              # the hub, until stopped
-looprig hub send codex "Check line 88"   # a message, from you
-looprig hub listen                       # print messages as they are sent
-looprig a2a --caller reviewer            # the same agents, over Agent2Agent</code></pre>
+            <pre><code>lilcaddie hub                              # the hub, until stopped
+lilcaddie hub send codex "Check line 88"   # a message, from you
+lilcaddie hub listen                       # print messages as they are sent
+lilcaddie a2a --caller reviewer            # the same agents, over Agent2Agent</code></pre>
           </div>
           <div class="callout">
             <p>
@@ -3130,8 +3150,8 @@ looprig a2a --caller reviewer            # the same agents, over Agent2Agent</co
 
           <h3>Every repository and worktree on one page</h3>
           <p>
-            <code>looprig view</code> opens a local, read-only page you can read
-            at three widths. <strong>Applications</strong> lists every
+            <code>lilcaddie view</code> opens a local, read-only page you can
+            read at three widths. <strong>Applications</strong> lists every
             repository you have added, with the work under way in each.
             <strong>Work</strong> shows one repository checkout by checkout: the
             branch each git worktree is on, the bug or feature running in it,
@@ -3254,14 +3274,14 @@ looprig a2a --caller reviewer            # the same agents, over Agent2Agent</co
               </svg>
             </div>
             <figcaption>
-              looprig keeps its record inside a working copy, so each checkout
+              lilcaddie keeps its record inside a working copy, so each checkout
               has its own. The viewer reads them side by side, and only in the
               repositories you put on your list.
             </figcaption>
           </figure>
           <div class="code">
-            <pre><code>looprig view                                # this repository
-looprig view --add ../another-repository    # put another one on your list
+            <pre><code>lilcaddie view                                # this repository
+lilcaddie view --add ../another-repository    # put another one on your list
 git worktree add ../blog.fix-feed -b fix/feed   # or: wt switch --create fix/feed</code></pre>
           </div>
           <div class="callout">
@@ -3283,28 +3303,29 @@ git worktree add ../blog.fix-feed -b fix/feed   # or: wt switch --create fix/fee
             models; there has been no run with real models yet.
           </p>
 
-          <h3>A sandbox for looprig's tools and its record</h3>
+          <h3>A sandbox for lilcaddie's tools and its record</h3>
           <p>
-            A Docker container that holds looprig and this repository, and
+            A Docker container that holds lilcaddie and this repository, and
             nothing else of yours. Your harness runs on your machine, logged in
-            as it always is. What moves into the container is looprig's MCP
+            as it always is. What moves into the container is lilcaddie's MCP
             server and the database it writes to: every tool call the agent
             makes is served there, and the loop state, evidence, ledger and
             memory are kept in a Docker volume, not in a file in the repository.
-            The repository does not choose the image that runs, and looprig's
+            The repository does not choose the image that runs, and lilcaddie's
             own containers are given your repository read-only, but for where
             its reports go. It is a guardrail, not a wall: an agent that can run
             <code>docker</code> on your machine can reach the volume. These
             measures are made with best effort and none is a guarantee: nothing
-            is perfect, and looprig does not promise that an agent is prevented
-            from doing anything, or that your code, keys or machine are secure.
+            is perfect, and lilcaddie does not promise that an agent is
+            prevented from doing anything, or that your code, keys or machine
+            are secure.
           </p>
           <figure class="fig">
             <div class="fig-scroll">
               <svg
                 viewBox="0 0 640 214"
                 role="img"
-                aria-label="On your machine: your harness and your terminal. In the sandbox, a Docker container: looprig's MCP server and the record, in a Docker volume. The harness's tool calls and your terminal's commands both cross into the sandbox; the record never leaves it."
+                aria-label="On your machine: your harness and your terminal. In the sandbox, a Docker container: lilcaddie's MCP server and the record, in a Docker volume. The harness's tool calls and your terminal's commands both cross into the sandbox; the record never leaves it."
               >
                 <text class="hand" x="10" y="18">Your machine</text>
                 <text class="hand" x="368" y="18">
@@ -3384,9 +3405,11 @@ git worktree add ../blog.fix-feed -b fix/feed   # or: wt switch --create fix/fee
                 </text>
                 <text x="38" y="154">Your terminal</text>
                 <text class="small mono" x="38" y="171">
-                  looprig status · approve
+                  lilcaddie status · approve
                 </text>
-                <text class="on-dark" x="396" y="72">looprig's MCP server</text>
+                <text class="on-dark" x="396" y="72">
+                  lilcaddie's MCP server
+                </text>
                 <text class="small on-dark" x="396" y="89">
                   answers every tool call
                 </text>
@@ -3403,19 +3426,19 @@ git worktree add ../blog.fix-feed -b fix/feed   # or: wt switch --create fix/fee
               </svg>
             </div>
             <figcaption>
-              The agent can ask looprig to record something. The file the record
-              is kept in is not in the repository it works in.
+              The agent can ask lilcaddie to record something. The file the
+              record is kept in is not in the repository it works in.
             </figcaption>
           </figure>
           <div class="code">
-            <pre><code>looprig sandbox build        # once: the image
-looprig setup --sandbox      # keep this repository's record in the sandbox</code></pre>
+            <pre><code>lilcaddie sandbox build        # once: the image
+lilcaddie setup --sandbox      # keep this repository's record in the sandbox</code></pre>
           </div>
           <h3>The harness in the sandbox too</h3>
           <p>
             An agent on your machine runs as you: it can read your signing key,
             watch your terminal and change any program you run.
-            <code>looprig sandbox run</code> starts the harness itself in the
+            <code>lilcaddie sandbox run</code> starts the harness itself in the
             container, which is meant to keep it away from that. It lowers the
             risk and does not remove it.
           </p>
@@ -3432,10 +3455,10 @@ looprig setup --sandbox      # keep this repository's record in the sandbox</cod
                   <td>A copy of the repository</td>
                   <td>
                     Your repository and its <code>.git</code> are not mounted.
-                    What the run commits comes back as a new branch, and looprig
-                    names the files on it your machine would run once merged.
-                    <code>--in-place</code> mounts the repository itself, with
-                    those files read-only
+                    What the run commits comes back as a new branch, and
+                    lilcaddie names the files on it your machine would run once
+                    merged. <code>--in-place</code> mounts the repository
+                    itself, with those files read-only
                   </td>
                 </tr>
                 <tr>
@@ -3461,10 +3484,10 @@ looprig setup --sandbox      # keep this repository's record in the sandbox</cod
                   <td>A read-only image</td>
                   <td>
                     The image's files are read-only. It is built at versions
-                    looprig names, from Debian's dated archive, on a base image
-                    named by its digest, and is started from the identity
+                    lilcaddie names, from Debian's dated archive, on a base
+                    image named by its digest, and is started from the identity
                     recorded at the build.
-                    <code>looprig sandbox scan</code> runs Trivy over it
+                    <code>lilcaddie sandbox scan</code> runs Trivy over it
                   </td>
                 </tr>
                 <tr>
@@ -3479,20 +3502,20 @@ looprig setup --sandbox      # keep this repository's record in the sandbox</cod
             </table>
           </div>
           <div class="code">
-            <pre><code>looprig sandbox scan                            # known vulnerabilities in the image
-looprig sandbox run -- claude                   # log in once, with /login
-looprig sandbox run --network allow -- claude   # reach the model's hosts and nothing else
-looprig run --loop change --goal "Fix the flaky retry test" --network allow</code></pre>
+            <pre><code>lilcaddie sandbox scan                            # known vulnerabilities in the image
+lilcaddie sandbox run -- claude                   # log in once, with /login
+lilcaddie sandbox run --network allow -- claude   # reach the model's hosts and nothing else
+lilcaddie run --loop change --goal "Fix the flaky retry test" --network allow</code></pre>
           </div>
           <p>
-            <code>looprig run</code> is the driver: it starts the harness round
-            after round on a copy, and looprig judges the gates after each. Only
-            a person starts it, it works only in the sandbox, and a driven round
-            approves nothing: a run that needs you waits.
+            <code>lilcaddie run</code> is the driver: it starts the harness
+            round after round on a copy, and lilcaddie judges the gates after
+            each. Only a person starts it, it works only in the sandbox, and a
+            driven round approves nothing: a run that needs you waits.
           </p>
           <div class="callout">
             <p>
-              Know before you rely on it: looprig's server and record in the
+              Know before you rely on it: lilcaddie's server and record in the
               container have been used by Claude Code, and Claude Code has
               worked inside it and been driven there; no other harness has. The
               network is open unless you ask for the list with
@@ -3516,14 +3539,14 @@ looprig run --loop change --goal "Fix the flaky retry test" --network allow</cod
             <li>
               <h3>Clone and build</h3>
               <div class="code">
-                <pre><code>git clone <span data-repo-clone>&lt;this repository&gt;</span> looprig
-cd looprig
+                <pre><code>git clone <span data-repo-clone>&lt;this repository&gt;</span> lilcaddie
+cd lilcaddie
 pnpm install
 pnpm build</code></pre>
               </div>
               <p>
                 That produces two programs: the CLI at
-                <code>apps/cli/dist/looprig.js</code>, for you, and the MCP
+                <code>apps/cli/dist/lilcaddie.js</code>, for you, and the MCP
                 server at <code>apps/mcp/dist/bin.js</code>, for an agent
                 harness.
               </p>
@@ -3532,17 +3555,17 @@ pnpm build</code></pre>
               <h3>Install it for yourself</h3>
               <p>Once, for every repository on your machine:</p>
               <div class="code">
-                <pre><code>node apps/cli/dist/looprig.js install</code></pre>
+                <pre><code>node apps/cli/dist/lilcaddie.js install</code></pre>
               </div>
               <p>
                 It finds the harnesses you have and, for each, adds the MCP
                 server and the hooks to that harness's own settings in your home
-                directory, writes out looprig's own commands and help skill, and
-                puts launchers named <code>looprig</code> and
-                <code>looprig-mcp</code> in <code>~/.looprig/bin</code>. It
+                directory, writes out lilcaddie's own commands and help skill,
+                and puts launchers named <code>lilcaddie</code> and
+                <code>lilcaddie-mcp</code> in <code>~/.lilcaddie/bin</code>. It
                 tells you the one line that puts that folder on your
                 <code>PATH</code>. <code>--dry-run</code> says what it would do;
-                <code>looprig uninstall</code> takes it out again. These
+                <code>lilcaddie uninstall</code> takes it out again. These
                 settings follow each harness's documentation and have not been
                 run in a real harness from the home directory.
               </p>
@@ -3551,18 +3574,18 @@ pnpm build</code></pre>
               <h3>Check it</h3>
               <p>In a new terminal:</p>
               <div class="code">
-                <pre><code>looprig help</code></pre>
+                <pre><code>lilcaddie help</code></pre>
               </div>
             </li>
             <li>
               <h3>Set up a repository</h3>
               <p>In the repository you want to work in:</p>
               <div class="code">
-                <pre><code>looprig setup</code></pre>
+                <pre><code>lilcaddie setup</code></pre>
               </div>
               <p>
                 It works out which harnesses you use and, for each, creates
-                <code>.looprig/</code>, connects the harness as
+                <code>.lilcaddie/</code>, connects the harness as
                 <code>install</code> does, writes the repository's skills and
                 commands, builds the code map and the application profile, and
                 puts a short block in <code>CLAUDE.md</code>,
@@ -3570,14 +3593,14 @@ pnpm build</code></pre>
                 <code>--project</code> writes the MCP entry and the hooks into
                 the repository's own files instead of your settings, for a team
                 that commits them. <code>--dry-run</code> says what it would do.
-                After upgrading looprig, <code>looprig update</code> brings a
-                repository, and your own installation, in line.
+                After upgrading lilcaddie, <code>lilcaddie update</code> brings
+                a repository, and your own installation, in line.
               </p>
             </li>
             <li>
               <h3>Watch it</h3>
               <div class="code">
-                <pre><code>looprig view</code></pre>
+                <pre><code>lilcaddie view</code></pre>
               </div>
               <p>
                 A local, read-only page of the project: an inbox of what is
@@ -3604,41 +3627,42 @@ pnpm build</code></pre>
           <h3>Your first loop</h3>
           <p>In the repository you want to work in:</p>
           <div class="code">
-            <pre><code>looprig init
-looprig start example --goal "Try looprig"
-looprig advance</code></pre>
+            <pre><code>lilcaddie init
+lilcaddie start example --goal "Try lilcaddie"
+lilcaddie advance</code></pre>
           </div>
           <p>
-            <code>init</code> creates <code>.looprig/loops/example.json</code>,
-            a loop with one phase whose exit gate is "evidence of kind
-            <code>done</code> was recorded". Nothing has been recorded, so
+            <code>init</code> creates
+            <code>.lilcaddie/loops/example.json</code>, a loop with one phase
+            whose exit gate is "evidence of kind <code>done</code> was
+            recorded". Nothing has been recorded, so
             <code>advance</code> answers "not yet" and exits with code 2.
             <code>init</code> also installs the <code>feature</code> and
             <code>onboard</code> flows. Record the evidence and advance again:
           </p>
           <div class="code">
-            <pre><code>looprig evidence add done "Ran the example by hand"
-looprig advance</code></pre>
+            <pre><code>lilcaddie evidence add done "Ran the example by hand"
+lilcaddie advance</code></pre>
           </div>
           <p>
             The run completes and renders a report at
-            <code>.looprig/reports/&lt;run-id&gt;.md</code>. Everything that
+            <code>.lilcaddie/reports/&lt;run-id&gt;.md</code>. Everything that
             happened is in the ledger:
           </p>
           <div class="code">
-            <pre><code>looprig ledger query
-looprig ledger verify</code></pre>
+            <pre><code>lilcaddie ledger query
+lilcaddie ledger verify</code></pre>
           </div>
 
           <h3>Write your own loop</h3>
           <p>
-            A loop is one JSON file in <code>.looprig/loops/</code>. It is data,
-            never code, and it is checked strictly: an unknown key is an error,
-            so a typo is reported instead of producing a phase with no exit
-            checks.
+            A loop is one JSON file in <code>.lilcaddie/loops/</code>. It is
+            data, never code, and it is checked strictly: an unknown key is an
+            error, so a typo is reported instead of producing a phase with no
+            exit checks.
           </p>
           <div class="code">
-            <span class="label">.looprig/loops/bugfix.json</span>
+            <span class="label">.lilcaddie/loops/bugfix.json</span>
             <pre><code>{
   "name": "bugfix",
   "description": "Reproduce a bug, fix it, prove it.",
@@ -3668,8 +3692,8 @@ looprig ledger verify</code></pre>
 }</code></pre>
           </div>
           <div class="code">
-            <pre><code>looprig validate
-looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pre>
+            <pre><code>lilcaddie validate
+lilcaddie start bugfix --goal "Login fails for emails with a plus sign"</code></pre>
           </div>
 
           <h3>The gates you can use</h3>
@@ -3703,13 +3727,13 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pr
                   <td><code>evidence</code></td>
                   <td>
                     Enough records of that kind exist in this phase. With
-                    <code>"observed": true</code>, only runs looprig saw pass
+                    <code>"observed": true</code>, only runs lilcaddie saw pass
                     itself, since the last edit
                   </td>
                 </tr>
                 <tr>
                   <td><code>approval</code></td>
-                  <td>A human ran <code>looprig approve</code></td>
+                  <td>A human ran <code>lilcaddie approve</code></td>
                 </tr>
                 <tr>
                   <td><code>artifact</code></td>
@@ -3740,7 +3764,7 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pr
                   <td><code>custom</code></td>
                   <td>
                     Your own check in
-                    <code>.looprig/gates/&lt;name&gt;.mjs</code>
+                    <code>.lilcaddie/gates/&lt;name&gt;.mjs</code>
                     says so
                   </td>
                 </tr>
@@ -3762,17 +3786,17 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pr
             never blocks, until you trust it.
           </p>
 
-          <h3>Evidence looprig saw itself</h3>
+          <h3>Evidence lilcaddie saw itself</h3>
           <p>
             Evidence an agent records is the agent's word. A gate with
-            <code>"observed": true</code> counts only a command looprig ran
+            <code>"observed": true</code> counts only a command lilcaddie ran
             itself:
           </p>
           <div class="code">
-            <pre><code>looprig observe --kind test-run -- npm test</code></pre>
+            <pre><code>lilcaddie observe --kind test-run -- npm test</code></pre>
           </div>
           <p>
-            looprig records the exit code it saw and a fingerprint of the
+            lilcaddie records the exit code it saw and a fingerprint of the
             working tree. The run counts only while nothing has been edited
             since, which needs a git repository; a run made before the last
             change proves nothing about the code as it is now. An agent does the
@@ -3782,7 +3806,7 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pr
             Name the run a gate asks for with
             <code>"commands": ["npm test"]</code> and only a run of exactly that
             command counts. With the hooks installed, an agent that starts it in
-            its own shell is refused once and told to run it through looprig.
+            its own shell is refused once and told to run it through lilcaddie.
             Nothing is ever recorded from the agent's own shell.
           </p>
 
@@ -3792,43 +3816,43 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pr
             is its inverse: the only paths a phase may change. An invariant
             belongs to the project. Set under
             <code>invariants.protect</code> in
-            <code>.looprig/config.json</code>, it holds in every phase of every
-            loop, compared with how the files stood when the run started.
+            <code>.lilcaddie/config.json</code>, it holds in every phase of
+            every loop, compared with how the files stood when the run started.
             Overriding one is a human-only command, for one run and a limited
             time, with a reason that is recorded:
           </p>
           <div class="code">
-            <pre><code>looprig break-glass --reason "This run rotates the staging secret." --path .env</code></pre>
+            <pre><code>lilcaddie break-glass --reason "This run rotates the staging secret." --path .env</code></pre>
           </div>
           <p>
             A run is also held to what judged it when it started: its loop, the
             policy, the invariants, its custom gates and
-            <code>.looprig/approvers.json</code>. Change one of them mid-run and
-            the run stops, because the shortest way past a failing gate would
-            otherwise be to edit the gate. A person accepts a meant change,
-            other than to the loop, with <code>looprig repin</code>; a changed
-            loop means aborting the run and starting another.
+            <code>.lilcaddie/approvers.json</code>. Change one of them mid-run
+            and the run stops, because the shortest way past a failing gate
+            would otherwise be to edit the gate. A person accepts a meant
+            change, other than to the loop, with <code>lilcaddie repin</code>; a
+            changed loop means aborting the run and starting another.
           </p>
 
           <h3>Check the record</h3>
           <p>
-            <code>looprig ledger verify</code> checks that the chain of hashes
+            <code>lilcaddie ledger verify</code> checks that the chain of hashes
             is intact and prints the head hash. Keep that hash somewhere the
             store cannot be written from, and
-            <code>looprig ledger verify --expect-head &lt;hash&gt;</code>
+            <code>lilcaddie ledger verify --expect-head &lt;hash&gt;</code>
             later checks that the history still ends where yours did.
-            <code>looprig conformance</code> runs nine numbered checks: the
+            <code>lilcaddie conformance</code> runs nine numbered checks: the
             chain is intact, nothing advanced past a failing gate, no agent
             recorded what only a person may, the tables agree with the ledger.
-            With a key from <code>looprig key init</code>, enrolled with
-            <code>looprig key enroll</code>, what you approve is signed. Give
-            the key a passphrase: looprig asks for it at the terminal and takes
-            it from nowhere else, so the key file alone is not enough to sign.
-            Without one, a signature shows only that the key was used. These
-            measures are made with best effort and none is a guarantee: nothing
-            is perfect, and looprig does not promise that an agent is prevented
-            from doing anything, or that your code, keys or machine are secure.
-            On your own machine an agent runs as you.
+            With a key from <code>lilcaddie key init</code>, enrolled with
+            <code>lilcaddie key enroll</code>, what you approve is signed. Give
+            the key a passphrase: lilcaddie asks for it at the terminal and
+            takes it from nowhere else, so the key file alone is not enough to
+            sign. Without one, a signature shows only that the key was used.
+            These measures are made with best effort and none is a guarantee:
+            nothing is perfect, and lilcaddie does not promise that an agent is
+            prevented from doing anything, or that your code, keys or machine
+            are secure. On your own machine an agent runs as you.
           </p>
 
           <h3>When gates fail</h3>
@@ -3836,19 +3860,20 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pr
             By default a phase may fail its gates 3 times and be retried; the
             fourth failure escalates the run to a human. A run stops after 30
             gate evaluations in total. An escalated run waits for you: look at
-            <code>looprig status</code>, then <code>looprig approve</code> to
-            let it continue or <code>looprig abort</code> to end it.
-            <code>approve</code> refuses to run inside an agent process.
+            <code>lilcaddie status</code>, then
+            <code>lilcaddie approve</code> to let it continue or
+            <code>lilcaddie abort</code> to end it. <code>approve</code> refuses
+            to run inside an agent process.
           </p>
 
           <h3>Chain loops together</h3>
           <p>
-            With <code>.looprig/orchestrator.json</code>, looprig chooses the
-            next loop from what has been recorded. Routes are tried in order and
-            the first whose <code>when</code> holds wins.
+            With <code>.lilcaddie/orchestrator.json</code>, lilcaddie chooses
+            the next loop from what has been recorded. Routes are tried in order
+            and the first whose <code>when</code> holds wins.
           </p>
           <div class="code">
-            <span class="label">.looprig/orchestrator.json</span>
+            <span class="label">.lilcaddie/orchestrator.json</span>
             <pre><code>{
   "routes": [
     {"id": "done", "when": {"run": "bugfix", "status": "completed"}, "to": "$done"},
@@ -3858,8 +3883,8 @@ looprig start bugfix --goal "Login fails for emails with a plus sign"</code></pr
 }</code></pre>
           </div>
           <div class="code">
-            <pre><code>looprig route --dry-run   # which route would match, and why; changes nothing
-looprig route             # take it</code></pre>
+            <pre><code>lilcaddie route --dry-run   # which route would match, and why; changes nothing
+lilcaddie route             # take it</code></pre>
           </div>
 
           <p hidden>
@@ -3885,9 +3910,9 @@ looprig route             # take it</code></pre>
           <div class="code">
             <pre><code>{
   "mcpServers": {
-    "looprig": {
+    "lilcaddie": {
       "command": "node",
-      "args": ["/path/to/looprig/apps/mcp/dist/bin.js"]
+      "args": ["/path/to/lilcaddie/apps/mcp/dist/bin.js"]
     }
   }
 }</code></pre>
@@ -3898,7 +3923,7 @@ looprig route             # take it</code></pre>
             <code>opencode</code>), in the format each one reads:
           </p>
           <div class="code">
-            <pre><code>looprig mcp config claude --command node --arg /path/to/looprig/apps/mcp/dist/bin.js</code></pre>
+            <pre><code>lilcaddie mcp config claude --command node --arg /path/to/lilcaddie/apps/mcp/dist/bin.js</code></pre>
           </div>
 
           <p>The agent then has twenty-nine tools:</p>
@@ -3933,7 +3958,7 @@ looprig route             # take it</code></pre>
                 <tr>
                   <td><code>loop_advance</code></td>
                   <td>
-                    Declares the phase finished; looprig judges and decides
+                    Declares the phase finished; lilcaddie judges and decides
                   </td>
                 </tr>
                 <tr>
@@ -3943,7 +3968,7 @@ looprig route             # take it</code></pre>
                 <tr>
                   <td><code>evidence_observe</code></td>
                   <td>
-                    Has looprig run a command and record the result it saw
+                    Has lilcaddie run a command and record the result it saw
                     itself
                   </td>
                 </tr>
@@ -4054,18 +4079,19 @@ looprig route             # take it</code></pre>
           <h3>Hooks, if you want them</h3>
           <p>
             MCP tools rely on the agent choosing to call them. Hooks make the
-            harness call looprig: the status is injected when a session starts,
-            the agent is sent back if it tries to stop while gates fail, and an
-            edit to a protected file is refused before it happens. A command a
-            gate wants observed is sent through <code>looprig observe</code>,
-            and searches are answered from the code map.
+            harness call lilcaddie: the status is injected when a session
+            starts, the agent is sent back if it tries to stop while gates fail,
+            and an edit to a protected file is refused before it happens. A
+            command a gate wants observed is sent through
+            <code>lilcaddie observe</code>, and searches are answered from the
+            code map.
           </p>
           <div class="code">
-            <pre><code>looprig hooks install claude --command "node /path/to/looprig/apps/cli/dist/looprig.js"</code></pre>
+            <pre><code>lilcaddie hooks install claude --command "node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js"</code></pre>
           </div>
           <p>
             Your other settings and hooks are kept, and
-            <code>looprig hooks uninstall claude</code> takes out exactly what
+            <code>lilcaddie hooks uninstall claude</code> takes out exactly what
             it added. Installing is refused inside an agent process: a stop hook
             governs every session in the repository, so a person decides.
           </p>
@@ -4084,11 +4110,11 @@ looprig route             # take it</code></pre>
         <div class="wrap">
           <h2>What is built, and what is not</h2>
           <p class="intro">
-            looprig is early. The engine and its three interfaces exist and are
-            tested; the sandbox is built and has served looprig's tools to one
-            real session, and Claude Code has worked inside it; the autonomous
-            driver is built for the sandbox only and has driven Claude Code
-            there, and no other harness.
+            lilcaddie is early. The engine and its three interfaces exist and
+            are tested; the sandbox is built and has served lilcaddie's tools to
+            one real session, and Claude Code has worked inside it; the
+            autonomous driver is built for the sandbox only and has driven
+            Claude Code there, and no other harness.
           </p>
           <div class="table">
             <table>
@@ -4156,7 +4182,7 @@ looprig route             # take it</code></pre>
                   <td><span class="state-yes">Built, tested</span></td>
                 </tr>
                 <tr data-tone="proceed">
-                  <td><code>looprig</code> CLI</td>
+                  <td><code>lilcaddie</code> CLI</td>
                   <td>
                     <span class="state-yes">Built, tested</span>; used on this
                     repository
@@ -4181,7 +4207,7 @@ looprig route             # take it</code></pre>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    Hub (<code>looprig hub</code>): agents' messages recorded,
+                    Hub (<code>lilcaddie hub</code>): agents' messages recorded,
                     then handed at once to subscribers
                   </td>
                   <td>
@@ -4214,8 +4240,9 @@ looprig route             # take it</code></pre>
                 </tr>
                 <tr data-tone="caution">
                   <td>
-                    A2A server (<code>looprig a2a</code>): each agent reachable
-                    over Agent2Agent v1.0 with <code>@a2a-js/sdk</code>
+                    A2A server (<code>lilcaddie a2a</code>): each agent
+                    reachable over Agent2Agent v1.0 with
+                    <code>@a2a-js/sdk</code>
                   </td>
                   <td>
                     <span class="state-yes">Built, tested</span> with the SDK's
@@ -4240,7 +4267,7 @@ looprig route             # take it</code></pre>
                   </td>
                 </tr>
                 <tr data-tone="proceed">
-                  <td>Custom gates from <code>.looprig/gates/</code></td>
+                  <td>Custom gates from <code>.lilcaddie/gates/</code></td>
                   <td><span class="state-yes">Built, tested</span></td>
                 </tr>
                 <tr data-tone="caution">
@@ -4304,8 +4331,8 @@ looprig route             # take it</code></pre>
                   <td><code>onboard</code> flow</td>
                   <td>
                     <span class="state-yes">Built, tested</span>; run once from
-                    <code>/looprig-onboard</code> in Claude Code; approved by a
-                    person
+                    <code>/lilcaddie-onboard</code> in Claude Code; approved by
+                    a person
                   </td>
                 </tr>
                 <tr data-tone="proceed">
@@ -4329,7 +4356,7 @@ looprig route             # take it</code></pre>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    Viewer (<code>looprig view</code>): twelve pages, live,
+                    Viewer (<code>lilcaddie view</code>): twelve pages, live,
                     read-only, on 127.0.0.1
                   </td>
                   <td>
@@ -4397,7 +4424,7 @@ looprig route             # take it</code></pre>
                   </td>
                 </tr>
                 <tr data-tone="caution">
-                  <td>Autonomous driver (<code>looprig run</code>)</td>
+                  <td>Autonomous driver (<code>lilcaddie run</code>)</td>
                   <td>
                     Built, tested, in the sandbox only;
                     <span class="state-no"
@@ -4406,9 +4433,9 @@ looprig route             # take it</code></pre>
                   </td>
                 </tr>
                 <tr data-tone="caution">
-                  <td>Docker sandbox (<code>looprig sandbox</code>)</td>
+                  <td>Docker sandbox (<code>lilcaddie sandbox</code>)</td>
                   <td>
-                    <span class="state-yes">Built, tested</span>; looprig's
+                    <span class="state-yes">Built, tested</span>; lilcaddie's
                     server and record in it, used by Claude Code once; Claude
                     Code has worked inside it;
                     <span class="state-no">no other harness has</span>
@@ -4445,7 +4472,7 @@ looprig route             # take it</code></pre>
                 </tr>
                 <tr data-tone="caution">
                   <td>
-                    A server that refuses once looprig is rebuilt under it
+                    A server that refuses once lilcaddie is rebuilt under it
                   </td>
                   <td>
                     <span class="state-yes">Built, tested</span>. The refusal
@@ -4489,42 +4516,35 @@ looprig route             # take it</code></pre>
 
     <footer class="band">
       <svg class="ghost" viewBox="0 0 32 32" aria-hidden="true">
-        <rect
-          x="3"
-          y="10"
-          width="26"
-          height="14"
-          rx="7"
-          fill="none"
+        <path
+          d="M16 17c-2.3-3.7-4.6-5.5-7.4-5.5a5.5 5.5 0 0 0 0 11c2.8 0 5.1-1.8 7.4-5.5s4.6-5.5 7.4-5.5a5.5 5.5 0 0 1 0 11c-2.8 0-5.1-1.8-7.4-5.5z"
           stroke="currentColor"
           stroke-width="3"
+          stroke-linecap="round"
+          fill="none"
         />
-        <circle cx="21" cy="10" r="3.75" fill="currentColor" />
+        <path d="M25.5 3.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" fill="currentColor" />
       </svg>
       <div class="wrap">
         <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-          <rect
-            x="3"
-            y="10"
-            width="26"
-            height="14"
-            rx="7"
-            fill="none"
+          <path
+            d="M16 17c-2.3-3.7-4.6-5.5-7.4-5.5a5.5 5.5 0 0 0 0 11c2.8 0 5.1-1.8 7.4-5.5s4.6-5.5 7.4-5.5a5.5 5.5 0 0 1 0 11c-2.8 0-5.1-1.8-7.4-5.5z"
             stroke="currentColor"
             stroke-width="3"
+            stroke-linecap="round"
+            fill="none"
           />
-          <circle class="cut" cx="21" cy="10" r="6" />
-          <circle class="lamp" cx="21" cy="10" r="3.75" />
+          <path class="lamp" d="M25.5 3.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" />
         </svg>
         <p>
-          looprig is released under the PolyForm Shield License 1.0.0: free to
+          lilcaddie is released under the PolyForm Shield License 1.0.0: free to
           use, change and share, but not to provide a product that competes with
           it. It is not open source.
         </p>
         <dl class="title-block">
           <div>
             <dt>Project</dt>
-            <dd>looprig</dd>
+            <dd>lilcaddie</dd>
           </div>
           <div>
             <dt>License</dt>
@@ -4562,7 +4582,7 @@ looprig route             # take it</code></pre>
             if (stop) root.dataset.motion = 'off';
             else delete root.dataset.motion;
             try {
-              localStorage.setItem('looprig-motion', stop ? 'off' : 'on');
+              localStorage.setItem('lilcaddie-motion', stop ? 'off' : 'on');
             } catch {}
             show();
           });
@@ -4572,7 +4592,7 @@ looprig route             # take it</code></pre>
       (() => {
         // Repository links: known from the meta tag, or from a github.io address.
         const configured = document
-          .querySelector('meta[name="looprig:repo"]')
+          .querySelector('meta[name="lilcaddie:repo"]')
           .content.trim();
         const host = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
         const project = location.pathname.split('/').filter(Boolean)[0];
@@ -4671,7 +4691,7 @@ looprig route             # take it</code></pre>
         const restart = () => {
           run = {failures: 0, evidence: 0};
           screen.textContent = '';
-          print('$ looprig start example --goal "Try looprig"', 'cmd');
+          print('$ lilcaddie start example --goal "Try lilcaddie"', 'cmd');
           print(`Started ${RUN} (example).`);
           show(
             'waiting',
@@ -4681,13 +4701,13 @@ looprig route             # take it</code></pre>
         };
 
         advance.addEventListener('click', () => {
-          print('\n$ looprig advance', 'cmd');
+          print('\n$ lilcaddie advance', 'cmd');
           if (run.evidence > 0) {
             print('completed: All exit gates of the final phase passed.');
             show(
               'passed',
               'passed',
-              'The gate passed, so the run completed, and looprig rendered a report from what was recorded.'
+              'The gate passed, so the run completed, and lilcaddie rendered a report from what was recorded.'
             );
             return;
           }
@@ -4709,14 +4729,14 @@ looprig route             # take it</code></pre>
           show(
             'escalated',
             'escalated',
-            'Four failures, so the run waits for a person. looprig approve lets it continue, and refuses to run inside an agent; looprig abort ends it.'
+            'Four failures, so the run waits for a person. lilcaddie approve lets it continue, and refuses to run inside an agent; lilcaddie abort ends it.'
           );
         });
 
         evidence.addEventListener('click', () => {
           run.evidence += 1;
           print(
-            '\n$ looprig evidence add done "Ran the example by hand"',
+            '\n$ lilcaddie evidence add done "Ran the example by hand"',
             'cmd'
           );
           print(`Recorded "done" evidence #${run.evidence}.`);
@@ -4819,7 +4839,7 @@ looprig route             # take it</code></pre>
             }
             const index = PAGES.findIndex(entry => entry.id === page);
             document.title =
-              index === 0 ? SITE_TITLE : `${PAGES[index].name} – looprig`;
+              index === 0 ? SITE_TITLE : `${PAGES[index].name} – lilcaddie`;
             const stops = [];
             if (index > 0) {
               stops.push(stop(PAGES[index - 1], 'Previous stop', 'prev'));

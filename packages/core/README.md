@@ -1,15 +1,15 @@
-# @looprig/core
+# @lilcaddie/core
 
-The engine: everything looprig does, with no opinion about how it is invoked.
+The engine: everything lilcaddie does, with no opinion about how it is invoked.
 The CLI, the MCP server and the hook adapters are thin layers over it.
 
-Of this repository's packages, it depends on `@looprig/shared` only.
+Of this repository's packages, it depends on `@lilcaddie/shared` only.
 
 ## Layout
 
 ```
 src/
-  project/       finds a project, loads its .looprig files, assembles an engine
+  project/       finds a project, loads its .lilcaddie files, assembles an engine
   engine/        runs a loop against the store (see below)
   orchestrator/  routing rules and the working-tree fingerprint
   loop/          loop definitions, gates, the bounded-autonomy policy, the command runner
@@ -19,7 +19,7 @@ src/
   activity/      the record of every tool call and command
   agent/         messages between agents, as ledger events
   hub/           the process that publishes those messages to subscribers
-  a2a/           the same agents over the Agent2Agent protocol (its own entry: `@looprig/core/a2a`)
+  a2a/           the same agents over the Agent2Agent protocol (its own entry: `@lilcaddie/core/a2a`)
   artifact/      the template language and deterministic rendering
   store/         SQLite via Drizzle: schema, migrations, the hash-chained ledger
 drizzle/         generated migrations, plus one hand-written
@@ -64,7 +64,7 @@ context        shared types, input schemas, lookups      ← signing (types only
 signing        signatures, keys, approvers               ← context
 cursor         the compare-and-swap pointer              ← context
 invariants     protected files, break-glass              ← context, signing
-observe        evidence looprig runs itself              ← context
+observe        evidence lilcaddie runs itself              ← context
 runs           start, pause, abort, end                  ← context, cursor, invariants, signing
 run_artifacts  render and verify a run's artifacts       ← context
 records        evidence, outputs, decisions, approval    ← context, runs, signing, learning
@@ -87,8 +87,8 @@ derives its method from it.
 ## Working here
 
 ```sh
-pnpm --filter @looprig/core test
-pnpm --filter @looprig/core db:generate   # after editing src/store/schema.ts
+pnpm --filter @lilcaddie/core test
+pnpm --filter @lilcaddie/core db:generate   # after editing src/store/schema.ts
 ```
 
 Two rules matter more here than anywhere else, and `docs/ENGINEERING.md`

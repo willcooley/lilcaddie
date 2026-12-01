@@ -12,8 +12,12 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {z} from 'zod';
 
-import {ENV, isLooprigError, type RunId} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {ENV, isLilCaddieError, type RunId} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {enrollDevice} from '../engine/engine.js';
 import {
@@ -221,7 +225,7 @@ function withEngine<T>(
 }
 
 function enrolled(key: Passkey, name = 'phone'): void {
-  enrollDevice(path.join(root, '.looprig'), {
+  enrollDevice(path.join(root, '.lilcaddie'), {
     name,
     publicKey: key.pem,
     device: {
@@ -246,11 +250,11 @@ const approvals = (): number => {
 };
 
 beforeEach(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-device-'));
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-device-home-'));
-  clearLooprigEnv();
-  vi.stubEnv('LOOPRIG_HOME', home);
-  writeFixture(root, '.looprig/loops/ship.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-device-'));
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-device-home-'));
+  clearLilCaddieEnv();
+  vi.stubEnv('LILCADDIE_HOME', home);
+  writeFixture(root, '.lilcaddie/loops/ship.json', {
     name: 'ship',
     phases: [{id: 'ship', gates: [{type: 'approval'}]}],
   });
@@ -298,7 +302,7 @@ describe('enrolling a device', () => {
       name: 'phone',
       fingerprint,
     });
-    expect(fs.existsSync(path.join(root, '.looprig', 'approvers.json'))).toBe(
+    expect(fs.existsSync(path.join(root, '.lilcaddie', 'approvers.json'))).toBe(
       false
     );
     expect(readPendingDevice('phone')).toMatchObject({
@@ -477,7 +481,7 @@ describe('approving a run from a device', () => {
 
     const unenrolled = await starting({kind: 'approve', name: 'phone'});
 
-    expect(isLooprigError(unenrolled, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(unenrolled, 'E_INVALID_INPUT')).toBe(true);
     expect(String(unenrolled)).toMatch(/No device named "phone" is enrolled/);
   });
 
@@ -495,7 +499,7 @@ describe('approving a run from a device', () => {
       })
     );
     const waiting = await starting({kind: 'approve', name: 'phone'});
-    expect(isLooprigError(waiting, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(waiting, 'E_INVALID_INPUT')).toBe(true);
     expect(String(waiting)).toMatch(/question\(s\) waiting/);
   });
 });
@@ -698,7 +702,7 @@ describe('the device server', () => {
         port,
         ...options,
       }).catch((thrown: unknown) => thrown);
-      expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
     }
   });
 });

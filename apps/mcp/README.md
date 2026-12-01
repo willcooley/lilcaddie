@@ -1,4 +1,4 @@
-# @looprig/mcp
+# @lilcaddie/mcp
 
 The MCP server: loop state, gates, routing and memory for any MCP-capable
 agent harness, over stdio. Built on the official MCP SDK.

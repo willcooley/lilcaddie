@@ -5,12 +5,12 @@ import * as net from 'node:net';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   errorChain,
-  isLooprigError,
+  isLilCaddieError,
   nowIso,
   sha256,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {
   MAX_MESSAGE_PAGE,
@@ -88,7 +88,7 @@ function readBody(request: http.IncomingMessage): Promise<string> {
       size += chunk.length;
       if (size > MAX_REQUEST_BYTES) {
         reject(
-          new LooprigError('The request is too large to be a message.', {
+          new LilCaddieError('The request is too large to be a message.', {
             code: 'E_INVALID_INPUT',
             hint: 'Send less text, or put it in a file and send the path.',
           })
@@ -109,7 +109,7 @@ function parseBody(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch (error) {
-    throw new LooprigError('The request body is not JSON.', {
+    throw new LilCaddieError('The request body is not JSON.', {
       code: 'E_INVALID_INPUT',
       hint: 'Send one JSON object: {"from": "...", "to": "...", "body": "..."}.',
       cause: error,
@@ -144,9 +144,9 @@ export async function startHub(options: HubOptions): Promise<Hub> {
   const root = findProjectRoot(options.cwd);
   const endpoint = hubEndpoint(root);
   if (await isListening(endpoint)) {
-    throw new LooprigError('A hub is already running for this project.', {
+    throw new LilCaddieError('A hub is already running for this project.', {
       code: 'E_CONCURRENT',
-      hint: 'Use that one: `looprig hub status` shows it. Stop it with Ctrl+C in the terminal it was started in before starting another.',
+      hint: 'Use that one: `lilcaddie hub status` shows it. Stop it with Ctrl+C in the terminal it was started in before starting another.',
     });
   }
   const token = newHubToken();
@@ -304,7 +304,7 @@ export async function startHub(options: HubOptions): Promise<Hub> {
       }
       refuse(
         response,
-        isLooprigError(error, 'E_INVALID_INPUT') ? 400 : 500,
+        isLilCaddieError(error, 'E_INVALID_INPUT') ? 400 : 500,
         errorChain(error)
       );
     });
@@ -325,9 +325,9 @@ export async function startHub(options: HubOptions): Promise<Hub> {
       });
     });
   } catch (error) {
-    throw new LooprigError(`The hub could not start: ${errorChain(error)}`, {
+    throw new LilCaddieError(`The hub could not start: ${errorChain(error)}`, {
       code: 'E_STORE',
-      hint: 'Another hub may have started at the same moment: check with `looprig hub status`, then try again.',
+      hint: 'Another hub may have started at the same moment: check with `lilcaddie hub status`, then try again.',
       cause: error,
     });
   }
@@ -361,11 +361,11 @@ export async function startHub(options: HubOptions): Promise<Hub> {
     writeHubInfo(root, {pid: process.pid, endpoint, token, startedAt});
   } catch (error) {
     await close();
-    throw new LooprigError(
+    throw new LilCaddieError(
       `The hub could not write down where it is: ${errorChain(error)}`,
       {
         code: 'E_STORE',
-        hint: 'Check that the project’s `.looprig/state` directory can be written to.',
+        hint: 'Check that the project’s `.lilcaddie/state` directory can be written to.',
         cause: error,
       }
     );

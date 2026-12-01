@@ -3,13 +3,13 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   errorChain,
   isDirectory,
   isInside,
   stripBom,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {parseLoop} from '../loop/definition.js';
 import {
@@ -70,7 +70,7 @@ function readCase(file: string, label: string): GateCase {
       JSON.parse(stripBom(fs.readFileSync(file, 'utf8'))) as unknown
     );
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${label}: cannot be read as JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_DEFINITION',
@@ -80,7 +80,7 @@ function readCase(file: string, label: string): GateCase {
     );
   }
   if (!parsed.success) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${label}: is not a gate case.\n${z.prettifyError(parsed.error)}`,
       {
         code: 'E_INVALID_DEFINITION',
@@ -121,7 +121,7 @@ export async function testGate(
 ): Promise<GateCaseOutcome[]> {
   const project = loadProject(start);
   if (!Object.hasOwn(project.gates, gate)) {
-    throw new LooprigError(`There is no custom gate "${gate}".`, {
+    throw new LilCaddieError(`There is no custom gate "${gate}".`, {
       code: 'E_NOT_FOUND',
       hint: `Custom gates here: ${Object.keys(project.gates).sort().join(', ') || 'none'}. One is a file, ${PROJECT_DIR}/gates/<name>.mjs.`,
     });
@@ -130,13 +130,13 @@ export async function testGate(
   const label = `${PROJECT_DIR}/${GATE_TESTS_DIR}/${gate}`;
   const names = listGateCases(project.root, gate);
   if (only !== undefined && !names.includes(only)) {
-    throw new LooprigError(`The gate "${gate}" has no case "${only}".`, {
+    throw new LilCaddieError(`The gate "${gate}" has no case "${only}".`, {
       code: 'E_NOT_FOUND',
       hint: `Its cases: ${names.join(', ') || 'none'}. A case is a file, ${label}/<case>.json.`,
     });
   }
   if (names.length === 0) {
-    throw new LooprigError(`The gate "${gate}" has no cases to try it on.`, {
+    throw new LilCaddieError(`The gate "${gate}" has no cases to try it on.`, {
       code: 'E_INVALID_INPUT',
       hint: `Write one: ${label}/passes.json, holding {"options": {}, "expect": {"pass": true}}. Add "tree": "passes" and a folder of that name beside it to give the gate files to read.`,
     });
@@ -155,7 +155,7 @@ export async function testGate(
       stated.tree !== undefined &&
       (!isInside(directory, root) || !isDirectory(root))
     ) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `${label}/${name}${CASE_EXTENSION}: "tree" must name a folder beside the case.`,
         {
           code: 'E_INVALID_DEFINITION',
@@ -207,9 +207,9 @@ export async function testGate(
 }
 
 export function gateTypeDeclarations(): string {
-  return `// Written by \`looprig schema --write\`. Do not edit: write it again.
+  return `// Written by \`lilcaddie schema --write\`. Do not edit: write it again.
 //
-// The types a custom gate (.looprig/gates/<name>.mjs) is written against:
+// The types a custom gate (.lilcaddie/gates/<name>.mjs) is written against:
 //
 //   /** @type {import('../schema/gate').Gate} */
 //   export default async (context, gate) => ({pass: true, message: 'why'});
@@ -302,7 +302,7 @@ export interface GateOutcome {
   readonly evaluated?: boolean;
 }
 
-/** A custom gate: the default export of .looprig/gates/<name>.mjs. */
+/** A custom gate: the default export of .lilcaddie/gates/<name>.mjs. */
 export type Gate = (
   context: GateContext,
   gate: GateSpec

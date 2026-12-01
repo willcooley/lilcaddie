@@ -69,7 +69,7 @@ async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     throw new Error(
-      'This page and the viewer serving it are different versions. Stop `looprig view` and start it again.',
+      'This page and the viewer serving it are different versions. Stop `lilcaddie view` and start it again.',
       {cause: parsed.error}
     );
   }

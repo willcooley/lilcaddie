@@ -1,5 +1,5 @@
-import {LooprigError, parseId} from '@looprig/shared';
-import {gatesPass} from '@looprig/core';
+import {LilCaddieError, parseId} from '@lilcaddie/shared';
+import {gatesPass} from '@lilcaddie/core';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
@@ -14,15 +14,15 @@ import {evaluatedGateJson, printJson, wantsJson} from '../json.js';
 
 export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   start: {
-    usage: 'looprig start <loop> [--goal <text>] [--force]',
+    usage: 'lilcaddie start <loop> [--goal <text>] [--force]',
     summary: 'Start a loop. --force aborts a live run first.',
     options: {goal: {type: 'string'}, force: {type: 'boolean'}},
     needs: 'project',
     run: async ({io, args, engine}) => {
       const force = args.values['force'] === true;
       if (force && io.attended !== true) {
-        throw new LooprigError(
-          '`looprig start --force` ends a live run, and only a person may end one early. Nobody is at a terminal here.',
+        throw new LilCaddieError(
+          '`lilcaddie start --force` ends a live run, and only a person may end one early. Nobody is at a terminal here.',
           {
             code: 'E_HUMAN_ONLY',
             hint: 'If you are an agent: say why the run should end and stop; the person decides. If you are the person: run it in your own terminal.',
@@ -42,7 +42,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   route: {
-    usage: 'looprig route [--dry-run]',
+    usage: 'lilcaddie route [--dry-run]',
     summary: 'Let the orchestrator choose the next loop.',
     options: {'dry-run': {type: 'boolean'}},
     needs: 'project',
@@ -63,7 +63,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   check: {
-    usage: 'looprig check',
+    usage: 'lilcaddie check',
     summary: "Evaluate the current phase's gates without moving the run.",
     needs: 'project',
     json: true,
@@ -86,7 +86,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   advance: {
-    usage: 'looprig advance',
+    usage: 'lilcaddie advance',
     summary: 'Evaluate the gates and apply the policy.',
     needs: 'project',
     json: true,
@@ -124,7 +124,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           const next = engine.status().phase;
           if (advanced.outcome === 'advanced' && next !== null) {
             io.out(
-              `Now in phase "${next.id}"${next.title === next.id ? '' : ` (${next.title})`}. Run "looprig status" for what it needs.`
+              `Now in phase "${next.id}"${next.title === next.id ? '' : ` (${next.title})`}. Run "lilcaddie status" for what it needs.`
             );
           }
           return EXIT_OK;
@@ -143,7 +143,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   pause: {
-    usage: 'looprig pause',
+    usage: 'lilcaddie pause',
     summary: 'Pause the active run.',
     needs: 'project',
     run: ({io, engine}) => {
@@ -153,7 +153,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   resume: {
-    usage: 'looprig resume',
+    usage: 'lilcaddie resume',
     summary: 'Human only. Resume a paused run.',
     needs: 'project',
     humanOnly: true,
@@ -164,7 +164,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   abort: {
-    usage: 'looprig abort [<run-id>] [--reason <text>]',
+    usage: 'lilcaddie abort [<run-id>] [--reason <text>]',
     summary: 'Human only. End a live run without completing it.',
     options: {reason: {type: 'string'}},
     needs: 'project',
@@ -181,7 +181,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   reset: {
-    usage: 'looprig reset [--goal <text>]',
+    usage: 'lilcaddie reset [--goal <text>]',
     summary:
       'Human only. Begin a new epoch: clear the cursor after done or halted.',
     options: {goal: {type: 'string'}},

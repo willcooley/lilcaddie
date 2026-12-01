@@ -15,7 +15,7 @@ import {
   type Ref,
 } from 'react';
 
-import type {Tone} from '@looprig/shared';
+import type {Tone} from '@lilcaddie/shared';
 
 import type {RunView} from '../api.js';
 

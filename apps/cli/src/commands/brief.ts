@@ -4,9 +4,13 @@ import {
   findProjectRoot,
   promptRecordSchema,
   type Engine,
-} from '@looprig/core';
-import {detectHarnesses, hasLooprigHooks, hookConfig} from '@looprig/harness';
-import {nowIso, oneLine, userHome} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {
+  detectHarnesses,
+  hasLilCaddieHooks,
+  hookConfig,
+} from '@lilcaddie/harness';
+import {nowIso, oneLine, userHome} from '@lilcaddie/shared';
 
 import {EXIT_OK, type Command} from '../command.js';
 import {agentText, printJson, wantsJson} from '../json.js';
@@ -19,11 +23,11 @@ function withoutHooks(root: string): string[] {
   return detectHarnesses(root)
     .filter(found => found.because.endsWith('is in this repository'))
     .map(found => found.harness)
-    .filter(harness => hookConfig(harness, 'looprig') !== null)
+    .filter(harness => hookConfig(harness, 'lilcaddie') !== null)
     .filter(harness => {
       try {
         return (
-          !hasLooprigHooks(home, harness) && !hasLooprigHooks(root, harness)
+          !hasLilCaddieHooks(home, harness) && !hasLilCaddieHooks(root, harness)
         );
       } catch {
         return true;
@@ -55,7 +59,7 @@ function sessionsAtWork(engine: Engine): number {
 
 export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
   brief: {
-    usage: 'looprig brief',
+    usage: 'lilcaddie brief',
     summary:
       'Catch up in a few lines: what needs you, what is working, what ended since the last brief. Made to be read on a phone.',
     needs: 'project',
@@ -127,12 +131,12 @@ export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
       }
       if (unhooked.length > 0) {
         io.out(
-          `Not held to its gates: looprig's hooks are not installed for ${unhooked.join(', ')}, so nothing sends an agent back when it stops early. A person installs them: looprig hooks install ${unhooked[0] ?? '<harness>'}`
+          `Not held to its gates: lilcaddie's hooks are not installed for ${unhooked.join(', ')}, so nothing sends an agent back when it stops early. A person installs them: lilcaddie hooks install ${unhooked[0] ?? '<harness>'}`
         );
       }
       if (sessions > 1) {
         io.out(
-          `${sessions} sessions have typed into this checkout in the last half hour. They share its files and can overwrite each other. Give each piece of work a checkout of its own: looprig work start <work-id>. To have a second writer refused, set "checkout": {"oneWriter": true} in .looprig/config.json.`
+          `${sessions} sessions have typed into this checkout in the last half hour. They share its files and can overwrite each other. Give each piece of work a checkout of its own: lilcaddie work start <work-id>. To have a second writer refused, set "checkout": {"oneWriter": true} in .lilcaddie/config.json.`
         );
       }
       return EXIT_OK;

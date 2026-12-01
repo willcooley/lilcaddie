@@ -8,12 +8,12 @@
 -- no matter which process or tool issues it.
 CREATE TRIGGER `events_no_update` BEFORE UPDATE ON `events`
 BEGIN
-  SELECT RAISE(ABORT, 'looprig ledger is append-only: events cannot be updated');
+  SELECT RAISE(ABORT, 'lilcaddie ledger is append-only: events cannot be updated');
 END;
 --> statement-breakpoint
 CREATE TRIGGER `events_no_delete` BEFORE DELETE ON `events`
 BEGIN
-  SELECT RAISE(ABORT, 'looprig ledger is append-only: events cannot be deleted');
+  SELECT RAISE(ABORT, 'lilcaddie ledger is append-only: events cannot be deleted');
 END;
 --> statement-breakpoint
 -- Full-text index over memories, ranked with BM25 at query time.

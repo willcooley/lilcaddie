@@ -8,14 +8,14 @@ import {
 } from '@agentclientprotocol/sdk';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, HARNESS_IDS} from '@looprig/shared';
-import {clearLooprigEnv, standInSandbox} from '@looprig/testing';
+import {ENV, HARNESS_IDS} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, standInSandbox} from '@lilcaddie/testing';
 
 import {acpRound, allowed, type AcpTransport} from './acp.js';
 import {HARNESS_ACP} from './driver.js';
 
 beforeEach(() => {
-  clearLooprigEnv();
+  clearLilCaddieEnv();
   standInSandbox();
 });
 

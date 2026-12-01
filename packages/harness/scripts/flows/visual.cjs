@@ -98,7 +98,7 @@ const numberedRules = () => {
 
 out(
   'shared',
-  'commands/looprig-visual.md',
+  'commands/lilcaddie-visual.md',
   `
 ---
 description: "Check a user interface by eye: take screenshots of it, hold each to the rules of good interface design, and report what breaks them"
@@ -108,13 +108,13 @@ Review how this looks and behaves on screen: $ARGUMENTS
 Follow these steps exactly, in order.
 
 1. Call §loop_status§. A run is not needed. If one is active, this review is
-   recorded in it and its pictures show on that run's page in §looprig view§.
+   recorded in it and its pictures show on that run's page in §lilcaddie view§.
 2. ${APP_CONTEXT_STEP}
    Skip this step if you have already called it in this session.
 3. Settle what to look at. It is what I named above. If I named nothing, it
    is the screens the active run changed. If there is neither, STOP and ask
    me which screen.
-4. Use the §looprig-visual-review§ skill. Follow it exactly: it says how to
+4. Use the §lilcaddie-visual-review§ skill. Follow it exactly: it says how to
    take the screenshots, what to check in each one, and how to report.
 
 Rules:
@@ -129,11 +129,11 @@ Rules:
 
 out(
   'shared',
-  'skills/looprig-visual-review/SKILL.md',
+  'skills/lilcaddie-visual-review/SKILL.md',
   `
 ---
-name: looprig-visual-review
-description: Use when a user interface has to be checked by eye: after building or changing a screen, in a looprig verification phase whose work has a user interface, or when someone asks whether a page looks right, is usable, is accessible or follows good design practice. It says which screenshots to take, the rules each one is held to, and how to record the result.
+name: lilcaddie-visual-review
+description: Use when a user interface has to be checked by eye: after building or changing a screen, in a lilcaddie verification phase whose work has a user interface, or when someone asks whether a page looks right, is usable, is accessible or follows good design practice. It says which screenshots to take, the rules each one is held to, and how to record the result.
 ---
 
 # Reviewing a user interface from screenshots
@@ -213,7 +213,7 @@ The review **passes** when there is no Critical and no Important finding.
 When a run is active, call §evidence_add§ once, with kind §${EVIDENCE_KIND}§,
 a one-line summary such as "Visual review of the orders page: 9 screenshots,
 1 important finding, does not pass", and §data§ set to JSON in exactly this
-form. §looprig view§ reads it to show the pictures and the findings on the
+form. §lilcaddie view§ reads it to show the pictures and the findings on the
 run's page, so a file path here must be the path from the repository's root
 to a picture you saved:
 
@@ -255,7 +255,7 @@ Tell the user, in this order:
    write "No findings."
 3. What was not checked, and why.
 4. When a run is active: that the pictures are on the run's page in
-   §looprig view§.
+   §lilcaddie view§.
 
 In a verification phase, also write each finding under "Visual checks" in
 §verification.md§ beside its screenshot. A Critical or Important finding is

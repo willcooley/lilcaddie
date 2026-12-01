@@ -86,14 +86,14 @@ moves down: it is shown where things go wrong, which is what it is for.
 The run being worked on is left out of the record. `recallMemories`
 itself, and so the `memory_recall` tool, ranks by text alone.
 
-## Lessons looprig drafts
+## Lessons lilcaddie drafts
 
 When a check fails twice or more in a phase and then passes, the engine
 drafts a `learning` memory from the check's own results
 (`../engine/learning.ts`): which check, how many times, what it last said.
 The draft is a decision waiting for a person and belongs to no run, so it
-holds no run back and no session is shown it. `looprig tune report` lists
-the drafts; `looprig approve <decision-id>` keeps one and `looprig reject
+holds no run back and no session is shown it. `lilcaddie tune report` lists
+the drafts; `lilcaddie approve <decision-id>` keeps one and `lilcaddie reject
 <decision-id>` turns it down. What is kept is the text the ledger recorded
 when the draft was made.
 
@@ -117,8 +117,8 @@ No MCP tool retires one. A retired memory's key is free to use again.
 An agent that finds a memory no longer holds asks: `requestRetirement`
 (`../engine/retirement.ts`, the `memory_retire_request` tool) files a
 decision that waits for a person and belongs to no run. The memory is
-recalled as before until a person approves it with `looprig approve
-<decision-id>`; `looprig memory list` shows what is waiting. Which memory
+recalled as before until a person approves it with `lilcaddie approve
+<decision-id>`; `lilcaddie memory list` shows what is waiting. Which memory
 is retired is read from the ledger as the request was recorded.
 
 ## Secrets

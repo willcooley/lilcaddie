@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, thrownBy, writeFixture} from '@looprig/testing';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {openProject, type OpenProject} from '../project/project.js';
 import {parseBundle, type RunBundle} from './bundle.js';
@@ -26,13 +26,13 @@ const LOOP = {
 };
 
 beforeEach(() => {
-  worktree = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-bundle-wt-'));
-  main = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-bundle-main-'));
+  worktree = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-bundle-wt-'));
+  main = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-bundle-main-'));
   keys = path.join(worktree, 'home-keys');
-  clearLooprigEnv();
+  clearLilCaddieEnv();
   vi.stubEnv(ENV.keys, keys);
   for (const root of [worktree, main]) {
-    writeFixture(root, '.looprig/loops/ship.json', LOOP);
+    writeFixture(root, '.lilcaddie/loops/ship.json', LOOP);
   }
 });
 
@@ -53,7 +53,7 @@ function enrollInBoth(): void {
   const created = createSigningKey();
   vi.stubEnv(ENV.now, ENROLLED);
   for (const root of [worktree, main]) {
-    enrollApprover(path.join(root, '.looprig'), {
+    enrollApprover(path.join(root, '.lilcaddie'), {
       name: 'chris',
       publicKey: created.publicKey,
     });
@@ -135,7 +135,7 @@ describe('a run bundle', () => {
       signed: 1,
       unsigned: 0,
     });
-    fs.rmSync(path.join(main, '.looprig', 'approvers.json'));
+    fs.rmSync(path.join(main, '.lilcaddie', 'approvers.json'));
     for (const session of sessions.splice(0)) session.close();
     expect(open(main).verifyBundle(bundle)).toMatchObject({
       ok: true,
@@ -176,7 +176,7 @@ describe('a run bundle', () => {
     });
     const broken = {...bundle, run: {...bundle.run, status: 'failed'}};
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => engine.importBundle(broken)),
         'E_INVALID_INPUT'
       )
@@ -187,7 +187,7 @@ describe('a run bundle', () => {
   it('refuses text that is not a bundle', () => {
     for (const text of ['{not json', '{"format": "something-else"}', '[]']) {
       expect(
-        isLooprigError(
+        isLilCaddieError(
           thrownBy(() => parseBundle(text)),
           'E_INVALID_INPUT'
         )
@@ -216,7 +216,7 @@ describe('work done on a bundle', () => {
 
     const refused = thrownBy(() => engine.finishWorkOnBundle(item.id, bundle));
 
-    expect(isLooprigError(refused, 'E_HUMAN_ONLY')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_HUMAN_ONLY')).toBe(true);
     expect(engine.listWork()[0]?.status).toBe('open');
   });
 
@@ -241,7 +241,7 @@ describe('work done on a bundle', () => {
       engine.finishWorkOnBundle(item.id, unfinished)
     );
 
-    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
     expect(engine.listWork()[0]?.status).toBe('open');
   });
 });
@@ -253,7 +253,7 @@ describe('freezeCase', () => {
     await engine.advance();
 
     const early = thrownBy(() => engine.freezeCase(run.id));
-    expect(isLooprigError(early, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(early, 'E_INVALID_INPUT')).toBe(true);
 
     engine.addEvidence({kind: 'built', summary: 'Built it.'});
     await engine.advance();
@@ -262,7 +262,7 @@ describe('freezeCase', () => {
     await engine.advance();
 
     expect(engine.freezeCase(run.id)).toMatchObject({
-      format: 'looprig.case/1',
+      format: 'lilcaddie.case/1',
       run: run.id,
       loop: 'ship',
       goal: 'Ship the thing',

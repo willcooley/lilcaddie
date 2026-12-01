@@ -7,10 +7,10 @@ packages/viewer/web/
 .turbo/
 coverage/
 *.tsbuildinfo
-# What looprig installs and writes when it is used on this repository: its
+# What lilcaddie installs and writes when it is used on this repository: its
 # definitions, reports and record, the harness files it sets up, and the
 # block it adds to a context file. A person's own, never the project's.
-.looprig/
+.lilcaddie/
 .claude/
 .mcp.json
 CLAUDE.local.md

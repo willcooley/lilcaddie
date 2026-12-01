@@ -1,4 +1,4 @@
-import type {Tone} from '@looprig/shared/theme';
+import type {Tone} from '@lilcaddie/shared/theme';
 import {Check} from '@untitledui/icons';
 import {useState, type ReactElement, type ReactNode} from 'react';
 
@@ -247,9 +247,9 @@ export function Decisions({
                     The run cannot complete until this is settled. In a
                     terminal:
                   </span>
-                  <CommandLine text={`looprig approve ${decision.id}`} />
+                  <CommandLine text={`lilcaddie approve ${decision.id}`} />
                   <span>or</span>
-                  <CommandLine text={`looprig reject ${decision.id}`} />
+                  <CommandLine text={`lilcaddie reject ${decision.id}`} />
                 </p>
               )}
             </li>
@@ -418,7 +418,7 @@ const NOTHING: Readonly<
   },
   prompts: {
     title: 'No prompts were recorded during this run.',
-    more: 'looprig’s prompt hook records what is typed into the harness; `looprig setup` installs it.',
+    more: 'lilcaddie’s prompt hook records what is typed into the harness; `lilcaddie setup` installs it.',
   },
   ledger: {title: 'Nothing has been recorded for this run yet.'},
   activity: {
@@ -521,7 +521,7 @@ export function History({
                 <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm text-tertiary">
                   <span>Older entries are not shown here.</span>
                   <CommandLine
-                    text={`looprig ledger query --run ${detail.run.id}`}
+                    text={`lilcaddie ledger query --run ${detail.run.id}`}
                   />
                   <span>reads them all.</span>
                 </p>

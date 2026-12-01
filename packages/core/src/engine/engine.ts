@@ -5,12 +5,12 @@ import {
   type RunGraphOptions,
 } from '../activity/run_graph.js';
 import {
-  LooprigError,
+  LilCaddieError,
   agentEnvMarker,
   type MemoryId,
   type RunId,
   type WorkId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {
   queryActivity,
   recordActivity,
@@ -233,7 +233,7 @@ export class Engine {
 
   constructor(options: EngineOptions) {
     if (!path.isAbsolute(options.root)) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `Engine root "${options.root}" is not an absolute path.`,
         {code: 'E_INVALID_INPUT', hint: 'Pass path.resolve(root).'}
       );
@@ -244,7 +244,7 @@ export class Engine {
       for (const phase of loop.phases) {
         for (const name of phase.artifacts) {
           if (!artifactTemplates.has(name)) {
-            throw new LooprigError(
+            throw new LilCaddieError(
               `Loop "${loop.name}" phase "${phase.id}" renders artifact "${name}", but no such template is defined.`,
               {
                 code: 'E_INVALID_DEFINITION',
@@ -261,7 +261,7 @@ export class Engine {
       loops: options.loops,
       gates: options.gates ?? {},
       policy: options.policy ?? DEFAULT_POLICY,
-      actor: options.actor ?? 'looprig',
+      actor: options.actor ?? 'lilcaddie',
       orchestrator: options.orchestrator ?? null,
       artifactTemplates,
       invariants: options.invariants ?? NO_INVARIANTS,
@@ -368,7 +368,7 @@ export class Engine {
       isAgentActor(this.ctx.actor) &&
       !isOnboarding(run)
     ) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `"${parsed.key}" is one of the notes on the application, which are written in the \`${ONBOARD_LOOP}\` loop and nowhere else.`,
         {
           code: 'E_INVALID_INPUT',
@@ -397,11 +397,11 @@ export class Engine {
   importBundle(bundle: RunBundle): BundleVerdict {
     const verdict = this.verifyBundle(bundle);
     if (!verdict.ok) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `Nothing was taken in: the bundle does not hold.\n${verdict.problems.join('\n')}`,
         {
           code: 'E_INVALID_INPUT',
-          hint: 'Export it again where the run was done: `looprig bundle export <run-id>`. A bundle is not edited.',
+          hint: 'Export it again where the run was done: `lilcaddie bundle export <run-id>`. A bundle is not edited.',
         }
       );
     }
@@ -425,7 +425,7 @@ export class Engine {
   finishWorkOnBundle(id: WorkId, bundle: RunBundle, note?: string): WorkItem {
     const verdict = this.importBundle(bundle);
     if (!verdict.completed) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `Run ${bundle.run.id} is ${bundle.run.status} in that bundle, not completed: it has not done the work.`,
         {
           code: 'E_INVALID_INPUT',
@@ -464,7 +464,7 @@ export class Engine {
     const made = addWorktree(this.ctx.root, `work/${id}`, folder);
     if (!made.ok) {
       this.releaseWork(id, 'Its worktree could not be made.');
-      throw new LooprigError(`Work ${id} was not started. ${made.problem}`, {
+      throw new LilCaddieError(`Work ${id} was not started. ${made.problem}`, {
         code: 'E_INVALID_INPUT',
         hint: 'This needs a git repository with at least one commit, and no folder or branch of that name already. The work is back in the queue.',
       });
@@ -603,7 +603,7 @@ export class Engine {
   retireMemory(id: MemoryId, reason: string): {id: MemoryId; seq: number} {
     assertHuman('retire a memory');
     if (reason.trim() === '') {
-      throw new LooprigError('A memory is retired with a reason.', {
+      throw new LilCaddieError('A memory is retired with a reason.', {
         code: 'E_INVALID_INPUT',
         hint: 'Say why it no longer holds, in a sentence: the next person to read the record will want to know.',
       });

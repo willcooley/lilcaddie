@@ -4,7 +4,7 @@ import {z} from 'zod';
 
 import {
   HARNESS_IDS,
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   PROJECT_DIR,
   assertNever,
@@ -17,7 +17,7 @@ import {
   toPosix,
   walkFiles,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {type InstallScope} from './scope.js';
 
@@ -69,7 +69,7 @@ function contentHash(content: string): string {
 }
 
 function invalid(label: string, problem: string, hint: string): never {
-  throw new LooprigError(`${label}: ${problem}`, {
+  throw new LilCaddieError(`${label}: ${problem}`, {
     code: 'E_INVALID_DEFINITION',
     hint,
   });
@@ -269,7 +269,7 @@ function readLock(file: string, root: string): Record<string, string> {
   try {
     json = JSON.parse(stripBom(fs.readFileSync(file, 'utf8')));
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${label} is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_DEFINITION',
@@ -283,7 +283,7 @@ function readLock(file: string, root: string): Record<string, string> {
     invalid(
       label,
       'is not a sync lockfile.',
-      'Restore it from git. It is written by `looprig sync`, never by hand.'
+      'Restore it from git. It is written by `lilcaddie sync`, never by hand.'
     );
   }
   for (const relative of Object.keys(parsed.data.files)) {
@@ -369,7 +369,7 @@ export function syncHarnesses(
   }
   for (const relative of wanted.keys()) {
     if (!isInside(root, path.join(root, relative))) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `sync would write "${relative}" through a link that leads out of ${root}.`,
         {
           code: 'E_SYNC_CONFLICT',
@@ -413,13 +413,13 @@ export function syncHarnesses(
     entry => entry.state === 'edited' || entry.state === 'foreign'
   );
   if (conflicts.length > 0 && options.force !== true) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `sync would replace or remove ${conflicts.length} file(s) it does not own:\n${conflicts
         .map(entry => `  ${entry.path} (${entry.state})`)
         .join('\n')}`,
       {
         code: 'E_SYNC_CONFLICT',
-        hint: 'A "foreign" file was not written by sync; an "edited" one was changed after sync wrote it. Move the change into .looprig/skills or .looprig/commands, or run sync with --force to replace them. Nothing was written.',
+        hint: 'A "foreign" file was not written by sync; an "edited" one was changed after sync wrote it. Move the change into .lilcaddie/skills or .lilcaddie/commands, or run sync with --force to replace them. Nothing was written.',
       }
     );
   }

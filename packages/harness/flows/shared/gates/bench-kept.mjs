@@ -27,7 +27,7 @@ export default (context, gate) => {
     return {
       pass: false,
       evaluated: false,
-      message: `${where} is missing or unreadable, so nothing shows the student was measured. looprig writes it when it measures; it must not be removed or edited. Stop and tell the user.`,
+      message: `${where} is missing or unreadable, so nothing shows the student was measured. lilcaddie writes it when it measures; it must not be removed or edited. Stop and tell the user.`,
     };
   }
   if (!results.pass || results.benchSha256 !== bench.sha256) {

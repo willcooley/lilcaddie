@@ -16,8 +16,13 @@ import type {
   DriveAgent,
   DriveRoundContext,
   DriveRoundResult,
-} from '@looprig/core';
-import {childEnv, inSandbox, errorChain, type HarnessId} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {
+  childEnv,
+  inSandbox,
+  errorChain,
+  type HarnessId,
+} from '@lilcaddie/shared';
 
 import {DRIVE_PROMPT, HARNESS_ACP} from './driver.js';
 
@@ -107,7 +112,7 @@ export async function acpRound(
     };
   }
   let said = '';
-  const app = client({name: 'looprig'})
+  const app = client({name: 'lilcaddie'})
     .onRequest(methods.client.session.requestPermission, ({params}) =>
       allowed(params)
     )
@@ -133,7 +138,7 @@ export async function acpRound(
       await agent.request(methods.agent.initialize, {
         protocolVersion: PROTOCOL_VERSION,
         clientCapabilities: {},
-        clientInfo: {name: 'looprig', version: '1'},
+        clientInfo: {name: 'lilcaddie', version: '1'},
       });
       const session = await agent.request(methods.agent.session.new, {
         cwd: options.cwd,

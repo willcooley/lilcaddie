@@ -5,13 +5,13 @@ import * as path from 'node:path';
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {openProject, type Engine, type OpenProject} from '@looprig/core';
+import {openProject, type Engine, type OpenProject} from '@lilcaddie/core';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   printFile,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {findFlow, installFlow} from './flows.js';
 
@@ -46,9 +46,9 @@ const CHANGE = [
 ].join('\n');
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-quick-'));
-  clearLooprigEnv();
-  fs.mkdirSync(path.join(root, '.looprig'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-quick-'));
+  clearLilCaddieEnv();
+  fs.mkdirSync(path.join(root, '.lilcaddie'));
   installFlow(root, findFlow('quick', root), {
     variables: {
       test_command: printFile('GREEN'),
@@ -58,7 +58,7 @@ beforeEach(() => {
       secrets_command: printFile('CLEAN'),
     },
   });
-  write('.gitignore', '.looprig/state/\n');
+  write('.gitignore', '.lilcaddie/state/\n');
   write('src/login.js', 'export const login = () => false;\n');
   git('init', '-q', '-b', 'main');
   git('add', '.');

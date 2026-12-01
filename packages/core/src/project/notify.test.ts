@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {clearLooprigEnv} from '@looprig/testing';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {
   HELD_FILE,
@@ -33,9 +33,9 @@ const NOTICE: RunNotice = {
 };
 
 beforeEach(() => {
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-notify-'));
-  clearLooprigEnv();
-  vi.stubEnv('LOOPRIG_HOME', home);
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-notify-'));
+  clearLilCaddieEnv();
+  vi.stubEnv('LILCADDIE_HOME', home);
 });
 
 afterEach(() => {
@@ -126,10 +126,10 @@ describe('sending a notice', () => {
     expect(calls[0]?.init).toMatchObject({
       method: 'POST',
       redirect: 'error',
-      body: 'looprig: shop is waiting on you (change, r_1).',
+      body: 'lilcaddie: shop is waiting on you (change, r_1).',
     });
     expect(noticeLine({...NOTICE, event: 'completed'})).toBe(
-      'looprig: shop finished a run (change, r_1).'
+      'lilcaddie: shop finished a run (change, r_1).'
     );
   });
 
@@ -144,7 +144,7 @@ describe('sending a notice', () => {
 
     const link = 'https://box.tailnet.ts.net/#/runs/r_1';
     expect(calls[0]?.init).toMatchObject({
-      body: `looprig: shop is waiting on you (change, r_1). ${link}`,
+      body: `lilcaddie: shop is waiting on you (change, r_1). ${link}`,
       headers: {click: link},
     });
   });
@@ -164,7 +164,7 @@ describe('sending a notice', () => {
     ).toBe(true);
 
     expect(calls[0]?.init).toMatchObject({
-      body: 'looprig: claude has used 83% of its 5-hour limit, which starts again at 2026-11-30T18:00:00.000Z. https://box.ts.net/#/inbox',
+      body: 'lilcaddie: claude has used 83% of its 5-hour limit, which starts again at 2026-11-30T18:00:00.000Z. https://box.ts.net/#/inbox',
     });
   });
 
@@ -179,7 +179,7 @@ describe('sending a notice', () => {
     expect(await notify(NOTICE)).toBe(true);
 
     expect(calls[0]?.init).toMatchObject({
-      body: 'looprig: shop is waiting on you (change, r_1).',
+      body: 'lilcaddie: shop is waiting on you (change, r_1).',
     });
   });
 
@@ -245,8 +245,8 @@ describe('quiet hours', () => {
     expect(await notify({...NOTICE, event: 'failed'})).toBe(true);
 
     expect(calls.map(call => call.init?.body)).toEqual([
-      'looprig: while it was quiet: 2 waiting on you, 1 finished.',
-      'looprig: shop has a run that did not finish (change, r_1).',
+      'lilcaddie: while it was quiet: 2 waiting on you, 1 finished.',
+      'lilcaddie: shop has a run that did not finish (change, r_1).',
     ]);
     expect(fs.existsSync(path.join(home, HELD_FILE))).toBe(false);
     expect(await sendHeld()).toBe(false);
@@ -255,7 +255,7 @@ describe('quiet hours', () => {
   it('count kinds only, and say nothing when nothing was held', () => {
     expect(heldLine([])).toBeNull();
     expect(heldLine(['stalled', 'limit', 'stalled'])).toBe(
-      'looprig: while it was quiet: 2 stalled, 1 close to a usage limit.'
+      'lilcaddie: while it was quiet: 2 stalled, 1 close to a usage limit.'
     );
   });
 

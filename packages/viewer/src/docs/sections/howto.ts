@@ -12,7 +12,7 @@ import {
 export const HOWTO: DocSection = {
   id: 'howto',
   title: 'How-to guides',
-  lead: 'One task per guide, each with the lines to type. Most of what you will want to change is data in `.looprig/`, and needs no code.',
+  lead: 'One task per guide, each with the lines to type. Most of what you will want to change is data in `.lilcaddie/`, and needs no code.',
   topics: [
     topic(
       'howto-start',
@@ -20,32 +20,32 @@ export const HOWTO: DocSection = {
       text('In your harness, with a flow’s command:'),
       code(
         'text',
-        '/looprig-feature Export the orders table as CSV',
+        '/lilcaddie-feature Export the orders table as CSV',
         'In the harness'
       ),
       text('Or in a terminal, naming any loop the project defines:'),
       code(
         'sh',
         [
-          'looprig loops                                   # what can be started',
-          'looprig start feature --goal "Export the orders table as CSV"',
-          'looprig status                                  # the first phase, and what it asks',
+          'lilcaddie loops                                   # what can be started',
+          'lilcaddie start feature --goal "Export the orders table as CSV"',
+          'lilcaddie status                                  # the first phase, and what it asks',
         ].join('\n')
       ),
       text(
-        'A checkout has one live run at a time. `looprig start <loop> --force` aborts the live run first. To work on two things at once, use a git worktree for each: every checkout has its own record, and the dashboard’s **Work in this one** page shows them side by side.'
+        'A checkout has one live run at a time. `lilcaddie start <loop> --force` aborts the live run first. To work on two things at once, use a git worktree for each: every checkout has its own record, and the dashboard’s **Work in this one** page shows them side by side.'
       )
     ),
     topic(
       'howto-continue',
       'Continue in another session, or another harness',
       text(
-        'Nothing has to be handed over. The run is in looprig’s record, not in the session.'
+        'Nothing has to be handed over. The run is in lilcaddie’s record, not in the session.'
       ),
       steps(
         'Open any harness you set up, in the same repository.',
-        'Type `/looprig-next`, or just ask the agent to continue. Its first call, `loop_status`, tells it the phase, what to do now, the checks, and what earlier sessions learned.',
-        'To look without changing anything, use `/looprig-status` in the harness or `looprig status` in a terminal.'
+        'Type `/lilcaddie-next`, or just ask the agent to continue. Its first call, `loop_status`, tells it the phase, what to do now, the checks, and what earlier sessions learned.',
+        'To look without changing anything, use `/lilcaddie-status` in the harness or `lilcaddie status` in a terminal.'
       )
     ),
     topic(
@@ -56,14 +56,14 @@ export const HOWTO: DocSection = {
       ),
       code(
         'sh',
-        'looprig view --host box.tailnet.ts.net --keep-key --no-open',
+        'lilcaddie view --host box.tailnet.ts.net --keep-key --no-open',
         'On the machine'
       ),
       steps(
         'Have your own network carry requests for that name to port 4747 of the machine: a private network’s own proxy, or a port forwarded by the SSH app on the phone (which needs no `--host`).',
-        'Open the address looprig printed after “From another device of yours”, once. The browser keeps the key for thirty days.',
+        'Open the address lilcaddie printed after “From another device of yours”, once. The browser keeps the key for thirty days.',
         'Open **Who is working**: every session heard from in the last day, across your applications.',
-        'To be sent a link when something waits, add `"viewer": "https://box.tailnet.ts.net/"` to `notify.json` in your own looprig directory. A notice about a run then opens that run’s page.',
+        'To be sent a link when something waits, add `"viewer": "https://box.tailnet.ts.net/"` to `notify.json` in your own lilcaddie directory. A notice about a run then opens that run’s page.',
         'To keep the page on the phone’s home screen, use the browser’s own “Add to Home Screen”. It then opens at **Waiting on you**, without the browser’s bars.'
       ),
       note(
@@ -76,12 +76,12 @@ export const HOWTO: DocSection = {
       text(
         'A notice is sent when a run stops for you, completes or fails. The times you most need telling are the ones when nothing happens at all: the session ended, the harness reached its usage limit, the machine went to sleep. From a phone, each looks like work still going on. Before you leave, run one command in a terminal on the machine and leave it running:'
       ),
-      code('sh', 'looprig away --host box.tailnet.ts.net', 'On the machine'),
+      code('sh', 'lilcaddie away --host box.tailnet.ts.net', 'On the machine'),
       steps(
-        'Read what it prints first: what is set up, what is missing, and what to do about each. `looprig doctor --away` prints the same and ends.',
-        'Run `looprig notify test` once, and look for the notice on the phone. An address that takes a notice has not yet shown it to you.',
-        'Leave `looprig away` running. Once a minute it looks at this repository’s run and at your usage limits. It tells you of an active run nothing has been recorded in for 20 minutes (`stalled`) and of a usage limit 80% used (`limit`), once each.',
-        'Add `"heartbeat"` to `notify.json`: an address from a service that tells you when it stops being asked for. `looprig away` asks for it every five minutes. It is the only way to hear that the machine went to sleep.',
+        'Read what it prints first: what is set up, what is missing, and what to do about each. `lilcaddie doctor --away` prints the same and ends.',
+        'Run `lilcaddie notify test` once, and look for the notice on the phone. An address that takes a notice has not yet shown it to you.',
+        'Leave `lilcaddie away` running. Once a minute it looks at this repository’s run and at your usage limits. It tells you of an active run nothing has been recorded in for 20 minutes (`stalled`) and of a usage limit 80% used (`limit`), once each.',
+        'Add `"heartbeat"` to `notify.json`: an address from a service that tells you when it stops being asked for. `lilcaddie away` asks for it every five minutes. It is the only way to hear that the machine went to sleep.',
         'Add `"quiet": {"from": "22:00", "to": "07:00"}` to be left alone at night. What happened meanwhile is counted, and the count is sent in the morning.'
       ),
       code(
@@ -94,10 +94,10 @@ export const HOWTO: DocSection = {
           '  "quiet": {"from": "22:00", "to": "07:00"}',
           '}',
         ].join('\n'),
-        'notify.json, in your own looprig directory'
+        'notify.json, in your own lilcaddie directory'
       ),
       note(
-        '`looprig away` decides nothing and changes nothing in the repository, and it does not keep the machine awake: set that in the system’s own power settings. A usage limit is read for Claude Code only, once `looprig statusline install` has been run. Not yet left running for a day, or tried against a real push service.'
+        '`lilcaddie away` decides nothing and changes nothing in the repository, and it does not keep the machine awake: set that in the system’s own power settings. A usage limit is read for Claude Code only, once `lilcaddie statusline install` has been run. Not yet left running for a day, or tried against a real push service.'
       )
     ),
     topic(
@@ -116,12 +116,12 @@ export const HOWTO: DocSection = {
           '  "gates": [{"type": "evidence", "kind": "review"}]',
           '}',
         ].join('\n'),
-        'One phase of .looprig/loops/<loop>.json'
+        'One phase of .lilcaddie/loops/<loop>.json'
       ),
       steps(
-        'Start each session under a name: `LOOPRIG_AGENT=claude:builder` for one, `LOOPRIG_AGENT=codex:reviewer` for the other. Without one a session goes by its harness.',
+        'Start each session under a name: `LILCADDIE_AGENT=claude:builder` for one, `LILCADDIE_AGENT=codex:reviewer` for the other. Without one a session goes by its harness.',
         'The builder works until the run reaches `review`. Its status then says the phase is not its own, and it is let go.',
-        'The reviewer continues with `/looprig-next`. An agent the phase is not for is refused its advance, its evidence and its outputs there.',
+        'The reviewer continues with `/lilcaddie-next`. An agent the phase is not for is refused its advance, its evidence and its outputs there.',
         'Where both work in one checkout at once, each reserves the files it is about to change with `files_reserve`, and the other’s write to them is refused.'
       ),
       note(
@@ -134,12 +134,12 @@ export const HOWTO: DocSection = {
       code(
         'sh',
         [
-          'looprig status                                # why it waits',
-          'looprig approve                               # the current run continues',
-          'looprig approve <run-id> --note "Reviewed the diff"',
-          'looprig approve <decision-id>                 # one pending decision',
-          'looprig reject <decision-id> --note "Keep the old schema"',
-          'looprig abort --reason "Superseded"           # end it instead',
+          'lilcaddie status                                # why it waits',
+          'lilcaddie approve                               # the current run continues',
+          'lilcaddie approve <run-id> --note "Reviewed the diff"',
+          'lilcaddie approve <decision-id>                 # one pending decision',
+          'lilcaddie reject <decision-id> --note "Keep the old schema"',
+          'lilcaddie abort --reason "Superseded"           # end it instead',
         ].join('\n')
       ),
       text(
@@ -150,7 +150,7 @@ export const HOWTO: DocSection = {
       'howto-protect',
       'Fail a phase when its tests were rewritten',
       text(
-        'Name the paths a phase must leave unchanged with `protect`. looprig hashes them when the phase begins and fails the phase if they differ when it ends. With hooks installed, the edit is refused before it is made.'
+        'Name the paths a phase must leave unchanged with `protect`. lilcaddie hashes them when the phase begins and fails the phase if they differ when it ends. With hooks installed, the edit is refused before it is made.'
       ),
       code(
         'json',
@@ -162,7 +162,7 @@ export const HOWTO: DocSection = {
           '  "gates": [{"type": "command", "run": "npm test"}]',
           '}',
         ].join('\n'),
-        'A phase in .looprig/loops/<name>.json'
+        'A phase in .lilcaddie/loops/<name>.json'
       )
     ),
     topic(
@@ -181,29 +181,29 @@ export const HOWTO: DocSection = {
           '  "gates": [{"type": "file", "path": "docs/api/*.md"}]',
           '}',
         ].join('\n'),
-        'A phase in .looprig/loops/<name>.json'
+        'A phase in .lilcaddie/loops/<name>.json'
       )
     ),
     topic(
       'howto-observed',
       'Require proof that a command really passed',
       text(
-        'Evidence recorded with `evidence add` is the agent’s word: “the tests pass” is a sentence it wrote. A gate with `"observed": true` counts only a command looprig ran itself:'
+        'Evidence recorded with `evidence add` is the agent’s word: “the tests pass” is a sentence it wrote. A gate with `"observed": true` counts only a command lilcaddie ran itself:'
       ),
       code(
         'json',
         '{"type": "evidence", "kind": "test-run", "observed": true, "commands": ["npm test"]}',
         'A gate'
       ),
-      code('sh', 'looprig observe --kind test-run -- npm test'),
+      code('sh', 'lilcaddie observe --kind test-run -- npm test'),
       bullets(
-        'looprig records the exit code it saw and a fingerprint of the working tree. The run counts only while **nothing has been edited since**, which needs a git repository; `"fresh": false` drops that.',
-        '`commands` names the run the gate asks for. Without it, any observed command of that kind counts, and `looprig observe --kind test-run -- true` exits 0.',
+        'lilcaddie records the exit code it saw and a fingerprint of the working tree. The run counts only while **nothing has been edited since**, which needs a git repository; `"fresh": false` drops that.',
+        '`commands` names the run the gate asks for. Without it, any observed command of that kind counts, and `lilcaddie observe --kind test-run -- true` exits 0.',
         'A run that proves little is flagged: no tests ran, or the command selects part of a suite. `"rejectWeak": true` refuses it.',
         'An agent does the same with the `evidence_observe` tool. With hooks installed, an agent that starts the command in its own shell is refused once and told the line to run instead.'
       ),
       text(
-        'A `command` gate is the alternative where looprig should run the command at the gate, every time. Observed evidence is for a run that is expensive, or that has to have happened at a particular point.'
+        'A `command` gate is the alternative where lilcaddie should run the command at the gate, every time. Observed evidence is for a run that is expensive, or that has to have happened at a particular point.'
       )
     ),
     topic(
@@ -215,14 +215,14 @@ export const HOWTO: DocSection = {
       code(
         'json',
         '{"invariants": {"protect": [".env", "pnpm-lock.yaml", "infra/prod/**"]}}',
-        '.looprig/config.json'
+        '.lilcaddie/config.json'
       ),
       text(
         'The files are compared with how they stood when the run started, so moving to another phase does not hide a change. When a run really must change one, a person says so, from their own terminal:'
       ),
       code(
         'sh',
-        'looprig break-glass --reason "This run rotates the staging secret." --path .env --minutes 30'
+        'lilcaddie break-glass --reason "This run rotates the staging secret." --path .env --minutes 30'
       ),
       text(
         'That overrides the invariant for one run, for the paths named, until it expires: an hour unless you say, a day at most. Each accepted change is recorded with the reason.'
@@ -247,7 +247,7 @@ export const HOWTO: DocSection = {
           '  }',
           '}',
         ].join('\n'),
-        '.looprig/config.json'
+        '.lilcaddie/config.json'
       ),
       table(
         ['To', 'Set'],
@@ -278,7 +278,7 @@ export const HOWTO: DocSection = {
         ],
         [
           'Keep two sessions from overwriting each other in one checkout',
-          '`"checkout": {"oneWriter": true}` beside `"policy"`: the first session to write holds the checkout and a second is refused its file writes, until the first has written nothing for 30 minutes or you run `looprig checkout release`. Needs the hooks; a file written by a shell command is not seen',
+          '`"checkout": {"oneWriter": true}` beside `"policy"`: the first session to write holds the checkout and a second is refused its file writes, until the first has written nothing for 30 minutes or you run `lilcaddie checkout release`. Needs the hooks; a file written by a shell command is not seen',
         ]
       )
     ),
@@ -296,7 +296,7 @@ export const HOWTO: DocSection = {
       text(
         'It is evaluated and recorded exactly as it would be, and never blocks. Read what it has been saying, and remove `mode` when it is right:'
       ),
-      code('sh', 'looprig ledger query --kind gates.*'),
+      code('sh', 'lilcaddie ledger query --kind gates.*'),
       note(
         'Decide beforehand when that will be. A gate left in observe mode for good checks nothing.'
       )
@@ -305,7 +305,7 @@ export const HOWTO: DocSection = {
       'howto-custom-gate',
       'Check something no built-in gate does',
       text(
-        'A custom gate is a file, `.looprig/gates/<name>.mjs`, whose default export decides pass or fail. A loop refers to it by the file’s name.'
+        'A custom gate is a file, `.lilcaddie/gates/<name>.mjs`, whose default export decides pass or fail. A loop refers to it by the file’s name.'
       ),
       code(
         'js',
@@ -320,7 +320,7 @@ export const HOWTO: DocSection = {
           '  };',
           '};',
         ].join('\n'),
-        '.looprig/gates/coverage-above.mjs'
+        '.lilcaddie/gates/coverage-above.mjs'
       ),
       code(
         'json',
@@ -362,7 +362,7 @@ export const HOWTO: DocSection = {
         '**The message is a prompt.** The agent reads it, so say what is wrong and what to do.',
         '**It fails closed.** A gate that throws, has a syntax error or returns anything but `{pass, message}` is a failed gate.',
         '**When it cannot judge at all**, because a tool is missing, return `{pass: false, evaluated: false, message}`: the run goes to a person instead of spending retries.',
-        '**An edit stops the runs it was judging**, until the file is put back or a person runs `looprig repin`.'
+        '**An edit stops the runs it was judging**, until the file is put back or a person runs `lilcaddie repin`.'
       )
     ),
     topic(
@@ -383,14 +383,14 @@ export const HOWTO: DocSection = {
         'A phase'
       ),
       text(
-        'When the run reaches it, the agent is told to stop and the run shows under “Waiting on you”. `looprig approve` lets it through.'
+        'When the run reaches it, the agent is told to stop and the run shows under “Waiting on you”. `lilcaddie approve` lets it through.'
       )
     ),
     topic(
       'howto-route',
       'Chain loops together',
       text(
-        'Without an orchestrator, you start each loop by name. With `.looprig/orchestrator.json`, looprig chooses the next loop from what has been recorded. Routes are tried in order and the first whose `when` holds wins. A route goes to a loop, to `$done` or to `$halt`.'
+        'Without an orchestrator, you start each loop by name. With `.lilcaddie/orchestrator.json`, lilcaddie chooses the next loop from what has been recorded. Routes are tried in order and the first whose `when` holds wins. A route goes to a loop, to `$done` or to `$halt`.'
       ),
       table(
         ['Condition', 'True when'],
@@ -414,9 +414,9 @@ export const HOWTO: DocSection = {
       code(
         'sh',
         [
-          'looprig route --dry-run   # which route would match, and why; changes nothing',
-          'looprig route             # take it',
-          'looprig reset             # after $done or a halt: begin a new piece of work',
+          'lilcaddie route --dry-run   # which route would match, and why; changes nothing',
+          'lilcaddie route             # take it',
+          'lilcaddie reset             # after $done or a halt: begin a new piece of work',
         ].join('\n')
       ),
       text(
@@ -432,7 +432,7 @@ export const HOWTO: DocSection = {
       code(
         'json',
         '{"output": "docs/runs/{{run.id}}.md", "template": "report.md"}',
-        '.looprig/artifacts/report.json'
+        '.lilcaddie/artifacts/report.json'
       ),
       code(
         'markdown',
@@ -449,7 +449,7 @@ export const HOWTO: DocSection = {
           '{{else}}None recorded.',
           '{{/each}}',
         ].join('\n'),
-        '.looprig/artifacts/report.md'
+        '.lilcaddie/artifacts/report.md'
       ),
       text(
         'Name it in a phase to have it rendered, and gate on it to require it:'
@@ -469,14 +469,14 @@ export const HOWTO: DocSection = {
         'A template can read `run`, `loop`, `phases`, `decisions`, `evidence`, `outputs` and `ledger`. It has values, a few filters (`json`, `len`, `upper`, `lower`, `trim`, `mark`, `passfail`) and `each`, `if` and `unless` blocks. It has no clock and no I/O, which is what makes a render reproducible.'
       ),
       note(
-        'Never edit a rendered artifact: an edited report fails its gate. Record what is missing and render again. `looprig artifact verify` checks every one.'
+        'Never edit a rendered artifact: an edited report fails its gate. Record what is missing and render again. `lilcaddie artifact verify` checks every one.'
       )
     ),
     topic(
       'howto-sync',
       'Give every harness the same skill or command',
       text(
-        'Each harness reads skills and commands from its own folders, in its own format. Keep one copy in `.looprig/` and let `sync` write the rest.'
+        'Each harness reads skills and commands from its own folders, in its own format. Keep one copy in `.lilcaddie/` and let `sync` write the rest.'
       ),
       code(
         'markdown',
@@ -486,20 +486,20 @@ export const HOWTO: DocSection = {
           '---',
           'Fix issue $ARGUMENTS. Start with loop_status.',
         ].join('\n'),
-        '.looprig/commands/fix-issue.md'
+        '.lilcaddie/commands/fix-issue.md'
       ),
       code(
         'sh',
         [
-          'looprig sync            # write the harness files',
-          'looprig sync --check    # exit 2 if any of them has drifted; for CI',
+          'lilcaddie sync            # write the harness files',
+          'lilcaddie sync --check    # exit 2 if any of them has drifted; for CI',
         ].join('\n')
       ),
       bullets(
-        'A skill is a folder, `.looprig/skills/<name>/SKILL.md`, plus any files beside it. A phase names the skill an agent should use with `"skill": "<name>"`.',
-        '`sync` records what it wrote in `.looprig/sync.lock.json`. It will not overwrite a file it did not write, or one edited after it wrote it; `--force` replaces them.',
+        'A skill is a folder, `.lilcaddie/skills/<name>/SKILL.md`, plus any files beside it. A phase names the skill an agent should use with `"skill": "<name>"`.',
+        '`sync` records what it wrote in `.lilcaddie/sync.lock.json`. It will not overwrite a file it did not write, or one edited after it wrote it; `--force` replaces them.',
         'Commit the lockfile and the generated files, so a clone works without running anything.',
-        'To pull commands from another repository, declare them in `agents.toml` and run `looprig commands install`.'
+        'To pull commands from another repository, declare them in `agents.toml` and run `lilcaddie commands install`.'
       )
     ),
     topic(
@@ -508,9 +508,9 @@ export const HOWTO: DocSection = {
       code(
         'sh',
         [
-          'looprig memory add "Integration tests need the local database started first." --kind learning',
-          'looprig memory add "Never edit generated files under api/gen." --kind warning --scope "path:api/gen/**"',
-          'looprig memory recall "database"',
+          'lilcaddie memory add "Integration tests need the local database started first." --kind learning',
+          'lilcaddie memory add "Never edit generated files under api/gen." --kind warning --scope "path:api/gen/**"',
+          'lilcaddie memory recall "database"',
         ].join('\n')
       ),
       table(
@@ -532,9 +532,9 @@ export const HOWTO: DocSection = {
       code(
         'sh',
         [
-          'looprig ledger verify                        # no event was edited; prints the head hash',
-          'looprig ledger verify --expect-head 9f2c…e41a  # and it is still the history you kept',
-          'looprig conformance                          # nine numbered checks; exits 2 if any fails',
+          'lilcaddie ledger verify                        # no event was edited; prints the head hash',
+          'lilcaddie ledger verify --expect-head 9f2c…e41a  # and it is still the history you kept',
+          'lilcaddie conformance                          # nine numbered checks; exits 2 if any fails',
         ].join('\n')
       ),
       text(
@@ -544,12 +544,12 @@ export const HOWTO: DocSection = {
       code(
         'sh',
         [
-          'looprig key init      # an Ed25519 key in ~/.looprig/keys; give it a passphrase',
-          'looprig key enroll    # adds your public key to .looprig/approvers.json; commit it',
+          'lilcaddie key init      # an Ed25519 key in ~/.lilcaddie/keys; give it a passphrase',
+          'lilcaddie key enroll    # adds your public key to .lilcaddie/approvers.json; commit it',
         ].join('\n')
       ),
       note(
-        'With a passphrase, looprig asks for it at the terminal each time and takes it from nowhere else, so the key file alone is not enough to sign. Without one, a signature shows only that the key was used.'
+        'With a passphrase, lilcaddie asks for it at the terminal each time and takes it from nowhere else, so the key file alone is not enough to sign. Without one, a signature shows only that the key was used.'
       )
     ),
     topic(
@@ -563,11 +563,11 @@ export const HOWTO: DocSection = {
         ['By accident', 'Put the file back. The run continues'],
         [
           'The policy, an invariant, a custom gate, or the approvers, on purpose',
-          '`looprig repin`: a person accepts the change for that run, and it is recorded',
+          '`lilcaddie repin`: a person accepts the change for that run, and it is recorded',
         ],
         [
           'The loop file itself',
-          '`looprig abort`, then start another run. A changed loop cannot be accepted',
+          '`lilcaddie abort`, then start another run. A changed loop cannot be accepted',
         ]
       )
     ),
@@ -580,7 +580,7 @@ export const HOWTO: DocSection = {
       code(
         'sh',
         [
-          'looprig flow install feature --force \\',
+          'lilcaddie flow install feature --force \\',
           '  --set test_command="node --test --test-reporter=junit --test-reporter-destination=reports/tests.xml" \\',
           '  --set test_report="reports/tests.xml"',
         ].join('\n')
@@ -593,14 +593,14 @@ export const HOWTO: DocSection = {
       'howto-scanners',
       'Set up, change or do without the security scanners',
       text(
-        'The security phase of every code flow runs Semgrep, Trivy and Gitleaks by default. looprig does not install them: `setup` and `flow install` name the ones that are missing.'
+        'The security phase of every code flow runs Semgrep, Trivy and Gitleaks by default. lilcaddie does not install them: `setup` and `flow install` name the ones that are missing.'
       ),
       code(
         'sh',
         [
-          'looprig flow install feature --force --set sast_command="semgrep scan --config p/python --error --metrics=off ."',
-          'looprig flow install feature --force --set secrets_command=""   # do without Gitleaks',
-          'looprig flow install feature --force --no-scanners              # do without all of them',
+          'lilcaddie flow install feature --force --set sast_command="semgrep scan --config p/python --error --metrics=off ."',
+          'lilcaddie flow install feature --force --set secrets_command=""   # do without Gitleaks',
+          'lilcaddie flow install feature --force --no-scanners              # do without all of them',
         ].join('\n')
       ),
       text(
@@ -613,9 +613,9 @@ export const HOWTO: DocSection = {
       code(
         'sh',
         [
-          'looprig view --add ~/code/shop-api',
-          'looprig view --add ~/code/shop-web',
-          'looprig view',
+          'lilcaddie view --add ~/code/shop-api',
+          'lilcaddie view --add ~/code/shop-web',
+          'lilcaddie view',
         ].join('\n')
       ),
       text(
@@ -628,14 +628,14 @@ export const HOWTO: DocSection = {
       code(
         'sh',
         [
-          'looprig ask "how do I write a custom gate?"',
-          'looprig ask "how do I write a custom gate?" --more   # the whole section',
-          'looprig <command> --help',
-          'looprig doctor',
+          'lilcaddie ask "how do I write a custom gate?"',
+          'lilcaddie ask "how do I write a custom gate?" --more   # the whole section',
+          'lilcaddie <command> --help',
+          'lilcaddie doctor',
         ].join('\n')
       ),
       text(
-        '`ask` is a search of looprig’s own guide, not a model: the same question gets the same answer, with no network. In a harness, `/looprig-help <question>` has the agent run it and answer from what it prints.'
+        '`ask` is a search of lilcaddie’s own guide, not a model: the same question gets the same answer, with no network. In a harness, `/lilcaddie-help <question>` has the agent run it and answer from what it prints.'
       )
     ),
   ],

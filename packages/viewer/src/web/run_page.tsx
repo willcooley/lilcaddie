@@ -1,4 +1,4 @@
-import {RUN_STATUS_TONE, type Tone} from '@looprig/shared/theme';
+import {RUN_STATUS_TONE, type Tone} from '@lilcaddie/shared/theme';
 import {ArrowLeft, ArrowRight} from '@untitledui/icons';
 import type {ReactElement, ReactNode} from 'react';
 
@@ -314,11 +314,11 @@ function Stop({
                     <div className="mt-1 flex flex-col gap-2 text-secondary">
                       <Act
                         lead="To accept its choice:"
-                        command={`looprig approve ${decision.id}`}
+                        command={`lilcaddie approve ${decision.id}`}
                       />
                       <Act
                         lead="To refuse it:"
-                        command={`looprig reject ${decision.id}`}
+                        command={`lilcaddie reject ${decision.id}`}
                       />
                     </div>
                   )}
@@ -455,9 +455,9 @@ export function RunPage({
               </p>
               <Act
                 lead="To let it continue:"
-                command={`looprig approve ${run.id}`}
+                command={`lilcaddie approve ${run.id}`}
               />
-              <Act lead="To end it:" command={`looprig abort ${run.id}`} />
+              <Act lead="To end it:" command={`lilcaddie abort ${run.id}`} />
             </div>
           </Notice>
         )}
@@ -553,8 +553,8 @@ export function RunPage({
           <span className="flex min-w-0 flex-col gap-0.5">
             <span>The record behind this page</span>
             <span className="text-sm font-normal text-tertiary">
-              Every entry looprig wrote down for this run, and every tool call,
-              exactly as recorded. Open it to check anything said above.
+              Every entry lilcaddie wrote down for this run, and every tool
+              call, exactly as recorded. Open it to check anything said above.
             </span>
           </span>
         }

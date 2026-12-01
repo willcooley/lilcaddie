@@ -1,8 +1,8 @@
-import {LooprigError} from './errors.js';
+import {LilCaddieError} from './errors.js';
 
 export function requireWhole(value: number, name: string): number {
   if (!Number.isInteger(value)) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${name} must be a whole number, got ${String(value)}.`,
       {code: 'E_INVALID_INPUT', hint: 'Pass a whole number such as 20.'}
     );

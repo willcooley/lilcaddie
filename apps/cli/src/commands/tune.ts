@@ -4,8 +4,8 @@ import {
   PROMOTE_AFTER_RUNS,
   type Outcomes,
   type TuneReport,
-} from '@looprig/core';
-import {firstLine, oneLine} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {firstLine, oneLine} from '@lilcaddie/shared';
 import {EXIT_OK, type CliIo, type Command} from '../command.js';
 
 const HASH_CHARS = 12;
@@ -22,7 +22,7 @@ function sayWhatWaits(io: CliIo, report: TuneReport): void {
       io.out(`  ${draft.id} — ${oneLine(draft.content)}`);
     }
     io.out(
-      '  Keep one with `looprig approve <decision-id>`; turn it down with `looprig reject <decision-id>`. Kept, later sessions of that loop are shown it. No model wrote these, and nobody has read them.'
+      '  Keep one with `lilcaddie approve <decision-id>`; turn it down with `lilcaddie reject <decision-id>`. Kept, later sessions of that loop are shown it. No model wrote these, and nobody has read them.'
     );
     io.out('');
   }
@@ -52,7 +52,7 @@ function sayWhatWaits(io: CliIo, report: TuneReport): void {
 
 export const TUNE_COMMANDS: Readonly<Record<string, Command>> = {
   'tune report': {
-    usage: 'looprig tune report',
+    usage: 'lilcaddie tune report',
     summary:
       'How phases came out, beside the instructions and memories an agent was shown; the lessons drafted for you to keep or turn down.',
     needs: 'record',
@@ -61,7 +61,7 @@ export const TUNE_COMMANDS: Readonly<Record<string, Command>> = {
       sayWhatWaits(io, report);
       if (report.surfaces.length === 0) {
         io.out(
-          'No exposure recorded yet. One is recorded when an agent is given the status of an active run: through the MCP server, a hook, or `looprig status` run in the agent’s own process.'
+          'No exposure recorded yet. One is recorded when an agent is given the status of an active run: through the MCP server, a hook, or `lilcaddie status` run in the agent’s own process.'
         );
         return EXIT_OK;
       }

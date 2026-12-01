@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 
 import {listGitWorktrees} from './worktree.js';
-import {allowLongTests} from '@looprig/testing';
+import {allowLongTests} from '@lilcaddie/testing';
 
 allowLongTests();
 
@@ -22,7 +22,7 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 beforeAll(() => {
-  base = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-worktrees-'));
+  base = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-worktrees-'));
   root = path.join(base, 'app');
   fs.mkdirSync(root);
   git(root, 'init', '-q', '-b', 'main');

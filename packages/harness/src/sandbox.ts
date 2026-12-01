@@ -2,10 +2,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {claimStoreForSandbox, resolveStoreFile} from '@looprig/core';
+import {claimStoreForSandbox, resolveStoreFile} from '@lilcaddie/core';
 import {
   ENV,
-  LooprigError,
+  LilCaddieError,
   PROJECT_DIR,
   SANDBOX_MARKER_FILE,
   inSandbox,
@@ -18,20 +18,20 @@ import {
   stripBom,
   userDirectory,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
-export const SANDBOX_IMAGE = 'looprig-sandbox:local';
+export const SANDBOX_IMAGE = 'lilcaddie-sandbox:local';
 export const SANDBOX_WORKDIR = '/workspace';
-const SANDBOX_LOOPRIG_DIR = '/opt/looprig';
-export const SANDBOX_MCP_CONFIG = `${SANDBOX_LOOPRIG_DIR}/mcp.json`;
+const SANDBOX_LILCADDIE_DIR = '/opt/lilcaddie';
+export const SANDBOX_MCP_CONFIG = `${SANDBOX_LILCADDIE_DIR}/mcp.json`;
 const SANDBOX_HOME_DIR = '/home/agent';
-export const SANDBOX_HOME_VOLUME = 'looprig-sandbox-home';
+export const SANDBOX_HOME_VOLUME = 'lilcaddie-sandbox-home';
 export const SANDBOX_HOMES = ['volume', 'none'] as const;
 export type SandboxHome = (typeof SANDBOX_HOMES)[number];
-const SANDBOX_KEYS_DIR = '/looprig-keys';
+const SANDBOX_KEYS_DIR = '/lilcaddie-keys';
 export const SANDBOX_HELPER_PORT = 4860;
-export const SANDBOX_HELPER_LABEL = 'looprig.sandbox=helper';
-export const SANDBOX_STATE_DIR = '/looprig-state';
+export const SANDBOX_HELPER_LABEL = 'lilcaddie.sandbox=helper';
+export const SANDBOX_STATE_DIR = '/lilcaddie-state';
 
 export const SANDBOX_STATES = ['bind', 'volume'] as const;
 export type SandboxState = (typeof SANDBOX_STATES)[number];
@@ -160,7 +160,7 @@ function protectedMounts(root: string): string[] {
     if (!isInside(root, file)) {
       throw invalid(
         `${file} is a link, or lies behind one, that leads out of the repository, so it is not mounted into the sandbox.`,
-        'Look at where it points and remove it: nothing looprig or a harness writes there is a link. If you did not put it there, treat the repository as tampered with.'
+        'Look at where it points and remove it: nothing lilcaddie or a harness writes there is a link. If you did not put it there, treat the repository as tampered with.'
       );
     }
     return true;
@@ -254,11 +254,11 @@ export function surfaceChanges(
 export const SANDBOX_NETWORKS = ['bridge', 'allow', 'none'] as const;
 export type SandboxNetwork = (typeof SANDBOX_NETWORKS)[number];
 
-export const SANDBOX_NETWORK = 'looprig-sandbox';
+export const SANDBOX_NETWORK = 'lilcaddie-sandbox';
 
 export const SANDBOX_PROXY_PORT = 3128;
-const SANDBOX_EGRESS_LABEL = 'looprig.sandbox=egress';
-export const SANDBOX_RUN_LABEL = 'looprig.sandbox=run';
+const SANDBOX_EGRESS_LABEL = 'lilcaddie.sandbox=egress';
+export const SANDBOX_RUN_LABEL = 'lilcaddie.sandbox=run';
 
 export const SANDBOX_EGRESS_HOSTS: readonly string[] = [
   'api.anthropic.com',
@@ -313,7 +313,7 @@ function egressNames(egress: SandboxEgress): SandboxEgress {
     if (!DOCKER_NAME.test(name)) {
       throw invalid(
         `"${name}" is not a name Docker gives a container or a network.`,
-        'This is a fault in looprig, not in what you typed.'
+        'This is a fault in lilcaddie, not in what you typed.'
       );
     }
   }
@@ -367,7 +367,7 @@ export function sandboxProxyArgs(options: {
     '--env',
     `${ENV.sandbox}=1`,
     sandboxImage(options.image),
-    'looprig',
+    'lilcaddie',
     'sandbox',
     'proxy',
     ...sandboxEgressHosts(options.hosts).flatMap(host => ['--allow', host]),
@@ -388,7 +388,7 @@ export function sandboxNetworkArgs(): string[] {
     '--opt',
     'com.docker.network.bridge.enable_icc=false',
     '--label',
-    'looprig.sandbox=network',
+    'lilcaddie.sandbox=network',
     SANDBOX_NETWORK,
   ];
 }
@@ -405,8 +405,8 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const MEMORY_SIZE = /^[1-9]\d*[bkmg]?$/i;
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
-function invalid(message: string, hint: string): LooprigError {
-  return new LooprigError(message, {code: 'E_INVALID_INPUT', hint});
+function invalid(message: string, hint: string): LilCaddieError {
+  return new LilCaddieError(message, {code: 'E_INVALID_INPUT', hint});
 }
 
 export function sandboxImage(name: string | undefined): string {
@@ -430,7 +430,7 @@ export function sandboxDockerfile(spec: SandboxImageSpec): string {
   if (!SEMVER.test(spec.sqliteVersion)) {
     throw invalid(
       `"${spec.sqliteVersion}" is not a version of better-sqlite3.`,
-      'Reinstall looprig’s dependencies with `pnpm install`.'
+      'Reinstall lilcaddie’s dependencies with `pnpm install`.'
     );
   }
   const packages = [...new Set(spec.harnesses)].flatMap(harness => {
@@ -444,13 +444,13 @@ export function sandboxDockerfile(spec: SandboxImageSpec): string {
   return [
     `FROM ${SANDBOX_BASE_IMAGE}`,
     '',
-    '# git: looprig fingerprints the working tree, and harnesses use it.',
+    '# git: lilcaddie fingerprints the working tree, and harnesses use it.',
     '# From Debian as it stood on a chosen day, not as it is today: the',
     '# index is older than apt accepts by default, which is the point.',
     `RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \\`,
     ` && printf '%s\\n' ${debianSources()
       .map(line => `'${line}'`)
-      .join(' ')} > /etc/apt/sources.list.d/looprig.sources \\`,
+      .join(' ')} > /etc/apt/sources.list.d/lilcaddie.sources \\`,
     ' && apt-get -o Acquire::Check-Valid-Until=false update \\',
     '# What the base image already holds is brought up to that day too: a',
     '# base image is not rebuilt each time Debian fixes a package in it.',
@@ -465,8 +465,8 @@ export function sandboxDockerfile(spec: SandboxImageSpec): string {
     '',
     '# What npm installs, and the scripts its packages run while it does,',
     '# are the unprivileged user’s: never root’s.',
-    `RUN mkdir -p ${SANDBOX_HARNESS_DIR} ${SANDBOX_LOOPRIG_DIR} \\`,
-    ` && chown node:node ${SANDBOX_HARNESS_DIR} ${SANDBOX_LOOPRIG_DIR}`,
+    `RUN mkdir -p ${SANDBOX_HARNESS_DIR} ${SANDBOX_LILCADDIE_DIR} \\`,
+    ` && chown node:node ${SANDBOX_HARNESS_DIR} ${SANDBOX_LILCADDIE_DIR}`,
     'USER node',
     ...(packages.length === 0
       ? []
@@ -478,20 +478,20 @@ export function sandboxDockerfile(spec: SandboxImageSpec): string {
         ]),
     `ENV PATH=${SANDBOX_HARNESS_DIR}/bin:$PATH`,
     '',
-    '# looprig: its command line and its MCP server, one bundled file each,',
+    '# lilcaddie: its command line and its MCP server, one bundled file each,',
     '# and the one native module they load.',
-    `COPY --chown=node:node looprig ${SANDBOX_LOOPRIG_DIR}`,
-    `RUN cd ${SANDBOX_LOOPRIG_DIR} \\`,
+    `COPY --chown=node:node lilcaddie ${SANDBOX_LILCADDIE_DIR}`,
+    `RUN cd ${SANDBOX_LILCADDIE_DIR} \\`,
     ` && npm install --omit=dev --no-audit --no-fund --before=${SANDBOX_RESOLVED_BEFORE} \\`,
     ' && npm cache clean --force',
     '',
     '# Root again, for what only root does. The tools are made root’s, so',
     '# the user a container runs as cannot change them.',
     'USER root',
-    `RUN chown -R root:root ${SANDBOX_HARNESS_DIR} ${SANDBOX_LOOPRIG_DIR} \\`,
-    ` && printf '#!/bin/sh\\nexec node ${SANDBOX_LOOPRIG_DIR}/dist/looprig.js "$@"\\n' > /usr/local/bin/looprig \\`,
-    ` && printf '#!/bin/sh\\nexec node ${SANDBOX_LOOPRIG_DIR}/dist/looprig-mcp.js "$@"\\n' > /usr/local/bin/looprig-mcp \\`,
-    ' && chmod 0755 /usr/local/bin/looprig /usr/local/bin/looprig-mcp',
+    `RUN chown -R root:root ${SANDBOX_HARNESS_DIR} ${SANDBOX_LILCADDIE_DIR} \\`,
+    ` && printf '#!/bin/sh\\nexec node ${SANDBOX_LILCADDIE_DIR}/dist/lilcaddie.js "$@"\\n' > /usr/local/bin/lilcaddie \\`,
+    ` && printf '#!/bin/sh\\nexec node ${SANDBOX_LILCADDIE_DIR}/dist/lilcaddie-mcp.js "$@"\\n' > /usr/local/bin/lilcaddie-mcp \\`,
+    ' && chmod 0755 /usr/local/bin/lilcaddie /usr/local/bin/lilcaddie-mcp',
     '',
     '# The repository is mounted from the host and owned by whoever owns it',
     '# there, which git would otherwise refuse to work in.',
@@ -505,10 +505,10 @@ export function sandboxDockerfile(spec: SandboxImageSpec): string {
     '# volume takes this directory’s permissions.',
     `RUN mkdir -p ${SANDBOX_STATE_DIR} && chmod 1777 ${SANDBOX_STATE_DIR}`,
     '',
-    '# What says "this is the sandbox" to looprig, beside the variable below:',
+    '# What says "this is the sandbox" to lilcaddie, beside the variable below:',
     '# root’s own file, which the user a container runs as cannot make. The',
     '# variable alone is something any shell on any machine can set.',
-    `RUN printf 'looprig sandbox\\n' > ${SANDBOX_MARKER_FILE} && chmod 0444 ${SANDBOX_MARKER_FILE}`,
+    `RUN printf 'lilcaddie sandbox\\n' > ${SANDBOX_MARKER_FILE} && chmod 0444 ${SANDBOX_MARKER_FILE}`,
     `ENV HOME=${SANDBOX_HOME_DIR}`,
     `ENV ${ENV.sandbox}=1`,
     '',
@@ -528,10 +528,10 @@ export function writeSandboxContext(
   source: SandboxContextSource
 ): void {
   const dockerfile = sandboxDockerfile(source);
-  for (const bundle of ['looprig.js', 'looprig-mcp.js']) {
+  for (const bundle of ['lilcaddie.js', 'lilcaddie-mcp.js']) {
     if (!fs.existsSync(path.join(source.cliDist, bundle))) {
-      throw new LooprigError(
-        `The bundled looprig was not found at ${path.join(source.cliDist, bundle)}.`,
+      throw new LilCaddieError(
+        `The bundled lilcaddie was not found at ${path.join(source.cliDist, bundle)}.`,
         {
           code: 'E_NOT_FOUND',
           hint: 'Build it with `pnpm build`, then run this again from the built CLI.',
@@ -545,17 +545,17 @@ export function writeSandboxContext(
       'Give a directory that does not exist yet, or an empty one.'
     );
   }
-  const looprig = path.join(directory, 'looprig');
-  fs.mkdirSync(looprig, {recursive: true});
-  fs.cpSync(source.cliDist, path.join(looprig, 'dist'), {
+  const lilcaddie = path.join(directory, 'lilcaddie');
+  fs.mkdirSync(lilcaddie, {recursive: true});
+  fs.cpSync(source.cliDist, path.join(lilcaddie, 'dist'), {
     recursive: true,
     filter: file => !/\.(map|d\.ts)$/.test(file),
   });
   fs.writeFileSync(
-    path.join(looprig, 'package.json'),
+    path.join(lilcaddie, 'package.json'),
     `${JSON.stringify(
       {
-        name: 'looprig',
+        name: 'lilcaddie',
         version: source.version,
         private: true,
         type: 'module',
@@ -566,9 +566,9 @@ export function writeSandboxContext(
     )}\n`
   );
   fs.writeFileSync(
-    path.join(looprig, path.posix.basename(SANDBOX_MCP_CONFIG)),
+    path.join(lilcaddie, path.posix.basename(SANDBOX_MCP_CONFIG)),
     `${JSON.stringify(
-      {mcpServers: {looprig: {command: 'looprig-mcp', args: []}}},
+      {mcpServers: {lilcaddie: {command: 'lilcaddie-mcp', args: []}}},
       null,
       2
     )}\n`
@@ -622,10 +622,10 @@ function passedEnv(extra: readonly string[], modelKeys: boolean): string[] {
         'Pass a name only, such as --env MY_API_KEY. Its value is taken from your environment.'
       );
     }
-    if (name.toUpperCase().startsWith('LOOPRIG_')) {
+    if (name.toUpperCase().startsWith('LILCADDIE_')) {
       throw invalid(
-        `${name} is one of looprig's own variables and is not passed into the sandbox.`,
-        'The sandbox sets what looprig needs inside it.'
+        `${name} is one of lilcaddie's own variables and is not passed into the sandbox.`,
+        'The sandbox sets what lilcaddie needs inside it.'
       );
     }
   }
@@ -657,7 +657,7 @@ function sandboxState(state: string | undefined): SandboxState {
 }
 
 export function sandboxStateVolume(root: string): string {
-  return `looprig-state-${repositoryId(root)}`;
+  return `lilcaddie-state-${repositoryId(root)}`;
 }
 
 function repositoryId(root: string): string {
@@ -670,7 +670,7 @@ function repositoryId(root: string): string {
 }
 
 export function sandboxHelperName(root: string): string {
-  return `looprig-sandbox-${repositoryId(root)}`;
+  return `lilcaddie-sandbox-${repositoryId(root)}`;
 }
 
 export function sandboxCopyDirectory(root: string, stamp: string): string {
@@ -684,7 +684,7 @@ export function sandboxSnapshotCommand(): string[] {
     [
       'git add -A',
       'if git diff --cached --quiet; then exit 0; fi',
-      'git -c user.name=looprig -c user.email=looprig@localhost commit --quiet --no-verify -m "Work left uncommitted when the sandboxed run ended"',
+      'git -c user.name=lilcaddie -c user.email=lilcaddie@localhost commit --quiet --no-verify -m "Work left uncommitted when the sandboxed run ended"',
     ].join('\n'),
   ];
 }
@@ -693,7 +693,7 @@ export function sandboxWaitingCommand(): string[] {
   return [
     'sh',
     '-c',
-    `[ -f "$${ENV.db}" ] || exit 0\nexec looprig status --json`,
+    `[ -f "$${ENV.db}" ] || exit 0\nexec lilcaddie status --json`,
   ];
 }
 
@@ -758,18 +758,18 @@ export function isHostRunPath(relative: string): boolean {
   );
 }
 
-const LOOPRIG_PROGRAMS: ReadonlySet<string> = new Set([
-  'looprig',
-  'looprig-mcp',
+const LILCADDIE_PROGRAMS: ReadonlySet<string> = new Set([
+  'lilcaddie',
+  'lilcaddie-mcp',
 ]);
 const HOST_ALIAS = ['--add-host', 'host.docker.internal:host-gateway'];
 
 function runnerEnv(runner: boolean | undefined, program: string): string[] {
   if (runner !== true) return [];
-  if (!LOOPRIG_PROGRAMS.has(program)) {
+  if (!LILCADDIE_PROGRAMS.has(program)) {
     throw invalid(
       `"${program}" may not be given the host's command runner.`,
-      'Only looprig itself is. This is a fault in looprig, not in what you typed.'
+      'Only lilcaddie itself is. This is a fault in lilcaddie, not in what you typed.'
     );
   }
   return ['--env', ENV.runner];
@@ -818,7 +818,7 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
   if (program === undefined || program === '') {
     throw invalid(
       'There is no command to run in the sandbox.',
-      'Give one after `--`, such as: looprig sandbox run -- claude'
+      'Give one after `--`, such as: lilcaddie sandbox run -- claude'
     );
   }
   const network = options.network ?? 'bridge';
@@ -863,7 +863,7 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
   ) {
     throw invalid(
       `"${name}" is not a name Docker gives a container, or the container already has one.`,
-      'This is a fault in looprig, not in what you typed.'
+      'This is a fault in lilcaddie, not in what you typed.'
     );
   }
   if (
@@ -872,13 +872,13 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
   ) {
     throw invalid(
       'A container that reaches this machine’s command runner cannot be on the network "allow", which reaches no address of this machine.',
-      'Use --network allow with `looprig sandbox run`, where a harness works. looprig’s own programs call no model and need no way out.'
+      'Use --network allow with `lilcaddie sandbox run`, where a harness works. lilcaddie’s own programs call no model and need no way out.'
     );
   }
   if ((network === 'allow') !== (options.egress !== undefined)) {
     throw invalid(
       'The network "allow" needs a proxy made for the run, and no other network takes one.',
-      'This is a fault in looprig, not in what you typed.'
+      'This is a fault in lilcaddie, not in what you typed.'
     );
   }
   const egress =
@@ -892,7 +892,7 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
   if (!readOnlyRepository && (options.writable ?? []).length > 0) {
     throw invalid(
       'Writable folders are named only for a repository that is otherwise mounted read-only.',
-      'This is a fault in looprig, not in what you typed.'
+      'This is a fault in lilcaddie, not in what you typed.'
     );
   }
   const writableMounts = (options.writable ?? []).flatMap(relative => {
@@ -908,7 +908,7 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
     ) {
       throw invalid(
         `${relative} cannot be left writable in a repository mounted read-only: it is not a folder inside the repository, or it holds what this machine runs.`,
-        'This is a fault in looprig, not in what you typed.'
+        'This is a fault in lilcaddie, not in what you typed.'
       );
     }
     return [
@@ -923,14 +923,14 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
             '--mount',
             `type=volume,source=${sandboxStateVolume(options.recordOf ?? root)},target=${SANDBOX_STATE_DIR}`,
           ],
-          env: ['--env', `${ENV.db}=${SANDBOX_STATE_DIR}/looprig.db`],
+          env: ['--env', `${ENV.db}=${SANDBOX_STATE_DIR}/lilcaddie.db`],
         }
       : {mount: [], env: []};
   if (options.keys !== undefined) {
     if (options.human !== true || options.detach !== undefined) {
       throw invalid(
         'Signing keys are given only to a person’s own command, in a container that ends with it.',
-        'This is a fault in looprig, not in what you typed.'
+        'This is a fault in lilcaddie, not in what you typed.'
       );
     }
     if (options.keys.includes(',')) {
@@ -1060,7 +1060,7 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
         ]),
     ...passedEnv(
       options.env ?? [],
-      options.modelKeys ?? !LOOPRIG_PROGRAMS.has(program)
+      options.modelKeys ?? !LILCADDIE_PROGRAMS.has(program)
     ).flatMap(name => ['--env', name]),
     image,
     ...options.command,
@@ -1131,11 +1131,11 @@ function readSandboxImages(): Record<string, string> {
   try {
     json = JSON.parse(stripBom(raw));
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${file} is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Fix it, or delete it and choose the image again with `looprig sandbox on --image <name>`.',
+        hint: 'Fix it, or delete it and choose the image again with `lilcaddie sandbox on --image <name>`.',
         cause: error,
       }
     );
@@ -1144,7 +1144,7 @@ function readSandboxImages(): Record<string, string> {
   if (!parsed.success) {
     throw invalid(
       `${file} is not a list of sandbox images: ${z.prettifyError(parsed.error)}`,
-      'Fix it, or delete it and choose the image again with `looprig sandbox on --image <name>`.'
+      'Fix it, or delete it and choose the image again with `lilcaddie sandbox on --image <name>`.'
     );
   }
   return parsed.data.images;
@@ -1196,11 +1196,11 @@ function readBuiltImages(): Record<string, BuiltImage> {
   try {
     json = JSON.parse(stripBom(raw));
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${file} is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Delete it and build the image again with `looprig sandbox build`.',
+        hint: 'Delete it and build the image again with `lilcaddie sandbox build`.',
         cause: error,
       }
     );
@@ -1209,7 +1209,7 @@ function readBuiltImages(): Record<string, BuiltImage> {
   if (!parsed.success) {
     throw invalid(
       `${file} is not a list of built images: ${z.prettifyError(parsed.error)}`,
-      'Delete it and build the image again with `looprig sandbox build`.'
+      'Delete it and build the image again with `lilcaddie sandbox build`.'
     );
   }
   return parsed.data.images;
@@ -1354,11 +1354,11 @@ export function readSandboxSetting(root: string): SandboxSetting | null {
   try {
     json = JSON.parse(stripBom(raw));
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${file} is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Write it again with `looprig sandbox on`, or remove it with `looprig sandbox off`.',
+        hint: 'Write it again with `lilcaddie sandbox on`, or remove it with `lilcaddie sandbox off`.',
         cause: error,
       }
     );
@@ -1370,14 +1370,14 @@ export function readSandboxSetting(root: string): SandboxSetting | null {
   ) {
     throw invalid(
       `${file} names an image for the sandbox, and a repository may not: the image is given the means to run commands on this machine.`,
-      'Remove "image" from the file. If you want this repository to use another image, say so yourself with `looprig sandbox on --image <name>`, which records it in your own looprig directory.'
+      'Remove "image" from the file. If you want this repository to use another image, say so yourself with `lilcaddie sandbox on --image <name>`, which records it in your own lilcaddie directory.'
     );
   }
   const parsed = sandboxSettingSchema.safeParse(json);
   if (!parsed.success) {
     throw invalid(
       `${file} is not a sandbox setting: ${z.prettifyError(parsed.error)}`,
-      'Write it again with `looprig sandbox on`, or remove it with `looprig sandbox off`.'
+      'Write it again with `lilcaddie sandbox on`, or remove it with `lilcaddie sandbox off`.'
     );
   }
   return parsed.data;
@@ -1476,7 +1476,7 @@ export function clearHelperEndpoint(root: string): void {
 }
 
 export function repositoryStoreFile(root: string): string {
-  return path.join(root, PROJECT_DIR, 'state', 'looprig.db');
+  return path.join(root, PROJECT_DIR, 'state', 'lilcaddie.db');
 }
 
 export type RecordAdoption = 'moved' | 'none' | 'kept';
@@ -1486,18 +1486,18 @@ export function adoptRepositoryRecord(root: string): RecordAdoption {
   const to = resolveStoreFile(root);
   if (path.resolve(from) === path.resolve(to)) {
     throw invalid(
-      'This looprig keeps its record in the repository, so there is nowhere to move it to.',
-      'The host’s `looprig sandbox on` runs this in the sandbox. There is nothing to run by hand.'
+      'This lilcaddie keeps its record in the repository, so there is nowhere to move it to.',
+      'The host’s `lilcaddie sandbox on` runs this in the sandbox. There is nothing to run by hand.'
     );
   }
   if (!fs.existsSync(from)) return 'none';
   if (fs.existsSync(to)) return 'kept';
   if (fs.existsSync(`${from}-journal`) || fs.existsSync(`${from}-wal`)) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `The record at ${from} is being written, or was left half-written.`,
       {
         code: 'E_STORE',
-        hint: 'Close the harness and any looprig still running here, run `looprig status` once to let the store recover, then try again.',
+        hint: 'Close the harness and any lilcaddie still running here, run `lilcaddie status` once to let the store recover, then try again.',
       }
     );
   }
@@ -1505,7 +1505,7 @@ export function adoptRepositoryRecord(root: string): RecordAdoption {
     fs.mkdirSync(path.dirname(to), {recursive: true});
     fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `The record could not be copied to ${to}: ${errorChain(error)}`,
       {code: 'E_STORE', hint: 'Nothing was changed. Try again.', cause: error}
     );

@@ -38,7 +38,7 @@ export function inlineConfigComments(paths) {
 function main(paths) {
   if (paths.length === 0) {
     process.stderr.write(
-      'looprig-no-inline-config: give the paths to check, e.g. `looprig-no-inline-config src`.\n'
+      'lilcaddie-no-inline-config: give the paths to check, e.g. `lilcaddie-no-inline-config src`.\n'
     );
     return 2;
   }
@@ -47,7 +47,7 @@ function main(paths) {
     found = inlineConfigComments(paths);
   } catch (error) {
     process.stderr.write(
-      `looprig-no-inline-config: could not read the files to check: ${error instanceof Error ? error.message : String(error)}\n`
+      `lilcaddie-no-inline-config: could not read the files to check: ${error instanceof Error ? error.message : String(error)}\n`
     );
     return 2;
   }

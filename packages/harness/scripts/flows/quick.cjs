@@ -24,8 +24,8 @@ const TOOLS = [
   {name: 'trivy', command: '__SCA_COMMAND__'},
   {name: 'gitleaks', command: '__SECRETS_COMMAND__'},
 ];
-const use = phase => `Use when a looprig quick run is in its ${phase}`;
-const OUTGROWN = `If the work turns out to need more than ${MAX_FILES} files, or a dependency, a migration, a deployment file, a secret or anything under §.looprig/§ or §.github/§: STOP. Tell the person it has outgrown the quick flow. They end this run and start §feature§ or §bug§. You MUST NOT split the edit or move it to get past the gate.`;
+const use = phase => `Use when a lilcaddie quick run is in its ${phase}`;
+const OUTGROWN = `If the work turns out to need more than ${MAX_FILES} files, or a dependency, a migration, a deployment file, a secret or anything under §.lilcaddie/§ or §.github/§: STOP. Tell the person it has outgrown the quick flow. They end this run and start §feature§ or §bug§. You MUST NOT split the edit or move it to get past the gate.`;
 
 const PHASES = [
   {
@@ -94,7 +94,7 @@ const PHASES = [
     spec: {
       title: 'Build',
       purpose:
-        'Make the change, with a test for each acceptance criterion. looprig measures what you changed and runs the tests itself: neither rests on what you say.',
+        'Make the change, with a test for each acceptance criterion. lilcaddie measures what you changed and runs the tests itself: neither rests on what you say.',
       read: [`Read §${F}/change.md§.`],
       write: `The source and test files the change needs: at most ${MAX_FILES} files in all.`,
       steps: [
@@ -116,8 +116,8 @@ const PHASES = [
         'A test you did not write fails and you cannot tell why.',
       ],
       done: [
-        `The phase changed at most ${MAX_FILES} files, none of them a dependency, migration, deployment, secret or §.looprig/§ file.`,
-        'The test command passes, run by looprig.',
+        `The phase changed at most ${MAX_FILES} files, none of them a dependency, migration, deployment, secret or §.lilcaddie/§ file.`,
+        'The test command passes, run by lilcaddie.',
       ],
       handoff:
         'The next phase runs the security scanners over the repository as it now stands.',
@@ -193,7 +193,7 @@ const PHASES = [
         'Tell the person, for each acceptance criterion, what was done and which test shows it. Name the files changed.',
         'Say anything you are unsure of, and anything you saw that this change did not address.',
         'Call §loop_advance§ once. It answers that a human must approve: that is the answer to expect.',
-        'End your turn. The person approves with §looprig approve§ from their own terminal.',
+        'End your turn. The person approves with §lilcaddie approve§ from their own terminal.',
         'After they have approved, call §loop_advance§ once more. The run then completes.',
       ],
       must: ['Report what happened, including what you did not check.'],
@@ -249,7 +249,7 @@ out(
         test_report: VARIABLES.test_report,
         ...SECURITY_VARIABLES,
       },
-      next: 'Start it with: looprig start quick --goal "<the change>"  (or /looprig-quick <the change> in your harness)',
+      next: 'Start it with: lilcaddie start quick --goal "<the change>"  (or /lilcaddie-quick <the change> in your harness)',
     },
     null,
     2
@@ -260,7 +260,7 @@ out(
   `commands/${named(FLOW)}.md`,
   `
 ---
-description: "Make a small change through looprig's short flow: plan, build, check, approval"
+description: "Make a small change through lilcaddie's short flow: plan, build, check, approval"
 ---
 Make this small change: $ARGUMENTS
 
@@ -280,14 +280,14 @@ Follow these steps exactly, in order.
 Rules:
 
 - You MUST use the skill named by the current phase.
-- This flow is for a small change. looprig measures it: more than
+- This flow is for a small change. lilcaddie measures it: more than
   ${MAX_FILES} files, or a dependency, migration, deployment, secret,
-  §.looprig/§ or §.github/§ file, and the gate stops the run. When that
+  §.lilcaddie/§ or §.github/§ file, and the gate stops the run. When that
   happens, STOP and tell me; I decide whether to start the full flow. You
   MUST NOT split or move the edit to get past the gate.
 - You MUST NOT skip a phase, reorder phases, or do a later phase's work early.
 - You MUST NOT work around a gate that answers "not yet". Fix what it lists.
-- You MUST STOP and tell me where things stand when: looprig says a human is
+- You MUST STOP and tell me where things stand when: lilcaddie says a human is
   needed; a skill says to stop and ask; or you need an answer from me.
 `
 );

@@ -3,12 +3,12 @@ import {z} from 'zod';
 import {explainIssues, schemaKeys} from './explain.js';
 
 import {
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   canonicalJson,
   describeValue,
   sha256,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 export const DEFAULT_GATE_TIMEOUT_MS = 10 * 60_000;
 export const MAX_GATE_TIMEOUT_MS = 60 * 60_000;
@@ -310,14 +310,14 @@ export function observableRun(
   if (asked.length === 0) {
     return {
       allowed: false,
-      why: `Phase "${phase.id}" has no gate that asks looprig to observe a command, so there is nothing for it to run.`,
-      hint: 'Run the command yourself if you need its output, and record what you saw with evidence_add. looprig runs only the commands a gate of the current phase names.',
+      why: `Phase "${phase.id}" has no gate that asks lilcaddie to observe a command, so there is nothing for it to run.`,
+      hint: 'Run the command yourself if you need its output, and record what you saw with evidence_add. lilcaddie runs only the commands a gate of the current phase names.',
     };
   }
   return {
     allowed: false,
     why: `Phase "${phase.id}" does not ask for \`${wanted}\` as observed evidence of kind "${kind}".`,
-    hint: `It asks for: ${asked.join(', ')}. Run one of those, exactly as written, with its kind. looprig runs only the commands a gate names; which commands those are is a person's decision, made in the loop file.`,
+    hint: `It asks for: ${asked.join(', ')}. Run one of those, exactly as written, with its kind. lilcaddie runs only the commands a gate names; which commands those are is a person's decision, made in the loop file.`,
   };
 }
 
@@ -353,7 +353,7 @@ function defaultGateId(gate: GateSpec): string {
 }
 
 function definitionError(source: string, problem: string, hint: string): never {
-  throw new LooprigError(`${source}: ${problem}`, {
+  throw new LilCaddieError(`${source}: ${problem}`, {
     code: 'E_INVALID_DEFINITION',
     hint,
   });
@@ -419,7 +419,7 @@ function normalizePhase(spec: PhaseSpec, source: string): Phase {
       definitionError(
         where,
         `a gate uses the id "${INVARIANT_GATE_ID}", which is reserved for the project's invariants.`,
-        'Give the gate another `id`. Invariants are set in .looprig/config.json and apply to every phase.'
+        'Give the gate another `id`. Invariants are set in .lilcaddie/config.json and apply to every phase.'
       );
     }
     if (gate.type === 'approval' && gate.mode === 'observe') {
@@ -441,7 +441,7 @@ function normalizePhase(spec: PhaseSpec, source: string): Phase {
       definitionError(
         where,
         `evidence gate "${gate.id}" sets expectExit, fresh, rejectWeak, commands or cwd without "observed": true.`,
-        'Those options describe a command looprig ran. Add "observed": true, or remove them.'
+        'Those options describe a command lilcaddie ran. Add "observed": true, or remove them.'
       );
     }
     if (
@@ -452,7 +452,7 @@ function normalizePhase(spec: PhaseSpec, source: string): Phase {
       definitionError(
         where,
         `evidence gate "${gate.id}" asks for observed evidence without naming the commands it wants run.`,
-        'Add "commands": ["<the command>"], e.g. ["npm test"]. looprig runs only commands a gate names, so that what it runs is chosen by whoever wrote the loop and not by the agent being checked.'
+        'Add "commands": ["<the command>"], e.g. ["npm test"]. lilcaddie runs only commands a gate names, so that what it runs is chosen by whoever wrote the loop and not by the agent being checked.'
       );
     }
     if (seen.has(gate.id)) {

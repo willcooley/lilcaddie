@@ -3,12 +3,12 @@ export const DEVICE_PAGE = `<!doctype html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>looprig</title>
+    <title>lilcaddie</title>
     <link rel="stylesheet" href="/app.css" />
   </head>
   <body>
     <main>
-      <p class="brand">looprig</p>
+      <p class="brand">lilcaddie</p>
       <h1 id="title">One moment</h1>
       <dl id="facts"></dl>
       <p id="status" role="status" aria-live="polite">Reading what is asked…</p>
@@ -177,11 +177,11 @@ export const DEVICE_SCRIPT = String.raw`(function () {
     return navigator.credentials
       .create({
         publicKey: {
-          rp: {id: task.rpId, name: 'looprig'},
+          rp: {id: task.rpId, name: 'lilcaddie'},
           user: {
             id: crypto.getRandomValues(new Uint8Array(16)),
             name: task.summary.device,
-            displayName: 'looprig: ' + task.summary.device,
+            displayName: 'lilcaddie: ' + task.summary.device,
           },
           challenge: bytesOf(task.challenge),
           pubKeyCredParams: [{type: 'public-key', alg: -7}],

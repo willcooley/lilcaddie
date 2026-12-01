@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 
 import {Language, Parser, Query, type Node} from 'web-tree-sitter';
 
-import {LooprigError, invariant} from '@looprig/shared';
+import {LilCaddieError, invariant} from '@lilcaddie/shared';
 
 import {
   CODE_LANGUAGES,
@@ -91,7 +91,7 @@ export async function loadExtractor(
 ): Promise<Extractor> {
   const directory = grammarsDir();
   if (directory === null) {
-    throw new LooprigError('looprig’s tree-sitter grammars are missing.', {
+    throw new LilCaddieError('lilcaddie’s tree-sitter grammars are missing.', {
       code: 'E_STORE',
       hint: 'The installation is incomplete. Rebuild it with `pnpm build`.',
     });
@@ -119,7 +119,7 @@ export async function loadExtractor(
         query = new Query(grammar, spec.query);
       } catch (error) {
         parser.delete();
-        throw new LooprigError(
+        throw new LilCaddieError(
           `The ${language} query in languages.ts does not fit its grammar.`,
           {
             code: 'E_INVARIANT',

@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/loop.schema.json",
   "name": "teach",
-  "description": "Teach a cheaper model to do a job as well as a stronger one: agree a benchmark, measure the teacher model on it, then rewrite the instruction file until the student model scores the same, measured twice. looprig runs both models and scores every answer. Each run leaves its documents in docs/teach/<slug>/.",
+  "description": "Teach a cheaper model to do a job as well as a stronger one: agree a benchmark, measure the teacher model on it, then rewrite the instruction file until the student model scores the same, measured twice. lilcaddie runs both models and scores every answer. Each run leaves its documents in docs/teach/<slug>/.",
   "budget": {
     "maxIterations": 60
   },
@@ -9,7 +9,7 @@
     {
       "id": "benchmark",
       "title": "Benchmark",
-      "skill": "looprig-teach-benchmark",
+      "skill": "lilcaddie-teach-benchmark",
       "instructions": "Agree what is being taught and how it will be measured. Choose a slug and set it as the `slug` output first. Write docs/teach/<slug>/bench.json: the instruction file (\"target\") and at least 5 tasks, each scored by a \"check\" command or by a \"rubric\", at least 1 of them held out. Show it to the person and end your turn. Only a human approves the benchmark: it decides what \"as good as the teacher\" means, and its check commands are run afterwards.",
       "outputs": {
         "slug": {
@@ -35,8 +35,8 @@
     {
       "id": "baseline",
       "title": "Baseline",
-      "skill": "looprig-teach-baseline",
-      "instructions": "looprig runs the teacher model on every task, with the instruction file as it stands, and records its scores as the bar. Call loop_advance and wait: it takes one model call per task. Change no file.",
+      "skill": "lilcaddie-teach-baseline",
+      "instructions": "lilcaddie runs the teacher model on every task, with the instruction file as it stands, and records its scores as the bar. Call loop_advance and wait: it takes one model call per task. Change no file.",
       "protect": ["docs/teach/*/bench.json"],
       "gates": [
         {
@@ -58,8 +58,8 @@
     {
       "id": "teach",
       "title": "Teach",
-      "skill": "looprig-teach-teach",
-      "instructions": "Rewrite the instruction file until the student model scores what the teacher scored. Call loop_advance: looprig runs the student on every task and answers with the tasks it is behind on, and where its answers and the teacher's are. Read each pair, find what the teacher did that the instructions never said, write it into the instruction file as a rule that holds for any such task, and call loop_advance again. Note each round in lessons.md. Edit nothing else. You have 9 measurements.",
+      "skill": "lilcaddie-teach-teach",
+      "instructions": "Rewrite the instruction file until the student model scores what the teacher scored. Call loop_advance: lilcaddie runs the student on every task and answers with the tasks it is behind on, and where its answers and the teacher's are. Read each pair, find what the teacher did that the instructions never said, write it into the instruction file as a rule that holds for any such task, and call loop_advance again. Note each round in lessons.md. Edit nothing else. You have 9 measurements.",
       "protect": [
         "docs/teach/*/bench.json",
         "docs/teach/*/proof/**",
@@ -87,8 +87,8 @@
     {
       "id": "confirm",
       "title": "Confirm",
-      "skill": "looprig-teach-confirm",
-      "instructions": "looprig measures the student once more, with the instruction file exactly as it is. A score that only holds once was chance. Call loop_advance and wait. Change no file.",
+      "skill": "lilcaddie-teach-confirm",
+      "instructions": "lilcaddie measures the student once more, with the instruction file exactly as it is. A score that only holds once was chance. Call loop_advance and wait. Change no file.",
       "protect": [
         "docs/teach/*/bench.json",
         "docs/teach/*/proof/**",
@@ -118,7 +118,7 @@
     {
       "id": "ship",
       "title": "Ship",
-      "skill": "looprig-teach-ship",
+      "skill": "lilcaddie-teach-ship",
       "instructions": "The student has met the teacher twice. Set `summary` to one sentence saying what the instructions now tell the student that they did not before. Show the person the scores and what changed in the instruction file, pointing at report.md, then end your turn. Only a human approves. Do not change the instruction file: it is approved as it was measured.",
       "artifacts": ["teach-report"],
       "gates": [

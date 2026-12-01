@@ -42,7 +42,7 @@ export default async (context, gate) => {
     return {
       pass: false,
       evaluated: false,
-      message: `The accessibility tool is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it, or to clear the command in the loop file to do without it; looprig does not install tools.`,
+      message: `The accessibility tool is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it, or to clear the command in the loop file to do without it; lilcaddie does not install tools.`,
       evidence,
     };
   }

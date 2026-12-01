@@ -18,7 +18,7 @@ const AREA = 'security';
 const F = `docs/${AREA}/<slug>`;
 const g = gatesFor(AREA);
 const fresh = (description, spec) => ({description, spec});
-const use = phase => `Use when a looprig security run is in its ${phase}`;
+const use = phase => `Use when a lilcaddie security run is in its ${phase}`;
 const ifFindings = gate => ({
   ...gate,
   options: {...gate.options, onlyIf: {key: 'has_findings', equals: true}},
@@ -75,7 +75,7 @@ const REPOINT = [
     'Follow the conventions of the code around each fix.',
   ],
   ['§implement§ phase', '§fix§ phase'],
-  ['looprig feature run', 'looprig security run'],
+  ['lilcaddie feature run', 'lilcaddie security run'],
   ['<Feature name>', '<Assessment name>'],
   ['docs/features/<slug>', F],
   ['AC-', 'SEC-'],
@@ -116,7 +116,7 @@ emit({
     'Assess the security of a codebase, or a part of it, by OWASP standards: scope and ASVS level, threat model, automated scans (Semgrep, Trivy, Gitleaks, optionally OSV-Scanner and ZAP), a manual OWASP Top 10 review, triage, remediation behind failing regression tests, a clean re-scan, review, audit and sign-off.',
   loopDescription:
     'A security assessment from scope to sign-off, following the OWASP Top 10:2025 and ASVS 5.0. Documents and scan reports live in docs/security/<slug>/.',
-  next: 'Start it with: looprig start security --goal "<what to assess>"  (or /looprig-security <what to assess> in your harness). It needs semgrep, trivy and gitleaks installed, or their commands cleared in .looprig/loops/security.json.',
+  next: 'Start it with: lilcaddie start security --goal "<what to assess>"  (or /lilcaddie-security <what to assess> in your harness). It needs semgrep, trivy and gitleaks installed, or their commands cleared in .lilcaddie/loops/security.json.',
   variables: VARIABLES,
   replacements: [['§implement§ phase', '§fix§ phase']],
   report: `
@@ -136,7 +136,7 @@ ${REPORT_TAIL}`,
   commands: [
     [
       'security',
-      'Start a security assessment by OWASP standards, through looprig',
+      'Start a security assessment by OWASP standards, through lilcaddie',
       startCommand('security', 'what to assess'),
     ],
   ],
@@ -309,7 +309,7 @@ How a legitimate user could misuse the system: changing an id in a URL, repeatin
             'Run the security scanners: static analysis of the code (Semgrep), known-vulnerable dependencies, secrets and insecure configuration (Trivy), secrets in the repository (Gitleaks), and optionally a second dependency scanner (OSV-Scanner) and a dynamic scan of a running copy (ZAP). Scanners find the common mistakes quickly, so the manual review can look for what they cannot.',
           read: [
             `Read §${F}/scope.md§.`,
-            'Read the scanner commands in §.looprig/loops/security.json§ (the §security-scan§ gate of this phase).',
+            'Read the scanner commands in §.lilcaddie/loops/security.json§ (the §security-scan§ gate of this phase).',
           ],
           write: `Scanner reports in §${F}/scans/§, and exactly one document: §${F}/scans.md§. And at least one evidence record of kind §security-scan§.`,
           template: `
@@ -350,7 +350,7 @@ Each tool the loop file leaves empty, or that could not run, and why.
             'You MUST NOT fix anything in this phase.',
           ],
           stop: [
-            'A scanner the loop file sets is not installed. Name it, and ask the user to install it, or to clear its command in §.looprig/loops/security.json§ to do without it.',
+            'A scanner the loop file sets is not installed. Name it, and ask the user to install it, or to clear its command in §.lilcaddie/loops/security.json§ to do without it.',
             'A scanner finds a live secret. Tell the user at once: it must be revoked, not only deleted.',
           ],
           done: [
@@ -819,7 +819,7 @@ pass or fail, and the reason in one sentence.
             'The §audit_verdict§ output is §pass§.',
           ],
           handoff:
-            'looprig renders §report.md§. The person signing off reads it with §findings.md§ and §audit.md§.',
+            'lilcaddie renders §report.md§. The person signing off reads it with §findings.md§ and §audit.md§.',
         }
       ),
       loop: {
@@ -869,7 +869,7 @@ pass or fail, and the reason in one sentence.
           write: 'Nothing. You write no file in this phase.',
           steps: [
             'Call §loop_advance§ exactly once. It will answer that the run is escalated and needs human approval. That is the expected answer.',
-            'Tell the user, in this order: (a) what was assessed; (b) the counts of findings by severity, and what was fixed; (c) the residual risk, plainly; (d) the files to read: §findings.md§, §audit.md§, §report.md§, with their paths; (e) that they sign off by running §looprig approve§ in their own terminal.',
+            'Tell the user, in this order: (a) what was assessed; (b) the counts of findings by severity, and what was fixed; (c) the residual risk, plainly; (d) the files to read: §findings.md§, §audit.md§, §report.md§, with their paths; (e) that they sign off by running §lilcaddie approve§ in their own terminal.',
             'End your turn.',
             'Only after the user says they have approved: call §loop_advance§ again to complete the run.',
           ],

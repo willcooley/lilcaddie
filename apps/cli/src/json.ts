@@ -3,8 +3,8 @@ import {
   type GateResult,
   blocks,
   relevantMemories,
-} from '@looprig/core';
-import {truncate} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {truncate} from '@lilcaddie/shared';
 
 import {type CliIo, type Options, type Parsed} from './command.js';
 
@@ -60,7 +60,7 @@ export function agentTextOrNull(text: string | null): AgentText | null {
 }
 
 export function schemaName(kind: JsonKind): string {
-  return `looprig.${kind}/${JSON_SCHEMA_VERSION}`;
+  return `lilcaddie.${kind}/${JSON_SCHEMA_VERSION}`;
 }
 
 export function printJson(

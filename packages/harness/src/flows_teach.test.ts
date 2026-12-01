@@ -3,15 +3,15 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {openProject, type Engine, type OpenProject} from '@looprig/core';
+import {openProject, type Engine, type OpenProject} from '@lilcaddie/core';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   exitWith,
   fileContains,
   printFile,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {findFlow, installFlow} from './flows.js';
 
@@ -21,9 +21,9 @@ let root: string;
 const sessions: OpenProject[] = [];
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-teach-'));
-  clearLooprigEnv();
-  fs.mkdirSync(path.join(root, '.looprig'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-teach-'));
+  clearLilCaddieEnv();
+  fs.mkdirSync(path.join(root, '.lilcaddie'));
 });
 
 afterEach(() => {
@@ -249,7 +249,7 @@ describe('the benchmark', () => {
     expect((await advance(run)).refused).toContain('every task is held out');
   });
 
-  it('may not name a file outside the repository, or one of looprig’s own', async () => {
+  it('may not name a file outside the repository, or one of lilcaddie’s own', async () => {
     install();
     const run = started(CHECKED);
 
@@ -258,9 +258,12 @@ describe('the benchmark', () => {
       '"target" (../elsewhere.md) is outside the repository'
     );
 
-    write(`${FOLDER}/bench.json`, bench(CHECKED, '.looprig/loops/teach.json'));
+    write(
+      `${FOLDER}/bench.json`,
+      bench(CHECKED, '.lilcaddie/loops/teach.json')
+    );
     expect((await advance(run)).refused).toContain(
-      "is one of looprig's own files or this run's"
+      "is one of lilcaddie's own files or this run's"
     );
   });
 
@@ -430,8 +433,8 @@ describe('the held-out tasks', () => {
   it('have a margin of their own, read from the loop file', async () => {
     install();
     write(
-      '.looprig/loops/teach.json',
-      read('.looprig/loops/teach.json')
+      '.lilcaddie/loops/teach.json',
+      read('.lilcaddie/loops/teach.json')
         .replaceAll('"margin": 0.05', '"margin": 0.2')
         .replaceAll('"heldOutMargin": 0.1', '"heldOutMargin": 0.5')
     );

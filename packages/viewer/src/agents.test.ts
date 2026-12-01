@@ -9,12 +9,19 @@ import {
   subscribeMessages,
   type AgentMessage,
   type Hub,
-} from '@looprig/core';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+} from '@lilcaddie/core';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {agentsView} from './agents.js';
 import {API, agentsSchema, type AgentsView} from './api.js';
 import {startViewer, type Viewer} from './server.js';
+
+// Each test fills a real store and starts a server.
+allowLongTests();
 
 function newestFirst(
   ...sent: ReadonlyArray<Omit<AgentMessage, 'seq' | 'createdAt' | 'sentBy'>>
@@ -158,12 +165,12 @@ describe('the agents the viewer serves', () => {
   let hub: Hub | undefined;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-viewer-agents-'));
-    clearLooprigEnv();
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-viewer-agents-'));
+    clearLilCaddieEnv();
     writeFixture(root, 'page/index.html', '<!doctype html><title>page</title>');
     writeFixture(root, 'page/app.js', 'export {};');
     writeFixture(root, 'page/app.css', 'body{}');
-    writeFixture(root, '.looprig/loops/idle.json', {
+    writeFixture(root, '.lilcaddie/loops/idle.json', {
       name: 'idle',
       phases: [{id: 'only'}],
     });

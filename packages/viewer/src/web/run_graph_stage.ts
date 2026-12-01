@@ -1,4 +1,4 @@
-import {THEME} from '@looprig/shared/theme';
+import {THEME} from '@lilcaddie/shared/theme';
 
 import type {RunGraphView} from '../api.js';
 import {

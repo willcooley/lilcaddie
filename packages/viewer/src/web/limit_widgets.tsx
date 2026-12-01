@@ -169,7 +169,7 @@ function LimitCard({
               · {when(hover.at, limit)}
             </>
           ) : (
-            'Solid: what is left, since looprig was first told. Dashed: where the pace so far leads. Dotted: an even pace.'
+            'Solid: what is left, since lilcaddie was first told. Dashed: where the pace so far leads. Dotted: an even pace.'
           )}
         </p>
       </div>
@@ -227,10 +227,10 @@ export function LimitWidgets({
               Codex writes it in its session files, which are read here. Claude
               Code tells only its status line, as a percentage of the 5-hour and
               of the weekly limit, and only to a subscriber after a session’s
-              first reply. Make looprig that status line, then send a prompt:
+              first reply. Make lilcaddie that status line, then send a prompt:
             </p>
             <p className="mt-3">
-              <CommandLine text="looprig statusline install" />
+              <CommandLine text="lilcaddie statusline install" />
             </p>
           </Empty>
         </Section>

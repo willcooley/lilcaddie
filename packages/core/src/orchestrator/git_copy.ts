@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {LooprigError, isInside, resolveProgram} from '@looprig/shared';
+import {LilCaddieError, isInside, resolveProgram} from '@lilcaddie/shared';
 
 import {
   SAFE_GIT_OPTIONS,
@@ -52,8 +52,12 @@ export interface TakenBranch {
   readonly more: boolean;
 }
 
-function failed(message: string, hint: string, cause?: unknown): LooprigError {
-  return new LooprigError(message, {code: 'E_INVALID_INPUT', hint, cause});
+function failed(
+  message: string,
+  hint: string,
+  cause?: unknown
+): LilCaddieError {
+  return new LilCaddieError(message, {code: 'E_INVALID_INPUT', hint, cause});
 }
 
 function git(
@@ -89,11 +93,11 @@ export function isBranchName(name: string): boolean {
 
 const CARRY_IDENTITY: readonly string[] = [
   '-c',
-  'user.name=looprig',
+  'user.name=lilcaddie',
   '-c',
-  'user.email=looprig@localhost',
+  'user.email=lilcaddie@localhost',
 ];
-const STATE_PATH = '.looprig/state';
+const STATE_PATH = '.lilcaddie/state';
 const MAX_INCLUDED = 32;
 
 const MAX_IDENTITY_LENGTH = 200;
@@ -115,7 +119,7 @@ function identityOptions(root: string): readonly string[] {
 }
 
 function commitOfWorkingTree(root: string, base: string): string | null {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-index-'));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-index-'));
   try {
     const index = path.join(scratch, 'index');
     const own = {GIT_INDEX_FILE: index};
@@ -180,7 +184,7 @@ function commitOfWorkingTree(root: string, base: string): string | null {
 }
 
 function carryInto(root: string, directory: string, commit: string): void {
-  const ref = `refs/looprig/carry/${commit}`;
+  const ref = `refs/lilcaddie/carry/${commit}`;
   const named = git(root, ['update-ref', ref, commit]);
   try {
     const fetched = named.ok
@@ -324,7 +328,7 @@ export function takeBranch(
 ): TakenBranch | null {
   if (!isBranchName(branch)) {
     throw failed(
-      `"${branch}" is not a name looprig will give a branch.`,
+      `"${branch}" is not a name lilcaddie will give a branch.`,
       'Use letters, digits and . _ / - , such as sandbox/review-fix.'
     );
   }

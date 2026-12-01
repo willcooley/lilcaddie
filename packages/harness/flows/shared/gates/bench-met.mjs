@@ -96,7 +96,7 @@ export default async (context, gate) => {
   forgetHeldOut(bench, STUDENT);
   if (measured.notFound !== null) {
     return unjudged(
-      `A command of this gate does not run here. ${measured.notFound}\nA person must correct it in the loop file under .looprig/loops/. Stop and tell the user.`
+      `A command of this gate does not run here. ${measured.notFound}\nA person must correct it in the loop file under .lilcaddie/loops/. Stop and tell the user.`
     );
   }
   if (measured.tasks.every(task => !task.answered)) {

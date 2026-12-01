@@ -11,8 +11,8 @@ import {
   JsonRpcTransportFactory,
   type Client,
 } from '@a2a-js/sdk/client';
-import {isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import type {AgentMessage} from '../agent/messages.js';
 import {
@@ -31,10 +31,10 @@ let hub: Hub | undefined;
 let subscriptions: Subscription[];
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-a2a-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-a2a-'));
+  clearLilCaddieEnv();
   subscriptions = [];
-  writeFixture(root, '.looprig/loops/idle.json', {
+  writeFixture(root, '.lilcaddie/loops/idle.json', {
     name: 'idle',
     phases: [{id: 'only'}],
   });
@@ -188,7 +188,7 @@ describe('an agent card', () => {
     const card = (await response.json()) as Record<string, unknown>;
 
     expect(response.status).toBe(200);
-    expect(card['name']).toMatch(/^codex \(looprig: /);
+    expect(card['name']).toMatch(/^codex \(lilcaddie: /);
     expect(card['supportedInterfaces']).toEqual([
       {
         url: `${started.url}agents/codex`,
@@ -577,7 +577,7 @@ describe('callers with a token each', () => {
 
   it('has no token that is everyone’s: it is not started without a caller, and nothing but a caller’s token is taken', async () => {
     await expect(startA2a({cwd: root, port: 0, callers: []})).rejects.toSatisfy(
-      error => isLooprigError(error) && error.code === 'E_INVALID_INPUT'
+      error => isLilCaddieError(error) && error.code === 'E_INVALID_INPUT'
     );
     expect(readA2aInfo(root)).toBeNull();
 
@@ -603,7 +603,7 @@ describe('callers with a token each', () => {
   it('refuses a caller name that is not one, before anything is started', async () => {
     for (const callers of [['Not A Name'], ['ok', '-x']]) {
       await expect(startA2a({cwd: root, port: 0, callers})).rejects.toSatisfy(
-        error => isLooprigError(error) && error.code === 'E_INVALID_INPUT'
+        error => isLilCaddieError(error) && error.code === 'E_INVALID_INPUT'
       );
     }
     expect(readA2aInfo(root)).toBeNull();
@@ -647,7 +647,7 @@ describe('starting and stopping', () => {
       callers: [CALLER],
     }).catch((error: unknown) => error);
 
-    expect(isLooprigError(refused, 'E_STORE')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_STORE')).toBe(true);
     expect(readA2aInfo(root)?.callers).toEqual({[CALLER]: tokenOf(first)});
     expect(await hubHealth(root)).not.toBeNull();
   });
@@ -659,6 +659,6 @@ describe('starting and stopping', () => {
       callers: [CALLER],
     }).catch((error: unknown) => error);
 
-    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
   });
 });

@@ -48,7 +48,7 @@ export default async (context, gate) => {
   const runs = `${bench.folder.rel}/runs/${TEACHER}`;
   if (measured.notFound !== null) {
     return unjudged(
-      `A command of this gate does not run here. ${measured.notFound}\nA person must correct it in the loop file under .looprig/loops/. Stop and tell the user.`
+      `A command of this gate does not run here. ${measured.notFound}\nA person must correct it in the loop file under .lilcaddie/loops/. Stop and tell the user.`
     );
   }
   const silent = measured.tasks.filter(task => !task.answered);

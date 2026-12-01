@@ -9,7 +9,7 @@
     {
       "id": "idea",
       "title": "Idea",
-      "skill": "looprig-feature-idea",
+      "skill": "lilcaddie-feature-idea",
       "instructions": "Turn the goal into a one-page idea. Choose a slug and set it as the `slug` output first: every later document lives in docs/features/<slug>/. Write idea.md there.",
       "outputs": {
         "slug": {
@@ -37,7 +37,7 @@
     {
       "id": "spec",
       "title": "Specification",
-      "skill": "looprig-feature-spec",
+      "skill": "lilcaddie-feature-spec",
       "instructions": "Write spec.md: what must be true when this is done, as numbered acceptance criteria (AC-1, AC-2, ...) in WHEN ... THE SYSTEM SHALL ... form. Say what, never how. Set `has_ui` to whether a person will see a change on screen.",
       "outputs": {
         "has_ui": {
@@ -67,7 +67,7 @@
     {
       "id": "investigate",
       "title": "Investigation",
-      "skill": "looprig-feature-investigate",
+      "skill": "lilcaddie-feature-investigate",
       "instructions": "Find out how the code works today, from the code. Write investigation.md, and record what you ran or read as evidence of kind `investigation`.",
       "gates": [
         {
@@ -93,7 +93,7 @@
     {
       "id": "research",
       "title": "Research",
-      "skill": "looprig-feature-research",
+      "skill": "lilcaddie-feature-research",
       "instructions": "Look outside the repository before designing anything: how do others solve this, and which widely used packages already do it? Search online, compare at least two options with evidence of how well used and maintained each is, and write research.md with the page each claim comes from. Record what you searched and found as evidence of kind `research`.",
       "gates": [
         {
@@ -123,7 +123,7 @@
     {
       "id": "impact",
       "title": "Impact analysis",
-      "skill": "looprig-feature-impact",
+      "skill": "lilcaddie-feature-impact",
       "instructions": "Work out what this change touches before making it. Write impact.md and set `risk`.",
       "outputs": {
         "risk": {
@@ -152,7 +152,7 @@
     {
       "id": "plan",
       "title": "Plan",
-      "skill": "looprig-feature-plan",
+      "skill": "lilcaddie-feature-plan",
       "instructions": "First review the spec, the investigation, the research and the impact analysis against each other, and write what you find. Then break the work into atomic tasks, each a checkbox line `- [ ] T-1 [AC-1] ...`, grouped into work units `### U-1 <name>` that each own their files. No file may belong to two units, so that units can be built by separate workers without overlapping. Every acceptance criterion must be covered by a task.",
       "gates": [
         {
@@ -188,7 +188,7 @@
     {
       "id": "architecture",
       "title": "Architecture",
-      "skill": "looprig-feature-architecture",
+      "skill": "lilcaddie-feature-architecture",
       "instructions": "Write architecture.md: the shape of the solution, where each new file goes and why there, and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human.",
       "gates": [
         {
@@ -234,7 +234,7 @@
     {
       "id": "plan-audit",
       "title": "Audit the plan",
-      "skill": "looprig-feature-plan-audit",
+      "skill": "lilcaddie-feature-plan-audit",
       "instructions": "Read-only: change no other document. Check the plan against the spec and the architecture, and write what you find in plan-audit.md. Set `plan_verdict` to `pass` only if nothing critical is open; `revise` sends the work back to planning.",
       "protect": [
         "docs/features/*/spec.md",
@@ -292,7 +292,7 @@
     {
       "id": "tests",
       "title": "Write the tests",
-      "skill": "looprig-feature-tests",
+      "skill": "lilcaddie-feature-tests",
       "instructions": "Write the tests before the code: Arrange, Act, Assert, and mostly unit tests, fewer integration tests, fewest end to end. List them in tests.md against the acceptance criteria. Then run them: they must FAIL, because the feature does not exist yet. Record the failing run as evidence of kind `test-run`.",
       "gates": [
         {
@@ -336,7 +336,7 @@
     {
       "id": "implement",
       "title": "Build",
-      "skill": "looprig-feature-implement",
+      "skill": "lilcaddie-feature-implement",
       "instructions": "Build the feature one work unit at a time, in the order plan.md gives. Where your harness has subagents, give each unit to its own subagent, restricted to that unit's files; units that do not depend on each other may run at the same time. Tick each task in plan.md only after you have checked its work. Do not edit the tests: they are protected in this phase. Set `summary` to one sentence saying what was done.",
       "protect": [
         "**/*.test.*",
@@ -394,7 +394,7 @@
     {
       "id": "run-tests",
       "title": "Run the tests",
-      "skill": "looprig-feature-run-tests",
+      "skill": "lilcaddie-feature-run-tests",
       "instructions": "Run the whole test suite, fresh. It must pass. Record the run as evidence of kind `test-run`, with the real output. A failure sends the work back.",
       "protect": [
         "**/*.test.*",
@@ -431,7 +431,7 @@
     {
       "id": "review",
       "title": "Code review",
-      "skill": "looprig-feature-review",
+      "skill": "lilcaddie-feature-review",
       "instructions": "Review the change as someone who did not write it. Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open; `changes` sends the work back.",
       "outputs": {
         "review_verdict": {
@@ -496,7 +496,7 @@
     {
       "id": "security",
       "title": "Security review",
-      "skill": "looprig-feature-security",
+      "skill": "lilcaddie-feature-security",
       "instructions": "Review this change for security: a short threat model, one row for each OWASP Top 10:2025 category (A01 to A10), and the security scanners the loop file sets. Write security.md and record the scan output as evidence of kind `security-scan`. Set `security_verdict` to `pass` only if no Critical or High finding is open; `fail` sends the work back.",
       "outputs": {
         "security_verdict": {
@@ -585,7 +585,7 @@
     {
       "id": "accessibility",
       "title": "Accessibility check",
-      "skill": "looprig-feature-accessibility",
+      "skill": "lilcaddie-feature-accessibility",
       "instructions": "If the work has no user interface (`has_ui` is false), set `accessibility_verdict` to `not-applicable`, record evidence of kind `accessibility-check` saying so, and advance. Otherwise check every screen this change touches against WCAG 2.2 level AA: run the accessibility tool (axe-core, Pa11y or Lighthouse) on each, go through each with the keyboard alone, and read what each tells a screen reader. Write accessibility.md, record the tool output as evidence of kind `accessibility-check`, and set `accessibility_verdict` to `pass` only if no Critical or High finding is open; `fail` sends the work back.",
       "outputs": {
         "accessibility_verdict": {
@@ -657,7 +657,7 @@
     {
       "id": "verify",
       "title": "Visual and functional verification",
-      "skill": "looprig-feature-verify",
+      "skill": "lilcaddie-feature-verify",
       "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`.",
       "gates": [
         {
@@ -716,7 +716,7 @@
     {
       "id": "audit",
       "title": "Final audit",
-      "skill": "looprig-feature-audit",
+      "skill": "lilcaddie-feature-audit",
       "instructions": "Check the finished work against everything written before it: spec, plan, architecture, tests, review, security review and verification. Write audit.md with one row per acceptance criterion. Set `audit_verdict` to `pass` only if every criterion is met with evidence.",
       "artifacts": ["feature-report"],
       "outputs": {
@@ -778,7 +778,7 @@
     {
       "id": "ship",
       "title": "Shipping approval",
-      "skill": "looprig-feature-ship",
+      "skill": "lilcaddie-feature-ship",
       "instructions": "The work is finished and audited. Summarize it for the person who will approve it, pointing at report.md, then end your turn. Only a human approves shipping.",
       "artifacts": ["feature-report"],
       "gates": [

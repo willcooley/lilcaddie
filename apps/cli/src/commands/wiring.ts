@@ -1,6 +1,6 @@
 import {
   detectHarnesses,
-  hasLooprigHooks,
+  hasLilCaddieHooks,
   hookConfig,
   installHooks,
   installMcp,
@@ -9,16 +9,16 @@ import {
   syncHarnesses,
   writeLaunchers,
   type InstallScope,
-} from '@looprig/harness';
+} from '@lilcaddie/harness';
 import {
   HARNESS_IDS,
   isHarnessId,
-  isLooprigError,
+  isLilCaddieError,
   toPosix,
   userDirectory,
   userHome,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {UsageError, type CliIo, type Options, type Parsed} from '../command.js';
 import {selfCommands} from '../self.js';
@@ -78,7 +78,7 @@ export function installHooksFor(
   for (const harness of harnesses) {
     if (hookConfig(harness, command) === null) {
       io.out(
-        `· ${HARNESS_NAME[harness]}: no hooks. It loads plugins, and looprig does not generate one.`
+        `· ${HARNESS_NAME[harness]}: no hooks. It loads plugins, and lilcaddie does not generate one.`
       );
       continue;
     }
@@ -92,9 +92,9 @@ export function installHooksFor(
           : `✓ ${HARNESS_NAME[harness]}: hooks added to ${file} (${hooks.changed.join(', ')}).`
       );
     } catch (error) {
-      if (required || !isLooprigError(error, 'E_HUMAN_ONLY')) throw error;
+      if (required || !isLilCaddieError(error, 'E_HUMAN_ONLY')) throw error;
       io.out(
-        `· ${HARNESS_NAME[harness]}: hooks not installed, because this is running inside an agent. A person installs them: looprig hooks install ${harness}${scopeFlag(scope)}`
+        `· ${HARNESS_NAME[harness]}: hooks not installed, because this is running inside an agent. A person installs them: lilcaddie hooks install ${harness}${scopeFlag(scope)}`
       );
     }
   }
@@ -116,7 +116,7 @@ export function installMcpFor(
     const file = shownPath(scope, mcp.file);
     io.out(
       mcp.change === 'kept'
-        ? `· ${HARNESS_NAME[harness]}: ${file} already has a different looprig entry; left as it is. ${kept(harness)}`
+        ? `· ${HARNESS_NAME[harness]}: ${file} already has a different lilcaddie entry; left as it is. ${kept(harness)}`
         : `✓ ${HARNESS_NAME[harness]}: MCP server ${mcp.change} in ${file}.`
     );
   }
@@ -176,8 +176,8 @@ export function installForUser(
     shared.written.length === 0 &&
       shared.retired.length === 0 &&
       !synced.applied
-      ? `✓ looprig’s own commands and skill are current in your home directory (${synced.commands.length} command(s), ${synced.skills.length} skill(s)).`
-      : `✓ looprig’s own commands and skill written out for each harness in your home directory (${synced.commands.length} command(s), ${synced.skills.length} skill(s)). Their source is ~/.looprig.`
+      ? `✓ lilcaddie’s own commands and skill are current in your home directory (${synced.commands.length} command(s), ${synced.skills.length} skill(s)).`
+      : `✓ lilcaddie’s own commands and skill written out for each harness in your home directory (${synced.commands.length} command(s), ${synced.skills.length} skill(s)). Their source is ~/.lilcaddie.`
   );
 
   if (self.scripts === null) {
@@ -186,18 +186,18 @@ export function installForUser(
     );
   } else {
     const launchers = writeLaunchers(own, [
-      {name: 'looprig', script: self.scripts.cli},
-      {name: 'looprig-mcp', script: self.scripts.mcp},
+      {name: 'lilcaddie', script: self.scripts.cli},
+      {name: 'lilcaddie-mcp', script: self.scripts.mcp},
     ]);
     const directory = toPosix(launchers.directory);
     io.out(
       launchers.written.length === 0
         ? `✓ Launchers in ${directory} are current.`
-        : `✓ Launchers written to ${directory}: looprig, looprig-mcp.`
+        : `✓ Launchers written to ${directory}: lilcaddie, lilcaddie-mcp.`
     );
     if (!launchers.onPath) {
       io.out(
-        `· ${directory} is not on your PATH, so \`looprig\` does not run by name yet. ${pathAdvice(directory)}`
+        `· ${directory} is not on your PATH, so \`lilcaddie\` does not run by name yet. ${pathAdvice(directory)}`
       );
     }
   }
@@ -210,14 +210,14 @@ export function installForUser(
       self.mcp,
       'user',
       harness =>
-        `\`looprig mcp config ${harness}\` prints the one this would write.`
+        `\`lilcaddie mcp config ${harness}\` prints the one this would write.`
     )
   );
 
   if (options.hooks !== 'none') {
     const wanted =
       options.hooks === 'existing'
-        ? harnesses.filter(harness => hasLooprigHooks(home, harness))
+        ? harnesses.filter(harness => hasLilCaddieHooks(home, harness))
         : harnesses;
     const hooked = installHooksFor(
       io,
@@ -231,10 +231,10 @@ export function installForUser(
       untried.add(harness);
       if (
         options.repository !== undefined &&
-        hasLooprigHooks(options.repository, harness)
+        hasLilCaddieHooks(options.repository, harness)
       ) {
         io.out(
-          `· ${HARNESS_NAME[harness]}: this repository has looprig’s hooks in its own settings too, so each would run twice here. Take the repository’s out: looprig hooks uninstall ${harness} --project`
+          `· ${HARNESS_NAME[harness]}: this repository has lilcaddie’s hooks in its own settings too, so each would run twice here. Take the repository’s out: lilcaddie hooks uninstall ${harness} --project`
         );
       }
     }

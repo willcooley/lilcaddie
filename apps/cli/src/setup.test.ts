@@ -5,10 +5,10 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   stubHome,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -19,8 +19,8 @@ let root: string;
 let home: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-setup-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-setup-'));
+  clearLilCaddieEnv();
   home = stubHome();
 });
 
@@ -30,7 +30,7 @@ afterEach(() => {
   fs.rmSync(home, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 const write = (relative: string, content: unknown): void => {
   writeFixture(root, relative, content);
 };
@@ -38,12 +38,12 @@ const read = (relative: string): string =>
   fs.readFileSync(path.join(root, relative), 'utf8');
 
 function writeProject(): void {
-  write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+  write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
 }
 
 describe('--version', () => {
   it('prints the version in the manifest', async () => {
-    const result = await looprig('--version');
+    const result = await lilcaddie('--version');
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/^\d+\.\d+\.\d+$/);
   });
@@ -51,121 +51,121 @@ describe('--version', () => {
 
 describe('init', () => {
   it('leaves a project that validates, runs and reports', async () => {
-    await looprig('init');
+    await lilcaddie('init');
     for (const kind of ['loop', 'orchestrator', 'artifact', 'config']) {
       expect(
-        fs.existsSync(path.join(root, `.looprig/schema/${kind}.schema.json`))
+        fs.existsSync(path.join(root, `.lilcaddie/schema/${kind}.schema.json`))
       ).toBe(true);
     }
-    expect(read('.looprig/loops/example.json')).toContain(
+    expect(read('.lilcaddie/loops/example.json')).toContain(
       '"$schema": "../schema/loop.schema.json"'
     );
-    const valid = await looprig('validate');
+    const valid = await lilcaddie('validate');
     expect(valid.code).toBe(EXIT_OK);
     expect(valid.out).toMatch(/Every definition is valid/);
 
-    await looprig('start', 'example');
-    await looprig('evidence', 'add', 'done', 'by hand');
-    expect((await looprig('advance')).out).toMatch(/^completed/);
-    const [report] = fs.readdirSync(path.join(root, '.looprig/reports'));
-    expect(read(`.looprig/reports/${report ?? ''}`)).toContain(
+    await lilcaddie('start', 'example');
+    await lilcaddie('evidence', 'add', 'done', 'by hand');
+    expect((await lilcaddie('advance')).out).toMatch(/^completed/);
+    const [report] = fs.readdirSync(path.join(root, '.lilcaddie/reports'));
+    expect(read(`.lilcaddie/reports/${report ?? ''}`)).toContain(
       '- done: by hand'
     );
-    expect((await looprig('artifact', 'verify')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('artifact', 'verify')).code).toBe(EXIT_OK);
   });
 });
 
 describe('validate', () => {
   it('says which custom gate has no file, and exits "not yet"', async () => {
-    write('.looprig/loops/work.json', {
+    write('.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'do', gates: [{type: 'custom', name: 'ready'}]}],
     });
-    const missing = await looprig('validate');
+    const missing = await lilcaddie('validate');
     expect(missing.code).toBe(EXIT_NOT_YET);
     expect(missing.out).toMatch(
-      /custom gate "ready" has no file\. Create \.looprig\/gates\/ready\.mjs/
+      /custom gate "ready" has no file\. Create \.lilcaddie\/gates\/ready\.mjs/
     );
 
     write(
-      '.looprig/gates/ready.mjs',
+      '.lilcaddie/gates/ready.mjs',
       'export default () => ({pass: true, message: "ok"});'
     );
-    expect((await looprig('validate')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('validate')).code).toBe(EXIT_OK);
   });
 
   it('mentions a skill it cannot find without calling it an error', async () => {
-    write('.looprig/loops/work.json', {
+    write('.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'do', skill: 'review'}],
     });
-    const noted = await looprig('validate');
+    const noted = await lilcaddie('validate');
     expect(noted.code).toBe(EXIT_OK);
     expect(noted.out).toMatch(/names the skill "review"/);
-    write('.looprig/skills/review/SKILL.md', '# Review\n');
-    expect((await looprig('validate')).out).not.toMatch(/names the skill/);
+    write('.lilcaddie/skills/review/SKILL.md', '# Review\n');
+    expect((await lilcaddie('validate')).out).not.toMatch(/names the skill/);
   });
 
   it('reports a broken definition as an error, naming the file', async () => {
-    write('.looprig/loops/work.json', '{ broken');
-    const result = await looprig('validate');
+    write('.lilcaddie/loops/work.json', '{ broken');
+    const result = await lilcaddie('validate');
     expect(result.code).toBe(EXIT_ERROR);
-    expect(result.err).toContain('.looprig/loops/work.json');
+    expect(result.err).toContain('.lilcaddie/loops/work.json');
   });
 });
 
 describe('schema', () => {
   it('prints one kind, and refuses a kind it does not have', async () => {
-    const printed = await looprig('schema', 'loop');
+    const printed = await lilcaddie('schema', 'loop');
     expect(printed.code).toBe(EXIT_OK);
     expect(JSON.parse(printed.out)).toMatchObject({type: 'object'});
-    const unknown = await looprig('schema', 'banana');
+    const unknown = await lilcaddie('schema', 'banana');
     expect(unknown.code).toBe(EXIT_ERROR);
     expect(unknown.err).toMatch(/loop, orchestrator, artifact, config/);
   });
 
   it('--write puts all four into the project', async () => {
     writeProject();
-    const result = await looprig('schema', '--write');
+    const result = await lilcaddie('schema', '--write');
     expect(result.code).toBe(EXIT_OK);
     expect(
-      JSON.parse(read('.looprig/schema/config.schema.json'))
+      JSON.parse(read('.lilcaddie/schema/config.schema.json'))
     ).toMatchObject({type: 'object'});
-    expect((await looprig('validate')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('validate')).code).toBe(EXIT_OK);
   });
 });
 
 describe('sync', () => {
   it('--check exits "not yet" until sync has run, then 0', async () => {
     writeProject();
-    write('.looprig/skills/review/SKILL.md', '# Review\n');
-    const before = await looprig('sync', '--check');
+    write('.lilcaddie/skills/review/SKILL.md', '# Review\n');
+    const before = await lilcaddie('sync', '--check');
     expect(before.code).toBe(EXIT_NOT_YET);
     expect(before.out).toMatch(
       /✗ \.claude\/skills\/review\/SKILL\.md — missing/
     );
 
-    const applied = await looprig('sync');
+    const applied = await lilcaddie('sync');
     expect(applied.code).toBe(EXIT_OK);
     expect(applied.out).toMatch(
       /· \.agents\/skills\/review\/SKILL\.md — written/
     );
-    expect((await looprig('sync', '--check')).code).toBe(EXIT_OK);
-    expect((await looprig('sync')).out).toMatch(/Already in sync/);
+    expect((await lilcaddie('sync', '--check')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('sync')).out).toMatch(/Already in sync/);
   });
 
   it('a conflict is an error that names the file', async () => {
     writeProject();
-    write('.looprig/skills/review/SKILL.md', '# Review\n');
+    write('.lilcaddie/skills/review/SKILL.md', '# Review\n');
     write('.claude/skills/review/SKILL.md', 'mine\n');
-    const result = await looprig('sync');
+    const result = await lilcaddie('sync');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toContain('.claude/skills/review/SKILL.md (foreign)');
   });
 
   it('refuses a harness it does not know', async () => {
     writeProject();
-    const result = await looprig('sync', '--harness', 'vim');
+    const result = await lilcaddie('sync', '--harness', 'vim');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/Unknown harness "vim"/);
   });
@@ -174,22 +174,34 @@ describe('sync', () => {
 describe('hooks install', () => {
   it('merges the hooks, and uninstall takes them out again', async () => {
     writeProject();
-    const installed = await looprig('hooks', 'install', 'claude', '--project');
+    const installed = await lilcaddie(
+      'hooks',
+      'install',
+      'claude',
+      '--project'
+    );
     expect(installed.code).toBe(EXIT_OK);
     expect(installed.out).toMatch(
       /Added hooks to \.claude\/settings\.json: SessionStart, UserPromptSubmit, Stop, PreToolUse/
     );
-    expect(read('.claude/settings.json')).toContain('looprig hook claude stop');
+    expect(read('.claude/settings.json')).toContain(
+      'lilcaddie hook claude stop'
+    );
 
-    const removed = await looprig('hooks', 'uninstall', 'claude', '--project');
+    const removed = await lilcaddie(
+      'hooks',
+      'uninstall',
+      'claude',
+      '--project'
+    );
     expect(removed.out).toMatch(/Removed hooks from \.claude\/settings\.json/);
-    expect(read('.claude/settings.json')).not.toContain('looprig hook');
+    expect(read('.claude/settings.json')).not.toContain('lilcaddie hook');
   });
 
   it('is refused inside an agent process', async () => {
     writeProject();
     vi.stubEnv('CLAUDECODE', '1');
-    const result = await looprig('hooks', 'install', 'claude', '--project');
+    const result = await lilcaddie('hooks', 'install', 'claude', '--project');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/Refusing to install hooks/);
     expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
@@ -198,7 +210,7 @@ describe('hooks install', () => {
 
 describe('mcp config', () => {
   it('prints an entry for the harness', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'mcp',
       'config',
       'codex',
@@ -208,14 +220,14 @@ describe('mcp config', () => {
       'C:/x y/bin.js'
     );
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toContain('[mcp_servers.looprig]');
+    expect(result.out).toContain('[mcp_servers.lilcaddie]');
     expect(result.out).toContain('args = ["C:/x y/bin.js"]');
   });
 });
 
 describe('setup', () => {
   it('takes an empty repository to one an agent can run a loop in', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'setup',
       '--project',
       '--harness',
@@ -224,7 +236,7 @@ describe('setup', () => {
       'gemini'
     );
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toMatch(/Created \.looprig\/ with an example loop/);
+    expect(result.out).toMatch(/Created \.lilcaddie\/ with an example loop/);
     expect(result.out).toMatch(/Created agents\.toml/);
     expect(result.out).toMatch(/Claude Code: MCP server added in \.mcp\.json/);
     expect(result.out).toMatch(
@@ -234,19 +246,19 @@ describe('setup', () => {
 
     expect(read('agents.toml')).toContain('harnesses = ["claude", "gemini"]');
     expect(JSON.parse(read('.mcp.json'))).toMatchObject({
-      mcpServers: {looprig: {}},
+      mcpServers: {lilcaddie: {}},
     });
     expect(read('.claude/settings.json')).toContain('hook claude stop');
     expect(read('.claude/settings.json')).toContain('hook claude pre-search');
     expect(result.out).toMatch(/✓ Code map: \d+ added/);
-    expect((await looprig('validate')).code).toBe(EXIT_OK);
-    expect((await looprig('start', 'example')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('validate')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('start', 'example')).code).toBe(EXIT_OK);
   });
 
   it('changes nothing the second time', async () => {
-    await looprig('setup', '--project', '--harness', 'claude');
+    await lilcaddie('setup', '--project', '--harness', 'claude');
     const before = [read('agents.toml'), read('.mcp.json')];
-    const again = await looprig('setup', '--project', '--project');
+    const again = await lilcaddie('setup', '--project', '--project');
     expect(again.code).toBe(EXIT_OK);
     expect(again.out).toMatch(/Harnesses, from agents\.toml: claude/);
     expect(again.out).toMatch(/MCP server unchanged/);
@@ -254,7 +266,7 @@ describe('setup', () => {
   });
 
   it('--dry-run says what it would do and does none of it', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'setup',
       '--project',
       '--harness',
@@ -262,8 +274,8 @@ describe('setup', () => {
       '--dry-run'
     );
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toMatch(/create \.looprig\/ with an example loop/);
-    expect(result.out).toMatch(/Codex CLI: add the looprig MCP server/);
+    expect(result.out).toMatch(/create \.lilcaddie\/ with an example loop/);
+    expect(result.out).toMatch(/Codex CLI: add the lilcaddie MCP server/);
     expect(result.out).toMatch(/Nothing was changed/);
     expect(fs.readdirSync(root)).toEqual([]);
   });
@@ -271,7 +283,7 @@ describe('setup', () => {
   it('finds the harness from what is in the repository', async () => {
     write('GEMINI.md', '# notes');
     vi.stubEnv('PATH', '');
-    const result = await looprig('setup', '--project', '--project');
+    const result = await lilcaddie('setup', '--project', '--project');
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/Gemini CLI — GEMINI\.md is in this repository/);
     expect(read('agents.toml')).toContain('harnesses = ["gemini"]');
@@ -279,14 +291,14 @@ describe('setup', () => {
 
   it('asks which harness when it cannot tell', async () => {
     vi.stubEnv('PATH', '');
-    const result = await looprig('setup', '--project', '--project');
+    const result = await lilcaddie('setup', '--project', '--project');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/No harness was named and none was found here/);
     expect(fs.existsSync(path.join(root, 'agents.toml'))).toBe(false);
   });
 
   it('--hooks installs hooks, skipping a harness that has no settings file', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'setup',
       '--project',
       '--harness',
@@ -304,7 +316,7 @@ describe('setup', () => {
   });
 
   it('--no-hooks leaves hooks out and says what that costs', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'setup',
       '--project',
       '--harness',
@@ -317,7 +329,7 @@ describe('setup', () => {
   });
 
   it('refuses --hooks together with --no-hooks', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'setup',
       '--project',
       '--harness',
@@ -332,30 +344,30 @@ describe('setup', () => {
 
   it('inside an agent, does everything but the hooks, and says who installs them', async () => {
     vi.stubEnv('CLAUDECODE', '1');
-    const result = await looprig('setup', '--project', '--harness', 'claude');
+    const result = await lilcaddie('setup', '--project', '--harness', 'claude');
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(
       /hooks not installed, because this is running inside an agent/
     );
-    expect(result.out).toMatch(/looprig hooks install claude/);
+    expect(result.out).toMatch(/lilcaddie hooks install claude/);
     expect(fs.existsSync(path.join(root, '.claude/settings.json'))).toBe(false);
     expect(JSON.parse(read('.mcp.json'))).toMatchObject({
-      mcpServers: {looprig: {}},
+      mcpServers: {lilcaddie: {}},
     });
   });
 
   it('builds the code map, so the first question an agent asks has an answer', async () => {
     write('src/store.ts', 'export function openStore() {}\n');
-    await looprig('setup', '--project', '--harness', 'claude', '--no-hooks');
+    await lilcaddie('setup', '--project', '--harness', 'claude', '--no-hooks');
 
-    const found = await looprig('map', 'search', 'openStore');
+    const found = await lilcaddie('map', 'search', 'openStore');
 
     expect(found.out).toContain('function openStore — src/store.ts:1');
   });
 
   it('--hooks is refused inside an agent process', async () => {
     vi.stubEnv('CLAUDECODE', '1');
-    const result = await looprig(
+    const result = await lilcaddie(
       'setup',
       '--project',
       '--harness',
@@ -372,7 +384,7 @@ describe('setup', () => {
       'agents.toml',
       'version = 1\n\n[[commands]]\nname = "fix-issue"\nsource = "path:shared"\n'
     );
-    const result = await looprig(
+    const result = await lilcaddie(
       'setup',
       '--project',
       '--harness',
@@ -382,7 +394,7 @@ describe('setup', () => {
     );
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/1 command\(s\) from agents\.toml installed/);
-    expect(read('.looprig/commands/fix-issue.md')).toBe(
+    expect(read('.lilcaddie/commands/fix-issue.md')).toBe(
       'Fix issue $ARGUMENTS.\n'
     );
     expect(read('.claude/commands/fix-issue.md')).toBe(
@@ -401,17 +413,17 @@ describe('commands install', () => {
     write('shared/commands/fix-issue.md', 'Fix issue $ARGUMENTS.\n');
     write(
       'agents.toml',
-      'version = 1\n\n[looprig]\nharnesses = ["claude"]\n\n[[commands]]\nname = "fix-issue"\nsource = "path:shared"\n'
+      'version = 1\n\n[lilcaddie]\nharnesses = ["claude"]\n\n[[commands]]\nname = "fix-issue"\nsource = "path:shared"\n'
     );
   }
 
   it('--check exits "not yet" until it has run, then 0', async () => {
     declare();
-    const before = await looprig('commands', 'install', '--check');
+    const before = await lilcaddie('commands', 'install', '--check');
     expect(before.code).toBe(EXIT_NOT_YET);
     expect(before.out).toMatch(/✗ fix-issue — missing \(path:shared\)/);
 
-    const installed = await looprig('commands', 'install');
+    const installed = await lilcaddie('commands', 'install');
     expect(installed.code).toBe(EXIT_OK);
     expect(installed.out).toMatch(/· fix-issue — written \(path:shared\)/);
     expect(read('.claude/commands/fix-issue.md')).toBe(
@@ -419,18 +431,18 @@ describe('commands install', () => {
     );
     expect(fs.existsSync(path.join(root, '.gemini'))).toBe(false);
 
-    expect((await looprig('commands', 'install', '--check')).code).toBe(
+    expect((await lilcaddie('commands', 'install', '--check')).code).toBe(
       EXIT_OK
     );
-    expect((await looprig('commands', 'install')).out).toMatch(
+    expect((await lilcaddie('commands', 'install')).out).toMatch(
       /Every command is already installed/
     );
   });
 
   it('--no-sync installs without writing the harness files', async () => {
     declare();
-    await looprig('commands', 'install', '--no-sync');
-    expect(read('.looprig/commands/fix-issue.md')).toBe(
+    await lilcaddie('commands', 'install', '--no-sync');
+    expect(read('.lilcaddie/commands/fix-issue.md')).toBe(
       'Fix issue $ARGUMENTS.\n'
     );
     expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
@@ -442,7 +454,7 @@ describe('commands install', () => {
       'agents.toml',
       '[trust]\ngithub_orgs = ["myorg"]\n\n[[commands]]\nname = "bad"\nsource = "stranger/cmds"\n'
     );
-    const result = await looprig('commands', 'install');
+    const result = await lilcaddie('commands', 'install');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(
       /bad: github\.com\/stranger\/cmds matches no rule/
@@ -451,11 +463,11 @@ describe('commands install', () => {
 
   it('says how to declare one when there is nothing to install', async () => {
     writeProject();
-    expect((await looprig('commands', 'install')).out).toMatch(
+    expect((await lilcaddie('commands', 'install')).out).toMatch(
       /There is no agents\.toml here/
     );
     write('agents.toml', 'version = 1\n');
-    expect((await looprig('commands', 'install')).out).toMatch(
+    expect((await lilcaddie('commands', 'install')).out).toMatch(
       /declares no commands/
     );
   });
@@ -464,9 +476,9 @@ describe('commands install', () => {
 describe('sync and agents.toml', () => {
   it('writes for the harnesses agents.toml names when none is asked for', async () => {
     writeProject();
-    write('.looprig/skills/review/SKILL.md', '# Review\n');
+    write('.lilcaddie/skills/review/SKILL.md', '# Review\n');
     write('agents.toml', 'version = 1\nagents = ["codex"]\n');
-    await looprig('sync');
+    await lilcaddie('sync');
     expect(read('.agents/skills/review/SKILL.md')).toBe('# Review\n');
     expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
   });
@@ -474,20 +486,20 @@ describe('sync and agents.toml', () => {
 
 describe('update', () => {
   it('says to run setup where there is no project', async () => {
-    const result = await looprig('update');
+    const result = await lilcaddie('update');
     expect(result.code).toBe(EXIT_ERROR);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
   it('straight after setup, finds everything current and changes nothing', async () => {
-    await looprig('setup', '--project', '--harness', 'claude');
+    await lilcaddie('setup', '--project', '--harness', 'claude');
     const before = [
       read('.mcp.json'),
       read('.claude/settings.json'),
       read('agents.toml'),
     ];
 
-    const result = await looprig('update');
+    const result = await lilcaddie('update');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/Claude Code: MCP server unchanged/);
@@ -501,11 +513,11 @@ describe('update', () => {
     ]).toEqual(before);
   });
 
-  it('rewrites an MCP entry and hooks left by an earlier looprig, and adds a hook that is new', async () => {
-    await looprig('setup', '--project', '--harness', 'claude');
+  it('rewrites an MCP entry and hooks left by an earlier lilcaddie, and adds a hook that is new', async () => {
+    await lilcaddie('setup', '--project', '--harness', 'claude');
     write('.mcp.json', {
       mcpServers: {
-        looprig: {command: 'node', args: ['/old/place/mcp.js']},
+        lilcaddie: {command: 'node', args: ['/old/place/mcp.js']},
         other: {command: 'theirs'},
       },
     });
@@ -525,7 +537,7 @@ describe('update', () => {
       },
     });
 
-    const result = await looprig('update');
+    const result = await lilcaddie('update');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(
@@ -540,46 +552,46 @@ describe('update', () => {
   });
 
   it('does not turn hooks on where setup left them out', async () => {
-    await looprig('setup', '--project', '--harness', 'claude', '--no-hooks');
+    await lilcaddie('setup', '--project', '--harness', 'claude', '--no-hooks');
 
-    const result = await looprig('update');
+    const result = await lilcaddie('update');
 
-    expect(result.out).toMatch(/No looprig hooks are installed here/);
+    expect(result.out).toMatch(/No lilcaddie hooks are installed here/);
     expect(fs.existsSync(path.join(root, '.claude/settings.json'))).toBe(false);
   });
 
   it('leaves a flow you edited alone, and says how to take the new version', async () => {
-    await looprig('setup', '--project', '--harness', 'claude', '--no-hooks');
+    await lilcaddie('setup', '--project', '--harness', 'claude', '--no-hooks');
     const skill = fs
-      .readdirSync(path.join(root, '.looprig/skills'))
-      .find(name => name.startsWith('looprig-feature-'));
-    const file = `.looprig/skills/${skill ?? ''}/SKILL.md`;
+      .readdirSync(path.join(root, '.lilcaddie/skills'))
+      .find(name => name.startsWith('lilcaddie-feature-'));
+    const file = `.lilcaddie/skills/${skill ?? ''}/SKILL.md`;
     write(file, 'ours\n');
 
-    const result = await looprig('update');
+    const result = await lilcaddie('update');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(
-      /Flow "feature" differs[\s\S]*looprig flow install feature --force/
+      /Flow "feature" differs[\s\S]*lilcaddie flow install feature --force/
     );
     expect(read(file)).toBe('ours\n');
   });
 
   it('picks up source written since the map was last built', async () => {
-    await looprig('setup', '--project', '--harness', 'claude', '--no-hooks');
+    await lilcaddie('setup', '--project', '--harness', 'claude', '--no-hooks');
     write('src/late.ts', 'export class Latecomer {}\n');
 
-    const result = await looprig('update');
+    const result = await lilcaddie('update');
 
     expect(result.out).toMatch(/✓ Code map: 1 added/);
   });
 
   it('inside an agent, refreshes everything but the hooks', async () => {
-    await looprig('setup', '--project', '--harness', 'claude');
+    await lilcaddie('setup', '--project', '--harness', 'claude');
     const hooks = read('.claude/settings.json');
     vi.stubEnv('CLAUDECODE', '1');
 
-    const result = await looprig('update');
+    const result = await lilcaddie('update');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/hooks not installed, because this is running/);
@@ -589,7 +601,7 @@ describe('update', () => {
 
 describe('flow', () => {
   it('list names the six built-in flows and their variables', async () => {
-    const result = await looprig('flow', 'list');
+    const result = await lilcaddie('flow', 'list');
     expect(result.code).toBe(EXIT_OK);
     for (const name of [
       'bug',
@@ -607,7 +619,7 @@ describe('flow', () => {
 
   it('install writes a flow that loads, with the values given', async () => {
     writeProject();
-    const result = await looprig(
+    const result = await lilcaddie(
       'flow',
       'install',
       'bug',
@@ -618,31 +630,33 @@ describe('flow', () => {
     expect(result.out).toMatch(/Installed flow "bug"/);
     expect(result.out).toMatch(/test_command = pnpm test/);
     expect(result.out).toMatch(/The project loads: 2 loop\(s\)/);
-    expect(read('.looprig/loops/bug.json')).toContain('"command": "pnpm test"');
-    expect((await looprig('validate')).code).toBe(EXIT_OK);
+    expect(read('.lilcaddie/loops/bug.json')).toContain(
+      '"command": "pnpm test"'
+    );
+    expect((await lilcaddie('validate')).code).toBe(EXIT_OK);
   });
 
   it('the status names a phase and a gate as the skills and results do', async () => {
     writeProject();
-    await looprig('flow', 'install', 'bug');
-    const started = await looprig('start', 'bug', '--goal', 'Totals are off');
+    await lilcaddie('flow', 'install', 'bug');
+    const started = await lilcaddie('start', 'bug', '--goal', 'Totals are off');
     expect(started.out).toContain('phase 1/12: Bug report (`report`)');
-    await looprig('output', 'set', 'slug', 'totals');
-    await looprig('abort');
-    const loop = read('.looprig/loops/bug.json');
+    await lilcaddie('output', 'set', 'slug', 'totals');
+    await lilcaddie('abort');
+    const loop = read('.lilcaddie/loops/bug.json');
     expect(loop).toContain('"id": "trace:R:review>plan"');
   });
 
   it('install keeps your edits, says which files differ, and --force replaces them', async () => {
     writeProject();
-    await looprig('flow', 'install', 'security');
-    write('.looprig/skills/looprig-security-scope/SKILL.md', 'ours\n');
-    const refused = await looprig('flow', 'install', 'security');
+    await lilcaddie('flow', 'install', 'security');
+    write('.lilcaddie/skills/lilcaddie-security-scope/SKILL.md', 'ours\n');
+    const refused = await lilcaddie('flow', 'install', 'security');
     expect(refused.code).toBe(EXIT_ERROR);
     expect(refused.err).toContain(
-      '.looprig/skills/looprig-security-scope/SKILL.md'
+      '.lilcaddie/skills/lilcaddie-security-scope/SKILL.md'
     );
-    expect(read('.looprig/skills/looprig-security-scope/SKILL.md')).toBe(
+    expect(read('.lilcaddie/skills/lilcaddie-security-scope/SKILL.md')).toBe(
       'ours\n'
     );
     const unattended = await runIn(
@@ -655,23 +669,23 @@ describe('flow', () => {
     );
     expect(unattended.code).toBe(EXIT_ERROR);
     expect(unattended.err).toContain('only a person may do that');
-    expect(read('.looprig/skills/looprig-security-scope/SKILL.md')).toBe(
+    expect(read('.lilcaddie/skills/lilcaddie-security-scope/SKILL.md')).toBe(
       'ours\n'
     );
-    expect((await looprig('flow', 'install', 'security', '--force')).code).toBe(
-      EXIT_OK
-    );
-    expect(read('.looprig/skills/looprig-security-scope/SKILL.md')).toContain(
-      'name: looprig-security-scope'
-    );
+    expect(
+      (await lilcaddie('flow', 'install', 'security', '--force')).code
+    ).toBe(EXIT_OK);
+    expect(
+      read('.lilcaddie/skills/lilcaddie-security-scope/SKILL.md')
+    ).toContain('name: lilcaddie-security-scope');
   });
 
   it('install refuses a malformed --set and a flow that does not exist', async () => {
     writeProject();
-    const bad = await looprig('flow', 'install', 'bug', '--set', 'nonsense');
+    const bad = await lilcaddie('flow', 'install', 'bug', '--set', 'nonsense');
     expect(bad.code).toBe(EXIT_ERROR);
     expect(bad.err).toMatch(/--set takes key=value/);
-    const missing = await looprig('flow', 'install', 'nope');
+    const missing = await lilcaddie('flow', 'install', 'nope');
     expect(missing.code).toBe(EXIT_ERROR);
     expect(missing.err).toMatch(/There is no flow "nope"/);
   });
@@ -679,21 +693,21 @@ describe('flow', () => {
   it('install says which tools are missing, and how to do without the scanners', async () => {
     writeProject();
     vi.stubEnv('PATH', '');
-    const result = await looprig('flow', 'install', 'bug');
+    const result = await lilcaddie('flow', 'install', 'bug');
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(
       /Not installed on this machine: .*semgrep \(sast_command\), trivy \(sca_command\), gitleaks \(secrets_command\)/
     );
-    expect(result.out).toContain('looprig does not install tools');
+    expect(result.out).toContain('lilcaddie does not install tools');
     expect(result.out).toContain(
-      'looprig flow install bug --force --no-scanners'
+      'lilcaddie flow install bug --force --no-scanners'
     );
   });
 
   it('--no-scanners clears every scanner command, and --set still wins', async () => {
     writeProject();
     vi.stubEnv('PATH', '');
-    const result = await looprig(
+    const result = await lilcaddie(
       'flow',
       'install',
       'bug',
@@ -707,37 +721,39 @@ describe('flow', () => {
       /Not installed on this machine: npm \(test_command\)/
     );
     expect(result.out).not.toContain('--no-scanners');
-    expect(read('.looprig/loops/bug.json')).toContain('"command": "echo ok"');
-    expect((await looprig('validate')).code).toBe(EXIT_OK);
+    expect(read('.lilcaddie/loops/bug.json')).toContain('"command": "echo ok"');
+    expect((await lilcaddie('validate')).code).toBe(EXIT_OK);
   });
 
   it('init says which of the default flow’s tools are missing', async () => {
     vi.stubEnv('PATH', '');
-    const result = await looprig('init');
+    const result = await lilcaddie('init');
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/Not installed on this machine: .*semgrep/);
     expect(result.out).toContain(
-      'looprig flow install feature --force --no-scanners'
+      'lilcaddie flow install feature --force --no-scanners'
     );
   });
 
   it('new starts a flow of your own that validates', async () => {
     writeProject();
-    const result = await looprig('flow', 'new', 'house');
+    const result = await lilcaddie('flow', 'new', 'house');
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toContain('Created .looprig/loops/house.json');
-    expect((await looprig('validate')).code).toBe(EXIT_OK);
-    expect((await looprig('start', 'house')).code).toBe(EXIT_OK);
+    expect(result.out).toContain('Created .lilcaddie/loops/house.json');
+    expect((await lilcaddie('validate')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('start', 'house')).code).toBe(EXIT_OK);
   });
 
   it('init installs the feature flow with the example', async () => {
-    await looprig('init');
-    expect(fs.existsSync(path.join(root, '.looprig/loops/feature.json'))).toBe(
-      true
-    );
+    await lilcaddie('init');
     expect(
-      fs.existsSync(path.join(root, '.looprig/gates/security-scan.mjs'))
+      fs.existsSync(path.join(root, '.lilcaddie/loops/feature.json'))
     ).toBe(true);
-    expect((await looprig('loops')).out).toMatch(/^feature {2}\(idea → spec/m);
+    expect(
+      fs.existsSync(path.join(root, '.lilcaddie/gates/security-scan.mjs'))
+    ).toBe(true);
+    expect((await lilcaddie('loops')).out).toMatch(
+      /^feature {2}\(idea → spec/m
+    );
   });
 });

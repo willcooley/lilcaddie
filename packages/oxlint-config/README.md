@@ -1,4 +1,4 @@
-# @looprig/oxlint-config
+# @lilcaddie/oxlint-config
 
 The one [Oxlint](https://oxc.rs/docs/guide/usage/linter) configuration every
 package extends. Private.
@@ -9,25 +9,25 @@ carries that number (`[D1]`, `[G4]`, …).
 A package's `oxlint.config.ts`:
 
 ```ts
-import {defineLooprigConfig} from '@looprig/oxlint-config';
+import {defineLilCaddieConfig} from '@lilcaddie/oxlint-config';
 
-export default defineLooprigConfig();
+export default defineLilCaddieConfig();
 ```
 
-and its `lint` script, with `@looprig/oxlint-config`, `oxlint` and
+and its `lint` script, with `@lilcaddie/oxlint-config`, `oxlint` and
 `oxlint-tsgolint` in its `devDependencies`:
 
 ```json
-"lint": "oxlint src && looprig-no-inline-config src"
+"lint": "oxlint src && lilcaddie-no-inline-config src"
 ```
 
 ## What is in it
 
-| File                  | What it is                                                                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `index.js`            | `defineLooprigConfig`, and the lists an exception composes (`GOOGLE_STYLE_SYNTAX`, `NAMING`, …). Oxlint's categories are all off: only the rules named in the file run.  |
-| `plugin.js`           | The `looprig` plugin: `restricted-syntax` and `naming-convention`, the two rules Oxlint has no built-in for.                                                             |
-| `no_inline_config.js` | `looprig-no-inline-config`: fails if a source file holds an `oxlint-disable` or `eslint-disable` comment. Oxlint has no setting that ignores them, so this refuses them. |
+| File                  | What it is                                                                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index.js`            | `defineLilCaddieConfig`, and the lists an exception composes (`GOOGLE_STYLE_SYNTAX`, `NAMING`, …). Oxlint's categories are all off: only the rules named in the file run.  |
+| `plugin.js`           | The `lilcaddie` plugin: `restricted-syntax` and `naming-convention`, the two rules Oxlint has no built-in for.                                                             |
+| `no_inline_config.js` | `lilcaddie-no-inline-config`: fails if a source file holds an `oxlint-disable` or `eslint-disable` comment. Oxlint has no setting that ignores them, so this refuses them. |
 
 The rules that need types (`no-floating-promises`,
 `strict-boolean-expressions`, …) run in `oxlint-tsgolint`, switched on by

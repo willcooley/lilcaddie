@@ -3,8 +3,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject} from '@looprig/core';
-import {allowLongTests, stubFetchHeaders, writeFixture} from '@looprig/testing';
+import {openProject} from '@lilcaddie/core';
+import {
+  allowLongTests,
+  stubFetchHeaders,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {API, SCREENSHOT_PARAM, problemSchema, runDetailSchema} from './api.js';
 import {startViewer, type Viewer} from './server.js';
@@ -22,10 +26,10 @@ let outside: string;
 let viewer: Viewer | undefined;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-visuals-'));
-  outside = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-outside-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-visuals-'));
+  outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-outside-'));
   writeFixture(root, 'page/index.html', '<!doctype html><title>page</title>');
-  writeFixture(root, '.looprig/loops/look.json', {
+  writeFixture(root, '.lilcaddie/loops/look.json', {
     name: 'look',
     phases: [
       {id: 'verify', gates: [{type: 'custom', name: 'shots'}]},
@@ -34,7 +38,7 @@ beforeEach(() => {
   });
   writeFixture(
     root,
-    '.looprig/gates/shots.mjs',
+    '.lilcaddie/gates/shots.mjs',
     "export default () => ({pass: true, message: 'ok', evidence: {dir: 'docs/shots', images: [{name: 'by-check.png'}, {name: '../../../escape.png'}]}});\n"
   );
 });
@@ -149,7 +153,7 @@ describe("a run's screenshots", () => {
     expect((await imageAt(url, runId, 'docs/shots/gone.png')).status).toBe(404);
   });
 
-  it('shows the pictures a check opened as vouched for by looprig', async () => {
+  it('shows the pictures a check opened as vouched for by lilcaddie', async () => {
     picture('docs/shots/by-check.png');
     const runId = await reviewed(
       {screenshots: [{file: 'docs/shots/by-check.png', shows: 'The list'}]},
@@ -183,8 +187,8 @@ describe("a run's screenshots", () => {
         {file: 'docs/shots/words.png'},
         {file: escape},
         {file: path.join(outside, 'secret.png')},
-        {file: '.looprig/state/looprig.db'},
-        {file: '.looprig/loops/look.json'},
+        {file: '.lilcaddie/state/lilcaddie.db'},
+        {file: '.lilcaddie/loops/look.json'},
       ],
     });
     const url = await open();
@@ -202,8 +206,8 @@ describe("a run's screenshots", () => {
       'docs/shots/words.png',
       escape,
       path.join(outside, 'secret.png'),
-      '.looprig/state/looprig.db',
-      '.looprig/loops/look.json',
+      '.lilcaddie/state/lilcaddie.db',
+      '.lilcaddie/loops/look.json',
       '',
     ]) {
       const refused = await imageAt(url, runId, file);

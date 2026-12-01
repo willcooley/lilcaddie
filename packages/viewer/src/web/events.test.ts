@@ -76,7 +76,7 @@ describe('eventSentence', () => {
 });
 
 describe('isHousekeeping', () => {
-  it('is true of looprig’s own upkeep and false of the work', () => {
+  it('is true of lilcaddie’s own upkeep and false of the work', () => {
     for (const kind of [
       'index.refreshed',
       'cursor.moved',

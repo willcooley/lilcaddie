@@ -11,9 +11,14 @@ import {
   listSourceTree,
   loadProject,
   type DefinitionKind,
-} from '@looprig/core';
-import {SKILLS_DIR, SKILL_FILE, installFlow, listFlows} from '@looprig/harness';
-import {isLooprigError} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {
+  SKILLS_DIR,
+  SKILL_FILE,
+  installFlow,
+  listFlows,
+} from '@lilcaddie/harness';
+import {isLilCaddieError} from '@lilcaddie/shared';
 import {reportMissingPrograms} from './flow.js';
 import {printJson, statusJson, wantsJson} from '../json.js';
 import {
@@ -118,7 +123,7 @@ export function ensureOnboardFlow(root: string): OnboardState {
     installFlow(root, flow);
     return 'added';
   } catch (error) {
-    if (!isLooprigError(error, 'E_SYNC_CONFLICT')) throw error;
+    if (!isLilCaddieError(error, 'E_SYNC_CONFLICT')) throw error;
     return 'differs';
   }
 }
@@ -171,7 +176,7 @@ export function reportTestCommand(io: CliIo, scaffolded: Scaffolded): void {
       scaffolded.testCommand === null
         ? 'the default, because no test command could be read from this repository'
         : 'read from this repository’s manifests'
-    }. Change that with: looprig flow install ${DEFAULT_FLOW} --force --set ${TEST_VARIABLES[0]}="<your command>"`
+    }. Change that with: lilcaddie flow install ${DEFAULT_FLOW} --force --set ${TEST_VARIABLES[0]}="<your command>"`
   );
 }
 
@@ -259,7 +264,7 @@ function validate(io: CliIo): number {
 
 export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
   init: {
-    usage: 'looprig init',
+    usage: 'lilcaddie init',
     summary: `Create ${PROJECT_DIR}/ here, with an example loop.`,
     needs: 'nothing',
     run: ({io}) => {
@@ -281,16 +286,16 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
         `And the \`${ONBOARD_LOOP}\` flow: an agent surveys this application and records what it is, so every later session starts with that.`
       );
       reportDefaultFlowTools(io, scaffolded);
-      io.out('Next: looprig start example');
+      io.out('Next: lilcaddie start example');
       io.out(
-        'To connect an agent, index the code and write the context files: looprig setup'
+        'To connect an agent, index the code and write the context files: lilcaddie setup'
       );
       return EXIT_OK;
     },
   },
 
   validate: {
-    usage: 'looprig validate',
+    usage: 'lilcaddie validate',
     summary: 'Check every definition without starting or changing anything.',
     needs: 'nothing',
     json: true,
@@ -298,7 +303,7 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   schema: {
-    usage: `looprig schema <${DEFINITION_KINDS.join('|')}> | looprig schema --write`,
+    usage: `lilcaddie schema <${DEFINITION_KINDS.join('|')}> | lilcaddie schema --write`,
     summary:
       'Print the JSON Schema of a definition file, or write them all into the project.',
     options: {write: {type: 'boolean'}},
@@ -329,7 +334,7 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   status: {
-    usage: 'looprig status',
+    usage: 'lilcaddie status',
     summary: 'Where things stand: cursor, run, phase, gates.',
     needs: 'project',
     json: true,
@@ -345,7 +350,7 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   loops: {
-    usage: 'looprig loops',
+    usage: 'lilcaddie loops',
     summary: 'List the loops this project defines.',
     needs: 'project',
     json: true,

@@ -1,4 +1,4 @@
-import {RUN_STATUS_TONE} from '@looprig/shared/theme';
+import {RUN_STATUS_TONE} from '@lilcaddie/shared/theme';
 import {ArrowDown, ArrowUp} from '@untitledui/icons';
 import {useState, type ReactElement, type ReactNode} from 'react';
 
@@ -323,8 +323,8 @@ export function InboxPage({
               title={item.question}
               note={`The agent would choose “${item.chosen}”. Held because: ${item.rule}.`}
               commands={[
-                `looprig approve ${item.id}`,
-                `looprig reject ${item.id}`,
+                `lilcaddie approve ${item.id}`,
+                `lilcaddie reject ${item.id}`,
               ]}
               onOpen={() => {
                 go({page: 'runs', run: item.runId});
@@ -344,9 +344,9 @@ export function InboxPage({
               checks={checksOf(run)}
               commands={[
                 run.status === 'paused'
-                  ? 'looprig resume'
-                  : `looprig approve ${run.id}`,
-                `looprig abort ${run.id}`,
+                  ? 'lilcaddie resume'
+                  : `lilcaddie approve ${run.id}`,
+                `lilcaddie abort ${run.id}`,
               ]}
               onOpen={openRun(run)}
             />
@@ -361,7 +361,7 @@ export function InboxPage({
               kind={`${run.loop} · ${run.status} at ${whereabouts(run)}`}
               title={run.goal ?? 'No goal given'}
               note={run.reason ?? 'It ended without completing.'}
-              commands={[`looprig start ${run.loop}`]}
+              commands={[`lilcaddie start ${run.loop}`]}
               onOpen={openRun(run)}
             />
           ))}
@@ -469,7 +469,7 @@ export function RunsPage({
         {shown.length === 0 ? (
           state.runs.length === 0 ? (
             <Empty title="No workflow has been run here yet.">
-              Start one with `looprig start &lt;workflow&gt;`.
+              Start one with `lilcaddie start &lt;workflow&gt;`.
             </Empty>
           ) : (
             <Empty title="No run matches.">
@@ -772,7 +772,7 @@ export function PromptsPage({
   return (
     <PageFrame
       title="Prompts"
-      lead="What people typed into a harness, newest first. Recorded by looprig’s prompt hook, cut to 1,500 characters."
+      lead="What people typed into a harness, newest first. Recorded by lilcaddie’s prompt hook, cut to 1,500 characters."
       toolbar={
         <>
           <SearchField
@@ -803,8 +803,8 @@ export function PromptsPage({
         {shown.length === 0 ? (
           records.prompts.length === 0 ? (
             <Empty title="No prompts have been recorded.">
-              looprig’s prompt hook records them; `looprig update` installs it,
-              and a person has to run that.
+              lilcaddie’s prompt hook records them; `lilcaddie update` installs
+              it, and a person has to run that.
             </Empty>
           ) : (
             <Empty title="No prompt matches.">
@@ -894,7 +894,7 @@ export function ActivityPage({
     <Page>
       <PageHeader
         title="Activity"
-        lead="Everything looprig wrote down, newest first, gathered by day and by run. Open a group to read it; open a line to see exactly what was recorded."
+        lead="Everything lilcaddie wrote down, newest first, gathered by day and by run. Open a group to read it; open a line to see exactly what was recorded."
       />
       <Tabs
         className="gap-6"
@@ -944,7 +944,7 @@ export function ActivityPage({
                   : 'bg-primary text-secondary hover:bg-primary_hover hover:text-secondary_hover'
               )}
             >
-              Include looprig’s own upkeep
+              Include lilcaddie’s own upkeep
               <span
                 className={cx(
                   'rounded-full px-1.5 text-xs tabular-nums ring-1 ring-inset',
@@ -1153,7 +1153,7 @@ export function UsagePage({
   return (
     <PageFrame
       title="Usage"
-      lead="Tokens used, read from the transcript the harness keeps. Only runs made with looprig’s hooks in Claude Code are measured."
+      lead="Tokens used, read from the transcript the harness keeps. Only runs made with lilcaddie’s hooks in Claude Code are measured."
     >
       <Metrics columns={4}>
         <Metric
@@ -1188,11 +1188,11 @@ export function UsagePage({
       {nothing ? (
         <Section>
           <Empty title="No token readings yet">
-            looprig does not sit between the agent and its model, so it reads
+            lilcaddie does not sit between the agent and its model, so it reads
             token counts from the transcript Claude Code keeps, at each prompt
             and each stop.{' '}
             <code className="rounded-md bg-tertiary px-1.5 py-0.5 font-mono text-[0.88em] text-primary">
-              looprig update
+              lilcaddie update
             </code>{' '}
             installs the hooks that do it; a person has to run that.
           </Empty>

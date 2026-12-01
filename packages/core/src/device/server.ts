@@ -6,15 +6,15 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   errorChain,
   errorCode,
-  isLooprigError,
+  isLilCaddieError,
   nowIso,
   oneLine,
   userDirectory,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {assertHuman} from '../engine/context.js';
 import {
@@ -55,7 +55,7 @@ const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?$/;
 const DEVICE_NAME = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 const PENDING_DIRECTORY = 'devices';
 const NOT_THIS_SERVER =
-  'This page answers only when opened from the address looprig printed, which carries its key. Open that address.';
+  'This page answers only when opened from the address lilcaddie printed, which carries its key. Open that address.';
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'cache-control': 'no-store',
@@ -143,8 +143,8 @@ export interface DeviceServer {
   close(): Promise<void>;
 }
 
-function invalid(message: string, hint: string): LooprigError {
-  return new LooprigError(message, {code: 'E_INVALID_INPUT', hint});
+function invalid(message: string, hint: string): LilCaddieError {
+  return new LilCaddieError(message, {code: 'E_INVALID_INPUT', hint});
 }
 
 function pendingFile(name: string): string {
@@ -174,7 +174,7 @@ export function readPendingDevice(name: string): PendingDevice | null {
   if (!parsed.success || passkeyKeyOf(parsed.data.publicKey) === null) {
     throw invalid(
       `${pendingFile(name)} does not hold a passkey.`,
-      `Delete it and make the passkey again with \`looprig device add ${name}\`.`
+      `Delete it and make the passkey again with \`lilcaddie device add ${name}\`.`
     );
   }
   return parsed.data;
@@ -269,7 +269,7 @@ export async function startDeviceServer(
       if (device === null) {
         throw invalid(
           `No device named "${task.name}" is enrolled in this project.`,
-          'Enroll it first: `looprig device add <name>`, then `looprig device confirm <name>`.'
+          'Enroll it first: `lilcaddie device add <name>`, then `lilcaddie device confirm <name>`.'
         );
       }
       const toSign = session.engine.approvalToSign(runId, {
@@ -307,7 +307,7 @@ export async function startDeviceServer(
       if (enrolledDevice(session.project.approvers, task.name) === null) {
         throw invalid(
           `No device named "${task.name}" is enrolled in this project.`,
-          'Enroll it first: `looprig device add <name>`, then `looprig device confirm <name>`.'
+          'Enroll it first: `lilcaddie device add <name>`, then `lilcaddie device confirm <name>`.'
         );
       }
     } finally {
@@ -317,7 +317,7 @@ export async function startDeviceServer(
 
   const key = randomBytes(KEY_BYTES).toString('hex');
   let listeningOn = 0;
-  const cookieName = (): string => `looprig_device_${listeningOn}`;
+  const cookieName = (): string => `lilcaddie_device_${listeningOn}`;
   const carriesKey = (request: http.IncomingMessage): boolean =>
     (request.headers.cookie ?? '').split(';').some(part => {
       const [name, value] = part.trim().split('=');
@@ -378,7 +378,7 @@ export async function startDeviceServer(
     if (parsed.data.algorithm !== -7) {
       refuse(
         response,
-        'The device made a passkey of a kind looprig does not check (it must be ES256).'
+        'The device made a passkey of a kind lilcaddie does not check (it must be ES256).'
       );
       return;
     }
@@ -465,11 +465,11 @@ export async function startDeviceServer(
       webauthn: fields,
       sign: asked => {
         if (asked !== message) {
-          throw new LooprigError(
+          throw new LilCaddieError(
             'The record or the working tree changed after this page was shown, so what the device signed is no longer what would be approved. Nothing was recorded.',
             {
               code: 'E_CONCURRENT',
-              hint: 'Start `looprig device approve` again and approve what it shows then.',
+              hint: 'Start `lilcaddie device approve` again and approve what it shows then.',
             }
           );
         }
@@ -523,7 +523,7 @@ export async function startDeviceServer(
     const host = (request.headers.host ?? '').toLowerCase();
     if (!hosts.includes(host)) {
       sendJson(response, 403, {
-        error: 'This page answers only at the address looprig printed.',
+        error: 'This page answers only at the address lilcaddie printed.',
       });
       return;
     }
@@ -572,7 +572,7 @@ export async function startDeviceServer(
           } catch (error) {
             shownAt = null;
             run = null;
-            if (!isLooprigError(error)) throw error;
+            if (!isLilCaddieError(error)) throw error;
             sendJson(response, 200, {
               kind: 'idle',
               summary: {device: task.name, project: path.basename(root)},
@@ -636,7 +636,7 @@ export async function startDeviceServer(
         else approve(response, body);
       } catch (error) {
         if (response.writableEnded) return;
-        sendJson(response, isLooprigError(error) ? 409 : 500, {
+        sendJson(response, isLilCaddieError(error) ? 409 : 500, {
           error: errorChain(error),
         });
       }
@@ -666,7 +666,7 @@ export async function startDeviceServer(
       });
     });
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       errorCode(error) === 'EADDRINUSE'
         ? `Port ${port} is already in use.`
         : `The device page could not be served: ${errorChain(error)}`,

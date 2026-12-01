@@ -1,7 +1,7 @@
 import {and, desc, eq} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {LooprigError, readEnv, type RunId} from '@looprig/shared';
+import {LilCaddieError, readEnv, type RunId} from '@lilcaddie/shared';
 
 import {sessionAgentName} from '../agent/identity.js';
 import type {Loop, Phase} from '../loop/definition.js';
@@ -45,7 +45,7 @@ export type Turn =
     };
 
 const NOT_YOURS_HINT =
-  'Do none of this phase’s work and record nothing for it. Tell the agent it is for with agent_send, or tell the person, and end your turn. A session is given its name by the person who starts it (LOOPRIG_AGENT).';
+  'Do none of this phase’s work and record nothing for it. Tell the agent it is for with agent_send, or tell the person, and end your turn. A session is given its name by the person who starts it (LILCADDIE_AGENT).';
 
 function whoPassed(
   ctx: EngineContext,
@@ -127,7 +127,7 @@ export function assertTurn(
 ): void {
   const turn = turnOf(ctx, run, phase, behalf);
   if (!turn.yours) {
-    throw new LooprigError(turn.why, {code: 'E_NOT_YOURS', hint: turn.hint});
+    throw new LilCaddieError(turn.why, {code: 'E_NOT_YOURS', hint: turn.hint});
   }
 }
 

@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {hashFiles, isLooprigError, sha256} from '@looprig/shared';
+import {hashFiles, isLilCaddieError, sha256} from '@lilcaddie/shared';
 
 import {
   allowLongTests,
@@ -13,7 +13,7 @@ import {
   printThenExit,
   sleepFor,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 import {parseLoop, type Phase} from './definition.js';
 import {
   TIMEOUT_EXIT_CODE,
@@ -29,7 +29,7 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-gates-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-gates-'));
 });
 
 afterEach(() => {
@@ -115,7 +115,7 @@ describe('execCommand', () => {
     } catch (error) {
       caught = error;
     }
-    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('kills a command that outlives its timeout, and everything it started', async () => {
@@ -130,13 +130,13 @@ describe('execCommand', () => {
     }).not.toThrow();
   });
 
-  it('marks gate commands so they can tell they run under looprig', async () => {
-    const result = await execCommand(root, printEnv('LOOPRIG_GATE'));
+  it('marks gate commands so they can tell they run under lilcaddie', async () => {
+    const result = await execCommand(root, printEnv('LILCADDIE_GATE'));
     expect(result.output.trim()).toBe('1');
   });
 
   it('reports a command that does not exist as a failure, not a throw', async () => {
-    const result = await execCommand(root, 'looprig-no-such-command-xyz');
+    const result = await execCommand(root, 'lilcaddie-no-such-command-xyz');
     expect(result.code).not.toBe(0);
     expect(result.timedOut).toBe(false);
   });
@@ -179,7 +179,7 @@ describe('command gate', () => {
   it('a command that never started does not meet a gate that expects a failing exit', async () => {
     const gates = {
       gates: [
-        {type: 'command', run: 'looprig-no-such-program-xyz', expectExit: 1},
+        {type: 'command', run: 'lilcaddie-no-such-program-xyz', expectExit: 1},
       ],
     };
     const missing = await only(gates);
@@ -269,9 +269,9 @@ describe('grep gate', () => {
   });
 
   it('honours flags', async () => {
-    write('README.md', 'looprig\n');
+    write('README.md', 'lilcaddie\n');
     const gate = (flags: string) => ({
-      gates: [{type: 'grep', path: '*.md', pattern: 'LOOPRIG', flags}],
+      gates: [{type: 'grep', path: '*.md', pattern: 'LILCADDIE', flags}],
     });
     expect((await only(gate(''))).pass).toBe(false);
     expect((await only(gate('i'))).pass).toBe(true);

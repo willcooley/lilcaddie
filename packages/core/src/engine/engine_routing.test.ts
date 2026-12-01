@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {isLooprigError, sha256} from '@looprig/shared';
+import {isLilCaddieError, sha256} from '@lilcaddie/shared';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
 import {parseOrchestrator} from '../orchestrator/routes.js';
@@ -17,7 +17,7 @@ import {
   exitWith,
   sleepFor,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 import {Engine} from './engine.js';
 
 allowLongTests();
@@ -26,8 +26,8 @@ let root: string;
 let store: Store;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-routing-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-routing-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
 });
 
 afterEach(() => {
@@ -265,7 +265,7 @@ describe('halting', () => {
 
   it('retakes a route once the working tree has changed', async () => {
     git('init', '-q');
-    write('.gitignore', '.looprig/state/\n');
+    write('.gitignore', '.lilcaddie/state/\n');
     const engine = engineWith([{id: 'again', to: 'doomed'}]);
     await engine.route();
     await engine.advance();
@@ -337,7 +337,7 @@ describe('epochs', () => {
     } catch (error) {
       caught = error;
     }
-    expect(isLooprigError(caught, 'E_RUN_LIVE')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_RUN_LIVE')).toBe(true);
     expect(engine.cursor().epoch).toBe(1);
   });
 
@@ -361,7 +361,7 @@ describe('concurrency', () => {
     const lost = settled.filter(s => s.status === 'rejected');
     expect(won).toHaveLength(1);
     expect(lost).toHaveLength(1);
-    expect(isLooprigError(lost[0]?.reason, 'E_CURSOR_CONFLICT')).toBe(true);
+    expect(isLilCaddieError(lost[0]?.reason, 'E_CURSOR_CONFLICT')).toBe(true);
     const started = queryEvents(store.db, {kind: 'run.started'}).events;
     expect(started).toHaveLength(1);
     expect(a.cursor()).toMatchObject({hops: 1, status: 'running'});
@@ -397,7 +397,7 @@ describe('concurrency', () => {
     } catch (error) {
       caught = error;
     }
-    expect(isLooprigError(caught, 'E_CURSOR_CONFLICT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_CURSOR_CONFLICT')).toBe(true);
     const started = queryEvents(store.db, {kind: 'run.started'}).events;
     expect(started.map(event => event.payload['loop'])).toEqual(['bugfix']);
   });
@@ -492,11 +492,11 @@ describe('worktreeFingerprint', () => {
     expect(worktreeFingerprint(root)).not.toBe(added);
   });
 
-  it("ignores looprig's own state, which changes on every event", () => {
+  it("ignores lilcaddie's own state, which changes on every event", () => {
     git('init', '-q');
     write('a.txt', 'one');
     const before = worktreeFingerprint(root);
-    write('.looprig/state/scratch.bin', 'store churn');
+    write('.lilcaddie/state/scratch.bin', 'store churn');
     expect(worktreeFingerprint(root)).toBe(before);
   });
 });

@@ -3,19 +3,19 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, type Engine} from '@looprig/core';
-import {ENV, type HarnessId} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {openProject, type Engine} from '@lilcaddie/core';
+import {ENV, type HarnessId} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {handleHook} from './hooks.js';
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hooks-checkout-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hooks-checkout-'));
+  clearLilCaddieEnv();
   vi.stubEnv(ENV.now, '2026-01-01T00:00:00.000Z');
-  writeFixture(root, '.looprig/loops/easy.json', {
+  writeFixture(root, '.lilcaddie/loops/easy.json', {
     name: 'easy',
     phases: [{id: 'do', protect: ['locked/**']}],
   });
@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 function oneWriter(): void {
-  writeFixture(root, '.looprig/config.json', {checkout: {oneWriter: true}});
+  writeFixture(root, '.lilcaddie/config.json', {checkout: {oneWriter: true}});
 }
 
 function withEngine<T>(use: (engine: Engine) => T): T {
@@ -81,7 +81,7 @@ describe('a second session writing to one checkout', () => {
     expect(second).toContain('src/b.ts');
     expect(second).toContain('Another session holds this checkout');
     expect(second).toContain('2026-01-01T00:30:00.000Z');
-    expect(second).toContain('looprig checkout release');
+    expect(second).toContain('lilcaddie checkout release');
     expect(second).toContain('"permissionDecision":"deny"');
   });
 
@@ -127,7 +127,9 @@ describe('a second session writing to one checkout', () => {
         cwd: root,
         session_id: 'session-b',
         tool_name: 'Write',
-        tool_input: {file_path: path.join(os.tmpdir(), 'looprig-not-here.txt')},
+        tool_input: {
+          file_path: path.join(os.tmpdir(), 'lilcaddie-not-here.txt'),
+        },
       }),
       {cwd: root}
     );

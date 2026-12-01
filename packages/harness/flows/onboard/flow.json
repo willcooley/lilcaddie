@@ -3,5 +3,5 @@
   "description": "Record what the application is: survey it, write its purpose, architecture, conventions, workflow and pitfalls as memory, and have a person approve them.",
   "include": ["../shared"],
   "variables": {},
-  "next": "Start it with: looprig start onboard  (or /looprig-onboard in your harness)"
+  "next": "Start it with: lilcaddie start onboard  (or /lilcaddie-onboard in your harness)"
 }

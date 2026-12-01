@@ -8,27 +8,27 @@ import {build, context} from 'esbuild';
 const packageDir = fileURLToPath(new URL('..', import.meta.url));
 const dist = path.join(packageDir, 'dist');
 const entry = path.join(dist, 'bin.js');
-const outfile = path.join(dist, 'looprig.js');
+const outfile = path.join(dist, 'lilcaddie.js');
 const migrations = fileURLToPath(
-  new URL('../drizzle', import.meta.resolve('@looprig/core'))
+  new URL('../drizzle', import.meta.resolve('@lilcaddie/core'))
 );
 const bundledMigrations = path.join(dist, 'drizzle');
 const grammars = fileURLToPath(
-  new URL('../grammars', import.meta.resolve('@looprig/core'))
+  new URL('../grammars', import.meta.resolve('@lilcaddie/core'))
 );
 const bundledGrammars = path.join(dist, 'grammars');
 const viewerPage = fileURLToPath(
-  new URL('../web', import.meta.resolve('@looprig/viewer'))
+  new URL('../web', import.meta.resolve('@lilcaddie/viewer'))
 );
 const bundledViewerPage = path.join(dist, 'viewer');
 const flows = fileURLToPath(
-  new URL('../flows', import.meta.resolve('@looprig/harness'))
+  new URL('../flows', import.meta.resolve('@lilcaddie/harness'))
 );
 const bundledFlows = path.join(dist, 'flows');
-const guide = path.join(packageDir, '..', '..', 'README.md');
+const guide = path.join(packageDir, '..', '..', 'docs', 'GUIDE.md');
 const bundledGuide = path.join(dist, 'guide.md');
 const mcpEntry = path.join(packageDir, '..', 'mcp', 'dist', 'bin.js');
-const mcpOutfile = path.join(dist, 'looprig-mcp.js');
+const mcpOutfile = path.join(dist, 'lilcaddie-mcp.js');
 
 for (const [what, location] of [
   ['the compiled CLI', entry],
@@ -56,8 +56,8 @@ const options = {
   external: ['better-sqlite3'],
   banner: {
     js: [
-      "import {createRequire as looprigCreateRequire} from 'node:module';",
-      'const require = looprigCreateRequire(import.meta.url);',
+      "import {createRequire as lilcaddieCreateRequire} from 'node:module';",
+      'const require = lilcaddieCreateRequire(import.meta.url);',
     ].join('\n'),
   },
   legalComments: 'none',

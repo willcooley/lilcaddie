@@ -1,6 +1,6 @@
-# looprig — instructions for agents
+# lilcaddie — instructions for agents
 
-looprig is the control plane for coding agents: loop state, gates,
+lilcaddie is the control plane for coding agents: loop state, gates,
 routing and memory held in SQLite **outside** the agent harness, so the same
 work continues across Claude Code, Codex, OpenCode and Gemini CLI.
 
@@ -8,9 +8,9 @@ work continues across Claude Code, Codex, OpenCode and Gemini CLI.
 adapters, `sync`, `setup`, the flows and the viewer exist; the sandbox is
 built, its MCP server has served one real session from a container, and
 Claude Code has worked inside it, in a throwaway repository on Windows; no
-other harness has. The autonomous driver (`looprig run`) is built for the
+other harness has. The autonomous driver (`lilcaddie run`) is built for the
 sandbox only and has driven Claude Code there through two small loops. Read the
-status table in `README.md` before assuming a feature exists. Each package
+status table in `docs/GUIDE.md` before assuming a feature exists. Each package
 has a README saying what it is for and how to add to it, and so does each
 folder of the engine; read the one for the code you are changing.
 `docs/README.md` lists them.
@@ -28,8 +28,8 @@ do/don't examples from this codebase. Lint errors carry the rule id (`[D1]`).
 pnpm install          # no C++ toolchain needed; better-sqlite3 ships prebuilt binaries
 pnpm verify           # build + typecheck + lint + test (Turborepo), then format check
 pnpm format           # Prettier owns formatting; never format by hand
-pnpm --filter @looprig/core test
-pnpm --filter @looprig/core db:generate   # after editing src/store/schema.ts
+pnpm --filter @lilcaddie/core test
+pnpm --filter @lilcaddie/core db:generate   # after editing src/store/schema.ts
 ```
 
 ## The rules you may not break
@@ -51,7 +51,7 @@ pnpm --filter @looprig/core db:generate   # after editing src/store/schema.ts
    types from zod schemas, unions from `as const` tuples. (R1)
 9. **Named exports only**; `interface` for shapes; `readonly` by default; no
    `any`, no `!`. (G1, G3, G7)
-10. **Errors are prompts**: `LooprigError` with a `code` and a `hint` saying
+10. **Errors are prompts**: `LilCaddieError` with a `code` and a `hint` saying
     what to do next; keep the `cause`. (D6)
 
 ## Ask the user first
@@ -64,12 +64,12 @@ pnpm --filter @looprig/core db:generate   # after editing src/store/schema.ts
 ## Layout
 
 ```
-apps/mcp                     the MCP server (`looprig-mcp`), built on the official SDK
-apps/cli                     the command line (`looprig`); the human-only commands live here
+apps/mcp                     the MCP server (`lilcaddie-mcp`), built on the official SDK
+apps/cli                     the command line (`lilcaddie`); the human-only commands live here
 packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env, text, the theme
 packages/core                the engine: store, loops, gates, orchestrator, memory, artifacts
 packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode; sync, setup, flows
-packages/viewer              the live web viewer (`looprig view`): server, JSON API, and a React app
+packages/viewer              the live web viewer (`lilcaddie view`): server, JSON API, and a React app
 packages/testing             mechanical helpers shared by the test suites (private)
 packages/typescript-config   the one tsconfig every package extends
 packages/oxlint-config       the one Oxlint config every package extends, and its two local rules
@@ -78,7 +78,7 @@ docs/ENGINEERING.md          the rules
 docs/ARCHITECTURE.md         the design, and what is built versus only designed
 docs/ROADMAP.md              agreed work that is not built, in order
 docs/design/reference-js     leftover notes from the first draft (do not import)
-site/index.html              the project's web page (GitHub Pages); keep it true to README.md
+site/index.html              the project's web page (GitHub Pages); keep it true to docs/GUIDE.md
 site/docs.html               the guide, written from packages/viewer/src/docs; never edit it by hand
 site/run-graph.js            the run's graph on the web page, bundled from the viewer's drawing code; never edit it by hand
 CONTRIBUTING.md              setup, where things go, what to ask first

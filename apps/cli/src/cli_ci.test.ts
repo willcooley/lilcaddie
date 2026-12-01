@@ -6,11 +6,11 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   exitWith,
   printThenExit,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {ciSummary} from './commands/ci.js';
@@ -33,7 +33,7 @@ const write = (relative: string, content: unknown): void => {
 };
 
 function writeProject(command: string): void {
-  write('.looprig/loops/change.json', {
+  write('.lilcaddie/loops/change.json', {
     name: 'change',
     phases: [
       {
@@ -61,8 +61,8 @@ function writeProject(command: string): void {
 }
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-ci-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-ci-'));
+  clearLilCaddieEnv();
   git('init', '-q', '-b', 'main');
 });
 
@@ -84,7 +84,7 @@ const ci = (...argv: string[]) =>
 
 const parsed = (out: string): unknown => JSON.parse(out) as unknown;
 
-describe('looprig ci', () => {
+describe('lilcaddie ci', () => {
   it('passes a change whose repository-only gates pass, running each once', async () => {
     writeProject(printThenExit('tests ran', 0));
     write('src/b.txt', 'more\n');
@@ -93,7 +93,7 @@ describe('looprig ci', () => {
 
     expect(result.code).toBe(EXIT_OK);
     expect(parsed(result.out)).toMatchObject({
-      schema: 'looprig.ci/1',
+      schema: 'lilcaddie.ci/1',
       outcome: 'judged',
       pass: true,
       gates: [
@@ -122,7 +122,7 @@ describe('looprig ci', () => {
   it('runs nothing when the change alters what would judge it', async () => {
     const marker = path.join(root, 'ran.txt');
     writeProject(exitWith(1));
-    write('.looprig/loops/change.json', {
+    write('.lilcaddie/loops/change.json', {
       name: 'change',
       phases: [
         {
@@ -138,20 +138,23 @@ describe('looprig ci', () => {
     expect(parsed(result.out)).toMatchObject({
       outcome: 'definitions-changed',
       pass: false,
-      changed: ['.looprig/loops/change.json'],
+      changed: ['.lilcaddie/loops/change.json'],
     });
     expect(fs.existsSync(marker)).toBe(false);
   });
 
   it('counts a new, uncommitted custom gate as a change to what judges', async () => {
     writeProject(exitWith(0));
-    write('.looprig/gates/extra.mjs', 'export default () => ({pass: true});\n');
+    write(
+      '.lilcaddie/gates/extra.mjs',
+      'export default () => ({pass: true});\n'
+    );
 
     const result = await ci('--trust-base', '--json');
 
     expect(parsed(result.out)).toMatchObject({
       outcome: 'definitions-changed',
-      changed: ['.looprig/gates/extra.mjs'],
+      changed: ['.lilcaddie/gates/extra.mjs'],
     });
   });
 
@@ -212,11 +215,11 @@ describe('looprig ci', () => {
 
     await ci('--trust-base');
 
-    expect(fs.existsSync(path.join(root, '.looprig', 'state'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
   });
 
   it('refuses a loop with nothing to judge from the repository', async () => {
-    write('.looprig/loops/change.json', {
+    write('.lilcaddie/loops/change.json', {
       name: 'change',
       phases: [{id: 'only', gates: [{type: 'approval'}]}],
     });
@@ -266,6 +269,6 @@ describe('looprig ci', () => {
     await ci('--trust-base', '--summary', file);
     const written = fs.readFileSync(file, 'utf8');
     expect(written.startsWith('earlier step\n')).toBe(true);
-    expect(written).toMatch(/## looprig: `change` passed/);
+    expect(written).toMatch(/## lilcaddie: `change` passed/);
   });
 });

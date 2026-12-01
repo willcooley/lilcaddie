@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {errorChain, isLooprigError} from '@looprig/shared';
+import {errorChain, isLilCaddieError} from '@lilcaddie/shared';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
 import {
@@ -30,7 +30,7 @@ function rejection(input: unknown): string {
   } catch (error) {
     caught = error;
   }
-  expect(isLooprigError(caught, 'E_INVALID_DEFINITION')).toBe(true);
+  expect(isLilCaddieError(caught, 'E_INVALID_DEFINITION')).toBe(true);
   return errorChain(caught);
 }
 

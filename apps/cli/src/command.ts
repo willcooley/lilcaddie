@@ -13,14 +13,14 @@ import {
   type Engine,
   type GateResult,
   type ProjectRecord,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
   ENV,
   agentEnvMarker,
   firstLine,
   inSandbox,
   readEnv,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
@@ -76,7 +76,7 @@ export function unsyncable(io: CliIo, root: string): string | null {
 }
 
 export const SYNC_AFTER_TRUST =
-  'Read them, run `looprig trust`, then `looprig sync` writes them out.';
+  'Read them, run `lilcaddie trust`, then `lilcaddie sync` writes them out.';
 
 export function isHumanOnly(command: CommandBase): boolean {
   return command.signs === true || command.humanOnly === true;

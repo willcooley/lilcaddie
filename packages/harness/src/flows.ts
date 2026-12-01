@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   PROJECT_DIR,
   errorChain,
@@ -13,7 +13,7 @@ import {
   stripBom,
   toPosix,
   walkFiles,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {findProgram} from './detect.js';
 
@@ -22,17 +22,17 @@ const NOT_INSTALLED: ReadonlySet<string> = new Set([MANIFEST, 'README.md']);
 const CODE_FILE = /\.[cm]?[jt]s$/;
 const FLOW_FOLDERS = ['loops', 'gates', 'skills', 'commands', 'artifacts'];
 
-export const SHIPPED_PREFIX = 'looprig-';
+export const SHIPPED_PREFIX = 'lilcaddie-';
 
 export function shippedCommand(name: string): string {
   return `/${SHIPPED_PREFIX}${name}`;
 }
 
 const RENAMED: Readonly<Record<string, string>> = {
-  'looprig-next': 'loop-next',
-  'looprig-status': 'loop-status',
-  'looprig-audit': 'loop-audit',
-  'looprig-create': 'loop-create',
+  'lilcaddie-next': 'loop-next',
+  'lilcaddie-status': 'loop-status',
+  'lilcaddie-audit': 'loop-audit',
+  'lilcaddie-create': 'loop-create',
 };
 
 export function earlierName(relative: string): string | null {
@@ -81,7 +81,7 @@ export interface FlowInstall {
 }
 
 function invalid(label: string, problem: string, hint: string): never {
-  throw new LooprigError(`${label}: ${problem}`, {
+  throw new LilCaddieError(`${label}: ${problem}`, {
     code: 'E_INVALID_DEFINITION',
     hint,
   });
@@ -141,7 +141,7 @@ export function findFlow(nameOrPath: string, cwd: string): Flow {
   const known = listFlows()
     .map(flow => flow.manifest.name)
     .join(', ');
-  throw new LooprigError(`There is no flow "${nameOrPath}".`, {
+  throw new LilCaddieError(`There is no flow "${nameOrPath}".`, {
     code: 'E_NOT_FOUND',
     hint: `Built-in flows: ${known || '(none)'}. Or give the path of a folder that holds ${MANIFEST}.`,
   });
@@ -165,7 +165,7 @@ export function installFlow(
     key => !Object.hasOwn(declared, key)
   );
   if (unknown.length > 0) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Flow "${flow.manifest.name}" has no variable ${unknown.map(key => `"${key}"`).join(', ')}.`,
       {
         code: 'E_INVALID_INPUT',
@@ -250,7 +250,7 @@ export function installFlow(
     else conflicts.push(relative);
   }
   if (conflicts.length > 0) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Installing "${flow.manifest.name}" would replace ${conflicts.length} file(s) that differ from the flow's:\n${conflicts
         .map(file => `  ${file}`)
         .join('\n')}`,
@@ -373,7 +373,7 @@ export function missingPrograms(
 
 export function scaffoldFlow(root: string, name: string): string[] {
   if (!NAME_PATTERN.test(name)) {
-    throw new LooprigError(`"${name}" cannot be a flow name.`, {
+    throw new LilCaddieError(`"${name}" cannot be a flow name.`, {
       code: 'E_INVALID_INPUT',
       hint: 'Use lower case, digits and hyphens, e.g. bugfix.',
     });
@@ -411,18 +411,18 @@ export function scaffoldFlow(root: string, name: string): string[] {
     [`${PROJECT_DIR}/loops/${name}.json`, `${JSON.stringify(loop, null, 2)}\n`],
     [
       `${PROJECT_DIR}/skills/${name}-plan/SKILL.md`,
-      `---\nname: ${name}-plan\ndescription: "Use when a looprig ${name} run is in its plan phase."\n---\n\n# Plan\n\nSay how to do this phase well: the steps, what good looks like, and what\nto hand to the next phase. The agent reads this when the phase begins.\n`,
+      `---\nname: ${name}-plan\ndescription: "Use when a lilcaddie ${name} run is in its plan phase."\n---\n\n# Plan\n\nSay how to do this phase well: the steps, what good looks like, and what\nto hand to the next phase. The agent reads this when the phase begins.\n`,
     ],
     [
       `${PROJECT_DIR}/commands/${name}.md`,
-      `---\ndescription: "Start a ${name} run through looprig"\n---\nStart a looprig run of the \`${name}\` loop for: $ARGUMENTS\n\nCall \`loop_status\` first. If no run is live, call \`loop_start\` with loop\n\`${name}\` and that goal, then do each phase and call \`loop_advance\`.\n`,
+      `---\ndescription: "Start a ${name} run through lilcaddie"\n---\nStart a lilcaddie run of the \`${name}\` loop for: $ARGUMENTS\n\nCall \`loop_status\` first. If no run is live, call \`loop_start\` with loop\n\`${name}\` and that goal, then do each phase and call \`loop_advance\`.\n`,
     ],
   ]);
   const existing = [...files.keys()].filter(file =>
     fs.existsSync(path.join(root, file))
   );
   if (existing.length > 0) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `A flow named "${name}" would replace: ${existing.join(', ')}.`,
       {
         code: 'E_SYNC_CONFLICT',

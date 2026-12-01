@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {compileGlob, stripBom} from '@looprig/shared';
+import {compileGlob, stripBom} from '@lilcaddie/shared';
 
 export const MAX_MANIFEST_BYTES = 512_000;
 const MAX_MANIFEST_LINE_CHARS = 2_000;

@@ -71,7 +71,7 @@ which is what `conformance` checks the table against.
 
 It starts no run. `Engine.startWork` (human-only) claims a piece and makes
 its git worktree with `addWorktree` in `../orchestrator/worktree.ts`: the
-one git command looprig runs that writes, never sent to a runner, with the
+one git command lilcaddie runs that writes, never sent to a runner, with the
 repository's hooks and filters off. An agent claims with `claimWork` and
 makes its own worktree.
 
@@ -80,6 +80,6 @@ bundle (`../engine/bundle.ts`): `Engine.finishWorkOnBundle` closes work on
 one that holds and whose run completed, and lets an agent do so only when
 the bundle carries a signature of an approver this project enrolls.
 
-A worktree does not ask for `looprig trust` again while its definitions are
+A worktree does not ask for `lilcaddie trust` again while its definitions are
 exactly those of a repository the person trusts, and that repository's own
 git lists it (`vouchedFor` in `../project/trust.ts`).

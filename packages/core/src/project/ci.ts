@@ -1,4 +1,4 @@
-import {LooprigError, agentEnvMarker, canonicalJson} from '@looprig/shared';
+import {LilCaddieError, agentEnvMarker, canonicalJson} from '@lilcaddie/shared';
 
 import {statelessGateSchema, type Gate, type Loop} from '../loop/definition.js';
 import {
@@ -88,18 +88,18 @@ export async function judgeChange(
 ): Promise<CiVerdict> {
   const marker = agentEnvMarker();
   if (marker !== undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Refusing to judge a change this way from inside an agent process (${marker} is set).`,
       {
         code: 'E_HUMAN_ONLY',
-        hint: 'This runs a repository’s gates on the say-so of a branch, not of a person, and is for a CI job. Here, use loop_advance or `looprig check`: they run the gates once a person has run `looprig trust`.',
+        hint: 'This runs a repository’s gates on the say-so of a branch, not of a person, and is for a CI job. Here, use loop_advance or `lilcaddie check`: they run the gates once a person has run `lilcaddie trust`.',
       }
     );
   }
   const project = loadProject(start);
   const loop = project.loops.get(options.loop);
   if (loop === undefined) {
-    throw new LooprigError(`There is no loop "${options.loop}".`, {
+    throw new LilCaddieError(`There is no loop "${options.loop}".`, {
       code: 'E_NOT_FOUND',
       hint: `Loops here: ${[...project.loops.keys()].sort().join(', ') || 'none'}.`,
     });
@@ -107,15 +107,15 @@ export async function judgeChange(
   if (options.trustBase !== true) {
     const problem = trustProblem(project.root);
     if (problem !== null) {
-      throw new LooprigError(`Nothing was run. ${problem}`, {
+      throw new LilCaddieError(`Nothing was run. ${problem}`, {
         code: 'E_UNTRUSTED',
-        hint: `On your own machine: read what its loops and gates would run, then run \`looprig trust\`. On a CI runner, where nobody can: pass --trust-base, which runs them because they are exactly what "${options.base}" has.`,
+        hint: `On your own machine: read what its loops and gates would run, then run \`lilcaddie trust\`. On a CI runner, where nobody can: pass --trust-base, which runs them because they are exactly what "${options.base}" has.`,
       });
     }
   }
   const changed = changedFromRef(project.root, options.base, DEFINITION_PATHS);
   if (changed === null) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `The definitions could not be compared with "${options.base}".`,
       {
         code: 'E_INVALID_INPUT',
@@ -133,7 +133,7 @@ export async function judgeChange(
   }
   const {toJudge, unjudged} = plan(loop);
   if (toJudge.length === 0) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `The loop "${loop.name}" has no gate that can be judged from the repository alone.`,
       {
         code: 'E_INVALID_INPUT',

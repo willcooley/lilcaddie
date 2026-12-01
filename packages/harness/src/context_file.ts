@@ -1,14 +1,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import type {AppContext} from '@looprig/core';
+import type {AppContext} from '@lilcaddie/core';
 import {
-  LooprigError,
+  LilCaddieError,
   lf,
   stripBom,
   writeFileWhole,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 export const CONTEXT_FILE: Readonly<Record<HarnessId, string>> = {
   claude: 'CLAUDE.md',
@@ -17,9 +17,9 @@ export const CONTEXT_FILE: Readonly<Record<HarnessId, string>> = {
   opencode: 'AGENTS.md',
 };
 
-const BEGIN = '<!-- looprig:begin';
-const END = '<!-- looprig:end -->';
-const BEGIN_LINE = `${BEGIN} — written by \`looprig setup\` and \`looprig update\`. Change what is outside these two markers, not what is between them. -->`;
+const BEGIN = '<!-- lilcaddie:begin';
+const END = '<!-- lilcaddie:end -->';
+const BEGIN_LINE = `${BEGIN} — written by \`lilcaddie setup\` and \`lilcaddie update\`. Change what is outside these two markers, not what is between them. -->`;
 
 const IMPORT_LINE = /^@(\S+\.md)[ \t]*$/gm;
 
@@ -41,9 +41,9 @@ export function contextBlock(context: AppContext | null): string {
   return [
     BEGIN_LINE,
     '',
-    '## Working here with looprig',
+    '## Working here with lilcaddie',
     '',
-    'looprig holds this repository’s loop state, gates, memory and code map outside the agent harness. Its tools come from the `looprig` MCP server.',
+    'lilcaddie holds this repository’s loop state, gates, memory and code map outside the agent harness. Its tools come from the `lilcaddie` MCP server.',
     '',
     '1. Call `loop_status` first, in every session and after any context reset. It says what to do now.',
     '2. Call `app_context` before working on the code. It says what this application is, how it is built and tested, and what earlier sessions learned about it.',
@@ -70,9 +70,9 @@ function squash(text: string): string {
 }
 
 function unpaired(file: string, problem: string): never {
-  throw new LooprigError(`${file}: ${problem}`, {
+  throw new LilCaddieError(`${file}: ${problem}`, {
     code: 'E_INVALID_DEFINITION',
-    hint: `looprig keeps one block there, from a line starting "${BEGIN}" to a line "${END}". Remove the stray marker, or both markers and what is between them, and run this again. Nothing was written.`,
+    hint: `lilcaddie keeps one block there, from a line starting "${BEGIN}" to a line "${END}". Remove the stray marker, or both markers and what is between them, and run this again. Nothing was written.`,
   });
 }
 
@@ -90,13 +90,13 @@ function withBlock(
     return {text: `${text}${gap}${block}\n`, change: 'added'};
   }
   if (begin === -1 || end === -1 || end < begin) {
-    unpaired(file, 'has one of looprig’s markers without the other.');
+    unpaired(file, 'has one of lilcaddie’s markers without the other.');
   }
   if (
     text.slice(begin + BEGIN.length).includes(BEGIN) ||
     text.slice(end + END.length).includes(END)
   ) {
-    unpaired(file, 'has more than one looprig block.');
+    unpaired(file, 'has more than one lilcaddie block.');
   }
   if (squash(text.slice(begin, end + END.length)) === squash(block)) {
     return {text, change: 'current'};

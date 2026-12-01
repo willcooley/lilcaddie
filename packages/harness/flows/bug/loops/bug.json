@@ -9,7 +9,7 @@
     {
       "id": "report",
       "title": "Bug report",
-      "skill": "looprig-bug-report",
+      "skill": "lilcaddie-bug-report",
       "instructions": "Write bug.md: the symptom, the steps to reproduce it, what happens, and what should happen as numbered criteria (AC-1, ...). Set `slug` first, then `severity` and `has_ui`. Do not look for the cause yet.",
       "outputs": {
         "slug": {
@@ -47,7 +47,7 @@
     {
       "id": "reproduce",
       "title": "Reproduce",
-      "skill": "looprig-bug-reproduce",
+      "skill": "lilcaddie-bug-reproduce",
       "instructions": "Write a test that fails because of the bug, one per expected-behaviour criterion, and list them in tests.md. Run the suite: it must FAIL. Record the failing run as evidence of kind `reproduction`. Do not fix anything yet.",
       "gates": [
         {
@@ -91,7 +91,7 @@
     {
       "id": "root-cause",
       "title": "Root cause",
-      "skill": "looprig-bug-root-cause",
+      "skill": "lilcaddie-bug-root-cause",
       "instructions": "Find why the bug happens, from the code: follow the failing test to the first wrong step. Write root-cause.md, including where else the same mistake exists. Record what you ran as evidence of kind `investigation`. Leave nothing fixed.",
       "gates": [
         {
@@ -129,7 +129,7 @@
     {
       "id": "plan",
       "title": "Plan",
-      "skill": "looprig-bug-plan",
+      "skill": "lilcaddie-bug-plan",
       "instructions": "First review the report, the reproduction and the root cause against each other. Then plan the smallest change that removes the cause, including every other place the same mistake exists: tasks as checkbox lines `- [ ] T-1 [AC-1] ...`, grouped into work units `### U-1 <name>` that each own their files, with no file in two units.",
       "gates": [
         {
@@ -166,7 +166,7 @@
     {
       "id": "fix",
       "title": "Fix",
-      "skill": "looprig-bug-fix",
+      "skill": "lilcaddie-bug-fix",
       "instructions": "Make the fix one work unit at a time, in the order plan.md gives. Where your harness has subagents, give each unit to its own subagent, restricted to that unit's files; units that do not depend on each other may run at the same time. Tick each task in plan.md only after you have checked its work. Do not edit the tests: they are protected in this phase. Set `summary` to one sentence saying what was done.",
       "protect": [
         "**/*.test.*",
@@ -224,7 +224,7 @@
     {
       "id": "run-tests",
       "title": "Run the tests",
-      "skill": "looprig-bug-run-tests",
+      "skill": "lilcaddie-bug-run-tests",
       "instructions": "Run the whole test suite, fresh. It must pass. Record the run as evidence of kind `test-run`, with the real output. A failure sends the work back.",
       "protect": [
         "**/*.test.*",
@@ -261,7 +261,7 @@
     {
       "id": "review",
       "title": "Code review",
-      "skill": "looprig-bug-review",
+      "skill": "lilcaddie-bug-review",
       "instructions": "Review the change as someone who did not write it. Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open; `changes` sends the work back.",
       "outputs": {
         "review_verdict": {
@@ -326,7 +326,7 @@
     {
       "id": "security",
       "title": "Security review",
-      "skill": "looprig-bug-security",
+      "skill": "lilcaddie-bug-security",
       "instructions": "Review this change for security: a short threat model, one row for each OWASP Top 10:2025 category (A01 to A10), and the security scanners the loop file sets. Write security.md and record the scan output as evidence of kind `security-scan`. Set `security_verdict` to `pass` only if no Critical or High finding is open; `fail` sends the work back.",
       "outputs": {
         "security_verdict": {
@@ -415,7 +415,7 @@
     {
       "id": "accessibility",
       "title": "Accessibility check",
-      "skill": "looprig-bug-accessibility",
+      "skill": "lilcaddie-bug-accessibility",
       "instructions": "If the work has no user interface (`has_ui` is false), set `accessibility_verdict` to `not-applicable`, record evidence of kind `accessibility-check` saying so, and advance. Otherwise check every screen this change touches against WCAG 2.2 level AA: run the accessibility tool (axe-core, Pa11y or Lighthouse) on each, go through each with the keyboard alone, and read what each tells a screen reader. Write accessibility.md, record the tool output as evidence of kind `accessibility-check`, and set `accessibility_verdict` to `pass` only if no Critical or High finding is open; `fail` sends the work back.",
       "outputs": {
         "accessibility_verdict": {
@@ -487,7 +487,7 @@
     {
       "id": "verify",
       "title": "Visual and functional verification",
-      "skill": "looprig-bug-verify",
+      "skill": "lilcaddie-bug-verify",
       "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`.",
       "gates": [
         {
@@ -546,7 +546,7 @@
     {
       "id": "audit",
       "title": "Final audit",
-      "skill": "looprig-bug-audit",
+      "skill": "lilcaddie-bug-audit",
       "instructions": "Check the fix against everything written before it: the report, the reproduction, the root cause, the plan, the review and the verification. Write audit.md with one row per expected-behaviour criterion. Set `audit_verdict` to `pass` only if every criterion is met with evidence and the cause, not only the symptom, is gone.",
       "artifacts": ["bug-report"],
       "outputs": {
@@ -608,7 +608,7 @@
     {
       "id": "ship",
       "title": "Shipping approval",
-      "skill": "looprig-bug-ship",
+      "skill": "lilcaddie-bug-ship",
       "instructions": "The work is finished and audited. Summarize it for the person who will approve it, pointing at report.md, then end your turn. Only a human approves shipping.",
       "artifacts": ["bug-report"],
       "gates": [

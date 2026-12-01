@@ -3,19 +3,19 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject} from '@looprig/core';
-import {ENV, type HarnessId} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {openProject} from '@lilcaddie/core';
+import {ENV, type HarnessId} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {handleHook} from './hooks.js';
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hooks-files-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hooks-files-'));
+  clearLilCaddieEnv();
   vi.stubEnv(ENV.now, '2026-01-01T00:00:00.000Z');
-  writeFixture(root, '.looprig/loops/easy.json', {
+  writeFixture(root, '.lilcaddie/loops/easy.json', {
     name: 'easy',
     phases: [{id: 'do'}],
   });
@@ -63,7 +63,7 @@ describe('a write to a file another agent reserved', () => {
     expect(refused).toContain('2026-01-01T01:00:00.000Z');
     expect(refused).toContain('Reworking invoices');
     expect(refused).toContain('agent_send');
-    expect(refused).toContain('looprig files release');
+    expect(refused).toContain('lilcaddie files release');
   });
 
   it('is let through for the agent that reserved it, for other files, and for reading', async () => {

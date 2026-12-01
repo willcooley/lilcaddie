@@ -1,4 +1,4 @@
-import {isIdOf, oneLine, parseId, type RunId} from '@looprig/shared';
+import {isIdOf, oneLine, parseId, type RunId} from '@lilcaddie/shared';
 import * as path from 'node:path';
 import {
   APPROVERS_FILE,
@@ -15,7 +15,7 @@ import {
   signingKeyLocked,
   type Engine,
   type Project,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
   EXIT_OK,
   UsageError,
@@ -33,7 +33,7 @@ function sayIfStillEscalated(io: CliIo, engine: Engine): void {
   io.out(
     pendingDecisions.length > 0
       ? `Run ${run.id} is still escalated: ${pendingDecisions.length} more decision(s) wait.`
-      : `Run ${run.id} is still escalated. Let it continue with: looprig approve`
+      : `Run ${run.id} is still escalated. Let it continue with: lilcaddie approve`
   );
 }
 
@@ -56,7 +56,7 @@ function sayAppliedDecisions(io: CliIo, engine: Engine, runId: RunId): void {
   }
   if (applied.length > MAX_DECISIONS_SHOWN) {
     io.out(
-      `  and ${applied.length - MAX_DECISIONS_SHOWN} more: looprig ledger query --kind decision.recorded`
+      `  and ${applied.length - MAX_DECISIONS_SHOWN} more: lilcaddie ledger query --kind decision.recorded`
     );
   }
   io.out(
@@ -68,12 +68,12 @@ function sayLedgerHead(io: CliIo, engine: Engine): void {
   const tip = engine.ledgerTip();
   if (tip === null) return;
   io.out(
-    `Ledger head: #${tip.seq} ${tip.hash}. Kept outside this repository, it proves the history up to here: looprig ledger verify --expect-head ${tip.hash.slice(0, 16)}`
+    `Ledger head: #${tip.seq} ${tip.hash}. Kept outside this repository, it proves the history up to here: lilcaddie ledger verify --expect-head ${tip.hash.slice(0, 16)}`
   );
 }
 
 const UNPROTECTED_KEY_WARNING =
-  'The key has no passphrase. Anything running as you can read it, an agent included: a signature shows the key was used, not that you were there. Give it one at a terminal with: looprig key protect';
+  'The key has no passphrase. Anything running as you can read it, an agent included: a signature shows the key was used, not that you were there. Give it one at a terminal with: lilcaddie key protect';
 
 async function choosePassphrase(
   secret: (prompt: string) => Promise<string>,
@@ -114,7 +114,7 @@ function whatWouldRun(project: Project): string[] {
 
 export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   trust: {
-    usage: 'looprig trust',
+    usage: 'lilcaddie trust',
     summary:
       'Human only. Agree to run what this repository defines: its loops name commands, and its gates are code.',
     needs: 'nothing',
@@ -125,7 +125,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       const definitions = readDefinitions(root);
       if (definitions.files.length === 0) {
         io.out(
-          `${root} defines nothing under ${PROJECT_DIR}/ that looprig would run, so there is nothing to agree to.`
+          `${root} defines nothing under ${PROJECT_DIR}/ that lilcaddie would run, so there is nothing to agree to.`
         );
         return EXIT_OK;
       }
@@ -148,13 +148,13 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       );
       if (told.length > 0) {
         io.out(
-          `  ${told.length} skill and command file(s), which \`looprig sync\` copies into each harness: they become what every session there is told, and a command may carry lines a harness runs`
+          `  ${told.length} skill and command file(s), which \`lilcaddie sync\` copies into each harness: they become what every session there is told, and a command may carry lines a harness runs`
         );
       }
       recordTrust(root);
       io.out('');
       io.out(
-        'Agreed, for these files as they are now: looprig will run them for you and for an agent working here. Read them if you have not; this is the same decision as running a script someone sent you. A change to any of them is asked about again.'
+        'Agreed, for these files as they are now: lilcaddie will run them for you and for an agent working here. Read them if you have not; this is the same decision as running a script someone sent you. A change to any of them is asked about again.'
       );
       io.out(`Files: ${definitions.files.join(', ')}`);
       return EXIT_OK;
@@ -164,7 +164,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   approve: {
     signs: true,
     usage:
-      'looprig approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]',
+      'lilcaddie approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]',
     summary:
       'Human only. Approve a decision, or a run (and its pending decisions).',
     options: {note: {type: 'string'}, by: {type: 'string'}},
@@ -195,7 +195,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
 
   'break-glass': {
     usage:
-      'looprig break-glass --reason <text> [--path <glob>]... [--minutes <n>] [--by <name>] [<run-id>]',
+      'lilcaddie break-glass --reason <text> [--path <glob>]... [--minutes <n>] [--by <name>] [<run-id>]',
     summary:
       'Human only. Allow a change to the project invariants, for one run and a limited time.',
     options: {
@@ -236,7 +236,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'key init': {
-    usage: 'looprig key init [--no-passphrase]',
+    usage: 'lilcaddie key init [--no-passphrase]',
     summary:
       'Human only. Create your signing key, so what you approve is signed.',
     options: {'no-passphrase': {type: 'boolean'}},
@@ -259,11 +259,11 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       const created = createSigningKey({passphrase});
       io.out(`Created signing key ${created.keyId} at ${created.file}.`);
       io.out(
-        'Its signature counts in a repository once the key is enrolled there: run `looprig key enroll` in it.'
+        'Its signature counts in a repository once the key is enrolled there: run `lilcaddie key enroll` in it.'
       );
       io.out(
         created.locked
-          ? 'The key is protected by your passphrase. looprig asks for it at the terminal each time you approve, reject, break glass or re-pin; it cannot be given any other way, so an agent that reads the file cannot sign with it. If you forget it, the key is lost: create and enroll a new one.'
+          ? 'The key is protected by your passphrase. lilcaddie asks for it at the terminal each time you approve, reject, break glass or re-pin; it cannot be given any other way, so an agent that reads the file cannot sign with it. If you forget it, the key is lost: create and enroll a new one.'
           : UNPROTECTED_KEY_WARNING
       );
       return EXIT_OK;
@@ -271,7 +271,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'key protect': {
-    usage: 'looprig key protect',
+    usage: 'lilcaddie key protect',
     summary:
       'Human only. Give your signing key a passphrase, or change it. Needs a terminal.',
     needs: 'nothing',
@@ -279,7 +279,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
     run: async ({io}) => {
       if (readPublicKey() === null) {
         throw new UsageError(
-          'You have no signing key yet. Create one with: looprig key init'
+          'You have no signing key yet. Create one with: lilcaddie key init'
         );
       }
       if (io.secret === undefined) {
@@ -308,13 +308,13 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'key show': {
-    usage: 'looprig key show',
+    usage: 'lilcaddie key show',
     summary: 'Print your public signing key.',
     needs: 'nothing',
     run: ({io}) => {
       const mine = readPublicKey();
       if (mine === null) {
-        io.out('You have no signing key. Create one with: looprig key init');
+        io.out('You have no signing key. Create one with: lilcaddie key init');
         return EXIT_OK;
       }
       io.out(
@@ -326,7 +326,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'key enroll': {
-    usage: 'looprig key enroll [--name <name>]',
+    usage: 'lilcaddie key enroll [--name <name>]',
     summary:
       'Human only. Enroll your signing key in this repository: from now on its approvals must be signed.',
     options: {name: {type: 'string'}},
@@ -336,7 +336,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       const mine = readPublicKey();
       if (mine === null) {
         throw new UsageError(
-          'You have no signing key yet. Create one first with: looprig key init'
+          'You have no signing key yet. Create one first with: lilcaddie key init'
         );
       }
       const directory = path.join(findProjectRoot(io.cwd), PROJECT_DIR);
@@ -352,7 +352,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       );
       if (added) {
         io.out(
-          'From now on `looprig conformance` (C09) fails for an approval, rejection, break-glass or re-pin that is not signed by an enrolled key. A run in progress will stop until you `looprig repin` it: who may sign is part of what a run is held to.'
+          'From now on `lilcaddie conformance` (C09) fails for an approval, rejection, break-glass or re-pin that is not signed by an enrolled key. A run in progress will stop until you `lilcaddie repin` it: who may sign is part of what a run is held to.'
         );
       }
       return EXIT_OK;
@@ -360,7 +360,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   repin: {
-    usage: 'looprig repin [<run-id>] [--note <text>] [--by <name>]',
+    usage: 'lilcaddie repin [<run-id>] [--note <text>] [--by <name>]',
     summary:
       'Human only. Accept, for one run, a change to the policy, the invariants or a custom gate.',
     options: {note: {type: 'string'}, by: {type: 'string'}},
@@ -383,7 +383,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   reject: {
-    usage: 'looprig reject <decision-id> [--note <text>] [--by <name>]',
+    usage: 'lilcaddie reject <decision-id> [--note <text>] [--by <name>]',
     summary: 'Human only. Reject a pending decision.',
     options: {note: {type: 'string'}, by: {type: 'string'}},
     needs: 'project',

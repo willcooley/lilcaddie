@@ -9,7 +9,7 @@ import type {
 import {screenshotAddress} from './client.js';
 import {clockTime} from './format.js';
 import {Section, ToneBadge} from './kit.js';
-import type {Tone} from '@looprig/shared/theme';
+import type {Tone} from '@lilcaddie/shared/theme';
 import {count} from './story.js';
 
 const SEVERITY_WORDS: Readonly<Record<FindingSeverity, string>> = {
@@ -80,8 +80,8 @@ function Shot({
           </span>
           <span className="text-sm text-tertiary">
             {shot.source === 'check'
-              ? 'Opened by looprig when the checks ran'
-              : 'Listed by the agent; looprig did not check it'}
+              ? 'Opened by lilcaddie when the checks ran'
+              : 'Listed by the agent; lilcaddie did not check it'}
             {shot.phase !== '' && `, in “${shot.phase}”`}
           </span>
           <code className="text-xs break-all text-tertiary">{shot.file}</code>

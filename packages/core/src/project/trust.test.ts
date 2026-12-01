@@ -4,13 +4,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError, type ErrorCode} from '@looprig/shared';
+import {ENV, isLilCaddieError, type ErrorCode} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   exitWith,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {openProject, type OpenProject} from './project.js';
 import {readDefinitions, recordTrust, trustProblem} from './trust.js';
@@ -24,11 +24,11 @@ const sessions: OpenProject[] = [];
 const MARK = 'echo ran> RAN';
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-trust-'));
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-trust-home-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-trust-'));
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-trust-home-'));
+  clearLilCaddieEnv();
   vi.stubEnv(ENV.home, home);
-  writeFixture(root, '.looprig/loops/build.json', {
+  writeFixture(root, '.lilcaddie/loops/build.json', {
     name: 'build',
     phases: [
       {
@@ -38,11 +38,11 @@ beforeEach(() => {
       },
     ],
   });
-  writeFixture(root, '.looprig/artifacts/note.json', {
+  writeFixture(root, '.lilcaddie/artifacts/note.json', {
     output: 'NOTE.md',
     template: 'note.md',
   });
-  writeFixture(root, '.looprig/artifacts/note.md', 'Run {{run.id}}.\n');
+  writeFixture(root, '.lilcaddie/artifacts/note.md', 'Run {{run.id}}.\n');
 });
 
 afterEach(() => {
@@ -62,7 +62,7 @@ async function codeOf(work: () => unknown): Promise<ErrorCode | undefined> {
   try {
     await work();
   } catch (error) {
-    return isLooprigError(error) ? error.code : undefined;
+    return isLilCaddieError(error) ? error.code : undefined;
   }
   return undefined;
 }
@@ -97,7 +97,7 @@ describe('what a repository defines', () => {
     expect((await engine.advance()).outcome).toBe('completed');
     expect(ran()).toBe(true);
 
-    writeFixture(root, '.looprig/loops/build.json', {
+    writeFixture(root, '.lilcaddie/loops/build.json', {
       name: 'build',
       phases: [{id: 'work', gates: [{type: 'command', run: exitWith(0)}]}],
     });
@@ -108,7 +108,7 @@ describe('what a repository defines', () => {
   });
 
   it('is not routed for real either: a route may run a command and start a loop', async () => {
-    writeFixture(root, '.looprig/orchestrator.json', {
+    writeFixture(root, '.lilcaddie/orchestrator.json', {
       routes: [
         {id: 'go', when: {gate: {type: 'command', run: MARK}}, to: 'build'},
       ],
@@ -123,27 +123,27 @@ describe('what a repository defines', () => {
   it('counts the files that decide what is run, and no others', () => {
     const before = readDefinitions(root);
     expect(before.files).toEqual([
-      '.looprig/artifacts/note.json',
-      '.looprig/artifacts/note.md',
-      '.looprig/loops/build.json',
+      '.lilcaddie/artifacts/note.json',
+      '.lilcaddie/artifacts/note.md',
+      '.lilcaddie/loops/build.json',
     ]);
-    writeFixture(root, '.looprig/state/note.txt', 'x');
-    writeFixture(root, '.looprig/reports/r_1.md', 'x');
+    writeFixture(root, '.lilcaddie/state/note.txt', 'x');
+    writeFixture(root, '.lilcaddie/reports/r_1.md', 'x');
     expect(readDefinitions(root).digest).toBe(before.digest);
     for (const [file, content] of [
-      ['.looprig/gates/extra.mjs', 'export default () => ({pass: true});\n'],
-      ['.looprig/skills/x/SKILL.md', '# x\n'],
-      ['.looprig/commands/x.md', 'Do x.\n'],
-      ['.looprig/config.json', {policy: {retry: 9}}],
-      ['.looprig/approvers.json', {approvers: []}],
-      ['.looprig/orchestrator.json', {routes: [{id: 'go', to: 'build'}]}],
+      ['.lilcaddie/gates/extra.mjs', 'export default () => ({pass: true});\n'],
+      ['.lilcaddie/skills/x/SKILL.md', '# x\n'],
+      ['.lilcaddie/commands/x.md', 'Do x.\n'],
+      ['.lilcaddie/config.json', {policy: {retry: 9}}],
+      ['.lilcaddie/approvers.json', {approvers: []}],
+      ['.lilcaddie/orchestrator.json', {routes: [{id: 'go', to: 'build'}]}],
     ] as const) {
       const digest = readDefinitions(root).digest;
       writeFixture(root, file, content);
       expect(readDefinitions(root).digest, file).not.toBe(digest);
     }
     const digest = readDefinitions(root).digest;
-    const template = path.join(root, '.looprig/artifacts/note.md');
+    const template = path.join(root, '.lilcaddie/artifacts/note.md');
     fs.writeFileSync(template, 'Run {{run.id}}.\r\n');
     expect(readDefinitions(root).digest).toBe(digest);
   });
@@ -151,14 +151,20 @@ describe('what a repository defines', () => {
   it('is agreed to for one repository, in the person’s own directory', () => {
     recordTrust(root);
     expect(fs.existsSync(path.join(home, 'trusted.json'))).toBe(true);
-    expect(fs.existsSync(path.join(root, '.looprig', 'trusted.json'))).toBe(
+    expect(fs.existsSync(path.join(root, '.lilcaddie', 'trusted.json'))).toBe(
       false
     );
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-other-'));
+    const elsewhere = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'lilcaddie-other-')
+    );
     try {
-      fs.cpSync(path.join(root, '.looprig'), path.join(elsewhere, '.looprig'), {
-        recursive: true,
-      });
+      fs.cpSync(
+        path.join(root, '.lilcaddie'),
+        path.join(elsewhere, '.lilcaddie'),
+        {
+          recursive: true,
+        }
+      );
       expect(trustProblem(elsewhere)).toContain('Nobody has yet agreed');
     } finally {
       fs.rmSync(elsewhere, {recursive: true, force: true});
@@ -168,9 +174,9 @@ describe('what a repository defines', () => {
   });
 
   it('asks nothing of a repository that defines nothing, or of code that made the definitions itself', async () => {
-    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-bare-'));
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-bare-'));
     try {
-      fs.mkdirSync(path.join(bare, '.looprig'));
+      fs.mkdirSync(path.join(bare, '.lilcaddie'));
       expect(trustProblem(bare)).toBeNull();
     } finally {
       fs.rmSync(bare, {recursive: true, force: true});
@@ -220,7 +226,7 @@ describe('a worktree of a repository a person trusts', () => {
 
   it('is asked about once any definition in it differs', () => {
     recordTrust(root);
-    writeFixture(worktree, '.looprig/loops/build.json', {
+    writeFixture(worktree, '.lilcaddie/loops/build.json', {
       name: 'build',
       phases: [{id: 'work', gates: [{type: 'command', run: 'echo other'}]}],
     });
@@ -230,9 +236,9 @@ describe('a worktree of a repository a person trusts', () => {
 
   it('is vouched for by the trusted repository’s own git, not by its own say-so', () => {
     recordTrust(root);
-    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-copy-'));
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-copy-'));
     try {
-      fs.cpSync(path.join(root, '.looprig'), path.join(copy, '.looprig'), {
+      fs.cpSync(path.join(root, '.lilcaddie'), path.join(copy, '.lilcaddie'), {
         recursive: true,
       });
       git(copy, 'init', '-q', '-b', 'main');

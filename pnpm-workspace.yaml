@@ -20,7 +20,7 @@ catalog:
 
 # drizzle-kit still loads its configuration through @esbuild-kit, which asks
 # for esbuild 0.18: the version with GHSA-67mh-4wv8-2f99 (its development
-# server answers any web page). looprig never starts that server, but the
+# server answers any web page). lilcaddie never starts that server, but the
 # version is held to the one drizzle-kit itself already uses, so that there
 # is no vulnerable copy to reach. Remove this when drizzle-kit drops
 # @esbuild-kit.
@@ -39,7 +39,7 @@ onlyBuiltDependencies:
 
 # Recorded as an explicit decision so `pnpm install` does not warn about it.
 #
-# The tree-sitter grammar packages are here for the same reason: looprig reads
+# The tree-sitter grammar packages are here for the same reason: lilcaddie reads
 # only the prebuilt .wasm each one ships, never the native addon their install
 # script would compile.
 ignoredBuiltDependencies:

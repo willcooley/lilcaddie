@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError} from '@looprig/shared';
-import {thrownBy, writeFixture} from '@looprig/testing';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {describeStatus, relevantMemories} from '../engine/describe.js';
 import {Engine} from '../engine/engine.js';
@@ -22,8 +22,8 @@ let store: Store;
 let engine: Engine;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-profile-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-profile-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
   engine = new Engine({store, root, loops: new Map()});
 });
 
@@ -350,7 +350,7 @@ describe('the application context', () => {
       'app_context shows all of it: every package, what imports what, and the notes in full.',
       '',
     ]);
-    expect(status).toContain('# looprig — no run');
+    expect(status).toContain('# lilcaddie — no run');
     expect(status).toContain('**acme** — 2 packages (npm): packages/core.');
   });
 
@@ -453,7 +453,7 @@ describe('recallByKeyPrefix', () => {
   it('refuses a prefix that could not start a key, so no wildcard reaches the query', () => {
     const error = thrownBy(() => recallByKeyPrefix(store.db, '%'));
 
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('leaves out a superseded note and one in another scope', () => {

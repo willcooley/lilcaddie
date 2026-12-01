@@ -92,9 +92,9 @@ export function eventSentence(kind: string, payload: string): string {
       return gatesSentence(fields);
     case 'decision.made':
       return withDetail(
-        `looprig decided to ${text(fields, 'action') ?? 'go on'}`,
+        `lilcaddie decided to ${text(fields, 'action') ?? 'go on'}`,
         reason,
-        'looprig decided what happens next.'
+        'lilcaddie decided what happens next.'
       );
     case 'decision.recorded': {
       const question = text(fields, 'question');

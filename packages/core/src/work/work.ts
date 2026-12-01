@@ -2,7 +2,7 @@ import {and, asc, eq, inArray} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   canonicalJson,
   isIdOf,
@@ -13,7 +13,7 @@ import {
   withoutSecrets,
   type RunId,
   type WorkId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {appendEvent} from '../store/ledger.js';
 import {
@@ -128,9 +128,9 @@ function toItem(conn: Conn, row: WorkItemRow, now: string): WorkItem {
 function requireWork(conn: Conn, id: WorkId): WorkItemRow {
   const row = conn.select().from(workItems).where(eq(workItems.id, id)).get();
   if (row === undefined) {
-    throw new LooprigError(`There is no work ${id}.`, {
+    throw new LilCaddieError(`There is no work ${id}.`, {
       code: 'E_NOT_FOUND',
-      hint: 'List the queue with `looprig work list --all`.',
+      hint: 'List the queue with `lilcaddie work list --all`.',
     });
   }
   return row;
@@ -147,10 +147,13 @@ function swap(
     .where(and(eq(workItems.id, row.id), eq(workItems.version, row.version)))
     .run();
   if (changed.changes !== 1) {
-    throw new LooprigError(`Work ${row.id} changed while this was deciding.`, {
-      code: 'E_CONCURRENT',
-      hint: 'Someone else got there first. Read the queue again: `looprig work list`.',
-    });
+    throw new LilCaddieError(
+      `Work ${row.id} changed while this was deciding.`,
+      {
+        code: 'E_CONCURRENT',
+        hint: 'Someone else got there first. Read the queue again: `lilcaddie work list`.',
+      }
+    );
   }
 }
 
@@ -174,11 +177,11 @@ export function addWork(
   );
   const unknown = dependsOn.filter(id => !known.has(id));
   if (unknown.length > 0) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `It cannot wait on work that is not in the queue: ${unknown.join(', ')}.`,
       {
         code: 'E_NOT_FOUND',
-        hint: 'File that work first, or list the queue for the right id: `looprig work list --all`.',
+        hint: 'File that work first, or list the queue for the right id: `lilcaddie work list --all`.',
       }
     );
   }
@@ -214,9 +217,9 @@ export function acceptWork(
 ): void {
   const row = requireWork(tx, id);
   if (row.status !== 'proposed') {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Work ${id} is ${row.status}, not proposed: there is nothing to accept.`,
-      {code: 'E_INVALID_INPUT', hint: 'See the queue: `looprig work list`.'}
+      {code: 'E_INVALID_INPUT', hint: 'See the queue: `lilcaddie work list`.'}
     );
   }
   appendEvent(tx, {kind: 'work.accepted', actor: context.actor, payload: {id}});
@@ -239,14 +242,14 @@ export function claimWork(
     minutes < 1 ||
     minutes > MAX_CLAIM_MINUTES
   ) {
-    throw new LooprigError(`A claim cannot last ${minutes} minutes.`, {
+    throw new LilCaddieError(`A claim cannot last ${minutes} minutes.`, {
       code: 'E_INVALID_INPUT',
       hint: `Give a whole number of minutes from 1 to ${MAX_CLAIM_MINUTES} (a day). Work that takes longer claims again.`,
     });
   }
   const by = truncate(context.by.trim(), MAX_CLAIMANT_CHARS);
   if (by === '') {
-    throw new LooprigError('A claim says who holds the work.', {
+    throw new LilCaddieError('A claim says who holds the work.', {
       code: 'E_INVALID_INPUT',
       hint: 'Name who, e.g. the checkout it will be done in.',
     });
@@ -254,34 +257,34 @@ export function claimWork(
   const now = nowIso();
   const row = requireWork(tx, id);
   if (claimHolds(row, now) && row.claimedBy !== by) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Work ${id} is held by ${row.claimedBy ?? 'someone'} until ${row.claimExpires ?? 'later'}.`,
       {
         code: 'E_LEASED',
-        hint: 'Take other work: `looprig work list --ready`. A claim that runs out frees the work by itself.',
+        hint: 'Take other work: `lilcaddie work list --ready`. A claim that runs out frees the work by itself.',
       }
     );
   }
   const status = standing(row, now);
   if (status !== 'open' && !(status === 'claimed' && row.claimedBy === by)) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Work ${id} is ${status}, so it cannot be claimed.`,
       {
         code: 'E_INVALID_INPUT',
         hint:
           status === 'proposed'
-            ? 'It was filed by an agent and waits for a person: `looprig work accept` is theirs to run.'
-            : 'Take other work: `looprig work list --ready`.',
+            ? 'It was filed by an agent and waits for a person: `lilcaddie work accept` is theirs to run.'
+            : 'Take other work: `lilcaddie work list --ready`.',
       }
     );
   }
   const blockedBy = notDone(tx, dependenciesOf(row));
   if (blockedBy.length > 0) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Work ${id} waits on work that is not done: ${blockedBy.join(', ')}.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Do that first, or take other work: `looprig work list --ready`.',
+        hint: 'Do that first, or take other work: `lilcaddie work list --ready`.',
       }
     );
   }
@@ -293,11 +296,11 @@ export function claimWork(
     .filter(other => other.id !== id && claimHolds(other, now)).length;
   const limit = context.limit ?? MAX_CLAIMED;
   if (held >= limit) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${held} pieces of work are claimed already, and ${limit} is the most at once.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Finish or release one first: `looprig work list` shows who holds what. The limit is `work.maxClaimed` in .looprig/config.json.',
+        hint: 'Finish or release one first: `lilcaddie work list` shows who holds what. The limit is `work.maxClaimed` in .lilcaddie/config.json.',
       }
     );
   }
@@ -327,9 +330,9 @@ export function releaseWork(
 ): void {
   const row = requireWork(tx, id);
   if (row.status !== 'claimed') {
-    throw new LooprigError(`Work ${id} is ${row.status}, not claimed.`, {
+    throw new LilCaddieError(`Work ${id} is ${row.status}, not claimed.`, {
       code: 'E_INVALID_INPUT',
-      hint: 'There is no claim to release. See the queue: `looprig work list`.',
+      hint: 'There is no claim to release. See the queue: `lilcaddie work list`.',
     });
   }
   const note =
@@ -356,9 +359,9 @@ export function closeWork(
 ): void {
   const row = requireWork(tx, id);
   if (row.status === 'done' || row.status === 'dropped') {
-    throw new LooprigError(`Work ${id} is already ${row.status}.`, {
+    throw new LilCaddieError(`Work ${id} is already ${row.status}.`, {
       code: 'E_INVALID_INPUT',
-      hint: 'Nothing needs doing. See the queue: `looprig work list --all`.',
+      hint: 'Nothing needs doing. See the queue: `lilcaddie work list --all`.',
     });
   }
   if (context.runId !== undefined) {
@@ -368,17 +371,17 @@ export function closeWork(
       .where(eq(runs.id, context.runId))
       .get();
     if (run === undefined) {
-      throw new LooprigError(`This record has no run ${context.runId}.`, {
+      throw new LilCaddieError(`This record has no run ${context.runId}.`, {
         code: 'E_NOT_FOUND',
         hint: 'A run done in another checkout is in that checkout’s record, not this one: there, a person closes the work without naming a run.',
       });
     }
     if (run.status !== 'completed') {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `Run ${context.runId} is ${run.status}, not completed: it has not done the work.`,
         {
           code: 'E_INVALID_INPUT',
-          hint: 'Finish the run first: `looprig status` says what it needs.',
+          hint: 'Finish the run first: `lilcaddie status` says what it needs.',
         }
       );
     }

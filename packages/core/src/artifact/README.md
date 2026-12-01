@@ -15,8 +15,8 @@ write files; `../engine/run_artifacts.ts` does both.
 ## From records to a file
 
 ```
-.looprig/artifacts/report.json   { "output": "docs/{{run.id}}.md", "template": "report.md" }
-.looprig/artifacts/report.md     the template body
+.lilcaddie/artifacts/report.json   { "output": "docs/{{run.id}}.md", "template": "report.md" }
+.lilcaddie/artifacts/report.md     the template body
    │  parseArtifactTemplate      both the path and the body are compiled at load,
    ▼                             so a template error cannot surface mid-run
 ArtifactTemplate
@@ -26,7 +26,7 @@ ArtifactTemplate
    ▼
 renderArtifact(root, template, data)
    │  the path is rendered too, then checked: not empty, not absolute, inside the
-   │  repository, and not somewhere looprig or git depends on
+   │  repository, and not somewhere lilcaddie or git depends on
    ▼
 file written, then one artifact.rendered event carrying
    the output hash, the template hash, the data hash and the data itself
@@ -34,7 +34,7 @@ file written, then one artifact.rendered event carrying
 
 Because the event keeps the data, verification can re-render from the stored
 snapshot and compare: that proves an artifact is both reproducible and
-unedited (`looprig artifact verify`, and the `artifact` gate).
+unedited (`lilcaddie artifact verify`, and the `artifact` gate).
 
 A phase's declared artifacts are rendered just before its gates are judged,
 and once more when the run ends. An agent that edits a report to say the work
@@ -59,8 +59,8 @@ any of them would make the output depend on something that is not recorded.
 - **Never add a filter or block that reads anything but its input.** No
   dates, no environment, no files.
 - **Never write into** `.git`, into `state`, `loops`, `artifacts`, `gates`,
-  `skills`, `commands` or `schema` under `.looprig`, or directly into
-  `.looprig`. `isReservedPath` enforces
+  `skills`, `commands` or `schema` under `.lilcaddie`, or directly into
+  `.lilcaddie`. `isReservedPath` enforces
   it, without regard to case.
 - **"Unedited" ignores line endings.** Artifacts are rendered with LF, and
   git on Windows checks them out as CRLF.

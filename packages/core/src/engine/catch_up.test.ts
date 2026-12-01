@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {clearLooprigEnv} from '@looprig/testing';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {TOKENS_ACTIVITY} from '../activity/session_records.js';
 import {parseLoop, type Loop} from '../loop/definition.js';
@@ -17,9 +17,9 @@ let root: string;
 let store: Store;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-brief-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-brief-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -128,8 +128,8 @@ describe('catching up', () => {
     expect(brief.running).toMatchObject({id: run.id, status: 'escalated'});
     expect(brief.ready).toBe(1);
     expect(brief.needsYou.map(item => item.command)).toEqual([
-      `looprig approve ${run.id}`,
-      `looprig work accept ${proposed.id}`,
+      `lilcaddie approve ${run.id}`,
+      `lilcaddie work accept ${proposed.id}`,
     ]);
     expect(brief.needsYou[1]?.what).toBe('An agent proposed work: Ship it');
   });

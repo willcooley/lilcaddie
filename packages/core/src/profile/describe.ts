@@ -1,4 +1,4 @@
-import {oneLine, quoted, truncate} from '@looprig/shared';
+import {oneLine, quoted, truncate} from '@lilcaddie/shared';
 
 import type {Memory} from '../memory/memory.js';
 import {LIVE_STATUSES} from '../store/schema.js';
@@ -131,7 +131,7 @@ export function describeAppBrief(
 
 export function describeAppContext(context: AppContext | null): string {
   if (context === null) {
-    return 'No application profile has been built yet. It is built with the code map: call map_refresh, or run `looprig index`.';
+    return 'No application profile has been built yet. It is built with the code map: call map_refresh, or run `lilcaddie index`.';
   }
   const {profile} = context;
   const lines = [

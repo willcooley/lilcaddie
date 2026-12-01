@@ -5,11 +5,11 @@ import {parse as parseToml} from 'smol-toml';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {z} from 'zod';
 
-import {HARNESS_IDS, isLooprigError, sha256} from '@looprig/shared';
-import {clearLooprigEnv, thrownBy, writeFixture} from '@looprig/testing';
+import {HARNESS_IDS, isLilCaddieError, sha256} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {hookConfig, mcpEntry} from './config.js';
-import {hasLooprigHooks, installHooks, uninstallHooks} from './install.js';
+import {hasLilCaddieHooks, installHooks, uninstallHooks} from './install.js';
 import {hasMcpEntry, installMcp, uninstallMcp} from './install_mcp.js';
 import {syncHarnesses} from './sync.js';
 import {
@@ -25,9 +25,9 @@ let home: string;
 let own: string;
 
 beforeEach(() => {
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-user-install-'));
-  own = path.join(home, '.looprig');
-  clearLooprigEnv();
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-user-install-'));
+  own = path.join(home, '.lilcaddie');
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -48,7 +48,7 @@ const ARGS = ['C:/x y/apps/mcp/dist/bin.js'];
 function lockedFiles(): Record<string, string> {
   return z
     .object({files: z.record(z.string(), z.string())})
-    .parse(JSON.parse(read('.looprig/shared.lock.json'))).files;
+    .parse(JSON.parse(read('.lilcaddie/shared.lock.json'))).files;
 }
 
 describe('the MCP entry in a harness’s own settings', () => {
@@ -67,11 +67,11 @@ describe('the MCP entry in a harness’s own settings', () => {
     for (const harness of HARNESS_IDS) {
       expect(mcpEntry(harness, 'node', ARGS, 'user').verified).toBe(false);
     }
-    expect(hookConfig('claude', 'looprig', {scope: 'user'})?.verified).toBe(
+    expect(hookConfig('claude', 'lilcaddie', {scope: 'user'})?.verified).toBe(
       false
     );
     expect(mcpEntry('claude', 'node', ARGS).verified).toBe(true);
-    expect(hookConfig('claude', 'looprig')?.verified).toBe(true);
+    expect(hookConfig('claude', 'lilcaddie')?.verified).toBe(true);
   });
 
   it('is merged into a file that holds a person’s other settings, and taken out again', () => {
@@ -91,7 +91,7 @@ describe('the MCP entry in a harness’s own settings', () => {
       numStartups: 7,
       mcpServers: {
         other: {command: 'theirs'},
-        looprig: {command: 'node', args: ARGS},
+        lilcaddie: {command: 'node', args: ARGS},
       },
       projects: {'/work/a': {allowedTools: []}},
     });
@@ -110,7 +110,7 @@ describe('the MCP entry in a harness’s own settings', () => {
     installMcp(home, 'codex', 'node', ARGS, 'user');
     const before = read('.codex/config.toml');
     expect(parseToml(before)).toMatchObject({
-      mcp_servers: {looprig: {command: 'node'}},
+      mcp_servers: {lilcaddie: {command: 'node'}},
     });
 
     expect(uninstallMcp(home, 'codex', 'user').change).toBe('kept');
@@ -122,7 +122,7 @@ describe('the MCP entry in a harness’s own settings', () => {
     const error = thrownBy(() =>
       installMcp(home, 'claude', 'node', ARGS, 'user')
     );
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
     expect(read('.claude.json')).toBe('{ not json');
   });
 
@@ -131,7 +131,7 @@ describe('the MCP entry in a harness’s own settings', () => {
     const error = thrownBy(() =>
       installMcp(home, 'opencode', 'node', ARGS, 'user')
     );
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
     expect(exists('.config/opencode/opencode.json')).toBe(false);
   });
 });
@@ -143,12 +143,12 @@ describe('hooks in a harness’s own settings', () => {
       hooks: {Stop: [{hooks: [{type: 'command', command: 'echo mine'}]}]},
     });
 
-    const installed = installHooks(home, 'claude', 'node "/l/looprig.js"', {
+    const installed = installHooks(home, 'claude', 'node "/l/lilcaddie.js"', {
       scope: 'user',
     });
 
     expect(installed.verified).toBe(false);
-    expect(hasLooprigHooks(home, 'claude')).toBe(true);
+    expect(hasLilCaddieHooks(home, 'claude')).toBe(true);
     expect(read('.claude/settings.json')).toContain('echo mine');
 
     uninstallHooks(home, 'claude');
@@ -161,8 +161,8 @@ describe('hooks in a harness’s own settings', () => {
 
 describe('skills and commands written out in the home directory', () => {
   it('uses each harness’s own folders, OpenCode’s under ~/.config', () => {
-    write('.looprig/skills/review/SKILL.md', '# Review\n');
-    write('.looprig/commands/ship.md', 'Ship $ARGUMENTS.\n');
+    write('.lilcaddie/skills/review/SKILL.md', '# Review\n');
+    write('.lilcaddie/commands/ship.md', 'Ship $ARGUMENTS.\n');
 
     const result = syncHarnesses(home, {scope: 'user', sources: own});
 
@@ -183,27 +183,29 @@ describe('skills and commands written out in the home directory', () => {
   });
 
   it('never replaces a command a person already keeps there', () => {
-    write('.looprig/commands/ship.md', 'Ship $ARGUMENTS.\n');
+    write('.lilcaddie/commands/ship.md', 'Ship $ARGUMENTS.\n');
     write('.claude/commands/ship.md', 'mine\n');
 
     const error = thrownBy(() =>
       syncHarnesses(home, {scope: 'user', sources: own})
     );
 
-    expect(isLooprigError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
     expect(read('.claude/commands/ship.md')).toBe('mine\n');
   });
 });
 
 describe('installSharedFiles', () => {
-  it('copies looprig’s own commands and skill, and only those', () => {
+  it('copies lilcaddie’s own commands and skill, and only those', () => {
     expect(userInstallPresent(own)).toBe(false);
 
     const first = installSharedFiles(own);
 
-    expect(first.written).toContain('.looprig/commands/looprig-status.md');
-    expect(first.written).toContain('.looprig/skills/looprig-help/SKILL.md');
-    expect(exists('.looprig/gates')).toBe(false);
+    expect(first.written).toContain('.lilcaddie/commands/lilcaddie-status.md');
+    expect(first.written).toContain(
+      '.lilcaddie/skills/lilcaddie-help/SKILL.md'
+    );
+    expect(exists('.lilcaddie/gates')).toBe(false);
     expect(first.written.some(file => /feature|bug/.test(file))).toBe(false);
     expect(userInstallPresent(own)).toBe(true);
 
@@ -216,31 +218,33 @@ describe('installSharedFiles', () => {
     installSharedFiles(own);
     const lock = lockedFiles();
 
-    write('.looprig/commands/looprig-status.md', 'old text\n');
-    write('.looprig/shared.lock.json', {
+    write('.lilcaddie/commands/lilcaddie-status.md', 'old text\n');
+    write('.lilcaddie/shared.lock.json', {
       version: 1,
-      files: {...lock, 'commands/looprig-status.md': sha256('old text\n')},
+      files: {...lock, 'commands/lilcaddie-status.md': sha256('old text\n')},
     });
     expect(installSharedFiles(own).written).toEqual([
-      '.looprig/commands/looprig-status.md',
+      '.lilcaddie/commands/lilcaddie-status.md',
     ]);
-    expect(read('.looprig/commands/looprig-status.md')).not.toBe('old text\n');
+    expect(read('.lilcaddie/commands/lilcaddie-status.md')).not.toBe(
+      'old text\n'
+    );
 
-    write('.looprig/commands/looprig-status.md', 'mine\n');
+    write('.lilcaddie/commands/lilcaddie-status.md', 'mine\n');
     const error = thrownBy(() => installSharedFiles(own));
-    expect(isLooprigError(error, 'E_SYNC_CONFLICT')).toBe(true);
-    expect(read('.looprig/commands/looprig-status.md')).toBe('mine\n');
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(read('.lilcaddie/commands/lilcaddie-status.md')).toBe('mine\n');
 
     expect(installSharedFiles(own, {force: true}).written).toEqual([
-      '.looprig/commands/looprig-status.md',
+      '.lilcaddie/commands/lilcaddie-status.md',
     ]);
   });
 
-  it('takes out a file an earlier looprig copied under a name it no longer ships, unless it was changed', () => {
+  it('takes out a file an earlier lilcaddie copied under a name it no longer ships, unless it was changed', () => {
     installSharedFiles(own);
-    write('.looprig/commands/loop-next.md', 'Continue.\n');
-    write('.looprig/commands/loop-status.md', 'mine now\n');
-    write('.looprig/shared.lock.json', {
+    write('.lilcaddie/commands/loop-next.md', 'Continue.\n');
+    write('.lilcaddie/commands/loop-status.md', 'mine now\n');
+    write('.lilcaddie/shared.lock.json', {
       version: 1,
       files: {
         ...lockedFiles(),
@@ -251,65 +255,65 @@ describe('installSharedFiles', () => {
 
     const result = installSharedFiles(own);
 
-    expect(result.retired).toEqual(['.looprig/commands/loop-next.md']);
-    expect(exists('.looprig/commands/loop-next.md')).toBe(false);
-    expect(read('.looprig/commands/loop-status.md')).toBe('mine now\n');
+    expect(result.retired).toEqual(['.lilcaddie/commands/loop-next.md']);
+    expect(exists('.lilcaddie/commands/loop-next.md')).toBe(false);
+    expect(read('.lilcaddie/commands/loop-status.md')).toBe('mine now\n');
     expect(lockedFiles()).toHaveProperty(['commands/loop-status.md']);
     expect(lockedFiles()).not.toHaveProperty(['commands/loop-next.md']);
   });
 
   it('is removed again, except what a person changed or added', () => {
     installSharedFiles(own);
-    write('.looprig/commands/looprig-next.md', 'mine now\n');
-    write('.looprig/commands/own.md', 'My own command.\n');
+    write('.lilcaddie/commands/lilcaddie-next.md', 'mine now\n');
+    write('.lilcaddie/commands/own.md', 'My own command.\n');
 
     const result = removeSharedFiles(own);
 
-    expect(result.kept).toEqual(['.looprig/commands/looprig-next.md']);
-    expect(result.removed).toContain('.looprig/commands/looprig-status.md');
-    expect(exists('.looprig/commands/looprig-status.md')).toBe(false);
-    expect(exists('.looprig/skills')).toBe(false);
-    expect(read('.looprig/commands/own.md')).toBe('My own command.\n');
+    expect(result.kept).toEqual(['.lilcaddie/commands/lilcaddie-next.md']);
+    expect(result.removed).toContain('.lilcaddie/commands/lilcaddie-status.md');
+    expect(exists('.lilcaddie/commands/lilcaddie-status.md')).toBe(false);
+    expect(exists('.lilcaddie/skills')).toBe(false);
+    expect(read('.lilcaddie/commands/own.md')).toBe('My own command.\n');
     expect(userInstallPresent(own)).toBe(false);
   });
 
-  it('does not follow a lock entry that points outside ~/.looprig', () => {
-    write('outside.md', 'not looprig’s\n');
-    write('.looprig/shared.lock.json', {
+  it('does not follow a lock entry that points outside ~/.lilcaddie', () => {
+    write('outside.md', 'not lilcaddie’s\n');
+    write('.lilcaddie/shared.lock.json', {
       version: 1,
       files: {'../outside.md': 'anything'},
     });
 
     expect(removeSharedFiles(own).removed).toEqual([]);
-    expect(read('outside.md')).toBe('not looprig’s\n');
+    expect(read('outside.md')).toBe('not lilcaddie’s\n');
   });
 });
 
 describe('writeLaunchers', () => {
   const programs = [
     {
-      name: 'looprig',
-      script: 'C:\\work\\loop rig\\apps\\cli\\dist\\looprig.js',
+      name: 'lilcaddie',
+      script: 'C:\\work\\loop rig\\apps\\cli\\dist\\lilcaddie.js',
     },
-    {name: 'looprig-mcp', script: '/opt/looprig/apps/mcp/dist/bin.js'},
+    {name: 'lilcaddie-mcp', script: '/opt/lilcaddie/apps/mcp/dist/bin.js'},
   ];
 
   it('writes a launcher for each program that starts Node on its file', () => {
     const result = writeLaunchers(own, programs);
 
-    expect(result.directory).toBe(path.join(home, '.looprig', 'bin'));
-    expect(result.written).toContain('looprig');
-    expect(result.written).toContain('looprig-mcp');
-    expect(read('.looprig/bin/looprig')).toBe(
-      '#!/bin/sh\nexec node \'C:/work/loop rig/apps/cli/dist/looprig.js\' "$@"\n'
+    expect(result.directory).toBe(path.join(home, '.lilcaddie', 'bin'));
+    expect(result.written).toContain('lilcaddie');
+    expect(result.written).toContain('lilcaddie-mcp');
+    expect(read('.lilcaddie/bin/lilcaddie')).toBe(
+      '#!/bin/sh\nexec node \'C:/work/loop rig/apps/cli/dist/lilcaddie.js\' "$@"\n'
     );
     if (process.platform === 'win32') {
-      expect(read('.looprig/bin/looprig.cmd')).toBe(
-        '@echo off\r\nnode "C:/work/loop rig/apps/cli/dist/looprig.js" %*\r\n'
+      expect(read('.lilcaddie/bin/lilcaddie.cmd')).toBe(
+        '@echo off\r\nnode "C:/work/loop rig/apps/cli/dist/lilcaddie.js" %*\r\n'
       );
     } else {
       expect(
-        fs.statSync(path.join(home, '.looprig/bin/looprig')).mode & 0o111
+        fs.statSync(path.join(home, '.lilcaddie/bin/lilcaddie')).mode & 0o111
       ).not.toBe(0);
     }
     expect(writeLaunchers(own, programs).written).toEqual([]);
@@ -318,22 +322,24 @@ describe('writeLaunchers', () => {
   it('rewrites a launcher when the program has moved', () => {
     writeLaunchers(own, programs);
     const moved = writeLaunchers(own, [
-      {name: 'looprig', script: '/new/place/looprig.js'},
+      {name: 'lilcaddie', script: '/new/place/lilcaddie.js'},
     ]);
-    expect(moved.written).toContain('looprig');
-    expect(read('.looprig/bin/looprig')).toContain('/new/place/looprig.js');
+    expect(moved.written).toContain('lilcaddie');
+    expect(read('.lilcaddie/bin/lilcaddie')).toContain(
+      '/new/place/lilcaddie.js'
+    );
   });
 
   it('refuses a path it cannot quote, and writes nothing', () => {
     const error = thrownBy(() =>
-      writeLaunchers(own, [{name: 'looprig', script: "/it's/looprig.js"}])
+      writeLaunchers(own, [{name: 'lilcaddie', script: "/it's/lilcaddie.js"}])
     );
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
-    expect(exists('.looprig')).toBe(false);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(exists('.lilcaddie')).toBe(false);
   });
 
   it('says whether its folder is on the PATH', () => {
-    const directory = path.join(home, '.looprig', 'bin');
+    const directory = path.join(home, '.lilcaddie', 'bin');
     expect(
       isOnPath(directory, ['/usr/bin', directory].join(path.delimiter))
     ).toBe(true);
@@ -343,13 +349,13 @@ describe('writeLaunchers', () => {
 
   it('removes its launchers and leaves anything else in the folder', () => {
     writeLaunchers(own, programs);
-    write('.looprig/bin/mine', 'echo mine\n');
+    write('.lilcaddie/bin/mine', 'echo mine\n');
 
-    const removed = removeLaunchers(own, ['looprig', 'looprig-mcp']);
+    const removed = removeLaunchers(own, ['lilcaddie', 'lilcaddie-mcp']);
 
-    expect(removed).toContain('looprig');
-    expect(removed).toContain('looprig-mcp');
-    expect(exists('.looprig/bin/looprig')).toBe(false);
-    expect(read('.looprig/bin/mine')).toBe('echo mine\n');
+    expect(removed).toContain('lilcaddie');
+    expect(removed).toContain('lilcaddie-mcp');
+    expect(exists('.lilcaddie/bin/lilcaddie')).toBe(false);
+    expect(read('.lilcaddie/bin/mine')).toBe('echo mine\n');
   });
 });

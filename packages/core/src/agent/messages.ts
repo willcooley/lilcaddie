@@ -1,7 +1,7 @@
 import {and, asc, desc, eq, gt, sql} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {pageLimit, requireWhole} from '@looprig/shared';
+import {pageLimit, requireWhole} from '@lilcaddie/shared';
 
 import {appendEvent, parsePayload, type EventKind} from '../store/ledger.js';
 import {events} from '../store/schema.js';

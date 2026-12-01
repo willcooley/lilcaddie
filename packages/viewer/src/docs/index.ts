@@ -14,7 +14,7 @@ export {GLOSSARY};
 export const TAGLINE = 'The control plane for coding agents';
 
 export const DOCS_LEAD =
-  'looprig is the control plane for coding agents. This guide covers setting it up, using it day to day, every command, and writing loops of your own.';
+  'lilcaddie is the control plane for coding agents. This guide covers setting it up, using it day to day, every command, and writing loops of your own.';
 
 export const DOCS: readonly DocSection[] = [
   SETUP,

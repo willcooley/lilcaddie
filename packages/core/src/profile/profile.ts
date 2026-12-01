@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {eq} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {canonicalJson, sha256, truncate} from '@looprig/shared';
+import {canonicalJson, sha256, truncate} from '@lilcaddie/shared';
 
 import {appendEvent} from '../store/ledger.js';
 import {appProfile} from '../store/schema.js';

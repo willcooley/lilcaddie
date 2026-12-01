@@ -8,7 +8,7 @@ export const HUB_PATHS = {
   stream: '/stream',
 } as const;
 
-export const ACTOR_HEADER = 'x-looprig-actor';
+export const ACTOR_HEADER = 'x-lilcaddie-actor';
 export const ACTOR_PATTERN = /^[\w:.@ -]{1,120}$/;
 
 export const MESSAGE_STREAM_EVENT = 'message';

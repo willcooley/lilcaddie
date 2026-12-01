@@ -32,5 +32,5 @@
       "default": ""
     }
   },
-  "next": "Start it with: looprig start security --goal \"<what to assess>\"  (or /looprig-security <what to assess> in your harness). It needs semgrep, trivy and gitleaks installed, or their commands cleared in .looprig/loops/security.json."
+  "next": "Start it with: lilcaddie start security --goal \"<what to assess>\"  (or /lilcaddie-security <what to assess> in your harness). It needs semgrep, trivy and gitleaks installed, or their commands cleared in .lilcaddie/loops/security.json."
 }

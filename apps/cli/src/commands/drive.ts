@@ -10,15 +10,15 @@ import {
   shellAgent,
   type Drive,
   type DriveAgent,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
   DRIVE_VIAS,
   HARNESS_ACP,
   HARNESS_DRIVERS,
   driverCommand,
   type DriveVia,
-} from '@looprig/harness';
-import {HARNESS_IDS, isHarnessId, type HarnessId} from '@looprig/shared';
+} from '@lilcaddie/harness';
+import {HARNESS_IDS, isHarnessId, type HarnessId} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -104,7 +104,7 @@ export function driveSettings(args: Parsed): DriveSettings {
       : [...first, ...then];
   if (named.length > 0 && command !== '') {
     throw new UsageError(
-      '--harness names the harness looprig starts, and what follows `--` is a command of your own to start instead. Give one of the two.'
+      '--harness names the harness lilcaddie starts, and what follows `--` is a command of your own to start instead. Give one of the two.'
     );
   }
   const harnesses: DrivenHarness[] = [];
@@ -112,7 +112,7 @@ export function driveSettings(args: Parsed): DriveSettings {
     const id = NAMED_HARNESS.exec(name)?.[1];
     if (id === undefined || !isHarnessId(id)) {
       throw new UsageError(
-        `"${name}" is not a harness looprig drives. One of: ${HARNESS_IDS.join(', ')}, with a role after a colon if a phase is for one (codex:reviewer).`
+        `"${name}" is not a harness lilcaddie drives. One of: ${HARNESS_IDS.join(', ')}, with a role after a colon if a phase is for one (codex:reviewer).`
       );
     }
     if (harnesses.some(other => other.name === name)) {
@@ -179,7 +179,7 @@ export function driveSettings(args: Parsed): DriveSettings {
 
 export function driveArgv(settings: DriveSettings): string[] {
   return [
-    'looprig',
+    'lilcaddie',
     'drive',
     ...settings.harnesses.flatMap(harness => ['--harness', harness.name]),
     ...(settings.via === 'cli' ? [] : ['--via', settings.via]),
@@ -224,7 +224,7 @@ export function untriedNote(settings: DriveSettings): string | null {
     ),
   ];
   if (untried.length === 0) return null;
-  return `looprig: the way ${untried.join(' and ')} ${untried.length === 1 ? 'is' : 'are'} started here${settings.via === 'acp' ? ', over the Agent Client Protocol,' : ''} follows ${untried.length === 1 ? 'its' : 'their'} documentation and has not been tried in a real sandbox. If a round ends at once, read what it printed.`;
+  return `lilcaddie: the way ${untried.join(' and ')} ${untried.length === 1 ? 'is' : 'are'} started here${settings.via === 'acp' ? ', over the Agent Client Protocol,' : ''} follows ${untried.length === 1 ? 'its' : 'their'} documentation and has not been tried in a real sandbox. If a round ends at once, read what it printed.`;
 }
 
 async function drivenAgents(
@@ -236,7 +236,7 @@ async function drivenAgents(
       shellAgent(harness.name, driverCommand(harness.id))
     );
   }
-  const {acpAgent} = await import('@looprig/harness/acp');
+  const {acpAgent} = await import('@lilcaddie/harness/acp');
   return settings.harnesses.map(harness => acpAgent(harness.id, harness.name));
 }
 
@@ -245,7 +245,7 @@ function ending(drive: Drive, by: string): string {
     case 'completed':
       return `Run ${drive.run} (${drive.loop}) completed.`;
     case 'stopped':
-      return `Run ${drive.run} (${drive.loop}) is ${drive.status} and was driven no further: it waits for you. \`looprig status\` says what it needs.`;
+      return `Run ${drive.run} (${drive.loop}) is ${drive.status} and was driven no further: it waits for you. \`lilcaddie status\` says what it needs.`;
     case 'rounds':
       return `Run ${drive.run} (${drive.loop}) is still active${drive.phase === null ? '' : `, in phase "${drive.phase}"`}: the rounds were spent. Drive it again to go on.`;
     case 'command':
@@ -257,9 +257,9 @@ function ending(drive: Drive, by: string): string {
 
 export const DRIVE_COMMANDS: Readonly<Record<string, Command>> = {
   drive: {
-    usage: `looprig drive ${DRIVE_USAGE} [-- <command>]`,
+    usage: `lilcaddie drive ${DRIVE_USAGE} [-- <command>]`,
     summary:
-      'Inside the sandbox only: start a harness on the active run round after round, judging its gates after each, until the run ends, stops for a person or the rounds are spent. `looprig run` is what a person types; it starts the sandbox with this in it.',
+      'Inside the sandbox only: start a harness on the active run round after round, judging its gates after each, until the run ends, stops for a person or the rounds are spent. `lilcaddie run` is what a person types; it starts the sandbox with this in it.',
     options: DRIVE_OPTIONS,
     needs: 'project',
     run: async ({io, args, engine}) => {
@@ -312,7 +312,7 @@ export const DRIVE_COMMANDS: Readonly<Record<string, Command>> = {
           io.out(drive.output.trimEnd());
         }
         io.out(
-          'If the harness is not logged in: start it once yourself with `looprig sandbox run -- <harness>` and log in; the sandbox’s home remembers. If it is not in the image: `looprig sandbox build --harness <name>`.'
+          'If the harness is not logged in: start it once yourself with `lilcaddie sandbox run -- <harness>` and log in; the sandbox’s home remembers. If it is not in the image: `lilcaddie sandbox build --harness <name>`.'
         );
       }
       return drive.end === 'completed' ? EXIT_OK : EXIT_NOT_YET;

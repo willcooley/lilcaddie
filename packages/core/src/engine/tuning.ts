@@ -1,7 +1,7 @@
 import {and, desc, eq, inArray, isNull, like, sql} from 'drizzle-orm';
 import {z} from 'zod';
 
-import type {RunId} from '@looprig/shared';
+import type {RunId} from '@lilcaddie/shared';
 
 import {
   BRIEFING_ACTIVITY,

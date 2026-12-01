@@ -1,13 +1,13 @@
 import {and, asc, desc, eq, inArray} from 'drizzle-orm';
 import {z} from 'zod';
 import {
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   compileGlob,
   hashFiles,
   nowIso,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {INVARIANT_GATE_ID} from '../loop/definition.js';
 import {
   toResult,
@@ -52,11 +52,11 @@ export function invariantBaseline(ctx: EngineContext): FileHashes | null {
   const hashes = hashFiles(ctx.root, ctx.invariants.protect);
   const count = Object.keys(hashes).length;
   if (count > MAX_SNAPSHOT_FILES) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `The project's invariants protect ${count} files; at most ${MAX_SNAPSHOT_FILES} can be tracked.`,
       {
         code: 'E_INVALID_DEFINITION',
-        hint: 'Narrow `invariants.protect` in .looprig/config.json to the files that must never change, such as ".env" or a lockfile.',
+        hint: 'Narrow `invariants.protect` in .lilcaddie/config.json to the files that must never change, such as ".env" or a lockfile.',
       }
     );
   }
@@ -141,7 +141,7 @@ export function evaluateInvariants(
     return done({
       pass: false,
       evaluated: false,
-      message: `No record of ${protect.join(', ')} was taken when run ${run.id} started, so the project's invariants cannot be proven to hold. This is a looprig fault, not yours: stop and report it.`,
+      message: `No record of ${protect.join(', ')} was taken when run ${run.id} started, so the project's invariants cannot be proven to hold. This is a lilcaddie fault, not yours: stop and report it.`,
     });
   }
   const now = hashFiles(ctx.root, protect);
@@ -189,7 +189,7 @@ export function evaluateInvariants(
   return done(
     {
       pass: false,
-      message: `These files are protected by the project's invariants and were added, changed or removed during this run: ${shown.join(', ')}. Put them back exactly as they were. No loop can relax an invariant. If the change is truly needed, stop and tell the user why: only a person can allow it, from their own terminal, with \`looprig break-glass\`.`,
+      message: `These files are protected by the project's invariants and were added, changed or removed during this run: ${shown.join(', ')}. Put them back exactly as they were. No loop can relax an invariant. If the change is truly needed, stop and tell the user why: only a person can allow it, from their own terminal, with \`lilcaddie break-glass\`.`,
       evidence: {changed: shown, total: refused.length},
     },
     acceptance
@@ -220,16 +220,16 @@ export function breakGlassFor(
   const parsed = parseInput(breakGlassInputSchema, input, 'break-glass');
   const run = resolveRun(ctx, runId);
   if (!isLive(run.status)) {
-    throw new LooprigError(`Run ${run.id} already ${run.status}.`, {
+    throw new LilCaddieError(`Run ${run.id} already ${run.status}.`, {
       code: 'E_NOT_ACTIVE',
       hint: 'A break-glass belongs to one live run. Start the run first.',
     });
   }
   const {protect} = ctx.invariants;
   if (protect.length === 0) {
-    throw new LooprigError('This project has no invariants to override.', {
+    throw new LilCaddieError('This project has no invariants to override.', {
       code: 'E_INVALID_INPUT',
-      hint: 'Invariants are set under `invariants.protect` in .looprig/config.json.',
+      hint: 'Invariants are set under `invariants.protect` in .lilcaddie/config.json.',
     });
   }
   const paths = parsed.paths ?? [...protect];

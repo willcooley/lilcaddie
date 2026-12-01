@@ -4,8 +4,8 @@ import {
   rehearsePhase,
   testGate,
   trustProblem,
-} from '@looprig/core';
-import {LooprigError} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {LilCaddieError} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -23,15 +23,15 @@ function assertMayRun(io: CliIo): void {
   if (!requiresTrust(io)) return;
   const problem = trustProblem(findProjectRoot(io.cwd));
   if (problem === null) return;
-  throw new LooprigError(`Nothing was run. ${problem}`, {
+  throw new LilCaddieError(`Nothing was run. ${problem}`, {
     code: 'E_UNTRUSTED',
-    hint: 'A person reads what its loops, gates and gate cases would run, then runs `looprig trust` in their own terminal.',
+    hint: 'A person reads what its loops, gates and gate cases would run, then runs `lilcaddie trust` in their own terminal.',
   });
 }
 
 export const GATE_COMMANDS: Readonly<Record<string, Command>> = {
   rehearse: {
-    usage: 'looprig rehearse <loop> [--phase <phase-id>]',
+    usage: 'lilcaddie rehearse <loop> [--phase <phase-id>]',
     summary:
       "Judge one phase's gates on the working tree as a run would now, without a run. Runs the phase's commands; records no run.",
     options: {phase: {type: 'string'}},
@@ -70,9 +70,9 @@ export const GATE_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'gate test': {
-    usage: 'looprig gate test <gate> [<case>]',
+    usage: 'lilcaddie gate test <gate> [<case>]',
     summary:
-      'Try a custom gate on its cases (.looprig/gate-tests/<gate>/<case>.json), without a run. Records no result.',
+      'Try a custom gate on its cases (.lilcaddie/gate-tests/<gate>/<case>.json), without a run. Records no result.',
     needs: 'nothing',
     json: true,
     run: async ({io, args}) => {

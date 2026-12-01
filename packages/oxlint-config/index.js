@@ -37,7 +37,7 @@ export const DETERMINISM_SYNTAX = [
   {
     selector: 'NewExpression[callee.name="Date"][arguments.length=0]',
     message:
-      '[D9] Do not read the clock directly. Use nowIso() from @looprig/shared.',
+      '[D9] Do not read the clock directly. Use nowIso() from @lilcaddie/shared.',
   },
 ];
 
@@ -46,12 +46,12 @@ export const DETERMINISM_PROPERTIES = [
     object: 'Date',
     property: 'now',
     message:
-      '[D9] Do not read the clock directly. Use nowIso() or newId() from @looprig/shared.',
+      '[D9] Do not read the clock directly. Use nowIso() or newId() from @lilcaddie/shared.',
   },
   {
     object: 'Math',
     property: 'random',
-    message: '[D9] No ad-hoc randomness. Use newId() from @looprig/shared.',
+    message: '[D9] No ad-hoc randomness. Use newId() from @lilcaddie/shared.',
   },
 ];
 
@@ -80,7 +80,7 @@ export const NAMING = [
 ];
 
 const RULES = {
-  'looprig/restricted-syntax': [
+  'lilcaddie/restricted-syntax': [
     'error',
     ...GOOGLE_STYLE_SYNTAX,
     ...BOUNDARY_SYNTAX,
@@ -90,7 +90,7 @@ const RULES = {
   'typescript/consistent-type-imports': 'error',
   'typescript/no-namespace': 'error',
   'typescript/array-type': ['error', {default: 'array-simple'}],
-  'looprig/naming-convention': ['error', ...NAMING],
+  'lilcaddie/naming-convention': ['error', ...NAMING],
   'typescript/explicit-member-accessibility': [
     'error',
     {accessibility: 'no-public'},
@@ -305,17 +305,17 @@ const CATEGORIES = {
   nursery: 'off',
 };
 
-export function defineLooprigConfig({exceptions = []} = {}) {
+export function defineLilCaddieConfig({exceptions = []} = {}) {
   if (!Array.isArray(exceptions)) {
     throw new TypeError(
-      'defineLooprigConfig: exceptions must be an array of Oxlint override objects.'
+      'defineLilCaddieConfig: exceptions must be an array of Oxlint override objects.'
     );
   }
   return {
     plugins: ['typescript'],
     jsPlugins: [
       {
-        name: 'looprig',
+        name: 'lilcaddie',
         specifier: fileURLToPath(new URL('./plugin.js', import.meta.url)),
       },
     ],

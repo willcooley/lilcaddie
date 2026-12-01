@@ -1,6 +1,6 @@
 import {and, asc, desc, eq, max} from 'drizzle-orm';
 
-import {pageLimit, type RunId} from '@looprig/shared';
+import {pageLimit, type RunId} from '@lilcaddie/shared';
 
 import {
   decisions,

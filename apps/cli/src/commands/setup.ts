@@ -8,13 +8,13 @@ import {
   findProjectRoot,
   openProject,
   type AppContext,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
   AGENTS_TOML,
   CONTEXT_FILE,
   detectHarnesses,
   ensureAgentsToml,
-  hasLooprigHooks,
+  hasLilCaddieHooks,
   hookConfig,
   installCommands,
   readSandboxImage,
@@ -27,16 +27,16 @@ import {
   writeContextFiles,
   type CommandsResult,
   type ContextFileChange,
-} from '@looprig/harness';
+} from '@lilcaddie/harness';
 import {
   HARNESS_IDS,
   errorChain,
   firstLine,
-  LooprigError,
-  isLooprigError,
+  LilCaddieError,
+  isLilCaddieError,
   userHome,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -72,7 +72,7 @@ function repositoryRoot(cwd: string): string {
   try {
     return findProjectRoot(cwd);
   } catch (error) {
-    if (isLooprigError(error, 'E_NOT_INITIALIZED')) return cwd;
+    if (isLilCaddieError(error, 'E_NOT_INITIALIZED')) return cwd;
     throw error;
   }
 }
@@ -95,7 +95,7 @@ export async function indexCodeMap(
         const {packages, commands} = context.profile;
         const test = commands.find(command => command.purpose === 'test');
         io.out(
-          `✓ Application profile: ${packages.length} package(s) and ${commands.length} command(s) read from the manifests${test === undefined ? '' : `; tests run with \`${test.run}\``}. \`looprig context\` shows it.`
+          `✓ Application profile: ${packages.length} package(s) and ${commands.length} command(s) read from the manifests${test === undefined ? '' : `; tests run with \`${test.run}\``}. \`lilcaddie context\` shows it.`
         );
       }
       return context;
@@ -104,17 +104,17 @@ export async function indexCodeMap(
     }
   } catch (error) {
     io.out(
-      `· Code map not built: ${firstLine(errorChain(error), 300)} Run \`looprig index\` once that is fixed.`
+      `· Code map not built: ${firstLine(errorChain(error), 300)} Run \`lilcaddie index\` once that is fixed.`
     );
     return null;
   }
 }
 
 const CONTEXT_FILE_DONE: Readonly<Record<ContextFileChange, string>> = {
-  created: 'created, holding looprig’s block',
-  added: 'looprig’s block added at the end; the rest is as it was',
-  updated: 'looprig’s block brought up to date; the rest is as it was',
-  current: 'looprig’s block is current',
+  created: 'created, holding lilcaddie’s block',
+  added: 'lilcaddie’s block added at the end; the rest is as it was',
+  updated: 'lilcaddie’s block brought up to date; the rest is as it was',
+  current: 'lilcaddie’s block is current',
 };
 
 export function writeContextFilesFor(
@@ -128,7 +128,7 @@ export function writeContextFilesFor(
       io.out(`✓ ${result.file}: ${CONTEXT_FILE_DONE[result.change]}.`);
     }
   } catch (error) {
-    if (!isLooprigError(error, 'E_INVALID_DEFINITION')) throw error;
+    if (!isLilCaddieError(error, 'E_INVALID_DEFINITION')) throw error;
     io.out(
       `· Context files not written: ${errorChain(error).replaceAll('\n', ' ')}`
     );
@@ -144,7 +144,7 @@ export function reportOnboardFlow(io: CliIo, root: string): void {
       return;
     case 'differs':
       io.out(
-        `· Flow "${ONBOARD_LOOP}" not added: gates or commands it shares with your other flows differ here. To take this looprig's: looprig flow install ${ONBOARD_LOOP} --force`
+        `· Flow "${ONBOARD_LOOP}" not added: gates or commands it shares with your other flows differ here. To take this lilcaddie's: lilcaddie flow install ${ONBOARD_LOOP} --force`
       );
       return;
     case 'present':
@@ -212,7 +212,7 @@ export async function indexWhereTheRecordIs(
     return indexCodeMap(io, root);
   }
   const retry =
-    'Build the image with `looprig sandbox build`, with Docker running, then run `looprig index`.';
+    'Build the image with `lilcaddie sandbox build`, with Docker running, then run `lilcaddie index`.';
   try {
     const code = await io.inSandbox({
       root,
@@ -234,9 +234,9 @@ export async function indexWhereTheRecordIs(
 
 export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
   setup: {
-    usage: `looprig setup ${SCOPE_USAGE} [--harness <${HARNESS_IDS.join('|')}>]... [--no-hooks] [--no-context-files] [--sandbox] [--force] [--dry-run]`,
+    usage: `lilcaddie setup ${SCOPE_USAGE} [--harness <${HARNESS_IDS.join('|')}>]... [--no-hooks] [--no-context-files] [--sandbox] [--force] [--dry-run]`,
     summary:
-      'Set this repository up for the harnesses in use: project, MCP entry, hooks, commands, skills, code map, application profile, and looprig’s block in each context file. The MCP entry and hooks go into your own harness settings, for every repository, as `looprig install` does; --project writes them into this repository instead, and nothing outside it. --no-hooks leaves hooks out; --no-context-files leaves CLAUDE.md, AGENTS.md and GEMINI.md alone. --sandbox keeps the record in the sandbox: the MCP entry starts the server there, and commands and hooks follow it.',
+      'Set this repository up for the harnesses in use: project, MCP entry, hooks, commands, skills, code map, application profile, and lilcaddie’s block in each context file. The MCP entry and hooks go into your own harness settings, for every repository, as `lilcaddie install` does; --project writes them into this repository instead, and nothing outside it. --no-hooks leaves hooks out; --no-context-files leaves CLAUDE.md, AGENTS.md and GEMINI.md alone. --sandbox keeps the record in the sandbox: the MCP entry starts the server there, and commands and hooks follow it.',
     options: {
       ...SCOPE_OPTIONS,
       force: {type: 'boolean'},
@@ -253,11 +253,11 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       const already = readSandboxSetting(root) !== null;
       const sandboxed = args.values['sandbox'] === true || already;
       if (sandboxed && !already && fs.existsSync(repositoryStoreFile(root))) {
-        throw new LooprigError(
-          'This repository already has a record in .looprig/state/, which --sandbox would leave behind.',
+        throw new LilCaddieError(
+          'This repository already has a record in .lilcaddie/state/, which --sandbox would leave behind.',
           {
             code: 'E_INVALID_INPUT',
-            hint: 'Run `looprig sandbox on` first: it takes the record into the sandbox (or `looprig sandbox on --fresh` to start a new one). Then run `looprig setup` again.',
+            hint: 'Run `lilcaddie sandbox on` first: it takes the record into the sandbox (or `lilcaddie sandbox on --fresh` to start a new one). Then run `lilcaddie setup` again.',
           }
         );
       }
@@ -289,12 +289,12 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
             : 'in this repository';
         if (scope === 'user') {
           io.out(
-            '· copy looprig’s own commands and skill to ~/.looprig, write them out for each harness in your home directory, and write launchers to ~/.looprig/bin'
+            '· copy lilcaddie’s own commands and skill to ~/.lilcaddie, write them out for each harness in your home directory, and write launchers to ~/.lilcaddie/bin'
           );
         }
         for (const harness of harnesses) {
           io.out(
-            `· ${HARNESS_NAME[harness]}: add the looprig MCP server ${where} (${[mcpStart.command, ...mcpStart.args].join(' ')})`
+            `· ${HARNESS_NAME[harness]}: add the lilcaddie MCP server ${where} (${[mcpStart.command, ...mcpStart.args].join(' ')})`
           );
           if (withHooks) {
             io.out(
@@ -312,7 +312,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
         );
         if (withContextFiles) {
           io.out(
-            `· put looprig’s block into ${[...new Set(harnesses.map(harness => CONTEXT_FILE[harness]))].sort().join(', ')}, leaving the rest of each file as it is`
+            `· put lilcaddie’s block into ${[...new Set(harnesses.map(harness => CONTEXT_FILE[harness]))].sort().join(', ')}, leaving the rest of each file as it is`
           );
         }
         io.out('Nothing was changed.');
@@ -335,14 +335,14 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
         toml === 'created'
           ? `✓ Created ${AGENTS_TOML}.`
           : toml === 'extended'
-            ? `✓ Added a [looprig] table to ${AGENTS_TOML}.`
-            : `✓ ${AGENTS_TOML} already has a [looprig] table; left as it is.`
+            ? `✓ Added a [lilcaddie] table to ${AGENTS_TOML}.`
+            : `✓ ${AGENTS_TOML} already has a [lilcaddie] table; left as it is.`
       );
 
       if (sandboxed) {
         io.out(
           writeSandboxSetting(root, {state: 'volume'})
-            ? '✓ The record is kept in the sandbox: commands and hooks here run there. Build its image once with `looprig sandbox build`; Docker must be running when your harness starts.'
+            ? '✓ The record is kept in the sandbox: commands and hooks here run there. Build its image once with `lilcaddie sandbox build`; Docker must be running when your harness starts.'
             : '· The record is already kept in the sandbox.'
         );
       }
@@ -369,14 +369,14 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
           mcpStart,
           'project',
           harness =>
-            `\`looprig mcp config ${harness} --project\` prints the one setup would write.`
+            `\`lilcaddie mcp config ${harness} --project\` prints the one setup would write.`
         )) {
           untried.add(harness);
         }
         if (withHooks) {
           const served = hooksRequired
             ? []
-            : harnesses.filter(harness => hasLooprigHooks(home, harness));
+            : harnesses.filter(harness => hasLilCaddieHooks(home, harness));
           for (const harness of served) {
             io.out(
               `· ${HARNESS_NAME[harness]}: hooks are already in your own settings, which serve every repository; not added here as well. --hooks adds them all the same.`
@@ -419,7 +419,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       io.out('Next:');
       const onboard = onboardHint(context, self.cli);
       if (onboard !== null) io.out(onboard);
-      io.out(`  ${self.cli} start example --goal "Try looprig"`);
+      io.out(`  ${self.cli} start example --goal "Try lilcaddie"`);
       io.out(
         `  Or build something real: ${self.cli} start ${DEFAULT_FLOW} --goal "<your idea>"  (in your harness: ${shippedCommand(DEFAULT_FLOW)} <your idea>)`
       );
@@ -433,7 +433,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       }
       if (!self.located) {
         io.out(
-          'Note: the built programs were not found beside this one, so the settings name `looprig` and `looprig-mcp`. They must be on the PATH.'
+          'Note: the built programs were not found beside this one, so the settings name `lilcaddie` and `lilcaddie-mcp`. They must be on the PATH.'
         );
       } else if (scope === 'project') {
         io.out(
@@ -442,7 +442,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       }
       if (scope === 'user') {
         io.out(
-          'Note: the MCP entry and hooks are in your own harness settings, so they work in every repository here and nothing machine-specific was written into this one. `looprig setup --project` writes them into the repository instead.'
+          'Note: the MCP entry and hooks are in your own harness settings, so they work in every repository here and nothing machine-specific was written into this one. `lilcaddie setup --project` writes them into the repository instead.'
         );
       }
       if (untried.size > 0) {
@@ -455,7 +455,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'commands install': {
-    usage: 'looprig commands install [--check] [--force] [--no-sync]',
+    usage: 'lilcaddie commands install [--check] [--force] [--no-sync]',
     summary: `Install the commands ${AGENTS_TOML} declares, then write them out for each harness. --check only reports.`,
     options: {
       check: {type: 'boolean'},
@@ -469,7 +469,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       const config = readAgentsToml(root);
       if (!config.exists) {
         io.out(
-          `There is no ${AGENTS_TOML} here. \`looprig setup\` creates one; a command is declared as [[commands]] with a name and a source.`
+          `There is no ${AGENTS_TOML} here. \`lilcaddie setup\` creates one; a command is declared as [[commands]] with a name and a source.`
         );
         return EXIT_OK;
       }
@@ -486,7 +486,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       printCommands(io, result, check);
       if (check) {
         if (result.inSync) return EXIT_OK;
-        io.out('Out of line. Run `looprig commands install`.');
+        io.out('Out of line. Run `lilcaddie commands install`.');
         return EXIT_NOT_YET;
       }
       if (!result.applied) io.out('Every command is already installed.');

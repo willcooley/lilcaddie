@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import type {Engine, GateEvaluation, Loop, RunRow} from '@looprig/core';
+import type {Engine, GateEvaluation, Loop, RunRow} from '@lilcaddie/core';
 import {
   NAME_PATTERN,
   isInside,
@@ -9,7 +9,7 @@ import {
   sha256,
   stripBom,
   truncate,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {z} from 'zod';
 
 import type {

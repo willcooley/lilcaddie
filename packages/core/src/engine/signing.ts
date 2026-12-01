@@ -16,7 +16,7 @@ import {z} from 'zod';
 import {
   ENV,
   GENESIS_HASH,
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   errorChain,
   nowIso,
@@ -25,7 +25,7 @@ import {
   stripBom,
   userDirectory,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {
   ledgerTip,
   type EventKind,
@@ -117,11 +117,11 @@ function unlock(
 ): KeyObject {
   const locked = isLocked(key.pem);
   if (locked && passphrase === undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `The signing key at ${key.file} is protected by a passphrase, and there is nobody here to type it.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'A person must run this command themselves, at a terminal: looprig asks for the passphrase there. It cannot be passed any other way.',
+        hint: 'A person must run this command themselves, at a terminal: lilcaddie asks for the passphrase there. It cannot be passed any other way.',
       }
     );
   }
@@ -130,7 +130,7 @@ function unlock(
       ? unwrapKey(key.pem, passphrase)
       : createPrivateKey({key: key.pem, format: 'pem', passphrase});
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       locked
         ? `That is not the passphrase of the signing key at ${key.file}.`
         : `The signing key at ${key.file} cannot be read.`,
@@ -138,7 +138,7 @@ function unlock(
         code: 'E_INVALID_INPUT',
         hint: locked
           ? 'Run the command again and type the passphrase the key was given. Nothing was recorded.'
-          : 'Restore it from a backup, or delete it and create a new one with `looprig key init`, then enroll the new one.',
+          : 'Restore it from a backup, or delete it and create a new one with `lilcaddie key init`, then enroll the new one.',
         cause: error,
       }
     );
@@ -152,8 +152,8 @@ const WRAPPING_KEY_BYTES = 32;
 const SALT_BYTES = 16;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
-const WRAPPED_HEADER = '-----BEGIN LOOPRIG ENCRYPTED KEY-----';
-const WRAPPED_FOOTER = '-----END LOOPRIG ENCRYPTED KEY-----';
+const WRAPPED_HEADER = '-----BEGIN LILCADDIE ENCRYPTED KEY-----';
+const WRAPPED_FOOTER = '-----END LILCADDIE ENCRYPTED KEY-----';
 const BASE64_LINE_CHARS = 64;
 
 const wrappedKeySchema = z.strictObject({
@@ -272,9 +272,9 @@ export function createSigningKey(
   const directory = keysDirectory();
   const file = path.join(directory, PRIVATE_KEY_FILE);
   if (fs.existsSync(file)) {
-    throw new LooprigError(`A signing key already exists at ${file}.`, {
+    throw new LilCaddieError(`A signing key already exists at ${file}.`, {
       code: 'E_INVALID_INPUT',
-      hint: 'Use it: `looprig key show` prints its public key. To replace it, move the old file away first; signatures made with it stay valid while its public key stays enrolled.',
+      hint: 'Use it: `lilcaddie key show` prints its public key. To replace it, move the old file away first; signatures made with it stay valid while its public key stays enrolled.',
     });
   }
   const pair = generateKeyPairSync('ed25519');
@@ -297,7 +297,7 @@ export const MIN_PASSPHRASE_CHARS = 8;
 function usablePassphrase(passphrase: string | undefined): string | undefined {
   if (passphrase === undefined) return undefined;
   if (passphrase.length < MIN_PASSPHRASE_CHARS) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `A passphrase must be at least ${MIN_PASSPHRASE_CHARS} characters.`,
       {
         code: 'E_INVALID_INPUT',
@@ -315,9 +315,9 @@ export function protectSigningKey(
   assertHuman('change the passphrase of a signing key');
   const key = readPrivateKeyFile();
   if (key === null) {
-    throw new LooprigError('You have no signing key to protect.', {
+    throw new LilCaddieError('You have no signing key to protect.', {
       code: 'E_INVALID_INPUT',
-      hint: 'Create one with `looprig key init`.',
+      hint: 'Create one with `lilcaddie key init`.',
     });
   }
   const privateKey = unlock(key, current);
@@ -339,7 +339,7 @@ export function readPublicKey(): {keyId: string; publicKey: string} | null {
 
 export function loadApprovers(directory: string): Approver[] {
   const file = path.join(directory, APPROVERS_FILE);
-  const label = `.looprig/${APPROVERS_FILE}`;
+  const label = `.lilcaddie/${APPROVERS_FILE}`;
   let text: string;
   try {
     text = fs.readFileSync(file, 'utf8');
@@ -350,25 +350,25 @@ export function loadApprovers(directory: string): Approver[] {
   try {
     json = JSON.parse(stripBom(text));
   } catch (error) {
-    throw new LooprigError(`${label}: is not valid JSON.`, {
+    throw new LilCaddieError(`${label}: is not valid JSON.`, {
       code: 'E_INVALID_DEFINITION',
-      hint: `Fix the syntax (${errorChain(error)}), or enroll again with \`looprig key enroll\`.`,
+      hint: `Fix the syntax (${errorChain(error)}), or enroll again with \`lilcaddie key enroll\`.`,
       cause: error,
     });
   }
   const parsed = approversFileSchema.safeParse(json);
   if (!parsed.success) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${label}: is invalid.\n${z.prettifyError(parsed.error)}`,
       {
         code: 'E_INVALID_DEFINITION',
-        hint: 'It is {"approvers": [{"name": "...", "key": "<public key>", "since": "<timestamp>"}]}. `looprig key enroll` writes it.',
+        hint: 'It is {"approvers": [{"name": "...", "key": "<public key>", "since": "<timestamp>"}]}. `lilcaddie key enroll` writes it.',
       }
     );
   }
   for (const approver of parsed.data.approvers) {
     if (approverKey(approver) === null) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         approver.device === undefined
           ? `${label}: the key of "${approver.name}" is not an Ed25519 public key.`
           : `${label}: the key of the device "${approver.name}" is not a passkey's (P-256) public key.`,
@@ -376,8 +376,8 @@ export function loadApprovers(directory: string): Approver[] {
           code: 'E_INVALID_DEFINITION',
           hint:
             approver.device === undefined
-              ? 'Paste the key `looprig key show` prints, whole, or enroll it with `looprig key enroll`.'
-              : 'Take the entry out and enroll the device again with `looprig device add`.',
+              ? 'Paste the key `lilcaddie key show` prints, whole, or enroll it with `lilcaddie key enroll`.'
+              : 'Take the entry out and enroll the device again with `lilcaddie device add`.',
         }
       );
     }
@@ -392,9 +392,9 @@ export function enrollApprover(
   assertHuman('enroll an approver');
   const key = publicKeyOf(approver.publicKey);
   if (key === null) {
-    throw new LooprigError('That is not an Ed25519 public key.', {
+    throw new LilCaddieError('That is not an Ed25519 public key.', {
       code: 'E_INVALID_INPUT',
-      hint: 'Pass the key `looprig key show` prints.',
+      hint: 'Pass the key `lilcaddie key show` prints.',
     });
   }
   const enrolled = loadApprovers(directory);
@@ -427,9 +427,9 @@ export function enrollDevice(
   const key = passkeyKeyOf(approver.publicKey);
   const device = deviceSchema.safeParse(approver.device);
   if (key === null || !device.success) {
-    throw new LooprigError('That is not a passkey looprig can enroll.', {
+    throw new LilCaddieError('That is not a passkey lilcaddie can enroll.', {
       code: 'E_INVALID_INPUT',
-      hint: 'Make it again on the device with `looprig device add <name>`: it must be an ES256 passkey, made on the page looprig served.',
+      hint: 'Make it again on the device with `lilcaddie device add <name>`: it must be an ES256 passkey, made on the page lilcaddie served.',
     });
   }
   const enrolled = loadApprovers(directory);
@@ -440,7 +440,7 @@ export function enrollDevice(
   });
   if (already) return false;
   if (enrolled.some(existing => existing.name === approver.name)) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `"${approver.name}" is already an approver of this project.`,
       {
         code: 'E_INVALID_INPUT',
@@ -483,11 +483,11 @@ export function emitHuman(
   const signer = ctx.signer();
   if (signer === null) {
     if (ctx.approvers.length > 0) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `This project accepts only signed actions, and no signing key was found in ${keysDirectory()}.`,
         {
           code: 'E_HUMAN_ONLY',
-          hint: 'Run the command as the person whose key is enrolled, at their own terminal. A person without a key creates one with `looprig key init` and is enrolled with `looprig key enroll`. Nothing was recorded.',
+          hint: 'Run the command as the person whose key is enrolled, at their own terminal. A person without a key creates one with `lilcaddie key init` and is enrolled with `lilcaddie key enroll`. Nothing was recorded.',
         }
       );
     }

@@ -26,9 +26,9 @@ export function askCommands(
 ): Readonly<Record<string, Command>> {
   return {
     ask: {
-      usage: 'looprig ask "<question>" [--more]',
+      usage: 'lilcaddie ask "<question>" [--more]',
       summary:
-        'Answer a question about using looprig from its guide: the section that fits, and the commands that go with it. --more prints sections whole.',
+        'Answer a question about using lilcaddie from its guide: the section that fits, and the commands that go with it. --more prints sections whole.',
       options: {more: {type: 'boolean'}},
       needs: 'nothing',
       unrecorded: true,
@@ -36,7 +36,7 @@ export function askCommands(
         const question = args.positionals.join(' ').trim();
         if (question === '') {
           throw new UsageError(
-            'Ask something, in quotes: looprig ask "how do I write a custom gate?"'
+            'Ask something, in quotes: lilcaddie ask "how do I write a custom gate?"'
           );
         }
         const commands: GuideCommand[] = Object.entries(all()).map(
@@ -86,15 +86,15 @@ export function askCommands(
           );
         }
         if (best === undefined && answer.commands.length === 0) {
-          io.out(`Nothing in looprig's guide fits “${question}”.`);
+          io.out(`Nothing in lilcaddie's guide fits “${question}”.`);
           io.out(
-            'Try the words the guide uses (loop, phase, gate, flow, evidence, hook, sandbox), or `looprig help` for every command.'
+            'Try the words the guide uses (loop, phase, gate, flow, evidence, hook, sandbox), or `lilcaddie help` for every command.'
           );
         }
         if (guide === null) {
           io.out('');
           io.out(
-            'This installation has no guide to search, so only the commands were looked at. The guide is README.md in looprig’s repository.'
+            'This installation has no guide to search, so only the commands were looked at. s’s repository.'
           );
         }
         return EXIT_OK;

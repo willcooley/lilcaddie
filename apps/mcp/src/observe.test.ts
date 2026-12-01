@@ -4,7 +4,7 @@ import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {afterEach, describe, expect, it} from 'vitest';
 
 import {observeToolCalls, type ObservedCall} from './observe.js';
-import {allowLongTests} from '@looprig/testing';
+import {allowLongTests} from '@lilcaddie/testing';
 
 allowLongTests();
 
@@ -26,7 +26,7 @@ async function connect(
   server.registerTool('fail', {description: 'Fail.', inputSchema: {}}, () => ({
     content: [{type: 'text', text: 'it broke\nsecond line'}],
     isError: true,
-    _meta: {'looprig/errorCode': 'E_NOT_ACTIVE'},
+    _meta: {'lilcaddie/errorCode': 'E_NOT_ACTIVE'},
   }));
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await server.connect(observeToolCalls(serverSide, onCall, onProblem));

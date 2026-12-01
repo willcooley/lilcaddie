@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {errorChain, isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, thrownBy, writeFixture} from '@looprig/testing';
+import {errorChain, isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {describeStatus} from '../engine/describe.js';
 import {DEFAULT_POLICY} from '../loop/policy.js';
@@ -14,8 +14,8 @@ let root: string;
 const sessions: OpenProject[] = [];
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-pins-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-pins-'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -34,12 +34,12 @@ function session(): OpenProject {
   return opened;
 }
 
-const gateFile = '.looprig/gates/ready.mjs';
+const gateFile = '.lilcaddie/gates/ready.mjs';
 const REFUSING = 'export default () => ({pass: false, message: "not yet"});';
 const WAVING_THROUGH = 'export default () => ({pass: true, message: "fine"});';
 
 function writeCustomLoop(): void {
-  write('.looprig/loops/work.json', {
+  write('.lilcaddie/loops/work.json', {
     name: 'work',
     phases: [{id: 'do', gates: [{type: 'custom', name: 'ready'}]}],
   });
@@ -64,9 +64,11 @@ describe('a run and its custom gates', () => {
     write(gateFile, WAVING_THROUGH);
     const {engine} = session();
     const error = await refusal(() => engine.advance());
-    expect(isLooprigError(error, 'E_DRIFT')).toBe(true);
-    expect(errorChain(error)).toContain('a custom gate under .looprig/gates/');
-    expect(errorChain(error)).toContain('looprig repin');
+    expect(isLilCaddieError(error, 'E_DRIFT')).toBe(true);
+    expect(errorChain(error)).toContain(
+      'a custom gate under .lilcaddie/gates/'
+    );
+    expect(errorChain(error)).toContain('lilcaddie repin');
     expect(engine.getRun(run.id)).toMatchObject({
       status: 'active',
       phase: 'do',
@@ -80,10 +82,10 @@ describe('a run and its custom gates', () => {
     session().engine.startRun('work');
     write(gateFile, WAVING_THROUGH);
     const view = session().engine.status();
-    expect(view.drift).toContain('a custom gate under .looprig/gates/');
+    expect(view.drift).toContain('a custom gate under .lilcaddie/gates/');
     const text = describeStatus(view);
     expect(text).toContain('cannot continue');
-    expect(text).toContain('looprig repin');
+    expect(text).toContain('lilcaddie repin');
     expect(text).not.toContain('## Do this now');
   });
 
@@ -126,7 +128,7 @@ describe('a run and its custom gates', () => {
     vi.stubEnv('CLAUDECODE', '1');
     const {engine} = session();
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => engine.repin()),
         'E_HUMAN_ONLY'
       )
@@ -143,7 +145,7 @@ describe('a run and its custom gates', () => {
   });
 
   it('is not disturbed by a gate file its loop never uses', async () => {
-    write('.looprig/loops/plain.json', {
+    write('.lilcaddie/loops/plain.json', {
       name: 'plain',
       phases: [{id: 'do', gates: [{type: 'file', path: 'done.txt'}]}],
     });
@@ -177,7 +179,7 @@ describe('a run and its custom gates', () => {
 
 describe('a run and the project policy', () => {
   const plainLoop = (): void => {
-    write('.looprig/loops/plain.json', {
+    write('.lilcaddie/loops/plain.json', {
       name: 'plain',
       phases: [{id: 'do', gates: [{type: 'file', path: 'done.txt'}]}],
     });
@@ -185,33 +187,33 @@ describe('a run and the project policy', () => {
 
   it('stops when the policy is changed underneath it', async () => {
     plainLoop();
-    write('.looprig/config.json', {policy: {retry: 1}});
+    write('.lilcaddie/config.json', {policy: {retry: 1}});
     session().engine.startRun('plain');
-    write('.looprig/config.json', {policy: {retry: 20}});
+    write('.lilcaddie/config.json', {policy: {retry: 20}});
     const {engine} = session();
     const error = await refusal(() => engine.advance());
-    expect(isLooprigError(error, 'E_DRIFT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_DRIFT')).toBe(true);
     expect(errorChain(error)).toContain(
-      'the policy or the invariants in .looprig/config.json'
+      'the policy or the invariants in .lilcaddie/config.json'
     );
   });
 
   it('stops when an invariant is removed underneath it', async () => {
     plainLoop();
     write('.env', 'SECRET=1\n');
-    write('.looprig/config.json', {invariants: {protect: ['.env']}});
+    write('.lilcaddie/config.json', {invariants: {protect: ['.env']}});
     session().engine.startRun('plain');
-    write('.looprig/config.json', {invariants: {protect: []}});
+    write('.lilcaddie/config.json', {invariants: {protect: []}});
     const {engine} = session();
     expect(
-      isLooprigError(await refusal(() => engine.advance()), 'E_DRIFT')
+      isLilCaddieError(await refusal(() => engine.advance()), 'E_DRIFT')
     ).toBe(true);
   });
 
   it('holds a run to the invariants its project sets', async () => {
     plainLoop();
     write('.env', 'SECRET=1\n');
-    write('.looprig/config.json', {invariants: {protect: ['.env']}});
+    write('.lilcaddie/config.json', {invariants: {protect: ['.env']}});
     session().engine.startRun('plain');
     write('done.txt', 'done');
     write('.env', 'SECRET=2\n');
@@ -227,8 +229,8 @@ describe('a run and the project policy', () => {
 
 describe('config.json', () => {
   it('reads the invariants and the breaker, leaving the rest at its defaults', () => {
-    write('.looprig/loops/plain.json', {name: 'plain', phases: [{id: 'do'}]});
-    write('.looprig/config.json', {
+    write('.lilcaddie/loops/plain.json', {name: 'plain', phases: [{id: 'do'}]});
+    write('.lilcaddie/config.json', {
       policy: {stallAfter: 3},
       invariants: {protect: ['.env', 'pnpm-lock.yaml']},
     });
@@ -238,17 +240,17 @@ describe('config.json', () => {
   });
 
   it('has no invariants and no breaker unless it says so', () => {
-    write('.looprig/loops/plain.json', {name: 'plain', phases: [{id: 'do'}]});
+    write('.lilcaddie/loops/plain.json', {name: 'plain', phases: [{id: 'do'}]});
     const project = loadProject(root);
     expect(project.invariants).toEqual({protect: []});
     expect(project.policy.stallAfter).toBe(0);
   });
 
   it('refuses an invariant key it does not know, as it does everywhere', () => {
-    write('.looprig/loops/plain.json', {name: 'plain', phases: [{id: 'do'}]});
-    write('.looprig/config.json', {invariants: {protects: ['.env']}});
+    write('.lilcaddie/loops/plain.json', {name: 'plain', phases: [{id: 'do'}]});
+    write('.lilcaddie/config.json', {invariants: {protects: ['.env']}});
     const error = thrownBy(() => loadProject(root));
-    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
     expect(errorChain(error)).toContain('protects');
   });
 });

@@ -1,6 +1,6 @@
 # vendor
 
-Files looprig needs that no package it trusts ships ready to use. Each was
+Files lilcaddie needs that no package it trusts ships ready to use. Each was
 built here, once, from a named source, and is committed.
 
 | File                      | Built from                                                                        | Licence                              |
@@ -23,7 +23,7 @@ To rebuild it, for a newer grammar or a newer parser runtime:
 git clone --branch <tag> https://github.com/fwcd/tree-sitter-kotlin
 cd tree-sitter-kotlin
 tree-sitter build --wasm      # downloads its own WebAssembly toolchain
-cp tree-sitter-kotlin.wasm <looprig>/packages/core/vendor/
+cp tree-sitter-kotlin.wasm <lilcaddie>/packages/core/vendor/
 ```
 
 Then update the commit, the CLI version and the hash above, bump

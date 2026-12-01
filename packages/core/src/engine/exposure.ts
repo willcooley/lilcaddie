@@ -1,4 +1,4 @@
-import {describeValue, sha256} from '@looprig/shared';
+import {describeValue, sha256} from '@lilcaddie/shared';
 
 import {
   EXPOSURE_ACTIVITY,

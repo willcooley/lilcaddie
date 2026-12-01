@@ -1,5 +1,9 @@
-import {ACTIVITY_SOURCES, EVENT_KINDS, isEventKindFilter} from '@looprig/core';
-import {firstLine, parseId} from '@looprig/shared';
+import {
+  ACTIVITY_SOURCES,
+  EVENT_KINDS,
+  isEventKindFilter,
+} from '@lilcaddie/core';
+import {firstLine, parseId} from '@lilcaddie/shared';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
@@ -13,7 +17,7 @@ import {printJson, wantsJson} from '../json.js';
 export const LEDGER_COMMANDS: Readonly<Record<string, Command>> = {
   'ledger query': {
     usage:
-      'looprig ledger query [--run <run-id>] [--kind <kind>] [--text <text>] [--after <seq>] [--limit <n>]',
+      'lilcaddie ledger query [--run <run-id>] [--kind <kind>] [--text <text>] [--after <seq>] [--limit <n>]',
     summary: 'Read the record of what happened.',
     options: {
       run: {type: 'string'},
@@ -68,7 +72,7 @@ export const LEDGER_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'ledger verify': {
-    usage: 'looprig ledger verify [--expect-head <hash>]',
+    usage: 'lilcaddie ledger verify [--expect-head <hash>]',
     summary:
       'Check the ledger has not been altered. --expect-head: and still holds a head you kept.',
     options: {'expect-head': {type: 'string'}},
@@ -127,7 +131,7 @@ export const LEDGER_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   conformance: {
-    usage: 'looprig conformance',
+    usage: 'lilcaddie conformance',
     summary:
       'Check the record backs what it claims: chain, gates, approvals, artifacts.',
     needs: 'project',
@@ -163,7 +167,7 @@ export const LEDGER_COMMANDS: Readonly<Record<string, Command>> = {
 
   activity: {
     usage:
-      'looprig activity [--errors] [--tool <name>] [--source mcp|cli|harness] [--run <run-id>] [--before <id>] [--limit <n>]',
+      'lilcaddie activity [--errors] [--tool <name>] [--source mcp|cli|harness] [--run <run-id>] [--before <id>] [--limit <n>]',
     summary:
       'Every tool call and command, newest first. --errors for failures.',
     options: {
@@ -231,7 +235,7 @@ export const LEDGER_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   usage: {
-    usage: 'looprig usage [--run <run-id>]',
+    usage: 'lilcaddie usage [--run <run-id>]',
     summary:
       'Tokens used, by run and by phase, from what the hooks recorded. Information, not evidence.',
     options: {run: {type: 'string'}},
@@ -282,7 +286,7 @@ export const LEDGER_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'activity summary': {
-    usage: 'looprig activity summary [--run <run-id>]',
+    usage: 'lilcaddie activity summary [--run <run-id>]',
     summary: 'Calls and errors per tool and command.',
     options: {run: {type: 'string'}},
     needs: 'record',

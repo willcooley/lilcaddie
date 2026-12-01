@@ -1,4 +1,4 @@
-import {parseId, type RunId} from '@looprig/shared';
+import {parseId, type RunId} from '@lilcaddie/shared';
 
 import type {RunRow} from '../store/schema.js';
 import type {Engine} from './engine.js';
@@ -50,26 +50,26 @@ export function catchUp(engine: Engine): Brief {
   for (const decision of view.pendingDecisions) {
     needsYou.push({
       what: `A question the agent will not settle alone: ${decision.question} It would choose "${decision.chosen}".`,
-      command: `looprig approve ${decision.id}`,
+      command: `lilcaddie approve ${decision.id}`,
     });
   }
   if (view.run?.status === 'escalated') {
     needsYou.push({
       what: `The run of ${view.run.loop} has stopped and is waiting for you${view.run.reason === null ? '' : `: ${view.run.reason}`}`,
-      command: `looprig approve ${view.run.id}`,
+      command: `lilcaddie approve ${view.run.id}`,
     });
   }
   if (view.run?.status === 'paused') {
     needsYou.push({
       what: `The run of ${view.run.loop} is paused.`,
-      command: 'looprig resume',
+      command: 'lilcaddie resume',
     });
   }
   const work = engine.listWork({show: 'live'});
   for (const item of work.filter(found => found.status === 'proposed')) {
     needsYou.push({
       what: `An agent proposed work: ${item.goal}`,
-      command: `looprig work accept ${item.id}`,
+      command: `lilcaddie work accept ${item.id}`,
     });
   }
 

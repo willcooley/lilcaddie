@@ -1,14 +1,14 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {THEME, ansiColor} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {THEME, ansiColor} from '@lilcaddie/shared';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {colorWanted, paint, paintLine, terminalMode} from './theme.js';
 
 const {dark} = THEME;
 
 beforeEach(() => {
-  clearLooprigEnv();
+  clearLilCaddieEnv();
   vi.stubEnv('NO_COLOR', '');
   vi.stubEnv('FORCE_COLOR', '');
   vi.stubEnv('COLORFGBG', '');
@@ -20,8 +20,8 @@ afterEach(() => {
 
 describe('paintLine', () => {
   it('colours a leading mark in the tone the theme gives it, and nothing after it', () => {
-    expect(paintLine('✓ Created .looprig/', dark)).toBe(
-      `${ansiColor(dark.proceed, '✓')} Created .looprig/`
+    expect(paintLine('✓ Created .lilcaddie/', dark)).toBe(
+      `${ansiColor(dark.proceed, '✓')} Created .lilcaddie/`
     );
     expect(paintLine('✗ review — stale', dark)).toBe(
       `${ansiColor(dark.danger, '✗')} review — stale`
@@ -47,8 +47,8 @@ describe('paintLine', () => {
     expect(paintLine('**Escalated to a human:** budget spent', dark)).toBe(
       ansiColor(dark.caution, '**Escalated to a human:** budget spent', true)
     );
-    expect(paintLine('looprig: No loop "nope".', dark)).toBe(
-      `${ansiColor(dark.danger, 'looprig:', true)} No loop "nope".`
+    expect(paintLine('lilcaddie: No loop "nope".', dark)).toBe(
+      `${ansiColor(dark.danger, 'lilcaddie:', true)} No loop "nope".`
     );
   });
 

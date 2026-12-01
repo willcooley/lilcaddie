@@ -32,12 +32,12 @@ import {
   type User,
 } from '@a2a-js/sdk/server';
 import {
-  LooprigError,
+  LilCaddieError,
   errorChain,
   errorCode,
   nowIso,
   sha256,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {
   A2A_AGENT,
@@ -167,7 +167,7 @@ interface Waiter {
 export async function startA2a(options: A2aOptions): Promise<A2aServer> {
   const port = options.port ?? DEFAULT_A2A_PORT;
   if (!Number.isInteger(port) || port < 0 || port > 65_535) {
-    throw new LooprigError(`"${String(port)}" is not a port.`, {
+    throw new LilCaddieError(`"${String(port)}" is not a port.`, {
       code: 'E_INVALID_INPUT',
       hint: 'Use a whole number from 1 to 65535, or 0 to let the system choose.',
     });
@@ -180,20 +180,20 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
   const project = path.basename(root);
   const callerNames = [...new Set(options.callers)];
   if (callerNames.length === 0) {
-    throw new LooprigError('No caller was named, so nobody could call.', {
+    throw new LilCaddieError('No caller was named, so nobody could call.', {
       code: 'E_INVALID_INPUT',
       hint: 'Name each agent that will call, such as --caller reviewer. Each gets a token of its own; there is no token that is everyone’s.',
     });
   }
   if (callerNames.length > MAX_CALLERS) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${callerNames.length} callers were named, and the server keeps a token for at most ${MAX_CALLERS}.`,
       {code: 'E_INVALID_INPUT', hint: 'Name fewer callers.'}
     );
   }
   for (const caller of callerNames) {
     if (!agentNameSchema.safeParse(caller).success) {
-      throw new LooprigError(`"${caller}" is not a name a caller can have.`, {
+      throw new LilCaddieError(`"${caller}" is not a name a caller can have.`, {
         code: 'E_INVALID_INPUT',
         hint: 'Use lowercase letters, digits and . _ : - , such as "reviewer".',
       });
@@ -236,8 +236,8 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
     `${baseUrl}agents/${encodeURIComponent(name)}`;
 
   const cardFor = (name: string): AgentCard => ({
-    name: `${name} (looprig: ${project})`,
-    description: `The agent "${name}" working on the repository "${project}", reached through looprig. Text sent here is recorded in that project's ledger and handed to the agent's session; the task completes when the agent answers. An answer is that agent's own claim: it is not proof that anything was done.`,
+    name: `${name} (lilcaddie: ${project})`,
+    description: `The agent "${name}" working on the repository "${project}", reached through lilcaddie. Text sent here is recorded in that project's ledger and handed to the agent's session; the task completes when the agent answers. An answer is that agent's own claim: it is not proof that anything was done.`,
     supportedInterfaces: [
       {
         url: agentUrl(name),
@@ -255,7 +255,7 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
           $case: 'httpAuthSecurityScheme',
           value: {
             description:
-              'The caller’s own token, from "callers" in the project’s .looprig/state/a2a.json: `looprig a2a --caller <name>` makes one for each caller it is started with.',
+              'The caller’s own token, from "callers" in the project’s .lilcaddie/state/a2a.json: `lilcaddie a2a --caller <name>` makes one for each caller it is started with.',
             scheme: 'Bearer',
             bearerFormat: '',
           },
@@ -270,7 +270,7 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
         id: 'message',
         name: `Message ${name}`,
         description: `Passes text to ${name} and returns its answer. The agent may be busy or not running: the task waits, and fails if no answer comes in time.`,
-        tags: ['looprig', 'message'],
+        tags: ['lilcaddie', 'message'],
         examples: [],
         inputModes: [TEXT],
         outputModes: [TEXT],
@@ -501,7 +501,7 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
         size += chunk.length;
         if (size > MAX_REQUEST_BYTES) {
           reject(
-            new LooprigError('The request is too large.', {
+            new LilCaddieError('The request is too large.', {
               code: 'E_INVALID_INPUT',
               hint: 'Send less text in one message.',
             })
@@ -670,7 +670,7 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
           return;
         }
         process.stderr.write(
-          `looprig a2a: a call failed: ${errorChain(error)}\n`
+          `lilcaddie a2a: a call failed: ${errorChain(error)}\n`
         );
         sendJson(response, 500, {
           error:
@@ -709,7 +709,7 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
     };
   } catch (error) {
     await close();
-    throw new LooprigError(
+    throw new LilCaddieError(
       errorCode(error) === 'EADDRINUSE'
         ? `Port ${port} is already in use.`
         : `The A2A server could not start: ${errorChain(error)}`,

@@ -2,14 +2,14 @@ import {and, asc, desc, eq, gt, like, or, sql} from 'drizzle-orm';
 
 import {
   GENESIS_HASH,
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   nowIso,
   pageLimit,
   requireWhole,
   sha256,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {events, type EventRow} from './schema.js';
 import type {Conn, Tx} from './store.js';
@@ -183,7 +183,7 @@ export function verifyChain(conn: Conn): ChainVerdict {
         : row.prevHash !== prev
           ? 'prev_hash does not match the previous event'
           : !stored
-            ? 'its payload is not stored as looprig writes it (edited after write)'
+            ? 'its payload is not stored as lilcaddie writes it (edited after write)'
             : eventHash(prev, {
                   seq: row.seq,
                   run_id: row.runId,
@@ -222,9 +222,9 @@ export function ledgerTip(conn: Conn): LedgerAnchor | null {
 export function findAnchor(conn: Conn, hash: string): LedgerAnchor | null {
   const wanted = hash.trim().toLowerCase();
   if (!/^[0-9a-f]+$/.test(wanted) || wanted.length < MIN_ANCHOR_CHARS) {
-    throw new LooprigError(`"${hash}" is not a ledger hash.`, {
+    throw new LilCaddieError(`"${hash}" is not a ledger hash.`, {
       code: 'E_INVALID_INPUT',
-      hint: `Pass the hash \`looprig ledger verify\` printed, or at least its first ${MIN_ANCHOR_CHARS} characters.`,
+      hint: `Pass the hash \`lilcaddie ledger verify\` printed, or at least its first ${MIN_ANCHOR_CHARS} characters.`,
     });
   }
   const matches = conn
@@ -294,7 +294,7 @@ export function queryEvents(conn: Conn, query: EventQuery = {}): EventPage {
   const after = requireWhole(query.after ?? 0, 'after');
   const limit = pageLimit(query.limit, 50, 500);
   if (query.kind && !isEventKindFilter(query.kind)) {
-    throw new LooprigError(`No event kind matches "${query.kind}".`, {
+    throw new LilCaddieError(`No event kind matches "${query.kind}".`, {
       code: 'E_INVALID_INPUT',
       hint: `Use a kind, or a family such as "run.*". Kinds: ${EVENT_KINDS.join(', ')}.`,
     });

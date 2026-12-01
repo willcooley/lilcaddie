@@ -13,8 +13,8 @@ import {
   type BundleVerdict,
   type FrozenCase,
   type RunBundle,
-} from '@looprig/core';
-import {LooprigError, isIdOf, parseId} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {LilCaddieError, isIdOf, parseId} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -38,16 +38,16 @@ export function readBundleFile(io: CliIo, named: string): RunBundle {
   try {
     size = fs.statSync(file).size;
   } catch (error) {
-    throw new LooprigError(`There is no bundle at ${file}.`, {
+    throw new LilCaddieError(`There is no bundle at ${file}.`, {
       code: 'E_INVALID_INPUT',
-      hint: 'Name the file `looprig bundle export <run-id>` wrote.',
+      hint: 'Name the file `lilcaddie bundle export <run-id>` wrote.',
       cause: error,
     });
   }
   if (size > MAX_BUNDLE_BYTES) {
-    throw new LooprigError(`${file} is too large to be a bundle.`, {
+    throw new LilCaddieError(`${file} is too large to be a bundle.`, {
       code: 'E_INVALID_INPUT',
-      hint: 'A bundle holds one run. Export it again: `looprig bundle export <run-id>`.',
+      hint: 'A bundle holds one run. Export it again: `lilcaddie bundle export <run-id>`.',
     });
   }
   return parseBundle(fs.readFileSync(file, 'utf8'));
@@ -66,16 +66,16 @@ function readCaseFile(io: CliIo, named: string): FrozenCase {
   try {
     size = fs.statSync(file).size;
   } catch (error) {
-    throw new LooprigError(`There is no case at ${file}.`, {
+    throw new LilCaddieError(`There is no case at ${file}.`, {
       code: 'E_INVALID_INPUT',
-      hint: 'Name the file `looprig case freeze <run-id>` wrote, or that run id.',
+      hint: 'Name the file `lilcaddie case freeze <run-id>` wrote, or that run id.',
       cause: error,
     });
   }
   if (size > MAX_CASE_BYTES) {
-    throw new LooprigError(`${file} is too large to be a case.`, {
+    throw new LilCaddieError(`${file} is too large to be a case.`, {
       code: 'E_INVALID_INPUT',
-      hint: 'A case holds counts for one run. Freeze it again: `looprig case freeze <run-id>`.',
+      hint: 'A case holds counts for one run. Freeze it again: `lilcaddie case freeze <run-id>`.',
     });
   }
   return parseCase(fs.readFileSync(file, 'utf8'));
@@ -125,7 +125,7 @@ function printVerdict(
 
 export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
   'bundle export': {
-    usage: 'looprig bundle export <run-id> [--out <file>]',
+    usage: 'lilcaddie bundle export <run-id> [--out <file>]',
     summary:
       'Write one run’s record to a file that can be checked and taken in elsewhere. Tool calls and prompts are left out.',
     options: {out: {type: 'string'}},
@@ -145,14 +145,14 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
         `Wrote ${bundle.events.length} events of run ${runId} (${bundle.run.status}) to ${file}`
       );
       io.out(
-        'Check it anywhere with: looprig bundle verify <file>. Do not edit it: an edited event no longer matches its hash.'
+        'Check it anywhere with: lilcaddie bundle verify <file>. Do not edit it: an edited event no longer matches its hash.'
       );
       return EXIT_OK;
     },
   },
 
   'bundle verify': {
-    usage: 'looprig bundle verify <file>',
+    usage: 'lilcaddie bundle verify <file>',
     summary:
       'Check a run bundle: every event as it was hashed, and a person’s actions signed by a key this project enrolls. Changes nothing.',
     needs: 'project',
@@ -170,7 +170,7 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'bundle import': {
-    usage: 'looprig bundle import <file>',
+    usage: 'lilcaddie bundle import <file>',
     summary:
       'Take a run done elsewhere into this record, as one event naming the run and the bundle’s digest. Refused unless the bundle holds.',
     needs: 'project',
@@ -189,7 +189,7 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'case freeze': {
-    usage: 'looprig case freeze <run-id>',
+    usage: 'lilcaddie case freeze <run-id>',
     summary:
       'Keep a completed run as a case: its goal, its loop as it was, and how each phase’s gates came out. For measuring a later change to a loop or a skill against.',
     needs: 'project',
@@ -210,7 +210,7 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
       io.out(
         frozen.commit === null
           ? 'No commit was recorded for where it started, so it cannot be replayed from the same tree.'
-          : `It started from commit ${frozen.commit}. Do its work again with: looprig case replay ${runId} -- <the command that starts your agent>`
+          : `It started from commit ${frozen.commit}. Do its work again with: lilcaddie case replay ${runId} -- <the command that starts your agent>`
       );
       return EXIT_OK;
     },
@@ -218,7 +218,7 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
 
   'case replay': {
     usage:
-      'looprig case replay <case-file|run-id> [--rounds <n>] [--timeout-ms <n>] [--any-tree] -- <command>',
+      'lilcaddie case replay <case-file|run-id> [--rounds <n>] [--timeout-ms <n>] [--any-tree] -- <command>',
     summary:
       'Human only. Do the work of a frozen case again with a command you name, and set how its gates went beside the first time. Changes the checkout it runs in; records nothing in this project.',
     options: {
@@ -234,15 +234,15 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
       const command = args.positionals.slice(1).join(' ');
       if (command === '') {
         throw new UsageError(
-          'Missing the command that does the work, after `--`: what starts your agent, e.g. -- claude -p "Read looprig status and do what it says."'
+          'Missing the command that does the work, after `--`: what starts your agent, e.g. -- claude -p "Read lilcaddie status and do what it says."'
         );
       }
       if (requiresTrust(io)) {
         const problem = trustProblem(findProjectRoot(io.cwd));
         if (problem !== null) {
-          throw new LooprigError(`Nothing was run. ${problem}`, {
+          throw new LilCaddieError(`Nothing was run. ${problem}`, {
             code: 'E_UNTRUSTED',
-            hint: 'A person reads what its loops and gates would run, then runs `looprig trust` in their own terminal.',
+            hint: 'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.',
           });
         }
       }

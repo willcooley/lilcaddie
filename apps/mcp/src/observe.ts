@@ -7,9 +7,9 @@ import type {
   MessageExtraInfo,
 } from '@modelcontextprotocol/sdk/types.js';
 
-import {errorChain, firstLine} from '@looprig/shared';
+import {errorChain, firstLine} from '@lilcaddie/shared';
 
-export const ERROR_CODE_META = 'looprig/errorCode';
+export const ERROR_CODE_META = 'lilcaddie/errorCode';
 
 const MAX_ERROR_CHARS = 500;
 const MAX_PENDING = 1_000;

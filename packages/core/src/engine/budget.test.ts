@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {canonicalJson, isLooprigError, sha256} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {canonicalJson, isLilCaddieError, sha256} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {TOKENS_ACTIVITY} from '../activity/session_records.js';
 import {tokensUsed} from '../activity/usage.js';
@@ -19,9 +19,9 @@ let root: string;
 let store: Store;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-budget-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-budget-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -157,7 +157,7 @@ describe('a token budget in the policy', () => {
         ).slice(0, 16),
       },
     });
-    expect(isLooprigError(thrown, 'E_DRIFT')).toBe(true);
+    expect(isLilCaddieError(thrown, 'E_DRIFT')).toBe(true);
   });
 });
 
@@ -175,13 +175,13 @@ describe('the limit on claimed work', () => {
       thrown = error;
     }
 
-    expect(isLooprigError(thrown, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(thrown, 'E_INVALID_INPUT')).toBe(true);
     expect(String(thrown)).toContain('1 is the most at once');
   });
 
   it('is read from config.json, with the budget', () => {
-    writeFixture(root, '.looprig/loops/notes.json', NOTES);
-    writeFixture(root, '.looprig/config.json', {
+    writeFixture(root, '.lilcaddie/loops/notes.json', NOTES);
+    writeFixture(root, '.lilcaddie/config.json', {
       policy: {maxTokens: 250_000},
       work: {maxClaimed: 2},
     });
@@ -193,13 +193,13 @@ describe('the limit on claimed work', () => {
       expect(session.project.policy.maxTokens).toBe(250_000);
     } finally {
       session.close();
-      store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
+      store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
     }
   });
 
   it('refuses a limit outside one to sixty-four', () => {
-    writeFixture(root, '.looprig/loops/notes.json', NOTES);
-    writeFixture(root, '.looprig/config.json', {work: {maxClaimed: 0}});
+    writeFixture(root, '.lilcaddie/loops/notes.json', NOTES);
+    writeFixture(root, '.lilcaddie/config.json', {work: {maxClaimed: 0}});
 
     let thrown: unknown;
     try {
@@ -208,6 +208,6 @@ describe('the limit on claimed work', () => {
       thrown = error;
     }
 
-    expect(isLooprigError(thrown, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(thrown, 'E_INVALID_DEFINITION')).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 const DEFAULT_MAX_FILES = 10;
 
 const DEFAULT_SENSITIVE = [
-  '.looprig/',
+  '.lilcaddie/',
   '.github/',
   '.gitlab-ci.yml',
   'package.json',

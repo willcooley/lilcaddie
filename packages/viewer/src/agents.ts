@@ -1,4 +1,4 @@
-import type {AgentMessage} from '@looprig/core';
+import type {AgentMessage} from '@lilcaddie/core';
 
 import type {
   AgentLinkView,

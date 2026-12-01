@@ -2,8 +2,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {ENV} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {ENV} from '@lilcaddie/shared';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {limitsFile, limitsLine, readLimits, recordLimits} from './limits.js';
@@ -31,8 +31,8 @@ const RESETS = {
 };
 
 beforeEach(() => {
-  clearLooprigEnv();
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-limits-'));
+  clearLilCaddieEnv();
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-limits-'));
   vi.stubEnv(ENV.home, home);
 });
 

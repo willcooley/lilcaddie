@@ -1,14 +1,14 @@
 import {and, asc, eq} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {LooprigError, nowIso, parseId, type RunId} from '@looprig/shared';
+import {LilCaddieError, nowIso, parseId, type RunId} from '@lilcaddie/shared';
 
 import {parsePayload} from '../store/ledger.js';
 import {events, runs} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 import {gateHistory} from './history.js';
 
-export const CASE_FORMAT = 'looprig.case/1';
+export const CASE_FORMAT = 'lilcaddie.case/1';
 
 export const MAX_CASE_BYTES = 1_000_000;
 
@@ -51,19 +51,19 @@ export function parseCase(text: string): FrozenCase {
   try {
     json = JSON.parse(text);
   } catch (cause) {
-    throw new LooprigError('That file is not JSON, so it is not a case.', {
+    throw new LilCaddieError('That file is not JSON, so it is not a case.', {
       code: 'E_INVALID_INPUT',
-      hint: 'A case is written by `looprig case freeze <run-id>`, into .looprig/cases/.',
+      hint: 'A case is written by `lilcaddie case freeze <run-id>`, into .lilcaddie/cases/.',
       cause,
     });
   }
   const parsed = frozenCaseSchema.safeParse(json);
   if (!parsed.success) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `That file is not a case: ${parsed.error.issues[0]?.message ?? 'it has the wrong shape'}.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: `A case is written by \`looprig case freeze <run-id>\` and says "format": "${CASE_FORMAT}". It is not edited by hand.`,
+        hint: `A case is written by \`lilcaddie case freeze <run-id>\` and says "format": "${CASE_FORMAT}". It is not edited by hand.`,
       }
     );
   }
@@ -110,13 +110,13 @@ export function countGates(conn: Conn, runId: RunId): GateCounts {
 export function freezeCase(conn: Conn, runId: RunId): FrozenCase {
   const run = conn.select().from(runs).where(eq(runs.id, runId)).get();
   if (run === undefined) {
-    throw new LooprigError(`This record has no run ${runId}.`, {
+    throw new LilCaddieError(`This record has no run ${runId}.`, {
       code: 'E_NOT_FOUND',
-      hint: '`looprig ledger query --kind run.completed` lists the runs that finished here.',
+      hint: '`lilcaddie ledger query --kind run.completed` lists the runs that finished here.',
     });
   }
   if (run.status !== 'completed') {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Run ${runId} is ${run.status}. Only a run that completed is kept as a case.`,
       {
         code: 'E_INVALID_INPUT',

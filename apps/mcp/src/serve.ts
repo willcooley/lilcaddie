@@ -1,7 +1,7 @@
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {Transport} from '@modelcontextprotocol/sdk/shared/transport.js';
 
-import {logActivity} from '@looprig/core';
+import {logActivity} from '@lilcaddie/core';
 
 import {observeToolCalls} from './observe.js';
 
@@ -26,12 +26,12 @@ export async function connectRecorded(
       );
       if (!outcome.recorded && !outcome.noProject) {
         options.warn(
-          `looprig: could not record the "${call.name}" call: ${outcome.problem}`
+          `lilcaddie: could not record the "${call.name}" call: ${outcome.problem}`
         );
       }
     },
     problem => {
-      options.warn(`looprig: could not record a tool call: ${problem}`);
+      options.warn(`lilcaddie: could not record a tool call: ${problem}`);
     }
   );
   await server.connect(observed);

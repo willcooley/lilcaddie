@@ -4,8 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError, parseId} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv} from '@looprig/testing';
+import {ENV, isLilCaddieError, parseId} from '@lilcaddie/shared';
+import {allowLongTests, clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {Engine} from '../engine/engine.js';
 import {parseLoop, type Loop} from '../loop/definition.js';
@@ -19,9 +19,9 @@ let root: string;
 let store: Store;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-work-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-work-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -81,7 +81,7 @@ describe('the work queue', () => {
       schema.id,
     ]);
     const early = refusal(() => engine.claimWork(api.id, 'chris'));
-    expect(isLooprigError(early, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(early, 'E_INVALID_INPUT')).toBe(true);
 
     engine.finishWork(schema.id);
 
@@ -98,7 +98,7 @@ describe('the work queue', () => {
       engine.addWork({goal: 'Second', dependsOn: [missing]})
     );
 
-    expect(isLooprigError(refused, 'E_NOT_FOUND')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_NOT_FOUND')).toBe(true);
     expect(engine.listWork({show: 'all'})).toEqual([]);
   });
 
@@ -108,7 +108,7 @@ describe('the work queue', () => {
 
     expect(proposed).toMatchObject({status: 'proposed', ready: false});
     const taken = refusal(() => agent.claimWork(proposed.id, 'claude'));
-    expect(isLooprigError(taken, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(taken, 'E_INVALID_INPUT')).toBe(true);
     expect(agent.listWork({show: 'ready'})).toEqual([]);
 
     const person = engineAs('cli:chris');
@@ -139,7 +139,7 @@ describe('the work queue', () => {
       () => agent.dropWork(open.id, 'In the way.'),
       () => agent.finishWork(open.id),
     ]) {
-      expect(isLooprigError(refusal(act), 'E_HUMAN_ONLY')).toBe(true);
+      expect(isLilCaddieError(refusal(act), 'E_HUMAN_ONLY')).toBe(true);
     }
     expect(agent.listWork().map(item => item.status)).toEqual([
       'open',
@@ -154,11 +154,11 @@ describe('the work queue', () => {
     vi.stubEnv('CLAUDECODE', '1');
 
     const early = refusal(() => engine.finishWork(item.id, {runId: run.id}));
-    expect(isLooprigError(early, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(early, 'E_INVALID_INPUT')).toBe(true);
     const unknown = refusal(() =>
       engine.finishWork(item.id, {runId: parseId('run', 'r_doesnotexist')})
     );
-    expect(isLooprigError(unknown, 'E_NOT_FOUND')).toBe(true);
+    expect(isLilCaddieError(unknown, 'E_NOT_FOUND')).toBe(true);
 
     await engine.advance();
 
@@ -176,7 +176,7 @@ describe('the work queue', () => {
     const second = refusal(() => engine.claimWork(item.id, 'checkout-b'));
 
     expect(held).toMatchObject({status: 'claimed', claimedBy: 'checkout-a'});
-    expect(isLooprigError(second, 'E_LEASED')).toBe(true);
+    expect(isLilCaddieError(second, 'E_LEASED')).toBe(true);
     expect(engine.listWork({show: 'ready'})).toEqual([]);
   });
 
@@ -243,8 +243,8 @@ describe('the work queue', () => {
       engine.claimWork(parseId('work', last?.id), 'x', 100_000)
     );
 
-    expect(isLooprigError(tooMany, 'E_INVALID_INPUT')).toBe(true);
-    expect(isLooprigError(tooLong, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(tooMany, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(tooLong, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('drops work with a person’s reason, keeps it in the record, and closes it once', () => {
@@ -259,7 +259,7 @@ describe('the work queue', () => {
       note: 'Superseded by the redesign.',
     });
     const again = refusal(() => engine.finishWork(item.id));
-    expect(isLooprigError(again, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(again, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('takes a secret out of a goal, and leaves the ledger and the tables agreeing', () => {
@@ -295,7 +295,7 @@ describe('starting work in a worktree of its own', () => {
   const made: string[] = [];
 
   beforeEach(() => {
-    fs.writeFileSync(path.join(root, '.gitignore'), '.looprig/state/\n');
+    fs.writeFileSync(path.join(root, '.gitignore'), '.lilcaddie/state/\n');
     fs.writeFileSync(path.join(root, 'a.txt'), 'a\n');
     git('init', '-q', '-b', 'main');
     git('add', '.');
@@ -349,7 +349,7 @@ describe('starting work in a worktree of its own', () => {
 
     const refused = refusal(() => accepted.startWork(item.id));
 
-    expect(isLooprigError(refused, 'E_HUMAN_ONLY')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_HUMAN_ONLY')).toBe(true);
     expect(fs.existsSync(`${root}.${item.id}`)).toBe(false);
   });
 
@@ -365,7 +365,7 @@ describe('starting work in a worktree of its own', () => {
 
     const refused = refusal(() => engine.startWork(item.id));
 
-    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
     expect(engine.listWork()[0]).toMatchObject({status: 'open', ready: true});
   });
 });

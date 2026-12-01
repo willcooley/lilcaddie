@@ -5,8 +5,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {openProject} from '@looprig/core';
-import {writeFixture} from '@looprig/testing';
+import {openProject} from '@lilcaddie/core';
+import {writeFixture} from '@lilcaddie/testing';
 
 import {createMcpServer} from './server.js';
 
@@ -30,8 +30,8 @@ async function call(
 }
 
 beforeEach(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-mcp-harness-'));
-  writeFixture(root, '.looprig/loops/change.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-mcp-harness-'));
+  writeFixture(root, '.lilcaddie/loops/change.json', {
     name: 'change',
     phases: [
       {

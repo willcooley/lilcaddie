@@ -22,10 +22,10 @@ SPECS.audit.spec.read = SPECS.audit.spec.read.map(line =>
 );
 
 const FLOWS =
-  process.env.LOOPRIG_FLOWS_OUT || path.join(__dirname, '..', '..', 'flows');
+  process.env.LILCADDIE_FLOWS_OUT || path.join(__dirname, '..', '..', 'flows');
 const tick = text => text.replaceAll('§', '`');
 
-const PREFIX = 'looprig-';
+const PREFIX = 'lilcaddie-';
 const named = name => (name.startsWith(PREFIX) ? name : `${PREFIX}${name}`);
 function unprefixed(rel) {
   const [folder, name = ''] = rel.split('/');
@@ -37,7 +37,7 @@ function unprefixed(rel) {
 function out(flow, rel, text) {
   if (unprefixed(rel)) {
     throw new Error(
-      `${flow}/${rel}: a skill or command looprig ships is named ${PREFIX}<name>`
+      `${flow}/${rel}: a skill or command lilcaddie ships is named ${PREFIX}<name>`
     );
   }
   // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal
@@ -55,7 +55,7 @@ const numbered = items =>
 const ALWAYS_NOT = [
   'You MUST NOT declare this phase finished. Only §loop_advance§ decides that.',
   'You MUST NOT do the work of a later phase. Finish this one and advance.',
-  'You MUST NOT change the wording of a gate, a loop file, or anything under §.looprig/§.',
+  'You MUST NOT change the wording of a gate, a loop file, or anything under §.lilcaddie/§.',
   'You MUST NOT approve, reject or abort a run. Those belong to a human.',
 ];
 
@@ -118,7 +118,7 @@ ${spec.handoff}
 
 SPECS.research = {
   description:
-    'Use when a looprig feature run is in its research phase: looking online for the popular packages and established approaches to a problem, with evidence, before anything is designed.',
+    'Use when a lilcaddie feature run is in its research phase: looking online for the popular packages and established approaches to a problem, with evidence, before anything is designed.',
   spec: {
     title: 'Research',
     purpose:
@@ -561,7 +561,7 @@ function emit(cfg) {
     if (commands.length > 0) {
       spec.read = [
         ...spec.read,
-        `Know the commands looprig itself runs at this phase's gate. Run the same ones, so you see what the gate will see: ${commands.join('; ')}. An empty command is not run.`,
+        `Know the commands lilcaddie itself runs at this phase's gate. Run the same ones, so you see what the gate will see: ${commands.join('; ')}. An empty command is not run.`,
       ];
     }
     if (stale.includes(index)) {
@@ -667,7 +667,7 @@ const REPORT_TAIL = `
 {{#each evidence}}- {{phase}} · {{kind}}: {{summary}}
 {{else}}None recorded.
 {{/each}}
-This report is rendered from looprig's record of the run. Do not edit it: an
+This report is rendered from lilcaddie's record of the run. Do not edit it: an
 edited report fails its gate. Record what is missing and it is rendered again.
 `;
 
@@ -677,7 +677,7 @@ const APP_CONTEXT_STEP = `Call §app_context§. It says what this application is
 
 function startCommand(flow, what, firstOutputs) {
   return `
-Start a looprig ${flow} run for: $ARGUMENTS
+Start a lilcaddie ${flow} run for: $ARGUMENTS
 
 Follow these steps exactly, in order.
 
@@ -701,7 +701,7 @@ Rules:
 - You MUST take what the code does as the truth. A comment, a document or a
   note from an earlier session, §app_context§ included, says what someone
   intended or believed: confirm it in the code before you rely on it.
-- You MUST STOP and tell me where things stand when: looprig says a human is
+- You MUST STOP and tell me where things stand when: lilcaddie says a human is
   needed; a skill says to stop and ask; or you need an answer from me.
 `;
 }
@@ -722,7 +722,7 @@ const shipLoop = (g, flow) => ({
       'Build a feature from an idea to shipping approval: spec, investigation, research, impact, plan, architecture, audit, tests first, build, review, verification, final audit.',
     loopDescription:
       'A feature from idea to shipping approval. Every phase leaves a document in docs/features/<slug>/ and ends at a gate.',
-    next: 'Start it with: looprig start feature --goal "<the idea>"  (or /looprig-feature <the idea> in your harness)',
+    next: 'Start it with: lilcaddie start feature --goal "<the idea>"  (or /lilcaddie-feature <the idea> in your harness)',
     variables: {
       ...VARIABLES,
       ...SECURITY_VARIABLES,
@@ -748,7 +748,7 @@ ${REPORT_TAIL}`,
     commands: [
       [
         'feature',
-        'Start building a feature from an idea, through looprig',
+        'Start building a feature from an idea, through lilcaddie',
         startCommand('feature', 'the idea'),
       ],
       [

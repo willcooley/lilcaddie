@@ -1,4 +1,4 @@
-import {ENV, HARNESS_IDS, readEnv} from '@looprig/shared';
+import {ENV, HARNESS_IDS, readEnv} from '@lilcaddie/shared';
 
 import {agentNameSchema} from './messages.js';
 

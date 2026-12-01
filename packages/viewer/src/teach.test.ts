@@ -3,13 +3,16 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {openProject} from '@looprig/core';
-import {sha256} from '@looprig/shared';
-import {writeFixture} from '@looprig/testing';
+import {openProject} from '@lilcaddie/core';
+import {sha256} from '@lilcaddie/shared';
+import {allowLongTests, writeFixture} from '@lilcaddie/testing';
 
 import {API, teachSchema, type TeachRunView, type TeachView} from './api.js';
 import {startViewer, type Viewer} from './server.js';
 import {teachView} from './teach.js';
+
+// Each test fills a real store and runs a gate's module.
+allowLongTests();
 
 let root: string;
 let viewer: Viewer | undefined;
@@ -38,10 +41,10 @@ export default context => {
 `;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-teach-view-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-teach-view-'));
   writeFixture(root, 'page/index.html', '<!doctype html><title>page</title>');
-  writeFixture(root, '.looprig/gates/bench-met.mjs', MEASURING_GATE);
-  writeFixture(root, '.looprig/loops/teach.json', {
+  writeFixture(root, '.lilcaddie/gates/bench-met.mjs', MEASURING_GATE);
+  writeFixture(root, '.lilcaddie/loops/teach.json', {
     name: 'teach',
     phases: [
       {id: 'benchmark', outputs: {slug: {pattern: '^[a-z][a-z0-9-]*$'}}},
@@ -52,7 +55,7 @@ beforeEach(() => {
       },
     ],
   });
-  writeFixture(root, '.looprig/loops/other.json', {
+  writeFixture(root, '.lilcaddie/loops/other.json', {
     name: 'other',
     phases: [{id: 'only', gates: [{type: 'file', path: 'DONE'}]}],
   });

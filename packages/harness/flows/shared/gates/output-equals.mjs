@@ -16,7 +16,7 @@ export default (context, gate) => {
     ? {pass: true, message: `${key} is ${JSON.stringify(value)}.`}
     : {
         pass: false,
-        message: `${key} is ${JSON.stringify(value)}, and this phase only passes on ${JSON.stringify(equals)}. If the verdict is right, call loop_advance again: once this phase has failed its allowed number of times, looprig sends the work back to the phase that changes it. Do not change the verdict without changing the work.`,
+        message: `${key} is ${JSON.stringify(value)}, and this phase only passes on ${JSON.stringify(equals)}. If the verdict is right, call loop_advance again: once this phase has failed its allowed number of times, lilcaddie sends the work back to the phase that changes it. Do not change the verdict without changing the work.`,
         evidence: {value},
       };
 };

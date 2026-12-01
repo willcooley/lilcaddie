@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   PROJECT_DIR,
   childEnv,
   errorChain,
@@ -17,7 +17,7 @@ import {
   stripBom,
   tailLines,
   toPosix,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {
   AGENTS_TOML,
@@ -71,7 +71,7 @@ export interface CommandsOptions {
 const contentHash = (content: string): string => sha256(lf(content));
 
 function fetchError(problem: string, hint: string, cause?: unknown): never {
-  throw new LooprigError(problem, {code: 'E_FETCH', hint, cause});
+  throw new LilCaddieError(problem, {code: 'E_FETCH', hint, cause});
 }
 
 function candidatePaths(declaration: CommandDeclaration): string[] {
@@ -83,7 +83,7 @@ function candidatePaths(declaration: CommandDeclaration): string[] {
       stated.split('/').includes('..') ||
       /^[A-Za-z]:/.test(stated)
     ) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `${AGENTS_TOML}: command "${declaration.name}" has path "${declaration.path}", which leaves its source.`,
         {
           code: 'E_INVALID_DEFINITION',
@@ -247,20 +247,20 @@ function readLock(file: string): Record<string, LockedCommand> {
   try {
     json = JSON.parse(stripBom(fs.readFileSync(file, 'utf8')));
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${label} is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_DEFINITION',
-        hint: 'Restore it from git. It is written by `looprig commands install`, never by hand.',
+        hint: 'Restore it from git. It is written by `lilcaddie commands install`, never by hand.',
         cause: error,
       }
     );
   }
   const parsed = lockSchema.safeParse(json);
   if (!parsed.success) {
-    throw new LooprigError(`${label} is not a commands lockfile.`, {
+    throw new LilCaddieError(`${label} is not a commands lockfile.`, {
       code: 'E_INVALID_DEFINITION',
-      hint: 'Restore it from git. It is written by `looprig commands install`, never by hand.',
+      hint: 'Restore it from git. It is written by `lilcaddie commands install`, never by hand.',
     });
   }
   return parsed.data.commands;
@@ -272,7 +272,7 @@ interface Planned {
 }
 
 function fetchAll(root: string, planned: readonly Planned[]): Fetched[] {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-fetch-'));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-fetch-'));
   try {
     const repositories = new Map<string, Repository>();
     return planned.map(({declaration, source}) => {
@@ -322,7 +322,7 @@ export function installCommands(
     return why === null ? [] : [`  ${declaration.name}: ${why}`];
   });
   if (refused.length > 0) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${AGENTS_TOML} does not trust the source of ${refused.length} command(s):\n${refused.join('\n')}`,
       {
         code: 'E_UNTRUSTED_SOURCE',
@@ -378,10 +378,13 @@ export function installCommands(
   const entries: CommandEntry[] = planned.map(({declaration}, index) => {
     const incoming = fetched[index];
     if (incoming === undefined) {
-      throw new LooprigError(`Command "${declaration.name}" was not fetched.`, {
-        code: 'E_FETCH',
-        hint: 'This is a bug in looprig: every declared command should have been fetched.',
-      });
+      throw new LilCaddieError(
+        `Command "${declaration.name}" was not fetched.`,
+        {
+          code: 'E_FETCH',
+          hint: 'This is a bug in lilcaddie: every declared command should have been fetched.',
+        }
+      );
     }
     if (Buffer.byteLength(incoming.content) > MAX_COMMAND_BYTES) {
       fetchError(
@@ -413,8 +416,8 @@ export function installCommands(
     entry => entry.state === 'edited' || entry.state === 'foreign'
   );
   if (conflicts.length > 0 && options.force !== true) {
-    throw new LooprigError(
-      `Installing would replace or remove ${conflicts.length} command(s) looprig does not own:\n${conflicts
+    throw new LilCaddieError(
+      `Installing would replace or remove ${conflicts.length} command(s) lilcaddie does not own:\n${conflicts
         .map(
           entry =>
             `  ${PROJECT_DIR}/${COMMANDS_DIR}/${entry.name}${COMMAND_EXTENSION} (${entry.state})`

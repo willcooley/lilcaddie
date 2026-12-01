@@ -5,8 +5,8 @@ import * as path from 'node:path';
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
-import {allowLongTests} from '@looprig/testing';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {allowLongTests} from '@lilcaddie/testing';
 
 import {
   copyRepository,
@@ -50,7 +50,7 @@ function commitInCopy(copy: RepositoryCopy, file: string, text: string): void {
 }
 
 beforeEach(() => {
-  base = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-git-copy-'));
+  base = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-git-copy-'));
   root = path.join(base, 'repository');
   copyDir = path.join(base, 'copies', 'one');
   fs.mkdirSync(root);
@@ -133,7 +133,7 @@ describe('copyRepository', () => {
     write(root, 'staged.txt', 'added, not committed\n');
     gitIn(root, 'add', 'staged.txt');
     write(root, 'ignored/secret.env', 'KEY=1\n');
-    write(root, '.looprig/state/looprig.db', 'record');
+    write(root, '.lilcaddie/state/lilcaddie.db', 'record');
     const statusBefore = gitIn(root, 'status', '--porcelain');
     const head = gitIn(root, 'rev-parse', 'HEAD');
 
@@ -151,10 +151,10 @@ describe('copyRepository', () => {
       expect(fs.readFileSync(path.join(copyDir, file), 'utf8')).toBe(text);
     }
     expect(fs.existsSync(path.join(copyDir, 'ignored'))).toBe(false);
-    expect(fs.existsSync(path.join(copyDir, '.looprig'))).toBe(false);
+    expect(fs.existsSync(path.join(copyDir, '.lilcaddie'))).toBe(false);
     expect(gitIn(root, 'rev-parse', 'HEAD')).toBe(head);
     expect(gitIn(root, 'status', '--porcelain')).toBe(statusBefore);
-    expect(gitIn(root, 'for-each-ref', 'refs/looprig')).toBe('');
+    expect(gitIn(root, 'for-each-ref', 'refs/lilcaddie')).toBe('');
     expect(takeBranch(root, copy, 'sandbox/nothing')).toBeNull();
     commitInCopy(copy, 'b.txt', 'b\n');
     expect(takeBranch(root, copy, 'sandbox/work')).toMatchObject({
@@ -163,10 +163,10 @@ describe('copyRepository', () => {
     });
   });
 
-  it('brings the work along where git already ignores looprig’s record', () => {
-    write(root, '.gitignore', 'ignored/\n.looprig/state\n');
+  it('brings the work along where git already ignores lilcaddie’s record', () => {
+    write(root, '.gitignore', 'ignored/\n.lilcaddie/state\n');
     gitIn(root, 'commit', '-q', '-am', 'ignore the record');
-    write(root, '.looprig/state/looprig.db', 'record');
+    write(root, '.lilcaddie/state/lilcaddie.db', 'record');
     write(root, 'a.txt', 'changed\n');
 
     const copy = copyRepository(root, copyDir, {changes: true});
@@ -175,7 +175,7 @@ describe('copyRepository', () => {
     expect(fs.readFileSync(path.join(copyDir, 'a.txt'), 'utf8')).toBe(
       'changed\n'
     );
-    expect(fs.existsSync(path.join(copyDir, '.looprig'))).toBe(false);
+    expect(fs.existsSync(path.join(copyDir, '.lilcaddie'))).toBe(false);
   });
 
   it('carries nothing when nothing differs, and copies in the ignored files that are named', () => {
@@ -201,7 +201,7 @@ describe('copyRepository', () => {
   it('refuses to copy in git’s own folder, a path outside, or one that is not there', () => {
     for (const include of [['.git'], ['.git/config'], ['..'], ['nowhere']]) {
       expect(thrown(() => copyRepository(root, copyDir, {include}))).toSatisfy(
-        error => isLooprigError(error) && error.code === 'E_INVALID_INPUT'
+        error => isLilCaddieError(error) && error.code === 'E_INVALID_INPUT'
       );
       expect(fs.existsSync(copyDir)).toBe(false);
     }
@@ -219,7 +219,7 @@ describe('copyRepository', () => {
       [root, path.join(base, 'taken')],
     ] as const) {
       const refused = thrown(() => copyRepository(from, to));
-      expect(isLooprigError(refused, 'E_INVALID_INPUT'), from).toBe(true);
+      expect(isLilCaddieError(refused, 'E_INVALID_INPUT'), from).toBe(true);
     }
     expect(fs.existsSync(copyDir)).toBe(false);
   });
@@ -289,13 +289,13 @@ describe('takeBranch', () => {
     expect(gitIn(root, 'branch', '--list', 'sandbox/*')).toBe('');
   });
 
-  it('refuses a name that is a branch already, or is not one looprig makes', () => {
+  it('refuses a name that is a branch already, or is not one lilcaddie makes', () => {
     const copy = copyRepository(root, copyDir);
     commitInCopy(copy, 'a.txt', 'a, by the agent\n');
 
     for (const name of ['main', '--upload-pack=x', 'a..b', 'refs/../x', '']) {
       const refused = thrown(() => takeBranch(root, copy, name));
-      expect(isLooprigError(refused, 'E_INVALID_INPUT'), name).toBe(true);
+      expect(isLilCaddieError(refused, 'E_INVALID_INPUT'), name).toBe(true);
     }
     expect(gitIn(root, 'branch', '--list')).toBe('* main');
   });
@@ -306,7 +306,7 @@ describe('takeBranch', () => {
 
     const refused = thrown(() => takeBranch(root, copy, 'sandbox/gone'));
 
-    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
     expect(gitIn(root, 'branch', '--list')).toBe('* main');
   });
 });

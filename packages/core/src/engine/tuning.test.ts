@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {sha256} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {sha256} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {
   EXPOSURE_ACTIVITY,
@@ -21,8 +21,8 @@ const sessions: OpenProject[] = [];
 const INSTRUCTIONS = 'Write the notes, then record that you checked them.';
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-tuning-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-tuning-'));
+  clearLilCaddieEnv();
   writeLoop(INSTRUCTIONS);
 });
 
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 function writeLoop(instructions: string): void {
-  writeFixture(root, '.looprig/loops/notes.json', {
+  writeFixture(root, '.lilcaddie/loops/notes.json', {
     name: 'notes',
     phases: [
       {

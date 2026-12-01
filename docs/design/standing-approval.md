@@ -7,7 +7,7 @@ phone, or run in a container.
 
 ## What it is for
 
-A phone can approve a run by its passkey (`looprig device approve`). The
+A phone can approve a run by its passkey (`lilcaddie device approve`). The
 command serves one page, for one answer, for ten minutes, and it is started
 at a terminal on the machine. So approving from a phone still begins with
 an SSH app: open a terminal, type the command, then open the page.
@@ -32,7 +32,7 @@ And one that this design is about:
 
 ## The design
 
-`looprig device listen [--host <name>] [--hours <n>]`, human-only, refused
+`lilcaddie device listen [--host <name>] [--hours <n>]`, human-only, refused
 inside an agent's process, and refused unless the repository keeps its
 record in the sandbox, exactly as `device approve` is:
 
@@ -54,7 +54,7 @@ record in the sandbox, exactly as `device approve` is:
 
 What does not change: a run with questions waiting is approved at a
 terminal, since a device signs one thing; rejecting, aborting and
-`looprig trust` stay at a terminal.
+`lilcaddie trust` stay at a terminal.
 
 ## What it does not prove
 
@@ -65,9 +65,9 @@ thing is worse:
   the person is at the keyboard. This is open for hours while they are not.
   An agent on the machine that can stand between the phone and the
   container has that long to try. So this is for a person whose agents run
-  in the sandbox (`looprig run`), and the command says so each time it
+  in the sandbox (`lilcaddie run`), and the command says so each time it
   starts. It is not refused where an agent also runs on the host, because
-  looprig cannot tell; that is the person's to know.
+  lilcaddie cannot tell; that is the person's to know.
 
 ## The decisions
 
@@ -92,9 +92,9 @@ thing is worse:
 
 ## What was built
 
-`looprig device listen [--device <name>] [--hours <n>] [--host <name>]...`
+`lilcaddie device listen [--device <name>] [--hours <n>] [--host <name>]...`
 (a `listen` task of the device server, `packages/core/src/device/server.ts`).
-Human-only, refused in an agent's process, and handed to the looprig in the
+Human-only, refused in an agent's process, and handed to the lilcaddie in the
 sandbox as `device approve` is. Eight hours unless told, twenty-four at
 most; what a page shows may be signed for five minutes; one run for each
 opening; twelve runs, and then it closes. The browser keeps the page's key
@@ -117,5 +117,5 @@ Left out:
   Inbox shows those.
 
 Not tried: a real phone, a real passkey, or the page served from a
-container, where Ctrl+C has to reach the looprig inside it. The tests use a
+container, where Ctrl+C has to reach the lilcaddie inside it. The tests use a
 passkey made in software, through the real server.

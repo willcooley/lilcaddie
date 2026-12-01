@@ -2,7 +2,12 @@ import * as path from 'node:path';
 
 import {desc} from 'drizzle-orm';
 
-import {LooprigError, tailLines, truncate, type RunId} from '@looprig/shared';
+import {
+  LilCaddieError,
+  tailLines,
+  truncate,
+  type RunId,
+} from '@lilcaddie/shared';
 import {observableRun} from '../loop/definition.js';
 import {didRun, execCommand} from '../loop/gates.js';
 import {worktreeFingerprint} from '../orchestrator/worktree.js';
@@ -97,7 +102,7 @@ export async function observe(
   assertTurn(ctx, run, phase);
   const wanted = observableRun(phase, parsed.kind, parsed.command);
   if (!wanted.allowed) {
-    throw new LooprigError(wanted.why, {
+    throw new LilCaddieError(wanted.why, {
       code: 'E_INVALID_INPUT',
       hint: wanted.hint,
     });
@@ -106,7 +111,7 @@ export async function observe(
     parsed.cwd !== undefined &&
     path.normalize(parsed.cwd) !== path.normalize(wanted.cwd ?? '.')
   ) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `\`${parsed.command}\` is observed in "${wanted.cwd ?? '.'}", where its gate says it runs, not in "${parsed.cwd}".`,
       {
         code: 'E_INVALID_INPUT',
@@ -119,7 +124,7 @@ export async function observe(
     timeoutMs: parsed.timeoutMs,
   });
   if (!didRun(result)) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `\`${parsed.command}\` could not be run, so there is no result to record.`,
       {
         code: 'E_INVALID_INPUT',
@@ -140,7 +145,7 @@ export async function observe(
   return ctx.store.write(tx => {
     const phase = findRun(tx, run.id);
     if (phase?.status !== 'active') {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `Run ${run.id} stopped being active while \`${parsed.command}\` ran, so nothing was recorded.`,
         {
           code: 'E_NOT_ACTIVE',

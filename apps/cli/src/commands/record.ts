@@ -1,5 +1,5 @@
-import {MEMORY_KINDS, REVERSIBILITY, staleNote} from '@looprig/core';
-import {oneLine, parseId} from '@looprig/shared';
+import {MEMORY_KINDS, REVERSIBILITY, staleNote} from '@lilcaddie/core';
+import {oneLine, parseId} from '@lilcaddie/shared';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
@@ -14,7 +14,7 @@ import {agentText, printJson, wantsJson} from '../json.js';
 
 export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
   'evidence add': {
-    usage: 'looprig evidence add <kind> <summary> [--data <text>]',
+    usage: 'lilcaddie evidence add <kind> <summary> [--data <text>]',
     summary: 'Record evidence for the current phase.',
     options: {data: {type: 'string'}},
     needs: 'project',
@@ -32,9 +32,9 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
 
   observe: {
     usage:
-      'looprig observe --kind <kind> [--cwd <dir>] [--timeout-ms <n>] -- <command>',
+      'lilcaddie observe --kind <kind> [--cwd <dir>] [--timeout-ms <n>] -- <command>',
     summary:
-      'Run a command and record what it did: evidence looprig saw itself.',
+      'Run a command and record what it did: evidence lilcaddie saw itself.',
     options: {
       kind: {type: 'string'},
       cwd: {type: 'string'},
@@ -74,7 +74,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'output set': {
-    usage: 'looprig output set <key> <value>',
+    usage: 'lilcaddie output set <key> <value>',
     summary: 'Set a declared output of the current phase.',
     needs: 'project',
     run: ({io, args, engine}) => {
@@ -98,7 +98,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
 
   decide: {
     usage:
-      'looprig decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way [--confidence 0..1] [--option <text>]...',
+      'lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way [--confidence 0..1] [--option <text>]...',
     summary: 'Record a decision.',
     options: {
       chosen: {type: 'string'},
@@ -129,7 +129,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
       io.out(
         decided.status === 'applied'
           ? `Decision ${decided.id} applied (${decided.rule}).`
-          : `Decision ${decided.id} is waiting for approval (${decided.rule}). Approve it with: looprig approve ${decided.id}`
+          : `Decision ${decided.id} is waiting for approval (${decided.rule}). Approve it with: lilcaddie approve ${decided.id}`
       );
       return EXIT_OK;
     },
@@ -137,7 +137,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
 
   'memory add': {
     usage:
-      'looprig memory add <content> [--kind <kind>] [--scope <scope>] [--key <key>] [--tag <tag>]...',
+      'lilcaddie memory add <content> [--kind <kind>] [--scope <scope>] [--key <key>] [--tag <tag>]...',
     summary: 'Keep a lesson for future sessions.',
     options: {
       kind: {type: 'string'},
@@ -170,7 +170,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'memory list': {
-    usage: 'looprig memory list [--all] [--stale] [--limit <n>]',
+    usage: 'lilcaddie memory list [--all] [--stale] [--limit <n>]',
     summary:
       'Every memory later sessions are shown, newest first. --all: those replaced or retired too. --stale: only those whose files have changed.',
     options: {
@@ -232,7 +232,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
           io.out(`    Why: ${oneLine(request.reason)}`);
         }
         io.out(
-          '  Retire one with `looprig approve <decision-id>`; keep the memory with `looprig reject <decision-id>`.'
+          '  Retire one with `lilcaddie approve <decision-id>`; keep the memory with `lilcaddie reject <decision-id>`.'
         );
       }
       return EXIT_OK;
@@ -240,7 +240,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'memory retire': {
-    usage: 'looprig memory retire <memory-id> --reason <text>',
+    usage: 'lilcaddie memory retire <memory-id> --reason <text>',
     summary:
       'Human only. Stop a memory being shown to later sessions. It is kept in the record, with your reason.',
     options: {reason: {type: 'string'}},
@@ -263,7 +263,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'memory recall': {
-    usage: 'looprig memory recall [<query>] [--scope <scope>] [--limit <n>]',
+    usage: 'lilcaddie memory recall [<query>] [--scope <scope>] [--limit <n>]',
     summary: 'Search what earlier sessions learned.',
     options: {scope: {type: 'string'}, limit: {type: 'string'}},
     needs: 'project',

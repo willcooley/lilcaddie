@@ -2,7 +2,7 @@ import {EXIT_NOT_YET, EXIT_OK, required, type Command} from '../command.js';
 
 export const ARTIFACT_COMMANDS: Readonly<Record<string, Command>> = {
   'artifact render': {
-    usage: 'looprig artifact render <name>',
+    usage: 'lilcaddie artifact render <name>',
     summary: 'Render an artifact from the current run.',
     needs: 'project',
     run: ({io, args, engine}) => {
@@ -15,7 +15,7 @@ export const ARTIFACT_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'artifact verify': {
-    usage: 'looprig artifact verify',
+    usage: 'lilcaddie artifact verify',
     summary: 'Check every artifact is unedited and reproducible.',
     needs: 'project',
     run: ({io, engine}) => {

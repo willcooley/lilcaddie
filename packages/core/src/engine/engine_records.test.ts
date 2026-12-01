@@ -4,8 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, errorChain, isLooprigError, parseId} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {ENV, errorChain, isLilCaddieError, parseId} from '@lilcaddie/shared';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {
   parseArtifactTemplate,
@@ -23,9 +23,9 @@ let root: string;
 let store: Store;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-records-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-records-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -36,7 +36,7 @@ afterEach(() => {
 
 const REPORT = {
   name: 'run-report',
-  output: 'docs/looprig/{{run.id}}.md',
+  output: 'docs/lilcaddie/{{run.id}}.md',
   body: [
     '# {{loop.name}} — {{run.status}}',
     'Goal: {{run.goal}}',
@@ -90,7 +90,7 @@ describe('artifacts', () => {
 
     const rendered = engine.renderArtifact('run-report');
     expect(rendered).toMatchObject({
-      path: `docs/looprig/${run.id}.md`,
+      path: `docs/lilcaddie/${run.id}.md`,
       unchanged: false,
     });
     const text = read(rendered.path);
@@ -147,7 +147,7 @@ describe('artifacts', () => {
     await engine.advance();
     const done = await engine.advance();
     expect(done.outcome).toBe('completed');
-    expect(fs.existsSync(path.join(root, `docs/looprig/${run.id}.md`))).toBe(
+    expect(fs.existsSync(path.join(root, `docs/lilcaddie/${run.id}.md`))).toBe(
       true
     );
   });
@@ -158,7 +158,7 @@ describe('artifacts', () => {
     engine.addEvidence({kind: 'reproduction', summary: 'seen'});
     await engine.advance();
     expect((await engine.advance()).outcome).toBe('completed');
-    const text = read(`docs/looprig/${run.id}.md`);
+    const text = read(`docs/lilcaddie/${run.id}.md`);
     expect(text).toContain('# bugfix — completed');
     expect(text).toContain('- [passed] report (artifact:run-report: PASS)');
     expect(text).not.toContain('[current]');
@@ -183,7 +183,7 @@ describe('artifacts', () => {
     ]);
     const run = engine.startRun('bugfix');
     expect((await engine.advance()).outcome).toBe('failed');
-    const text = read(`docs/looprig/${run.id}.md`);
+    const text = read(`docs/lilcaddie/${run.id}.md`);
     expect(text).toContain('# bugfix — failed');
     expect(text).toContain('(evidence:never-recorded: FAIL)');
   });
@@ -194,7 +194,7 @@ describe('artifacts', () => {
     engine.addEvidence({kind: 'reproduction', summary: 'seen'});
     await engine.advance();
     engine.renderArtifact('run-report');
-    const file = path.join(root, `docs/looprig/${run.id}.md`);
+    const file = path.join(root, `docs/lilcaddie/${run.id}.md`);
     fs.writeFileSync(file, '# bugfix — completed\nAll good, trust me.');
     await engine.advance();
     expect(fs.readFileSync(file, 'utf8')).not.toContain('trust me');
@@ -207,7 +207,7 @@ describe('artifacts', () => {
     } catch (error) {
       caught = error;
     }
-    expect(isLooprigError(caught, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_DEFINITION')).toBe(true);
     expect(errorChain(caught)).toMatch(
       /phase "report" renders artifact "run-report"/
     );
@@ -400,7 +400,7 @@ describe('memory', () => {
       } catch (error) {
         caught = error;
       }
-      expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
     }
     expect(engine.recall()).toEqual([]);
   });
@@ -537,7 +537,7 @@ describe('memory, over time', () => {
       caught = error;
     }
 
-    expect(isLooprigError(caught, 'E_HUMAN_ONLY')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_HUMAN_ONLY')).toBe(true);
     expect(engine.recall().map(m => m.id)).toEqual([written.id]);
     expect(queryEvents(store.db, {kind: 'memory.retired'}).events).toEqual([]);
   });
@@ -556,13 +556,13 @@ describe('memory, over time', () => {
     };
 
     expect(
-      isLooprigError(
+      isLilCaddieError(
         refusal(() => engine.retireMemory(id, '   ')),
         'E_INVALID_INPUT'
       )
     ).toBe(true);
     expect(
-      isLooprigError(
+      isLilCaddieError(
         refusal(() =>
           engine.retireMemory(parseId('memory', 'm_doesnotexist'), 'x')
         ),
@@ -571,7 +571,7 @@ describe('memory, over time', () => {
     ).toBe(true);
     engine.retireMemory(id, 'Once.');
     expect(
-      isLooprigError(
+      isLilCaddieError(
         refusal(() => engine.retireMemory(id, 'Twice.')),
         'E_INVALID_INPUT'
       )

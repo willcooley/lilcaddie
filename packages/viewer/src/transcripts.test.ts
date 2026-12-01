@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {writeFixture} from '@looprig/testing';
+import {writeFixture} from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {
@@ -101,7 +101,7 @@ function geminiReply(id: string, at: string, total: number | null): string {
 const NOON = '2026-11-30T12:00:00.000Z';
 
 beforeEach(() => {
-  base = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-transcripts-'));
+  base = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-transcripts-'));
 });
 
 afterEach(() => {

@@ -9,20 +9,27 @@ import {
   subscribeMessages,
   type AgentMessage,
   type Hub,
-} from '@looprig/core';
-import {ENV} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+} from '@lilcaddie/core';
+import {ENV} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
+
+// Each test runs whole lilcaddie commands.
+allowLongTests();
 
 let root: string;
 let hub: Hub | undefined;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-hub-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/idle.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-hub-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/idle.json', {
     name: 'idle',
     phases: [{id: 'only'}],
   });
@@ -35,22 +42,22 @@ afterEach(async () => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 describe('hub', () => {
   it('starts, says where it is, and closes again where nothing can stop it', async () => {
-    const result = await looprig('hub');
+    const result = await lilcaddie('hub');
 
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toMatch(/looprig hub: /);
+    expect(result.out).toMatch(/lilcaddie hub: /);
     expect(result.out).toMatch(/it was closed again/);
-    expect((await looprig('hub', 'status')).code).toBe(EXIT_NOT_YET);
+    expect((await lilcaddie('hub', 'status')).code).toBe(EXIT_NOT_YET);
   });
 
   it('refuses to start a second one', async () => {
     hub = await startHub({cwd: root});
 
-    const result = await looprig('hub');
+    const result = await lilcaddie('hub');
 
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/already running/);
@@ -59,7 +66,7 @@ describe('hub', () => {
 
 describe('hub status', () => {
   it('says none is running, as "not yet"', async () => {
-    const result = await looprig('hub', 'status');
+    const result = await lilcaddie('hub', 'status');
 
     expect(result.code).toBe(EXIT_NOT_YET);
     expect(result.out).toMatch(/^No hub is running/);
@@ -68,7 +75,7 @@ describe('hub status', () => {
   it('says one is running and how many listen', async () => {
     hub = await startHub({cwd: root});
 
-    const result = await looprig('hub', 'status');
+    const result = await lilcaddie('hub', 'status');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/The hub is running .* with 0 listening\./);
@@ -77,7 +84,7 @@ describe('hub status', () => {
 
 describe('hub send', () => {
   it('records the message and says nobody was told when no hub runs', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'hub',
       'send',
       'codex',
@@ -107,7 +114,7 @@ describe('hub send', () => {
       },
     });
     try {
-      const result = await looprig(
+      const result = await lilcaddie(
         'hub',
         'send',
         'codex',
@@ -131,8 +138,8 @@ describe('hub send', () => {
   });
 
   it('refuses a message with no text, and a name that is not one', async () => {
-    const noText = await looprig('hub', 'send', 'codex');
-    const badName = await looprig('hub', 'send', 'Not_A Name', 'hello');
+    const noText = await lilcaddie('hub', 'send', 'codex');
+    const badName = await lilcaddie('hub', 'send', 'Not_A Name', 'hello');
 
     expect(noText.code).toBe(EXIT_ERROR);
     expect(noText.err).toMatch(/Missing the text to send/);
@@ -146,7 +153,7 @@ describe('hub send, from inside an agent process', () => {
   it('sends as the session, and says an agent sent it from a shell', async () => {
     vi.stubEnv('CLAUDECODE', '1');
 
-    const result = await looprig('hub', 'send', 'codex', 'hello');
+    const result = await lilcaddie('hub', 'send', 'codex', 'hello');
 
     expect(result.code).toBe(EXIT_OK);
     expect(readMessages(root)).toMatchObject([
@@ -157,7 +164,7 @@ describe('hub send, from inside an agent process', () => {
   it('refuses to send as another name, and records nothing', async () => {
     vi.stubEnv('CLAUDECODE', '1');
 
-    const result = await looprig(
+    const result = await lilcaddie(
       'hub',
       'send',
       'codex',
@@ -176,7 +183,14 @@ describe('hub send, from inside an agent process', () => {
     vi.stubEnv('CLAUDECODE', '1');
     vi.stubEnv(ENV.agent, 'claude:reviewer');
 
-    await looprig('hub', 'send', 'codex', 'hello', '--from', 'claude:reviewer');
+    await lilcaddie(
+      'hub',
+      'send',
+      'codex',
+      'hello',
+      '--from',
+      'claude:reviewer'
+    );
 
     expect(readMessages(root)).toMatchObject([{from: 'claude:reviewer'}]);
   });
@@ -184,17 +198,17 @@ describe('hub send, from inside an agent process', () => {
 
 describe('hub listen', () => {
   it('says to start a hub when none is running', async () => {
-    const result = await looprig('hub', 'listen');
+    const result = await lilcaddie('hub', 'listen');
 
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/No hub is running/);
-    expect(result.err).toMatch(/looprig hub/);
+    expect(result.err).toMatch(/lilcaddie hub/);
   });
 
   it('subscribes, and stops where nothing can stop it', async () => {
     hub = await startHub({cwd: root});
 
-    const result = await looprig('hub', 'listen', '--to', 'codex');
+    const result = await lilcaddie('hub', 'listen', '--to', 'codex');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/it stopped listening/);

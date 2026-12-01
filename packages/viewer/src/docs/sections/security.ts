@@ -12,23 +12,23 @@ import {
 export const SECURITY: DocSection = {
   id: 'security',
   title: 'Security and sandboxes',
-  lead: 'The measures looprig takes around an agent’s work, what a person alone may do, how the record is kept, and what the Docker sandbox adds. They are made with best effort and none is a guarantee: each part says what it does not do.',
+  lead: 'The measures lilcaddie takes around an agent’s work, what a person alone may do, how the record is kept, and what the Docker sandbox adds. They are made with best effort and none is a guarantee: each part says what it does not do.',
   topics: [
     topic(
       'security-model',
-      'What looprig does, and why',
+      'What lilcaddie does, and why',
       text(
-        'A coding agent runs as you, with a shell. The risk looprig is built around is not a stranger on the network; it is the agent itself taking the shortest way to “done”: saying the tests pass, editing the test, editing the check, or approving its own work. Each measure below is aimed at one of those.'
+        'A coding agent runs as you, with a shell. The risk lilcaddie is built around is not a stranger on the network; it is the agent itself taking the shortest way to “done”: saying the tests pass, editing the test, editing the check, or approving its own work. Each measure below is aimed at one of those.'
       ),
       table(
         ['The shortcut', 'The measure aimed at it'],
         [
           'Saying the work is finished',
-          'Gates: looprig runs the checks itself. The agent’s word is not counted',
+          'Gates: lilcaddie runs the checks itself. The agent’s word is not counted',
         ],
         [
           'Saying a command passed',
-          'Observed evidence: only a command looprig ran, with nothing edited since',
+          'Observed evidence: only a command lilcaddie ran, with nothing edited since',
         ],
         [
           'Rewriting the tests, or files outside the task',
@@ -52,7 +52,7 @@ export const SECURITY: DocSection = {
         ],
         [
           'Writing itself an easier loop between runs',
-          '`looprig trust`: a changed definition runs nothing until you agree again',
+          '`lilcaddie trust`: a changed definition runs nothing until you agree again',
         ],
         [
           'Leaving a key or a password in the history',
@@ -68,7 +68,7 @@ export const SECURITY: DocSection = {
         ]
       ),
       note(
-        'These are guardrails around a cooperative-but-fallible agent, made with best effort. Nothing here is perfect: looprig does not promise that an agent is prevented from doing anything, or that your code, keys or machine are secure. On your own machine they are not a security boundary against a process that sets out to defeat them: it runs as you. The sandbox adds separation, and its limits are listed below.'
+        'These are guardrails around a cooperative-but-fallible agent, made with best effort. Nothing here is perfect: lilcaddie does not promise that an agent is prevented from doing anything, or that your code, keys or machine are secure. On your own machine they are not a security boundary against a process that sets out to defeat them: it runs as you. The sandbox adds separation, and its limits are listed below.'
       )
     ),
     topic(
@@ -76,56 +76,56 @@ export const SECURITY: DocSection = {
       'What only a person may do',
       table(
         ['Action', 'Command'],
-        ['Agree to run what a repository defines', '`looprig trust`'],
-        ['Let a run or a decision go ahead', '`looprig approve`'],
-        ['Refuse a decision', '`looprig reject`'],
-        ['Allow a change to an invariant file', '`looprig break-glass`'],
-        ['Accept a change to what judges a run', '`looprig repin`'],
+        ['Agree to run what a repository defines', '`lilcaddie trust`'],
+        ['Let a run or a decision go ahead', '`lilcaddie approve`'],
+        ['Refuse a decision', '`lilcaddie reject`'],
+        ['Allow a change to an invariant file', '`lilcaddie break-glass`'],
+        ['Accept a change to what judges a run', '`lilcaddie repin`'],
         [
           'Install or remove hooks',
-          '`looprig hooks install`, `looprig hooks uninstall`, `looprig statusline install`',
+          '`lilcaddie hooks install`, `lilcaddie hooks uninstall`, `lilcaddie statusline install`',
         ],
         [
           'Create, protect or enroll a signing key',
-          '`looprig key init`, `key protect`, `key enroll`',
+          '`lilcaddie key init`, `key protect`, `key enroll`',
         ],
         [
           'Resume, end or reset a run',
-          '`looprig resume`, `looprig abort`, `looprig reset`',
+          '`lilcaddie resume`, `lilcaddie abort`, `lilcaddie reset`',
         ],
         [
           'Accept, start or drop queued work',
-          '`looprig work accept`, `work start`, `work drop`',
+          '`lilcaddie work accept`, `work start`, `work drop`',
         ],
-        ['Retire a memory', '`looprig memory retire`'],
+        ['Retire a memory', '`lilcaddie memory retire`'],
         [
           'Start an unattended run, or replay a case',
-          '`looprig run`, `looprig case replay`',
+          '`lilcaddie run`, `lilcaddie case replay`',
         ]
       ),
       bullets(
         'Each refuses to run inside an agent process, and there is deliberately no MCP tool for any of them.',
-        'What changes a run is recorded with who did it. `looprig conformance` check `C04` fails if an approval, a rejection, a break-glass or a re-pin was recorded by an agent.',
-        'That refusal is a check of the environment, not proof of who typed. To make an approval prove a person was there, [sign it](#security-signing). `looprig doctor` says so wherever a loop waits for an approval and no approver is enrolled.'
+        'What changes a run is recorded with who did it. `lilcaddie conformance` check `C04` fails if an approval, a rejection, a break-glass or a re-pin was recorded by an agent.',
+        'That refusal is a check of the environment, not proof of who typed. To make an approval prove a person was there, [sign it](#security-signing). `lilcaddie doctor` says so wherever a loop waits for an approval and no approver is enrolled.'
       )
     ),
     topic(
       'security-trust',
       'Agreeing to run a repository’s definitions',
       text(
-        'A loop file names shell commands, and a custom gate is code. They arrive with a clone, and an agent that can write the repository can write them. So looprig runs none of it until you have said, once, that this repository’s definitions are yours to run:'
+        'A loop file names shell commands, and a custom gate is code. They arrive with a clone, and an agent that can write the repository can write them. So lilcaddie runs none of it until you have said, once, that this repository’s definitions are yours to run:'
       ),
       code(
         'sh',
-        'looprig trust   # lists what its loops and gates would run, then records that you agree'
+        'lilcaddie trust   # lists what its loops and gates would run, then records that you agree'
       ),
       text(
         'Read the list. It is the same decision as running a script someone sent you. Until you have agreed, `advance`, `check`, `observe`, `route`, `artifact render`, the agent’s tools and the stop hook refuse, saying so, and run nothing. What only reads (`status`, the ledger, the code map, a dry-run route) works as always.'
       ),
       bullets(
-        'What you agreed to is a hash of the files that decide what is run: `.looprig/loops/`, `gates/`, `artifacts/`, `orchestrator.json`, `config.json` and `approvers.json`.',
-        'It is kept in your own looprig directory (`~/.looprig/trusted.json`), by repository, and never in the repository.',
-        '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `looprig trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
+        'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `orchestrator.json`, `config.json` and `approvers.json`.',
+        'It is kept in your own lilcaddie directory (`~/.lilcaddie/trusted.json`), by repository, and never in the repository.',
+        '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `lilcaddie trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
         '`trust` is human-only, like `approve`: it needs a terminal. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'
       )
     ),
@@ -146,7 +146,7 @@ export const SECURITY: DocSection = {
         ],
         [
           '`invariants.protect`',
-          '`.looprig/config.json`',
+          '`.lilcaddie/config.json`',
           'In every phase of every loop, compared with how the files stood when the run started',
         ]
       ),
@@ -155,33 +155,33 @@ export const SECURITY: DocSection = {
       ),
       code(
         'sh',
-        'looprig break-glass --reason "This run rotates the staging secret." --path .env --minutes 30'
+        'lilcaddie break-glass --reason "This run rotates the staging secret." --path .env --minutes 30'
       ),
       text(
-        'Good candidates for invariants: secrets (`.env`), lockfiles, production infrastructure, CI configuration, and looprig’s own definitions.'
+        'Good candidates for invariants: secrets (`.env`), lockfiles, production infrastructure, CI configuration, and lilcaddie’s own definitions.'
       )
     ),
     topic(
       'security-pinning',
       'A run is held to the rules it started under',
       text(
-        'When a run starts, looprig records the hash of its loop and of everything else that judges it: the policy and invariants in `config.json`, every custom gate file, and `.looprig/approvers.json`. Each gate evaluation records them again. If any of them changes while the run is in progress, the run stops, because otherwise the shortest way past a failing gate would be to edit the gate.'
+        'When a run starts, lilcaddie records the hash of its loop and of everything else that judges it: the policy and invariants in `config.json`, every custom gate file, and `.lilcaddie/approvers.json`. Each gate evaluation records them again. If any of them changes while the run is in progress, the run stops, because otherwise the shortest way past a failing gate would be to edit the gate.'
       ),
       text(
-        'Put the file back and the run continues. If the change is meant, a person accepts it for that run with `looprig repin`, which is recorded. A changed loop file cannot be accepted: abort the run and start another.'
+        'Put the file back and the run continues. If the change is meant, a person accepts it for that run with `lilcaddie repin`, which is recorded. A changed loop file cannot be accepted: abort the run and start another.'
       )
     ),
     topic(
       'security-decisions',
       'Decisions an agent may not take alone',
       text(
-        'An agent records its decisions with how reversible each is and how sure it is. Those are its own words: `minConfidence` and `oneWayRequiresApproval` hold only an agent that reports itself fairly. To hold every decision for a person, whatever the agent says of it, set this in the policy in `.looprig/config.json`:'
+        'An agent records its decisions with how reversible each is and how sure it is. Those are its own words: `minConfidence` and `oneWayRequiresApproval` hold only an agent that reports itself fairly. To hold every decision for a person, whatever the agent says of it, set this in the policy in `.lilcaddie/config.json`:'
       ),
       code('json', '{"policy": {"decisionsRequireApproval": true}}'),
       bullets(
         'A phase may set `"decisionsRequireApproval"` itself, and its value then stands in place of the policy’s for decisions recorded in that phase: `true` on a `design` phase holds what is decided there and nowhere else.',
-        '`looprig approve` names the decisions of a run that took effect without a person, so you see them before you let the run go on.',
-        'The policy is one of the files that judge a run: changing it mid-run stops the run, and changing it between runs is asked about by `looprig trust`.'
+        '`lilcaddie approve` names the decisions of a run that took effect without a person, so you see them before you let the run go on.',
+        'The policy is one of the files that judge a run: changing it mid-run stops the run, and changing it between runs is asked about by `lilcaddie trust`.'
       )
     ),
     topic(
@@ -211,10 +211,10 @@ export const SECURITY: DocSection = {
         ]
       ),
       text(
-        'To keep no prompt text at all, set `{"record": {"prompts": false}}` in `.looprig/config.json`: each prompt is then recorded by its length alone. That file is one `looprig trust` covers, so a change that switches recording off is asked about.'
+        'To keep no prompt text at all, set `{"record": {"prompts": false}}` in `.lilcaddie/config.json`: each prompt is then recorded by its length alone. That file is one `lilcaddie trust` covers, so a change that switches recording off is asked about.'
       ),
       note(
-        'It goes by shape, never by how random something looks, so a secret of no recognisable shape that is not in your environment is kept. Treat this as what lowers the risk, not as proof the record holds no secret. One that does get in can only be dealt with by changing it. The log of a sandbox run (`~/.looprig/logs/`) is whatever the run printed, and is not filtered.'
+        'It goes by shape, never by how random something looks, so a secret of no recognisable shape that is not in your environment is kept. Treat this as what lowers the risk, not as proof the record holds no secret. One that does get in can only be dealt with by changing it. The log of a sandbox run (`~/.lilcaddie/logs/`) is whatever the run printed, and is not filtered.'
       )
     ),
     topic(
@@ -226,9 +226,9 @@ export const SECURITY: DocSection = {
       code(
         'sh',
         [
-          'looprig ledger verify                          # the chain is intact; prints the head',
-          'looprig ledger verify --expect-head 9f2c…e41a  # and still holds the head you kept',
-          'looprig conformance                            # nine numbered checks',
+          'lilcaddie ledger verify                          # the chain is intact; prints the head',
+          'lilcaddie ledger verify --expect-head 9f2c…e41a  # and still holds the head you kept',
+          'lilcaddie conformance                            # nine numbered checks',
         ].join('\n')
       ),
       table(
@@ -277,8 +277,8 @@ export const SECURITY: DocSection = {
       code(
         'sh',
         [
-          'looprig key init      # an Ed25519 key in ~/.looprig/keys; give it a passphrase',
-          'looprig key enroll    # adds your public key to .looprig/approvers.json; commit it',
+          'lilcaddie key init      # an Ed25519 key in ~/.lilcaddie/keys; give it a passphrase',
+          'lilcaddie key enroll    # adds your public key to .lilcaddie/approvers.json; commit it',
         ].join('\n')
       ),
       text(
@@ -288,7 +288,7 @@ export const SECURITY: DocSection = {
         ['Your key has', 'What a signature shows'],
         [
           'A passphrase',
-          'The action was made by someone who typed the passphrase. looprig asks for it at the terminal each time and takes it from nowhere else: no option, variable or pipe',
+          'The action was made by someone who typed the passphrase. lilcaddie asks for it at the terminal each time and takes it from nowhere else: no option, variable or pipe',
         ],
         [
           'No passphrase',
@@ -321,10 +321,10 @@ export const SECURITY: DocSection = {
         ]
       ),
       bullets(
-        'looprig does not install them. A scanner that is missing fails its gate; it is never taken as “no findings”.',
+        'lilcaddie does not install them. A scanner that is missing fails its gate; it is never taken as “no findings”.',
         'The `security` flow assesses a whole codebase: scope and ASVS level, threat model, scans, a manual OWASP Top 10 review, findings, a remediation plan, regression tests, the fixes, a re-scan, and a person’s sign-off.',
         'The `product-idea` flow lists the data, the privacy duties and the abuse cases before a brief is written.',
-        'The written review, the findings and the audit verdict are the agent’s word, and their gates say so: they check form, not truth. The scanners and the tests are what looprig saw itself, and a clean scan shows only that these tools found nothing.'
+        'The written review, the findings and the audit verdict are the agent’s word, and their gates say so: they check form, not truth. The scanners and the tests are what lilcaddie saw itself, and a clean scan shows only that these tools found nothing.'
       ),
       text(
         '[Set up, change or do without the scanners](#howto-scanners) has the commands.'
@@ -336,7 +336,7 @@ export const SECURITY: DocSection = {
       bullets(
         'It listens on `127.0.0.1` only.',
         'It answers `GET` and nothing else. Nothing can be approved, started or changed through it.',
-        'It shows the record only to a page opened from the address `looprig view` prints. That address carries a key made anew each time the viewer starts; the page keeps it as a cookie no script can read, and without it nothing of the record is answered. That is meant to keep another program on your machine that finds the port from reading the record.',
+        'It shows the record only to a page opened from the address `lilcaddie view` prints. That address carries a key made anew each time the viewer starts; the page keeps it as a cookie no script can read, and without it nothing of the record is answered. That is meant to keep another program on your machine that finds the port from reading the record.',
         'It refuses a request whose `Host` header is not `127.0.0.1` or `localhost` at its port, a measure against a web page elsewhere reading it by pointing a name of its own at your machine.',
         'Whatever path is asked for, it serves only its own page, script, stylesheet and typefaces.',
         'It reads only the repository it was started in, that repository’s checkouts, and the repositories you put on your list. It never searches the disk for projects.'
@@ -346,35 +346,35 @@ export const SECURITY: DocSection = {
       'security-a2a',
       'Agents that call from outside',
       text(
-        '`looprig a2a` lets an agent that is not looprig’s send a message to one of the project’s agents over the Agent2Agent protocol. It is a narrow door:'
+        '`lilcaddie a2a` lets an agent that is not lilcaddie’s send a message to one of the project’s agents over the Agent2Agent protocol. It is a narrow door:'
       ),
       bullets(
-        '**Every token is one named caller’s.** `looprig a2a --caller reviewer` makes a token for `reviewer`. There is no token that is everyone’s, and the server does not start without a caller. Tokens are kept in `.looprig/state/a2a.json`, which is not committed, and are never printed.',
+        '**Every token is one named caller’s.** `lilcaddie a2a --caller reviewer` makes a token for `reviewer`. There is no token that is everyone’s, and the server does not start without a caller. Tokens are kept in `.lilcaddie/state/a2a.json`, which is not committed, and are never printed.',
         '**A caller sees only its own tasks.** A task is kept for the caller whose token sent it: no other caller can read, list or cancel it, and the ledger says which caller passed a message on (`a2a:caller:<name>`).',
         '**A caller can ask, and nothing more.** It can have text passed to an agent and read what comes back. It cannot approve, advance or change a run, and nothing from outside is passed to the names `human` or `a2a`.',
         '**It stays on this machine.** It listens on `127.0.0.1` only, refuses a request whose `Host` is not that address, and refuses any request with an `Origin`: no web page is a caller.',
         '**There is an end to what it holds:** 64 tasks waiting at once, and 2,000 in one run of the server.'
       ),
       note(
-        'Two agents handed the same caller’s token cannot be told apart: give each its own. The tokens are in a file of the repository’s own (`.looprig/state/a2a.json`), so an agent working in that repository on this machine can read them and call as any caller: a token tells outside callers apart, not the agents already here. What comes back from an agent is that agent’s claim, not proof that anything was done.'
+        'Two agents handed the same caller’s token cannot be told apart: give each its own. The tokens are in a file of the repository’s own (`.lilcaddie/state/a2a.json`), so an agent working in that repository on this machine can read them and call as any caller: a token tells outside callers apart, not the agents already here. What comes back from an agent is that agent’s claim, not proof that anything was done.'
       )
     ),
     topic(
       'security-server',
-      'A server that is the looprig you built',
+      'A server that is the lilcaddie you built',
       bullets(
-        '**A running MCP server refuses once looprig is rebuilt or upgraded under it** (`E_STALE_SERVER`), saying how to get a current one. A server keeps the code it started with, so without this an old server would go on judging gates by rules you have since fixed.',
-        '**A store that is not looprig’s own is refused when it is opened:** one that lacks the triggers that keep the ledger from being edited, or holds a trigger or a view looprig did not make. A database file can arrive inside a clone.',
-        '**Programs are found on the `PATH`, never in the repository.** looprig starts `git`, `docker` and the like by absolute path, so a `git.exe` an agent leaves in the working directory is not what runs.',
-        '**looprig’s own calls to git run nothing the repository names:** its `core.fsmonitor`, hooks, filter drivers and `textconv` are ignored.',
-        '**Saying “this is the sandbox” takes more than a variable.** Inside the sandbox looprig does not ask for `looprig trust` again and sends a gate’s command to your machine to be run. Both would be shortcuts on your own machine, so looprig takes itself to be in the sandbox only where `LOOPRIG_SANDBOX` is set and the image’s own marker file is there, which only root can make. Setting the variable in a shell changes nothing, and `LOOPRIG_RUNNER` is ignored outside the image.'
+        '**A running MCP server refuses once lilcaddie is rebuilt or upgraded under it** (`E_STALE_SERVER`), saying how to get a current one. A server keeps the code it started with, so without this an old server would go on judging gates by rules you have since fixed.',
+        '**A store that is not lilcaddie’s own is refused when it is opened:** one that lacks the triggers that keep the ledger from being edited, or holds a trigger or a view lilcaddie did not make. A database file can arrive inside a clone.',
+        '**Programs are found on the `PATH`, never in the repository.** lilcaddie starts `git`, `docker` and the like by absolute path, so a `git.exe` an agent leaves in the working directory is not what runs.',
+        '**lilcaddie’s own calls to git run nothing the repository names:** its `core.fsmonitor`, hooks, filter drivers and `textconv` are ignored.',
+        '**Saying “this is the sandbox” takes more than a variable.** Inside the sandbox lilcaddie does not ask for `lilcaddie trust` again and sends a gate’s command to your machine to be run. Both would be shortcuts on your own machine, so lilcaddie takes itself to be in the sandbox only where `LILCADDIE_SANDBOX` is set and the image’s own marker file is there, which only root can make. Setting the variable in a shell changes nothing, and `LILCADDIE_RUNNER` is ignored outside the image.'
       )
     ),
     topic(
       'security-sandbox',
       'The sandbox, and its two uses',
       text(
-        'The sandbox is a Docker container that holds looprig and one repository, and nothing else of yours. It has two uses, and neither needs an API key.'
+        'The sandbox is a Docker container that holds lilcaddie and one repository, and nothing else of yours. It has two uses, and neither needs an API key.'
       ),
       table(
         [
@@ -384,45 +384,45 @@ export const SECURITY: DocSection = {
         ],
         [
           '[The record in the sandbox](#security-sandbox-record)',
-          'looprig’s MCP server and its database. Your harness stays on your machine',
+          'lilcaddie’s MCP server and its database. Your harness stays on your machine',
           'A file path to the record, so the database is not edited in passing',
         ],
         [
           '[The harness in the sandbox](#security-sandbox-harness)',
-          'The harness itself, and looprig',
+          'The harness itself, and lilcaddie',
           'Your home directory: signing keys, harness logins, SSH keys, your terminal',
         ]
       ),
       code(
         'sh',
-        'looprig sandbox build      # once: the image (Node, git, looprig, Claude Code)'
+        'lilcaddie sandbox build      # once: the image (Node, git, lilcaddie, Claude Code)'
       ),
       note(
-        'Tested on Docker Desktop for Windows only. The first use has served real Claude Code sessions. **One harness has worked inside the container, once:** Claude Code, logged in there, wrote a file that came back as a branch and called looprig’s server. The other harnesses have not.'
+        'Tested on Docker Desktop for Windows only. The first use has served real Claude Code sessions. **One harness has worked inside the container, once:** Claude Code, logged in there, wrote a file that came back as a branch and called lilcaddie’s server. The other harnesses have not.'
       )
     ),
     topic(
       'security-sandbox-record',
-      'Keep looprig’s record in the sandbox',
+      'Keep lilcaddie’s record in the sandbox',
       code(
         'sh',
         [
-          'looprig setup --sandbox                 # a new repository',
-          'looprig sandbox on && looprig update    # one already set up',
-          'looprig sandbox off                     # go back',
+          'lilcaddie setup --sandbox                 # a new repository',
+          'lilcaddie sandbox on && lilcaddie update    # one already set up',
+          'lilcaddie sandbox off                     # go back',
         ].join('\n')
       ),
       text(
-        'Either writes `.looprig/sandbox.json`, which says the record is kept in the sandbox, and an MCP entry that makes the harness start the server there. Every tool call the agent makes is served in the container, and the loop state, evidence, ledger and memory are kept in a Docker volume, `looprig-state-<id>`, one per repository. From then on `looprig status` in your terminal, the hooks and the agent’s tools all read that one record.'
+        'Either writes `.lilcaddie/sandbox.json`, which says the record is kept in the sandbox, and an MCP entry that makes the harness start the server there. Every tool call the agent makes is served in the container, and the loop state, evidence, ledger and memory are kept in a Docker volume, `lilcaddie-state-<id>`, one per repository. From then on `lilcaddie status` in your terminal, the hooks and the agent’s tools all read that one record.'
       ),
       bullets(
-        '**Commands, and `git`, run on your machine.** A gate’s command, and what `looprig observe` runs, is run in the repository with your own tools. looprig in the sandbox asks the looprig that started it to run the command, and records the result.',
-        '**A custom gate runs in the sandbox**, because it is code looprig loads: one that starts programs itself finds Linux and the image’s tools, not yours.',
+        '**Commands, and `git`, run on your machine.** A gate’s command, and what `lilcaddie observe` runs, is run in the repository with your own tools. lilcaddie in the sandbox asks the lilcaddie that started it to run the command, and records the result.',
+        '**A custom gate runs in the sandbox**, because it is code lilcaddie loads: one that starts programs itself finds Linux and the image’s tools, not yours.',
         '**You approve from your own terminal.** `approve`, `reject`, `break-glass` and `repin` run in a container of their own that ends with the command, is given your key directory to read and nothing to write, and has no network.',
-        '**Your record so far comes along.** `sandbox on` copies `.looprig/state/` into the volume before switching, and refuses to switch if it cannot. `--fresh` starts a new record.',
-        '**The repository does not choose the image.** `.looprig/sandbox.json` says only that the record is kept in the sandbox; one that names an image is refused. The image is the one `looprig sandbox build` made, unless you name another with `sandbox on --image`, which is kept in your own looprig directory. Docker is never asked to fetch one.',
-        '**looprig’s own containers are given your repository read-only,** but for the folders its reports are written to, and they are given none of your harness’s keys.',
-        '**Hooks cost a little more:** about 0.3 s against 0.2 s, answered by a helper container that is left running. `looprig sandbox stop` stops it.',
+        '**Your record so far comes along.** `sandbox on` copies `.lilcaddie/state/` into the volume before switching, and refuses to switch if it cannot. `--fresh` starts a new record.',
+        '**The repository does not choose the image.** `.lilcaddie/sandbox.json` says only that the record is kept in the sandbox; one that names an image is refused. The image is the one `lilcaddie sandbox build` made, unless you name another with `sandbox on --image`, which is kept in your own lilcaddie directory. Docker is never asked to fetch one.',
+        '**lilcaddie’s own containers are given your repository read-only,** but for the folders its reports are written to, and they are given none of your harness’s keys.',
+        '**Hooks cost a little more:** about 0.3 s against 0.2 s, answered by a helper container that is left running. `lilcaddie sandbox stop` stops it.',
         '**The dashboard shows the sandbox’s record**, from a container of its own with its port published on this machine only.'
       ),
       note(
@@ -438,11 +438,11 @@ export const SECURITY: DocSection = {
       code(
         'sh',
         [
-          'looprig sandbox build --harness claude --harness codex',
-          'looprig sandbox scan                     # known vulnerabilities in the image, with Trivy',
-          'looprig sandbox run -- claude            # log in once, with /login',
-          'looprig sandbox run -- claude --mcp-config /opt/looprig/mcp.json --strict-mcp-config',
-          'looprig sandbox run --network allow -- claude   # reach the model’s hosts and nothing else',
+          'lilcaddie sandbox build --harness claude --harness codex',
+          'lilcaddie sandbox scan                     # known vulnerabilities in the image, with Trivy',
+          'lilcaddie sandbox run -- claude            # log in once, with /login',
+          'lilcaddie sandbox run -- claude --mcp-config /opt/lilcaddie/mcp.json --strict-mcp-config',
+          'lilcaddie sandbox run --network allow -- claude   # reach the model’s hosts and nothing else',
         ].join('\n')
       ),
       table(
@@ -453,7 +453,7 @@ export const SECURITY: DocSection = {
         ],
         [
           'A home of its own',
-          'The Docker volume `looprig-sandbox-home`. A harness you log in there stays logged in. `--home none` gives an empty one each time',
+          'The Docker volume `lilcaddie-sandbox-home`. A harness you log in there stays logged in. `--home none` gives an empty one each time',
         ],
         [
           'Keys only if you set them',
@@ -465,7 +465,7 @@ export const SECURITY: DocSection = {
         ],
         [
           'A log',
-          'What the run printed is kept in your own looprig directory, `~/.looprig/logs/`, when the container is removed: the newest twenty runs to a repository. Not for a session you sat at a terminal for, which is a screen with what you typed on it',
+          'What the run printed is kept in your own lilcaddie directory, `~/.lilcaddie/logs/`, when the container is removed: the newest twenty runs to a repository. Not for a session you sat at a terminal for, which is a screen with what you typed on it',
         ],
         [
           'The image',
@@ -473,63 +473,63 @@ export const SECURITY: DocSection = {
         ],
         [
           'Network',
-          'A Docker network of looprig’s own, set up so that one container does not reach another. On it the container still reaches the internet, this machine’s services and your local network. `--network allow` lets it reach only the hosts its harness calls, and those you add with `--allow-host`, through a proxy that is its one way out. `--network none` cuts it off',
+          'A Docker network of lilcaddie’s own, set up so that one container does not reach another. On it the container still reaches the internet, this machine’s services and your local network. `--network allow` lets it reach only the hosts its harness calls, and those you add with `--allow-host`, through a proxy that is its one way out. `--network none` cuts it off',
         ],
         [
-          'looprig',
-          '`looprig` and `looprig-mcp` on the `PATH`, and an MCP entry at `/opt/looprig/mcp.json`',
+          'lilcaddie',
+          '`lilcaddie` and `lilcaddie-mcp` on the `PATH`, and an MCP entry at `/opt/lilcaddie/mcp.json`',
         ]
       ),
       text(
-        'On a copy, your own repository is not mounted: you read the branch it comes back as, and looprig names the files on it that your machine would run once merged. With `--in-place`, what is mounted read-only, and what is only reported:'
+        'On a copy, your own repository is not mounted: you read the branch it comes back as, and lilcaddie names the files on it that your machine would run once merged. With `--in-place`, what is mounted read-only, and what is only reported:'
       ),
       bullets(
-        '**The files your machine runs afterwards** are mounted read-only: looprig’s loop definitions, custom gates, artifact templates, policy, routes and approvers; each harness’s hook and MCP settings; and git’s configuration and hooks. `--writable-definitions` leaves them writable, for a run whose work is to edit a loop.',
+        '**The files your machine runs afterwards** are mounted read-only: lilcaddie’s loop definitions, custom gates, artifact templates, policy, routes and approvers; each harness’s hook and MCP settings; and git’s configuration and hooks. `--writable-definitions` leaves them writable, for a run whose work is to edit a loop.',
         '**What was created is named.** A file of that kind that did not exist cannot be mounted, so the agent can create one. When the run ends, `sandbox run` lists every such file that was created or changed, and says to read it before you run anything.',
         '**A `.git` that must stay writable can be got round,** by renaming the folder and making another. That is found out when the run ends, not stopped, which is why a copy is what a run gets unless you ask for `--in-place`.'
       ),
       text('About the image:'),
       bullets(
-        '**What goes into it is chosen:** each harness at a version looprig names, on a base image named by its digest. Debian’s packages, those already in the base image included, come from Debian’s dated archive as it stood on a day looprig names, and npm itself is replaced by a version looprig names.',
+        '**What goes into it is chosen:** each harness at a version lilcaddie names, on a base image named by its digest. Debian’s packages, those already in the base image included, come from Debian’s dated archive as it stood on a day lilcaddie names, and npm itself is replaced by a version lilcaddie names.',
         '**Install scripts do not run as root.** npm installs as the image’s unprivileged user, and what it installed is made root’s afterwards.',
         '**The image that runs is the one that was built.** `sandbox build` records the image’s own identity, every sandbox is started from it, and a name found to lead to another image is refused.',
-        '**It can be scanned:** `looprig sandbox scan` runs Trivy, which you install yourself, over the image.'
+        '**It can be scanned:** `lilcaddie sandbox scan` runs Trivy, which you install yourself, over the image.'
       ),
       text(
-        'A run on a copy keeps its record in the sandbox’s own volume, where `looprig status` on your machine does not look: when the run ends, looprig tells you if a run there waits on you and how to answer it (`looprig sandbox on`, then `looprig status` and `looprig approve`). With `--in-place` and its default `--state bind` the sandbox uses the repository’s own store, and every looprig command on the host is refused until it exits; `--state volume` keeps the record in the sandbox’s volume instead.'
+        'A run on a copy keeps its record in the sandbox’s own volume, where `lilcaddie status` on your machine does not look: when the run ends, lilcaddie tells you if a run there waits on you and how to answer it (`lilcaddie sandbox on`, then `lilcaddie status` and `lilcaddie approve`). With `--in-place` and its default `--state bind` the sandbox uses the repository’s own store, and every lilcaddie command on the host is refused until it exits; `--state volume` keeps the record in the sandbox’s volume instead.'
       )
     ),
     topic(
       'security-sandbox-driver',
       'Driving a run with nobody there',
       text(
-        '`looprig run` starts a harness round after round, in its own ask-nothing mode, and has looprig judge the run’s gates after each round. It is the one place looprig itself gives a harness its “skip permissions” switch, so it is held to the sandbox:'
+        '`lilcaddie run` starts a harness round after round, in its own ask-nothing mode, and has lilcaddie judge the run’s gates after each round. It is the one place lilcaddie itself gives a harness its “skip permissions” switch, so it is held to the sandbox:'
       ),
       code(
         'sh',
-        'looprig run --loop change --goal "Fix the flaky retry test" --network allow'
+        'lilcaddie run --loop change --goal "Fix the flaky retry test" --network allow'
       ),
       bullets(
-        '**Only in the sandbox, on a copy.** There is no way to drive a harness on your machine itself, and `looprig drive`, which does the rounds, refuses to run anywhere but the container.',
+        '**Only in the sandbox, on a copy.** There is no way to drive a harness on your machine itself, and `lilcaddie drive`, which does the rounds, refuses to run anywhere but the container.',
         '**Only a person starts it.** It is refused inside an agent process, like `approve`.',
         '**A driven round approves nothing.** A run that escalates, or reaches an approval, waits for you.',
         '**It ends.** After 10 rounds unless `--rounds` says (50 at most), or an hour to a round. A round that ends with an error ends the drive and is not judged, so a harness that is not logged in does not spend the run’s attempts.',
         '**The work comes back as a branch,** to read before you take it.'
       ),
       note(
-        'Its rounds, the judging and the branch were run in a real container with Claude Code, through two small loops. **No other harness has been driven by it.** On the default network a driven agent can send what is in the copy anywhere, and `looprig run` says so each time it starts on it; `--network allow` is the list of hosts its harness needs.'
+        'Its rounds, the judging and the branch were run in a real container with Claude Code, through two small loops. **No other harness has been driven by it.** On the default network a driven agent can send what is in the copy anywhere, and `lilcaddie run` says so each time it starts on it; `--network allow` is the list of hosts its harness needs.'
       )
     ),
     topic(
       'security-sandbox-limits',
       'What the sandbox does not do',
       bullets(
-        '**It does not make the agent’s own work safe to run.** A gate’s command such as `npm test` runs the tests and scripts the agent wrote, and for a repository that keeps its record in the sandbox looprig runs that command on your machine. Read the work (`git diff`) as you would anyone’s.',
+        '**It does not make the agent’s own work safe to run.** A gate’s command such as `npm test` runs the tests and scripts the agent wrote, and for a repository that keeps its record in the sandbox lilcaddie runs that command on your machine. Read the work (`git diff`) as you would anyone’s.',
         '**The network is open unless you ask for the list.** On the default network, what is in the copy, and any key you pass in, can be sent anywhere. `--network allow` is the list; it is not the default because only Claude Code has been run through its proxy. `--network none` cuts it off.',
-        '**looprig’s own containers mount the repository itself, read-only.** The helper that answers hooks, the MCP server and the viewer serve a harness working in your repository, so they see it and not a copy. It is read-only to them, but for the folders looprig’s reports are written to. A command you type yourself, such as `looprig setup`, runs in a container of its own that can.',
+        '**lilcaddie’s own containers mount the repository itself, read-only.** The helper that answers hooks, the MCP server and the viewer serve a harness working in your repository, so they see it and not a copy. It is read-only to them, but for the folders lilcaddie’s reports are written to. A command you type yourself, such as `lilcaddie setup`, runs in a container of its own that can.',
         '**The list of hosts is not a list of what may be sent.** `--network allow` decides which hosts are reached, and the proxy never sees inside a connection. An agent can still send what is in the copy to a host on the list: to the model’s own service under another account’s key, say. Keep out of the copy what must not leave (`--include .env` puts it in), and pass in no key the run does not need.',
-        '**git runs more than looprig switches off.** looprig’s own calls ignore a repository’s `core.fsmonitor` and hooks, but a filter named in `.gitattributes` still runs when you run git yourself.',
-        '**A clone of looprig itself** gives the agent the program too.',
+        '**git runs more than lilcaddie switches off.** lilcaddie’s own calls ignore a repository’s `core.fsmonitor` and hooks, but a filter named in `.gitattributes` still runs when you run git yourself.',
+        '**A clone of lilcaddie itself** gives the agent the program too.',
         '**An agent that can run `docker` on your machine** can reach the volumes.'
       )
     ),
@@ -537,17 +537,17 @@ export const SECURITY: DocSection = {
       'security-checklist',
       'A checklist of the measures',
       steps(
-        'Install the hooks (`looprig setup` does), so rules are checked as the agent works, not only at the gate. `looprig doctor` confirms it.',
+        'Install the hooks (`lilcaddie setup` does), so rules are checked as the agent works, not only at the gate. `lilcaddie doctor` confirms it.',
         'Put secrets, lockfiles and production configuration under `invariants.protect`.',
         'Use `"observed": true` with `commands` wherever a gate rests on a command having passed.',
         'End every loop that ships something with an `approval` gate.',
         'Create a signing key **with a passphrase** and enroll it.',
-        'Run `looprig trust` only after reading what it lists, and again whenever it asks.',
+        'Run `lilcaddie trust` only after reading what it lists, and again whenever it asks.',
         'Set `"decisionsRequireApproval": true` where an agent’s decisions should wait for you.',
-        'Keep the record in the sandbox: `looprig sandbox on`.',
-        'Run an agent you give permissive flags to in the sandbox, on a copy (`looprig sandbox run`), with `--network allow` once your harness works through it. Scan the image first: `looprig sandbox scan`.',
-        'Give each outside agent a token of its own: `looprig a2a --caller <name>`.',
-        'Keep a ledger head hash outside the repository’s reach, and run `looprig conformance` before you trust a run’s result.',
+        'Keep the record in the sandbox: `lilcaddie sandbox on`.',
+        'Run an agent you give permissive flags to in the sandbox, on a copy (`lilcaddie sandbox run`), with `--network allow` once your harness works through it. Scan the image first: `lilcaddie sandbox scan`.',
+        'Give each outside agent a token of its own: `lilcaddie a2a --caller <name>`.',
+        'Keep a ledger head hash outside the repository’s reach, and run `lilcaddie conformance` before you trust a run’s result.',
         'Install the scanners, and read the diff before you run what the agent wrote.'
       )
     ),

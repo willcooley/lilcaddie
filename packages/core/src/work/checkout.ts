@@ -1,6 +1,11 @@
 import {eq} from 'drizzle-orm';
 
-import {LooprigError, nowIso, truncate, withoutSecrets} from '@looprig/shared';
+import {
+  LilCaddieError,
+  nowIso,
+  truncate,
+  withoutSecrets,
+} from '@lilcaddie/shared';
 
 import {appendEvent} from '../store/ledger.js';
 import {checkoutClaims, type CheckoutClaimRow} from '../store/schema.js';
@@ -71,7 +76,7 @@ export function claimCheckout(
 ): CheckoutAnswer {
   const session = context.session.trim();
   if (session === '' || session.length > MAX_SESSION_CHARS) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       'A checkout is claimed for a session, and this one has no usable name.',
       {
         code: 'E_INVALID_INPUT',

@@ -24,10 +24,10 @@ option parsing and the activity record all work from that table.
 | `ci.ts`       | `ci`: judge a checkout in a CI job, by the base branch's definitions                                                                                                |
 | `tune.ts`     | `tune report`: how phases came out, beside what the agent was shown                                                                                                 |
 | `setup.ts`    | `setup`, `commands install`                                                                                                                                         |
-| `install.ts`  | `install`, `uninstall`: looprig in a person's own harness settings, for every repository                                                                            |
+| `install.ts`  | `install`, `uninstall`: lilcaddie in a person's own harness settings, for every repository                                                                          |
 | `wiring.ts`   | What `install`, `setup`, `update` and `hooks` share: `--user`/`--project`, and connecting a harness in either place                                                 |
 | `flow.ts`     | `flow list`, `flow install`, `flow new`                                                                                                                             |
-| `update.ts`   | `update`: refresh what looprig wrote, after an upgrade                                                                                                              |
+| `update.ts`   | `update`: refresh what lilcaddie wrote, after an upgrade                                                                                                            |
 | `view.ts`     | `view`: serve the live viewer until stopped                                                                                                                         |
 | `hub.ts`      | `hub`: run the hub until stopped; `hub status`, `hub send`, `hub listen`                                                                                            |
 | `a2a.ts`      | `a2a`: serve the project's agents over the Agent2Agent protocol until stopped                                                                                       |
@@ -38,7 +38,7 @@ option parsing and the activity record all work from that table.
 ## How a command line runs
 
 ```
-looprig advance
+lilcaddie advance
   │  bin.ts          process.argv, stdout, stderr → runCli(argv, io)
   ▼
 runCli (../cli.ts)
@@ -58,7 +58,7 @@ logActivity         the command, its arguments, duration, and any error
 exit code           0 ok · 1 error · 2 not yet (gates failing, checks failing)
 ```
 
-`runCli` never throws. A `LooprigError` is printed as its message and its
+`runCli` never throws. A `LilCaddieError` is printed as its message and its
 hint; a `UsageError` is printed with the command's usage line.
 
 ## Adding a command
@@ -67,7 +67,7 @@ Add an entry to the group it belongs to:
 
 ```ts
 pause: {
-  usage: 'looprig pause',
+  usage: 'lilcaddie pause',
   summary: 'Pause the active run.',
   needs: 'project',
   run: ({io, engine}) => {

@@ -3,10 +3,10 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError, type ErrorCode} from '@looprig/shared';
+import {ENV, isLilCaddieError, type ErrorCode} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   exitWith,
   fileContains,
   printEnv,
@@ -14,7 +14,7 @@ import {
   writeFixture,
   writeToFile,
   standInSandbox,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {
   MAX_DRIVE_ROUNDS,
@@ -31,10 +31,10 @@ let root: string;
 let session: OpenProject;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-drive-test-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-drive-test-'));
+  clearLilCaddieEnv();
   standInSandbox();
-  writeFixture(root, '.looprig/loops/notes.json', {
+  writeFixture(root, '.lilcaddie/loops/notes.json', {
     name: 'notes',
     phases: [
       {
@@ -68,7 +68,7 @@ async function codeOf(act: () => Promise<unknown>): Promise<ErrorCode | null> {
   try {
     await act();
   } catch (error) {
-    return isLooprigError(error) ? error.code : null;
+    return isLilCaddieError(error) ? error.code : null;
   }
   return null;
 }
@@ -217,7 +217,7 @@ describe('driveRun', () => {
   });
 
   it('stops when the run stops being active, and approves nothing', async () => {
-    writeFixture(root, '.looprig/config.json', {
+    writeFixture(root, '.lilcaddie/config.json', {
       policy: {retry: 1, then: 'escalate'},
     });
     session.close();

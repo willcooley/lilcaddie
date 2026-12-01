@@ -3,7 +3,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -13,9 +17,9 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-checkout-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/easy.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-checkout-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/easy.json', {
     name: 'easy',
     phases: [{id: 'do'}],
   });
@@ -26,10 +30,10 @@ afterEach(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 function oneWriter(): void {
-  writeFixture(root, '.looprig/config.json', {checkout: {oneWriter: true}});
+  writeFixture(root, '.lilcaddie/config.json', {checkout: {oneWriter: true}});
 }
 
 const writes = (session: string) =>
@@ -44,9 +48,9 @@ const writes = (session: string) =>
     })
   );
 
-describe('looprig checkout', () => {
+describe('lilcaddie checkout', () => {
   it('says how to ask for one writer where the project has not', async () => {
-    const result = await looprig('checkout');
+    const result = await lilcaddie('checkout');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain('any number may write here');
@@ -56,7 +60,7 @@ describe('looprig checkout', () => {
   it('says nobody holds it before a session has written', async () => {
     oneWriter();
 
-    const result = await looprig('checkout');
+    const result = await lilcaddie('checkout');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain('Nobody holds this checkout');
@@ -66,12 +70,12 @@ describe('looprig checkout', () => {
     oneWriter();
     await writes('session-a');
 
-    const result = await looprig('checkout');
+    const result = await lilcaddie('checkout');
 
     expect(result.out).toMatch(
       /Held by session session-a \(claude\), writing since \S+\. Its claim runs out at \S+ unless it writes again\./
     );
-    expect(result.out).toContain('looprig checkout release');
+    expect(result.out).toContain('lilcaddie checkout release');
   });
 
   it('refuses the second writer through the hook command, in the harness’s own shape', async () => {
@@ -89,18 +93,23 @@ describe('looprig checkout', () => {
     oneWriter();
     await writes('session-a\nNobody holds this checkout');
 
-    const result = await looprig('checkout');
+    const result = await lilcaddie('checkout');
 
     expect(result.out).not.toMatch(/^Nobody holds this checkout/m);
   });
 });
 
-describe('looprig checkout release', () => {
+describe('lilcaddie checkout release', () => {
   it('ends the claim, and the next session to write takes the checkout', async () => {
     oneWriter();
     await writes('session-a');
 
-    const released = await looprig('checkout', 'release', '--note', 'Closed.');
+    const released = await lilcaddie(
+      'checkout',
+      'release',
+      '--note',
+      'Closed.'
+    );
     const second = await writes('session-b');
 
     expect(released.code).toBe(EXIT_OK);
@@ -108,16 +117,16 @@ describe('looprig checkout release', () => {
       'Ended the claim of session session-a (claude)'
     );
     expect(second.out).not.toContain('deny');
-    expect((await looprig('checkout')).out).toContain('session-b');
+    expect((await lilcaddie('checkout')).out).toContain('session-b');
     expect(
-      (await looprig('ledger', 'query', '--kind', 'checkout.*')).out
+      (await lilcaddie('ledger', 'query', '--kind', 'checkout.*')).out
     ).toMatch(/checkout\.released/);
   });
 
   it('says so when there is no claim to end', async () => {
     oneWriter();
 
-    const result = await looprig('checkout', 'release');
+    const result = await lilcaddie('checkout', 'release');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain('there was no claim to end');
@@ -128,11 +137,11 @@ describe('looprig checkout release', () => {
     await writes('session-a');
     vi.stubEnv('CLAUDECODE', '1');
 
-    const result = await looprig('checkout', 'release');
+    const result = await lilcaddie('checkout', 'release');
 
     expect(result.code).toBe(EXIT_ERROR);
     vi.stubEnv('CLAUDECODE', undefined);
-    expect((await looprig('checkout')).out).toContain('session-a');
+    expect((await lilcaddie('checkout')).out).toContain('session-a');
   });
 
   it('is refused where nobody is at a terminal', async () => {

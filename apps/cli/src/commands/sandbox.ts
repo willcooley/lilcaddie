@@ -26,7 +26,7 @@ import {
   type TakenBranch,
   startCommandRunner,
   trustProblem,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
   SANDBOX_ENV_ALLOWED,
   SANDBOX_HELPER_LABEL,
@@ -86,11 +86,11 @@ import {
   writeSandboxImage,
   writeSandboxSetting,
   type SandboxRunOptions,
-} from '@looprig/harness';
+} from '@lilcaddie/harness';
 import {
   ENV,
   HARNESS_IDS,
-  LooprigError,
+  LilCaddieError,
   agentEnvMarker,
   childEnv,
   inSandbox,
@@ -103,7 +103,7 @@ import {
   resolveProgram,
   isHarnessId,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {
   EXIT_ERROR,
@@ -143,7 +143,7 @@ function dockerProgram(args: Parsed): string {
 function locateDocker(program: string): string {
   const located = resolveProgram(program, process.cwd());
   if (located === null) {
-    throw new LooprigError(`Could not find "${program}" on the PATH.`, {
+    throw new LilCaddieError(`Could not find "${program}" on the PATH.`, {
       code: 'E_NOT_FOUND',
       hint: 'The sandbox needs Docker, installed and running. If it is installed under another name or is not on the PATH, pass --docker <program or path>.',
     });
@@ -182,7 +182,7 @@ function startDocker(
       child.once('error', error => {
         process.off('SIGINT', wait);
         reject(
-          new LooprigError(
+          new LilCaddieError(
             `Could not start "${program}": ${errorChain(error)}`,
             {
               code: 'E_NOT_FOUND',
@@ -205,19 +205,19 @@ function sqliteVersion(): string {
   try {
     version = manifestVersion(require.resolve('better-sqlite3/package.json'));
   } catch (error) {
-    throw new LooprigError(
-      `Could not find better-sqlite3, which looprig runs with: ${errorChain(error)}`,
+    throw new LilCaddieError(
+      `Could not find better-sqlite3, which lilcaddie runs with: ${errorChain(error)}`,
       {
         code: 'E_NOT_FOUND',
-        hint: 'Reinstall looprig’s dependencies with `pnpm install`.',
+        hint: 'Reinstall lilcaddie’s dependencies with `pnpm install`.',
         cause: error,
       }
     );
   }
   if (version === null) {
-    throw new LooprigError('better-sqlite3 does not state its version.', {
+    throw new LilCaddieError('better-sqlite3 does not state its version.', {
       code: 'E_NOT_FOUND',
-      hint: 'Reinstall looprig’s dependencies with `pnpm install`.',
+      hint: 'Reinstall lilcaddie’s dependencies with `pnpm install`.',
     });
   }
   return version;
@@ -252,18 +252,18 @@ async function builtImage(
     program
   );
   if (found.code !== EXIT_OK) {
-    throw new LooprigError(`The image ${name} is not on this machine.`, {
+    throw new LilCaddieError(`The image ${name} is not on this machine.`, {
       code: 'E_NOT_FOUND',
-      hint: 'Build it again with `looprig sandbox build`.',
+      hint: 'Build it again with `lilcaddie sandbox build`.',
     });
   }
   const now = found.out.trim();
   if (now !== built.id) {
-    throw new LooprigError(
-      `${name} is not the image looprig built: it was ${built.id.slice(0, 19)} when it was built on ${built.builtAt}, and the name now leads to ${now.slice(0, 19)}. Nothing was started.`,
+    throw new LilCaddieError(
+      `${name} is not the image lilcaddie built: it was ${built.id.slice(0, 19)} when it was built on ${built.builtAt}, and the name now leads to ${now.slice(0, 19)}. Nothing was started.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Something tagged another image with that name. If that was you, build it again with `looprig sandbox build`, which records the new one; an image you make yourself is better named something else and passed with --image.',
+        hint: 'Something tagged another image with that name. If that was you, build it again with `lilcaddie sandbox build`, which records the new one; an image you make yourself is better named something else and passed with --image.',
       }
     );
   }
@@ -328,7 +328,7 @@ function dockerQuietly(
     child.stdin?.end(input);
     child.once('error', error => {
       reject(
-        new LooprigError(`Could not start "docker": ${errorChain(error)}`, {
+        new LilCaddieError(`Could not start "docker": ${errorChain(error)}`, {
           code: 'E_NOT_FOUND',
           hint: 'The sandbox needs Docker, installed, on the PATH and running.',
           cause: error,
@@ -368,7 +368,7 @@ async function ensureSandboxNetwork(
     program
   );
   if (made.code === EXIT_OK || NETWORK_EXISTS.test(made.err)) return;
-  throw new LooprigError(
+  throw new LilCaddieError(
     `Could not make the sandbox's network, ${SANDBOX_NETWORK}: ${made.err.trim() || found.err.trim() || 'Docker did not say why.'}`,
     {
       code: 'E_NOT_FOUND',
@@ -404,7 +404,7 @@ const IDLE_POLL_MS = 30_000;
 const LOG_TAIL_LINES = 20_000;
 const PROXY_START_WAITS = 50;
 const PROXY_START_WAIT_MS = 100;
-const PROXY_READY = 'looprig proxy: listening';
+const PROXY_READY = 'lilcaddie proxy: listening';
 
 interface Supervision {
   readonly idleMinutes: number;
@@ -424,17 +424,17 @@ async function withEgress<T>(
   work: (egress: SandboxEgress) => Promise<T>
 ): Promise<T> {
   const egress: SandboxEgress = {
-    network: `looprig-egress-${tag}`,
-    proxy: `looprig-proxy-${tag}`,
+    network: `lilcaddie-egress-${tag}`,
+    proxy: `lilcaddie-proxy-${tag}`,
   };
   const quietly = (dockerArgs: readonly string[]): Promise<DockerEnded> =>
     dockerQuietly(dockerArgs, 'collect', '', undefined, program);
-  const failed = (what: string, ended: DockerEnded): LooprigError =>
-    new LooprigError(
+  const failed = (what: string, ended: DockerEnded): LilCaddieError =>
+    new LilCaddieError(
       `${what}: ${ended.err.trim() || 'Docker did not say why.'}`,
       {
         code: 'E_NOT_FOUND',
-        hint: 'Nothing was started. Check that Docker is running and the image is built (`looprig sandbox build`); --network bridge starts a sandbox without the allow-list.',
+        hint: 'Nothing was started. Check that Docker is running and the image is built (`lilcaddie sandbox build`); --network bridge starts a sandbox without the allow-list.',
       }
     );
   const proxyArgs = sandboxProxyArgs({egress, image, hosts});
@@ -482,7 +482,7 @@ async function runSupervised(
   record: string
 ): Promise<number> {
   const tag = stamp().toLowerCase();
-  const name = `looprig-run-${tag}`;
+  const name = `lilcaddie-run-${tag}`;
   const quietly = (dockerArgs: readonly string[]): Promise<DockerEnded> =>
     dockerQuietly(dockerArgs, 'collect', '', undefined, program);
   const run = async (egress?: SandboxEgress): Promise<number> => {
@@ -508,7 +508,7 @@ async function runSupervised(
                 if (!idle(reading, Date.parse(nowIso()))) return;
                 stoppedIdle = true;
                 io.err(
-                  `looprig: the sandbox did nothing for ${supervision.idleMinutes} minute(s), so it is being stopped. --idle <minutes> sets how long it may; --idle 0 never stops it.`
+                  `lilcaddie: the sandbox did nothing for ${supervision.idleMinutes} minute(s), so it is being stopped. --idle <minutes> sets how long it may; --idle 0 never stops it.`
                 );
                 await quietly(['stop', name]);
               })
@@ -538,12 +538,12 @@ async function runSupervised(
           : null;
         if (logs?.code === EXIT_OK && `${logs.out}${logs.err}` !== '') {
           io.err(
-            `looprig: what the sandbox printed is kept in ${keepSandboxLog(record, tag, `${logs.out}${logs.err}`)}`
+            `lilcaddie: what the sandbox printed is kept in ${keepSandboxLog(record, tag, `${logs.out}${logs.err}`)}`
           );
         }
       } catch (error) {
         io.err(
-          `looprig: what the sandbox printed could not be kept: ${errorChain(error)}`
+          `lilcaddie: what the sandbox printed could not be kept: ${errorChain(error)}`
         );
       } finally {
         await quietly(['rm', '--force', name]).catch(() => undefined);
@@ -557,7 +557,7 @@ async function runSupervised(
 function sayTaken(io: CliIo, copy: RepositoryCopy, taken: TakenBranch): void {
   const base = copy.start.slice(0, 12);
   io.err(
-    `looprig: the run’s work is on the new branch ${taken.branch}: ${taken.commits} commit(s), ${taken.files.length}${taken.more ? ' or more' : ''} file(s) changed. Nothing else here was changed: not your files, your branch or your git settings.`
+    `lilcaddie: the run’s work is on the new branch ${taken.branch}: ${taken.commits} commit(s), ${taken.files.length}${taken.more ? ' or more' : ''} file(s) changed. Nothing else here was changed: not your files, your branch or your git settings.`
   );
   io.err(`  Read it:  git log -p ${base}..${taken.branch}`);
   io.err(`  Take it:  git merge ${taken.branch}`);
@@ -569,7 +569,7 @@ function sayTaken(io: CliIo, copy: RepositoryCopy, taken: TakenBranch): void {
   const run = taken.files.filter(isHostRunPath);
   if (run.length > 0 || taken.more) {
     io.err(
-      'looprig: it changes files that are run on this machine once they are merged, by looprig, your harness or git. Read these before you merge:'
+      'lilcaddie: it changes files that are run on this machine once they are merged, by lilcaddie, your harness or git. Read these before you merge:'
     );
     for (const file of run) io.err(`  ${file}`);
     if (taken.more) {
@@ -600,27 +600,27 @@ async function runOnCopy(
     root,
     egress:
       options.network === 'allow'
-        ? {network: 'looprig-egress-check', proxy: 'looprig-proxy-check'}
+        ? {network: 'lilcaddie-egress-check', proxy: 'lilcaddie-proxy-check'}
         : undefined,
   });
   const copy = copyRepository(root, directory, bring);
   io.err(
-    `looprig: working on a copy of this repository (commit ${copy.base.slice(0, 12)}${copy.carried ? `, and the ${copy.uncommitted} file(s) of work not yet committed` : ''}), in ${directory}. This repository and its .git are not in the sandbox; the work comes back as a branch. --in-place mounts the repository itself.`
+    `lilcaddie: working on a copy of this repository (commit ${copy.base.slice(0, 12)}${copy.carried ? `, and the ${copy.uncommitted} file(s) of work not yet committed` : ''}), in ${directory}. This repository and its .git are not in the sandbox; the work comes back as a branch. --in-place mounts the repository itself.`
   );
   if (!copy.identified) {
     io.err(
-      'looprig: git has no name and email for you here, so the copy has none and a commit made in the sandbox will fail. Set them (git config --global user.name, user.email); what a run leaves uncommitted still comes back, committed by looprig.'
+      'lilcaddie: git has no name and email for you here, so the copy has none and a commit made in the sandbox will fail. Set them (git config --global user.name, user.email); what a run leaves uncommitted still comes back, committed by lilcaddie.'
     );
   }
   if (copy.uncommitted > 0 && !copy.carried) {
     io.err(
-      `looprig: ${copy.uncommitted} file(s) here differ from that commit, and the copy does not have those changes.`
+      `lilcaddie: ${copy.uncommitted} file(s) here differ from that commit, and the copy does not have those changes.`
     );
   }
   io.err(
     copy.included.length > 0
-      ? `looprig: copied in as they are, and in the sandbox for the run to read: ${copy.included.join(', ')}. Nothing else git ignores is there.`
-      : 'looprig: nothing git ignores is in the copy (installed dependencies, a .env). --include <path> copies one in; dependencies are usually better installed there by the run.'
+      ? `lilcaddie: copied in as they are, and in the sandbox for the run to read: ${copy.included.join(', ')}. Nothing else git ignores is there.`
+      : 'lilcaddie: nothing git ignores is in the copy (installed dependencies, a .env). --include <path> copies one in; dependencies are usually better installed there by the run.'
   );
   let code: number;
   let kept = false;
@@ -645,13 +645,13 @@ async function runOnCopy(
       if (tidied.code !== EXIT_OK) {
         kept = true;
         io.err(
-          `looprig: what the run left uncommitted could not be committed${tidied.err.trim() === '' ? '.' : `: ${tidied.err.trim()}`}`
+          `lilcaddie: what the run left uncommitted could not be committed${tidied.err.trim() === '' ? '.' : `: ${tidied.err.trim()}`}`
         );
       }
       const taken = takeBranch(root, copy, branch);
       if (taken === null) {
         io.err(
-          'looprig: the run committed nothing, so there is no branch to read.'
+          'lilcaddie: the run committed nothing, so there is no branch to read.'
         );
       } else {
         sayTaken(io, copy, taken);
@@ -659,7 +659,7 @@ async function runOnCopy(
     } catch (error) {
       kept = true;
       io.err(
-        `looprig: the run’s work was not brought back: ${errorChain(error)}`
+        `lilcaddie: the run’s work was not brought back: ${errorChain(error)}`
       );
     }
     await sayWaiting(io, () =>
@@ -673,7 +673,7 @@ async function runOnCopy(
     );
     if (kept) {
       io.err(
-        `looprig: the copy is kept at ${directory}. Open it in an editor; do not run git in it, which would run whatever its .git names.`
+        `lilcaddie: the copy is kept at ${directory}. Open it in an editor; do not run git in it, which would run whatever its .git names.`
       );
     } else {
       fs.rmSync(directory, {recursive: true, force: true});
@@ -692,14 +692,14 @@ export async function sayWaiting(
     if (waiting.length === 0) return;
     for (const line of waiting) {
       io.err(
-        `looprig: in the sandbox, ${line}${/[.!?]$/.test(line) ? '' : '.'}`
+        `lilcaddie: in the sandbox, ${line}${/[.!?]$/.test(line) ? '' : '.'}`
       );
     }
     io.err(
-      '  That is in the sandbox’s record for this repository, not in .looprig/state/, so `looprig status` here does not show it.'
+      '  That is in the sandbox’s record for this repository, not in .lilcaddie/state/, so `lilcaddie status` here does not show it.'
     );
     io.err(
-      '  To read and answer it from here: looprig sandbox on, then looprig status and looprig approve. A record already in the sandbox is kept, not written over; looprig sandbox off goes back to the repository’s own.'
+      '  To read and answer it from here: lilcaddie sandbox on, then lilcaddie status and lilcaddie approve. A record already in the sandbox is kept, not written over; lilcaddie sandbox off goes back to the repository’s own.'
     );
   } catch {
     // Docker could not be asked. The run's work is back all the same.
@@ -708,7 +708,7 @@ export async function sayWaiting(
 
 function assertOnHost(): void {
   if (inSandbox()) {
-    throw new LooprigError('This is already inside the sandbox.', {
+    throw new LilCaddieError('This is already inside the sandbox.', {
       code: 'E_INVALID_INPUT',
       hint: 'Run the command directly; a sandbox is started from the host.',
     });
@@ -729,7 +729,7 @@ function copySettings(
   const branch = text(args, 'branch');
   if (branch !== undefined && !isBranchName(branch)) {
     throw new UsageError(
-      `"${branch}" is not a name looprig will give a branch. Use letters, digits and . _ / - , such as sandbox/review-fix.`
+      `"${branch}" is not a name lilcaddie will give a branch. Use letters, digits and . _ / - , such as sandbox/review-fix.`
     );
   }
   return {
@@ -777,11 +777,11 @@ function queueSettings(
   }
   const pieces = queuePieces(asked);
   if (readSandboxSetting(root) !== null) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       'Nothing was started: this repository keeps its record, and so its queue, in the sandbox, and --from-queue writes the queue on this machine.',
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Drive one piece by its loop and goal: looprig run --loop <name> --goal <text>.',
+        hint: 'Drive one piece by its loop and goal: lilcaddie run --loop <name> --goal <text>.',
       }
     );
   }
@@ -801,7 +801,7 @@ async function runFromQueue(
   const queue = await driveQueue({
     pieces,
     loop: settings.loop,
-    by: 'looprig run --from-queue',
+    by: 'lilcaddie run --from-queue',
     withEngine: <T>(use: (engine: Engine) => T): T => {
       const session = openProject(root, {
         actor: `cli:${whoami()}`,
@@ -816,7 +816,7 @@ async function runFromQueue(
     drive: async piece => (await drivePiece(piece, piece.branch)) === EXIT_OK,
     onTake: piece => {
       io.err(
-        `looprig: took ${piece.id} from the queue (${piece.loop}): ${firstLine(piece.goal, 200)}`
+        `lilcaddie: took ${piece.id} from the queue (${piece.loop}): ${firstLine(piece.goal, 200)}`
       );
     },
     onResult: result => {
@@ -828,7 +828,7 @@ async function runFromQueue(
   const done = queue.results.filter(one => one.outcome === 'done').length;
   if (queue.results.length === 0) {
     io.out(
-      'Nothing in the queue is ready: work is taken once a person has accepted it (looprig work accept <id>), nobody holds it, and nothing it waits on is undone. `looprig work list` shows the queue.'
+      'Nothing in the queue is ready: work is taken once a person has accepted it (lilcaddie work accept <id>), nobody holds it, and nothing it waits on is undone. `lilcaddie work list` shows the queue.'
     );
     return EXIT_NOT_YET;
   }
@@ -868,7 +868,7 @@ async function startHelper(
     sandboxRunArgs({
       root: request.root,
       image: await builtImage('docker', request.image),
-      command: ['looprig', 'sandbox', 'serve'],
+      command: ['lilcaddie', 'sandbox', 'serve'],
       state: 'volume',
       home: 'none',
       repository: 'read',
@@ -893,7 +893,7 @@ async function startHelper(
   if (published.code !== EXIT_OK || !Number.isInteger(port) || port < 1) {
     process.stderr.write(
       published.err === ''
-        ? 'looprig: Docker did not say where the sandbox helper listens.\n'
+        ? 'lilcaddie: Docker did not say where the sandbox helper listens.\n'
         : published.err
     );
     return null;
@@ -930,7 +930,7 @@ async function runInHelperWith(
     dockerQuietly(
       sandboxExecArgs({
         name,
-        command: ['looprig', ...request.argv],
+        command: ['lilcaddie', ...request.argv],
         actor: whoami(),
         runner: true,
         interactive: true,
@@ -1023,7 +1023,7 @@ async function stopHelpersIfAny(root: string | null): Promise<number> {
   }
 }
 
-export async function runLooprigInSandbox(
+export async function runLilCaddieInSandbox(
   request: SandboxRequest
 ): Promise<number> {
   if (request.argv[0] === 'hook' && (await hookInHelper(request))) {
@@ -1034,7 +1034,7 @@ export async function runLooprigInSandbox(
       {
         root: request.root,
         image: await builtImage('docker', request.image),
-        command: ['looprig', ...request.argv],
+        command: ['lilcaddie', ...request.argv],
         state: 'volume',
         home: 'none',
         repository: 'read',
@@ -1058,7 +1058,7 @@ export async function runLooprigInSandbox(
         {
           root: request.root,
           image,
-          command: ['looprig', ...request.argv],
+          command: ['lilcaddie', ...request.argv],
           state: 'volume',
           home: 'none',
           human: true,
@@ -1077,7 +1077,7 @@ export async function runLooprigInSandbox(
     {
       root: request.root,
       image: await builtImage('docker', request.image),
-      command: ['looprig', ...request.argv],
+      command: ['lilcaddie', ...request.argv],
       state: 'volume',
       home: 'none',
       network: 'none',
@@ -1096,12 +1096,12 @@ async function takeRecordAlong(
   root: string,
   image: string | undefined
 ): Promise<string> {
-  const failed = (why: string, cause?: unknown): LooprigError =>
-    new LooprigError(
-      `The record in .looprig/state/ could not be taken into the sandbox: ${why}`,
+  const failed = (why: string, cause?: unknown): LilCaddieError =>
+    new LilCaddieError(
+      `The record in .lilcaddie/state/ could not be taken into the sandbox: ${why}`,
       {
         code: 'E_STORE',
-        hint: 'Nothing was changed. Build the image with `looprig sandbox build`, with Docker running, and try again; or start a new record there with `looprig sandbox on --fresh`.',
+        hint: 'Nothing was changed. Build the image with `lilcaddie sandbox build`, with Docker running, and try again; or start a new record there with `lilcaddie sandbox on --fresh`.',
         ...(cause === undefined ? {} : {cause}),
       }
     );
@@ -1118,23 +1118,23 @@ async function takeRecordAlong(
     return 'The record so far was copied into the sandbox: its history comes with it.';
   }
   if (code === EXIT_NOT_YET) {
-    return 'The sandbox already has a record for this repository, which was kept. The one in .looprig/state/ was not copied over it.';
+    return 'The sandbox already has a record for this repository, which was kept. The one in .lilcaddie/state/ was not copied over it.';
   }
   throw failed(`the sandbox answered with exit code ${code}.`);
 }
 
 export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   'sandbox adopt': {
-    usage: 'looprig sandbox adopt',
+    usage: 'lilcaddie sandbox adopt',
     summary:
-      'Run inside the sandbox by looprig itself, for `sandbox on`: copy the repository’s record to the sandbox’s. Not for a person to run.',
+      'Run inside the sandbox by lilcaddie itself, for `sandbox on`: copy the repository’s record to the sandbox’s. Not for a person to run.',
     needs: 'nothing',
     unrecorded: true,
     run: ({io}) => {
       if (!inSandbox()) {
-        throw new LooprigError('This is not the sandbox.', {
+        throw new LilCaddieError('This is not the sandbox.', {
           code: 'E_INVALID_INPUT',
-          hint: 'The host’s `looprig sandbox on` runs this for you.',
+          hint: 'The host’s `lilcaddie sandbox on` runs this for you.',
         });
       }
       const outcome = adoptRepositoryRecord(findProjectRoot(io.cwd));
@@ -1144,9 +1144,9 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'sandbox on': {
-    usage: 'looprig sandbox on [--image <name>] [--fresh]',
+    usage: 'lilcaddie sandbox on [--image <name>] [--fresh]',
     summary:
-      'Keep this repository’s record in the sandbox: from now on looprig’s commands and hooks here run there too, and read what the MCP server in the sandbox writes. The record so far is taken along, unless --fresh starts a new one.',
+      'Keep this repository’s record in the sandbox: from now on lilcaddie’s commands and hooks here run there too, and read what the MCP server in the sandbox writes. The record so far is taken along, unless --fresh starts a new one.',
     options: {image: {type: 'string'}, fresh: {type: 'boolean'}},
     needs: 'nothing',
     run: async ({io, args}) => {
@@ -1168,23 +1168,24 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
           : 'This repository already keeps its record in the sandbox; nothing changed.'
       );
       io.out(
-        'What is in .looprig/state/ stays where it is and is no longer read. Point your harness at the server in the sandbox too: looprig update, or looprig mcp config <harness> --sandbox.'
+        'What is in .lilcaddie/state/ stays where it is and is no longer read. Point your harness at the server in the sandbox too: lilcaddie update, or lilcaddie mcp config <harness> --sandbox.'
       );
       return EXIT_OK;
     },
   },
 
   'sandbox off': {
-    usage: 'looprig sandbox off',
+    usage: 'lilcaddie sandbox off',
     summary:
       'Keep this repository’s record in the repository again. The sandbox’s volume is left as it is.',
     needs: 'nothing',
     run: async ({io}) => {
       const root = findProjectRoot(io.cwd);
-      await stopHelpersIfAny(root);
+      // No helper was started here: Docker is not asked, and need not be running.
+      if (readHelperEndpoint(root) !== null) await stopHelpersIfAny(root);
       io.out(
         clearSandboxSetting(root)
-          ? `Commands and hooks here use the repository’s own store again. The sandbox’s record is still in the Docker volume ${sandboxStateVolume(root)}; \`docker volume rm\` deletes it. Your harness’s MCP entry is not changed: \`looprig update\` rewrites it.`
+          ? `Commands and hooks here use the repository’s own store again. The sandbox’s record is still in the Docker volume ${sandboxStateVolume(root)}; \`docker volume rm\` deletes it. Your harness’s MCP entry is not changed: \`lilcaddie update\` rewrites it.`
           : 'This repository does not keep its record in the sandbox; nothing changed.'
       );
       return EXIT_OK;
@@ -1192,16 +1193,16 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'sandbox serve': {
-    usage: 'looprig sandbox serve',
+    usage: 'lilcaddie sandbox serve',
     summary:
-      'Run inside the sandbox by looprig itself: the helper’s hook server. Not for a person to start.',
+      'Run inside the sandbox by lilcaddie itself: the helper’s hook server. Not for a person to start.',
     needs: 'nothing',
     unrecorded: true,
     run: async ({io}) => {
       if (!inSandbox()) {
-        throw new LooprigError('This is not the sandbox.', {
+        throw new LilCaddieError('This is not the sandbox.', {
           code: 'E_INVALID_INPUT',
-          hint: 'The host’s looprig starts this in the sandbox’s helper container. There is nothing to start by hand.',
+          hint: 'The host’s lilcaddie starts this in the sandbox’s helper container. There is nothing to start by hand.',
         });
       }
       const server = await startHookServer({
@@ -1220,7 +1221,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'sandbox stop': {
-    usage: 'looprig sandbox stop',
+    usage: 'lilcaddie sandbox stop',
     summary:
       'Stop this repository’s helper container: the one left running so that commands and hooks here do not each start their own. The next one starts it again.',
     needs: 'nothing',
@@ -1236,9 +1237,9 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'sandbox build': {
-    usage: `looprig sandbox build [--harness <${HARNESS_IDS.join('|')}>]... [--acp] [--image <name>] [--docker <program>] [--print]`,
+    usage: `lilcaddie sandbox build [--harness <${HARNESS_IDS.join('|')}>]... [--acp] [--image <name>] [--docker <program>] [--print]`,
     summary:
-      'Build the sandbox image: Node, git, this looprig (its commands and its MCP server) and the harness command lines named (claude unless told). --acp adds what `looprig run --via acp` starts: for Claude Code and Codex, the program that makes each an Agent Client Protocol agent. --print shows the Dockerfile and builds nothing.',
+      'Build the sandbox image: Node, git, this lilcaddie (its commands and its MCP server) and the harness command lines named (claude unless told). --acp adds what `lilcaddie run --via acp` starts: for Claude Code and Codex, the program that makes each an Agent Client Protocol agent. --print shows the Dockerfile and builds nothing.',
     options: {
       harness: {type: 'string', multiple: true},
       acp: {type: 'boolean'},
@@ -1266,16 +1267,16 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const dist = selfDist();
       if (dist === null) {
-        throw new LooprigError(
-          'This is not the built looprig, so there is nothing to put in the image.',
+        throw new LilCaddieError(
+          'This is not the built lilcaddie, so there is nothing to put in the image.',
           {
             code: 'E_NOT_FOUND',
-            hint: 'Build it with `pnpm build`, then run the built CLI: node apps/cli/dist/looprig.js sandbox build',
+            hint: 'Build it with `pnpm build`, then run the built CLI: node apps/cli/dist/lilcaddie.js sandbox build',
           }
         );
       }
       const context = fs.mkdtempSync(
-        path.join(os.tmpdir(), 'looprig-sandbox-')
+        path.join(os.tmpdir(), 'lilcaddie-sandbox-')
       );
       try {
         writeSandboxContext(context, {
@@ -1289,7 +1290,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         );
         if (code !== EXIT_OK) {
           io.err(
-            `looprig: the image was not built (${program} exited ${code}).`
+            `lilcaddie: the image was not built (${program} exited ${code}).`
           );
           return EXIT_ERROR;
         }
@@ -1305,17 +1306,17 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       );
       if (built.code !== EXIT_OK) {
         io.err(
-          `looprig: the image was built, but ${program} would not say which it is, so it was not recorded: ${built.err.trim()}`
+          `lilcaddie: the image was built, but ${program} would not say which it is, so it was not recorded: ${built.err.trim()}`
         );
         return EXIT_ERROR;
       }
       recordBuiltImage(image, built.out.trim());
       const stopped = await stopHelpersIfAny(null);
       io.out(
-        `Built ${image ?? SANDBOX_IMAGE} (${built.out.trim().slice(0, 19)}). Run a harness in it with: looprig sandbox run -- <command>`
+        `Built ${image ?? SANDBOX_IMAGE} (${built.out.trim().slice(0, 19)}). Run a harness in it with: lilcaddie sandbox run -- <command>`
       );
       io.out(
-        'It has not been scanned for known vulnerabilities: looprig sandbox scan does that, with Trivy.'
+        'It has not been scanned for known vulnerabilities: lilcaddie sandbox scan does that, with Trivy.'
       );
       if (stopped > 0) {
         io.out(
@@ -1327,9 +1328,9 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'sandbox mcp': {
-    usage: `looprig sandbox mcp [--state <${SANDBOX_STATES.join('|')}>] [--image <name>] [--network <bridge|none>] [--memory <4g>] [--pids <n>] [--cpus <n>] [--writable-root] [--writable-repository] [--docker <program>] [--print]`,
+    usage: `lilcaddie sandbox mcp [--state <${SANDBOX_STATES.join('|')}>] [--image <name>] [--network <bridge|none>] [--memory <4g>] [--pids <n>] [--cpus <n>] [--writable-root] [--writable-repository] [--docker <program>] [--print]`,
     summary:
-      'Called by a harness. Serve looprig’s MCP tools from the sandbox over standard input and output: the harness runs on this machine as it always does, and the server, and the record it keeps, are in the container (a Docker volume, unless --state bind). The repository is mounted read-only there, but for the folders looprig writes its reports to (--writable-repository mounts it whole). `looprig mcp config <harness> --sandbox` prints the entry.',
+      'Called by a harness. Serve lilcaddie’s MCP tools from the sandbox over standard input and output: the harness runs on this machine as it always does, and the server, and the record it keeps, are in the container (a Docker volume, unless --state bind). The repository is mounted read-only there, but for the folders lilcaddie writes its reports to (--writable-repository mounts it whole). `lilcaddie mcp config <harness> --sandbox` prints the entry.',
     options: {
       image: {type: 'string'},
       state: {type: 'string'},
@@ -1356,7 +1357,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       const whole = args.values['writable-repository'] === true;
       const options: SandboxRunOptions = {
         ...base,
-        command: ['looprig-mcp'],
+        command: ['lilcaddie-mcp'],
         state,
         ...(whole
           ? {}
@@ -1381,9 +1382,9 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       if (requiresTrust(io)) {
         const problem = trustProblem(options.root);
         if (problem !== null) {
-          throw new LooprigError(`The server was not started. ${problem}`, {
+          throw new LilCaddieError(`The server was not started. ${problem}`, {
             code: 'E_UNTRUSTED',
-            hint: 'A person reads what its loops and gates would run, then runs `looprig trust` in their own terminal.',
+            hint: 'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.',
           });
         }
       }
@@ -1399,17 +1400,17 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'sandbox proxy': {
-    usage: 'looprig sandbox proxy --allow <host>...',
+    usage: 'lilcaddie sandbox proxy --allow <host>...',
     summary:
-      'Run inside the sandbox by looprig itself, for `sandbox run --network allow`: the proxy that is the run’s one way out, to the hosts named. Not for a person to start.',
+      'Run inside the sandbox by lilcaddie itself, for `sandbox run --network allow`: the proxy that is the run’s one way out, to the hosts named. Not for a person to start.',
     options: {allow: {type: 'string', multiple: true}},
     needs: 'nothing',
     unrecorded: true,
     run: async ({io, args}) => {
       if (!inSandbox()) {
-        throw new LooprigError('This is not the sandbox.', {
+        throw new LilCaddieError('This is not the sandbox.', {
           code: 'E_INVALID_INPUT',
-          hint: 'The host’s `looprig sandbox run --network allow` starts this in a container of its own. There is nothing to start by hand.',
+          hint: 'The host’s `lilcaddie sandbox run --network allow` starts this in a container of its own. There is nothing to start by hand.',
         });
       }
       const allow = sandboxEgressHosts(each(args, 'allow'));
@@ -1423,7 +1424,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       });
       try {
         io.err(
-          `looprig proxy: listening on ${proxy.port}, passing on to ${allow.length} host(s).`
+          `lilcaddie proxy: listening on ${proxy.port}, passing on to ${allow.length} host(s).`
         );
         await io.untilStopped?.();
       } finally {
@@ -1435,7 +1436,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
 
   'sandbox scan': {
     usage:
-      'looprig sandbox scan [--image <name>] [--scanner <program>] [--docker <program>]',
+      'lilcaddie sandbox scan [--image <name>] [--scanner <program>] [--docker <program>]',
     summary:
       'Look in the sandbox image for packages with known vulnerabilities, with Trivy (or the program --scanner names, which is given the same arguments). Exits 0 when none of high or critical severity has a fix waiting.',
     options: {
@@ -1454,9 +1455,9 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const located = resolveProgram(scanner, process.cwd());
       if (located === null) {
-        throw new LooprigError(`Could not find "${scanner}" on the PATH.`, {
+        throw new LilCaddieError(`Could not find "${scanner}" on the PATH.`, {
           code: 'E_NOT_FOUND',
-          hint: 'The scan is done by Trivy (https://trivy.dev), which looprig does not install. Install it, or name where it is with --scanner <program or path>.',
+          hint: 'The scan is done by Trivy (https://trivy.dev), which lilcaddie does not install. Install it, or name where it is with --scanner <program or path>.',
         });
       }
       const image =
@@ -1492,8 +1493,8 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   run: {
-    usage: `looprig run ${DRIVE_USAGE} [--from-queue [--pieces <n>]] [--branch <name>] [--committed-only] [--include <path>]... [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--allow-host <host>]... [--memory <4g>] [--pids <n>] [--cpus <n>] [--idle <minutes>] [--docker <program>] [-- <command>]`,
-    summary: `Human only. Drive a run with nobody there: in the sandbox, on a copy of this repository, a harness (claude unless told, or the command after \`--\`) is started round after round, in its own ask-nothing mode, and looprig judges the run's gates after each round. --loop starts a run; without it the run active in the sandbox's record is driven. It ends when the run completes, stops for a person (it approves nothing) or ${DEFAULT_DRIVE_ROUNDS} rounds are spent (--rounds, ${MAX_DRIVE_ROUNDS} at most); a round that ends with an error ends it too, unjudged, unless another harness is named to hand on to or --waits <n> has it wait (--wait-minutes, ${DEFAULT_DRIVE_WAIT_MINUTES} unless told) and start them again, as when a usage limit starts again. --from-queue drives accepted work from the queue instead, oldest first, each piece on a copy and a branch of its own (sandbox/<work id>), ${DEFAULT_QUEUE_PIECES} pieces unless --pieces says (${MAX_QUEUE_PIECES} at most): a piece whose run completes is marked done, any other is given back. The work comes back as a branch, as with \`looprig sandbox run\`, whose other options these are. Never on this machine itself: there is no way to drive outside the sandbox.`,
+    usage: `lilcaddie run ${DRIVE_USAGE} [--from-queue [--pieces <n>]] [--branch <name>] [--committed-only] [--include <path>]... [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--allow-host <host>]... [--memory <4g>] [--pids <n>] [--cpus <n>] [--idle <minutes>] [--docker <program>] [-- <command>]`,
+    summary: `Human only. Drive a run with nobody there: in the sandbox, on a copy of this repository, a harness (claude unless told, or the command after \`--\`) is started round after round, in its own ask-nothing mode, and lilcaddie judges the run's gates after each round. --loop starts a run; without it the run active in the sandbox's record is driven. It ends when the run completes, stops for a person (it approves nothing) or ${DEFAULT_DRIVE_ROUNDS} rounds are spent (--rounds, ${MAX_DRIVE_ROUNDS} at most); a round that ends with an error ends it too, unjudged, unless another harness is named to hand on to or --waits <n> has it wait (--wait-minutes, ${DEFAULT_DRIVE_WAIT_MINUTES} unless told) and start them again, as when a usage limit starts again. --from-queue drives accepted work from the queue instead, oldest first, each piece on a copy and a branch of its own (sandbox/<work id>), ${DEFAULT_QUEUE_PIECES} pieces unless --pieces says (${MAX_QUEUE_PIECES} at most): a piece whose run completes is marked done, any other is given back. The work comes back as a branch, as with \`lilcaddie sandbox run\`, whose other options these are. Never on this machine itself: there is no way to drive outside the sandbox.`,
     options: {
       ...DRIVE_OPTIONS,
       'from-queue': {type: 'boolean'},
@@ -1517,7 +1518,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
     run: async ({io, args}) => {
       const marker = agentEnvMarker();
       if (marker !== undefined) {
-        throw new LooprigError(
+        throw new LilCaddieError(
           `Refusing to start an unattended run from inside an agent process (${marker} is set).`,
           {
             code: 'E_HUMAN_ONLY',
@@ -1549,12 +1550,12 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       };
       io.err(
         queue.fromQueue
-          ? `looprig: driving up to ${queue.pieces} piece(s) of accepted work from the queue with ${drivenBy(settings)}, each for ${settings.rounds} round(s) at most.`
-          : `looprig: driving ${settings.loop === undefined ? 'the active run' : `a new run of "${settings.loop}"`} with ${drivenBy(settings)}, for ${settings.rounds} round(s) at most.`
+          ? `lilcaddie: driving up to ${queue.pieces} piece(s) of accepted work from the queue with ${drivenBy(settings)}, each for ${settings.rounds} round(s) at most.`
+          : `lilcaddie: driving ${settings.loop === undefined ? 'the active run' : `a new run of "${settings.loop}"`} with ${drivenBy(settings)}, for ${settings.rounds} round(s) at most.`
       );
       if (options.network === undefined || options.network === 'bridge') {
         io.err(
-          'looprig: this run’s network is open. With nobody watching, the agent can reach the internet, your local network and this machine’s own services, and can send what is in the copy, and any key passed in, anywhere. `--network allow` lets it reach only the hosts its harness calls.'
+          'lilcaddie: this run’s network is open. With nobody watching, the agent can reach the internet, your local network and this machine’s own services, and can send what is in the copy, and any key passed in, anywhere. `--network allow` lets it reach only the hosts its harness calls.'
         );
       }
       const bring = {
@@ -1597,8 +1598,8 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'sandbox run': {
-    usage: `looprig sandbox run [--branch <name>] [--committed-only] [--include <path>]... [--in-place [--state <${SANDBOX_STATES.join('|')}>] [--writable-definitions]] [--home <${SANDBOX_HOMES.join('|')}>] [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--allow-host <host>]... [--memory <4g>] [--pids <n>] [--cpus <n>] [--idle <minutes>] [--writable-root] [--docker <program>] [--print] -- <command>`,
-    summary: `Run a command in the sandbox: a container that holds a copy of this repository and nothing else of yours. The copy has what is committed and the work that is not yet; what the run commits comes back as a new branch (--branch names it), and the repository and its .git are never mounted. --committed-only leaves uncommitted work behind; --include copies in a file git ignores; --in-place mounts the repository itself instead, and other looprig commands here are then refused until the run ends unless --state volume keeps the sandbox’s record apart. Only ${SANDBOX_ENV_ALLOWED.join(', ')} and what --env names are passed in. --network allow lets it reach only the hosts its harness calls and those --allow-host names. A run idle for ${SANDBOX_IDLE_MINUTES} minutes is stopped (--idle), and what it printed is kept in your looprig directory, unless you were at a terminal for it. In the container, ${SANDBOX_MCP_CONFIG} starts looprig’s MCP server. No API key is needed: log the harness in once inside the sandbox, and its home, a Docker volume, remembers it (--home none does not).`,
+    usage: `lilcaddie sandbox run [--branch <name>] [--committed-only] [--include <path>]... [--in-place [--state <${SANDBOX_STATES.join('|')}>] [--writable-definitions]] [--home <${SANDBOX_HOMES.join('|')}>] [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--allow-host <host>]... [--memory <4g>] [--pids <n>] [--cpus <n>] [--idle <minutes>] [--writable-root] [--docker <program>] [--print] -- <command>`,
+    summary: `Run a command in the sandbox: a container that holds a copy of this repository and nothing else of yours. The copy has what is committed and the work that is not yet; what the run commits comes back as a new branch (--branch names it), and the repository and its .git are never mounted. --committed-only leaves uncommitted work behind; --include copies in a file git ignores; --in-place mounts the repository itself instead, and other lilcaddie commands here are then refused until the run ends unless --state volume keeps the sandbox’s record apart. Only ${SANDBOX_ENV_ALLOWED.join(', ')} and what --env names are passed in. --network allow lets it reach only the hosts its harness calls and those --allow-host names. A run idle for ${SANDBOX_IDLE_MINUTES} minutes is stopped (--idle), and what it printed is kept in your lilcaddie directory, unless you were at a terminal for it. In the container, ${SANDBOX_MCP_CONFIG} starts lilcaddie’s MCP server. No API key is needed: log the harness in once inside the sandbox, and its home, a Docker volume, remembers it (--home none does not).`,
     options: {
       image: {type: 'string'},
       state: {type: 'string'},
@@ -1665,6 +1666,8 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         return EXIT_OK;
       }
       assertOnHost();
+      // Refuses options it cannot use before Docker is asked for anything.
+      sandboxRunArgs(options);
       const checked = {
         ...options,
         image: await builtImage(program, options.image),
@@ -1694,11 +1697,11 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         left = surfaceChanges(before, executableSurface(options.root));
         if (left.length > 0) {
           io.err(
-            `looprig: the sandboxed run left files that are run on this machine, by looprig, your harness or git:`
+            `lilcaddie: the sandboxed run left files that are run on this machine, by lilcaddie, your harness or git:`
           );
           for (const change of left) io.err(`  ${change}`);
           io.err(
-            'Open each in an editor, or list the folder, before you run looprig, a harness or git here. Do not use git to look: a changed .git/config or hook is run by git itself, for `git status` too.'
+            'Open each in an editor, or list the folder, before you run lilcaddie, a harness or git here. Do not use git to look: a changed .git/config or hook is run by git itself, for `git status` too.'
           );
         }
       }

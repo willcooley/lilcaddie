@@ -9,7 +9,7 @@ import {
   type Palette,
   type ThemeMode,
   type Tone,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 export function colorWanted(isTerminal: boolean): boolean {
   if (readEnv(ENV.noColor) !== undefined) return false;
@@ -52,8 +52,8 @@ export function paintLine(line: string, palette: Palette): string {
   if (/^\*\*(Escalated|Paused|Waiting)/.test(rest)) {
     return `${indent}${ansiColor(palette.caution, rest, true)}`;
   }
-  if (rest.startsWith('looprig: ')) {
-    return `${indent}${ansiColor(palette.danger, 'looprig:', true)}${rest.slice(8)}`;
+  if (rest.startsWith('lilcaddie: ')) {
+    return `${indent}${ansiColor(palette.danger, 'lilcaddie:', true)}${rest.slice('lilcaddie:'.length)}`;
   }
   const outcome = /^([a-z]+): /.exec(rest)?.[1];
   const tone = outcome === undefined ? undefined : outcomeTone(outcome);

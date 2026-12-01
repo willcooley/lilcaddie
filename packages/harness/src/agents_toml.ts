@@ -5,13 +5,13 @@ import {z} from 'zod';
 
 import {
   HARNESS_IDS,
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   errorChain,
   isHarnessId,
   stripBom,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 export const AGENTS_TOML = 'agents.toml';
 
@@ -54,7 +54,7 @@ const agentsTomlSchema = z.looseObject({
       git_domains: z.array(z.string()).optional(),
     })
     .optional(),
-  looprig: z
+  lilcaddie: z
     .strictObject({
       harnesses: z.array(z.enum(HARNESS_IDS)).min(1).optional(),
     })
@@ -75,7 +75,7 @@ export interface AgentsToml {
   readonly defaultHost: RepositoryHost;
   readonly trust: TrustRules | null;
   readonly commands: readonly CommandDeclaration[];
-  readonly hasLooprigTable: boolean;
+  readonly hasLilCaddieTable: boolean;
 }
 
 const ABSENT: AgentsToml = {
@@ -84,11 +84,11 @@ const ABSENT: AgentsToml = {
   defaultHost: 'github',
   trust: null,
   commands: [],
-  hasLooprigTable: false,
+  hasLilCaddieTable: false,
 };
 
 function invalid(problem: string, hint: string, cause?: unknown): never {
-  throw new LooprigError(`${AGENTS_TOML}: ${problem}`, {
+  throw new LilCaddieError(`${AGENTS_TOML}: ${problem}`, {
     code: 'E_INVALID_DEFINITION',
     hint,
     cause,
@@ -112,7 +112,7 @@ export function readAgentsToml(root: string): AgentsToml {
   if (!parsed.success) {
     invalid(
       `cannot be used.\n${z.prettifyError(parsed.error)}`,
-      'A command is [[commands]] with name = "fix-issue" and source = "owner/repo"; ref and path are optional. [looprig] takes harnesses = ["claude", ...].'
+      'A command is [[commands]] with name = "fix-issue" and source = "owner/repo"; ref and path are optional. [lilcaddie] takes harnesses = ["claude", ...].'
     );
   }
   const data = parsed.data;
@@ -131,7 +131,7 @@ export function readAgentsToml(root: string): AgentsToml {
   return {
     exists: true,
     harnesses:
-      data.looprig?.harnesses ??
+      data.lilcaddie?.harnesses ??
       (fromAgents.length > 0 ? [...new Set(fromAgents)] : null),
     defaultHost: data.defaultRepositorySource ?? 'github',
     trust:
@@ -144,17 +144,17 @@ export function readAgentsToml(root: string): AgentsToml {
             gitDomains: data.trust.git_domains ?? [],
           },
     commands,
-    hasLooprigTable: data.looprig !== undefined,
+    hasLilCaddieTable: data.lilcaddie !== undefined,
   };
 }
 
 const tomlList = (values: readonly string[]): string =>
   `[${values.map(value => JSON.stringify(value)).join(', ')}]`;
 
-function looprigTable(harnesses: readonly HarnessId[]): string {
+function lilcaddieTable(harnesses: readonly HarnessId[]): string {
   return [
-    '# Read by looprig only; dotagents ignores this table.',
-    '[looprig]',
+    '# Read by lilcaddie only; dotagents ignores this table.',
+    '[lilcaddie]',
     `harnesses = ${tomlList(harnesses)}`,
     '',
   ].join('\n');
@@ -177,18 +177,18 @@ export function ensureAgentsToml(
       file,
       [
         '# Agent configuration. dotagents (github.com/getsentry/dotagents) reads',
-        '# this file too; looprig adds [looprig] and [[commands]], which it ignores.',
+        '# this file too; lilcaddie adds [lilcaddie] and [[commands]], which it ignores.',
         'version = 1',
         `agents = ${tomlList(agents)}`,
         '',
-        looprigTable(harnesses),
+        lilcaddieTable(harnesses),
       ].join('\n')
     );
     return 'created';
   }
-  if (current.hasLooprigTable) return 'unchanged';
+  if (current.hasLilCaddieTable) return 'unchanged';
   const text = fs.readFileSync(file, 'utf8');
-  fs.writeFileSync(file, `${text.trimEnd()}\n\n${looprigTable(harnesses)}`);
+  fs.writeFileSync(file, `${text.trimEnd()}\n\n${lilcaddieTable(harnesses)}`);
   return 'extended';
 }
 
@@ -234,7 +234,7 @@ export function parseCommandSource(
     const url = source.slice('git:'.length);
     if (!GIT_URL.test(url)) {
       invalid(
-        `"${source}" is not a git source looprig can fetch.`,
+        `"${source}" is not a git source lilcaddie can fetch.`,
         'After git: write an https://, ssh://, git://, git@ or file:// URL.'
       );
     }
@@ -252,7 +252,7 @@ export function parseCommandSource(
   const shorthand = SHORTHAND.exec(source);
   if (shorthand === null) {
     invalid(
-      `"${source}" is not a source looprig understands.`,
+      `"${source}" is not a source lilcaddie understands.`,
       'Use owner/repo, owner/repo@ref, a repository URL, git:<url> or path:<dir>.'
     );
   }

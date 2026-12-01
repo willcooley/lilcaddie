@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {LooprigError, assertNever} from './errors.js';
+import {LilCaddieError, assertNever} from './errors.js';
 import {sha256} from './hash.js';
 import {lf} from './text.js';
 
@@ -44,7 +44,7 @@ function expandGlob(glob: string): GlobToken[][] {
       choices.map(choice => [...pattern, ...choice])
     );
     if (patterns.length > MAX_GLOB_ALTERNATIVES) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `The glob "${glob}" stands for more than ${MAX_GLOB_ALTERNATIVES} patterns.`,
         {
           code: 'E_INVALID_INPUT',
@@ -142,7 +142,7 @@ export function compileGlob(
   options: {readonly ignoreCase?: boolean} = {}
 ): GlobMatcher {
   if (glob.length > MAX_GLOB_CHARS) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `A glob of ${glob.length} characters is longer than the ${MAX_GLOB_CHARS} allowed.`,
       {code: 'E_INVALID_INPUT', hint: 'Shorten it, or write several globs.'}
     );
@@ -177,7 +177,8 @@ export function walkFiles(root: string): string[] {
     for (const entry of entries) {
       const relPath = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(entry.name) || relPath === '.looprig/state') continue;
+        if (SKIP_DIRS.has(entry.name) || relPath === '.lilcaddie/state')
+          continue;
         visit(path.join(dir, entry.name), relPath);
       } else if (entry.isFile()) {
         out.push(relPath);

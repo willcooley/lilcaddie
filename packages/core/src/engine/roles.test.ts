@@ -2,8 +2,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {ENV, isLooprigError} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {parseLoop} from '../loop/definition.js';
@@ -32,8 +36,8 @@ const SHIP = {
 };
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-roles-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-roles-'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -100,7 +104,7 @@ describe('who a caller is', () => {
 
 describe('a phase that is for one agent', () => {
   it('refuses another agent its advance, evidence and outputs, and records and spends nothing', async () => {
-    writeFixture(root, '.looprig/loops/ship.json', SHIP);
+    writeFixture(root, '.lilcaddie/loops/ship.json', SHIP);
     const run = await as('mcp:claude-code', 'claude:builder', async engine => {
       const started = engine.startRun('ship', {goal: 'Ship it'});
       engine.addEvidence({kind: 'built', summary: 'Built.'});
@@ -118,7 +122,7 @@ describe('a phase that is for one agent', () => {
         },
       ]) {
         const error = await refusal(attempt);
-        expect(isLooprigError(error, 'E_NOT_YOURS')).toBe(true);
+        expect(isLilCaddieError(error, 'E_NOT_YOURS')).toBe(true);
         expect(String(error)).toContain('is for the agent "reviewer"');
       }
       const after = engine.getRun(run);
@@ -143,7 +147,7 @@ describe('a phase that is for one agent', () => {
   });
 
   it('does not hold a person at a terminal', async () => {
-    writeFixture(root, '.looprig/loops/ship.json', SHIP);
+    writeFixture(root, '.lilcaddie/loops/ship.json', SHIP);
     await as('cli:chris', null, async engine => {
       engine.startRun('ship', {goal: 'Ship it'});
       engine.addEvidence({kind: 'built', summary: 'Built.'});
@@ -170,7 +174,7 @@ describe('a phase done apart from another', () => {
   };
 
   it('refuses the agent that passed the other phase, and takes any other', async () => {
-    writeFixture(root, '.looprig/loops/apart.json', APART);
+    writeFixture(root, '.lilcaddie/loops/apart.json', APART);
     await as('mcp:claude-code', null, async engine => {
       engine.startRun('apart', {goal: 'Ship it'});
       engine.addEvidence({kind: 'built', summary: 'Built.'});
@@ -179,7 +183,7 @@ describe('a phase done apart from another', () => {
       const error = await refusal(() =>
         engine.addEvidence({kind: 'reviewed', summary: 'My own work is fine.'})
       );
-      expect(isLooprigError(error, 'E_NOT_YOURS')).toBe(true);
+      expect(isLilCaddieError(error, 'E_NOT_YOURS')).toBe(true);
       expect(String(error)).toContain(
         'is for another agent than the one that did "build"'
       );
@@ -199,7 +203,7 @@ describe('a phase done apart from another', () => {
   });
 
   it('records who passed a phase only where a later phase asks', async () => {
-    writeFixture(root, '.looprig/loops/plain.json', {
+    writeFixture(root, '.lilcaddie/loops/plain.json', {
       name: 'plain',
       phases: [
         {id: 'build', gates: [{type: 'evidence', kind: 'built'}]},
@@ -231,7 +235,7 @@ describe('a loop that says who a phase is for', () => {
           return thrown;
         }
       })();
-      expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+      expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
       expect(String(error)).toContain('apart from');
     }
   });

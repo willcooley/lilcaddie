@@ -29,7 +29,12 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm verify
+      # What `pnpm verify` runs, with one test file at a time: the suites
+      # fill real SQLite stores, and run side by side on a hosted runner they
+      # outlast the five seconds a test gets.
+      - run: pnpm exec turbo run build typecheck lint
+      - run: pnpm exec turbo run test --concurrency=1 -- --maxWorkers=1
+      - run: pnpm exec prettier --check .
 
   audit:
     # Known advisories against what is installed, production and development
@@ -43,4 +48,6 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
+          # Nothing is installed here, so there is no package store to cache.
+          package-manager-cache: false
       - run: pnpm audit --audit-level=high

@@ -13,14 +13,14 @@ import {
   openRecord,
   recentMessages,
   type Engine,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
-  LooprigError,
+  LilCaddieError,
   errorChain,
   errorCode,
-  isLooprigError,
+  isLilCaddieError,
   nowIso,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {agentsView} from './agents.js';
 import {applicationsView, readableRoots} from './applications.js';
@@ -56,7 +56,7 @@ const KEPT_COOKIE_SECONDS = 30 * 24 * 60 * 60;
 const MAX_HOSTS = 8;
 const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?$/;
 const NOT_THIS_VIEWER =
-  'This viewer answers only a page opened from the address looprig printed when it started, which carries its key. Open that address (run `looprig view` again if you no longer have it).';
+  'This viewer answers only a page opened from the address lilcaddie printed when it started, which carries its key. Open that address (run `lilcaddie view` again if you no longer have it).';
 
 function sameSecret(given: string, expected: string): boolean {
   const digest = (value: string): Buffer =>
@@ -137,7 +137,7 @@ function assetsDir(): string {
     fs.existsSync(path.join(candidate, 'index.html'))
   );
   if (found === undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `The viewer's page is missing (looked in ${candidates.join(' and ')}).`,
       {
         code: 'E_STORE',
@@ -172,9 +172,9 @@ function sendJson(
 }
 
 function problem(error: unknown): {status: number; body: ProblemView} {
-  const status = isLooprigError(error, 'E_NOT_FOUND')
+  const status = isLilCaddieError(error, 'E_NOT_FOUND')
     ? 404
-    : isLooprigError(error, 'E_INVALID_INPUT')
+    : isLilCaddieError(error, 'E_INVALID_INPUT')
       ? 400
       : 500;
   return {status, body: {error: errorChain(error)}};
@@ -200,7 +200,7 @@ async function readAgents(root: string): Promise<AgentsView> {
 export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   const port = options.port ?? DEFAULT_PORT;
   if (!Number.isInteger(port) || port < 0 || port > 65_535) {
-    throw new LooprigError(`"${String(port)}" is not a port.`, {
+    throw new LilCaddieError(`"${String(port)}" is not a port.`, {
       code: 'E_INVALID_INPUT',
       hint: 'Use a whole number from 1 to 65535, or 0 to let the system choose.',
     });
@@ -208,7 +208,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   const hosts = (options.hosts ?? []).map(host => host.trim().toLowerCase());
   const badHost = hosts.find(host => !HOST_PATTERN.test(host));
   if (badHost !== undefined || hosts.length > MAX_HOSTS) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       badHost === undefined
         ? `A viewer answers to at most ${MAX_HOSTS} other names; ${hosts.length} were given.`
         : `"${badHost}" is not a host name.`,
@@ -219,7 +219,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     );
   }
   if (options.key !== undefined && !VIEWER_KEY_PATTERN.test(options.key)) {
-    throw new LooprigError('That is not a viewer key.', {
+    throw new LilCaddieError('That is not a viewer key.', {
       code: 'E_INVALID_INPUT',
       hint: 'A key is 64 hexadecimal characters. Leave it out to have one made.',
     });
@@ -281,7 +281,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   const cookieLife =
     options.key === undefined ? '' : `; Max-Age=${KEPT_COOKIE_SECONDS}`;
   let listeningOn = 0;
-  const cookieName = (): string => `looprig_viewer_${listeningOn}`;
+  const cookieName = (): string => `lilcaddie_viewer_${listeningOn}`;
   const carriesKey = (request: http.IncomingMessage): boolean => {
     const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? '');
     if (bearer?.[1] !== undefined && sameSecret(bearer[1], key)) return true;
@@ -304,7 +304,8 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     if (request.method !== 'GET') {
       response.setHeader('allow', 'GET');
       sendJson(response, 405, {
-        error: 'The viewer is read-only. Use the looprig command line to act.',
+        error:
+          'The viewer is read-only. Use the lilcaddie command line to act.',
       } satisfies ProblemView);
       return;
     }
@@ -508,7 +509,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   } catch (error) {
     clearInterval(poll);
     clearInterval(keepalive);
-    throw new LooprigError(
+    throw new LilCaddieError(
       errorCode(error) === 'EADDRINUSE'
         ? `Port ${port} is already in use.`
         : `The viewer could not start: ${errorChain(error)}`,

@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {isLooprigError} from './errors.js';
+import {isLilCaddieError} from './errors.js';
 import {MAX_GLOB_CHARS, compileGlob, isInside} from './glob.js';
 import {canonicalJson} from './hash.js';
 
@@ -62,7 +62,7 @@ describe('compileGlob', () => {
   it('refuses a glob too long, or one that stands for too many patterns', () => {
     for (const glob of ['a'.repeat(MAX_GLOB_CHARS + 1), '{a,b}'.repeat(7)]) {
       expect(
-        isLooprigError(
+        isLilCaddieError(
           thrown(() => compileGlob(glob)),
           'E_INVALID_INPUT'
         )
@@ -84,7 +84,7 @@ describe('isInside', () => {
   let outside: string;
 
   beforeEach(() => {
-    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-inside-'));
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-inside-'));
     root = path.join(scratch, 'repo');
     outside = path.join(scratch, 'elsewhere');
     fs.mkdirSync(root);

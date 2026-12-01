@@ -1,4 +1,4 @@
-import {RUN_STATUS_TONE} from '@looprig/shared/theme';
+import {RUN_STATUS_TONE} from '@lilcaddie/shared/theme';
 import type {ReactElement, ReactNode, RefObject} from 'react';
 
 import type {PhaseView} from '../api.js';
@@ -206,7 +206,7 @@ function WorkflowPane({
           <p className="flex min-w-0 flex-col gap-2 text-sm text-tertiary sm:flex-row sm:flex-wrap sm:items-center">
             <span>To start a run of it, in a terminal:</span>
             <CommandLine
-              text={`looprig start ${workflow.name} --goal "<what you want done>"`}
+              text={`lilcaddie start ${workflow.name} --goal "<what you want done>"`}
             />
           </p>
         )}
@@ -378,7 +378,7 @@ export function WorkflowsPage({
         {shown.length === 0 ? (
           <p className="px-4 py-6 text-sm break-words text-tertiary">
             {entries.length === 0
-              ? 'This project defines no workflows yet. Add one with `looprig flow install <name>`.'
+              ? 'This project defines no workflows yet. Add one with `lilcaddie flow install <name>`.'
               : 'No workflow matches. Clear the search or the filter to see all of them.'}
           </p>
         ) : (
@@ -425,7 +425,7 @@ export function WorkflowsPage({
             <Empty
               title={
                 entries.length === 0
-                  ? 'Nothing to show yet. `looprig setup` creates a project with an example workflow.'
+                  ? 'Nothing to show yet. `lilcaddie setup` creates a project with an example workflow.'
                   : 'Select a workflow on the left.'
               }
             />

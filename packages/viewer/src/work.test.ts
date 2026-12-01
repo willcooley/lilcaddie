@@ -3,8 +3,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {openProject} from '@looprig/core';
-import {clearLooprigEnv, allowLongTests, writeFixture} from '@looprig/testing';
+import {openProject} from '@lilcaddie/core';
+import {
+  clearLilCaddieEnv,
+  allowLongTests,
+  writeFixture,
+} from '@lilcaddie/testing';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 
 import {
@@ -47,10 +51,10 @@ function on(work: WorkView, branch: string): WorkItemView | undefined {
 }
 
 beforeAll(() => {
-  base = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-work-'));
+  base = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-work-'));
   root = path.join(base, 'app');
   fix = path.join(base, 'app.fix-login');
-  writeFixture(root, '.looprig/loops/bugfix.json', {
+  writeFixture(root, '.lilcaddie/loops/bugfix.json', {
     name: 'bugfix',
     description: 'Reproduce, then fix.',
     phases: [
@@ -62,7 +66,7 @@ beforeAll(() => {
       },
     ],
   });
-  writeFixture(root, '.gitignore', '.looprig/state/\n');
+  writeFixture(root, '.gitignore', '.lilcaddie/state/\n');
   git(root, 'init', '-q', '-b', 'main');
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'first');
@@ -70,7 +74,7 @@ beforeAll(() => {
   git(root, 'worktree', 'add', '-q', '-b', 'spike', '../app.spike');
   git(root, 'worktree', 'add', '-q', '-b', 'plain', '../app.plain');
   git(root, 'worktree', 'add', '-q', '-b', 'gone', '../app.gone');
-  fs.rmSync(path.join(base, 'app.plain', '.looprig'), {
+  fs.rmSync(path.join(base, 'app.plain', '.lilcaddie'), {
     recursive: true,
     force: true,
   });
@@ -138,7 +142,7 @@ describe('workView', () => {
       runs: 0,
     });
     expect(
-      fs.existsSync(path.join(base, 'app.spike', '.looprig', 'state'))
+      fs.existsSync(path.join(base, 'app.spike', '.lilcaddie', 'state'))
     ).toBe(false);
     expect(on(work, 'plain')).toMatchObject({
       project: 'absent',
@@ -180,7 +184,7 @@ describe('workView', () => {
 
   it('treats a folder outside git as its own only checkout', () => {
     const outside = path.join(base, 'outside');
-    writeFixture(outside, '.looprig/loops/bugfix.json', {
+    writeFixture(outside, '.lilcaddie/loops/bugfix.json', {
       name: 'bugfix',
       description: 'Reproduce, then fix.',
       phases: [{id: 'reproduce', gates: []}],
@@ -202,7 +206,7 @@ describe('resolveCheckout', () => {
     );
     expect(() =>
       resolveCheckout([root], checkoutId(path.join(base, 'app.spike')))
-    ).toThrow(/no looprig record/);
+    ).toThrow(/no lilcaddie record/);
   });
 });
 
@@ -257,7 +261,7 @@ describe('the queue in a work view', () => {
   });
 
   it('is the queue of the checkout looked at: what stands how, and who holds what', () => {
-    clearLooprigEnv();
+    clearLilCaddieEnv();
     const person = openProject(fix, {actor: 'test'});
     let first: string;
     try {

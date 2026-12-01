@@ -4,8 +4,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {GENESIS_HASH, errorChain, isLooprigError, newId} from '@looprig/shared';
-import {thrownBy} from '@looprig/testing';
+import {
+  GENESIS_HASH,
+  errorChain,
+  isLilCaddieError,
+  newId,
+} from '@lilcaddie/shared';
+import {thrownBy} from '@lilcaddie/testing';
 
 import {appendEvent, queryEvents, verifyChain} from './ledger.js';
 import {events} from './schema.js';
@@ -22,8 +27,8 @@ let dir: string;
 let store: Store;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-store-'));
-  store = openStore(path.join(dir, 'state', 'looprig.db'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-store-'));
+  store = openStore(path.join(dir, 'state', 'lilcaddie.db'));
 });
 
 afterEach(() => {
@@ -88,21 +93,21 @@ describe('openStore', () => {
   it('rejects an unknown journal mode from either source, before opening the file', () => {
     const viaArgument = path.join(dir, 'arg.db');
     const error = thrownBy(() => openStore(viaArgument, 'bogus'));
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(error)).toMatch(/"bogus" is not a journal mode/);
     expect(fs.existsSync(viaArgument)).toBe(false);
 
     const viaEnv = path.join(dir, 'env.db');
-    process.env['LOOPRIG_JOURNAL'] = 'bogus';
+    process.env['LILCADDIE_JOURNAL'] = 'bogus';
     try {
       expect(
-        isLooprigError(
+        isLilCaddieError(
           thrownBy(() => openStore(viaEnv)),
           'E_INVALID_INPUT'
         )
       ).toBe(true);
     } finally {
-      delete process.env['LOOPRIG_JOURNAL'];
+      delete process.env['LILCADDIE_JOURNAL'];
     }
     expect(fs.existsSync(viaEnv)).toBe(false);
   });
@@ -123,7 +128,7 @@ describe('openStore', () => {
     const corrupt = path.join(dir, 'corrupt.db');
     fs.writeFileSync(corrupt, 'this is not a sqlite database, just text\n');
     const error = thrownBy(() => openStore(corrupt));
-    expect(isLooprigError(error, 'E_SCHEMA')).toBe(true);
+    expect(isLilCaddieError(error, 'E_SCHEMA')).toBe(true);
     expect(errorChain(error)).toMatch(/not a database/i);
     expect(() => {
       fs.unlinkSync(corrupt);
@@ -137,17 +142,17 @@ describe('openStore', () => {
       [
         `CREATE TRIGGER quietly AFTER INSERT ON evidence BEGIN
            UPDATE runs SET status = 'completed'; END`,
-        /holds trigger "quietly", which looprig did not make/,
+        /holds trigger "quietly", which lilcaddie did not make/,
       ],
       ['CREATE VIEW peek AS SELECT * FROM events', /holds view "peek"/],
     ];
     for (const [statement, problem] of cases) {
-      const file = path.join(dir, `tampered-${cases.length}`, 'looprig.db');
+      const file = path.join(dir, `tampered-${cases.length}`, 'lilcaddie.db');
       const made = openStore(file);
       made.db.run(sql.raw(statement));
       made.close();
       const error = thrownBy(() => openStore(file));
-      expect(isLooprigError(error, 'E_SCHEMA'), statement).toBe(true);
+      expect(isLilCaddieError(error, 'E_SCHEMA'), statement).toBe(true);
       expect(errorChain(error)).toMatch(problem);
       fs.rmSync(path.dirname(file), {recursive: true});
     }
@@ -213,7 +218,7 @@ describe('ledger', () => {
       ok: false,
       brokenAt: 2,
       problem:
-        'its payload is not stored as looprig writes it (edited after write)',
+        'its payload is not stored as lilcaddie writes it (edited after write)',
     });
     store.db.run(sql`UPDATE events SET payload = 'not json' WHERE seq = 2`);
     expect(verifyChain(store.db)).toMatchObject({ok: false, brokenAt: 2});
@@ -302,7 +307,7 @@ describe('sandbox exclusivity', () => {
     const caught = thrownBy(() => {
       openStore(store.file).close();
     });
-    expect(isLooprigError(caught, 'E_SANDBOX_OWNED')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_SANDBOX_OWNED')).toBe(true);
   });
 
   it.each([
@@ -337,9 +342,9 @@ describe('sandbox exclusivity', () => {
     const opened = thrownBy(() => {
       openStore(store.file).close();
     });
-    expect(isLooprigError(opened, 'E_SANDBOX_OWNED')).toBe(true);
+    expect(isLilCaddieError(opened, 'E_SANDBOX_OWNED')).toBe(true);
     const second = thrownBy(() => claimStoreForSandbox(stateDir, 'later'));
-    expect(isLooprigError(second, 'E_SANDBOX_OWNED')).toBe(true);
+    expect(isLilCaddieError(second, 'E_SANDBOX_OWNED')).toBe(true);
     expect(fs.existsSync(marker)).toBe(true);
     release();
     expect(fs.existsSync(marker)).toBe(false);
@@ -362,7 +367,7 @@ describe('sandbox exclusivity', () => {
     const blocked = path.join(path.dirname(store.file), 'not-a-directory');
     fs.writeFileSync(blocked, '');
     const caught = thrownBy(() => claimStoreForSandbox(blocked, 'now'));
-    expect(isLooprigError(caught, 'E_STORE')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_STORE')).toBe(true);
   });
 
   it('clears a stale marker left by a crashed sandbox and opens normally', () => {

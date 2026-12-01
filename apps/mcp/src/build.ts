@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {LooprigError, sha256, walkFiles} from '@looprig/shared';
+import {LilCaddieError, sha256, walkFiles} from '@lilcaddie/shared';
 
 const MAX_BUILD_FILES = 5_000;
 const RECHECK_AFTER_MS = 2_000;
@@ -46,11 +46,11 @@ export function watchBuild(
         current = buildIdentity(directories) === loaded;
       }
       if (current) return;
-      throw new LooprigError(
-        'This looprig server is older than the looprig on disk: looprig was rebuilt or upgraded after the server started, and a running server keeps the code it started with.',
+      throw new LilCaddieError(
+        'This lilcaddie server is older than the lilcaddie on disk: lilcaddie was rebuilt or upgraded after the server started, and a running server keeps the code it started with.',
         {
           code: 'E_STALE_SERVER',
-          hint: 'Nothing was done. Tell the person: reconnect the looprig MCP server (in Claude Code, /mcp) or start a new session, so that a current server answers. Until then use the command line, which is started fresh each time: `looprig status`.',
+          hint: 'Nothing was done. Tell the person: reconnect the lilcaddie MCP server (in Claude Code, /mcp) or start a new session, so that a current server answers. Until then use the command line, which is started fresh each time: `lilcaddie status`.',
         }
       );
     },

@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import {and, desc, eq, inArray, isNotNull, or} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {toPosix, type RunId} from '@looprig/shared';
+import {toPosix, type RunId} from '@lilcaddie/shared';
 
 import {activity, codeRefs, indexedFiles} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
@@ -116,7 +116,7 @@ function scriptOf(command: string): string | null {
 }
 
 function toolLabel(source: string, name: string): string {
-  return source === 'cli' ? `looprig ${name}` : name;
+  return source === 'cli' ? `lilcaddie ${name}` : name;
 }
 
 function groupOf(file: string): string | null {

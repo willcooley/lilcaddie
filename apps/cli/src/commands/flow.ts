@@ -1,4 +1,4 @@
-import {findProjectRoot, loadProject} from '@looprig/core';
+import {findProjectRoot, loadProject} from '@lilcaddie/core';
 import {
   SCANNER_VARIABLES,
   findFlow,
@@ -6,8 +6,8 @@ import {
   listFlows,
   missingPrograms,
   scaffoldFlow,
-} from '@looprig/harness';
-import {LooprigError} from '@looprig/shared';
+} from '@lilcaddie/harness';
+import {LilCaddieError} from '@lilcaddie/shared';
 
 import {
   EXIT_OK,
@@ -30,14 +30,14 @@ export function reportMissingPrograms(
     `Not installed on this machine: ${missing.map(tool => `${tool.program} (${tool.variable})`).join(', ')}.`
   );
   io.out(
-    'The phases that run them will stop and say so until they are installed. looprig does not install tools.'
+    'The phases that run them will stop and say so until they are installed. lilcaddie does not install tools.'
   );
   const scanners = missing.filter(tool =>
     SCANNER_VARIABLES.includes(tool.variable)
   );
   if (scanners.length > 0) {
     io.out(
-      `To do without the security scanners: looprig flow install ${flow} --force --no-scanners. To do without one: --set ${scanners[0]?.variable ?? 'sast_command'}=""`
+      `To do without the security scanners: lilcaddie flow install ${flow} --force --no-scanners. To do without one: --set ${scanners[0]?.variable ?? 'sast_command'}=""`
     );
   }
 }
@@ -59,8 +59,8 @@ function variablesIn(args: Parsed): Record<string, string> {
 
 export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
   'flow list': {
-    usage: 'looprig flow list',
-    summary: 'List the flows that come with looprig.',
+    usage: 'lilcaddie flow list',
+    summary: 'List the flows that come with lilcaddie.',
     needs: 'nothing',
     run: ({io}) => {
       const flows = listFlows();
@@ -77,14 +77,14 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
         }
       }
       io.out('');
-      io.out('Install one with: looprig flow install <name>');
+      io.out('Install one with: lilcaddie flow install <name>');
       return EXIT_OK;
     },
   },
 
   'flow install': {
     usage:
-      'looprig flow install <name|folder> [--set <key>=<value>]... [--no-scanners] [--force]',
+      'lilcaddie flow install <name|folder> [--set <key>=<value>]... [--no-scanners] [--force]',
     summary:
       'Install a flow into this project: its loop, gates, skills, commands and templates.',
     options: {
@@ -96,8 +96,8 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
     run: ({io, args}) => {
       const root = findProjectRoot(io.cwd);
       if (args.values['force'] === true && io.attended !== true) {
-        throw new LooprigError(
-          '`looprig flow install --force` replaces loops and gates that are already here, and only a person may do that. Nobody is at a terminal here.',
+        throw new LilCaddieError(
+          '`lilcaddie flow install --force` replaces loops and gates that are already here, and only a person may do that. Nobody is at a terminal here.',
           {
             code: 'E_HUMAN_ONLY',
             hint: 'Say which files differ and end your turn: a person runs it from their own terminal. Without --force, a flow is installed only where it replaces nothing.',
@@ -132,8 +132,8 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
       if (result.earlier.length > 0) {
         io.out(
           args.values['force'] === true
-            ? `Removed ${result.earlier.length} file(s) an earlier looprig installed under the names it used before skills and commands were named looprig-<name>. \`looprig sync\` takes their copies out of each harness.`
-            : `${result.earlier.length} file(s) an earlier looprig installed under the names it used before skills and commands were named looprig-<name> are still here. --force takes them out.`
+            ? `Removed ${result.earlier.length} file(s) an earlier lilcaddie installed under the names it used before skills and commands were named lilcaddie-<name>. \`lilcaddie sync\` takes their copies out of each harness.`
+            : `${result.earlier.length} file(s) an earlier lilcaddie installed under the names it used before skills and commands were named lilcaddie-<name> are still here. --force takes them out.`
         );
       }
       reportMissingPrograms(io, result.flow.name, result.variables, root);
@@ -145,7 +145,7 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
         'These files are now yours: edit them to change the flow. Installing again will not replace your edits.'
       );
       io.out(
-        'Write its skills and commands out for your harness: looprig sync'
+        'Write its skills and commands out for your harness: lilcaddie sync'
       );
       if (result.flow.next !== undefined) io.out(result.flow.next);
       return EXIT_OK;
@@ -153,7 +153,7 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'flow new': {
-    usage: 'looprig flow new <name>',
+    usage: 'lilcaddie flow new <name>',
     summary:
       'Start a flow of your own: a three-phase loop, a skill and a command to edit.',
     needs: 'nothing',
@@ -162,7 +162,7 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
       const name = required(args, 0, 'a name for the flow');
       for (const file of scaffoldFlow(root, name)) io.out(`Created ${file}`);
       io.out(
-        `Edit the loop to say what each phase needs and what must be true to leave it. \`looprig validate\` checks it; \`looprig start ${name}\` runs it.`
+        `Edit the loop to say what each phase needs and what must be true to leave it. \`lilcaddie validate\` checks it; \`lilcaddie start ${name}\` runs it.`
       );
       return EXIT_OK;
     },

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {nowIso, stripBom, userDirectory} from '@looprig/shared';
+import {nowIso, stripBom, userDirectory} from '@lilcaddie/shared';
 
 export const NOTIFY_FILE = 'notify.json';
 export const HELD_FILE = 'notices-held.txt';
@@ -124,15 +124,15 @@ export function readNotifySetting(): NotifySetting | null {
 export function noticeLine(notice: Notice): string {
   switch (notice.event) {
     case 'waiting':
-      return `looprig: ${notice.project} is waiting on you (${notice.loop}, ${notice.run}).`;
+      return `lilcaddie: ${notice.project} is waiting on you (${notice.loop}, ${notice.run}).`;
     case 'completed':
-      return `looprig: ${notice.project} finished a run (${notice.loop}, ${notice.run}).`;
+      return `lilcaddie: ${notice.project} finished a run (${notice.loop}, ${notice.run}).`;
     case 'failed':
-      return `looprig: ${notice.project} has a run that did not finish (${notice.loop}, ${notice.run}).`;
+      return `lilcaddie: ${notice.project} has a run that did not finish (${notice.loop}, ${notice.run}).`;
     case 'stalled':
-      return `looprig: ${notice.project} has an active run that nothing has been heard from for a while (${notice.loop}, ${notice.run}).`;
+      return `lilcaddie: ${notice.project} has an active run that nothing has been heard from for a while (${notice.loop}, ${notice.run}).`;
     case 'limit':
-      return `looprig: ${notice.harness} has used ${Math.round(notice.used)}% of its ${notice.window} limit, which starts again at ${notice.resetsAt}.`;
+      return `lilcaddie: ${notice.harness} has used ${Math.round(notice.used)}% of its ${notice.window} limit, which starts again at ${notice.resetsAt}.`;
   }
 }
 
@@ -212,7 +212,7 @@ export function heldLine(events: readonly NoticeEvent[]): string | null {
     count: events.filter(held => held === event).length,
   })).filter(({count}) => count > 0);
   if (counts.length === 0) return null;
-  return `looprig: while it was quiet: ${counts
+  return `lilcaddie: while it was quiet: ${counts
     .map(({event, count}) => `${count} ${HELD_AS[event]}`)
     .join(', ')}.`;
 }
@@ -227,7 +227,7 @@ async function send(
       method: 'POST',
       headers: {
         'content-type': 'text/plain; charset=utf-8',
-        title: 'looprig',
+        title: 'lilcaddie',
         ...(link === null ? {} : {click: link}),
       },
       body: link === null ? line : `${line} ${link}`,
@@ -270,7 +270,7 @@ export async function notify(notice: Notice): Promise<boolean> {
 }
 
 export const TEST_NOTICE_LINE =
-  'looprig: a test notice. If you can read this, notices reach you.';
+  'lilcaddie: a test notice. If you can read this, notices reach you.';
 
 export async function sendTestNotice(setting: NotifySetting): Promise<boolean> {
   return send(setting, TEST_NOTICE_LINE, noticeLink(setting));

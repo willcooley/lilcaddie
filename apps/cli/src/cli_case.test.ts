@@ -5,12 +5,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   exitWith,
   fileContains,
   writeFixture,
   writeToFile,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -22,9 +22,9 @@ let root: string;
 const HAS_NOTES = fileContains('notes.txt', 'done');
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-case-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/notes.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-case-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/notes.json', {
     name: 'notes',
     phases: [{id: 'write', gates: [{type: 'command', run: HAS_NOTES}]}],
   });
@@ -35,21 +35,26 @@ afterEach(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 async function frozenRun(): Promise<string> {
-  const started = await looprig('start', 'notes', '--goal', 'Write the notes.');
+  const started = await lilcaddie(
+    'start',
+    'notes',
+    '--goal',
+    'Write the notes.'
+  );
   const run = /r_[a-z0-9]+/.exec(started.out)?.[0] ?? '';
-  expect((await looprig('advance')).code).toBe(EXIT_NOT_YET);
+  expect((await lilcaddie('advance')).code).toBe(EXIT_NOT_YET);
   writeFixture(root, 'notes.txt', 'done\n');
-  expect((await looprig('advance')).code).toBe(EXIT_OK);
-  expect((await looprig('case', 'freeze', run)).code).toBe(EXIT_OK);
+  expect((await lilcaddie('advance')).code).toBe(EXIT_OK);
+  expect((await lilcaddie('case', 'freeze', run)).code).toBe(EXIT_OK);
   fs.rmSync(path.join(root, 'notes.txt'));
   return run;
 }
 
 const runsStarted = async (): Promise<number> =>
-  (await looprig('ledger', 'query', '--kind', 'run.started')).out
+  (await lilcaddie('ledger', 'query', '--kind', 'run.started')).out
     .split('\n')
     .filter(line => line.includes('run.started')).length;
 
@@ -57,7 +62,7 @@ describe('case replay', () => {
   it('does the work again with the command and sets the gates side by side', async () => {
     const run = await frozenRun();
 
-    const replay = await looprig(
+    const replay = await lilcaddie(
       'case',
       'replay',
       run,
@@ -84,10 +89,10 @@ describe('case replay', () => {
   it('exits 2 and says how far it got when the command does not do the work', async () => {
     const run = await frozenRun();
 
-    const replay = await looprig(
+    const replay = await lilcaddie(
       'case',
       'replay',
-      `.looprig/cases/${run}.json`,
+      `.lilcaddie/cases/${run}.json`,
       '--any-tree',
       '--rounds',
       '2',
@@ -98,7 +103,7 @@ describe('case replay', () => {
 
     expect(replay.code).toBe(EXIT_NOT_YET);
     expect(JSON.parse(replay.out)).toMatchObject({
-      schema: 'looprig.replay/1',
+      schema: 'lilcaddie.replay/1',
       case: run,
       status: 'active',
       completed: false,
@@ -110,7 +115,7 @@ describe('case replay', () => {
   it('refuses a tree that is not where the case began, and says how to make one', async () => {
     const run = await frozenRun();
 
-    const replay = await looprig('case', 'replay', run, '--', exitWith(0));
+    const replay = await lilcaddie('case', 'replay', run, '--', exitWith(0));
 
     expect(replay.code).toBe(EXIT_ERROR);
     expect(replay.err).toContain('The case records no commit');
@@ -119,17 +124,17 @@ describe('case replay', () => {
 
   it('refuses an agent, a missing command and a file that is not a case', async () => {
     const run = await frozenRun();
-    const missing = await looprig('case', 'replay', run, '--any-tree');
+    const missing = await lilcaddie('case', 'replay', run, '--any-tree');
     expect(missing.code).toBe(EXIT_ERROR);
     expect(missing.err).toContain('Missing the command that does the work');
 
     writeFixture(root, 'junk.json', {format: 'something else'});
-    const junk = await looprig('case', 'replay', 'junk.json', '--', 'x');
+    const junk = await lilcaddie('case', 'replay', 'junk.json', '--', 'x');
     expect(junk.code).toBe(EXIT_ERROR);
     expect(junk.err).toContain('That file is not a case');
 
     vi.stubEnv('CLAUDECODE', '1');
-    const agent = await looprig(
+    const agent = await lilcaddie(
       'case',
       'replay',
       run,

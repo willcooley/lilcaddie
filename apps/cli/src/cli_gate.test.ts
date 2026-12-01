@@ -3,13 +3,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {gateTypeDeclarations} from '@looprig/core';
+import {gateTypeDeclarations} from '@lilcaddie/core';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   stubHome,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -32,13 +32,13 @@ const HAS_FILE = `export default async (context, gate) => {
 `;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-gate-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/work.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-gate-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/work.json', {
     name: 'work',
     phases: [{id: 'do', gates: [{type: 'custom', name: 'has-file'}]}],
   });
-  writeFixture(root, '.looprig/gates/has-file.mjs', HAS_FILE);
+  writeFixture(root, '.lilcaddie/gates/has-file.mjs', HAS_FILE);
 });
 
 afterEach(() => {
@@ -48,10 +48,10 @@ afterEach(() => {
   home = undefined;
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 const writeCase = (name: string, content: unknown): void => {
-  writeFixture(root, `.looprig/gate-tests/has-file/${name}.json`, content);
+  writeFixture(root, `.lilcaddie/gate-tests/has-file/${name}.json`, content);
 };
 
 describe('gate test', () => {
@@ -62,15 +62,15 @@ describe('gate test', () => {
       tree: 'present',
       expect: {pass: true, message: 'NOTES.md is there'},
     });
-    writeFixture(root, '.looprig/gate-tests/has-file/present/NOTES.md', 'x');
+    writeFixture(root, '.lilcaddie/gate-tests/has-file/present/NOTES.md', 'x');
     writeCase('absent', {
       options: {file: 'NOTES.md'},
       tree: 'absent',
       expect: {pass: false, message: 'Add NOTES.md'},
     });
-    fs.mkdirSync(path.join(root, '.looprig/gate-tests/has-file/absent'));
+    fs.mkdirSync(path.join(root, '.lilcaddie/gate-tests/has-file/absent'));
 
-    const result = await looprig('gate', 'test', 'has-file');
+    const result = await lilcaddie('gate', 'test', 'has-file');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/✓ absent/);
@@ -83,11 +83,11 @@ describe('gate test', () => {
   it('answers "not yet" when a gate does not answer as a case expects', async () => {
     writeCase('wrong', {options: {file: 'nowhere.txt'}, expect: {pass: true}});
 
-    const result = await looprig('gate', 'test', 'has-file', '--json');
+    const result = await lilcaddie('gate', 'test', 'has-file', '--json');
 
     expect(result.code).toBe(EXIT_NOT_YET);
     expect(JSON.parse(result.out) as unknown).toMatchObject({
-      schema: 'looprig.gate-test/1',
+      schema: 'lilcaddie.gate-test/1',
       ok: false,
       cases: [
         {
@@ -101,21 +101,21 @@ describe('gate test', () => {
   });
 
   it('records no result and opens no store: a passed case ends no phase', async () => {
-    writeCase('here', {options: {file: '.looprig/loops/work.json'}});
-    await looprig('start', 'work');
+    writeCase('here', {options: {file: '.lilcaddie/loops/work.json'}});
+    await lilcaddie('start', 'work');
 
-    const tried = await looprig('gate', 'test', 'has-file', 'here');
+    const tried = await lilcaddie('gate', 'test', 'has-file', 'here');
     expect(tried.code).toBe(EXIT_OK);
 
-    const events = await looprig('ledger', 'query', '--kind', 'gates.*');
+    const events = await lilcaddie('ledger', 'query', '--kind', 'gates.*');
     expect(events.out).toMatch(/No matching events/);
-    expect((await looprig('check')).code).toBe(EXIT_NOT_YET);
+    expect((await lilcaddie('check')).code).toBe(EXIT_NOT_YET);
   });
 
   it('takes nothing for the gate from the command line', async () => {
     writeCase('here', {});
 
-    const result = await looprig(
+    const result = await lilcaddie(
       'gate',
       'test',
       'has-file',
@@ -125,24 +125,24 @@ describe('gate test', () => {
     );
 
     expect(result.code).toBe(EXIT_ERROR);
-    expect(result.err).toMatch(/usage: looprig gate test/);
+    expect(result.err).toMatch(/usage: lilcaddie gate test/);
   });
 
   it('refuses a case whose tree is outside its own folder', async () => {
     writeCase('escape', {tree: '../../..'});
 
-    const result = await looprig('gate', 'test', 'has-file');
+    const result = await lilcaddie('gate', 'test', 'has-file');
 
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/"tree" must name a folder beside the case/);
   });
 
   it('says what to write for a gate with no cases, or no file', async () => {
-    const none = await looprig('gate', 'test', 'has-file');
+    const none = await lilcaddie('gate', 'test', 'has-file');
     expect(none.code).toBe(EXIT_ERROR);
     expect(none.err).toMatch(/has no cases to try it on/);
 
-    const unknown = await looprig('gate', 'test', 'no-such-gate');
+    const unknown = await lilcaddie('gate', 'test', 'no-such-gate');
     expect(unknown.code).toBe(EXIT_ERROR);
     expect(unknown.err).toMatch(/There is no custom gate "no-such-gate"/);
   });
@@ -152,7 +152,7 @@ describe('gate test', () => {
     const marker = path.join(root, 'ran.txt');
     writeFixture(
       root,
-      '.looprig/gates/has-file.mjs',
+      '.lilcaddie/gates/has-file.mjs',
       `export default async (context) => {
   const fs = await import('node:fs');
   fs.writeFileSync(${JSON.stringify(marker)}, 'ran');
@@ -180,10 +180,10 @@ describe('gate test', () => {
 
 describe('schema --write', () => {
   it('writes the types a custom gate is written against, naming every member of its context', async () => {
-    const result = await looprig('schema', '--write');
+    const result = await lilcaddie('schema', '--write');
     expect(result.code).toBe(EXIT_OK);
     const written = fs.readFileSync(
-      path.join(root, '.looprig/schema/gate.d.ts'),
+      path.join(root, '.lilcaddie/schema/gate.d.ts'),
       'utf8'
     );
     expect(written).toBe(gateTypeDeclarations());
@@ -208,12 +208,12 @@ describe('schema --write', () => {
 
 describe('rehearse', () => {
   const recorded = async (): Promise<string[]> =>
-    [...(await looprig('ledger', 'query')).out.matchAll(/^#\d+ \S+ (\S+)/gm)]
+    [...(await lilcaddie('ledger', 'query')).out.matchAll(/^#\d+ \S+ (\S+)/gm)]
       .map(match => match[1] ?? '')
       .filter(kind => kind !== 'activity.recorded');
 
   it("judges a phase's gates on the tree as it is, and records no run", async () => {
-    const before = await looprig('rehearse', 'work');
+    const before = await lilcaddie('rehearse', 'work');
 
     expect(before.code).toBe(EXIT_NOT_YET);
     expect(before.out).toContain(
@@ -222,7 +222,7 @@ describe('rehearse', () => {
     expect(before.out).toContain('✗ custom:has-file — Add README.md.');
 
     writeFixture(root, 'README.md', '# Here\n');
-    const after = await looprig('rehearse', 'work');
+    const after = await lilcaddie('rehearse', 'work');
 
     expect(after.code).toBe(EXIT_OK);
     expect(after.out).toContain('✓ custom:has-file — README.md is there.');
@@ -232,17 +232,17 @@ describe('rehearse', () => {
   });
 
   it('leaves a record that exists exactly as it was', async () => {
-    await looprig('start', 'work');
+    await lilcaddie('start', 'work');
     const before = await recorded();
 
-    await looprig('rehearse', 'work');
+    await lilcaddie('rehearse', 'work');
 
     expect(await recorded()).toEqual(before);
     expect(before.filter(kind => kind === 'run.started')).toHaveLength(1);
   });
 
   it('rehearses the phase it is given, and says what a run will be asked for', async () => {
-    writeFixture(root, '.looprig/loops/notes.json', {
+    writeFixture(root, '.lilcaddie/loops/notes.json', {
       name: 'notes',
       phases: [
         {id: 'write', gates: [{type: 'custom', name: 'has-file'}]},
@@ -250,7 +250,7 @@ describe('rehearse', () => {
       ],
     });
 
-    const result = await looprig('rehearse', 'notes', '--phase', 'check');
+    const result = await lilcaddie('rehearse', 'notes', '--phase', 'check');
 
     expect(result.code).toBe(EXIT_NOT_YET);
     expect(result.out).toContain('Rehearsal of notes/check');
@@ -259,13 +259,17 @@ describe('rehearse', () => {
   });
 
   it('leaves out a gate that judges a rendered file, and renders none', async () => {
-    writeFixture(root, '.looprig/artifacts/report.json', {
+    writeFixture(root, '.lilcaddie/artifacts/report.json', {
       output: 'docs/report.md',
       template: 'report.md',
     });
-    writeFixture(root, '.looprig/artifacts/report.md', 'Goal: {{run.goal}}\n');
+    writeFixture(
+      root,
+      '.lilcaddie/artifacts/report.md',
+      'Goal: {{run.goal}}\n'
+    );
     writeFixture(root, 'docs/report.md', 'The real report.\n');
-    writeFixture(root, '.looprig/loops/reported.json', {
+    writeFixture(root, '.lilcaddie/loops/reported.json', {
       name: 'reported',
       phases: [
         {
@@ -276,7 +280,7 @@ describe('rehearse', () => {
       ],
     });
 
-    const result = await looprig('rehearse', 'reported');
+    const result = await lilcaddie('rehearse', 'reported');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain('· artifact:report — left out');
@@ -286,7 +290,7 @@ describe('rehearse', () => {
   });
 
   it('names the phases there are when asked for one that is not', async () => {
-    const result = await looprig('rehearse', 'work', '--phase', 'ship');
+    const result = await lilcaddie('rehearse', 'work', '--phase', 'ship');
 
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toContain('Loop "work" has no phase "ship".');
@@ -294,11 +298,11 @@ describe('rehearse', () => {
   });
 
   it('prints one document for a script', async () => {
-    const result = await looprig('rehearse', 'work', '--json');
+    const result = await lilcaddie('rehearse', 'work', '--json');
 
     expect(result.code).toBe(EXIT_NOT_YET);
     expect(JSON.parse(result.out)).toMatchObject({
-      schema: 'looprig.rehearsal/1',
+      schema: 'lilcaddie.rehearsal/1',
       loop: 'work',
       phase: 'do',
       pass: false,

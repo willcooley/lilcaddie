@@ -1,4 +1,4 @@
-import {assertNever, type HarnessId} from '@looprig/shared';
+import {assertNever, type HarnessId} from '@lilcaddie/shared';
 
 import {type InstallScope} from './scope.js';
 
@@ -139,7 +139,7 @@ export function mcpEntry(
         file: user ? '.claude.json' : '.mcp.json',
         verified: !user,
         format: 'json',
-        path: ['mcpServers', 'looprig'],
+        path: ['mcpServers', 'lilcaddie'],
         value: {command, args: [...args]},
       };
     case 'gemini':
@@ -147,7 +147,7 @@ export function mcpEntry(
         file: '.gemini/settings.json',
         verified: false,
         format: 'json',
-        path: ['mcpServers', 'looprig'],
+        path: ['mcpServers', 'lilcaddie'],
         value: {command, args: [...args]},
       };
     case 'codex':
@@ -155,7 +155,7 @@ export function mcpEntry(
         file: '.codex/config.toml',
         verified: false,
         format: 'toml',
-        path: ['mcp_servers', 'looprig'],
+        path: ['mcp_servers', 'lilcaddie'],
         value: {command, args: [...args]},
       };
     case 'opencode':
@@ -163,7 +163,7 @@ export function mcpEntry(
         file: user ? '.config/opencode/opencode.json' : 'opencode.json',
         verified: false,
         format: 'json',
-        path: ['mcp', 'looprig'],
+        path: ['mcp', 'lilcaddie'],
         value: {type: 'local', command: [command, ...args], enabled: true},
       };
     default:

@@ -1,4 +1,4 @@
-import {LooprigError, canonicalJson} from '@looprig/shared';
+import {LilCaddieError, canonicalJson} from '@lilcaddie/shared';
 
 type TemplateNode =
   | {readonly kind: 'text'; readonly value: string}
@@ -148,7 +148,7 @@ export function compileTemplate(
   where: string
 ): CompiledTemplate {
   const fail = (problem: string, hint: string): never => {
-    throw new LooprigError(`${where}: ${problem}`, {
+    throw new LilCaddieError(`${where}: ${problem}`, {
       code: 'E_INVALID_DEFINITION',
       hint,
     });

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {LooprigError} from '@looprig/shared';
+import {LilCaddieError} from '@lilcaddie/shared';
 
 import {Engine} from '../engine/engine.js';
 import type {Loop} from '../loop/definition.js';
@@ -46,7 +46,7 @@ export async function rehearsePhase(
   const project = loadProject(start);
   const loop = project.loops.get(loopName);
   if (loop === undefined) {
-    throw new LooprigError(`There is no loop "${loopName}".`, {
+    throw new LilCaddieError(`There is no loop "${loopName}".`, {
       code: 'E_NOT_FOUND',
       hint: `Loops here: ${[...project.loops.keys()].sort().join(', ') || 'none'}.`,
     });
@@ -57,7 +57,7 @@ export async function rehearsePhase(
       : loop.phases.findIndex(phase => phase.id === phaseId);
   const phase = loop.phases[index];
   if (phase === undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Loop "${loopName}" has no phase "${phaseId ?? ''}".`,
       {
         code: 'E_NOT_FOUND',
@@ -80,9 +80,9 @@ export async function rehearsePhase(
     ],
   };
 
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-rehearse-'));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-rehearse-'));
   try {
-    const store = openStore(path.join(scratch, 'looprig.db'));
+    const store = openStore(path.join(scratch, 'lilcaddie.db'));
     try {
       const engine = scratchEngine(
         project,
