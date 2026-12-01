@@ -2,7 +2,7 @@ import {and, asc, eq} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   newId,
   parseId,
@@ -10,7 +10,7 @@ import {
   withoutSecrets,
   type DecisionId,
   type MemoryId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {retireMemory} from '../memory/memory.js';
 import {eventAt} from '../store/ledger.js';
@@ -40,7 +40,7 @@ export function requestRetirement(
 ): {id: DecisionId} {
   const why = truncate(withoutSecrets(reason.trim()), MAX_REASON_CHARS);
   if (why === '') {
-    throw new LooprigError('A request to retire a memory gives a reason.', {
+    throw new LilCaddieError('A request to retire a memory gives a reason.', {
       code: 'E_INVALID_INPUT',
       hint: 'Say what no longer holds, in a sentence: a person reads it to decide.',
     });
@@ -49,13 +49,13 @@ export function requestRetirement(
   return ctx.store.write(tx => {
     const memory = tx.select().from(memories).where(eq(memories.id, id)).get();
     if (memory === undefined) {
-      throw new LooprigError(`There is no memory ${id}.`, {
+      throw new LilCaddieError(`There is no memory ${id}.`, {
         code: 'E_NOT_FOUND',
-        hint: 'Find it with memory_recall, or `looprig memory list`.',
+        hint: 'Find it with memory_recall, or `lilcaddie memory list`.',
       });
     }
     if (memory.retiredAt !== null || memory.supersededBy !== null) {
-      throw new LooprigError(`Memory ${id} is no longer recalled.`, {
+      throw new LilCaddieError(`Memory ${id} is no longer recalled.`, {
         code: 'E_INVALID_INPUT',
         hint: 'Nothing needs doing: it was retired or replaced already.',
       });
@@ -72,7 +72,7 @@ export function requestRetirement(
       )
       .get();
     if (waiting !== undefined) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `A request to retire memory ${id} already waits for a person (${waiting.id}).`,
         {
           code: 'E_INVALID_INPUT',
@@ -126,11 +126,11 @@ export function retireOnApproval(
       ? requestSchema.safeParse(event.payload)
       : null;
   if (request?.success !== true) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Nothing was retired: decision ${decision.id} is not in the ledger as it is in the store.`,
       {
         code: 'E_INVARIANT',
-        hint: `Reject it with \`looprig reject ${decision.id}\`, and check the record with \`looprig ledger verify\`.`,
+        hint: `Reject it with \`lilcaddie reject ${decision.id}\`, and check the record with \`lilcaddie ledger verify\`.`,
       }
     );
   }

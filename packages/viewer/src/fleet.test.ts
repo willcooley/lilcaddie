@@ -2,14 +2,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {PROMPT_ACTIVITY, TOKENS_ACTIVITY, openProject} from '@looprig/core';
-import {ENV, type RunId} from '@looprig/shared';
+import {PROMPT_ACTIVITY, TOKENS_ACTIVITY, openProject} from '@lilcaddie/core';
+import {ENV, type RunId} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   stubFetchHeaders,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {API, fleetSchema} from './api.js';
@@ -25,7 +25,7 @@ let viewer: Viewer | undefined;
 
 function repository(name: string): string {
   const root = path.join(base, name);
-  writeFixture(root, '.looprig/loops/held.json', {
+  writeFixture(root, '.lilcaddie/loops/held.json', {
     name: 'held',
     phases: [{id: 'only', gates: [{type: 'approval'}]}],
   });
@@ -66,8 +66,8 @@ function heard(
 }
 
 beforeEach(() => {
-  clearLooprigEnv();
-  base = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-fleet-'));
+  clearLilCaddieEnv();
+  base = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-fleet-'));
   vi.stubEnv(ENV.applications, path.join(base, 'home', 'applications.json'));
   writeFixture(base, 'page/index.html', '<!doctype html><title>page</title>');
   writeFixture(base, 'page/app.js', 'export {};');
@@ -176,7 +176,7 @@ describe('fleetView', () => {
     expect(fleetSentence(view.agents)).toBe(
       'No session has been heard from in the last 24 hours.'
     );
-    expect(fs.existsSync(path.join(shop, '.looprig', 'state'))).toBe(false);
+    expect(fs.existsSync(path.join(shop, '.lilcaddie', 'state'))).toBe(false);
   });
 
   it('names an application it cannot read and still answers for the rest', () => {

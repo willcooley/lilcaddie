@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {LooprigError} from './errors.js';
+import {LilCaddieError} from './errors.js';
 import {
   UNCHECKED_TEXT,
   redactSecrets,
@@ -11,23 +11,23 @@ import {
 } from './redact.js';
 
 export const ENV = {
-  root: 'LOOPRIG_ROOT',
-  home: 'LOOPRIG_HOME',
-  db: 'LOOPRIG_DB',
-  journal: 'LOOPRIG_JOURNAL',
-  sandbox: 'LOOPRIG_SANDBOX',
-  sandboxHuman: 'LOOPRIG_SANDBOX_HUMAN',
-  user: 'LOOPRIG_USER',
-  runner: 'LOOPRIG_RUNNER',
-  helperToken: 'LOOPRIG_HELPER_TOKEN',
-  driver: 'LOOPRIG_DRIVER',
-  run: 'LOOPRIG_RUN',
-  applications: 'LOOPRIG_APPLICATIONS',
-  now: 'LOOPRIG_NOW',
-  gate: 'LOOPRIG_GATE',
-  agent: 'LOOPRIG_AGENT',
-  userHome: 'LOOPRIG_USER_HOME',
-  keys: 'LOOPRIG_KEYS',
+  root: 'LILCADDIE_ROOT',
+  home: 'LILCADDIE_HOME',
+  db: 'LILCADDIE_DB',
+  journal: 'LILCADDIE_JOURNAL',
+  sandbox: 'LILCADDIE_SANDBOX',
+  sandboxHuman: 'LILCADDIE_SANDBOX_HUMAN',
+  user: 'LILCADDIE_USER',
+  runner: 'LILCADDIE_RUNNER',
+  helperToken: 'LILCADDIE_HELPER_TOKEN',
+  driver: 'LILCADDIE_DRIVER',
+  run: 'LILCADDIE_RUN',
+  applications: 'LILCADDIE_APPLICATIONS',
+  now: 'LILCADDIE_NOW',
+  gate: 'LILCADDIE_GATE',
+  agent: 'LILCADDIE_AGENT',
+  userHome: 'LILCADDIE_USER_HOME',
+  keys: 'LILCADDIE_KEYS',
   noColor: 'NO_COLOR',
   forceColor: 'FORCE_COLOR',
   terminalColors: 'COLORFGBG',
@@ -68,7 +68,7 @@ export function envFlag(name: EnvName): boolean {
   return readEnv(name) === '1';
 }
 
-export const SANDBOX_MARKER_FILE = '/etc/looprig-sandbox';
+export const SANDBOX_MARKER_FILE = '/etc/lilcaddie-sandbox';
 
 function rootsAlone(file: string, kind: 'file' | 'directory'): boolean {
   try {
@@ -148,7 +148,7 @@ export function nowIso(): string {
   const fixed = readEnv(ENV.now);
   if (fixed === undefined) return new Date().toISOString();
   if (!ISO_INSTANT.test(fixed) || Number.isNaN(Date.parse(fixed))) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${ENV.now} is "${fixed}", which is not a timestamp.`,
       {
         code: 'E_INVALID_INPUT',

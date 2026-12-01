@@ -1,7 +1,7 @@
 import {eq} from 'drizzle-orm';
 import {
   GENESIS_HASH,
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   newId,
   nowIso,
@@ -9,7 +9,7 @@ import {
   withoutSecrets,
   type DecisionId,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {checkOutput} from '../loop/definition.js';
 import {classifyDecision, type DecisionClass} from '../loop/policy.js';
 import {memoryInputSchema, writeMemory} from '../memory/memory.js';
@@ -106,7 +106,7 @@ export function setOutput(
     : undefined;
   if (spec === undefined) {
     const declared = Object.keys(phase.outputs).sort().join(', ');
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Phase "${phase.id}" does not declare an output "${key}".`,
       {
         code: 'E_INVALID_INPUT',
@@ -118,7 +118,7 @@ export function setOutput(
   }
   const problem = checkOutput(spec, value);
   if (problem !== null) {
-    throw new LooprigError(`Output "${key}" ${problem}.`, {
+    throw new LilCaddieError(`Output "${key}" ${problem}.`, {
       code: 'E_INVALID_INPUT',
       hint:
         typeof value === spec.type
@@ -241,18 +241,18 @@ export function approvalToSign(
 ): ApprovalToSign {
   const run = resolveRun(ctx, runId);
   if (!isLive(run.status)) {
-    throw new LooprigError(`Run ${run.id} already ${run.status}.`, {
+    throw new LilCaddieError(`Run ${run.id} already ${run.status}.`, {
       code: 'E_NOT_ACTIVE',
       hint: 'Only a live run can be approved.',
     });
   }
   const waiting = pendingDecisionsIn(ctx.store.db, run.id).length;
   if (waiting > 0) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Run ${run.id} has ${waiting} question(s) waiting for an answer, and a device signs one thing at a time.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Answer them at a terminal first (`looprig approve <decision-id>` or `looprig reject <decision-id>`), or approve the run and its questions together there with `looprig approve`.',
+        hint: 'Answer them at a terminal first (`lilcaddie approve <decision-id>` or `lilcaddie reject <decision-id>`), or approve the run and its questions together there with `lilcaddie approve`.',
       }
     );
   }
@@ -274,7 +274,7 @@ export function approveRun(
   assertHuman('approve a run');
   const run = resolveRun(ctx, runId);
   if (!isLive(run.status)) {
-    throw new LooprigError(`Run ${run.id} already ${run.status}.`, {
+    throw new LilCaddieError(`Run ${run.id} already ${run.status}.`, {
       code: 'E_NOT_ACTIVE',
       hint: 'Only a live run can be approved.',
     });
@@ -322,10 +322,10 @@ export function resolveDecision(
       .where(eq(decisions.id, id))
       .get();
     if (decision === undefined) {
-      throw new LooprigError(`No decision "${id}".`, {code: 'E_NOT_FOUND'});
+      throw new LilCaddieError(`No decision "${id}".`, {code: 'E_NOT_FOUND'});
     }
     if (decision.status !== 'pending-approval') {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `Decision ${id} is ${decision.status}, not pending.`,
         {
           code: 'E_INVALID_INPUT',

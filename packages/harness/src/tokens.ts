@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {isInside} from '@looprig/shared';
+import {isInside} from '@lilcaddie/shared';
 
 const MAX_TRANSCRIPT_BYTES = 256 * 1024 * 1024;
 

@@ -3,15 +3,15 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {isLooprigError, sha256} from '@looprig/shared';
-import {thrownBy, writeFixture} from '@looprig/testing';
+import {isLilCaddieError, sha256} from '@lilcaddie/shared';
+import {thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {syncHarnesses, type SyncResult} from './sync.js';
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-sync-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-sync-'));
 });
 
 afterEach(() => {
@@ -32,9 +32,9 @@ const COMMAND =
   '---\ndescription: Fix a numbered issue\n---\nFix issue $ARGUMENTS.\n';
 
 function writeSources(): void {
-  write('.looprig/skills/review/SKILL.md', SKILL);
-  write('.looprig/skills/review/checklist.md', '- tests\n');
-  write('.looprig/commands/fix-issue.md', COMMAND);
+  write('.lilcaddie/skills/review/SKILL.md', SKILL);
+  write('.lilcaddie/skills/review/checklist.md', '- tests\n');
+  write('.lilcaddie/commands/fix-issue.md', COMMAND);
 }
 
 function drift(result: SyncResult): Record<string, string> {
@@ -71,7 +71,7 @@ describe('sync', () => {
 
   it('translates a command for Gemini CLI: TOML, with its own argument token', () => {
     write(
-      '.looprig/commands/fix-issue.md',
+      '.lilcaddie/commands/fix-issue.md',
       '---\ndescription: "Fix a numbered issue"\n---\nFix $ARGUMENTS in C:\\tmp, then say """done""".\n'
     );
     syncHarnesses(root);
@@ -81,7 +81,7 @@ describe('sync', () => {
   });
 
   it('a command with no front matter is all prompt', () => {
-    write('.looprig/commands/deploy.md', 'Deploy $ARGUMENTS.\n');
+    write('.lilcaddie/commands/deploy.md', 'Deploy $ARGUMENTS.\n');
     syncHarnesses(root);
     expect(read('.gemini/commands/deploy.toml')).toBe(
       'description = ""\nprompt = """\nDeploy {{args}}.\n"""\n'
@@ -95,9 +95,9 @@ describe('sync', () => {
       inSync: true,
       applied: false,
     });
-    const lock = read('.looprig/sync.lock.json');
+    const lock = read('.lilcaddie/sync.lock.json');
     expect(syncHarnesses(root)).toMatchObject({inSync: true, applied: false});
-    expect(read('.looprig/sync.lock.json')).toBe(lock);
+    expect(read('.lilcaddie/sync.lock.json')).toBe(lock);
   });
 
   it('--check reports what is missing and writes nothing', () => {
@@ -106,13 +106,13 @@ describe('sync', () => {
     expect(result.inSync).toBe(false);
     expect(new Set(Object.values(drift(result)))).toEqual(new Set(['missing']));
     expect(exists('.claude')).toBe(false);
-    expect(exists('.looprig/sync.lock.json')).toBe(false);
+    expect(exists('.lilcaddie/sync.lock.json')).toBe(false);
   });
 
   it('updates a target when its source changes', () => {
     writeSources();
     syncHarnesses(root);
-    write('.looprig/skills/review/checklist.md', '- tests\n- docs\n');
+    write('.lilcaddie/skills/review/checklist.md', '- tests\n- docs\n');
     expect(drift(syncHarnesses(root, {check: true}))).toEqual({
       '.agents/skills/review/checklist.md': 'stale',
       '.claude/skills/review/checklist.md': 'stale',
@@ -126,7 +126,7 @@ describe('sync', () => {
   it('removes what it wrote for a source that is gone, and forgets it', () => {
     writeSources();
     syncHarnesses(root);
-    fs.rmSync(path.join(root, '.looprig/commands/fix-issue.md'));
+    fs.rmSync(path.join(root, '.lilcaddie/commands/fix-issue.md'));
     expect(drift(syncHarnesses(root, {check: true}))).toEqual({
       '.claude/commands/fix-issue.md': 'orphan',
       '.gemini/commands/fix-issue.toml': 'orphan',
@@ -134,7 +134,7 @@ describe('sync', () => {
     });
     syncHarnesses(root);
     expect(exists('.gemini/commands/fix-issue.toml')).toBe(false);
-    expect(read('.looprig/sync.lock.json')).not.toContain('fix-issue');
+    expect(read('.lilcaddie/sync.lock.json')).not.toContain('fix-issue');
     expect(syncHarnesses(root, {check: true}).inSync).toBe(true);
   });
 
@@ -146,7 +146,7 @@ describe('sync', () => {
       'mine\n'
     );
     const error = thrownBy(() => syncHarnesses(root));
-    expect(isLooprigError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
     expect(String(error)).toContain('.claude/skills/review/SKILL.md (edited)');
     expect(read('.claude/skills/review/SKILL.md')).toBe(`${SKILL}mine\n`);
   });
@@ -155,11 +155,11 @@ describe('sync', () => {
     writeSources();
     write('.claude/commands/fix-issue.md', 'my own command\n');
     const error = thrownBy(() => syncHarnesses(root));
-    expect(isLooprigError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
     expect(String(error)).toContain('.claude/commands/fix-issue.md (foreign)');
     expect(read('.claude/commands/fix-issue.md')).toBe('my own command\n');
     expect(exists('.agents')).toBe(false);
-    expect(exists('.looprig/sync.lock.json')).toBe(false);
+    expect(exists('.lilcaddie/sync.lock.json')).toBe(false);
   });
 
   it('--force replaces both', () => {
@@ -179,10 +179,10 @@ describe('sync', () => {
 
   it('removes the folder of a skill that is gone, not just its files', () => {
     writeSources();
-    write('.looprig/skills/review/notes/deep.md', 'x\n');
-    write('.looprig/skills/other/SKILL.md', SKILL);
+    write('.lilcaddie/skills/review/notes/deep.md', 'x\n');
+    write('.lilcaddie/skills/other/SKILL.md', SKILL);
     syncHarnesses(root);
-    fs.rmSync(path.join(root, '.looprig/skills/review'), {recursive: true});
+    fs.rmSync(path.join(root, '.lilcaddie/skills/review'), {recursive: true});
 
     syncHarnesses(root);
 
@@ -195,7 +195,7 @@ describe('sync', () => {
     writeSources();
     syncHarnesses(root);
     write('.claude/skills/review/mine.md', 'my own notes\n');
-    fs.rmSync(path.join(root, '.looprig/skills/review'), {recursive: true});
+    fs.rmSync(path.join(root, '.lilcaddie/skills/review'), {recursive: true});
 
     syncHarnesses(root);
 
@@ -206,7 +206,7 @@ describe('sync', () => {
   it('asked about one harness, leaves another harness’s leftovers alone', () => {
     writeSources();
     syncHarnesses(root);
-    fs.rmSync(path.join(root, '.looprig/commands/fix-issue.md'));
+    fs.rmSync(path.join(root, '.lilcaddie/commands/fix-issue.md'));
 
     const result = syncHarnesses(root, {harnesses: ['claude']});
 
@@ -222,7 +222,7 @@ describe('sync', () => {
   it('asked about one harness, is not blocked by an edit to another harness’s leftover', () => {
     writeSources();
     syncHarnesses(root);
-    fs.rmSync(path.join(root, '.looprig/commands/fix-issue.md'));
+    fs.rmSync(path.join(root, '.lilcaddie/commands/fix-issue.md'));
     write('.gemini/commands/fix-issue.toml', 'edited by hand\n');
 
     expect(syncHarnesses(root, {harnesses: ['claude']}).applied).toBe(true);
@@ -232,7 +232,7 @@ describe('sync', () => {
   it('asked about some harnesses, leaves the others’ files and records alone', () => {
     writeSources();
     syncHarnesses(root);
-    write('.looprig/commands/deploy.md', 'Deploy $ARGUMENTS.\n');
+    write('.lilcaddie/commands/deploy.md', 'Deploy $ARGUMENTS.\n');
     const result = syncHarnesses(root, {harnesses: ['gemini']});
     expect(result.entries.map(entry => entry.path)).toEqual([
       '.agents/skills/review/SKILL.md',
@@ -241,7 +241,7 @@ describe('sync', () => {
       '.gemini/commands/fix-issue.toml',
     ]);
     expect(read('.claude/commands/fix-issue.md')).toBe(COMMAND);
-    expect(read('.looprig/sync.lock.json')).toContain(
+    expect(read('.lilcaddie/sync.lock.json')).toContain(
       '.claude/commands/fix-issue.md'
     );
     expect(exists('.claude/commands/deploy.md')).toBe(false);
@@ -252,43 +252,43 @@ describe('sync', () => {
   });
 
   it('with nothing to sync, does nothing and creates nothing', () => {
-    fs.mkdirSync(path.join(root, '.looprig'), {recursive: true});
+    fs.mkdirSync(path.join(root, '.lilcaddie'), {recursive: true});
     expect(syncHarnesses(root)).toMatchObject({
       entries: [],
       inSync: true,
       applied: false,
     });
-    expect(fs.readdirSync(path.join(root, '.looprig'))).toEqual([]);
+    expect(fs.readdirSync(path.join(root, '.lilcaddie'))).toEqual([]);
   });
 
   it.each([
     [
       'a skill folder with no SKILL.md',
-      '.looprig/skills/other/notes.md',
+      '.lilcaddie/skills/other/notes.md',
       'x',
       /skills\/other: has no SKILL\.md/,
     ],
     [
       'a skill whose name is not a name',
-      '.looprig/skills/Bad_Name/SKILL.md',
+      '.lilcaddie/skills/Bad_Name/SKILL.md',
       'x',
       /"Bad_Name" cannot be a skill or command name/,
     ],
     [
       'a command with no prompt',
-      '.looprig/commands/empty.md',
+      '.lilcaddie/commands/empty.md',
       '---\ndescription: nothing\n---\n',
       /commands\/empty\.md: has no prompt/,
     ],
     [
       'a command whose front matter never closes',
-      '.looprig/commands/open.md',
+      '.lilcaddie/commands/open.md',
       '---\ndescription: oops\nDo it.\n',
       /never closes it/,
     ],
     [
       'a binary file in a skill',
-      '.looprig/skills/review/logo.png',
+      '.lilcaddie/skills/review/logo.png',
       'PNG\0\0data',
       /logo\.png: is not a text file/,
     ],
@@ -296,13 +296,13 @@ describe('sync', () => {
     writeSources();
     write(file, content);
     const error = thrownBy(() => syncHarnesses(root));
-    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
     expect(String(error)).toMatch(message);
     expect(exists('.claude')).toBe(false);
   });
 
   it('accepts a command whose front matter is empty', () => {
-    write('.looprig/commands/review.md', '---\n---\nReview the diff.\n');
+    write('.lilcaddie/commands/review.md', '---\n---\nReview the diff.\n');
 
     syncHarnesses(root);
 
@@ -320,7 +320,7 @@ describe('sync', () => {
   it.each([
     ['a path that climbs out of the repository', '../outside.txt'],
     ['a path that climbs out after going in', '.claude/../../outside.txt'],
-    ['an absolute path', path.resolve(os.tmpdir(), 'looprig-outside.txt')],
+    ['an absolute path', path.resolve(os.tmpdir(), 'lilcaddie-outside.txt')],
     ['a path written with backslashes', '..\\outside.txt'],
   ])('refuses a lockfile naming %s, and deletes nothing', (_label, entry) => {
     const outside = path.join(root, '..', `${path.basename(root)}-outside.txt`);
@@ -328,7 +328,7 @@ describe('sync', () => {
     try {
       writeSources();
       write(
-        '.looprig/sync.lock.json',
+        '.lilcaddie/sync.lock.json',
         JSON.stringify({
           version: 1,
           files: {
@@ -340,7 +340,7 @@ describe('sync', () => {
 
       const error = thrownBy(() => syncHarnesses(root));
 
-      expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+      expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
       expect(String(error)).toMatch(/is not a path inside this repository/);
       expect(fs.readFileSync(outside, 'utf8')).toBe('not yours\n');
       expect(exists('.claude')).toBe(false);
@@ -353,7 +353,7 @@ describe('sync', () => {
     writeSources();
     write('src/main.ts', 'export {};\n');
     write(
-      '.looprig/sync.lock.json',
+      '.lilcaddie/sync.lock.json',
       JSON.stringify({
         version: 1,
         files: {'src/main.ts': sha256('export {};\n')},
@@ -362,14 +362,14 @@ describe('sync', () => {
 
     const error = thrownBy(() => syncHarnesses(root));
 
-    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
     expect(String(error)).toMatch(/not in a folder sync writes skills/);
     expect(read('src/main.ts')).toBe('export {};\n');
     expect(exists('.claude')).toBe(false);
   });
 
   it('refuses to write through a link that leads out of the repository', () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hooks-'));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hooks-'));
     try {
       writeSources();
       fs.mkdirSync(path.join(root, '.claude'), {recursive: true});
@@ -377,7 +377,7 @@ describe('sync', () => {
 
       const error = thrownBy(() => syncHarnesses(root));
 
-      expect(isLooprigError(error, 'E_SYNC_CONFLICT')).toBe(true);
+      expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
       expect(String(error)).toMatch(/through a link that leads out of/);
       expect(fs.readdirSync(outside)).toEqual([]);
     } finally {
@@ -391,7 +391,7 @@ describe('sync', () => {
 
   it('refuses a lockfile it did not write, rather than trusting it', () => {
     writeSources();
-    write('.looprig/sync.lock.json', '{"files": "everything"}');
+    write('.lilcaddie/sync.lock.json', '{"files": "everything"}');
     const error = thrownBy(() => syncHarnesses(root));
     expect(String(error)).toMatch(/sync\.lock\.json: is not a sync lockfile/);
     expect(exists('.claude')).toBe(false);

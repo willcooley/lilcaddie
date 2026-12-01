@@ -1,11 +1,11 @@
 import {
   ENV,
-  LooprigError,
+  LilCaddieError,
   envFlag,
   inSandbox,
   readEnv,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import type {Engine} from '../engine/engine.js';
 import {fitsRole} from '../engine/roles.js';
@@ -111,7 +111,7 @@ export function roundCount(
 ): number {
   const count = rounds ?? fallback;
   if (!Number.isInteger(count) || count < 1 || count > most) {
-    throw new LooprigError(`${count} is not a number of rounds.`, {
+    throw new LilCaddieError(`${count} is not a number of rounds.`, {
       code: 'E_INVALID_INPUT',
       hint: `Give a whole number from 1 to ${most}: how many times the command may be started while the run is still going.`,
     });
@@ -125,7 +125,7 @@ export function driveWaits(
 ): {readonly waits: number; readonly minutes: number} {
   const count = waits ?? DEFAULT_DRIVE_WAITS;
   if (!Number.isInteger(count) || count < 0 || count > MAX_DRIVE_WAITS) {
-    throw new LooprigError(`${count} is not a number of waits.`, {
+    throw new LilCaddieError(`${count} is not a number of waits.`, {
       code: 'E_INVALID_INPUT',
       hint: `Give a whole number from 0 to ${MAX_DRIVE_WAITS}: how many times the driving may wait and start every harness again, once each has ended with an error.`,
     });
@@ -136,7 +136,7 @@ export function driveWaits(
     length < 1 ||
     length > MAX_DRIVE_WAIT_MINUTES
   ) {
-    throw new LooprigError(`${length} minutes is not a time to wait.`, {
+    throw new LilCaddieError(`${length} minutes is not a time to wait.`, {
       code: 'E_INVALID_INPUT',
       hint: `Give whole minutes from 1 to ${MAX_DRIVE_WAIT_MINUTES}.`,
     });
@@ -153,7 +153,7 @@ function sleepFor(ms: number): Promise<void> {
 export function roundTime(timeoutMs: number | undefined): number {
   const time = timeoutMs ?? MAX_GATE_TIMEOUT_MS;
   if (!Number.isInteger(time) || time < 1 || time > MAX_GATE_TIMEOUT_MS) {
-    throw new LooprigError(`${time} ms is not a time one round may take.`, {
+    throw new LilCaddieError(`${time} ms is not a time one round may take.`, {
       code: 'E_INVALID_INPUT',
       hint: `Give milliseconds from 1 to ${MAX_GATE_TIMEOUT_MS} (an hour).`,
     });
@@ -200,29 +200,29 @@ function mayDo(engine: Engine, runId: RunId, name: string | null): boolean {
 
 function assertDrivable(): void {
   if (!inSandbox()) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       'Nothing was started: a harness is driven only inside the sandbox, where what it may change is a copy.',
       {
         code: 'E_INVALID_INPUT',
-        hint: 'If you are the person: `looprig run` in your own terminal starts the sandbox and drives the run there. If you are an agent: say so and end your turn.',
+        hint: 'If you are the person: `lilcaddie run` in your own terminal starts the sandbox and drives the run there. If you are an agent: say so and end your turn.',
       }
     );
   }
   if (envFlag(ENV.driver) || envFlag(ENV.gate)) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       'Nothing was started: this process was itself started by a driver or by a gate, and neither drives another run.',
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Do the work of the current phase (`looprig status` says what it is) and stop; the driver that started you judges it.',
+        hint: 'Do the work of the current phase (`lilcaddie status` says what it is) and stop; the driver that started you judges it.',
       }
     );
   }
   if (readEnv(ENV.runner) !== undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       'Nothing was started: this sandbox sends what its gates run to the person’s own machine, and a driven run’s gates are run where its work is.',
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Drive from the host with `looprig run`, which works on a copy of the repository in a container of its own.',
+        hint: 'Drive from the host with `lilcaddie run`, which works on a copy of the repository in a container of its own.',
       }
     );
   }
@@ -236,7 +236,7 @@ function runToDrive(
   const live = current !== null && LIVE_STATUSES.includes(current.status);
   if (options.loop !== undefined) {
     if (live) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `Nothing was started: run ${current.id} (${current.loop}) is ${current.status}, and a driver ends no run to begin another.`,
         {
           code: 'E_INVALID_INPUT',
@@ -254,15 +254,15 @@ function runToDrive(
     return {id: current.id, loop: current.loop, started: false};
   }
   if (current !== null && live) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Nothing was started: run ${current.id} (${current.loop}) is ${current.status}, and waits for a person.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'The person looks at it with `looprig status` and decides; a driver approves nothing and resumes nothing.',
+        hint: 'The person looks at it with `lilcaddie status` and decides; a driver approves nothing and resumes nothing.',
       }
     );
   }
-  throw new LooprigError(
+  throw new LilCaddieError(
     'Nothing was started: no run is active here to drive.',
     {
       code: 'E_INVALID_INPUT',
@@ -290,7 +290,7 @@ export async function driveRun(
       ? []
       : [shellAgent(null, options.command)]);
   if (agents.length === 0 || agents.length > MAX_DRIVE_AGENTS) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       agents.length === 0
         ? 'There is no command to start as the agent.'
         : `A driving is given at most ${MAX_DRIVE_AGENTS} agents; ${agents.length} were given.`,

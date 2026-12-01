@@ -2,7 +2,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {describe, expect, it} from 'vitest';
 
-import {errorChain, isLooprigError} from '@looprig/shared';
+import {errorChain, isLilCaddieError} from '@lilcaddie/shared';
 
 import {parseArtifactTemplate, renderArtifact} from './artifact.js';
 import {compileTemplate} from './template.js';
@@ -17,7 +17,7 @@ function rejection(source: string): string {
   } catch (error) {
     caught = error;
   }
-  expect(isLooprigError(caught, 'E_INVALID_DEFINITION')).toBe(true);
+  expect(isLilCaddieError(caught, 'E_INVALID_DEFINITION')).toBe(true);
   return errorChain(caught);
 }
 
@@ -151,11 +151,11 @@ describe('compileTemplate', () => {
 });
 
 describe('artifact templates', () => {
-  const root = path.join(os.tmpdir(), 'looprig-artifact-root');
+  const root = path.join(os.tmpdir(), 'lilcaddie-artifact-root');
   const report = parseArtifactTemplate(
     {
       name: 'run-report',
-      output: 'docs/looprig/{{run.id}}.md',
+      output: 'docs/lilcaddie/{{run.id}}.md',
       body: '# {{run.loop}}\r\n\r\nGoal: {{run.goal}}\n\n\n',
     },
     'run-report.json'
@@ -164,7 +164,7 @@ describe('artifact templates', () => {
 
   it('renders the path and body, normalizing line endings', () => {
     const rendered = renderArtifact(root, report, data);
-    expect(rendered.path).toBe('docs/looprig/r_1.md');
+    expect(rendered.path).toBe('docs/lilcaddie/r_1.md');
     expect(rendered.content).toBe('# bugfix\n\nGoal: Fix login\n');
     expect(rendered.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -186,7 +186,7 @@ describe('artifact templates', () => {
     const edited = parseArtifactTemplate(
       {
         name: 'run-report',
-        output: 'docs/looprig/{{run.id}}.md',
+        output: 'docs/lilcaddie/{{run.id}}.md',
         body: 'changed',
       },
       't'
@@ -207,7 +207,7 @@ describe('artifact templates', () => {
     } catch (error) {
       caught = error;
     }
-    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('rejects a malformed template definition, and a broken body, at load', () => {
@@ -225,7 +225,7 @@ describe('artifact templates', () => {
       } catch (error) {
         caught = error;
       }
-      expect(isLooprigError(caught, 'E_INVALID_DEFINITION')).toBe(true);
+      expect(isLilCaddieError(caught, 'E_INVALID_DEFINITION')).toBe(true);
     }
   });
 });

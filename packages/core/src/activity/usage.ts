@@ -1,7 +1,7 @@
 import {and, asc, desc, eq, gt, inArray, lt} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {LooprigError, type RunId} from '@looprig/shared';
+import {LilCaddieError, type RunId} from '@lilcaddie/shared';
 
 import {activity, events, runs} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
@@ -84,13 +84,13 @@ export function usageByHour(
 ): UsageByHour {
   const end = Date.parse(until);
   if (Number.isNaN(end)) {
-    throw new LooprigError(`"${until}" is not an instant.`, {
+    throw new LilCaddieError(`"${until}" is not an instant.`, {
       code: 'E_INVALID_INPUT',
       hint: 'Give an ISO 8601 instant, such as 2026-11-30T12:00:00.000Z.',
     });
   }
   if (!Number.isInteger(hours) || hours < 1 || hours > MAX_USAGE_HOURS) {
-    throw new LooprigError(`${hours} is not a number of hours to cover.`, {
+    throw new LilCaddieError(`${hours} is not a number of hours to cover.`, {
       code: 'E_INVALID_INPUT',
       hint: `Give a whole number from 1 to ${MAX_USAGE_HOURS}.`,
     });

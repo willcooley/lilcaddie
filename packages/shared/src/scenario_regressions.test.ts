@@ -5,12 +5,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
   ENV,
-  LooprigError,
+  LilCaddieError,
   errorChain,
   compileGlob,
   hashTextFile,
   isDirectory,
-  isLooprigError,
+  isLilCaddieError,
   nowIso,
   pageLimit,
   parseId,
@@ -31,7 +31,7 @@ function thrownBy(fn: () => unknown): unknown {
 let dir: string;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-shared-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-shared-'));
 });
 
 afterEach(() => {
@@ -58,7 +58,7 @@ describe('stripBom', () => {
 describe('errorChain', () => {
   it('does not repeat a cause its wrapper already quotes', () => {
     const cause = new Error('Unexpected token');
-    const wrapper = new LooprigError(
+    const wrapper = new LilCaddieError(
       'a.json: is not valid JSON (Unexpected token).',
       {
         cause,
@@ -70,7 +70,7 @@ describe('errorChain', () => {
   });
 
   it('still shows a cause the wrapper does not mention', () => {
-    const wrapper = new LooprigError('Could not load.', {
+    const wrapper = new LilCaddieError('Could not load.', {
       cause: new Error('disk on fire'),
     });
     expect(errorChain(wrapper)).toBe('Could not load. ← disk on fire');
@@ -123,8 +123,8 @@ describe('requireWhole and pageLimit', () => {
   it('refuse NaN, which SQLite would read as "no limit"', () => {
     for (const bad of [Number.NaN, 1.5, Number.POSITIVE_INFINITY]) {
       const error = thrownBy(() => requireWhole(bad, 'limit'));
-      expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
-      expect(isLooprigError(thrownBy(() => pageLimit(bad, 50, 500)))).toBe(
+      expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(thrownBy(() => pageLimit(bad, 50, 500)))).toBe(
         true
       );
     }
@@ -141,16 +141,16 @@ describe('requireWhole and pageLimit', () => {
 });
 
 describe('nowIso', () => {
-  it('uses LOOPRIG_NOW when it is a timestamp', () => {
+  it('uses LILCADDIE_NOW when it is a timestamp', () => {
     vi.stubEnv(ENV.now, '2020-01-02T03:04:05.000Z');
     expect(nowIso()).toBe('2020-01-02T03:04:05.000Z');
   });
 
-  it('refuses a LOOPRIG_NOW that is not a timestamp, rather than recording it', () => {
+  it('refuses a LILCADDIE_NOW that is not a timestamp, rather than recording it', () => {
     for (const bad of ['yesterday', '2020-01-02', '2020-13-45T99:99:99Z']) {
       vi.stubEnv(ENV.now, bad);
       const error = thrownBy(() => nowIso());
-      expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
       expect(errorChain(error)).toContain(bad);
     }
   });
@@ -159,7 +159,7 @@ describe('nowIso', () => {
 describe('parseId', () => {
   it('points only at commands that exist', () => {
     const error = thrownBy(() => parseId('run', 'garbage'));
-    expect(errorChain(error)).toContain('looprig status');
-    expect(errorChain(error)).not.toContain('looprig runs');
+    expect(errorChain(error)).toContain('lilcaddie status');
+    expect(errorChain(error)).not.toContain('lilcaddie runs');
   });
 });

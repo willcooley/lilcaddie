@@ -106,7 +106,7 @@ export function checksOf(events: readonly EventView[]): Check[] {
       failing,
       outcome: Object.hasOwn(OUTCOMES, action)
         ? (OUTCOMES[action] ?? action)
-        : `looprig chose to ${action}.`,
+        : `lilcaddie chose to ${action}.`,
     });
   }
   return checks.sort((a, b) => a.seq - b.seq);

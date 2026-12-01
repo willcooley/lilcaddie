@@ -3,17 +3,17 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {VIEWER_KEY_FILE, VIEWER_KEY_PATTERN, keptViewerKey} from './key.js';
 
 let home: string;
 
 beforeEach(() => {
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-key-'));
-  clearLooprigEnv();
-  vi.stubEnv('LOOPRIG_HOME', home);
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-key-'));
+  clearLilCaddieEnv();
+  vi.stubEnv('LILCADDIE_HOME', home);
 });
 
 afterEach(() => {
@@ -39,7 +39,7 @@ describe('the kept viewer key', () => {
     } catch (error) {
       thrown = error;
     }
-    expect(isLooprigError(thrown, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(thrown, 'E_INVALID_INPUT')).toBe(true);
     expect(fs.readFileSync(path.join(home, VIEWER_KEY_FILE), 'utf8')).toBe(
       'not a key'
     );

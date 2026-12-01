@@ -1,6 +1,6 @@
 import {spawnSync} from 'node:child_process';
 
-import {resolveProgram} from '@looprig/shared';
+import {resolveProgram} from '@lilcaddie/shared';
 import {z} from 'zod';
 
 const TIMEOUT_MS = 8_000;

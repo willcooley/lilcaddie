@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
 
-import {allowLongTests} from '@looprig/testing';
+import {allowLongTests} from '@lilcaddie/testing';
 
 import {
   SAFE_GIT_OPTIONS,
@@ -45,7 +45,7 @@ function hostileRepository(): void {
 }
 
 beforeAll(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-git-safety-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-git-safety-'));
   hostileRepository();
 });
 
@@ -59,7 +59,7 @@ afterAll(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-describe('git, as looprig runs it', () => {
+describe('git, as lilcaddie runs it', () => {
   it('is given a repository whose configuration does run programs: the premise', () => {
     execFileSync('git', ['status', '--porcelain'], {
       cwd: root,

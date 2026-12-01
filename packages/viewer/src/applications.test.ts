@@ -3,9 +3,13 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {openProject} from '@looprig/core';
-import {ENV} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {openProject} from '@lilcaddie/core';
+import {ENV} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {CHECKOUT_PARAM, applicationsSchema, stateSchema} from './api.js';
@@ -33,13 +37,13 @@ function git(cwd: string, ...args: string[]): void {
 
 function repository(name: string, inGit = false): string {
   const root = path.join(base, name);
-  writeFixture(root, '.looprig/loops/bugfix.json', {
+  writeFixture(root, '.lilcaddie/loops/bugfix.json', {
     name: 'bugfix',
     description: 'Reproduce, then fix.',
     phases: [{id: 'reproduce', gates: [{type: 'file', path: 'FIXED'}]}],
   });
   if (!inGit) return root;
-  writeFixture(root, '.gitignore', '.looprig/state/\n');
+  writeFixture(root, '.gitignore', '.lilcaddie/state/\n');
   git(root, 'init', '-q', '-b', 'main');
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'first');
@@ -56,8 +60,8 @@ function startRun(checkout: string, goal: string): string {
 }
 
 beforeEach(() => {
-  clearLooprigEnv();
-  base = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-apps-'));
+  clearLilCaddieEnv();
+  base = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-apps-'));
   vi.stubEnv(ENV.applications, path.join(base, 'home', 'applications.json'));
   writeFixture(base, 'page/index.html', '<!doctype html><title>page</title>');
   writeFixture(base, 'page/app.js', 'export {};');
@@ -86,7 +90,7 @@ describe('the list of applications', () => {
     expect(fs.existsSync(applicationsFile())).toBe(true);
   });
 
-  it('refuses a folder with no looprig project, and adds nothing', () => {
+  it('refuses a folder with no lilcaddie project, and adds nothing', () => {
     const plain = path.join(base, 'plain');
     fs.mkdirSync(plain);
     expect(() => addApplication(plain)).toThrow();
@@ -104,7 +108,7 @@ describe('the list of applications', () => {
     expect(forgetApplication(shop)).toBe(true);
     expect(forgetApplication(shop)).toBe(false);
     expect(readApplications()).toEqual([blog]);
-    expect(fs.existsSync(path.join(shop, '.looprig', 'state'))).toBe(true);
+    expect(fs.existsSync(path.join(shop, '.lilcaddie', 'state'))).toBe(true);
   });
 
   it('says a list it cannot read is one, with what to do', () => {

@@ -3,18 +3,18 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {loadProject} from '@looprig/core';
-import {compileGlob} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {loadProject} from '@lilcaddie/core';
+import {compileGlob} from '@lilcaddie/shared';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {installFlow, listFlows, type Flow} from './flows.js';
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-flow-trace-'));
-  clearLooprigEnv();
-  fs.mkdirSync(path.join(root, '.looprig'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-flow-trace-'));
+  clearLilCaddieEnv();
+  fs.mkdirSync(path.join(root, '.lilcaddie'));
 });
 
 afterEach(() => {

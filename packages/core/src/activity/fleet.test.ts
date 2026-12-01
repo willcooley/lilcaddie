@@ -2,8 +2,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {ENV, isLooprigError, type RunId} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {ENV, isLilCaddieError, type RunId} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {openProject} from '../project/project.js';
@@ -16,9 +20,9 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-fleet-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/idle.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-fleet-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/idle.json', {
     name: 'idle',
     phases: [{id: 'only'}],
   });
@@ -150,6 +154,6 @@ describe('the sessions heard from lately', () => {
     } catch (error) {
       thrown = error;
     }
-    expect(isLooprigError(thrown, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(thrown, 'E_INVALID_INPUT')).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 # Reference design draft (JavaScript) — not working code
 
-**Status: never executed.** These files are what remains of looprig's first
+**Status: never executed.** These files are what remains of lilcaddie's first
 design pass, written in plain JavaScript before the project moved to
 TypeScript. They were never run, tested or linted.
 
@@ -23,8 +23,8 @@ Treat what is left as **notes to design from, not code to copy**:
 | File             | What it sketches                                                           | Needed for                                     |
 | ---------------- | -------------------------------------------------------------------------- | ---------------------------------------------- |
 | `frontmatter.js` | A small YAML-subset parser for `SKILL.md` frontmatter                      | `sync` (compiling skills and commands)         |
-| `config.js`      | Headless invocations for each harness ("drivers"), and sandbox defaults    | the autonomous driver (`looprig run`), sandbox |
-| `bin_looprig.js` | A CLI entry that answers the per-tool-call hook without loading the engine | making hooks fast (see `ARCHITECTURE.md` §8)   |
+| `config.js`      | Headless invocations for each harness ("drivers"), and sandbox defaults    | the autonomous driver (`lilcaddie run`), sandbox |
+| `bin_lilcaddie.js` | A CLI entry that answers the per-tool-call hook without loading the engine | making hooks fast (see `ARCHITECTURE.md` §8)   |
 
 `config.js` also contains project discovery and config merging, which were
 ported to `packages/core/src/project`; only its driver and sandbox defaults

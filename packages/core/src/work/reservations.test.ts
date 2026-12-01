@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {Engine} from '../engine/engine.js';
 import {parseLoop, type Loop} from '../loop/definition.js';
@@ -16,9 +16,9 @@ let root: string;
 let store: Store;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-reserve-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-reserve-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
+  clearLilCaddieEnv();
   vi.stubEnv(ENV.now, '2026-01-01T00:00:00.000Z');
 });
 
@@ -122,7 +122,7 @@ describe('a file reservation', () => {
       codex.reserveFiles({globs: ['docs/**', 'src/**']})
     );
 
-    expect(isLooprigError(error, 'E_LEASED')).toBe(true);
+    expect(isLilCaddieError(error, 'E_LEASED')).toBe(true);
     expect(String(error)).toContain('reserved by claude');
     expect(codex.fileReservations().map(held => held.glob)).toEqual(['src/**']);
   });
@@ -193,7 +193,7 @@ describe('a file reservation', () => {
       Array.from({length: MAX_RESERVED_GLOBS + 1}, (_, index) => `f${index}`),
     ]) {
       expect(
-        isLooprigError(
+        isLilCaddieError(
           refusal(() => claude.reserveFiles({globs})),
           'E_INVALID_INPUT'
         ),
@@ -202,7 +202,7 @@ describe('a file reservation', () => {
     }
     for (const minutes of [0, 1.5, 24 * 60 + 1]) {
       expect(
-        isLooprigError(
+        isLilCaddieError(
           refusal(() => claude.reserveFiles({globs: ['src/**'], minutes})),
           'E_INVALID_INPUT'
         )
@@ -225,7 +225,7 @@ describe('a file reservation', () => {
 
     const error = refusal(() => claude.reserveFiles({globs: ['one-more.ts']}));
 
-    expect(isLooprigError(error, 'E_LEASED')).toBe(true);
+    expect(isLilCaddieError(error, 'E_LEASED')).toBe(true);
     expect(claude.reserveFiles({globs: ['f0.ts']})).toHaveLength(1);
   });
 });

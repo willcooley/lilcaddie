@@ -1,12 +1,12 @@
-import {findProjectRoot, openProject, type AppContext} from '@looprig/core';
+import {findProjectRoot, openProject, type AppContext} from '@lilcaddie/core';
 import {
   readAgentsToml,
   syncHarnesses,
   writeContextFiles,
   type ContextFileResult,
   type SyncState,
-} from '@looprig/harness';
-import {HARNESS_IDS, LooprigError, type HarnessId} from '@looprig/shared';
+} from '@lilcaddie/harness';
+import {HARNESS_IDS, LilCaddieError, type HarnessId} from '@lilcaddie/shared';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
@@ -63,9 +63,9 @@ function syncContextFiles(
 
 export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
   sync: {
-    usage: `looprig sync [--check] [--force] [--harness <${HARNESS_IDS.join('|')}>]...`,
+    usage: `lilcaddie sync [--check] [--force] [--harness <${HARNESS_IDS.join('|')}>]...`,
     summary:
-      'Write .looprig/skills and .looprig/commands out for each harness, and keep looprig’s block in the context files that have one up to date. --check only reports.',
+      'Write .lilcaddie/skills and .lilcaddie/commands out for each harness, and keep lilcaddie’s block in the context files that have one up to date. --check only reports.',
     options: {
       check: {type: 'boolean'},
       force: {type: 'boolean'},
@@ -79,7 +79,7 @@ export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
         harnessesIn(args) ?? readAgentsToml(root).harnesses ?? undefined;
       const problem = check ? null : unsyncable(io, root);
       if (problem !== null) {
-        throw new LooprigError(`Nothing was written out. ${problem}`, {
+        throw new LilCaddieError(`Nothing was written out. ${problem}`, {
           code: 'E_UNTRUSTED',
           hint: `Its skills and commands become what every session in these harnesses is told. ${SYNC_AFTER_TRUST}`,
         });
@@ -93,7 +93,7 @@ export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
       const blocksInSync = blocks.every(block => block.change === 'current');
       if (result.skills.length === 0 && result.commands.length === 0) {
         io.out(
-          'Nothing to sync. Add a skill as .looprig/skills/<name>/SKILL.md or a command as .looprig/commands/<name>.md.'
+          'Nothing to sync. Add a skill as .lilcaddie/skills/<name>/SKILL.md or a command as .lilcaddie/commands/<name>.md.'
         );
       } else {
         io.out(
@@ -109,18 +109,18 @@ export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
       }
       for (const block of blocks) {
         if (block.change === 'current') {
-          if (check) io.out(`✓ ${block.file} — looprig’s block in sync`);
+          if (check) io.out(`✓ ${block.file} — lilcaddie’s block in sync`);
         } else {
           io.out(
             check
-              ? `✗ ${block.file} — looprig’s block is out of date`
-              : `· ${block.file} — looprig’s block updated`
+              ? `✗ ${block.file} — lilcaddie’s block is out of date`
+              : `· ${block.file} — lilcaddie’s block updated`
           );
         }
       }
       if (check && !(result.inSync && blocksInSync)) {
         io.out(
-          'Out of sync. Run `looprig sync` to bring the harness files into line.'
+          'Out of sync. Run `lilcaddie sync` to bring the harness files into line.'
         );
         return EXIT_NOT_YET;
       }

@@ -3,13 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const CONFIG_NAMES = ['looprig.config.mjs', 'looprig.config.js', 'looprig.config.json'];
+export const CONFIG_NAMES = ['lilcaddie.config.mjs', 'lilcaddie.config.js', 'lilcaddie.config.json'];
 
 export const DEFAULTS = {
-  /** Harnesses `looprig sync` compiles skills, commands, hooks and MCP config for. */
+  /** Harnesses `lilcaddie sync` compiles skills, commands, hooks and MCP config for. */
   harnesses: ['claude', 'codex', 'gemini', 'opencode'],
-  /** How generated harness configs invoke looprig. Must resolve on PATH (npm i -g / npm link / Docker image). */
-  command: 'looprig',
+  /** How generated harness configs invoke lilcaddie. Must resolve on PATH (npm i -g / npm link / Docker image). */
+  command: 'lilcaddie',
   hooks: {
     sessionStart: true, // inject loop state + memory at session start
     stop: true, // enforce gates when the agent tries to finish a turn
@@ -30,19 +30,19 @@ export const DEFAULTS = {
     memories: 8,
   },
   drivers: {
-    // Headless invocations for `looprig run`. The prompt goes on stdin unless prompt: 'arg'.
+    // Headless invocations for `lilcaddie run`. The prompt goes on stdin unless prompt: 'arg'.
     // `{mode}` expands to sandboxArgs inside the Docker sandbox, hostArgs elsewhere.
     claude: { command: 'claude', args: ['-p', '{mode}'], prompt: 'stdin', hostArgs: ['--permission-mode', 'acceptEdits'], sandboxArgs: ['--dangerously-skip-permissions'] },
     codex: { command: 'codex', args: ['exec', '{mode}', '-'], prompt: 'stdin', hostArgs: ['--full-auto'], sandboxArgs: ['--dangerously-bypass-approvals-and-sandbox'] },
     gemini: { command: 'gemini', args: ['{mode}'], prompt: 'stdin', hostArgs: [], sandboxArgs: ['--yolo'] },
     opencode: { command: 'opencode', args: ['run', '{prompt}'], prompt: 'arg', hostArgs: [], sandboxArgs: [] },
   },
-  /** Custom gate types: { name: async (ctx, gate) => ({ pass, message, evidence }) }. Also auto-loaded from .looprig/gates/*.mjs. */
+  /** Custom gate types: { name: async (ctx, gate) => ({ pass, message, evidence }) }. Also auto-loaded from .lilcaddie/gates/*.mjs. */
   gates: {},
   sandbox: {
-    image: 'looprig:local',
-    harnesses: ['claude'], // CLIs baked into the image at `looprig sandbox build`
-    state: 'bind', // bind: the repo's .looprig/state (one store, host locked out while running) | volume: per-repo named volume
+    image: 'lilcaddie:local',
+    harnesses: ['claude'], // CLIs baked into the image at `lilcaddie sandbox build`
+    state: 'bind', // bind: the repo's .lilcaddie/state (one store, host locked out while running) | volume: per-repo named volume
     env: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'OPENROUTER_API_KEY'],
     network: 'bridge',
     memory: '4g',
@@ -52,11 +52,11 @@ export const DEFAULTS = {
 };
 
 export function findRoot(start = process.cwd()) {
-  if (process.env.LOOPRIG_ROOT) return path.resolve(process.env.LOOPRIG_ROOT);
+  if (process.env.LILCADDIE_ROOT) return path.resolve(process.env.LILCADDIE_ROOT);
   let dir = path.resolve(start);
   let gitRoot = null;
   for (;;) {
-    if (fs.existsSync(path.join(dir, '.looprig')) || CONFIG_NAMES.some((n) => fs.existsSync(path.join(dir, n)))) return dir;
+    if (fs.existsSync(path.join(dir, '.lilcaddie')) || CONFIG_NAMES.some((n) => fs.existsSync(path.join(dir, n)))) return dir;
     if (!gitRoot && fs.existsSync(path.join(dir, '.git'))) gitRoot = dir;
     const parent = path.dirname(dir);
     if (parent === dir) break;
@@ -87,14 +87,14 @@ function isPlain(v) {
 
 export async function loadProject(cwd = process.cwd()) {
   const root = findRoot(cwd);
-  const dir = path.join(root, '.looprig');
+  const dir = path.join(root, '.lilcaddie');
   const configFile = CONFIG_NAMES.map((n) => path.join(root, n)).find((f) => fs.existsSync(f)) || null;
   let user = {};
   if (configFile) {
     user = configFile.endsWith('.json') ? JSON.parse(fs.readFileSync(configFile, 'utf8')) : await importFresh(configFile);
   }
   const config = mergeConfig(DEFAULTS, user);
-  const db = process.env.LOOPRIG_DB ? path.resolve(process.env.LOOPRIG_DB) : path.join(dir, 'state', 'looprig.db');
+  const db = process.env.LILCADDIE_DB ? path.resolve(process.env.LILCADDIE_DB) : path.join(dir, 'state', 'lilcaddie.db');
   const stateDir = path.dirname(db);
   return {
     root,
@@ -111,7 +111,7 @@ export async function loadProject(cwd = process.cwd()) {
       commands: path.join(dir, 'commands'),
       gates: path.join(dir, 'gates'),
       artifacts: path.join(dir, 'artifacts'),
-      lock: path.join(dir, 'looprig.lock.json'),
+      lock: path.join(dir, 'lilcaddie.lock.json'),
       guards: path.join(stateDir, 'guards.json'),
     },
   };

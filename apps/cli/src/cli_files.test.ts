@@ -3,8 +3,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {ENV} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -14,9 +18,9 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-files-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/easy.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-files-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/easy.json', {
     name: 'easy',
     phases: [{id: 'do'}],
   });
@@ -27,7 +31,7 @@ afterEach(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 const writes = (harness: string, file: string) =>
   runIn(
@@ -41,17 +45,17 @@ const writes = (harness: string, file: string) =>
     })
   );
 
-describe('looprig files', () => {
+describe('lilcaddie files', () => {
   it('says nothing is reserved, and how files come to be', async () => {
-    const result = await looprig('files');
+    const result = await lilcaddie('files');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain('No files are reserved');
-    expect(result.out).toContain('looprig files reserve');
+    expect(result.out).toContain('lilcaddie files reserve');
   });
 
   it('reserves files for the person typing, lists them, and refuses an agent’s write to them', async () => {
-    const reserved = await looprig(
+    const reserved = await lilcaddie(
       'files',
       'reserve',
       'src/billing/**',
@@ -64,7 +68,7 @@ describe('looprig files', () => {
 
     expect(reserved.code).toBe(EXIT_OK);
     expect(reserved.out).toContain('Reserved 2.');
-    const listed = await looprig('files');
+    const listed = await lilcaddie('files');
     expect(listed.out).toContain('src/billing/**  human, until ');
     expect(listed.out).toContain('(Mine for now)');
     expect(listed.out).toContain('README.md');
@@ -78,31 +82,31 @@ describe('looprig files', () => {
 
   it('ends an agent’s reservations for a person, and only its own for an agent', async () => {
     vi.stubEnv('CLAUDECODE', '1');
-    await looprig('files', 'reserve', 'src/**');
+    await lilcaddie('files', 'reserve', 'src/**');
     vi.stubEnv('CLAUDECODE', undefined);
     vi.stubEnv('CODEX_SANDBOX', '1');
-    await looprig('files', 'reserve', 'docs/**');
+    await lilcaddie('files', 'reserve', 'docs/**');
 
-    const notTheirs = await looprig('files', 'release', '--of', 'claude');
+    const notTheirs = await lilcaddie('files', 'release', '--of', 'claude');
     expect(notTheirs.out).toContain('Released.');
     expect(notTheirs.out).toContain('docs/**  codex');
-    expect((await looprig('files')).out).toContain('src/**  claude');
+    expect((await lilcaddie('files')).out).toContain('src/**  claude');
 
     vi.stubEnv('CODEX_SANDBOX', undefined);
-    const ended = await looprig('files', 'release', '--of', 'claude');
+    const ended = await lilcaddie('files', 'release', '--of', 'claude');
     expect(ended.out).toContain('src/**  claude');
-    expect((await looprig('files')).out).toContain('No files are reserved');
-    expect((await looprig('files', 'release')).out).toContain(
+    expect((await lilcaddie('files')).out).toContain('No files are reserved');
+    expect((await lilcaddie('files', 'release')).out).toContain(
       'Nothing was reserved'
     );
   });
 
   it('refuses a reservation with no glob, or one outside the repository', async () => {
-    const none = await looprig('files', 'reserve');
+    const none = await lilcaddie('files', 'reserve');
     expect(none.code).toBe(EXIT_ERROR);
     expect(none.err).toContain('Say which files');
 
-    const outside = await looprig('files', 'reserve', '../elsewhere/**');
+    const outside = await lilcaddie('files', 'reserve', '../elsewhere/**');
     expect(outside.code).toBe(EXIT_ERROR);
     expect(outside.err).toContain('not a glob that can be reserved');
   });
@@ -110,10 +114,10 @@ describe('looprig files', () => {
   it('keeps a reservation an agent already holds from another agent', async () => {
     vi.stubEnv('CLAUDECODE', '1');
     vi.stubEnv(ENV.agent, 'claude:builder');
-    await looprig('files', 'reserve', 'src/**');
+    await lilcaddie('files', 'reserve', 'src/**');
     vi.stubEnv(ENV.agent, 'claude:reviewer');
 
-    const second = await looprig('files', 'reserve', 'src/**');
+    const second = await lilcaddie('files', 'reserve', 'src/**');
 
     expect(second.code).toBe(EXIT_ERROR);
     expect(second.err).toContain('reserved by claude:builder');

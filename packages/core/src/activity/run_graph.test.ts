@@ -2,8 +2,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import type {RunId} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import type {RunId} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import type {Engine} from '../engine/engine.js';
@@ -17,9 +21,9 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-run-graph-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/idle.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-run-graph-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/idle.json', {
     name: 'idle',
     phases: [{id: 'only'}],
   });
@@ -119,7 +123,7 @@ describe('runGraph', () => {
       {
         id: 'tool:status',
         kind: 'tool',
-        label: 'looprig status',
+        label: 'lilcaddie status',
         calls: 1,
         group: null,
       },

@@ -1,11 +1,11 @@
-import {NAMING, defineLooprigConfig} from '@looprig/oxlint-config';
+import {NAMING, defineLilCaddieConfig} from '@lilcaddie/oxlint-config';
 
-export default defineLooprigConfig({
+export default defineLilCaddieConfig({
   exceptions: [
     {
       files: ['src/web/**/*.tsx'],
       rules: {
-        'looprig/naming-convention': [
+        'lilcaddie/naming-convention': [
           'error',
           ...NAMING.map(entry =>
             entry.selector === 'function'

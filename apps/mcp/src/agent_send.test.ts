@@ -13,9 +13,9 @@ import {
   subscribeMessages,
   type AgentMessage,
   type Hub,
-} from '@looprig/core';
-import {ENV} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+} from '@lilcaddie/core';
+import {ENV} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {createMcpServer} from './server.js';
 
@@ -24,9 +24,9 @@ let client: Client;
 let hub: Hub | undefined;
 
 beforeEach(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-mcp-send-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/broken.json', '{ not json');
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-mcp-send-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/broken.json', '{ not json');
   const server = createMcpServer(
     actor => openProject(root, {actor}),
     (input, actor) => sendMessage(root, input, actor)

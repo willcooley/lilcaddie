@@ -16,7 +16,7 @@ const WRITTEN = {
   options: {prefix: PREFIX, notes: NOTES},
 };
 const MIN_FINDINGS = 5;
-const use = phase => `Use when a looprig onboard run is in its ${phase}`;
+const use = phase => `Use when a lilcaddie onboard run is in its ${phase}`;
 const NO_CHANGES =
   'You MUST NOT create, edit or delete any file in this flow. It reads the repository and writes memory.';
 
@@ -83,7 +83,7 @@ const PHASES = [
     spec: {
       title: 'Write',
       purpose:
-        'Write down what the survey established, as five notes. looprig shows the first to every later session at its start, in any harness, and the rest whenever a session asks what this application is. They are read far more often than they are written: make each one true, specific and short.',
+        'Write down what the survey established, as five notes. lilcaddie shows the first to every later session at its start, in any harness, and the rest whenever a session asks what this application is. They are read far more often than they are written: make each one true, specific and short.',
       read: [
         'Call §ledger_query§ with kind §evidence.added§ and read the findings the survey recorded.',
         'Call §app_context§ and read any notes already on record.',
@@ -143,7 +143,7 @@ const PHASES = [
         'Show the person each of the five notes exactly as recorded, under its key.',
         'List the two or three statements you are least sure of, and what you would need to see to be sure.',
         'Call §loop_advance§ once. It answers that a human must approve. That is the answer to expect here: it marks the run as waiting for the person.',
-        'End your turn. The person approves with §looprig approve§ from their own terminal, or tells you what is wrong.',
+        'End your turn. The person approves with §lilcaddie approve§ from their own terminal, or tells you what is wrong.',
         'If they correct a note: write the corrected note with §memory_write§ under the same key, show it to them again, and end your turn. A note written while the run waits still counts as written in this run.',
         'After the person has approved, call §loop_advance§ once more. The run then completes.',
       ],
@@ -182,7 +182,7 @@ out(
       $schema: '../schema/loop.schema.json',
       name: FLOW,
       description:
-        'Survey the application and record what it is for, how it is put together and how it is worked on, as memory every later session starts with. No file is written and no code is changed. Run it once after setup, and again when looprig says the notes are out of date.',
+        'Survey the application and record what it is for, how it is put together and how it is worked on, as memory every later session starts with. No file is written and no code is changed. Run it once after setup, and again when lilcaddie says the notes are out of date.',
       budget: {maxIterations: 40},
       phases: PHASES.map(phase => ({
         id: phase.id,
@@ -205,7 +205,7 @@ out(
         'Record what the application is: survey it, write its purpose, architecture, conventions, workflow and pitfalls as memory, and have a person approve them.',
       include: ['../shared'],
       variables: {},
-      next: 'Start it with: looprig start onboard  (or /looprig-onboard in your harness)',
+      next: 'Start it with: lilcaddie start onboard  (or /lilcaddie-onboard in your harness)',
     },
     null,
     2
@@ -216,7 +216,7 @@ out(
   `commands/${named(FLOW)}.md`,
   `
 ---
-description: "Survey this application and record what it is, through looprig"
+description: "Survey this application and record what it is, through lilcaddie"
 ---
 Survey this application and record what it is. $ARGUMENTS
 
@@ -241,7 +241,7 @@ Rules:
   repository and writes memory.
 - You MUST NOT skip a phase, reorder phases, or do a later phase's work early.
 - You MUST NOT work around a gate that answers "not yet". Fix what it lists.
-- You MUST STOP and tell me where things stand when: looprig says a human is
+- You MUST STOP and tell me where things stand when: lilcaddie says a human is
   needed; a skill says to stop and ask; or you need an answer from me.
 `
 );

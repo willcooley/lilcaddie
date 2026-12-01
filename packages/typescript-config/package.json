@@ -1,8 +1,8 @@
 {
-  "name": "@looprig/typescript-config",
+  "name": "@lilcaddie/typescript-config",
   "version": "0.1.0",
   "private": true,
-  "description": "The one TypeScript configuration every looprig package extends.",
+  "description": "The one TypeScript configuration every lilcaddie package extends.",
   "license": "PolyForm-Shield-1.0.0",
   "exports": {
     "./base.json": "./base.json",

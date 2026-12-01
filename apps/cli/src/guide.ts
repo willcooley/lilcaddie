@@ -26,7 +26,7 @@ const MAX_QUESTION_CHARS = 400;
 
 const COMMON = new Set(
   `a about after all an and any are as at be but by can do does for from get
-   have how i if in into is it its looprig me my of on or should so than that
+   have how i if in into is it its lilcaddie me my of on or should so than that
    the their them then there these this to up use using want was what when
    where which who why will with would you your`.split(/\s+/)
 );

@@ -3,20 +3,20 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {allowLongTests, clearLooprigEnv} from '@looprig/testing';
+import {allowLongTests, clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {focusOn} from './guide.js';
 import {runIn} from './testing/run.js';
 
-// Each test runs whole looprig commands.
+// Each test runs whole lilcaddie commands.
 allowLongTests();
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-ask-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-ask-'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -24,17 +24,17 @@ afterEach(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 describe('ask', () => {
   it('answers from the guide, and says how to read the rest of a long section', async () => {
-    const {out, code} = await looprig('ask', 'how do I write a custom gate?');
+    const {out, code} = await lilcaddie('ask', 'how do I write a custom gate?');
     expect(code).toBe(EXIT_OK);
     expect(out).toMatch(/^Custom gates/);
-    expect(out).toMatch(/\.looprig\/gates\/<name>\.mjs/);
+    expect(out).toMatch(/\.lilcaddie\/gates\/<name>\.mjs/);
     expect(out).toMatch(/more line\(s\) of this section: add --more\./);
 
-    const whole = await looprig(
+    const whole = await lilcaddie(
       'ask',
       'how do I write a custom gate?',
       '--more'
@@ -44,22 +44,24 @@ describe('ask', () => {
   });
 
   it('names the commands that go with a question', async () => {
-    const {out} = await looprig('ask', 'check this repository is set up');
-    expect(out).toMatch(/^ {2}looprig doctor \[--away\]$/m);
+    const {out} = await lilcaddie('ask', 'check this repository is set up');
+    expect(out).toMatch(/^ {2}lilcaddie doctor \[--away\]$/m);
   });
 
   it('says so when the guide has nothing, and does not guess', async () => {
-    const {out, code} = await looprig('ask', 'kubernetes ingress');
+    const {out, code} = await lilcaddie('ask', 'kubernetes ingress');
     expect(code).toBe(EXIT_OK);
-    expect(out).toMatch(/Nothing in looprig's guide fits “kubernetes ingress”/);
-    expect(out).toMatch(/looprig help/);
+    expect(out).toMatch(
+      /Nothing in lilcaddie's guide fits “kubernetes ingress”/
+    );
+    expect(out).toMatch(/lilcaddie help/);
   });
 
   it('needs a question, and neither a project nor a record', async () => {
-    const empty = await looprig('ask');
+    const empty = await lilcaddie('ask');
     expect(empty.code).toBe(EXIT_ERROR);
     expect(empty.err).toMatch(/Ask something, in quotes/);
-    await looprig('ask', 'what is a gate');
+    await lilcaddie('ask', 'what is a gate');
     expect(fs.readdirSync(root)).toEqual([]);
   });
 });
@@ -70,8 +72,8 @@ describe('focusOn', () => {
     '',
     '| Command | Does |',
     '| ------- | ---- |',
-    '| `looprig view` | Opens a page of the work across your repositories |',
-    '| `looprig init` | Creates the project |',
+    '| `lilcaddie view` | Opens a page of the work across your repositories |',
+    '| `lilcaddie init` | Creates the project |',
     '',
     'More below.',
   ].join('\n');
@@ -82,7 +84,7 @@ describe('focusOn', () => {
       '',
       '| Command | Does |',
       '| ------- | ---- |',
-      '| `looprig view` | Opens a page of the work across your repositories |',
+      '| `lilcaddie view` | Opens a page of the work across your repositories |',
       '',
       'More below.',
     ]);

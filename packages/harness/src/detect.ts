@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {HARNESS_IDS, readEnv, type HarnessId} from '@looprig/shared';
+import {HARNESS_IDS, readEnv, type HarnessId} from '@lilcaddie/shared';
 
 interface Signs {
   readonly files: readonly string[];

@@ -25,12 +25,12 @@ const {
 
 out(
   'shared',
-  'commands/looprig-next.md',
+  'commands/lilcaddie-next.md',
   `
 ---
-description: "Continue the current looprig run: do the current phase and advance"
+description: "Continue the current lilcaddie run: do the current phase and advance"
 ---
-Continue the current looprig run. $ARGUMENTS
+Continue the current lilcaddie run. $ARGUMENTS
 
 Follow these steps exactly, in order.
 
@@ -50,25 +50,25 @@ Follow these steps exactly, in order.
 
 Rules:
 
-- You MUST do one phase at a time, in the order looprig gives.
+- You MUST do one phase at a time, in the order lilcaddie gives.
 - You MUST NOT edit a file that the current phase's skill does not tell you
   to write.
 - You MUST take what the code does as the truth. A comment, a document or a
   note from an earlier session, §app_context§ included, says what someone
   intended or believed: confirm it in the code before you rely on it.
 - You MUST STOP after the phase I named, if I named one above.
-- You MUST STOP when looprig says a human is needed, or a skill says to stop
+- You MUST STOP when lilcaddie says a human is needed, or a skill says to stop
   and ask.
 `
 );
 out(
   'shared',
-  'commands/looprig-status.md',
+  'commands/lilcaddie-status.md',
   `
 ---
-description: "Show where the current looprig run stands, changing nothing"
+description: "Show where the current lilcaddie run stands, changing nothing"
 ---
-Report on the current looprig run. $ARGUMENTS
+Report on the current lilcaddie run. $ARGUMENTS
 
 This command is read-only.
 
@@ -94,12 +94,12 @@ Rules:
 );
 out(
   'shared',
-  'commands/looprig-audit.md',
+  'commands/lilcaddie-audit.md',
   `
 ---
-description: "Audit the current looprig run for gaps and contradictions, changing nothing"
+description: "Audit the current lilcaddie run for gaps and contradictions, changing nothing"
 ---
-Audit the current looprig run. $ARGUMENTS
+Audit the current lilcaddie run. $ARGUMENTS
 
 This command is read-only.
 
@@ -138,55 +138,55 @@ Rules:
 
 out(
   'shared',
-  'commands/looprig-help.md',
+  'commands/lilcaddie-help.md',
   `
 ---
-description: "Answer a question about how to use looprig: its commands, loops, gates, flows and setup"
+description: "Answer a question about how to use lilcaddie: its commands, loops, gates, flows and setup"
 ---
-Answer my question about using looprig. $ARGUMENTS
+Answer my question about using lilcaddie. $ARGUMENTS
 
 This command is read-only.
 
 1. ${APP_CONTEXT_STEP}
    An answer about this repository starts from what it is.
-2. Use the §looprig-help§ skill: it says where the answer comes from and how
+2. Use the §lilcaddie-help§ skill: it says where the answer comes from and how
    to give it.
 `
 );
 
 out(
   'shared',
-  'skills/looprig-help/SKILL.md',
+  'skills/lilcaddie-help/SKILL.md',
   `
 ---
-name: looprig-help
-description: Use when someone asks how to use looprig itself: which command does something, how to write or change a loop, a gate or a flow, how to set a repository up, what a looprig term or error means, or why a run is stuck.
+name: lilcaddie-help
+description: Use when someone asks how to use lilcaddie itself: which command does something, how to write or change a loop, a gate or a flow, how to set a repository up, what a lilcaddie term or error means, or why a run is stuck.
 ---
 
-# Answering a question about looprig
+# Answering a question about lilcaddie
 
-looprig has a guide, and a command that searches it. Answer from what that
-command prints, not from what such a tool usually does: looprig's commands
+lilcaddie has a guide, and a command that searches it. Answer from what that
+command prints, not from what such a tool usually does: lilcaddie's commands
 and file formats are its own, and a plausible guess is usually wrong.
 
 Follow these steps exactly, in order.
 
-1. Run §looprig ask "<the question, in the user's words>"§ in a terminal. It
+1. Run §lilcaddie ask "<the question, in the user's words>"§ in a terminal. It
    prints the part of the guide that fits and the commands that go with it.
-   If the §looprig§ command is not found, this repository's harness settings
-   show the full command looprig is run with here (the MCP entry or the
+   If the §lilcaddie§ command is not found, this repository's harness settings
+   show the full command lilcaddie is run with here (the MCP entry or the
    hooks, for example §.mcp.json§ or §.claude/settings.json§): run that
    program with §ask§ instead.
 2. If the answer is cut short and you need the rest, run it again with
    §--more§. If it says nothing fits, ask once more using the guide's own
    words: loop, phase, gate, flow, evidence, output, hook, sandbox, ledger.
-3. If the question is about this repository and not about looprig in
+3. If the question is about this repository and not about lilcaddie in
    general, also call §loop_status§, and read the file in question under
-   §.looprig/§: a loop in §.looprig/loops/§, the schema it must follow in
-   §.looprig/schema/§, a custom gate in §.looprig/gates/§.
+   §.lilcaddie/§: a loop in §.lilcaddie/loops/§, the schema it must follow in
+   §.lilcaddie/schema/§, a custom gate in §.lilcaddie/gates/§.
 4. If the question is why something failed, ask the user to run
-   §looprig doctor§ (it checks the whole setup and says what to fix) or
-   §looprig validate§ (it checks the definitions, with line numbers), or run
+   §lilcaddie doctor§ (it checks the whole setup and says what to fix) or
+   §lilcaddie validate§ (it checks the definitions, with line numbers), or run
    it yourself and read what it prints.
 5. Answer in this order: the direct answer in one or two sentences; the exact
    command or the exact lines of a file to write, in a code block; then
@@ -198,8 +198,8 @@ Rules:
 - You MUST NOT invent a command, an option, a gate type or a file format.
   If the guide does not say, say that it does not, and name the nearest
   thing it does say.
-- You MUST NOT run §looprig approve§, §looprig reject§, §looprig abort§,
-  §looprig break-glass§, §looprig repin§ or §looprig hooks install§: they
+- You MUST NOT run §lilcaddie approve§, §lilcaddie reject§, §lilcaddie abort§,
+  §lilcaddie break-glass§, §lilcaddie repin§ or §lilcaddie hooks install§: they
   are a person's to run. Tell the user the command instead.
 - You MUST NOT change any file or start, advance or end a run while
   answering. This skill only reads.
@@ -208,15 +208,15 @@ Rules:
 
 out(
   'shared',
-  'commands/looprig-create.md',
+  'commands/lilcaddie-create.md',
   `
 ---
 description: "Create a loop of your own: answer a few questions, agree the design, and get its phases, gates, skills and start command written"
 ---
-Help me create a looprig loop of my own. $ARGUMENTS
+Help me create a lilcaddie loop of my own. $ARGUMENTS
 
 A loop is a way of working, written as phases in order. Each phase ends at
-gates that looprig checks itself, so a phase is finished when its gates pass
+gates that lilcaddie checks itself, so a phase is finished when its gates pass
 and not when someone says so. You will ask me how I want to work, propose a
 loop, and write it only after I agree.
 
@@ -228,10 +228,10 @@ Follow these steps exactly, in order.
    nothing else.
 3. ${APP_CONTEXT_STEP}
    The commands it lists are the ones your gates will run.
-4. Read §.looprig/schema/loop.schema.json§, and up to three of the loops in
-   §.looprig/loops/§ as examples: between them they show more kinds of gate
+4. Read §.lilcaddie/schema/loop.schema.json§, and up to three of the loops in
+   §.lilcaddie/loops/§ as examples: between them they show more kinds of gate
    than one does. If the schema file is missing, STOP and tell me to run
-   §looprig schema --write§.
+   §lilcaddie schema --write§.
 5. Ask me these questions, all at once. Leave one out only if what I wrote
    above answers it in full. Then STOP and wait for my answers.
    - What kind of work is this loop for? One sentence.
@@ -246,20 +246,20 @@ Follow these steps exactly, in order.
    is done in it, each exit gate in plain words, and where a failure sends
    the work. Under the table give the loop's name and every file you will
    write. STOP and wait for me to agree or to correct it.
-7. After I agree, write §.looprig/loops/<name>.json§. Its first property is
+7. After I agree, write §.lilcaddie/loops/<name>.json§. Its first property is
    §"$schema": "../schema/loop.schema.json"§. Give every phase an §id§, a
    §title§, its §gates§, and §instructions§ that say what to do. Where a gate
    counts records, the instructions also say to record them with
    §evidence_add§ and the gate's kind; where an output is declared, to set
    it with §output_set§. Do not ask for a record that nothing checks.
 8. For each phase whose work needs more than its instructions can say, write
-   §.looprig/skills/<name>-<phase>/SKILL.md§ and name it in the phase as
+   §.lilcaddie/skills/<name>-<phase>/SKILL.md§ and name it in the phase as
    §"skill": "<name>-<phase>"§. The file starts with front matter holding
-   §name§ and a §description§ of the form "Use when a looprig <name> run is
+   §name§ and a §description§ of the form "Use when a lilcaddie <name> run is
    in its <phase> phase: …", and then says how to do the phase well, what
    good looks like, and what to hand to the next phase. A loop needs no
    skills at all when its instructions are enough.
-9. Write §.looprig/commands/<name>.md§, the command that starts the loop,
+9. Write §.lilcaddie/commands/<name>.md§, the command that starts the loop,
    with the content below. Put the loop's name where it says <name>, and a
    few words for what a run is given where it says <what>, such as "the
    release to cut". Where it says <ARGUMENTS>, write a dollar sign followed
@@ -268,10 +268,10 @@ Follow these steps exactly, in order.
 
    §§§markdown
    ---
-   description: "Start a <name> run through looprig"
+   description: "Start a <name> run through lilcaddie"
    ---
 
-   Start a looprig <name> run for: <ARGUMENTS>
+   Start a lilcaddie <name> run for: <ARGUMENTS>
 
    Follow these steps exactly, in order.
 
@@ -286,7 +286,7 @@ Follow these steps exactly, in order.
       it and follow it exactly.
    6. Call §loop_advance§. If it answers "not yet", fix exactly what it
       lists and call it again. If the run moved to a new phase, go to step 5.
-   7. STOP and tell me where things stand when looprig says a human is
+   7. STOP and tell me where things stand when lilcaddie says a human is
       needed, or when you need an answer from me.
    §§§
 
@@ -294,10 +294,10 @@ Follow these steps exactly, in order.
     loaded, the new loop included. A file that does not load makes it answer
     with an error that names the file: fix exactly what the error says and
     call it again, until it answers with a status.
-11. Tell me: each file you wrote; that §looprig validate§ checks the whole
-    project and §looprig sync§ writes the new skills and command out for my
+11. Tell me: each file you wrote; that §lilcaddie validate§ checks the whole
+    project and §lilcaddie sync§ writes the new skills and command out for my
     harness, both run from my terminal; and how to start the loop:
-    §looprig start <name> --goal "<goal>"§, or §/<name> <goal>§ after the
+    §lilcaddie start <name> --goal "<goal>"§, or §/<name> <goal>§ after the
     sync.
 
 Choosing a gate. Use the first row that can check what I said must be true.
@@ -309,14 +309,14 @@ The values shown are examples:
 | A file exists                              | §{"type": "file", "path": "docs/plan.md"}§                                             |
 | A file is gone                             | §{"type": "file", "path": "TODO.md", "absent": true}§                                  |
 | Text is in a file                          | §{"type": "grep", "path": "docs/plan.md", "pattern": "^## Risks"}§                     |
-| looprig ran a command itself and it passed | §{"type": "evidence", "kind": "test-run", "observed": true, "commands": ["npm test"]}§ |
+| lilcaddie ran a command itself and it passed | §{"type": "evidence", "kind": "test-run", "observed": true, "commands": ["npm test"]}§ |
 | Something was recorded as done             | §{"type": "evidence", "kind": "review"}§                                               |
 | A person approved                          | §{"type": "approval"}§                                                                 |
 
 What the table leaves out:
 
 - An §evidence§ gate with §observed§ must name its §commands§: they are the
-  only commands looprig will run for the phase, and the agent doing the work
+  only commands lilcaddie will run for the phase, and the agent doing the work
   cannot ask for any other. Use a command §app_context§ lists or one that I
   gave you, as for a §command§ gate.
 
@@ -328,16 +328,16 @@ What the table leaves out:
   needs no §file§ gate beside it.
 - To keep files from changing during a phase, list them in the phase's
   §protect§, for example §"protect": ["tests/**"]§. That is checked by a gate
-  looprig adds itself; do not write one for it.
+  lilcaddie adds itself; do not write one for it.
 - To require a verdict or a value, declare it in the phase's §outputs§, for
   example §"outputs": {"verdict": {"enum": ["approve", "changes"]}}§. A
   declared output must be set before the phase can pass, so it needs no gate
   of its own; an §output§ gate for it is refused as a duplicate.
-- A gate that is already in §.looprig/gates/§ can be used as
+- A gate that is already in §.lilcaddie/gates/§ can be used as
   §{"type": "custom", "name": "<its file name without .mjs>"}§. Read the file
   first: its comment says which §options§ it takes.
 - When a phase's gates fail, the work is tried again in the same phase three
-  times, and then looprig stops and asks a person. That is what happens
+  times, and then lilcaddie stops and asks a person. That is what happens
   unless the phase says otherwise, and it is what to put in the proposal for
   a stage I gave no answer for. To send failed work back instead, give the
   phase §"onFail": {"retry": 1, "then": {"goto": "<phase id>"}}§: §retry§ is
@@ -355,11 +355,11 @@ Rules:
 - You MUST use lower case letters, digits and hyphens, starting with a
   letter, for the loop's name and every phase id.
 - You MUST NOT use the name of a loop, skill or command that already exists
-  under §.looprig/§, and you MUST NOT edit or delete any file that is already
+  under §.lilcaddie/§, and you MUST NOT edit or delete any file that is already
   there.
 - You MUST NOT add a phase I did not describe. If I described more than
   seven stages, say so and ask which belong together.
-- You MUST NOT write a gate of your own in §.looprig/gates/§. If nothing in
+- You MUST NOT write a gate of your own in §.lilcaddie/gates/§. If nothing in
   the table can check a stage, say so in the proposal and ask me.
 - You MUST NOT start a run of the new loop. That is mine to do.
 `
@@ -371,7 +371,7 @@ const fresh = (description, spec) => ({description, spec});
   const F = 'docs/bugs/<slug>';
   const g = gatesFor('bugs');
   const replacements = [
-    ['looprig feature run', 'looprig bug run'],
+    ['lilcaddie feature run', 'lilcaddie bug run'],
     ['The audit phase checks it against the spec. ', ''],
     ['§implement§ phase', '§fix§ phase'],
     ['<Feature name>', '<Bug name>'],
@@ -414,7 +414,7 @@ const fresh = (description, spec) => ({description, spec});
       'Fix a bug: report it precisely, reproduce it with a failing test, find the root cause, plan, fix, and prove it is gone.',
     loopDescription:
       'A bug from report to shipping approval. Every phase leaves a document in docs/bugs/<slug>/ and ends at a gate.',
-    next: 'Start it with: looprig start bug --goal "<what is wrong>"  (or /looprig-bug <what is wrong> in your harness)',
+    next: 'Start it with: lilcaddie start bug --goal "<what is wrong>"  (or /lilcaddie-bug <what is wrong> in your harness)',
     variables: {
       ...VARIABLES,
       ...SECURITY_VARIABLES,
@@ -439,7 +439,7 @@ ${REPORT_TAIL}`,
     commands: [
       [
         'bug',
-        'Start fixing a bug, through looprig',
+        'Start fixing a bug, through lilcaddie',
         startCommand('bug', 'what is wrong'),
       ],
     ],
@@ -447,7 +447,7 @@ ${REPORT_TAIL}`,
       {
         id: 'report',
         spec: fresh(
-          'Use when a looprig bug run is in its report phase: writing down precisely what is wrong, what should happen instead, and how to see it.',
+          'Use when a lilcaddie bug run is in its report phase: writing down precisely what is wrong, what should happen instead, and how to see it.',
           {
             title: 'Bug report',
             purpose:
@@ -550,7 +550,7 @@ high — every export containing a comma is corrupted. Who is affected and how o
       {
         id: 'reproduce',
         spec: fresh(
-          'Use when a looprig bug run is in its reproduce phase: writing an automated test that fails because of the bug, before any attempt to fix it.',
+          'Use when a lilcaddie bug run is in its reproduce phase: writing an automated test that fails because of the bug, before any attempt to fix it.',
           {
             title: 'Reproduce',
             purpose:
@@ -596,8 +596,8 @@ The state of the rest of the suite: how many pass, and any that already failed b
               'You MUST NOT assert the buggy behaviour.',
               ...P.TEST_MUST_NOT,
               'You MUST NOT skip, disable or weaken any existing test.',
-              'You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, looprig records the names of the tests this phase leaves in §proof/tests.json§ and requires each one, by that name, to pass before the run can finish.',
-              'You MUST NOT create, edit or delete anything in a §proof/§ folder. looprig writes those records and checks them.',
+              'You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, lilcaddie records the names of the tests this phase leaves in §proof/tests.json§ and requires each one, by that name, to pass before the run can finish.',
+              'You MUST NOT create, edit or delete anything in a §proof/§ folder. lilcaddie writes those records and checks them.',
             ],
             stop: [
               'You cannot reproduce the bug. Say exactly what you tried and what you saw.',
@@ -628,7 +628,7 @@ The state of the rest of the suite: how many pass, and any that already failed b
       {
         id: 'root-cause',
         spec: fresh(
-          'Use when a looprig bug run is in its root-cause phase: finding why the bug happens, from the code, before deciding how to fix it.',
+          'Use when a lilcaddie bug run is in its root-cause phase: finding why the bug happens, from the code, before deciding how to fix it.',
           {
             title: 'Root cause',
             purpose:
@@ -710,7 +710,7 @@ What else calls the code that must change, and what a fix could break.
       {
         id: 'plan',
         description:
-          'Use when a looprig bug run is in its planning phase: reviewing the report, the reproduction and the root cause, then breaking the fix into atomic tasks grouped into work units that own separate files.',
+          'Use when a lilcaddie bug run is in its planning phase: reviewing the report, the reproduction and the root cause, then breaking the fix into atomic tasks grouped into work units that own separate files.',
         over: {
           read: [
             'Read §{F}/bug.md§ (what is wrong), §{F}/tests.md§ (the failing tests) and §{F}/root-cause.md§ (why), in full.',
@@ -779,7 +779,7 @@ Depends on: U-1
         id: 'fix',
         base: 'implement',
         description:
-          'Use when a looprig bug run is in its fix phase: making the planned change at the root cause, against a reproduction test that must not be edited.',
+          'Use when a lilcaddie bug run is in its fix phase: making the planned change at the root cause, against a reproduction test that must not be edited.',
         over: {
           title: 'Fix',
           purpose:
@@ -870,7 +870,7 @@ function preserving(cfg) {
   const F = `docs/${cfg.area}/<slug>`;
   const g = gatesFor(cfg.area);
   const replacements = [
-    ['looprig feature run', `looprig ${cfg.flow} run`],
+    ['lilcaddie feature run', `lilcaddie ${cfg.flow} run`],
     ['§implement§ phase', `§${cfg.changeId}§ phase`],
     ['<Feature name>', cfg.Name],
     ['AC-', 'B-'],
@@ -1029,7 +1029,7 @@ ${REPORT_TAIL}`,
       {
         id: 'safety-net',
         spec: fresh(
-          `Use when a looprig ${cfg.flow} run is in its safety-net phase: writing tests that pin down what the code does today, before any of it is changed.`,
+          `Use when a lilcaddie ${cfg.flow} run is in its safety-net phase: writing tests that pin down what the code does today, before any of it is changed.`,
           {
             title: 'Safety net',
             purpose:
@@ -1079,8 +1079,8 @@ Which behaviours existing tests already pin down, naming the test.
               'You MUST NOT assert on internals that the change will replace.',
               ...P.TEST_MUST_NOT,
               'You MUST NOT skip, disable or weaken any existing test.',
-              'You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, looprig records the names of the tests this phase leaves in §proof/tests.json§ and requires each one, by that name, to pass before the run can finish.',
-              'You MUST NOT create, edit or delete anything in a §proof/§ folder. looprig writes those records and checks them.',
+              'You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, lilcaddie records the names of the tests this phase leaves in §proof/tests.json§ and requires each one, by that name, to pass before the run can finish.',
+              'You MUST NOT create, edit or delete anything in a §proof/§ folder. lilcaddie writes those records and checks them.',
             ],
             stop: [
               'A test shows the code already misbehaves. That is a bug: say which behaviour, and ask whether to preserve it or fix it first.',
@@ -1117,7 +1117,7 @@ Which behaviours existing tests already pin down, naming the test.
       {
         id: 'mutation',
         spec: fresh(
-          `Use when a looprig ${cfg.flow} run is in its mutation phase: proving, by mutation testing, that the tests would notice the code going wrong, before the code is changed.`,
+          `Use when a lilcaddie ${cfg.flow} run is in its mutation phase: proving, by mutation testing, that the tests would notice the code going wrong, before the code is changed.`,
           {
             title: 'Mutation testing',
             purpose:
@@ -1207,7 +1207,7 @@ The tool, the exact command, and the files it mutated. Or: "By hand", with the l
       },
       {
         id: 'plan',
-        description: `Use when a looprig ${cfg.flow} run is in its planning phase: reviewing everything learned, then breaking the change into atomic, reversible tasks grouped into work units that own separate files.`,
+        description: `Use when a lilcaddie ${cfg.flow} run is in its planning phase: reviewing everything learned, then breaking the change into atomic, reversible tasks grouped into work units that own separate files.`,
         over: {
           read: [
             'Read §{F}/scope.md§ (what must stay true), §{F}/investigation.md§ (where), §{F}/research.md§ (which options exist), §{F}/impact.md§ (what to watch), §{F}/tests.md§ and §{F}/mutation.md§ (the safety net), in full.',
@@ -1259,7 +1259,7 @@ The tool, the exact command, and the files it mutated. Or: "By hand", with the l
       },
       {
         id: 'plan-audit',
-        description: `Use when a looprig ${cfg.flow} run is in its plan audit phase: checking the plan against the scope and the safety net before any code is changed.`,
+        description: `Use when a lilcaddie ${cfg.flow} run is in its plan audit phase: checking the plan against the scope and the safety net before any code is changed.`,
         over: {
           purpose:
             'Check that the scope, the safety net and the plan agree, before any code is changed. In this phase you are an auditor, not an author.',
@@ -1460,7 +1460,7 @@ ${cfg.completeExample}
             `It has the sections "Functional checks", "Visual checks", "Integration tests", "${cfg.completeHeading}", and none is empty.`,
             'Every §B-<number>§ id in §scope.md§ appears in §verification.md§.',
             "The project's integration test command exits with code 0, without timing out.",
-            'If §has_ui§ is §true§: at least one real screenshot exists in §{F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. looprig opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.',
+            'If §has_ui§ is §true§: at least one real screenshot exists in §{F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.',
             'At least one evidence record of kind §verification§ was added in this phase.',
           ],
         },
@@ -1505,16 +1505,16 @@ preserving({
   Name: '<Migration name>',
   command: 'migrate',
   commandDescription:
-    'Start a migration, through looprig, guarded by mutation-tested tests',
+    'Start a migration, through lilcaddie, guarded by mutation-tested tests',
   goalWhat: 'what is moving from what to what',
   slugExample: 'moment-to-date-fns',
   description:
     "Move code from one library, framework, version or pattern to another without changing behaviour: scope, investigation, research, impact, tests that pin today's behaviour, mutation testing to prove them, plan, migrate, re-test, review, parity verification, audit.",
   loopDescription:
     'A migration from scope to shipping approval. Behaviour is pinned by tests, and the tests are proven by mutation testing, before anything is moved. Documents live in docs/migrations/<slug>/.',
-  next: 'Start it with: looprig start migration --goal "<from what, to what>"  (or /looprig-migrate <from what, to what> in your harness)',
+  next: 'Start it with: lilcaddie start migration --goal "<from what, to what>"  (or /lilcaddie-migrate <from what, to what> in your harness)',
   scopeDescription:
-    'Use when a looprig migration run is in its scope phase: stating what moves from what to what, and which behaviours must be exactly the same afterwards.',
+    'Use when a lilcaddie migration run is in its scope phase: stating what moves from what to what, and which behaviours must be exactly the same afterwards.',
   scopePurpose:
     'State what is moving, from what to what, and everything that must be exactly the same afterwards. A migration changes how the code is built. It changes nothing a user or a caller can observe.',
   scopeInstructions:
@@ -1575,7 +1575,7 @@ What stays as it is, and anything noticed that is not part of the move.
   changeId: 'migrate',
   changeTitle: 'Migrate',
   changeDescription:
-    'Use when a looprig migration run is in its migrate phase: moving the planned work units to the new library or pattern while every test keeps passing.',
+    'Use when a lilcaddie migration run is in its migrate phase: moving the planned work units to the new library or pattern while every test keeps passing.',
   completeHeading: 'Leftovers',
   completeExample:
     "Searched for §from 'moment'§ in §src/§: none found. §moment§ removed from the dependency list.",
@@ -1594,16 +1594,16 @@ preserving({
   Name: '<Name of the debt>',
   command: 'tech-debt',
   commandDescription:
-    'Start paying down a piece of technical debt, through looprig, guarded by mutation-tested tests',
+    'Start paying down a piece of technical debt, through lilcaddie, guarded by mutation-tested tests',
   goalWhat: 'the debt to pay down',
   slugExample: 'split-order-service',
   description:
     "Pay down technical debt without changing behaviour: scope and the cost of leaving it, investigation, research, impact, tests that pin today's behaviour, mutation testing to prove them, plan, refactor, re-test, review, parity verification, audit.",
   loopDescription:
     'A piece of technical debt from scope to shipping approval. Behaviour is pinned by tests, and the tests are proven by mutation testing, before anything is restructured. Documents live in docs/debt/<slug>/.',
-  next: 'Start it with: looprig start tech-debt --goal "<the debt>"  (or /looprig-tech-debt <the debt> in your harness)',
+  next: 'Start it with: lilcaddie start tech-debt --goal "<the debt>"  (or /lilcaddie-tech-debt <the debt> in your harness)',
   scopeDescription:
-    'Use when a looprig tech-debt run is in its scope phase: stating which debt is being paid down, why now, and which behaviours must be exactly the same afterwards.',
+    'Use when a lilcaddie tech-debt run is in its scope phase: stating which debt is being paid down, why now, and which behaviours must be exactly the same afterwards.',
   scopePurpose:
     'State which debt is being paid down, what it costs to leave it, and everything that must be exactly the same afterwards. This run changes how the code is built. It changes nothing a user or a caller can observe.',
   scopeInstructions:
@@ -1652,7 +1652,7 @@ What stays as it is, and any other debt noticed nearby.
   changeId: 'refactor',
   changeTitle: 'Refactor',
   changeDescription:
-    'Use when a looprig tech-debt run is in its refactor phase: restructuring the planned work units in small steps while every test keeps passing.',
+    'Use when a lilcaddie tech-debt run is in its refactor phase: restructuring the planned work units in small steps while every test keeps passing.',
   completeHeading: 'Improvement',
   completeExample:
     '§OrderService§: 812 lines before, 240 after. Measured with §wc -l§.',

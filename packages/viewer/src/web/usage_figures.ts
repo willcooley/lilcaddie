@@ -1,4 +1,4 @@
-import type {HarnessId} from '@looprig/shared';
+import type {HarnessId} from '@lilcaddie/shared';
 
 import type {UsageView} from '../api.js';
 

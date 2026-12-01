@@ -15,7 +15,7 @@ all take an `EngineContext` (the store, the loops, the policy, the actor).
 | `cursor.ts`        | The compare-and-swap pointer to "where are we"                                                                                    |
 | `runs.ts`          | Start, pause, resume, abort, end; entering a phase                                                                                |
 | `records.ts`       | Evidence, outputs, decisions, human approval                                                                                      |
-| `observe.ts`       | Evidence from a command looprig runs itself; freshness                                                                            |
+| `observe.ts`       | Evidence from a command lilcaddie runs itself; freshness                                                                          |
 | `invariants.ts`    | Project-wide protected files, and the human break-glass                                                                           |
 | `advance.ts`       | Evaluate the gates and invariants, apply the policy                                                                               |
 | `conformance.ts`   | Numbered checks that the record backs what it claims                                                                              |
@@ -89,7 +89,7 @@ crash between steps 3 and 5 leaves the run exactly where it was.
 - **Human-only operations call `assertHuman`.** Approving, rejecting,
   break-glass, re-pinning, and creating, protecting or enrolling a signing
   key refuse to run inside an agent process.
-- **Errors are prompts.** Throw `LooprigError` with a `code` and a `hint` that
+- **Errors are prompts.** Throw `LilCaddieError` with a `code` and a `hint` that
   says what to do next; the agent reads it.
 
 ## Adding an operation

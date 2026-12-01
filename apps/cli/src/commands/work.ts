@@ -2,8 +2,8 @@ import {
   DEFAULT_CLAIM_MINUTES,
   MAX_CLAIM_MINUTES,
   type WorkItem,
-} from '@looprig/core';
-import {oneLine, parseId} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {oneLine, parseId} from '@lilcaddie/shared';
 
 import {
   EXIT_OK,
@@ -72,7 +72,7 @@ const workId = (args: Parsed) =>
 
 export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
   'work add': {
-    usage: 'looprig work add <goal> [--loop <loop>] [--after <work-id>]...',
+    usage: 'lilcaddie work add <goal> [--loop <loop>] [--after <work-id>]...',
     summary:
       'File a piece of work in the queue. --after: it waits until that work is done. Filed by an agent, it is a proposal a person accepts.',
     options: {
@@ -93,14 +93,14 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
         args,
         item,
         item.status === 'proposed'
-          ? `Proposed ${item.id}. Nobody can take it until a person runs: looprig work accept ${item.id}`
+          ? `Proposed ${item.id}. Nobody can take it until a person runs: lilcaddie work accept ${item.id}`
           : `Filed ${item.id}.`
       );
     },
   },
 
   'work list': {
-    usage: 'looprig work list [--ready] [--all] [--limit <n>]',
+    usage: 'lilcaddie work list [--ready] [--all] [--limit <n>]',
     summary:
       'The queue, oldest first. --ready: only what may be claimed now. --all: closed work too.',
     options: {
@@ -137,7 +137,7 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'work accept': {
-    usage: 'looprig work accept <work-id>...',
+    usage: 'lilcaddie work accept <work-id>...',
     summary:
       'Human only. Accept work an agent proposed, so that it may be taken; several ids accept several at once. Read each goal first: it is what the next session is told to do.',
     needs: 'project',
@@ -160,7 +160,7 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'work claim': {
-    usage: 'looprig work claim <work-id> [--by <name>] [--minutes <n>]',
+    usage: 'lilcaddie work claim <work-id> [--by <name>] [--minutes <n>]',
     summary: `Take a piece of ready work, for ${DEFAULT_CLAIM_MINUTES} minutes unless you say (at most ${MAX_CLAIM_MINUTES}). Claim again to keep it longer.`,
     options: {by: {type: 'string'}, minutes: {type: 'string'}},
     needs: 'project',
@@ -178,14 +178,14 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
         `Do it in a checkout of its own, so other work can go on beside it: git worktree add ../${item.id} -b work/${item.id}`
       );
       io.out(
-        `There: looprig start ${item.loop ?? '<loop>'} --goal "<its goal>". When that run has completed here: looprig work done ${item.id} --run <run-id>; done elsewhere, a person runs: looprig work done ${item.id}`
+        `There: lilcaddie start ${item.loop ?? '<loop>'} --goal "<its goal>". When that run has completed here: lilcaddie work done ${item.id} --run <run-id>; done elsewhere, a person runs: lilcaddie work done ${item.id}`
       );
       return EXIT_OK;
     },
   },
 
   'work start': {
-    usage: 'looprig work start <work-id> [--minutes <n>]',
+    usage: 'lilcaddie work start <work-id> [--minutes <n>]',
     summary:
       'Human only. Take a piece of ready work and make the checkout to do it in: a git worktree beside this repository, on a new branch work/<work-id>.',
     options: {minutes: {type: 'string'}},
@@ -205,17 +205,17 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
       io.out(`Made ${started.path} on branch ${started.branch}.`);
       io.out(workLine(started.item));
       io.out(
-        `There: looprig start ${started.item.loop ?? '<loop>'} --goal "<its goal>". Its loops and gates are the ones you agreed to here, so it does not ask for \`looprig trust\` again.`
+        `There: lilcaddie start ${started.item.loop ?? '<loop>'} --goal "<its goal>". Its loops and gates are the ones you agreed to here, so it does not ask for \`lilcaddie trust\` again.`
       );
       io.out(
-        `When the run there has completed: looprig bundle export <run-id> there, then here: looprig work done ${started.item.id} --bundle <file>`
+        `When the run there has completed: lilcaddie bundle export <run-id> there, then here: lilcaddie work done ${started.item.id} --bundle <file>`
       );
       return EXIT_OK;
     },
   },
 
   'work release': {
-    usage: 'looprig work release <work-id> [--note <text>]',
+    usage: 'lilcaddie work release <work-id> [--note <text>]',
     summary: 'Give claimed work back to the queue.',
     options: {note: {type: 'string'}},
     needs: 'project',
@@ -231,7 +231,7 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
 
   'work done': {
     usage:
-      'looprig work done <work-id> [--run <run-id> | --bundle <file>] [--note <text>]',
+      'lilcaddie work done <work-id> [--run <run-id> | --bundle <file>] [--note <text>]',
     summary:
       'Mark work done. --run: a run of this record that completed. --bundle: a run done elsewhere, shown as a bundle that holds. Without either, only a person may.',
     options: {
@@ -279,7 +279,7 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'work drop': {
-    usage: 'looprig work drop <work-id> [--note <text>]',
+    usage: 'lilcaddie work drop <work-id> [--note <text>]',
     summary: 'Human only. Take work off the queue: it will not be done.',
     options: {note: {type: 'string'}},
     needs: 'project',

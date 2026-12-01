@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
 
-import {allowLongTests} from '@looprig/testing';
+import {allowLongTests} from '@lilcaddie/testing';
 
 import {filterOverrides} from './git_filters.js';
 import {
@@ -28,7 +28,7 @@ function git(...args: string[]): string {
 }
 
 beforeAll(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-filters-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-filters-'));
   marker = path.join(root, 'FILTER-RAN');
   git('init', '-q');
   fs.writeFileSync(path.join(root, '.gitignore'), 'FILTER-RAN\n');
@@ -58,7 +58,7 @@ describe('a filter driver the repository defines', () => {
     expect(fs.existsSync(marker)).toBe(true);
   });
 
-  it('is not run by any question looprig asks', () => {
+  it('is not run by any question lilcaddie asks', () => {
     expect(changedWorktreeFiles(root)).toContain('a.txt');
     expect(worktreeFingerprint(root)).toMatch(/^[0-9a-f]{16}$/);
     expect(fs.existsSync(marker)).toBe(false);
@@ -109,7 +109,7 @@ describe('a filter driver the repository defines', () => {
   });
 });
 
-describe('what looprig asks git', () => {
+describe('what lilcaddie asks git', () => {
   it('is one of a few commands that read, named first', () => {
     for (const args of [
       ['ls-files', '--stage', '-z', '--', '.'],

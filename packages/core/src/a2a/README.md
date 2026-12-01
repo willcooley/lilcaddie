@@ -2,7 +2,7 @@
 
 The project's agents, reachable over the
 [Agent2Agent protocol](https://a2a-protocol.org) (v1.0, JSON-RPC) by an agent
-that is not looprig's. Started with `looprig a2a`.
+that is not lilcaddie's. Started with `lilcaddie a2a`.
 
 | Module      | Holds                                                         |
 | ----------- | ------------------------------------------------------------- |
@@ -11,7 +11,7 @@ that is not looprig's. Started with `looprig a2a`.
 The protocol itself is the official SDK's, `@a2a-js/sdk`: its request
 handler, task store, JSON-RPC handler and types. This folder supplies the
 two things it leaves open: what the agent does with a message, and the HTTP
-server (the SDK's own is built on Express, which looprig does not use).
+server (the SDK's own is built on Express, which lilcaddie does not use).
 
 It is not part of the engine's main entry. It is the package's `./a2a`
 entry, and the command loads it only when it runs, so that every other
@@ -20,7 +20,7 @@ command and every hook starts without the protocol library.
 ## What it is a door to
 
 ```
-an outside agent                          looprig
+an outside agent                          lilcaddie
 ────────────────                          ───────
 GET  /agents/codex/.well-known/agent-card.json   → the card: who, where, token needed
 POST /agents/codex   SendMessage "Check line 88" → an agent message  a2a → codex
@@ -44,7 +44,7 @@ POST /agents/codex   SendMessage "Check line 88" → an agent message  a2a → c
   stopped; `REJECTED`, that the message had no text or too much;
   `CANCELED`, that the caller gave up, and the agent is told so.
 - **It needs the hub**, because an answer reaches a waiting task through the
-  hub's stream. `looprig a2a` starts one if none is running and stops it
+  hub's stream. `lilcaddie a2a` starts one if none is running and stops it
   again; it uses one that is already running and leaves it.
 
 ## What keeps it local and narrow
@@ -52,8 +52,8 @@ POST /agents/codex   SendMessage "Check line 88" → an agent message  a2a → c
 - It listens on `127.0.0.1` only, refuses a request whose `Host` is not that
   address, and refuses any request with an `Origin`: no web page is a caller.
 - Every call but reading a card needs a token, kept in
-  `.looprig/state/a2a.json` (not committed) and never printed. Every token
-  is one named caller's (`looprig a2a --caller <name>`, at least one):
+  `.lilcaddie/state/a2a.json` (not committed) and never printed. Every token
+  is one named caller's (`lilcaddie a2a --caller <name>`, at least one):
   there is no token that is everyone's, and the server does not start
   without a caller.
 - A task is kept for the caller whose token sent it: no other caller can
@@ -82,7 +82,7 @@ agent.
   server stopped is gone. Every message it carried is still in the ledger.
 - **Reach an idle agent.** A task waits for the agent's session to be handed
   the message by a hook; a session nobody is using is handed nothing.
-- **Call out.** looprig's agents cannot yet send to an outside A2A agent.
+- **Call out.** lilcaddie's agents cannot yet send to an outside A2A agent.
 - **Offer REST or gRPC**, push notifications, or a signed card.
 
 ## Adding to it

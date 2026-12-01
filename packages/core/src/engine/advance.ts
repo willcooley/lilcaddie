@@ -2,7 +2,7 @@ import * as path from 'node:path';
 
 import {and, asc, desc, eq, gt, max} from 'drizzle-orm';
 import {
-  LooprigError,
+  LilCaddieError,
   assertNever,
   canonicalJson,
   newId,
@@ -10,7 +10,7 @@ import {
   sha256,
   truncate,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {tokensUsed} from '../activity/usage.js';
 import {assertTurn, recordPassed, type OnBehalf} from './roles.js';
 import {type Loop, type Phase} from '../loop/definition.js';
@@ -148,7 +148,7 @@ export async function assertGuardsHold(
   ].filter(blocks);
   const [first] = broken;
   if (first === undefined) return;
-  throw new LooprigError(`Nothing was run: ${first.message}`, {
+  throw new LilCaddieError(`Nothing was run: ${first.message}`, {
     code: 'E_INVALID_INPUT',
     hint: 'Put it right first. A command is observed only on a tree in which nothing the phase protects has been touched, so that its result cannot be of files that were changed for the run and restored after it.',
   });
@@ -302,7 +302,7 @@ export async function advance(
       case 'advance':
       case 'goto':
         if (destination === null || snapshot === null) {
-          throw new LooprigError(
+          throw new LilCaddieError(
             `Decision "${decision.action}" has no destination phase.`,
             {code: 'E_INVARIANT'}
           );

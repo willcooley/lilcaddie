@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   isDirectory,
   isInside,
   lf,
@@ -12,7 +12,7 @@ import {
   stripBom,
   toPosix,
   walkFiles,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {builtInFlowsDir} from './flows.js';
 import {COMMANDS_DIR, SKILLS_DIR} from './sync.js';
@@ -87,7 +87,7 @@ function shippedFiles(): Map<string, string> {
   return files;
 }
 
-const SHOWN_DIR = '.looprig';
+const SHOWN_DIR = '.lilcaddie';
 
 export function userInstallPresent(directory: string): boolean {
   return fs.existsSync(path.join(directory, SHARED_LOCK));
@@ -116,13 +116,13 @@ export function installSharedFiles(
     } else conflicts.push(relative);
   }
   if (conflicts.length > 0) {
-    throw new LooprigError(
-      `Installing would replace ${conflicts.length} file(s) in your home directory that differ from looprig's:\n${conflicts
+    throw new LilCaddieError(
+      `Installing would replace ${conflicts.length} file(s) in your home directory that differ from lilcaddie's:\n${conflicts
         .map(relative => `  ~/${shown(relative)}`)
         .join('\n')}`,
       {
         code: 'E_SYNC_CONFLICT',
-        hint: "They may hold your own changes. Keep them and do nothing, or pass --force to replace them with this looprig's versions. Nothing was written.",
+        hint: "They may hold your own changes. Keep them and do nothing, or pass --force to replace them with this lilcaddie's versions. Nothing was written.",
       }
     );
   }
@@ -246,11 +246,11 @@ export function writeLaunchers(
   const wanted = new Map<string, string>();
   for (const program of programs) {
     if (UNQUOTABLE.test(program.script)) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `The path ${program.script} holds a quote or a percent sign, which a launcher cannot carry safely.`,
         {
           code: 'E_INVALID_INPUT',
-          hint: 'Move looprig to a folder whose path has neither, and install again. Nothing was written.',
+          hint: 'Move lilcaddie to a folder whose path has neither, and install again. Nothing was written.',
         }
       );
     }
@@ -291,7 +291,7 @@ export function removeLaunchers(
   try {
     fs.rmdirSync(directory);
   } catch {
-    // Not there, or it holds something that is not looprig's.
+    // Not there, or it holds something that is not lilcaddie's.
   }
   return removed;
 }

@@ -4,8 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {isLooprigError, parseId, type ErrorCode} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {isLilCaddieError, parseId, type ErrorCode} from '@lilcaddie/shared';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {queryEvents, verifyChain} from '../store/ledger.js';
 import {decisions} from '../store/schema.js';
@@ -16,9 +16,9 @@ let root: string;
 let store: Store;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-retirement-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-retirement-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -59,7 +59,7 @@ describe('a request to retire a memory', () => {
       `Retire this warning (repo), so that no later session is shown it? ${id}: Do not edit the migrations.`
     );
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => {
           agent.approveDecision(asked.id);
         }),
@@ -138,7 +138,7 @@ describe('a request to retire a memory', () => {
     const written = engine.writeMemory({content: 'A lesson.'});
     const id = parseId('memory', written.id);
     const code = (act: () => unknown, expected: ErrorCode): boolean =>
-      isLooprigError(thrownBy(act), expected);
+      isLilCaddieError(thrownBy(act), expected);
 
     expect(
       code(() => engine.requestRetirement(id, '   '), 'E_INVALID_INPUT')

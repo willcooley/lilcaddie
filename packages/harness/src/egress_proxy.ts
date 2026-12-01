@@ -3,7 +3,7 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 import type {Duplex} from 'node:stream';
 
-import {LooprigError, errorChain} from '@looprig/shared';
+import {LilCaddieError, errorChain} from '@lilcaddie/shared';
 
 const HTTPS_PORT = 443;
 const MAX_TUNNELS = 256;
@@ -97,7 +97,7 @@ export async function startEgressProxy(
 ): Promise<EgressProxy> {
   const allow = options.allow.map(entry => entry.toLowerCase());
   if (allow.length === 0) {
-    throw new LooprigError('The proxy was given no host to allow.', {
+    throw new LilCaddieError('The proxy was given no host to allow.', {
       code: 'E_INVALID_INPUT',
       hint: 'A sandbox that should reach nothing is started with --network none.',
     });
@@ -109,7 +109,7 @@ export async function startEgressProxy(
   const refusal = (what: string, why: string): string => {
     if (!said.has(what) && said.size < MAX_REFUSALS_SAID) {
       said.add(what);
-      options.log?.(`looprig proxy: refused ${what}: ${why}`);
+      options.log?.(`lilcaddie proxy: refused ${what}: ${why}`);
     }
     return why;
   };
@@ -231,7 +231,7 @@ export async function startEgressProxy(
       // there is to do about it.
     });
     void connect(request, client, head).catch((error: unknown) => {
-      options.log?.(`looprig proxy: a request failed: ${errorChain(error)}`);
+      options.log?.(`lilcaddie proxy: a request failed: ${errorChain(error)}`);
       client.destroy();
     });
   });
@@ -245,7 +245,7 @@ export async function startEgressProxy(
       });
     });
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `The proxy could not listen on port ${options.port}: ${errorChain(error)}`,
       {
         code: 'E_STORE',

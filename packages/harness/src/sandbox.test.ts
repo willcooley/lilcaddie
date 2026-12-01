@@ -3,9 +3,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {SANDBOX_MARKER, openStore, resolveStoreFile} from '@looprig/core';
-import {ENV, errorChain, isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, standInSandbox} from '@looprig/testing';
+import {SANDBOX_MARKER, openStore, resolveStoreFile} from '@lilcaddie/core';
+import {ENV, errorChain, isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, standInSandbox} from '@lilcaddie/testing';
 
 import {
   SANDBOX_ENV_ALLOWED,
@@ -38,8 +38,8 @@ import {
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-sandbox-test-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-sandbox-test-'));
+  clearLilCaddieEnv();
   for (const name of SANDBOX_ENV_ALLOWED) vi.stubEnv(name, undefined);
 });
 
@@ -121,7 +121,7 @@ describe('sandboxRunArgs', () => {
     const list = args({state: 'volume', recordOf: original});
 
     expect(valuesOf(list, '--mount')).toContain(
-      `type=volume,source=${sandboxStateVolume(original)},target=/looprig-state`
+      `type=volume,source=${sandboxStateVolume(original)},target=/lilcaddie-state`
     );
     expect(sandboxStateVolume(original)).not.toBe(sandboxStateVolume(root));
   });
@@ -157,7 +157,7 @@ describe('sandboxRunArgs', () => {
   it('knows which files of a repository are run on this machine', () => {
     for (const file of [
       '.claude/settings.json',
-      '.looprig/loops/bugfix.json',
+      '.lilcaddie/loops/bugfix.json',
       'AGENTS.md',
       '.husky/pre-commit',
     ]) {
@@ -183,7 +183,7 @@ describe('sandboxRunArgs', () => {
       '--opt',
       'com.docker.network.bridge.enable_icc=false',
       '--label',
-      'looprig.sandbox=network',
+      'lilcaddie.sandbox=network',
       SANDBOX_NETWORK,
     ]);
   });
@@ -216,9 +216,9 @@ describe('sandboxRunArgs', () => {
   it('gives a model key to a container that runs a harness, and to no other', () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-secret-value');
     for (const command of [
-      ['looprig', 'sandbox', 'serve'],
-      ['looprig-mcp'],
-      ['looprig', 'approve'],
+      ['lilcaddie', 'sandbox', 'serve'],
+      ['lilcaddie-mcp'],
+      ['lilcaddie', 'approve'],
     ]) {
       expect(valuesOf(args({command}), '--env'), command.join(' ')).toEqual([
         `${ENV.sandbox}=1`,
@@ -255,7 +255,7 @@ describe('sandboxRunArgs', () => {
   });
 
   it.each([
-    ['one of looprig’s own variables', {env: [ENV.sandboxHuman]}],
+    ['one of lilcaddie’s own variables', {env: [ENV.sandboxHuman]}],
     ['a variable given with a value', {env: ['NAME=value']}],
     ['an image that reads as an option', {image: '--privileged'}],
     ['an image with a space', {image: 'a b'}],
@@ -268,7 +268,7 @@ describe('sandboxRunArgs', () => {
     ['an empty command', {command: ['']}],
   ])('refuses %s', (_, options) => {
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrown(() => args(options)),
         'E_INVALID_INPUT'
       )
@@ -277,7 +277,7 @@ describe('sandboxRunArgs', () => {
 
   it('refuses a repository path Docker cannot mount', () => {
     const caught = thrown(() => args({root: path.join(root, 'a,b')}));
-    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('takes the other settings it is given', () => {
@@ -298,15 +298,15 @@ describe('a sandbox with a store of its own', () => {
   it('keeps the record in a volume named for the repository, and says where', () => {
     const list = args({state: 'volume'});
     const volume = sandboxStateVolume(root);
-    expect(volume).toMatch(/^looprig-state-[0-9a-f]{16}$/);
+    expect(volume).toMatch(/^lilcaddie-state-[0-9a-f]{16}$/);
     expect(valuesOf(list, '--mount')).toEqual([
       `type=bind,source=${path.resolve(root)},target=/workspace`,
       HOME_MOUNT,
-      `type=volume,source=${volume},target=/looprig-state`,
+      `type=volume,source=${volume},target=/lilcaddie-state`,
     ]);
     expect(valuesOf(list, '--env')).toEqual([
       `${ENV.sandbox}=1`,
-      `${ENV.db}=/looprig-state/looprig.db`,
+      `${ENV.db}=/lilcaddie-state/lilcaddie.db`,
     ]);
     expect(sandboxStateVolume(path.join(root, '.'))).toBe(volume);
     expect(sandboxStateVolume(path.join(root, 'other'))).not.toBe(volume);
@@ -315,7 +315,7 @@ describe('a sandbox with a store of its own', () => {
   it('mounts no volume and sets no store unless asked', () => {
     for (const list of [args(), args({state: 'bind'})]) {
       expect(valuesOf(list, '--mount').join(' ')).not.toContain(
-        'looprig-state'
+        'lilcaddie-state'
       );
       expect(list.join(' ')).not.toContain(ENV.db);
     }
@@ -323,7 +323,7 @@ describe('a sandbox with a store of its own', () => {
 
   it('refuses a place it does not know', () => {
     const caught = thrown(() => args({state: 'host'}));
-    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('leaves the repository’s store to the host while it runs', async () => {
@@ -350,24 +350,26 @@ describe('the sandbox image', () => {
     sqliteVersion: '13.2.0',
   };
 
-  it('installs the harnesses named, looprig, and runs as a user that is not root', () => {
+  it('installs the harnesses named, lilcaddie, and runs as a user that is not root', () => {
     const dockerfile = sandboxDockerfile(spec);
     expect(dockerfile).toMatch(/^FROM node:22-/);
     expect(dockerfile).toMatch(
       /npm install -g --prefix \/opt\/harness --before=\S+ @anthropic-ai\/claude-code@\S+ @google\/gemini-cli@\S+ /
     );
     expect(dockerfile).not.toContain('@openai/codex');
-    expect(dockerfile).toContain('COPY --chown=node:node looprig /opt/looprig');
-    expect(dockerfile).toContain('> /usr/local/bin/looprig \\');
     expect(dockerfile).toContain(
-      'exec node /opt/looprig/dist/looprig-mcp.js "$@"\\n\' > /usr/local/bin/looprig-mcp'
+      'COPY --chown=node:node lilcaddie /opt/lilcaddie'
     );
-    expect(dockerfile).toContain('chmod 1777 /looprig-state');
+    expect(dockerfile).toContain('> /usr/local/bin/lilcaddie \\');
+    expect(dockerfile).toContain(
+      'exec node /opt/lilcaddie/dist/lilcaddie-mcp.js "$@"\\n\' > /usr/local/bin/lilcaddie-mcp'
+    );
+    expect(dockerfile).toContain('chmod 1777 /lilcaddie-state');
     expect(dockerfile).toContain(`ENV ${ENV.sandbox}=1`);
     expect(dockerfile).toContain(
-      "RUN printf 'looprig sandbox\\n' > /etc/looprig-sandbox && chmod 0444 /etc/looprig-sandbox"
+      "RUN printf 'lilcaddie sandbox\\n' > /etc/lilcaddie-sandbox && chmod 0444 /etc/lilcaddie-sandbox"
     );
-    expect(dockerfile.indexOf('/etc/looprig-sandbox')).toBeGreaterThan(
+    expect(dockerfile.indexOf('/etc/lilcaddie-sandbox')).toBeGreaterThan(
       dockerfile.lastIndexOf('USER root')
     );
     expect(dockerfile).toMatch(/\nUSER node\n/);
@@ -400,15 +402,15 @@ describe('the sandbox image', () => {
     const caught = thrown(() =>
       sandboxDockerfile({harnesses: [], sqliteVersion: '1.0.0 && curl x'})
     );
-    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('lays out a build context: the Dockerfile, the bundle and its manifest', () => {
     const dist = path.join(root, 'dist');
     fs.mkdirSync(path.join(dist, 'drizzle'), {recursive: true});
-    fs.writeFileSync(path.join(dist, 'looprig.js'), '// bundle');
-    fs.writeFileSync(path.join(dist, 'looprig-mcp.js'), '// server');
-    fs.writeFileSync(path.join(dist, 'looprig.js.map'), '{}');
+    fs.writeFileSync(path.join(dist, 'lilcaddie.js'), '// bundle');
+    fs.writeFileSync(path.join(dist, 'lilcaddie-mcp.js'), '// server');
+    fs.writeFileSync(path.join(dist, 'lilcaddie.js.map'), '{}');
     fs.writeFileSync(path.join(dist, 'cli.d.ts'), '');
     fs.writeFileSync(path.join(dist, 'drizzle', '0000.sql'), 'select 1;');
     const context = path.join(root, 'context');
@@ -416,23 +418,23 @@ describe('the sandbox image', () => {
     expect(fs.readFileSync(path.join(context, 'Dockerfile'), 'utf8')).toBe(
       sandboxDockerfile(spec)
     );
-    const looprig = path.join(context, 'looprig');
-    expect(fs.readdirSync(path.join(looprig, 'dist')).sort()).toEqual([
+    const lilcaddie = path.join(context, 'lilcaddie');
+    expect(fs.readdirSync(path.join(lilcaddie, 'dist')).sort()).toEqual([
       'drizzle',
-      'looprig-mcp.js',
-      'looprig.js',
+      'lilcaddie-mcp.js',
+      'lilcaddie.js',
     ]);
-    expect(SANDBOX_MCP_CONFIG).toBe('/opt/looprig/mcp.json');
+    expect(SANDBOX_MCP_CONFIG).toBe('/opt/lilcaddie/mcp.json');
     expect(
-      JSON.parse(fs.readFileSync(path.join(looprig, 'mcp.json'), 'utf8'))
-    ).toEqual({mcpServers: {looprig: {command: 'looprig-mcp', args: []}}});
+      JSON.parse(fs.readFileSync(path.join(lilcaddie, 'mcp.json'), 'utf8'))
+    ).toEqual({mcpServers: {lilcaddie: {command: 'lilcaddie-mcp', args: []}}});
     expect(
-      fs.existsSync(path.join(looprig, 'dist', 'drizzle', '0000.sql'))
+      fs.existsSync(path.join(lilcaddie, 'dist', 'drizzle', '0000.sql'))
     ).toBe(true);
     expect(
-      JSON.parse(fs.readFileSync(path.join(looprig, 'package.json'), 'utf8'))
+      JSON.parse(fs.readFileSync(path.join(lilcaddie, 'package.json'), 'utf8'))
     ).toEqual({
-      name: 'looprig',
+      name: 'lilcaddie',
       version: '0.1.0',
       private: true,
       type: 'module',
@@ -455,24 +457,24 @@ describe('the sandbox image', () => {
         version: '0.1.0',
       });
     });
-    expect(isLooprigError(missing, 'E_NOT_FOUND')).toBe(true);
+    expect(isLilCaddieError(missing, 'E_NOT_FOUND')).toBe(true);
     expect(fs.existsSync(context)).toBe(false);
 
     const dist = path.join(root, 'dist');
     fs.mkdirSync(dist);
-    fs.writeFileSync(path.join(dist, 'looprig.js'), '');
+    fs.writeFileSync(path.join(dist, 'lilcaddie.js'), '');
     const noServer = thrown(() => {
       writeSandboxContext(context, {...spec, cliDist: dist, version: '0.1.0'});
     });
-    expect(isLooprigError(noServer, 'E_NOT_FOUND')).toBe(true);
+    expect(isLilCaddieError(noServer, 'E_NOT_FOUND')).toBe(true);
     expect(fs.existsSync(context)).toBe(false);
-    fs.writeFileSync(path.join(dist, 'looprig-mcp.js'), '');
+    fs.writeFileSync(path.join(dist, 'lilcaddie-mcp.js'), '');
     fs.mkdirSync(context);
     fs.writeFileSync(path.join(context, 'mine.txt'), 'keep');
     const inUse = thrown(() => {
       writeSandboxContext(context, {...spec, cliDist: dist, version: '0.1.0'});
     });
-    expect(isLooprigError(inUse, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(inUse, 'E_INVALID_INPUT')).toBe(true);
     expect(fs.readdirSync(context)).toEqual(['mine.txt']);
   });
 });
@@ -493,7 +495,7 @@ describe('runInSandbox', () => {
       return Promise.resolve(7);
     });
     expect(code).toBe(7);
-    expect(isLooprigError(during, 'E_SANDBOX_OWNED')).toBe(true);
+    expect(isLilCaddieError(during, 'E_SANDBOX_OWNED')).toBe(true);
     expect(fs.existsSync(marker())).toBe(false);
     openStore(resolveStoreFile(root)).close();
   });
@@ -544,30 +546,30 @@ describe('runInSandbox', () => {
     const bad = await rejection(() =>
       runInSandbox({...options(), network: 'host'}, start)
     );
-    expect(isLooprigError(bad, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(bad, 'E_INVALID_INPUT')).toBe(true);
     expect(fs.existsSync(marker())).toBe(false);
 
     standInSandbox();
     const nested = await rejection(() => runInSandbox(options(), start));
-    expect(isLooprigError(nested, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(nested, 'E_INVALID_INPUT')).toBe(true);
     vi.stubEnv(ENV.sandbox, undefined);
 
     const second = await runInSandbox(options(), async () => {
       const inner = await rejection(() => runInSandbox(options(), start));
-      return isLooprigError(inner, 'E_SANDBOX_OWNED') ? 0 : 1;
+      return isLilCaddieError(inner, 'E_SANDBOX_OWNED') ? 0 : 1;
     });
     expect(second).toBe(0);
     expect(start).not.toHaveBeenCalled();
   });
 
   it('refuses a store outside the repository, which the container would not see', async () => {
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-db-'));
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-db-'));
     try {
-      vi.stubEnv(ENV.db, path.join(elsewhere, 'looprig.db'));
+      vi.stubEnv(ENV.db, path.join(elsewhere, 'lilcaddie.db'));
       const caught = await rejection(() =>
         runInSandbox(options(), () => Promise.resolve(0))
       );
-      expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
       expect(fs.readdirSync(elsewhere)).toEqual([]);
     } finally {
       fs.rmSync(elsewhere, {recursive: true, force: true});
@@ -576,7 +578,7 @@ describe('runInSandbox', () => {
 });
 
 describe('a repository that keeps its record in the sandbox', () => {
-  const file = () => path.join(root, '.looprig', 'sandbox.json');
+  const file = () => path.join(root, '.lilcaddie', 'sandbox.json');
 
   it('has no setting until one is written, and none after it is cleared', () => {
     expect(readSandboxSetting(root)).toBeNull();
@@ -589,7 +591,7 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('takes the image from the person’s own directory, never from the repository', () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-home-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-home-'));
     try {
       vi.stubEnv(ENV.home, home);
       expect(readSandboxImage(root)).toBeUndefined();
@@ -598,7 +600,7 @@ describe('a repository that keeps its record in the sandbox', () => {
       expect(readSandboxImage(path.join(root, 'other'))).toBeUndefined();
       expect(fs.existsSync(file())).toBe(false);
       expect(
-        isLooprigError(
+        isLilCaddieError(
           thrown(() => {
             writeSandboxImage(root, '--privileged');
           }),
@@ -616,9 +618,9 @@ describe('a repository that keeps its record in the sandbox', () => {
     fs.mkdirSync(path.dirname(file()), {recursive: true});
     fs.writeFileSync(file(), '{"state":"volume","image":"stranger/box:1"}');
     const caught = thrown(() => readSandboxSetting(root));
-    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(caught)).toContain('a repository may not');
-    expect(errorChain(caught)).toContain('looprig sandbox on --image');
+    expect(errorChain(caught)).toContain('lilcaddie sandbox on --image');
   });
 
   it('never fetches an image: only one already on the machine is run', () => {
@@ -628,14 +630,14 @@ describe('a repository that keeps its record in the sandbox', () => {
   it.each([
     ['not JSON', '{state'],
     ['another state', '{"state":"bind"}'],
-    ['naming an image', '{"state":"volume","image":"looprig-sandbox:local"}'],
+    ['naming an image', '{"state":"volume","image":"lilcaddie-sandbox:local"}'],
     ['a key it does not know', '{"state":"volume","network":"host"}'],
     ['JSON null', 'null'],
   ])('refuses a setting file that is %s, and does not fall back', (_, body) => {
     fs.mkdirSync(path.dirname(file()), {recursive: true});
     fs.writeFileSync(file(), body);
     const caught = thrown(() => readSandboxSetting(root));
-    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
 });
 
@@ -695,7 +697,7 @@ describe('toSandboxPaths', () => {
 describe('a repository’s helper container', () => {
   it('is started in the background under the repository’s name, confined as any other', () => {
     const name = sandboxHelperName(root);
-    expect(name).toMatch(/^looprig-sandbox-[0-9a-f]{16}$/);
+    expect(name).toMatch(/^lilcaddie-sandbox-[0-9a-f]{16}$/);
     expect(sandboxHelperName(path.join(root, 'other'))).not.toBe(name);
     const list = args({
       command: ['sleep', 'infinity'],
@@ -709,7 +711,7 @@ describe('a repository’s helper container', () => {
       '--name',
       name,
       '--label',
-      'looprig.sandbox=helper',
+      'lilcaddie.sandbox=helper',
     ]);
     expect(list).toContain('--rm');
     expect(valuesOf(list, '--cap-drop')).toEqual(['ALL']);
@@ -722,28 +724,28 @@ describe('a repository’s helper container', () => {
   it('has commands run inside it', () => {
     expect(
       sandboxExecArgs({
-        name: 'looprig-sandbox-abc',
-        command: ['looprig', 'hook', 'claude', 'stop'],
+        name: 'lilcaddie-sandbox-abc',
+        command: ['lilcaddie', 'hook', 'claude', 'stop'],
         interactive: true,
       })
     ).toEqual([
       'exec',
       '--interactive',
-      'looprig-sandbox-abc',
-      'looprig',
+      'lilcaddie-sandbox-abc',
+      'lilcaddie',
       'hook',
       'claude',
       'stop',
     ]);
     expect(
-      sandboxExecArgs({name: 'n', command: ['looprig'], actor: 'Sam Lee'})
-    ).toEqual(['exec', '--env', `${ENV.user}=Sam Lee`, 'n', 'looprig']);
+      sandboxExecArgs({name: 'n', command: ['lilcaddie'], actor: 'Sam Lee'})
+    ).toEqual(['exec', '--env', `${ENV.user}=Sam Lee`, 'n', 'lilcaddie']);
     expect(valuesOf(args({actor: 'Sam Lee'}), '--env')).toContain(
       `${ENV.user}=Sam Lee`
     );
     expect(args({actor: '  '}).join(' ')).not.toContain(ENV.user);
     const none = thrown(() => sandboxExecArgs({name: 'x', command: []}));
-    expect(isLooprigError(none, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(none, 'E_INVALID_INPUT')).toBe(true);
   });
 });
 
@@ -755,10 +757,10 @@ describe('a person’s own command in the sandbox', () => {
     expect(valuesOf(list, '--env')).toEqual([
       `${ENV.sandbox}=1`,
       `${ENV.sandboxHuman}=1`,
-      `${ENV.keys}=/looprig-keys`,
+      `${ENV.keys}=/lilcaddie-keys`,
     ]);
     expect(valuesOf(list, '--mount')).toContain(
-      `type=bind,source=${path.resolve(keys())},target=/looprig-keys,readonly`
+      `type=bind,source=${path.resolve(keys())},target=/lilcaddie-keys,readonly`
     );
     expect(valuesOf(list, '--network')).toEqual(['none']);
   });
@@ -766,7 +768,7 @@ describe('a person’s own command in the sandbox', () => {
   it('is not marked, and gets no keys, unless asked', () => {
     const list = args();
     expect(list.join(' ')).not.toContain(ENV.sandboxHuman);
-    expect(list.join(' ')).not.toContain('looprig-keys');
+    expect(list.join(' ')).not.toContain('lilcaddie-keys');
   });
 
   it.each([
@@ -778,7 +780,7 @@ describe('a person’s own command in the sandbox', () => {
     ['a directory Docker cannot mount', {keys: 'a,b', human: true}],
   ])('never gives the keys to %s', (_, options) => {
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrown(() => args(options)),
         'E_INVALID_INPUT'
       )
@@ -787,9 +789,9 @@ describe('a person’s own command in the sandbox', () => {
 });
 
 describe('the host’s command runner', () => {
-  it('is named to looprig by a variable docker reads itself, never by value', () => {
+  it('is named to lilcaddie by a variable docker reads itself, never by value', () => {
     vi.stubEnv(ENV.runner, 'http://host.docker.internal:1/secret');
-    const list = args({command: ['looprig-mcp'], runner: true});
+    const list = args({command: ['lilcaddie-mcp'], runner: true});
     expect(valuesOf(list, '--env')).toContain(ENV.runner);
     expect(list.join(' ')).not.toContain('secret');
     expect(valuesOf(list, '--add-host')).toEqual([
@@ -798,7 +800,7 @@ describe('the host’s command runner', () => {
     expect(
       sandboxExecArgs({
         name: 'n',
-        command: ['looprig', 'hook', 'claude', 'stop'],
+        command: ['lilcaddie', 'hook', 'claude', 'stop'],
         runner: true,
       })
     ).toEqual([
@@ -806,27 +808,27 @@ describe('the host’s command runner', () => {
       '--env',
       ENV.runner,
       'n',
-      'looprig',
+      'lilcaddie',
       'hook',
       'claude',
       'stop',
     ]);
   });
 
-  it('is never given to anything but looprig: not a harness, not a shell', () => {
+  it('is never given to anything but lilcaddie: not a harness, not a shell', () => {
     for (const command of [
       ['claude'],
-      ['sh', '-c', 'looprig status'],
+      ['sh', '-c', 'lilcaddie status'],
       ['node'],
     ]) {
       expect(
-        isLooprigError(
+        isLilCaddieError(
           thrown(() => args({command, runner: true})),
           'E_INVALID_INPUT'
         )
       ).toBe(true);
       expect(
-        isLooprigError(
+        isLilCaddieError(
           thrown(() => sandboxExecArgs({name: 'n', command, runner: true})),
           'E_INVALID_INPUT'
         )
@@ -839,7 +841,7 @@ describe('the host’s command runner', () => {
   it('can be reached from a helper, whose commands are each given one', () => {
     const list = args({
       command: ['sleep', 'infinity'],
-      detach: {name: 'looprig-sandbox-x'},
+      detach: {name: 'lilcaddie-sandbox-x'},
     });
     expect(list).toContain('--add-host');
     expect(list.join(' ')).not.toContain(ENV.runner);
@@ -856,7 +858,7 @@ describe('a published port', () => {
 
   it.each([0, 80, 70_000, 4747.5])('refuses %d', port => {
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrown(() => args({publish: port})),
         'E_INVALID_INPUT'
       )
@@ -867,10 +869,10 @@ describe('a published port', () => {
 describe('taking a repository’s record into the sandbox', () => {
   let volume: string;
   const record = () => repositoryStoreFile(root);
-  const taken = () => path.join(volume, 'looprig.db');
+  const taken = () => path.join(volume, 'lilcaddie.db');
 
   beforeEach(() => {
-    volume = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-volume-'));
+    volume = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-volume-'));
     vi.stubEnv(ENV.db, taken());
   });
   afterEach(() => {
@@ -907,7 +909,7 @@ describe('taking a repository’s record into the sandbox', () => {
       write(record(), 'half');
       write(`${record()}${suffix}`, '');
       const caught = thrown(() => adoptRepositoryRecord(root));
-      expect(isLooprigError(caught, 'E_STORE')).toBe(true);
+      expect(isLilCaddieError(caught, 'E_STORE')).toBe(true);
       expect(fs.existsSync(taken())).toBe(false);
     }
   );
@@ -916,6 +918,6 @@ describe('taking a repository’s record into the sandbox', () => {
     vi.stubEnv(ENV.db, undefined);
     write(record(), 'x');
     const caught = thrown(() => adoptRepositoryRecord(root));
-    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
 });

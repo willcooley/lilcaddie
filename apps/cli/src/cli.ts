@@ -11,21 +11,21 @@ import {
   signingKeyLocked,
   trustProblem,
   type Signer,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
   readSandboxImage,
   readSandboxSetting,
   toSandboxPaths,
-} from '@looprig/harness';
+} from '@lilcaddie/harness';
 import {
   ENV,
-  LooprigError,
+  LilCaddieError,
   agentEnvMarker,
   assertNever,
   envFlag,
   errorChain,
   inSandbox,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {
   EXIT_ERROR,
   EXIT_OK,
@@ -78,7 +78,7 @@ const GROUPS: ReadonlyArray<
   readonly [title: string, commands: Readonly<Record<string, Command>>]
 > = [
   [
-    'Install looprig, set a repository up, and keep both working',
+    'Install lilcaddie, set a repository up, and keep both working',
     {
       ...INSTALL_COMMANDS,
       ...SETUP_COMMANDS,
@@ -169,24 +169,24 @@ function cliVersion(): string {
 }
 
 function help(io: CliIo): void {
-  io.out('looprig — loops, gates and memory for coding agents');
+  io.out('lilcaddie — loops, gates and memory for coding agents');
   io.out('');
   io.out('Start here:');
   io.out(
-    '  looprig install                    install looprig for you, in every repository'
+    '  lilcaddie install                    install lilcaddie for you, in every repository'
   );
   io.out(
-    '  looprig demo                       see a loop run, in a temporary folder'
+    '  lilcaddie demo                       see a loop run, in a temporary folder'
   );
-  io.out('  looprig setup                      set this repository up');
-  io.out('  looprig doctor                     check it is set up to work');
-  io.out('  looprig start <loop> --goal "…"    start a piece of work');
+  io.out('  lilcaddie setup                      set this repository up');
+  io.out('  lilcaddie doctor                     check it is set up to work');
+  io.out('  lilcaddie start <loop> --goal "…"    start a piece of work');
   io.out(
-    '  looprig status                     where it stands, and what to do now'
+    '  lilcaddie status                     where it stands, and what to do now'
   );
-  io.out('  looprig view                       watch it in a browser');
+  io.out('  lilcaddie view                       watch it in a browser');
   io.out(
-    '  looprig ask "<question>"           how to do something with looprig'
+    '  lilcaddie ask "<question>"           how to do something with lilcaddie'
   );
   const width = Math.max(...Object.keys(COMMANDS).map(name => name.length));
   const plumbing: string[] = [];
@@ -205,12 +205,12 @@ function help(io: CliIo): void {
   if (plumbing.length > 0) {
     io.out('');
     io.out(
-      `Run by a harness or by looprig itself, not by you: ${plumbing.join(', ')}.`
+      `Run by a harness or by lilcaddie itself, not by you: ${plumbing.join(', ')}.`
     );
   }
   io.out('');
   io.out(
-    'looprig <command> --help shows a command’s usage; looprig --version, the version.'
+    'lilcaddie <command> --help shows a command’s usage; lilcaddie --version, the version.'
   );
   io.out(
     'Exit codes: 0 ok · 1 error · 2 not yet (gates failing, not advanced).'
@@ -256,8 +256,8 @@ export async function runCli(
   let ended: Ended;
   if (found === null) {
     const message = `unknown command "${argv.slice(0, 2).join(' ')}".`;
-    io.err(`looprig: ${message}`);
-    io.err('Run `looprig help` for the list of commands.');
+    io.err(`lilcaddie: ${message}`);
+    io.err('Run `lilcaddie help` for the list of commands.');
     ended = {
       code: EXIT_ERROR,
       failure: {errorCode: undefined, errorMessage: message},
@@ -284,7 +284,7 @@ export async function runCli(
       `cli:${whoami()}`
     );
     if (!outcome.recorded && !outcome.noProject) {
-      io.err(`looprig: this command was not recorded: ${outcome.problem}`);
+      io.err(`lilcaddie: this command was not recorded: ${outcome.problem}`);
     }
   }
   return ended.code;
@@ -342,7 +342,7 @@ const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
 ]);
 
 const TRUST_HINT =
-  'A person reads what its loops and gates would run, then runs `looprig trust` in their own terminal.';
+  'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.';
 
 async function runInItsSandbox(
   found: {name: string; command: Command; rest: string[]},
@@ -356,7 +356,7 @@ async function runInItsSandbox(
     project = sandboxedProject(io);
   } catch (error) {
     if (!isHook) throw error;
-    io.err(`looprig: ${errorChain(error)}`);
+    io.err(`lilcaddie: ${errorChain(error)}`);
     return EXIT_OK;
   }
   if (project === null || io.inSandbox === undefined) return undefined;
@@ -365,10 +365,10 @@ async function runInItsSandbox(
     const problem = trustProblem(project.root);
     if (problem !== null) {
       if (isHook) {
-        io.err(`looprig: the hook did nothing. ${problem} ${TRUST_HINT}`);
+        io.err(`lilcaddie: the hook did nothing. ${problem} ${TRUST_HINT}`);
         return EXIT_OK;
       }
-      throw new LooprigError(`Nothing was run. ${problem}`, {
+      throw new LilCaddieError(`Nothing was run. ${problem}`, {
         code: 'E_UNTRUSTED',
         hint: TRUST_HINT,
       });
@@ -389,7 +389,7 @@ async function runInItsSandbox(
     });
   } catch (error) {
     io.err(
-      `looprig: the hook could not run in the sandbox: ${errorChain(error)}`
+      `lilcaddie: the hook could not run in the sandbox: ${errorChain(error)}`
     );
   }
   return EXIT_OK;
@@ -422,8 +422,8 @@ async function execute(
       return {code: EXIT_OK, record: false};
     }
     if (isHumanOnly(command) && io.attended !== true) {
-      throw new LooprigError(
-        `\`looprig ${found.name}\` is for a person, and nobody is at a terminal here.`,
+      throw new LilCaddieError(
+        `\`lilcaddie ${found.name}\` is for a person, and nobody is at a terminal here.`,
         {
           code: 'E_HUMAN_ONLY',
           hint: 'If you are an agent: say what needs doing and end your turn; the person runs this themselves. If you are the person: run it in your own terminal, not through a pipe or a script.',
@@ -464,11 +464,11 @@ async function execute(
     }
   } catch (error) {
     if (error instanceof UsageError) {
-      io.err(`looprig: ${error.message}`);
+      io.err(`lilcaddie: ${error.message}`);
       io.err(`usage: ${command.usage}`);
     } else {
       const said = errorChain(error);
-      io.err(`looprig: ${found.name === 'hook' ? said : forTerminal(said)}`);
+      io.err(`lilcaddie: ${found.name === 'hook' ? said : forTerminal(said)}`);
     }
     const failure = describeFailure(error);
     if (command.json === true && found.rest.includes(`--${JSON_OPTION}`)) {

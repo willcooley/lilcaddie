@@ -3,14 +3,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV} from '@looprig/shared';
+import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   exitWith,
   printThenExit,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -20,8 +20,8 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-assurance-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-assurance-'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -29,14 +29,14 @@ afterEach(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 const write = (relative: string, content: unknown): void => {
   writeFixture(root, relative, content);
 };
 
 function writeObservedProject(): void {
-  write('.looprig/loops/tested.json', {
+  write('.lilcaddie/loops/tested.json', {
     name: 'tested',
     phases: [
       {
@@ -62,10 +62,10 @@ describe('trust', () => {
     runIn(root, argv, undefined, undefined, undefined, true, true);
 
   it('is what lets a repository’s gates run, and only a person gives it', async () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-home-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-home-'));
     try {
       vi.stubEnv(ENV.home, home);
-      write('.looprig/loops/build.json', {
+      write('.lilcaddie/loops/build.json', {
         name: 'build',
         phases: [
           {id: 'work', gates: [{type: 'command', run: 'echo ran> RAN'}]},
@@ -78,7 +78,7 @@ describe('trust', () => {
         const refused = await asShipped(...argv);
         expect(refused.code, argv.join(' ')).toBe(EXIT_ERROR);
         expect(refused.err).toContain('Nothing was run.');
-        expect(refused.err).toContain('looprig trust');
+        expect(refused.err).toContain('lilcaddie trust');
       }
       expect(ran()).toBe(false);
 
@@ -90,19 +90,19 @@ describe('trust', () => {
       vi.stubEnv(ENV.sandbox, '1');
       const pretending = await asShipped('advance');
       expect(pretending.code).toBe(EXIT_ERROR);
-      expect(pretending.err).toContain('looprig trust');
+      expect(pretending.err).toContain('lilcaddie trust');
       expect(ran()).toBe(false);
       vi.stubEnv(ENV.sandbox, undefined);
 
       const agreed = await asShipped('trust');
       expect(agreed.code).toBe(EXIT_OK);
       expect(agreed.out).toContain('build / work: runs `echo ran> RAN`');
-      expect(agreed.out).toContain('.looprig/loops/build.json');
+      expect(agreed.out).toContain('.lilcaddie/loops/build.json');
       const advanced = await asShipped('advance');
       expect(advanced.out).toMatch(/^completed:/);
       expect(ran()).toBe(true);
 
-      write('.looprig/loops/build.json', {
+      write('.lilcaddie/loops/build.json', {
         name: 'build',
         phases: [{id: 'work', gates: [{type: 'command', run: exitWith(0)}]}],
       });
@@ -121,12 +121,12 @@ describe('a command only a person may run', () => {
     runIn(root, argv, undefined, undefined, undefined, true);
 
   it('is refused where nobody is at a terminal, whatever the environment says', async () => {
-    write('.looprig/loops/ship.json', {
+    write('.lilcaddie/loops/ship.json', {
       name: 'ship',
       phases: [{id: 'ship', gates: [{type: 'approval'}]}],
     });
-    await looprig('start', 'ship');
-    await looprig('advance');
+    await lilcaddie('start', 'ship');
+    await lilcaddie('advance');
     for (const argv of [
       ['approve'],
       ['break-glass', '--reason', 'An agent would like the rule set aside.'],
@@ -147,10 +147,10 @@ describe('a command only a person may run', () => {
         /nobody is at a terminal|Nobody is at a terminal/
       );
     }
-    const status = await looprig('status');
+    const status = await lilcaddie('status');
     expect(status.out).toContain('its run is escalated');
     expect(
-      (await looprig('ledger', '--kind', 'approval.granted')).out
+      (await lilcaddie('ledger', '--kind', 'approval.granted')).out
     ).not.toContain('approval.granted');
     expect((await piped('status')).code).toBe(EXIT_OK);
   });
@@ -159,10 +159,10 @@ describe('a command only a person may run', () => {
 describe('observe', () => {
   it('runs the command after --, records what it did, and satisfies the gate', async () => {
     writeObservedProject();
-    await looprig('start', 'tested');
-    expect((await looprig('advance')).code).toBe(EXIT_NOT_YET);
+    await lilcaddie('start', 'tested');
+    expect((await lilcaddie('advance')).code).toBe(EXIT_NOT_YET);
 
-    const seen = await looprig(
+    const seen = await lilcaddie(
       'observe',
       '--kind',
       'test-run',
@@ -173,15 +173,15 @@ describe('observe', () => {
     expect(seen.out).toContain('all good');
     expect(seen.out).toMatch(/Recorded "test-run" evidence #\d+: exited 0\./);
 
-    const advanced = await looprig('advance');
+    const advanced = await lilcaddie('advance');
     expect(advanced.code).toBe(EXIT_OK);
     expect(advanced.out).toMatch(/^completed:/);
   });
 
   it('records a failing command as failing, and exits "not yet"', async () => {
     writeObservedProject();
-    await looprig('start', 'tested');
-    const seen = await looprig(
+    await lilcaddie('start', 'tested');
+    const seen = await lilcaddie(
       'observe',
       '--kind',
       'test-run',
@@ -190,18 +190,18 @@ describe('observe', () => {
     );
     expect(seen.code).toBe(EXIT_NOT_YET);
     expect(seen.out).toMatch(/exited 4\./);
-    const advanced = await looprig('advance');
+    const advanced = await lilcaddie('advance');
     expect(advanced.code).toBe(EXIT_NOT_YET);
     expect(advanced.out).toContain('1 did not exit 0');
   });
 
   it('asks for a kind and a command', async () => {
     writeObservedProject();
-    await looprig('start', 'tested');
-    const noKind = await looprig('observe', '--', 'echo', 'x');
+    await lilcaddie('start', 'tested');
+    const noKind = await lilcaddie('observe', '--', 'echo', 'x');
     expect(noKind.code).toBe(EXIT_ERROR);
     expect(noKind.err).toContain('Missing --kind');
-    const noCommand = await looprig('observe', '--kind', 'test-run');
+    const noCommand = await lilcaddie('observe', '--kind', 'test-run');
     expect(noCommand.code).toBe(EXIT_ERROR);
     expect(noCommand.err).toContain('Missing the command to run');
   });
@@ -209,7 +209,7 @@ describe('observe', () => {
 
 describe('check and advance', () => {
   it('mark a gate that is only observed, and one that could not be judged', async () => {
-    write('.looprig/loops/mixed.json', {
+    write('.lilcaddie/loops/mixed.json', {
       name: 'mixed',
       phases: [
         {
@@ -226,8 +226,8 @@ describe('check and advance', () => {
         },
       ],
     });
-    await looprig('start', 'mixed');
-    const checked = await looprig('check');
+    await lilcaddie('start', 'mixed');
+    const checked = await lilcaddie('check');
     expect(checked.code).toBe(EXIT_NOT_YET);
     expect(checked.out).toMatch(
       /^~ file:TRIAL \(observed only, does not block\)/m
@@ -236,40 +236,40 @@ describe('check and advance', () => {
       /^\? evidence:test-run \(could not be judged\)/m
     );
 
-    const advanced = await looprig('advance');
+    const advanced = await lilcaddie('advance');
     expect(advanced.code).toBe(EXIT_NOT_YET);
     expect(advanced.out).toMatch(/^escalated: A gate could not be judged/);
   });
 
   it('pass a phase whose only failing gate is observed', async () => {
-    write('.looprig/loops/trial.json', {
+    write('.lilcaddie/loops/trial.json', {
       name: 'trial',
       phases: [
         {id: 'work', gates: [{type: 'file', path: 'TRIAL', mode: 'observe'}]},
       ],
     });
-    await looprig('start', 'trial');
-    expect((await looprig('check')).code).toBe(EXIT_OK);
-    expect((await looprig('advance')).out).toMatch(/^completed:/);
+    await lilcaddie('start', 'trial');
+    expect((await lilcaddie('check')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('advance')).out).toMatch(/^completed:/);
   });
 });
 
 describe('break-glass', () => {
   function writeGuardedProject(): void {
     write('.env', 'SECRET=1\n');
-    write('.looprig/config.json', {invariants: {protect: ['.env']}});
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    write('.lilcaddie/config.json', {invariants: {protect: ['.env']}});
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
   }
 
   it('lets a person allow a change to an invariant file, with a reason', async () => {
     writeGuardedProject();
-    await looprig('start', 'work');
+    await lilcaddie('start', 'work');
     write('.env', 'SECRET=2\n');
-    const blocked = await looprig('advance');
+    const blocked = await lilcaddie('advance');
     expect(blocked.code).toBe(EXIT_NOT_YET);
     expect(blocked.out).toContain('✗ invariant');
 
-    const allowed = await looprig(
+    const allowed = await lilcaddie(
       'break-glass',
       '--reason',
       'Rotating the secret is the point of this run.',
@@ -280,8 +280,8 @@ describe('break-glass', () => {
     expect(allowed.out).toMatch(/Break-glass #1 for run r_[a-z0-9]+, until /);
     expect(allowed.out).toContain('Ledger head: #');
 
-    expect((await looprig('advance')).out).toMatch(/^completed:/);
-    const ledger = await looprig('ledger', 'query', '--kind', 'invariant.*');
+    expect((await lilcaddie('advance')).out).toMatch(/^completed:/);
+    const ledger = await lilcaddie('ledger', 'query', '--kind', 'invariant.*');
     expect(ledger.out).toContain('invariant.break-glass');
     expect(ledger.out).toContain('invariant.accepted');
     expect(ledger.out).toContain(
@@ -291,13 +291,13 @@ describe('break-glass', () => {
 
   it('is refused inside an agent process, and without a reason', async () => {
     writeGuardedProject();
-    await looprig('start', 'work');
-    const noReason = await looprig('break-glass');
+    await lilcaddie('start', 'work');
+    const noReason = await lilcaddie('break-glass');
     expect(noReason.code).toBe(EXIT_ERROR);
     expect(noReason.err).toContain('Missing --reason');
 
     vi.stubEnv('CLAUDECODE', '1');
-    const asAgent = await looprig(
+    const asAgent = await lilcaddie(
       'break-glass',
       '--reason',
       'Rotating the secret is the point of this run.'
@@ -311,27 +311,27 @@ describe('break-glass', () => {
 
 describe('repin', () => {
   it('lets a person accept an edited gate for the run it stopped', async () => {
-    write('.looprig/loops/work.json', {
+    write('.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'do', gates: [{type: 'custom', name: 'ready'}]}],
     });
-    const gate = '.looprig/gates/ready.mjs';
+    const gate = '.lilcaddie/gates/ready.mjs';
     write(gate, 'export default () => ({pass: false, message: "no"});');
-    await looprig('start', 'work');
+    await lilcaddie('start', 'work');
     write(gate, 'export default () => ({pass: true, message: "yes"});');
 
-    const stopped = await looprig('advance');
+    const stopped = await lilcaddie('advance');
     expect(stopped.code).toBe(EXIT_ERROR);
-    expect(stopped.err).toContain('a custom gate under .looprig/gates/');
-    const status = await looprig('status');
+    expect(stopped.err).toContain('a custom gate under .lilcaddie/gates/');
+    const status = await lilcaddie('status');
     expect(status.out).toContain('cannot continue');
 
-    const repinned = await looprig('repin', '--note', 'The gate had a bug.');
+    const repinned = await lilcaddie('repin', '--note', 'The gate had a bug.');
     expect(repinned.code).toBe(EXIT_OK);
     expect(repinned.out).toContain('is now judged by');
-    expect((await looprig('repin')).out).toContain('Nothing to do');
-    expect((await looprig('advance')).out).toMatch(/^completed:/);
-    const afterwards = await looprig('repin');
+    expect((await lilcaddie('repin')).out).toContain('Nothing to do');
+    expect((await lilcaddie('advance')).out).toMatch(/^completed:/);
+    const afterwards = await lilcaddie('repin');
     expect(afterwards.code).toBe(EXIT_ERROR);
     expect(afterwards.err).toContain('Only a live run can be re-pinned');
   });
@@ -339,15 +339,15 @@ describe('repin', () => {
 
 describe('ledger verify', () => {
   it('prints the head, and confirms one that was kept earlier', async () => {
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
-    await looprig('start', 'work');
-    const first = await looprig('ledger', 'verify');
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    await lilcaddie('start', 'work');
+    const first = await lilcaddie('ledger', 'verify');
     expect(first.code).toBe(EXIT_OK);
     const head = /head: ([0-9a-f]{64})/.exec(first.out)?.[1] ?? '';
     expect(head).toHaveLength(64);
 
-    await looprig('advance');
-    const later = await looprig('ledger', 'verify', '--expect-head', head);
+    await lilcaddie('advance');
+    const later = await lilcaddie('ledger', 'verify', '--expect-head', head);
     expect(later.code).toBe(EXIT_OK);
     expect(later.out).toMatch(
       new RegExp(
@@ -357,9 +357,9 @@ describe('ledger verify', () => {
   });
 
   it('answers "not yet" for a head this ledger never had', async () => {
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
-    await looprig('start', 'work');
-    const result = await looprig(
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    await lilcaddie('start', 'work');
+    const result = await lilcaddie(
       'ledger',
       'verify',
       '--expect-head',
@@ -373,9 +373,14 @@ describe('ledger verify', () => {
   });
 
   it('refuses something that is not a hash', async () => {
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
-    await looprig('start', 'work');
-    const result = await looprig('ledger', 'verify', '--expect-head', 'latest');
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    await lilcaddie('start', 'work');
+    const result = await lilcaddie(
+      'ledger',
+      'verify',
+      '--expect-head',
+      'latest'
+    );
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toContain('is not a ledger hash');
   });
@@ -383,17 +388,17 @@ describe('ledger verify', () => {
 
 describe('approve', () => {
   it('prints the ledger head for the person to keep', async () => {
-    write('.looprig/loops/work.json', {
+    write('.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'ship', gates: [{type: 'approval'}]}],
     });
-    await looprig('start', 'work');
-    await looprig('advance');
-    const approved = await looprig('approve');
+    await lilcaddie('start', 'work');
+    await lilcaddie('advance');
+    const approved = await lilcaddie('approve');
     expect(approved.code).toBe(EXIT_OK);
     const head = /Ledger head: #\d+ ([0-9a-f]{64})\./.exec(approved.out)?.[1];
     expect(head).toBeDefined();
-    const verified = await looprig(
+    const verified = await lilcaddie(
       'ledger',
       'verify',
       '--expect-head',
@@ -405,10 +410,10 @@ describe('approve', () => {
 
 describe('conformance', () => {
   it('lists every check and passes for a run that went by the rules', async () => {
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
-    await looprig('start', 'work');
-    await looprig('advance');
-    const result = await looprig('conformance');
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    await lilcaddie('start', 'work');
+    await lilcaddie('advance');
+    const result = await lilcaddie('conformance');
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/^✓ C01 The ledger is intact/m);
     expect(result.out).toMatch(/^✓ C09 /m);
@@ -416,19 +421,19 @@ describe('conformance', () => {
   });
 
   it('exits "not yet" and names the check when the record does not hold', async () => {
-    write('.looprig/loops/work.json', {
+    write('.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'do', artifacts: ['report']}],
     });
-    write('.looprig/artifacts/report.json', {
+    write('.lilcaddie/artifacts/report.json', {
       output: 'docs/report.md',
       template: 'report.md',
     });
-    write('.looprig/artifacts/report.md', '# {{loop.name}}\n');
-    await looprig('start', 'work');
-    await looprig('advance');
+    write('.lilcaddie/artifacts/report.md', '# {{loop.name}}\n');
+    await lilcaddie('start', 'work');
+    await lilcaddie('advance');
     write('docs/report.md', '# work\nAll tests passed, honest.\n');
-    const result = await looprig('conformance');
+    const result = await lilcaddie('conformance');
     expect(result.code).toBe(EXIT_NOT_YET);
     expect(result.out).toMatch(/^✗ C06 /m);
     expect(result.out).toContain('docs/report.md (modified)');
@@ -439,34 +444,36 @@ describe('conformance', () => {
 describe('key', () => {
   it('creates a key, enrolls it, and signs what the person then approves', async () => {
     vi.stubEnv(ENV.keys, path.join(root, 'home-keys'));
-    write('.looprig/loops/work.json', {
+    write('.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'ship', gates: [{type: 'approval'}]}],
     });
-    expect((await looprig('key', 'show')).out).toContain(
+    expect((await lilcaddie('key', 'show')).out).toContain(
       'You have no signing key'
     );
 
-    const unasked = await looprig('key', 'init');
+    const unasked = await lilcaddie('key', 'init');
     expect(unasked.code).toBe(EXIT_ERROR);
     expect(unasked.err).toContain('no terminal to type a passphrase into');
 
-    const created = await looprig('key', 'init', '--no-passphrase');
+    const created = await lilcaddie('key', 'init', '--no-passphrase');
     expect(created.code).toBe(EXIT_OK);
     expect(created.out).toMatch(/Created signing key [0-9a-f]{16} at /);
     expect(created.out).toContain('not that you were there');
-    expect(created.out).toContain('looprig key protect');
-    expect((await looprig('key', 'show')).out).toContain('BEGIN PUBLIC KEY');
+    expect(created.out).toContain('lilcaddie key protect');
+    expect((await lilcaddie('key', 'show')).out).toContain('BEGIN PUBLIC KEY');
 
-    const enrolled = await looprig('key', 'enroll', '--name', 'chris');
+    const enrolled = await lilcaddie('key', 'enroll', '--name', 'chris');
     expect(enrolled.code).toBe(EXIT_OK);
     expect(enrolled.out).toMatch(/Enrolled key [0-9a-f]{16} as "chris"/);
-    expect((await looprig('key', 'enroll')).out).toContain('already enrolled');
+    expect((await lilcaddie('key', 'enroll')).out).toContain(
+      'already enrolled'
+    );
 
-    await looprig('start', 'work');
-    await looprig('advance');
-    expect((await looprig('approve')).code).toBe(EXIT_OK);
-    const checked = await looprig('conformance');
+    await lilcaddie('start', 'work');
+    await lilcaddie('advance');
+    expect((await lilcaddie('approve')).code).toBe(EXIT_OK);
+    const checked = await lilcaddie('conformance');
     expect(checked.code).toBe(EXIT_OK);
     expect(checked.out).toContain(
       '1 actions, each signed by an enrolled approver.'
@@ -474,12 +481,12 @@ describe('key', () => {
   });
 
   async function awaitingApproval(): Promise<void> {
-    write('.looprig/loops/work.json', {
+    write('.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'ship', gates: [{type: 'approval'}]}],
     });
-    await looprig('start', 'work');
-    await looprig('advance');
+    await lilcaddie('start', 'work');
+    await lilcaddie('advance');
   }
 
   const atTerminal = (typed: readonly string[], ...argv: string[]) =>
@@ -494,30 +501,30 @@ describe('key', () => {
     );
     expect(created.code).toBe(EXIT_OK);
     expect(created.out).toContain('protected by your passphrase');
-    expect((await looprig('key', 'show')).out).toContain(
+    expect((await lilcaddie('key', 'show')).out).toContain(
       'protected by a passphrase'
     );
     expect(
       fs.readFileSync(path.join(root, 'home-keys', 'approver.key'), 'utf8')
-    ).toContain('BEGIN LOOPRIG ENCRYPTED KEY');
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
-    expect((await looprig('key', 'enroll', '--name', 'chris')).code).toBe(
+    ).toContain('BEGIN LILCADDIE ENCRYPTED KEY');
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    expect((await lilcaddie('key', 'enroll', '--name', 'chris')).code).toBe(
       EXIT_OK
     );
     await awaitingApproval();
 
-    const unattended = await looprig('approve');
+    const unattended = await lilcaddie('approve');
     expect(unattended.code).toBe(EXIT_ERROR);
     expect(unattended.err).toContain('protected by a passphrase');
     const wrong = await atTerminal(['correct house'], 'approve');
     expect(wrong.code).toBe(EXIT_ERROR);
     expect(wrong.err).toContain('That is not the passphrase');
-    expect((await looprig('status')).out).toContain('Escalated to a human');
+    expect((await lilcaddie('status')).out).toContain('Escalated to a human');
 
     const approved = await atTerminal(['correct horse'], 'approve');
     expect(approved.code).toBe(EXIT_OK);
     expect(approved.err).toContain('Passphrase for your signing key: ');
-    expect((await looprig('conformance')).out).toContain(
+    expect((await lilcaddie('conformance')).out).toContain(
       '1 actions, each signed by an enrolled approver.'
     );
   });
@@ -527,23 +534,23 @@ describe('key', () => {
     await atTerminal(['correct horse', 'correct horse'], 'key', 'init');
     await awaitingApproval();
     vi.stubEnv('CLAUDECODE', '1');
-    const refused = await looprig('approve');
+    const refused = await lilcaddie('approve');
     expect(refused.code).toBe(EXIT_ERROR);
     expect(refused.err).not.toContain('passphrase');
   });
 
   it('gives an existing key a passphrase without changing the key', async () => {
     vi.stubEnv(ENV.keys, path.join(root, 'home-keys'));
-    const created = await looprig('key', 'init', '--no-passphrase');
+    const created = await lilcaddie('key', 'init', '--no-passphrase');
     expect(created.out).toContain('The key has no passphrase');
-    const before = (await looprig('key', 'show')).out;
+    const before = (await lilcaddie('key', 'show')).out;
     expect(before).toContain('no passphrase');
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
-    expect((await looprig('key', 'enroll', '--name', 'chris')).code).toBe(
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    expect((await lilcaddie('key', 'enroll', '--name', 'chris')).code).toBe(
       EXIT_OK
     );
 
-    const piped = await looprig('key', 'protect');
+    const piped = await lilcaddie('key', 'protect');
     expect(piped.code).toBe(EXIT_ERROR);
     expect(piped.err).toContain('needs a terminal');
     const slipped = await atTerminal(
@@ -563,7 +570,7 @@ describe('key', () => {
       'protect'
     );
     expect(done.code).toBe(EXIT_OK);
-    const after = (await looprig('key', 'show')).out;
+    const after = (await lilcaddie('key', 'show')).out;
     expect(after).toContain('protected by a passphrase');
     expect(after.split('\n').slice(1)).toEqual(before.split('\n').slice(1));
 
@@ -580,18 +587,18 @@ describe('key', () => {
     expect((await atTerminal(['battery staple'], 'approve')).code).toBe(
       EXIT_OK
     );
-    expect((await looprig('conformance')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('conformance')).code).toBe(EXIT_OK);
   });
 
   it('will not make a second key over the first, or enroll one that does not exist', async () => {
     vi.stubEnv(ENV.keys, path.join(root, 'home-keys'));
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
-    const none = await looprig('key', 'enroll');
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    const none = await lilcaddie('key', 'enroll');
     expect(none.code).toBe(EXIT_ERROR);
     expect(none.err).toContain('You have no signing key yet');
 
-    await looprig('key', 'init', '--no-passphrase');
-    const again = await looprig('key', 'init', '--no-passphrase');
+    await lilcaddie('key', 'init', '--no-passphrase');
+    const again = await lilcaddie('key', 'init', '--no-passphrase');
     expect(again.code).toBe(EXIT_ERROR);
     expect(again.err).toContain('A signing key already exists');
   });

@@ -3,15 +3,15 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
-import {thrownBy, writeFixture} from '@looprig/testing';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {buildIdentity, watchBuild} from './build.js';
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-build-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-build-'));
   writeFixture(root, 'dist/bin.js', 'export const version = 1;\n');
   writeFixture(root, 'dist/engine/advance.js', 'export const rule = "old";\n');
   writeFixture(root, 'dist/bin.d.ts', 'export declare const version: 1;\n');
@@ -88,7 +88,7 @@ describe('watchBuild', () => {
     ).toBeUndefined();
   });
 
-  it('refuses once looprig is rebuilt underneath it, and says how to get a current server', () => {
+  it('refuses once lilcaddie is rebuilt underneath it, and says how to get a current server', () => {
     const time = clock();
     const build = watchBuild([dist()], time.now);
 
@@ -102,8 +102,8 @@ describe('watchBuild', () => {
       build.assertCurrent();
     });
 
-    expect(isLooprigError(refused, 'E_STALE_SERVER')).toBe(true);
-    expect(String(refused)).toMatch(/older than the looprig on disk/);
+    expect(isLilCaddieError(refused, 'E_STALE_SERVER')).toBe(true);
+    expect(String(refused)).toMatch(/older than the lilcaddie on disk/);
   });
 
   it('stays stale: the old files coming back do not make this process newer', () => {
@@ -127,7 +127,7 @@ describe('watchBuild', () => {
     time.pass(5_000);
 
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => {
           build.assertCurrent();
         }),
@@ -140,7 +140,7 @@ describe('watchBuild', () => {
     const build = watchBuild([path.join(root, 'nowhere')]);
 
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => {
           build.assertCurrent();
         }),
@@ -166,7 +166,7 @@ describe('watchBuild', () => {
     ).toBeUndefined();
     time.pass(2_000);
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => {
           build.assertCurrent();
         }),

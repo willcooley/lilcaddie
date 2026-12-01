@@ -5,14 +5,19 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, errorChain, isLooprigError, type ErrorCode} from '@looprig/shared';
+import {
+  ENV,
+  errorChain,
+  isLilCaddieError,
+  type ErrorCode,
+} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   exitWith,
   printThenExit,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {
   parseArtifactTemplate,
@@ -51,10 +56,10 @@ const scripted = (name: string, extra: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-assurance-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-assurance-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
   verdicts = {};
-  clearLooprigEnv();
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -77,7 +82,7 @@ function git(...args: string[]): void {
 
 function gitRepository(): void {
   git('init', '-q');
-  write('.gitignore', '.looprig/state/\n');
+  write('.gitignore', '.lilcaddie/state/\n');
 }
 
 interface EngineExtras {
@@ -117,7 +122,7 @@ async function codeOf(action: () => unknown): Promise<ErrorCode | undefined> {
   try {
     await action();
   } catch (error) {
-    return isLooprigError(error) ? error.code : undefined;
+    return isLilCaddieError(error) ? error.code : undefined;
   }
   return undefined;
 }
@@ -147,7 +152,7 @@ const observedLoop = (
 });
 
 describe('observed evidence', () => {
-  it('counts a run looprig observed, and never one the agent only reports', async () => {
+  it('counts a run lilcaddie observed, and never one the agent only reports', async () => {
     gitRepository();
     const engine = engineFor([observedLoop([exitWith(0)])]);
     engine.startRun('tested');
@@ -258,7 +263,7 @@ describe('observed evidence', () => {
     expect((await engine.checkGates())[0]?.pass).toBe(true);
   });
 
-  it('is not made stale by a report looprig renders before judging', async () => {
+  it('is not made stale by a report lilcaddie renders before judging', async () => {
     gitRepository();
     const engine = engineFor(
       [
@@ -417,7 +422,7 @@ describe('what a phase’s own commands cannot undo', () => {
     } catch (error) {
       refused = error;
     }
-    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(refused)).toContain('Nothing was run');
     expect(fs.readFileSync(path.join(root, 'locked.txt'), 'utf8')).toBe(
       'changed for the run\n'
@@ -426,7 +431,7 @@ describe('what a phase’s own commands cannot undo', () => {
   });
 });
 
-describe('what looprig renders', () => {
+describe('what lilcaddie renders', () => {
   const reportTemplate = {
     name: 'report',
     output: 'docs/report.md',
@@ -621,7 +626,7 @@ describe('weakness', () => {
   it('recognizes a command that runs part of a suite', () => {
     for (const command of [
       'pytest -k login',
-      'pnpm --filter @looprig/core test',
+      'pnpm --filter @lilcaddie/core test',
       'pytest tests/test_auth.py::test_login',
       'vitest run --testNamePattern=login',
     ]) {
@@ -716,11 +721,11 @@ describe('what a status says about running a gate’s command', () => {
     expect(text).not.toContain('A `command` gate');
   });
 
-  it('says a command gate is looprig’s to run, and does not offer to observe it', () => {
+  it('says a command gate is lilcaddie’s to run, and does not offer to observe it', () => {
     const text = statusOf([{type: 'command', run: exitWith(0)}]);
 
     expect(text).toContain(
-      'A `command` gate is run by looprig itself when the gates are judged'
+      'A `command` gate is run by lilcaddie itself when the gates are judged'
     );
     expect(text).not.toContain('evidence_observe');
   });
@@ -909,7 +914,7 @@ describe('project invariants', () => {
     const invariant = advanced.results.find(r => r.gate === 'invariant');
     expect(invariant).toMatchObject({pass: false, enforced: true});
     expect(invariant?.message).toContain('.env');
-    expect(invariant?.message).toContain('looprig break-glass');
+    expect(invariant?.message).toContain('lilcaddie break-glass');
 
     write('.env', 'SECRET=1\n');
     expect((await engine.advance()).outcome).toBe('advanced');
@@ -1034,7 +1039,7 @@ describe('project invariants', () => {
     } catch (error) {
       caught = error;
     }
-    expect(isLooprigError(caught, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_DEFINITION')).toBe(true);
     expect(errorChain(caught)).toContain('reserved');
   });
 });

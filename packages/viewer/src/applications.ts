@@ -1,14 +1,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {findProjectRoot, listGitWorktrees} from '@looprig/core';
+import {findProjectRoot, listGitWorktrees} from '@lilcaddie/core';
 import {
   ENV,
-  LooprigError,
+  LilCaddieError,
   errorChain,
   readEnv,
   userDirectory,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {z} from 'zod';
 
 import type {ApplicationView, ApplicationsView} from './api.js';
@@ -49,15 +49,15 @@ export function readApplications(): string[] {
   try {
     raw = JSON.parse(text);
   } catch (error) {
-    throw new LooprigError(`${file} is not JSON.`, {
+    throw new LilCaddieError(`${file} is not JSON.`, {
       code: 'E_INVALID_INPUT',
-      hint: 'Fix it, or delete it and add your repositories again with `looprig view --add <path>`.',
+      hint: 'Fix it, or delete it and add your repositories again with `lilcaddie view --add <path>`.',
       cause: error,
     });
   }
   const parsed = fileSchema.safeParse(raw);
   if (!parsed.success) {
-    throw new LooprigError(`${file} is not a list of applications.`, {
+    throw new LilCaddieError(`${file} is not a list of applications.`, {
       code: 'E_INVALID_INPUT',
       hint: 'It holds { "applications": [{ "path": "…" }] }. Fix it, or delete it and add your repositories again.',
       cause: parsed.error,

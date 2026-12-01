@@ -40,9 +40,9 @@
       "default": "gitleaks dir ."
     },
     "accessibility_command": {
-      "description": "Optional. A command that checks the running user interface for accessibility violations and exits non-zero when it finds one, e.g. \"npx playwright test a11y\" (axe-core through @axe-core/playwright), \"npx @axe-core/cli http://localhost:3000 --exit\", \"npx pa11y-ci\" or \"npx lhci autorun\". looprig runs it at the accessibility phase of work that has a user interface. Empty means the agent runs whichever of those tools the project has, and the gate has only its word.",
+      "description": "Optional. A command that checks the running user interface for accessibility violations and exits non-zero when it finds one, e.g. \"npx playwright test a11y\" (axe-core through @axe-core/playwright), \"npx @axe-core/cli http://localhost:3000 --exit\", \"npx pa11y-ci\" or \"npx lhci autorun\". lilcaddie runs it at the accessibility phase of work that has a user interface. Empty means the agent runs whichever of those tools the project has, and the gate has only its word.",
       "default": ""
     }
   },
-  "next": "Start it with: looprig start feature --goal \"<the idea>\"  (or /looprig-feature <the idea> in your harness)"
+  "next": "Start it with: lilcaddie start feature --goal \"<the idea>\"  (or /lilcaddie-feature <the idea> in your harness)"
 }

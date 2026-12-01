@@ -9,7 +9,7 @@
     {
       "id": "plan",
       "title": "Plan",
-      "skill": "looprig-quick-plan",
+      "skill": "lilcaddie-quick-plan",
       "instructions": "Say what this change is on one page. Choose a slug and set it as the `slug` output first, then write docs/changes/<slug>/change.md with three sections: \"What changes\", \"Why\", and \"Done when\" (numbered AC-1, AC-2, …: things a test can check). Change no code yet.",
       "outputs": {
         "slug": {
@@ -34,7 +34,7 @@
     {
       "id": "build",
       "title": "Build",
-      "skill": "looprig-quick-build",
+      "skill": "lilcaddie-quick-build",
       "instructions": "Make the change described in docs/changes/<slug>/change.md, and a test for each acceptance criterion. Keep it small: at most 10 files, and no dependency, migration, deployment or secret file. The gate measures this from git, and runs the tests itself.",
       "allow": ["**"],
       "gates": [
@@ -65,7 +65,7 @@
     {
       "id": "check",
       "title": "Check",
-      "skill": "looprig-quick-check",
+      "skill": "lilcaddie-quick-check",
       "instructions": "Read the whole diff of this change once more, as someone who did not write it. The gate runs the security scanners the project has set and requires them clean. Record one evidence record of kind \"checked\" saying what you read and what you looked for.",
       "allow": ["**"],
       "gates": [
@@ -124,7 +124,7 @@
     {
       "id": "ship",
       "title": "Ship",
-      "skill": "looprig-quick-ship",
+      "skill": "lilcaddie-quick-ship",
       "instructions": "The change is made and checked. Show the person what changed, against each acceptance criterion, and end your turn. Only a human approves.",
       "gates": [
         {

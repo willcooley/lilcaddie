@@ -305,14 +305,14 @@ export function AgentsPage({
     <Page>
       <PageHeader
         title="Agents"
-        lead="What agents have said to each other through looprig, in any harness: who is talking to whom, which tasks were handed over, and the messages. A message is a claim by its sender; only a gate says work is done."
+        lead="What agents have said to each other through lilcaddie, in any harness: who is talking to whom, which tasks were handed over, and the messages. A message is a claim by its sender; only a gate says work is done."
       />
 
       {view.listening === null ? (
         <Notice tone="caution">
           No hub is running, so messages are recorded and nobody is told of them
           as they are sent. Start one in a terminal that stays open:{' '}
-          <CommandLine text="looprig hub" />
+          <CommandLine text="lilcaddie hub" />
         </Notice>
       ) : (
         <Notice tone="proceed">
@@ -328,7 +328,7 @@ export function AgentsPage({
             <code className="font-mono text-secondary">agent_send</code> tool; a
             person, with{' '}
             <code className="font-mono break-words text-secondary">
-              looprig hub send &lt;to&gt; &lt;text&gt;
+              lilcaddie hub send &lt;to&gt; &lt;text&gt;
             </code>
             .
           </Empty>

@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {openProject} from './project.js';
 import {
@@ -137,10 +137,10 @@ describe('a look', () => {
   let home: string;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-watch-'));
-    home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-watch-home-'));
-    clearLooprigEnv();
-    vi.stubEnv('LOOPRIG_HOME', home);
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-watch-'));
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-watch-home-'));
+    clearLilCaddieEnv();
+    vi.stubEnv('LILCADDIE_HOME', home);
   });
 
   afterEach(() => {
@@ -156,12 +156,12 @@ describe('a look', () => {
   });
 
   it('sees the run a checkout is on, and writes nothing to see it', () => {
-    writeFixture(root, '.looprig/loops/notes.json', {
+    writeFixture(root, '.lilcaddie/loops/notes.json', {
       name: 'notes',
       phases: [{id: 'write', gates: [{type: 'evidence', kind: 'done'}]}],
     });
     expect(lookAt(root).run).toBeNull();
-    expect(fs.existsSync(path.join(root, '.looprig', 'state'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
 
     const session = openProject(root, {actor: 'test'});
     let id: string;

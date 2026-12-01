@@ -9,12 +9,12 @@ import {z} from 'zod';
 
 import {
   ENV,
-  LooprigError,
+  LilCaddieError,
   inSandbox,
   errorChain,
   errorCode,
   readEnv,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import * as schema from './schema.js';
 
@@ -41,8 +41,8 @@ function migrationsDir(): string {
     fs.existsSync(path.join(candidate, 'meta', '_journal.json'))
   );
   if (found === undefined) {
-    throw new LooprigError(
-      `looprig's own migrations are missing (looked in ${candidates.join(' and ')}).`,
+    throw new LilCaddieError(
+      `lilcaddie's own migrations are missing (looked in ${candidates.join(' and ')}).`,
       {
         code: 'E_STORE',
         hint: 'The installation is incomplete. Rebuild it with `pnpm build`.',
@@ -90,13 +90,13 @@ function assertOwnSchema(sqlite: Database.Database): void {
       : `it lacks ${missing.map(name => `"${name}"`).join(' and ')}, which keep the ledger from being edited`,
     foreign.length === 0
       ? ''
-      : `it holds ${foreign.join(', ')}, which looprig did not make`,
+      : `it holds ${foreign.join(', ')}, which lilcaddie did not make`,
   ].filter(problem => problem !== '');
-  throw new LooprigError(
-    `This store is not as looprig makes one: ${problems.join('; and ')}.`,
+  throw new LilCaddieError(
+    `This store is not as lilcaddie makes one: ${problems.join('; and ')}.`,
     {
       code: 'E_SCHEMA',
-      hint: 'It was changed outside looprig, or came from somewhere else (a store shipped inside a repository is not to be trusted). Do not use it: move it aside and let looprig start a new one, and tell the user.',
+      hint: 'It was changed outside lilcaddie, or came from somewhere else (a store shipped inside a repository is not to be trusted). Do not use it: move it aside and let lilcaddie start a new one, and tell the user.',
     }
   );
 }
@@ -114,7 +114,7 @@ export function openStore(file: string, journal?: string): Store {
   try {
     sqlite = new Database(file, {timeout: 5_000});
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Could not open the state store at ${file}: ${errorChain(error)}`,
       {
         code: 'E_STORE',
@@ -135,12 +135,12 @@ export function openStore(file: string, journal?: string): Store {
     assertOwnSchema(sqlite);
   } catch (error) {
     sqlite.close();
-    if (error instanceof LooprigError) throw error;
-    throw new LooprigError(
+    if (error instanceof LilCaddieError) throw error;
+    throw new LilCaddieError(
       `Could not open the state store at ${file}: ${errorChain(error)}`,
       {
         code: 'E_SCHEMA',
-        hint: 'If it was written by a newer looprig, upgrade looprig; otherwise point LOOPRIG_DB at a fresh file.',
+        hint: 'If it was written by a newer lilcaddie, upgrade lilcaddie; otherwise point LILCADDIE_DB at a fresh file.',
         cause: error,
       }
     );
@@ -174,18 +174,18 @@ function sqliteCode(error: unknown): string {
 function explainStoreError(error: unknown, file: string): unknown {
   const code = sqliteCode(error);
   if (code.startsWith('SQLITE_READONLY')) {
-    return new LooprigError(`The state store at ${file} is read-only.`, {
+    return new LilCaddieError(`The state store at ${file} is read-only.`, {
       code: 'E_STORE',
       hint: 'Make the file and its directory writable by this user, then retry.',
       cause: error,
     });
   }
   if (code.startsWith('SQLITE_BUSY')) {
-    return new LooprigError(
+    return new LilCaddieError(
       `The state store at ${file} is locked by another process.`,
       {
         code: 'E_STORE',
-        hint: 'Another looprig command or server is writing to it. Retry in a moment.',
+        hint: 'Another lilcaddie command or server is writing to it. Retry in a moment.',
         cause: error,
       }
     );
@@ -201,7 +201,7 @@ const JOURNAL_PRAGMA: Readonly<Record<JournalMode, string>> = {
 function parseJournal(raw: string | undefined): JournalMode {
   const value = (raw ?? 'delete').toLowerCase();
   if (value === 'delete' || value === 'wal') return value;
-  throw new LooprigError(`"${raw}" is not a journal mode.`, {
+  throw new LilCaddieError(`"${raw}" is not a journal mode.`, {
     code: 'E_INVALID_INPUT',
     hint: `Use "delete" (default) or "wal" — as the openStore argument or in ${ENV.journal}.`,
   });
@@ -224,8 +224,8 @@ function assertNoSandboxOwner(stateDir: string): void {
   }
   const marker = parseSandboxMarker(raw);
   if (marker !== null && isAlive(marker.pid)) {
-    throw new LooprigError(
-      `A sandboxed looprig run (pid ${marker.pid}, started ${marker.startedAt}) owns this state store.`,
+    throw new LilCaddieError(
+      `A sandboxed lilcaddie run (pid ${marker.pid}, started ${marker.startedAt}) owns this state store.`,
       {
         code: 'E_SANDBOX_OWNED',
         hint: 'Wait for it to finish or stop it. Host writes are blocked so SQLite is not corrupted across the container boundary.',
@@ -249,7 +249,7 @@ export function claimStoreForSandbox(
     fs.writeFileSync(markerPath, JSON.stringify(marker), {flag: 'wx'});
   } catch (error) {
     const taken = created && errorCode(error) === 'EEXIST';
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Could not claim the state store in ${stateDir} for a sandbox: ${errorChain(error)}`,
       {
         code: taken ? 'E_SANDBOX_OWNED' : 'E_STORE',

@@ -88,17 +88,16 @@ export function Logo(): ReactElement {
       aria-hidden="true"
       className="shrink-0"
     >
-      <rect
-        x="3"
-        y="10"
-        width="26"
-        height="14"
-        rx="7"
+      <path
+        d="M16 17c-2.3-3.7-4.6-5.5-7.4-5.5a5.5 5.5 0 0 0 0 11c2.8 0 5.1-1.8 7.4-5.5s4.6-5.5 7.4-5.5a5.5 5.5 0 0 1 0 11c-2.8 0-5.1-1.8-7.4-5.5z"
         stroke="currentColor"
         strokeWidth="3"
+        strokeLinecap="round"
       />
-      <circle className="fill-panel" cx="21" cy="10" r="6" />
-      <circle className="fill-proceed" cx="21" cy="10" r="3.75" />
+      <path
+        className="fill-proceed"
+        d="M25.5 3.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z"
+      />
     </svg>
   );
 }

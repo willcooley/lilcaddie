@@ -2,12 +2,12 @@ import * as path from 'node:path';
 
 import {
   ENV,
-  LooprigError,
+  LilCaddieError,
   PROJECT_DIR,
   isDirectory,
   readEnv,
   userDirectory,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 export {PROJECT_DIR};
 
@@ -34,11 +34,11 @@ export function findProjectRoot(start: string): string {
     if (parent === directory || override !== undefined) break;
     directory = parent;
   }
-  throw new LooprigError(
+  throw new LilCaddieError(
     `No ${PROJECT_DIR} directory found at or above ${path.resolve(override ?? start)}.`,
     {
       code: 'E_NOT_INITIALIZED',
-      hint: `Run \`looprig init\` at the repository root. Create ${PROJECT_DIR}/loops/<name>.json there to write one by hand; a minimal loop is { "name": "bugfix", "phases": [{ "id": "fix", "gates": [{ "type": "command", "run": "npm test" }] }] }.`,
+      hint: `Run \`lilcaddie init\` at the repository root. Create ${PROJECT_DIR}/loops/<name>.json there to write one by hand; a minimal loop is { "name": "bugfix", "phases": [{ "id": "fix", "gates": [{ "type": "command", "run": "npm test" }] }] }.`,
     }
   );
 }
@@ -46,6 +46,6 @@ export function findProjectRoot(start: string): string {
 export function resolveStoreFile(root: string): string {
   const override = readEnv(ENV.db);
   return override === undefined
-    ? path.join(root, PROJECT_DIR, 'state', 'looprig.db')
+    ? path.join(root, PROJECT_DIR, 'state', 'lilcaddie.db')
     : path.resolve(override);
 }

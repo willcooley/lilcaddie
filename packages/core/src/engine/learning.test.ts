@@ -4,8 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {isLooprigError, parseId} from '@looprig/shared';
-import {clearLooprigEnv} from '@looprig/testing';
+import {isLilCaddieError, parseId} from '@lilcaddie/shared';
+import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
 import type {Memory} from '../memory/memory.js';
@@ -23,9 +23,9 @@ let root: string;
 let store: Store;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-learning-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-learning-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -189,7 +189,7 @@ describe('a lesson drafted from gate results', () => {
       thrown = error;
     }
 
-    expect(isLooprigError(thrown, 'E_HUMAN_ONLY')).toBe(true);
+    expect(isLilCaddieError(thrown, 'E_HUMAN_ONLY')).toBe(true);
     expect(engine.recall({kind: 'learning'})).toEqual([]);
   });
 

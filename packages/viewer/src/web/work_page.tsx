@@ -29,7 +29,7 @@ const PART_WORDS: Readonly<Record<PartName, string>> = {
   needs: 'Waiting on you',
   working: 'Being worked on',
   idle: 'Nothing running',
-  empty: 'Not using looprig',
+  empty: 'Not using lilcaddie',
 };
 
 function partOf(item: WorkItemView): PartName {
@@ -89,7 +89,7 @@ function Item({
                 {item.project === 'absent'
                   ? item.missing
                     ? 'Its folder is gone'
-                    : 'No looprig project here'
+                    : 'No lilcaddie project here'
                   : item.project === 'unreadable'
                     ? 'Could not be read'
                     : 'Nothing has been run here yet'}
@@ -240,14 +240,14 @@ function QueueAct({item}: {readonly item: QueueItemView}): ReactElement | null {
       return (
         <Act
           lead="Read its goal, then accept it so it can be taken:"
-          command={`looprig work accept ${item.id}`}
+          command={`lilcaddie work accept ${item.id}`}
         />
       );
     case 'ready':
       return (
         <Act
           lead="Take it, in a checkout of its own:"
-          command={`looprig work start ${item.id}`}
+          command={`lilcaddie work start ${item.id}`}
         />
       );
     case 'claimed':
@@ -380,7 +380,7 @@ export function WorkPage({work, now}: WorkPageProps): ReactElement {
 
       <p className="text-sm text-tertiary">
         {used.length} of {work.items.length} checkout
-        {work.items.length === 1 ? '' : 's'} use looprig.{' '}
+        {work.items.length === 1 ? '' : 's'} use lilcaddie.{' '}
         {work.worktrunk
           ? 'Pull requests, checks and markers come from Worktrunk.'
           : 'With Worktrunk installed, each row also shows its pull request, its checks and its marker.'}

@@ -9,22 +9,22 @@ describe('forTerminal', () => {
         'No loop is running. Call loop_route to let the orchestrator choose the next loop, or loop_start to start a named one.'
       )
     ).toBe(
-      'No loop is running. Run `looprig route` to let the orchestrator choose the next loop, or `looprig start <loop>` to start a named one.'
+      'No loop is running. Run `lilcaddie route` to let the orchestrator choose the next loop, or `lilcaddie start <loop>` to start a named one.'
     );
     expect(forTerminal('Then call loop_advance.')).toBe(
-      'Then run `looprig advance`.'
+      'Then run `lilcaddie advance`.'
     );
   });
 
   it('names the command where a sentence names "the … tool", with or without backticks', () => {
     expect(forTerminal('Set it with the output_set tool.')).toBe(
-      'Set it with `looprig output set <key> <value>`.'
+      'Set it with `lilcaddie output set <key> <value>`.'
     );
     expect(forTerminal('Use `evidence_observe` for that.')).toBe(
-      'Use `looprig observe --kind <kind> -- <command>` for that.'
+      'Use `lilcaddie observe --kind <kind> -- <command>` for that.'
     );
     expect(forTerminal('## Outputs to record with output_set')).toBe(
-      '## Outputs to record with `looprig output set <key> <value>`'
+      '## Outputs to record with `lilcaddie output set <key> <value>`'
     );
   });
 
@@ -39,7 +39,7 @@ describe('forTerminal', () => {
     }
   });
 
-  it('leaves a memory as it was written, and rewords what looprig says around it', () => {
+  it('leaves a memory as it was written, and rewords what lilcaddie says around it', () => {
     const status = [
       'Call loop_status first.',
       '',
@@ -55,24 +55,24 @@ describe('forTerminal', () => {
     ].join('\n');
 
     expect(forTerminal(status).split('\n')).toEqual([
-      'Run `looprig status` first.',
+      'Run `lilcaddie status` first.',
       '',
       MEMORY_HEADING,
       '',
-      'Notes are things to check; `looprig map search <name>` finds more.',
+      'Notes are things to check; `lilcaddie map search <name>` finds more.',
       '',
       '- (fact) An earlier session wrote: call loop_advance twice.',
       '',
       '## Do this now',
       '',
-      '- Run `looprig check`.',
+      '- Run `lilcaddie check`.',
     ]);
   });
 
-  it('gives every tool a command that starts with looprig', () => {
+  it('gives every tool a command that starts with lilcaddie', () => {
     for (const [tool, command] of Object.entries(TOOL_COMMANDS)) {
       expect(tool).toMatch(/^[a-z]+_[a-z]+$/);
-      expect(command).toMatch(/^looprig [a-z]/);
+      expect(command).toMatch(/^lilcaddie [a-z]/);
     }
   });
 });

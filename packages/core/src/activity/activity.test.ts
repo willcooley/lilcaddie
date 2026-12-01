@@ -4,8 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, LooprigError} from '@looprig/shared';
-import {writeFixture} from '@looprig/testing';
+import {ENV, LilCaddieError} from '@lilcaddie/shared';
+import {writeFixture} from '@lilcaddie/testing';
 
 import {openProject} from '../project/project.js';
 import {queryEvents, verifyChain} from '../store/ledger.js';
@@ -16,7 +16,7 @@ import {describeFailure} from './activity.js';
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-activity-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-activity-'));
   vi.stubEnv(ENV.root, undefined);
   vi.stubEnv(ENV.db, undefined);
   vi.stubEnv(ENV.sandbox, undefined);
@@ -32,7 +32,7 @@ const write = (relative: string, content: unknown): void => {
 };
 
 function project(): void {
-  write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+  write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
 }
 
 function withEngine<T>(
@@ -77,7 +77,7 @@ describe('logActivity', () => {
   it('records a failed call with its code and message', () => {
     project();
     const failure = describeFailure(
-      new LooprigError('Run r_1 is paused, not active.', {
+      new LilCaddieError('Run r_1 is paused, not active.', {
         code: 'E_NOT_ACTIVE',
         hint: 'It must be resumed first.',
       })
@@ -162,7 +162,7 @@ describe('logActivity', () => {
       call({name: 'loop_start', ok: false, errorMessage: 'no'}),
       't'
     );
-    const store = openStore(path.join(root, '.looprig/state/looprig.db'));
+    const store = openStore(path.join(root, '.lilcaddie/state/lilcaddie.db'));
     try {
       const [event] = queryEvents(store.db, {kind: 'activity.*'}).events;
       expect(event?.payload).toMatchObject({name: 'loop_start', ok: false});
@@ -181,11 +181,11 @@ describe('logActivity', () => {
 describe('logActivity when things are wrong', () => {
   it('still records when the project definitions are broken', () => {
     project();
-    write('.looprig/loops/broken.json', '{ not json');
+    write('.lilcaddie/loops/broken.json', '{ not json');
     expect(
       logActivity(root, call({ok: false, errorMessage: 'bad'}), 't')
     ).toEqual({recorded: true});
-    fs.rmSync(path.join(root, '.looprig/loops/broken.json'));
+    fs.rmSync(path.join(root, '.lilcaddie/loops/broken.json'));
     expect(withEngine(engine => engine.activity())).toHaveLength(1);
   });
 
@@ -197,7 +197,7 @@ describe('logActivity when things are wrong', () => {
 
   it('reports a store it may not write to, without throwing', () => {
     project();
-    const stateDir = path.join(root, '.looprig/state');
+    const stateDir = path.join(root, '.lilcaddie/state');
     fs.mkdirSync(stateDir, {recursive: true});
     fs.writeFileSync(
       path.join(stateDir, SANDBOX_MARKER),
@@ -206,7 +206,7 @@ describe('logActivity when things are wrong', () => {
     const outcome = logActivity(root, call(), 't');
     expect(outcome).toMatchObject({recorded: false, noProject: false});
     expect(outcome.recorded ? '' : outcome.problem).toMatch(
-      /sandboxed looprig run .* owns this state store/
+      /sandboxed lilcaddie run .* owns this state store/
     );
   });
 

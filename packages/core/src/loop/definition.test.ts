@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
-import {errorChain, isLooprigError} from '@looprig/shared';
-import {thrownBy} from '@looprig/testing';
+import {errorChain, isLilCaddieError} from '@lilcaddie/shared';
+import {thrownBy} from '@lilcaddie/testing';
 
 import {
   ALLOW_GATE_ID,
@@ -15,7 +15,7 @@ import {
 
 function rejection(input: unknown): string {
   const error = thrownBy(() => parseLoop(input, 'test.json'));
-  expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+  expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
   return errorChain(error);
 }
 
@@ -88,11 +88,11 @@ describe('wantedRunIn', () => {
     }
   });
 
-  it('is not fooled by a longer word, a mention, or a run through looprig', () => {
+  it('is not fooled by a longer word, a mention, or a run through lilcaddie', () => {
     expect(wantedRunIn(phase, 'npm testing')).toBeNull();
     expect(wantedRunIn(phase, 'echo npm test')).toBeNull();
     expect(
-      wantedRunIn(phase, 'looprig observe --kind test-run -- npm test')
+      wantedRunIn(phase, 'lilcaddie observe --kind test-run -- npm test')
     ).toBeNull();
     expect(wantedRunIn(phase, 'git status')).toBeNull();
   });
@@ -342,8 +342,8 @@ describe('parseLoop', () => {
   });
 
   it('prefixes every error with where the definition came from', () => {
-    const error = thrownBy(() => parseLoop(null, '.looprig/loops/bad.json'));
-    expect(errorChain(error)).toMatch(/^\.looprig\/loops\/bad\.json: /);
+    const error = thrownBy(() => parseLoop(null, '.lilcaddie/loops/bad.json'));
+    expect(errorChain(error)).toMatch(/^\.lilcaddie\/loops\/bad\.json: /);
   });
 });
 

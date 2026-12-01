@@ -3,13 +3,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV} from '@looprig/shared';
+import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   standInSandbox,
   stubHome,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {type SandboxRequest} from './command.js';
@@ -21,10 +21,10 @@ let root: string;
 let home: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-sandbox-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-sandbox-'));
+  clearLilCaddieEnv();
   home = stubHome();
-  fs.mkdirSync(path.join(root, '.looprig', 'loops'), {recursive: true});
+  fs.mkdirSync(path.join(root, '.lilcaddie', 'loops'), {recursive: true});
 });
 
 afterEach(() => {
@@ -33,12 +33,12 @@ afterEach(() => {
   fs.rmSync(home, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
-const marker = () => path.join(root, '.looprig', 'state', 'SANDBOX_ACTIVE');
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
+const marker = () => path.join(root, '.lilcaddie', 'state', 'SANDBOX_ACTIVE');
 
-describe('looprig sandbox build', () => {
+describe('lilcaddie sandbox build', () => {
   it('--print shows the Dockerfile and the build command, and builds nothing', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'sandbox',
       'build',
       '--print',
@@ -53,59 +53,67 @@ describe('looprig sandbox build', () => {
       /npm install -g --prefix \/opt\/harness --before=\S+ @anthropic-ai\/claude-code@\S+ @openai\/codex@\S+ /
     );
     expect(result.out).toMatch(
-      /docker build --tag looprig-sandbox:local "<context>"$/
+      /docker build --tag lilcaddie-sandbox:local "<context>"$/
     );
   });
 
   it('refuses a harness it does not know', async () => {
-    const result = await looprig('sandbox', 'build', '--harness', 'cursor');
+    const result = await lilcaddie('sandbox', 'build', '--harness', 'cursor');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/Unknown harness "cursor"/);
   });
 
-  it('says to build looprig first when run from source', async () => {
-    const result = await looprig('sandbox', 'build');
+  it('says to build lilcaddie first when run from source', async () => {
+    const result = await lilcaddie('sandbox', 'build');
     expect(result.code).toBe(EXIT_ERROR);
-    expect(result.err).toMatch(/not the built looprig/);
+    expect(result.err).toMatch(/not the built lilcaddie/);
     expect(result.err).toMatch(/pnpm build/);
   });
 });
 
-describe('looprig sandbox mcp', () => {
+describe('lilcaddie sandbox mcp', () => {
   it('serves the tools from the sandbox, with a store of its own and no terminal', async () => {
-    const result = await looprig('sandbox', 'mcp', '--print');
+    const result = await lilcaddie('sandbox', 'mcp', '--print');
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(
       /^docker run --rm --pull=never --init --interactive /
     );
     expect(result.out).not.toContain('--tty');
     expect(result.out).toMatch(
-      /type=volume,source=looprig-state-[0-9a-f]{16},target=\/looprig-state/
+      /type=volume,source=lilcaddie-state-[0-9a-f]{16},target=\/lilcaddie-state/
     );
-    expect(result.out).toContain(`--env ${ENV.db}=/looprig-state/looprig.db`);
-    expect(result.out).not.toContain('looprig-sandbox-home');
+    expect(result.out).toContain(
+      `--env ${ENV.db}=/lilcaddie-state/lilcaddie.db`
+    );
+    expect(result.out).not.toContain('lilcaddie-sandbox-home');
     expect(result.out).not.toMatch(/API_KEY|TOKEN/);
-    expect(result.out).toMatch(/looprig-sandbox:local looprig-mcp$/);
+    expect(result.out).toMatch(/lilcaddie-sandbox:local lilcaddie-mcp$/);
   });
 
-  it('mounts the repository read-only, but for where looprig writes its reports', async () => {
-    fs.mkdirSync(path.join(root, '.looprig', 'artifacts'));
+  it('mounts the repository read-only, but for where lilcaddie writes its reports', async () => {
+    fs.mkdirSync(path.join(root, '.lilcaddie', 'artifacts'));
     fs.writeFileSync(
-      path.join(root, '.looprig', 'artifacts', 'report.json'),
-      JSON.stringify({output: '.looprig/reports/{{run.id}}.md'})
+      path.join(root, '.lilcaddie', 'artifacts', 'report.json'),
+      JSON.stringify({output: '.lilcaddie/reports/{{run.id}}.md'})
     );
 
-    const result = await looprig('sandbox', 'mcp', '--print');
+    const result = await lilcaddie('sandbox', 'mcp', '--print');
 
     expect(result.out).toMatch(/target=\/workspace,readonly/);
     expect(result.out).toMatch(
-      /target=\/workspace\/\.looprig\/reports(?!,readonly)/
+      /target=\/workspace\/\.lilcaddie\/reports(?!,readonly)/
     );
-    const bound = await looprig('sandbox', 'mcp', '--print', '--state', 'bind');
+    const bound = await lilcaddie(
+      'sandbox',
+      'mcp',
+      '--print',
+      '--state',
+      'bind'
+    );
     expect(bound.out).toMatch(
-      /target=\/workspace\/\.looprig\/state(?!,readonly)/
+      /target=\/workspace\/\.lilcaddie\/state(?!,readonly)/
     );
-    const whole = await looprig(
+    const whole = await lilcaddie(
       'sandbox',
       'mcp',
       '--print',
@@ -115,28 +123,34 @@ describe('looprig sandbox mcp', () => {
   });
 
   it('uses the repository’s store when told, and takes no command', async () => {
-    const bound = await looprig('sandbox', 'mcp', '--print', '--state', 'bind');
-    expect(bound.out).not.toContain('looprig-state');
-    const extra = await looprig('sandbox', 'mcp', '--', 'sh');
+    const bound = await lilcaddie(
+      'sandbox',
+      'mcp',
+      '--print',
+      '--state',
+      'bind'
+    );
+    expect(bound.out).not.toContain('lilcaddie-state');
+    const extra = await lilcaddie('sandbox', 'mcp', '--', 'sh');
     expect(extra.code).toBe(EXIT_ERROR);
     expect(extra.err).toMatch(/takes options only/);
   });
 
   it('is what `mcp config --sandbox` tells a harness to run', async () => {
-    const result = await looprig('mcp', 'config', 'claude', '--sandbox');
+    const result = await lilcaddie('mcp', 'config', 'claude', '--sandbox');
     expect(result.code).toBe(EXIT_OK);
     const entry: unknown = JSON.parse(
       result.out.slice(result.out.indexOf('{'), result.out.lastIndexOf('}') + 1)
     );
     expect(entry).toMatchObject({
       mcpServers: {
-        looprig: {
+        lilcaddie: {
           args: expect.arrayContaining(['sandbox', 'mcp']) as string[],
         },
       },
     });
-    expect(result.out).toMatch(/looprig sandbox build/);
-    const both = await looprig(
+    expect(result.out).toMatch(/lilcaddie sandbox build/);
+    const both = await lilcaddie(
       'mcp',
       'config',
       'claude',
@@ -149,19 +163,19 @@ describe('looprig sandbox mcp', () => {
   });
 
   it('is not written to the repository’s record, which it does not use', async () => {
-    await looprig(
+    await lilcaddie(
       'sandbox',
       'mcp',
       '--docker',
-      'looprig-no-such-container-program'
+      'lilcaddie-no-such-container-program'
     );
-    expect(fs.existsSync(path.join(root, '.looprig', 'state'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
   });
 });
 
-describe('looprig sandbox run', () => {
+describe('lilcaddie sandbox run', () => {
   it('--print shows the docker command and starts nothing', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'sandbox',
       'run',
       '--in-place',
@@ -177,12 +191,12 @@ describe('looprig sandbox run', () => {
     expect(result.out).toMatch(/^docker run --rm --pull=never --init /);
     expect(result.out).toContain('--network none');
     expect(result.out).toContain(`--env ${ENV.sandbox}=1`);
-    expect(result.out).toMatch(/looprig-sandbox:local claude -p "say hi"$/);
+    expect(result.out).toMatch(/lilcaddie-sandbox:local claude -p "say hi"$/);
     expect(fs.existsSync(marker())).toBe(false);
   });
 
   it('--state volume keeps the record in a volume of the sandbox’s own', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'sandbox',
       'run',
       '--in-place',
@@ -190,15 +204,17 @@ describe('looprig sandbox run', () => {
       '--state',
       'volume',
       '--',
-      'looprig',
+      'lilcaddie',
       'status'
     );
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(
-      /type=volume,source=looprig-state-[0-9a-f]{16},target=\/looprig-state/
+      /type=volume,source=lilcaddie-state-[0-9a-f]{16},target=\/lilcaddie-state/
     );
-    expect(result.out).toContain(`--env ${ENV.db}=/looprig-state/looprig.db`);
-    const unknown = await looprig(
+    expect(result.out).toContain(
+      `--env ${ENV.db}=/lilcaddie-state/lilcaddie.db`
+    );
+    const unknown = await lilcaddie(
       'sandbox',
       'run',
       '--in-place',
@@ -212,12 +228,12 @@ describe('looprig sandbox run', () => {
   });
 
   it('says what is missing when the container program is not there, and gives the store back', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'sandbox',
       'run',
       '--in-place',
       '--docker',
-      'looprig-no-such-container-program',
+      'lilcaddie-no-such-container-program',
       '--',
       'true'
     );
@@ -225,7 +241,7 @@ describe('looprig sandbox run', () => {
     expect(result.err).toMatch(/Could not find/);
     expect(result.err).toMatch(/needs Docker/);
     expect(fs.existsSync(marker())).toBe(false);
-    const activity = await looprig('activity');
+    const activity = await lilcaddie('activity');
     expect(activity.out).toMatch(/ERROR cli:sandbox run/);
   });
 
@@ -292,7 +308,7 @@ describe('looprig sandbox run', () => {
     ],
     [
       ['sandbox', 'run', '--copy', '--branch', 'a..b', '--', 'sh'],
-      /not a name looprig will give a branch/,
+      /not a name lilcaddie will give a branch/,
     ],
     [['sandbox', 'run', '--print', '--', 'sh'], /this run is more than one/],
     [['sandbox', 'run', '--', 'sh'], /nothing to copy/],
@@ -302,7 +318,7 @@ describe('looprig sandbox run', () => {
       /not passed into the sandbox/,
     ],
   ])('refuses %j', async (argv, why) => {
-    const result = await looprig(...argv);
+    const result = await lilcaddie(...argv);
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(why);
     expect(fs.existsSync(marker())).toBe(false);
@@ -310,43 +326,48 @@ describe('looprig sandbox run', () => {
 
   it('is refused inside the sandbox, where approving is refused too', async () => {
     standInSandbox();
-    const nested = await looprig('sandbox', 'run', '--', 'sh');
+    const nested = await lilcaddie('sandbox', 'run', '--', 'sh');
     expect(nested.code).toBe(EXIT_ERROR);
     expect(nested.err).toMatch(/already inside the sandbox/);
-    const key = await looprig('key', 'init', '--no-passphrase');
+    const key = await lilcaddie('key', 'init', '--no-passphrase');
     expect(key.code).toBe(EXIT_ERROR);
     expect(key.err).toContain(ENV.sandbox);
   });
 });
 
-describe('looprig sandbox scan and proxy', () => {
+describe('lilcaddie sandbox scan and proxy', () => {
   it('says what does the scanning when it is not installed, and scans nothing', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'sandbox',
       'scan',
       '--scanner',
-      'looprig-no-such-scanner'
+      'lilcaddie-no-such-scanner'
     );
 
     expect(result.code).toBe(EXIT_ERROR);
-    expect(result.err).toMatch(/Could not find "looprig-no-such-scanner"/);
+    expect(result.err).toMatch(/Could not find "lilcaddie-no-such-scanner"/);
     expect(result.err).toMatch(/Trivy/);
   });
 
   it('refuses a scanner that reads as an option', async () => {
-    const result = await looprig('sandbox', 'scan', '--scanner', '');
+    const result = await lilcaddie('sandbox', 'scan', '--scanner', '');
 
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/--scanner must name a program/);
   });
 
   it('starts the proxy only in the sandbox, and only for hosts that are names', async () => {
-    const outside = await looprig('sandbox', 'proxy', '--allow', 'example.com');
+    const outside = await lilcaddie(
+      'sandbox',
+      'proxy',
+      '--allow',
+      'example.com'
+    );
     expect(outside.code).toBe(EXIT_ERROR);
     expect(outside.err).toMatch(/This is not the sandbox/);
 
     standInSandbox();
-    const address = await looprig('sandbox', 'proxy', '--allow', '127.0.0.1');
+    const address = await lilcaddie('sandbox', 'proxy', '--allow', '127.0.0.1');
     expect(address.code).toBe(EXIT_ERROR);
     expect(address.err).toMatch(/not the name of a host/);
   });
@@ -367,25 +388,25 @@ describe('a repository that keeps its record in the sandbox', () => {
         }),
     };
   }
-  const stateDir = () => path.join(root, '.looprig', 'state');
-  const setting = () => path.join(root, '.looprig', 'sandbox.json');
+  const stateDir = () => path.join(root, '.lilcaddie', 'state');
+  const setting = () => path.join(root, '.lilcaddie', 'sandbox.json');
 
   it('is switched on and off, and says where the record is', async () => {
-    const on = await looprig('sandbox', 'on');
+    const on = await lilcaddie('sandbox', 'on');
     expect(on.code).toBe(EXIT_OK);
-    expect(on.out).toMatch(/Docker volume looprig-state-[0-9a-f]{16}/);
+    expect(on.out).toMatch(/Docker volume lilcaddie-state-[0-9a-f]{16}/);
     expect(JSON.parse(fs.readFileSync(setting(), 'utf8'))).toEqual({
       state: 'volume',
     });
-    expect((await looprig('sandbox', 'on')).out).toMatch(/nothing changed/);
-    const off = await looprig('sandbox', 'off');
+    expect((await lilcaddie('sandbox', 'on')).out).toMatch(/nothing changed/);
+    const off = await lilcaddie('sandbox', 'off');
     expect(off.out).toMatch(/repository’s own store again/);
     expect(fs.existsSync(setting())).toBe(false);
-    expect((await looprig('sandbox', 'off')).out).toMatch(/nothing changed/);
+    expect((await lilcaddie('sandbox', 'off')).out).toMatch(/nothing changed/);
   });
 
   it('runs the commands that use the record there, and never opens the store here', async () => {
-    await looprig('sandbox', 'on');
+    await lilcaddie('sandbox', 'on');
     fs.rmSync(stateDir(), {recursive: true, force: true});
     const there = sandbox(2);
     const status = await there.run(['status']);
@@ -410,7 +431,7 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('runs here what sets a repository up, and what is asked from inside the sandbox', async () => {
-    await looprig('sandbox', 'on');
+    await lilcaddie('sandbox', 'on');
     const there = sandbox();
     expect((await there.run(['mcp', 'config', 'claude'])).code).toBe(EXIT_OK);
     expect(
@@ -418,7 +439,7 @@ describe('a repository that keeps its record in the sandbox', () => {
         .out
     ).toMatch(/^docker run/);
     expect((await there.run(['status', '--help'])).out).toMatch(
-      /looprig status/
+      /lilcaddie status/
     );
     standInSandbox();
     await there.run(['loops']);
@@ -426,9 +447,9 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('takes the record so far along when it is switched on', async () => {
-    await looprig('loops');
-    expect(fs.existsSync(path.join(stateDir(), 'looprig.db'))).toBe(true);
-    const stuck = await looprig('sandbox', 'on');
+    await lilcaddie('loops');
+    expect(fs.existsSync(path.join(stateDir(), 'lilcaddie.db'))).toBe(true);
+    const stuck = await lilcaddie('sandbox', 'on');
     expect(stuck.code).toBe(EXIT_ERROR);
     expect(stuck.err).toMatch(/could not be taken into the sandbox/);
     expect(stuck.err).toMatch(/--fresh/);
@@ -449,7 +470,7 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('--fresh leaves the record behind, and setup will not do so silently', async () => {
-    await looprig('loops');
+    await lilcaddie('loops');
     const there = sandbox();
     const setup = await there.run([
       'setup',
@@ -459,7 +480,7 @@ describe('a repository that keeps its record in the sandbox', () => {
       '--no-hooks',
     ]);
     expect(setup.code).toBe(EXIT_ERROR);
-    expect(setup.err).toMatch(/looprig sandbox on/);
+    expect(setup.err).toMatch(/lilcaddie sandbox on/);
     expect(fs.existsSync(setting())).toBe(false);
     const on = await there.run(['sandbox', 'on', '--fresh']);
     expect(on.code).toBe(EXIT_OK);
@@ -468,13 +489,13 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('adopting is the sandbox’s to do, not a person’s', async () => {
-    const result = await looprig('sandbox', 'adopt');
+    const result = await lilcaddie('sandbox', 'adopt');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/not the sandbox/);
   });
 
   it('runs the viewer there, with its port published here', async () => {
-    await looprig('sandbox', 'on');
+    await lilcaddie('sandbox', 'on');
     const there = sandbox();
     await there.run(['view', '--no-open']);
     await there.run(['view', '--no-open', '--port', '5005']);
@@ -497,7 +518,7 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('sends a person’s approval there as a person’s, with their keys', async () => {
-    await looprig('sandbox', 'on');
+    await lilcaddie('sandbox', 'on');
     const there = sandbox();
     expect((await there.run(['approve', '--note', 'looks right'])).code).toBe(
       EXIT_OK
@@ -512,7 +533,7 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('sends an agent’s commands there as an agent’s, and never with keys', async () => {
-    await looprig('sandbox', 'on');
+    await lilcaddie('sandbox', 'on');
     vi.stubEnv('CLAUDECODE', '1');
     const there = sandbox();
     await there.run(['approve']);
@@ -526,7 +547,7 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('sends a hook there with the repository’s paths as the container has them', async () => {
-    await looprig('sandbox', 'on');
+    await lilcaddie('sandbox', 'on');
     const there = sandbox(1);
     const result = await there.run(
       ['hook', 'claude', 'pre-tool'],
@@ -547,7 +568,7 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('never lets a hook fail: not when the sandbox cannot start, nor on a broken setting', async () => {
-    await looprig('sandbox', 'on');
+    await lilcaddie('sandbox', 'on');
     const failed = await runIn(
       root,
       ['hook', 'claude', 'stop'],
@@ -574,7 +595,7 @@ describe('a repository that keeps its record in the sandbox', () => {
   });
 
   it('setup --sandbox points the harness at the server there, and update keeps it so', async () => {
-    const setup = await looprig(
+    const setup = await lilcaddie(
       'setup',
       '--sandbox',
       '--harness',
@@ -590,15 +611,15 @@ describe('a repository that keeps its record in the sandbox', () => {
       JSON.parse(fs.readFileSync(path.join(root, '.mcp.json'), 'utf8'));
     const wanted = {
       mcpServers: {
-        looprig: {
+        lilcaddie: {
           args: expect.arrayContaining(['sandbox', 'mcp']) as string[],
         },
       },
     };
     expect(entry()).toMatchObject(wanted);
-    await looprig('update', '--harness', 'claude');
+    await lilcaddie('update', '--harness', 'claude');
     expect(entry()).toMatchObject(wanted);
-    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    await lilcaddie('setup', '--harness', 'claude', '--no-hooks');
     expect(entry()).toMatchObject(wanted);
   });
 

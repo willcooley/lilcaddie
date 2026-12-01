@@ -26,10 +26,10 @@ async function main(check, quiet = false) {
   const say = quiet ? () => {} : console.log;
   const complain = quiet ? () => {} : console.error;
   const target = check
-    ? fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-flows-'))
+    ? fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-flows-'))
     : COMMITTED;
   try {
-    process.env.LOOPRIG_FLOWS_OUT = target;
+    process.env.LILCADDIE_FLOWS_OUT = target;
     require('./lib.cjs');
     require('./bug-migration-debt.cjs');
     require('./product-idea.cjs');
@@ -91,7 +91,7 @@ async function main(check, quiet = false) {
     complain(
       `flows: ${problems.length} file(s) under packages/harness/flows differ from what scripts/flows generates:\n` +
         problems.map(problem => `  ${problem}`).join('\n') +
-        '\nThe flows are generated. Make the change in packages/harness/scripts/flows/, then run: pnpm --filter @looprig/harness flows:generate'
+        '\nThe flows are generated. Make the change in packages/harness/scripts/flows/, then run: pnpm --filter @lilcaddie/harness flows:generate'
     );
     return {code: 1, files: generated.length, problems};
   } finally {

@@ -1,7 +1,7 @@
-import {RUN_STATUS_TONE} from '@looprig/shared/theme';
+import {RUN_STATUS_TONE} from '@lilcaddie/shared/theme';
 import type {ReactElement, ReactNode} from 'react';
 
-import type {Tone} from '@looprig/shared';
+import type {Tone} from '@lilcaddie/shared';
 
 import type {RunView, StateView, UsageView} from '../api.js';
 import {between, duration, latestInstant, whereabouts} from './format.js';
@@ -226,9 +226,9 @@ export function Overview({
       />
       {state.cursor.status === 'halted' && (
         <Notice tone="caution">
-          looprig has stopped starting new work:{' '}
+          lilcaddie has stopped starting new work:{' '}
           {state.cursor.reason ?? 'no reason recorded'} Nothing more will start
-          until a person runs <CommandLine text="looprig reset" />
+          until a person runs <CommandLine text="lilcaddie reset" />
         </Notice>
       )}
 
@@ -246,8 +246,8 @@ export function Overview({
                 title={item.question}
                 note={`It would choose “${item.chosen}”.`}
                 commands={[
-                  ['To accept that:', `looprig approve ${item.id}`],
-                  ['To refuse it:', `looprig reject ${item.id}`],
+                  ['To accept that:', `lilcaddie approve ${item.id}`],
+                  ['To refuse it:', `lilcaddie reject ${item.id}`],
                 ]}
                 onOpen={() => {
                   go({page: 'runs', run: item.runId});
@@ -262,7 +262,7 @@ export function Overview({
                 title={runTitle(run.goal, run.loop)}
                 note={run.reason ?? 'It needs a person before it can go on.'}
                 commands={[
-                  ['To let it continue:', `looprig approve ${run.id}`],
+                  ['To let it continue:', `lilcaddie approve ${run.id}`],
                 ]}
                 onOpen={() => {
                   openRun(run);
@@ -279,7 +279,7 @@ export function Overview({
                 commands={[
                   [
                     'To try again:',
-                    `looprig start ${run.loop} --goal "<what you want done>"`,
+                    `lilcaddie start ${run.loop} --goal "<what you want done>"`,
                   ],
                 ]}
                 onOpen={() => {
@@ -298,7 +298,7 @@ export function Overview({
               <span className="flex flex-col items-center gap-2">
                 <span>To start one:</span>
                 <CommandLine
-                  text={`looprig start ${first} --goal "<what you want done>"`}
+                  text={`lilcaddie start ${first} --goal "<what you want done>"`}
                 />
               </span>
             </Empty>

@@ -1,4 +1,4 @@
-import {userHome} from '@looprig/shared';
+import {userHome} from '@lilcaddie/shared';
 
 export const INSTALL_SCOPES = ['user', 'project'] as const;
 export type InstallScope = (typeof INSTALL_SCOPES)[number];

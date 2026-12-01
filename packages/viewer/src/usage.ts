@@ -7,8 +7,8 @@ import {
   openRecord,
   readLimits,
   resolveStoreFile,
-} from '@looprig/core';
-import {nowIso} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {nowIso} from '@lilcaddie/shared';
 
 import {USAGE_HOURS, type UsageView} from './api.js';
 import {canonical, readableRoots} from './applications.js';

@@ -3,14 +3,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError} from '@looprig/shared';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   fileContains,
   writeFixture,
   standInSandbox,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {
   MAX_DRIVE_AGENTS,
@@ -28,7 +28,7 @@ let root: string;
 let session: OpenProject;
 
 function loop(review: Record<string, unknown>): void {
-  writeFixture(root, '.looprig/loops/notes.json', {
+  writeFixture(root, '.lilcaddie/loops/notes.json', {
     name: 'notes',
     phases: [
       {
@@ -46,8 +46,8 @@ function loop(review: Record<string, unknown>): void {
 }
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-drive-agents-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-drive-agents-'));
+  clearLilCaddieEnv();
   standInSandbox();
 });
 
@@ -311,7 +311,7 @@ describe('a driving given more than one agent', () => {
       } catch (error) {
         thrown = error;
       }
-      expect(isLooprigError(thrown, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(thrown, 'E_INVALID_INPUT')).toBe(true);
     }
     expect(session.engine.runs()).toHaveLength(0);
   });

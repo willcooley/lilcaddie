@@ -11,7 +11,7 @@ import {
   valueWithoutSecrets,
   withoutSecrets,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {appendEvent} from '../store/ledger.js';
 import {

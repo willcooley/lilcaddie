@@ -1,7 +1,7 @@
 import * as net from 'node:net';
 import {afterEach, describe, expect, it} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
+import {isLilCaddieError} from '@lilcaddie/shared';
 
 import {
   hostAllowed,
@@ -252,7 +252,7 @@ describe('the allow-list proxy', () => {
     await expect(
       startEgressProxy({allow: [], port: 0, host: '127.0.0.1'})
     ).rejects.toSatisfy(
-      error => isLooprigError(error) && error.code === 'E_INVALID_INPUT'
+      error => isLilCaddieError(error) && error.code === 'E_INVALID_INPUT'
     );
   });
 });

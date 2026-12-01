@@ -2,13 +2,13 @@ import {and, asc, eq, ne} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   errorChain,
   sha256,
   stripBom,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {
   eventHash,
@@ -20,7 +20,7 @@ import {events, runs} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 import {signatureProblem, type Approver} from './signing.js';
 
-export const BUNDLE_FORMAT = 'looprig.bundle/1';
+export const BUNDLE_FORMAT = 'lilcaddie.bundle/1';
 const MAX_BUNDLE_EVENTS = 20_000;
 export const MAX_BUNDLE_BYTES = 32 * 1024 * 1024;
 const MAX_PROBLEMS = 20;
@@ -74,9 +74,9 @@ export function exportBundle(conn: Conn, runId: RunId): RunBundle {
   const run = conn.select().from(runs).where(eq(runs.id, runId)).get();
   const tip = ledgerTip(conn);
   if (run === undefined || tip === null) {
-    throw new LooprigError(`This record has no run ${runId}.`, {
+    throw new LilCaddieError(`This record has no run ${runId}.`, {
       code: 'E_NOT_FOUND',
-      hint: 'A bundle is made in the checkout the run was done in. `looprig ledger query --kind run.started` lists the runs here.',
+      hint: 'A bundle is made in the checkout the run was done in. `lilcaddie ledger query --kind run.started` lists the runs here.',
     });
   }
   const rows = conn
@@ -116,22 +116,22 @@ export function parseBundle(text: string): RunBundle {
   try {
     json = JSON.parse(stripBom(text));
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `That is not a bundle: it is not JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'A bundle is the file `looprig bundle export <run-id>` writes.',
+        hint: 'A bundle is the file `lilcaddie bundle export <run-id>` writes.',
         cause: error,
       }
     );
   }
   const parsed = bundleSchema.safeParse(json);
   if (!parsed.success) {
-    throw new LooprigError(
-      `That is not a bundle this looprig reads.\n${z.prettifyError(parsed.error)}`,
+    throw new LilCaddieError(
+      `That is not a bundle this lilcaddie reads.\n${z.prettifyError(parsed.error)}`,
       {
         code: 'E_INVALID_INPUT',
-        hint: `A bundle is the file \`looprig bundle export <run-id>\` writes, in the format ${BUNDLE_FORMAT}.`,
+        hint: `A bundle is the file \`lilcaddie bundle export <run-id>\` writes, in the format ${BUNDLE_FORMAT}.`,
       }
     );
   }

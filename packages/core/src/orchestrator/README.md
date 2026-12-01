@@ -55,7 +55,7 @@ deterministic: the same state always selects the same route.
 
 - **Epochs.** A cursor's epoch is one end-to-end piece of work. Facts are
   scoped to it, so last week's outputs do not steer today. `$done` and
-  `$halt` end an epoch; `looprig reset` begins the next.
+  `$halt` end an epoch; `lilcaddie reset` begins the next.
 - **No-progress halt.** Before taking a route the engine fingerprints the
   routable state (outputs, artifacts, working tree). The same route from the
   same fingerprint means nothing changed, so the cursor halts.

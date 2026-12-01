@@ -5,8 +5,8 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {z} from 'zod';
 
-import {execCommand} from '@looprig/core';
-import {allowLongTests, writeFixture} from '@looprig/testing';
+import {execCommand} from '@lilcaddie/core';
+import {allowLongTests, writeFixture} from '@lilcaddie/testing';
 
 allowLongTests();
 
@@ -34,7 +34,7 @@ const caseFiles = fs
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-false-blocks-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-false-blocks-'));
 });
 
 afterEach(() => {

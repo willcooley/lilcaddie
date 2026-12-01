@@ -2,8 +2,8 @@
 
 | Document                                                     | Read it when                                                                                                            |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| [`../README.md`](../README.md)                               | You want to install looprig and run a first loop                                                                        |
-| [`GUIDE.md`](GUIDE.md)                                       | You want the full manual: every feature, the command reference, the status table. `looprig ask` searches it             |
+| [`../README.md`](../README.md)                               | You want to install lilcaddie and run a first loop                                                                      |
+| [`GUIDE.md`](GUIDE.md)                                       | You want the full manual: every feature, the command reference, the status table. `lilcaddie ask` searches it           |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md)                         | You want the design, the reasons behind it, and what is built                                                           |
 | [`ENGINEERING.md`](ENGINEERING.md)                           | You are about to change code here. It is binding                                                                        |
 | [`ROADMAP.md`](ROADMAP.md)                                   | You want to know what is agreed but not built, and in what order                                                        |

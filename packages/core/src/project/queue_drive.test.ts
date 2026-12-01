@@ -3,7 +3,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import type {Engine} from '../engine/engine.js';
 import {openProject} from './project.js';
@@ -20,9 +24,9 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-queue-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/quick.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-queue-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/quick.json', {
     name: 'quick',
     phases: [{id: 'do'}],
   });

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 
-import {LooprigError} from './errors.js';
+import {LilCaddieError} from './errors.js';
 
 export const GENESIS_HASH = '0'.repeat(64);
 
@@ -25,7 +25,7 @@ export function describeValue(value: unknown): string {
 }
 
 function unrepresentable(what: string, where: string): never {
-  throw new LooprigError(
+  throw new LilCaddieError(
     `${what} at ${where} has no canonical JSON form, so it cannot be recorded or hashed.`,
     {
       code: 'E_INVALID_INPUT',

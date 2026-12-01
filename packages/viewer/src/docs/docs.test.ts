@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import {describe, expect, it} from 'vitest';
 
-import {parseLoop, parseOrchestrator, type Loop} from '@looprig/core';
-import {lf} from '@looprig/shared';
+import {parseLoop, parseOrchestrator, type Loop} from '@lilcaddie/core';
+import {lf} from '@lilcaddie/shared';
 
 import {
   DOCS,
@@ -23,11 +23,11 @@ describe('marked text', () => {
   it('splits into plain, code, strong and link spans', () => {
     expect(
       spans(
-        'Run `looprig view`, **once**; see [Setup](#setup) or [the site](https://example.com/a).'
+        'Run `lilcaddie view`, **once**; see [Setup](#setup) or [the site](https://example.com/a).'
       )
     ).toEqual([
       {kind: 'plain', text: 'Run '},
-      {kind: 'code', text: 'looprig view'},
+      {kind: 'code', text: 'lilcaddie view'},
       {kind: 'plain', text: ', '},
       {kind: 'strong', text: 'once'},
       {kind: 'plain', text: '; see '},
@@ -36,8 +36,8 @@ describe('marked text', () => {
       {kind: 'link', text: 'the site', href: 'https://example.com/a'},
       {kind: 'plain', text: '.'},
     ]);
-    expect(plain('Run `looprig view`, **once**.')).toBe(
-      'Run looprig view, once.'
+    expect(plain('Run `lilcaddie view`, **once**.')).toBe(
+      'Run lilcaddie view, once.'
     );
   });
 
@@ -119,7 +119,7 @@ describe('the guide', () => {
     for (const block of whole) {
       if (block.definition !== 'loop') continue;
       const loop = parseLoop(JSON.parse(block.code), block.label ?? 'a loop');
-      expect(block.label).toBe(`.looprig/loops/${loop.name}.json`);
+      expect(block.label).toBe(`.lilcaddie/loops/${loop.name}.json`);
       loops.set(loop.name, loop);
     }
     expect(loops.size).toBeGreaterThanOrEqual(7);
@@ -171,7 +171,7 @@ describe("the web page's guide", () => {
     );
     expect(
       lf(committed) === page,
-      'site/docs.html is out of date. Run: pnpm --filter @looprig/viewer build && pnpm --filter @looprig/viewer docs:site'
+      'site/docs.html is out of date. Run: pnpm --filter @lilcaddie/viewer build && pnpm --filter @lilcaddie/viewer docs:site'
     ).toBe(true);
   });
 
@@ -209,9 +209,9 @@ describe("the web page's guide", () => {
     expect(made).toContain('a &lt;b&gt; &amp;&amp; c');
   });
 
-  it('says what looprig is: the control plane for coding agents', () => {
+  it('says what lilcaddie is: the control plane for coding agents', () => {
     expect(page).toContain(
-      '<title>Docs – looprig, the control plane for coding agents</title>'
+      '<title>Docs – LilCaddie, the control plane for coding agents</title>'
     );
   });
 });

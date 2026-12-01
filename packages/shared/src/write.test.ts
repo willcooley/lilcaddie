@@ -8,7 +8,7 @@ import {writeFileWhole} from './write.js';
 let directory: string;
 
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-write-'));
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-write-'));
 });
 
 afterEach(() => {

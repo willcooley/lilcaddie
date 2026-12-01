@@ -53,13 +53,13 @@ export function modelCommand(gate, key, what) {
   if (typeof command !== 'string' || command.trim() === '') {
     return {
       ok: false,
-      message: `This gate has no command for ${what}. A person must set options.${key} for it in the loop file under .looprig/loops/, e.g. "claude -p --model <model> < {prompt}". Stop and tell the user.`,
+      message: `This gate has no command for ${what}. A person must set options.${key} for it in the loop file under .lilcaddie/loops/, e.g. "claude -p --model <model> < {prompt}". Stop and tell the user.`,
     };
   }
   if (!command.includes('{prompt}') && !command.includes('{input}')) {
     return {
       ok: false,
-      message: `The command for ${what} (options.${key}) names neither {prompt} nor {input}, so the model would never be shown the task. A person must fix it in the loop file under .looprig/loops/, e.g. "claude -p --model <model> < {prompt}". Stop and tell the user.`,
+      message: `The command for ${what} (options.${key}) names neither {prompt} nor {input}, so the model would never be shown the task. A person must fix it in the loop file under .lilcaddie/loops/, e.g. "claude -p --model <model> < {prompt}". Stop and tell the user.`,
     };
   }
   return {ok: true, command: command.trim()};
@@ -118,9 +118,9 @@ function targetOf(context, folder, target) {
     return {problem: `"target" (${target}) is outside the repository`};
   }
   const posix = rel.split(path.sep).join('/');
-  if (posix.startsWith('.looprig/') || posix.startsWith(`${folder.rel}/`)) {
+  if (posix.startsWith('.lilcaddie/') || posix.startsWith(`${folder.rel}/`)) {
     return {
-      problem: `"target" (${posix}) is one of looprig's own files or this run's; name the instruction file the student model is given`,
+      problem: `"target" (${posix}) is one of lilcaddie's own files or this run's; name the instruction file the student model is given`,
     };
   }
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -469,7 +469,7 @@ export function readBaseline(bench) {
   ) {
     return {
       ok: false,
-      message: `${where} is missing or unreadable, so there is no teacher score to meet. looprig writes that file in the baseline phase; it must not be removed or edited. Stop and tell the user.`,
+      message: `${where} is missing or unreadable, so there is no teacher score to meet. lilcaddie writes that file in the baseline phase; it must not be removed or edited. Stop and tell the user.`,
     };
   }
   if (baseline.benchSha256 !== bench.sha256) {

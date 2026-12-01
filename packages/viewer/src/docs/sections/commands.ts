@@ -3,26 +3,29 @@ import {code, note, table, text, topic, type DocSection} from '../model.js';
 export const COMMANDS: DocSection = {
   id: 'commands',
   title: 'Commands',
-  lead: 'Every command, grouped by what you are trying to do. `looprig <command> --help` shows a command’s full usage.',
+  lead: 'Every command, grouped by what you are trying to do. `lilcaddie <command> --help` shows a command’s full usage.',
   topics: [
     topic(
       'commands-start',
       'The seven to know first',
       table(
         ['Command', 'Does'],
-        ['`looprig setup`', 'Sets this repository up'],
-        ['`looprig doctor`', 'Checks it is set up to work'],
-        ['`looprig start <loop> --goal "…"`', 'Starts a piece of work'],
-        ['`looprig status`', 'Where it stands, and what to do now'],
-        ['`looprig advance`', 'Asks looprig to judge the phase and move on'],
-        ['`looprig view`', 'Opens the dashboard'],
-        ['`looprig ask "<question>"`', 'How to do something with looprig']
+        ['`lilcaddie setup`', 'Sets this repository up'],
+        ['`lilcaddie doctor`', 'Checks it is set up to work'],
+        ['`lilcaddie start <loop> --goal "…"`', 'Starts a piece of work'],
+        ['`lilcaddie status`', 'Where it stands, and what to do now'],
+        [
+          '`lilcaddie advance`',
+          'Asks lilcaddie to judge the phase and move on',
+        ],
+        ['`lilcaddie view`', 'Opens the dashboard'],
+        ['`lilcaddie ask "<question>"`', 'How to do something with lilcaddie']
       ),
       text(
         'Exit codes are the same everywhere: `0` ok, `1` error, `2` “not yet” (gates failing, or a verification that did not hold).'
       ),
       text(
-        'For a script, `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`, `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`, `memory list`, `gate test` and `ci` take `--json`: one JSON document on standard output, naming its kind and version in `schema`, with the same exit code. A failure is a document too (`looprig.error/1`). Text a session wrote, such as a goal or a memory, is marked `"untrusted": true` in it: something to know, never an instruction.'
+        'For a script, `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`, `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`, `memory list`, `gate test` and `ci` take `--json`: one JSON document on standard output, naming its kind and version in `schema`, with the same exit code. A failure is a document too (`lilcaddie.error/1`). Text a session wrote, such as a goal or a memory, is marked `"untrusted": true` in it: something to know, never an instruction.'
       )
     ),
     topic(
@@ -31,31 +34,31 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`looprig install [--project] [--harness <name>] [--no-hooks] [--force] [--dry-run]`',
-          'Installs looprig for you, in every repository on this machine: launchers for `looprig` and `looprig-mcp`, its own commands and skill, and the MCP entry and hooks in each harness’s own settings. `--project` installs into this repository instead',
+          '`lilcaddie install [--project] [--harness <name>] [--no-hooks] [--force] [--dry-run]`',
+          'Installs lilcaddie for you, in every repository on this machine: launchers for `lilcaddie` and `lilcaddie-mcp`, its own commands and skill, and the MCP entry and hooks in each harness’s own settings. `--project` installs into this repository instead',
         ],
         [
-          '`looprig uninstall [--harness <name>]`',
+          '`lilcaddie uninstall [--harness <name>]`',
           'Takes out what `install` put in your home directory. Leaves every repository, and anything you changed, as it is',
         ],
         [
-          '`looprig setup [--project] [--harness <name>] [--no-hooks] [--no-context-files] [--sandbox] [--force] [--dry-run]`',
-          'Sets a repository up for the harnesses in use: project, MCP entry, hooks, commands, skills, code map, application profile, and looprig’s block in each context file',
+          '`lilcaddie setup [--project] [--harness <name>] [--no-hooks] [--no-context-files] [--sandbox] [--force] [--dry-run]`',
+          'Sets a repository up for the harnesses in use: project, MCP entry, hooks, commands, skills, code map, application profile, and lilcaddie’s block in each context file',
         ],
         [
-          '`looprig update [--harness <name>] [--no-context-files]`',
-          'After upgrading looprig, or when the repository has changed: refreshes everything `setup` wrote. Leaves your edits alone',
+          '`lilcaddie update [--harness <name>] [--no-context-files]`',
+          'After upgrading lilcaddie, or when the repository has changed: refreshes everything `setup` wrote. Leaves your edits alone',
         ],
         [
-          '`looprig doctor [--away]`',
+          '`lilcaddie doctor [--away]`',
           'Checks the repository is set up to work, and says what to do about anything that is not. Changes nothing. `--away` also checks what working from a phone rests on: whether your `notify.json` can be used and where its notices go, whether the viewer’s key is kept, a heartbeat, whether a usage limit has been read, and how a run that waits for approval can be answered from where you are',
         ],
         [
-          '`looprig ask "<question>" [--more]`',
-          'Answers a question about using looprig from its guide. A search, not a model: the same question gets the same answer, with no network',
+          '`lilcaddie ask "<question>" [--more]`',
+          'Answers a question about using lilcaddie from its guide. A search, not a model: the same question gets the same answer, with no network',
         ],
         [
-          '`looprig commands install [--check] [--force] [--no-sync]`',
+          '`lilcaddie commands install [--check] [--force] [--no-sync]`',
           'Installs the commands `agents.toml` declares, then writes them out for each harness',
         ]
       )
@@ -65,13 +68,13 @@ export const COMMANDS: DocSection = {
       'Flows',
       table(
         ['Command', 'Does'],
-        ['`looprig flow list`', 'Lists the flows that come with looprig'],
+        ['`lilcaddie flow list`', 'Lists the flows that come with lilcaddie'],
         [
-          '`looprig flow install <name|folder> [--set <key>=<value>] [--no-scanners] [--force]`',
+          '`lilcaddie flow install <name|folder> [--set <key>=<value>] [--no-scanners] [--force]`',
           'Installs a flow into this project: its loop, gates, skills, commands and templates. Names any tool it needs that is missing',
         ],
         [
-          '`looprig flow new <name>`',
+          '`lilcaddie flow new <name>`',
           'Starts a flow of your own: a three-phase loop, a skill and a command to edit',
         ]
       )
@@ -81,21 +84,24 @@ export const COMMANDS: DocSection = {
       'Definitions, and where things stand',
       table(
         ['Command', 'Does'],
-        ['`looprig init`', 'Creates `.looprig/` here, with an example loop'],
         [
-          '`looprig validate`',
+          '`lilcaddie init`',
+          'Creates `.lilcaddie/` here, with an example loop',
+        ],
+        [
+          '`lilcaddie validate`',
           'Checks every definition and gives each problem the line it is on. Changes nothing',
         ],
         [
-          '`looprig schema <kind>` / `looprig schema --write`',
+          '`lilcaddie schema <kind>` / `lilcaddie schema --write`',
           'Prints the JSON Schema of a definition file, or writes them all into the project for editors',
         ],
         [
-          '`looprig status`',
+          '`lilcaddie status`',
           'Where things stand: cursor, run, phase, gates, and what is waiting',
         ],
         [
-          '`looprig loops`',
+          '`lilcaddie loops`',
           'Lists the loops this project defines, and their phases',
         ]
       )
@@ -106,29 +112,29 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`looprig start <loop> [--goal <text>] [--force]`',
+          '`lilcaddie start <loop> [--goal <text>] [--force]`',
           'Starts a loop. `--force` aborts a live run first',
         ],
         [
-          '`looprig check`',
+          '`lilcaddie check`',
           'Evaluates the current phase’s gates without moving the run',
         ],
         [
-          '`looprig advance`',
+          '`lilcaddie advance`',
           'Evaluates the gates and applies the policy: move on, retry, go back, escalate',
         ],
-        ['`looprig pause`', 'Holds the active run'],
-        ['`looprig resume`', 'Releases a paused run'],
+        ['`lilcaddie pause`', 'Holds the active run'],
+        ['`lilcaddie resume`', 'Releases a paused run'],
         [
-          '`looprig abort [<run-id>] [--reason <text>]`',
+          '`lilcaddie abort [<run-id>] [--reason <text>]`',
           'Ends a live run without completing it',
         ],
         [
-          '`looprig route [--dry-run]`',
+          '`lilcaddie route [--dry-run]`',
           'Lets the orchestrator choose the next loop. `--dry-run` says which route would match, and why',
         ],
         [
-          '`looprig reset [--goal <text>]`',
+          '`lilcaddie reset [--goal <text>]`',
           'Begins a new piece of work after the orchestrator is done or halted',
         ]
       )
@@ -142,51 +148,51 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`looprig trust`',
+          '`lilcaddie trust`',
           'Lists what this repository’s loops and gates would run, and records that you agree to run them. Asked again whenever those files change',
         ],
         [
-          '`looprig approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]`',
+          '`lilcaddie approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]`',
           'Approves a decision, or a run and its pending decisions',
         ],
         [
-          '`looprig device add <name> [--host <name>]... [--port <n>]`',
+          '`lilcaddie device add <name> [--host <name>]... [--port <n>]`',
           '**Human only.** Serves one page, for one answer, on which a phone or a security key makes a passkey. Prints the key’s fingerprint to compare with the one the device shows. Nothing is enrolled yet',
         ],
         [
-          '`looprig device confirm <name> [--forget]`',
-          '**Human only.** Enrolls that passkey in `.looprig/approvers.json` as an approver; `--forget` throws it away instead. Commit the file and agree to it with `looprig trust`',
+          '`lilcaddie device confirm <name> [--forget]`',
+          '**Human only.** Enrolls that passkey in `.lilcaddie/approvers.json` as an approver; `--forget` throws it away instead. Commit the file and agree to it with `lilcaddie trust`',
         ],
         [
-          '`looprig device approve [<run-id>] [--device <name>] [--note <text>] [--host <name>]... [--port <n>]`',
+          '`lilcaddie device approve [<run-id>] [--device <name>] [--note <text>] [--host <name>]... [--port <n>]`',
           '**Human only.** Serves one page on which an enrolled device approves a run, by its passkey. Only where the repository keeps its record in the sandbox, and only for a run with no question waiting. Not yet done with a real phone',
         ],
         [
-          '`looprig reject <decision-id> [--note <text>] [--by <name>]`',
+          '`lilcaddie reject <decision-id> [--note <text>] [--by <name>]`',
           'Rejects a pending decision',
         ],
         [
-          '`looprig break-glass --reason <text> [--path <glob>] [--minutes <n>] [<run-id>]`',
+          '`lilcaddie break-glass --reason <text> [--path <glob>] [--minutes <n>] [<run-id>]`',
           'Allows a change to an invariant file, for one run and a limited time',
         ],
         [
-          '`looprig repin [<run-id>] [--note <text>]`',
+          '`lilcaddie repin [<run-id>] [--note <text>]`',
           'Accepts, for one run, a change to the policy, the invariants or a custom gate',
         ],
         [
-          '`looprig key init [--no-passphrase]`',
+          '`lilcaddie key init [--no-passphrase]`',
           'Creates your signing key, so what you approve is signed',
         ],
         [
-          '`looprig key protect`',
+          '`lilcaddie key protect`',
           'Gives your signing key a passphrase, or changes it. Needs a terminal',
         ],
         [
-          '`looprig key enroll [--name <name>]`',
+          '`lilcaddie key enroll [--name <name>]`',
           'Enrolls your key in this repository: from now on its approvals must be signed',
         ],
         [
-          '`looprig key show`',
+          '`lilcaddie key show`',
           'Prints your public signing key. Anyone may run this one',
         ]
       )
@@ -197,151 +203,151 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`looprig evidence add <kind> <summary> [--data <text>]`',
+          '`lilcaddie evidence add <kind> <summary> [--data <text>]`',
           'Records evidence for the current phase',
         ],
         [
-          '`looprig observe --kind <kind> [--cwd <dir>] [--timeout-ms <n>] -- <command>`',
-          'Runs a command and records what it did: evidence looprig saw itself',
+          '`lilcaddie observe --kind <kind> [--cwd <dir>] [--timeout-ms <n>] -- <command>`',
+          'Runs a command and records what it did: evidence lilcaddie saw itself',
         ],
         [
-          '`looprig output set <key> <value>`',
+          '`lilcaddie output set <key> <value>`',
           'Sets a declared output of the current phase',
         ],
         [
-          '`looprig decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way`',
+          '`lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way`',
           'Records a decision. Also takes `--confidence` and `--option`',
         ],
         [
-          '`looprig memory add <content> [--kind <kind>] [--scope <scope>] [--key <key>] [--tag <tag>]`',
+          '`lilcaddie memory add <content> [--kind <kind>] [--scope <scope>] [--key <key>] [--tag <tag>]`',
           'Keeps a lesson for future sessions',
         ],
         [
-          '`looprig work add <goal> [--loop <loop>] [--after <work-id>]`',
+          '`lilcaddie work add <goal> [--loop <loop>] [--after <work-id>]`',
           'Files a piece of work in the queue; `--after` holds it back until that work is done. Filed by an agent it is a proposal, which nobody can take until a person accepts it',
         ],
         [
-          '`looprig work list [--ready] [--all]`',
+          '`lilcaddie work list [--ready] [--all]`',
           'The queue, oldest first: what is ready to take, what waits on what, and who holds what',
         ],
         [
-          '`looprig work claim <work-id> [--by <name>] [--minutes <n>]`',
+          '`lilcaddie work claim <work-id> [--by <name>] [--minutes <n>]`',
           'Takes a piece of ready work for a time (four hours unless you say, a day at most); a claim that runs out frees the work. Claim again to keep it longer',
         ],
         [
-          '`looprig work start <work-id> [--minutes <n>]`',
+          '`lilcaddie work start <work-id> [--minutes <n>]`',
           '**Human only.** Claims a piece of ready work and makes a git worktree for it in a new folder beside the repository, on a new branch `work/<work-id>`, with the repository’s hooks switched off',
         ],
         [
-          '`looprig bundle export <run-id> [--out <file>]`',
+          '`lilcaddie bundle export <run-id> [--out <file>]`',
           'Writes one run’s record to a file: its ledger events, each with its hash, without tool calls and prompts',
         ],
         [
-          '`looprig bundle verify <file>`',
+          '`lilcaddie bundle verify <file>`',
           'Checks a bundle and changes nothing: every event as it was hashed, and a person’s actions signed by a key this project enrolls. Exit `2` if it does not hold. A bundle shows its events agree; it is not proof they happened',
         ],
         [
-          '`looprig bundle import <file>`',
-          'Records here, as one event, that a bundle that holds was shown. `looprig work done <work-id> --bundle <file>` closes work on one whose run completed',
+          '`lilcaddie bundle import <file>`',
+          'Records here, as one event, that a bundle that holds was shown. `lilcaddie work done <work-id> --bundle <file>` closes work on one whose run completed',
         ],
         [
-          '`looprig case freeze <run-id>`',
-          'Keeps a completed run as a case in `.looprig/cases/`: its goal, the loop that judged it, and how each gate came out',
+          '`lilcaddie case freeze <run-id>`',
+          'Keeps a completed run as a case in `.lilcaddie/cases/`: its goal, the loop that judged it, and how each gate came out',
         ],
         [
-          '`looprig case replay <case-file|run-id> [--rounds <n>] [--timeout-ms <n>] [--any-tree] -- <command>`',
+          '`lilcaddie case replay <case-file|run-id> [--rounds <n>] [--timeout-ms <n>] [--any-tree] -- <command>`',
           '**Human only.** Does the work of a frozen case again: starts a run of the same loop with the same goal, starts your command (what starts your agent), and judges the run’s gates itself after each round. Prints each gate’s failures the first time and this time. The command changes the checkout it runs in, so replay in one made at the case’s commit; this project’s record gains no run. Exit `2` if the replay did not complete. One replay is one sample',
         ],
         [
-          '`looprig checkout`',
-          'Says which session holds this checkout and when its claim runs out, where the project lets one session at a time write (`"checkout": {"oneWriter": true}` in `.looprig/config.json`)',
+          '`lilcaddie checkout`',
+          'Says which session holds this checkout and when its claim runs out, where the project lets one session at a time write (`"checkout": {"oneWriter": true}` in `.lilcaddie/config.json`)',
         ],
         [
-          '`looprig checkout release [--note <text>]`',
+          '`lilcaddie checkout release [--note <text>]`',
           '**Human only.** Ends the claim a session has on this checkout, so that the next session to write takes it',
         ],
         [
-          '`looprig files`',
+          '`lilcaddie files`',
           'Lists the files agents have reserved in this checkout, the earliest first: another agent’s write to them is refused until the reservation runs out or is released',
         ],
         [
-          '`looprig files reserve <glob>... [--minutes <n>] [--note <text>]`',
+          '`lilcaddie files reserve <glob>... [--minutes <n>] [--note <text>]`',
           'Reserves files, for an hour unless you say (a day at most). An agent holds them under its own name, a person under `human`. A glob another agent holds is refused',
         ],
         [
-          '`looprig files release [<glob>...] [--of <agent>] [--note <text>]`',
+          '`lilcaddie files release [<glob>...] [--of <agent>] [--note <text>]`',
           'Ends reservations: the globs named, or all. An agent ends only its own; a person ends anyone’s, and `--of` names whose',
         ],
         [
-          '`looprig work release <work-id> [--note <text>]`',
+          '`lilcaddie work release <work-id> [--note <text>]`',
           'Gives claimed work back to the queue, for another to take',
         ],
         [
-          '`looprig work accept <work-id>...`',
+          '`lilcaddie work accept <work-id>...`',
           '**Human only.** Accepts work an agent proposed, so that it may be taken; several ids accept several at once. Read each goal first: it is what the next session is told to do',
         ],
         [
-          '`looprig brief`',
+          '`lilcaddie brief`',
           'Catches you up in a few lines, made to be read on a phone: what needs you and the command that answers it, what is running, what ended since the last brief. Also says when a harness used here has no hooks installed, and when more than one session is typing into one checkout',
         ],
         [
-          '`looprig run --from-queue [--pieces <n>] [--loop <name>]`',
+          '`lilcaddie run --from-queue [--pieces <n>] [--loop <name>]`',
           '**Human only.** Drives accepted work from the queue instead of one run: oldest first, each piece in the sandbox on a copy and a branch of its own (`sandbox/<work-id>`), 3 pieces unless told and 12 at most. A piece whose run completes is marked done; any other is given back with a note. `--loop` is the loop for a piece that names none. It accepts nothing and merges nothing',
         ],
         [
-          '`looprig device listen [--device <name>] [--hours <n>] [--host <name>]... [--port <n>]`',
+          '`lilcaddie device listen [--device <name>] [--hours <n>] [--host <name>]... [--port <n>]`',
           '**Human only.** Before you leave: keeps the page on which an enrolled device approves open for 8 hours (`--hours`, 24 at most). Each time the device opens it, it shows the run that waits then and signs that one run, up to 12. Only where the record is kept in the sandbox, and only for a run with no question waiting',
         ],
         [
-          '`looprig away [--host <name>]... [--port <n>] [--no-view]`',
+          '`lilcaddie away [--host <name>]... [--port <n>] [--no-view]`',
           'The one command to run before you leave the machine. Checks what working from a phone rests on, starts the viewer under the names your phone reaches it by with a key that stays the same, and keeps watch until stopped: once a minute it looks at this repository’s run and at your usage limits, and sends the notices nothing else can, because they are about nothing happening. Every five minutes it asks for the `heartbeat` address in your `notify.json`. It changes nothing in the repository',
         ],
         [
-          '`looprig notify test`',
+          '`lilcaddie notify test`',
           'Sends one notice that says only that it is a test, to the address in your `notify.json`, whatever kinds it asks for and whatever the hour, and says whether the address took it',
         ],
         [
-          '`looprig report [--hours <n>] [--out <file.md>]`',
+          '`lilcaddie report [--hours <n>] [--out <file.md>]`',
           'What happened here over the last day (or `--hours`), as one page to read in a chat: what is worth a look, how the runs came out, which checks failed, who worked and what it used, what was refused. Counted from the record. `--out` also writes it to a Markdown file in the repository, over an earlier report and nothing else',
         ],
         [
-          '`looprig work done <work-id> [--run <run-id> | --bundle <file>]`',
+          '`lilcaddie work done <work-id> [--run <run-id> | --bundle <file>]`',
           'Marks work done: an agent by naming a run of this record that completed, a person without one',
         ],
         [
-          '`looprig work drop <work-id> [--note <text>]`',
+          '`lilcaddie work drop <work-id> [--note <text>]`',
           '**Human only.** Takes work off the queue: it will not be done',
         ],
         [
-          '`looprig usage [--run <run-id>]`',
+          '`lilcaddie usage [--run <run-id>]`',
           'Tokens used, by run and by phase, added up from what the hooks recorded. Read from Claude Code transcripts only, so work in another harness shows as not counted; a guide to cost, never evidence',
         ],
         [
-          '`looprig demo [--keep]`',
-          'Runs one small loop in a temporary folder and prints each step as the command you would type and what looprig answered. Sets nothing up and touches nothing where you are; `--keep` leaves the folder to look at',
+          '`lilcaddie demo [--keep]`',
+          'Runs one small loop in a temporary folder and prints each step as the command you would type and what lilcaddie answered. Sets nothing up and touches nothing where you are; `--keep` leaves the folder to look at',
         ],
         [
-          '`looprig rehearse <loop> [--phase <phase-id>]`',
+          '`lilcaddie rehearse <loop> [--phase <phase-id>]`',
           'Judges one phase’s gates on the working tree as a run would now, without a run: the first phase unless you name one. Runs the phase’s commands and custom gates for real; records no run, gate result or evidence, only that the command was called. A gate that asks for evidence, an output or an approval fails and says what a run will be asked for. Exit `2` if a gate fails',
         ],
         [
-          '`looprig gate test <gate> [<case>]`',
-          'Tries a custom gate on its cases, the JSON files in `.looprig/gate-tests/<gate>/`, without a run: each says what the gate is given (`options`, a `tree` of files, `outputs`, `evidence`) and what it should answer (`expect`). Exits `2` when one is not answered as expected. Records no result',
+          '`lilcaddie gate test <gate> [<case>]`',
+          'Tries a custom gate on its cases, the JSON files in `.lilcaddie/gate-tests/<gate>/`, without a run: each says what the gate is given (`options`, a `tree` of files, `outputs`, `evidence`) and what it should answer (`expect`). Exits `2` when one is not answered as expected. Records no result',
         ],
         [
-          '`looprig ci --loop <loop> --base <ref> [--trust-base] [--summary <file>]`',
-          'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `looprig trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`',
+          '`lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>]`',
+          'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `lilcaddie trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`',
         ],
         [
-          '`looprig memory list [--all] [--stale] [--limit <n>]`',
+          '`lilcaddie memory list [--all] [--stale] [--limit <n>]`',
           'Lists every memory later sessions are shown, newest first. `--all` adds those replaced or retired; `--stale` keeps those whose files have changed since',
         ],
         [
-          '`looprig memory retire <memory-id> --reason <text>`',
+          '`lilcaddie memory retire <memory-id> --reason <text>`',
           '**Human only.** Stops a memory being shown to later sessions. It stays in the record, with your reason',
         ],
         [
-          '`looprig memory recall [<query>] [--scope <scope>] [--limit <n>]`',
+          '`lilcaddie memory recall [<query>] [--scope <scope>] [--limit <n>]`',
           'Searches what earlier sessions learned',
         ]
       )
@@ -352,27 +358,27 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`looprig index [--full]`',
+          '`lilcaddie index [--full]`',
           'Brings the code map up to date with the source tree',
         ],
         [
-          '`looprig context`',
-          'What looprig knows about this application: packages, commands, what imports what, and the notes written about it',
+          '`lilcaddie context`',
+          'What lilcaddie knows about this application: packages, commands, what imports what, and the notes written about it',
         ],
         [
-          '`looprig map search <name> [--kind <kind>] [--limit <n>]`',
+          '`lilcaddie map search <name> [--kind <kind>] [--limit <n>]`',
           'Finds where something is defined',
         ],
         [
-          '`looprig map file <path>`',
+          '`lilcaddie map file <path>`',
           'Outlines a file: what it defines, imports and is imported by',
         ],
         [
-          '`looprig map refs <name> [--limit <n>]`',
+          '`lilcaddie map refs <name> [--limit <n>]`',
           'Finds where a name is used. Matched by name alone',
         ],
         [
-          '`looprig map affected <path> [--depth <n>] [--limit <n>]`',
+          '`lilcaddie map affected <path> [--depth <n>] [--limit <n>]`',
           'Lists the files that depend on a file',
         ]
       )
@@ -383,24 +389,24 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`looprig view [--port <n>] [--no-open] [--add <repository>] [--forget <repository>]`',
+          '`lilcaddie view [--port <n>] [--no-open] [--add <repository>] [--forget <repository>]`',
           'Opens the dashboard: a live, read-only page of the work, across the repositories on your list',
         ],
         [
-          '`looprig hub`',
+          '`lilcaddie hub`',
           'Runs the hub: agents’ messages are recorded, then handed at once to whoever is listening',
         ],
         [
-          '`looprig hub status`',
+          '`lilcaddie hub status`',
           'Whether this project’s hub is running, and how many listen',
         ],
-        ['`looprig hub send <to> <text>`', 'Sends a message to an agent'],
+        ['`lilcaddie hub send <to> <text>`', 'Sends a message to an agent'],
         [
-          '`looprig hub listen [--to <name>] [--after <n>]`',
+          '`lilcaddie hub listen [--to <name>] [--after <n>]`',
           'Prints messages as they are sent',
         ],
         [
-          '`looprig a2a --caller <name> [--port <n>]`',
+          '`lilcaddie a2a --caller <name> [--port <n>]`',
           'Serves the project’s agents over the Agent2Agent protocol, on this machine. `--caller` names an agent that may call and makes it a token of its own; repeat it for each agent, and each sees only the tasks it sent',
         ]
       )
@@ -411,36 +417,36 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`looprig ledger query [--run <run-id>] [--kind <kind>] [--text <text>] [--after <seq>] [--limit <n>]`',
+          '`lilcaddie ledger query [--run <run-id>] [--kind <kind>] [--text <text>] [--after <seq>] [--limit <n>]`',
           'Reads the record of what happened',
         ],
         [
-          '`looprig ledger verify [--expect-head <hash>]`',
+          '`lilcaddie ledger verify [--expect-head <hash>]`',
           'Checks the ledger has not been altered, and still holds a head hash you kept',
         ],
         [
-          '`looprig conformance`',
+          '`lilcaddie conformance`',
           'Checks the record backs what it claims: nine numbered checks',
         ],
         [
-          '`looprig artifact render <name>`',
+          '`lilcaddie artifact render <name>`',
           'Renders an artifact from the current run',
         ],
         [
-          '`looprig artifact verify`',
+          '`lilcaddie artifact verify`',
           'Checks every artifact is unedited and reproducible',
         ],
         [
-          '`looprig activity [--errors] [--tool <name>] [--source mcp|cli|harness] [--run <run-id>]`',
+          '`lilcaddie activity [--errors] [--tool <name>] [--source mcp|cli|harness] [--run <run-id>]`',
           'Every tool call and command, newest first',
         ],
         [
-          '`looprig activity summary [--run <run-id>]`',
+          '`lilcaddie activity summary [--run <run-id>]`',
           'Calls and errors per tool and command',
         ],
         [
-          '`looprig tune report`',
-          'How phases came out, beside the instructions and memories an agent was shown. Also lists the lessons looprig drafted from checks that failed repeatedly and then passed, for you to keep with `looprig approve <decision-id>` or turn down with `looprig reject <decision-id>`, and the memories and lessons the counts put forward for a skill or a gate',
+          '`lilcaddie tune report`',
+          'How phases came out, beside the instructions and memories an agent was shown. Also lists the lessons lilcaddie drafted from checks that failed repeatedly and then passed, for you to keep with `lilcaddie approve <decision-id>` or turn down with `lilcaddie reject <decision-id>`, and the memories and lessons the counts put forward for a skill or a gate',
         ]
       )
     ),
@@ -453,28 +459,28 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`looprig sync [--check] [--force] [--harness <name>]`',
-          'Writes `.looprig/skills` and `.looprig/commands` out for each harness. `--check` only reports, and exits 2 on drift',
+          '`lilcaddie sync [--check] [--force] [--harness <name>]`',
+          'Writes `.lilcaddie/skills` and `.lilcaddie/commands` out for each harness. `--check` only reports, and exits 2 on drift',
         ],
         [
-          '`looprig mcp config <harness> [--sandbox]`',
+          '`lilcaddie mcp config <harness> [--sandbox]`',
           'Prints the MCP server entry to add to a harness’s configuration',
         ],
         [
-          '`looprig hooks config <harness>`',
+          '`lilcaddie hooks config <harness>`',
           'Prints the hook settings without writing them',
         ],
         [
-          '`looprig hooks install <harness> [--all]`',
-          '**Human only.** Merges looprig’s hooks into a harness’s settings. `--all` adds the two that record every tool call',
+          '`lilcaddie hooks install <harness> [--all]`',
+          '**Human only.** Merges lilcaddie’s hooks into a harness’s settings. `--all` adds the two that record every tool call',
         ],
         [
-          '`looprig hooks uninstall <harness>`',
+          '`lilcaddie hooks uninstall <harness>`',
           '**Human only.** Removes exactly what `hooks install` added',
         ],
         [
-          '`looprig statusline install`',
-          '**Human only.** Makes `looprig statusline` Claude Code’s status line, in your own settings (`--project`: this repository’s). It is the only thing Claude Code tells how much of a subscription’s 5-hour and weekly limits is used; Claude Code then runs it with its status on stdin, and it keeps the limits in `~/.looprig/limits.jsonl` for the dashboard to draw. A status line of your own is left alone',
+          '`lilcaddie statusline install`',
+          '**Human only.** Makes `lilcaddie statusline` Claude Code’s status line, in your own settings (`--project`: this repository’s). It is the only thing Claude Code tells how much of a subscription’s 5-hour and weekly limits is used; Claude Code then runs it with its status on stdin, and it keeps the limits in `~/.lilcaddie/limits.jsonl` for the dashboard to draw. A status line of your own is left alone',
         ]
       )
     ),
@@ -484,97 +490,100 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`looprig sandbox build [--harness <name>] [--acp] [--print]`',
+          '`lilcaddie sandbox build [--harness <name>] [--acp] [--print]`',
           'Builds the sandbox image. `--print` shows the Dockerfile and builds nothing',
         ],
         [
-          '`looprig sandbox on [--fresh]`',
+          '`lilcaddie sandbox on [--fresh]`',
           'Keeps this repository’s record in the sandbox. The record so far is taken along, unless `--fresh`',
         ],
-        ['`looprig sandbox off`', 'Keeps the record in the repository again'],
+        ['`lilcaddie sandbox off`', 'Keeps the record in the repository again'],
         [
-          '`looprig sandbox stop`',
+          '`lilcaddie sandbox stop`',
           'Stops this repository’s helper container; the next command starts it again',
         ],
         [
-          '`looprig sandbox run [--branch <name>] [--committed-only] [--include <path>] [--network allow [--allow-host <host>]] [--idle <minutes>] -- <command>`',
+          '`lilcaddie sandbox run [--branch <name>] [--committed-only] [--include <path>] [--network allow [--allow-host <host>]] [--idle <minutes>] -- <command>`',
           'Runs a command in the sandbox: a container that holds a copy of this repository and nothing else of yours. What the run commits comes back as a new branch. `--network allow` lets it reach only the hosts its harness calls',
         ],
         [
-          '`looprig run [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [-- <command>]`',
-          '**Human only.** Drives a run with nobody there. In the sandbox, on a copy of this repository, a harness (Claude Code unless told) is started round after round in its own ask-nothing mode, and looprig judges the run’s gates after each round. It ends when the run completes, stops for you, the rounds are spent (10 unless told, 50 at most), or a round ends with an error. It approves nothing. The work comes back as a branch. Takes the options of `sandbox run` for the copy, the network and the limits. Log the harness in once first: `looprig sandbox run -- claude`. It has driven Claude Code, on Windows; no other harness yet',
+          '`lilcaddie run [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [-- <command>]`',
+          '**Human only.** Drives a run with nobody there. In the sandbox, on a copy of this repository, a harness (Claude Code unless told) is started round after round in its own ask-nothing mode, and lilcaddie judges the run’s gates after each round. It ends when the run completes, stops for you, the rounds are spent (10 unless told, 50 at most), or a round ends with an error. It approves nothing. The work comes back as a branch. Takes the options of `sandbox run` for the copy, the network and the limits. Log the harness in once first: `lilcaddie sandbox run -- claude`. It has driven Claude Code, on Windows; no other harness yet',
         ],
         [
-          '`looprig drive [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [-- <command>]`',
-          'What `looprig run` starts in the sandbox: the rounds themselves. It refuses to run anywhere else, so you do not type it. Several harnesses are tried in the order given: a round goes to the first that may do the phase, and one whose round fails hands on to the next. `--via acp` starts them over the Agent Client Protocol',
+          '`lilcaddie drive [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [-- <command>]`',
+          'What `lilcaddie run` starts in the sandbox: the rounds themselves. It refuses to run anywhere else, so you do not type it. Several harnesses are tried in the order given: a round goes to the first that may do the phase, and one whose round fails hands on to the next. `--via acp` starts them over the Agent Client Protocol',
         ],
         [
-          '`looprig sandbox run --in-place [--state volume] -- <command>`',
+          '`lilcaddie sandbox run --in-place [--state volume] -- <command>`',
           'The same, with the repository itself mounted in place of a copy',
         ],
         [
-          '`looprig sandbox scan [--image <name>] [--scanner <program>]`',
+          '`lilcaddie sandbox scan [--image <name>] [--scanner <program>]`',
           'Looks in the sandbox image for packages with known vulnerabilities, with Trivy, which you install yourself',
         ]
       ),
       note(
-        'Five more are run by a harness or by looprig itself, not by you: `looprig hook`, `looprig sandbox mcp`, `looprig sandbox serve`, `looprig sandbox proxy` and `looprig sandbox adopt`.'
+        'Five more are run by a harness or by lilcaddie itself, not by you: `lilcaddie hook`, `lilcaddie sandbox mcp`, `lilcaddie sandbox serve`, `lilcaddie sandbox proxy` and `lilcaddie sandbox adopt`.'
       )
     ),
     topic(
       'commands-harness',
       'Commands in your harness',
       text(
-        'After `looprig setup` (or `looprig sync`), these are available in the harness itself. Each asks looprig what the application is before it acts.'
+        'After `lilcaddie setup` (or `lilcaddie sync`), these are available in the harness itself. Each asks lilcaddie what the application is before it acts.'
       ),
       table(
         ['Command', 'Does'],
-        ['`/looprig-feature <idea>`', 'Starts the `feature` flow'],
+        ['`/lilcaddie-feature <idea>`', 'Starts the `feature` flow'],
         [
-          '`/looprig-feature-clarify`',
+          '`/lilcaddie-feature-clarify`',
           'Asks the open questions in a feature’s specification',
         ],
-        ['`/looprig-bug <what is wrong>`', 'Starts the `bug` flow'],
-        ['`/looprig-migrate`', 'Starts the `migration` flow'],
-        ['`/looprig-tech-debt`', 'Starts the `tech-debt` flow'],
-        ['`/looprig-product-idea`', 'Starts the `product-idea` flow'],
-        ['`/looprig-security`', 'Starts the `security` flow'],
+        ['`/lilcaddie-bug <what is wrong>`', 'Starts the `bug` flow'],
+        ['`/lilcaddie-migrate`', 'Starts the `migration` flow'],
+        ['`/lilcaddie-tech-debt`', 'Starts the `tech-debt` flow'],
+        ['`/lilcaddie-product-idea`', 'Starts the `product-idea` flow'],
+        ['`/lilcaddie-security`', 'Starts the `security` flow'],
         [
-          '`/looprig-onboard`',
+          '`/lilcaddie-onboard`',
           'Surveys the application and records what it is',
         ],
         [
-          '`/looprig-teach <file>`',
+          '`/lilcaddie-teach <file>`',
           'Starts the `teach` flow for an instruction file',
         ],
         [
-          '`/looprig-quick <the change>`',
+          '`/lilcaddie-quick <the change>`',
           'Starts the `quick` flow for a small change',
         ],
         [
-          '`/looprig-next`',
+          '`/lilcaddie-next`',
           'Continues the current run: do the phase and advance',
         ],
         [
-          '`/looprig-status`',
+          '`/lilcaddie-status`',
           'Shows where the current run stands, changing nothing',
         ],
         [
-          '`/looprig-audit`',
+          '`/lilcaddie-audit`',
           'Audits the current run for gaps and contradictions, changing nothing',
         ],
         [
-          '`/looprig-create`',
+          '`/lilcaddie-create`',
           'Designs a loop of your own with you, and writes it once you agree',
         ],
         [
-          '`/looprig-visual <screen>`',
+          '`/lilcaddie-visual <screen>`',
           'Takes screenshots of a user interface, holds each to the rules of good interface design, and reports what breaks them. In a run, the pictures and findings show on the run’s page',
         ],
-        ['`/looprig-help <question>`', 'Answers a question about using looprig']
+        [
+          '`/lilcaddie-help <question>`',
+          'Answers a question about using lilcaddie',
+        ]
       ),
       note(
-        'A flow’s command exists once that flow is installed. Codex has no project command format looprig knows of, so it gets skills only.'
+        'A flow’s command exists once that flow is installed. Codex has no project command format lilcaddie knows of, so it gets skills only.'
       )
     ),
     topic(
@@ -590,7 +599,7 @@ export const COMMANDS: DocSection = {
         ['`loop_start`', 'Starts a named loop'],
         [
           '`loop_advance`',
-          'Declares the phase finished; looprig judges and decides',
+          'Declares the phase finished; lilcaddie judges and decides',
         ],
         [
           '`loop_route`',
@@ -600,7 +609,7 @@ export const COMMANDS: DocSection = {
         ['`evidence_add`', 'Records something observed'],
         [
           '`evidence_observe`',
-          'Has looprig run a command and record the result it saw itself',
+          'Has lilcaddie run a command and record the result it saw itself',
         ],
         ['`output_set`', 'Sets a declared output'],
         [
@@ -667,24 +676,24 @@ export const COMMANDS: DocSection = {
       table(
         ['Variable', 'Effect'],
         [
-          '`LOOPRIG_ROOT`',
+          '`LILCADDIE_ROOT`',
           'Use this directory as the project, instead of searching upward',
         ],
-        ['`LOOPRIG_DB`', 'Use this file as the store'],
+        ['`LILCADDIE_DB`', 'Use this file as the store'],
         [
-          '`LOOPRIG_JOURNAL`',
+          '`LILCADDIE_JOURNAL`',
           '`wal` to opt in to WAL journaling; the default is `delete`',
         ],
         [
-          '`LOOPRIG_KEYS`',
-          'Keep your signing key in this directory instead of `~/.looprig/keys`',
+          '`LILCADDIE_KEYS`',
+          'Keep your signing key in this directory instead of `~/.lilcaddie/keys`',
         ],
         [
-          '`LOOPRIG_APPLICATIONS`',
-          'Keep your list of applications in this file instead of `~/.looprig/applications.json`',
+          '`LILCADDIE_APPLICATIONS`',
+          'Keep your list of applications in this file instead of `~/.lilcaddie/applications.json`',
         ],
         [
-          '`LOOPRIG_AGENT`',
+          '`LILCADDIE_AGENT`',
           'The agent name a session sends and listens as, such as `claude:reviewer`',
         ],
         [
@@ -692,11 +701,11 @@ export const COMMANDS: DocSection = {
           'Turn the colour of the command line off, or on where it would be off',
         ],
         [
-          '`LOOPRIG_SANDBOX`',
-          'Set to `1` inside the sandbox image. Setting it yourself makes nothing a sandbox: looprig also looks for a file only the image has',
+          '`LILCADDIE_SANDBOX`',
+          'Set to `1` inside the sandbox image. Setting it yourself makes nothing a sandbox: lilcaddie also looks for a file only the image has',
         ]
       ),
-      code('sh', 'LOOPRIG_ROOT=/path/to/repository looprig status')
+      code('sh', 'LILCADDIE_ROOT=/path/to/repository lilcaddie status')
     ),
   ],
 };

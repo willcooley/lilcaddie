@@ -6,8 +6,8 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", "grammars/**", "web/**"]
     },
-    "looprig#build": {
-      "dependsOn": ["^build", "@looprig/mcp#build"],
+    "lilcaddie#build": {
+      "dependsOn": ["^build", "@lilcaddie/mcp#build"],
       "outputs": ["dist/**"]
     },
     "typecheck": {

@@ -3,7 +3,7 @@ const {emit, gatesFor, startCommand, REPORT_TAIL} = require('./lib.cjs');
 const F = 'docs/products/<slug>';
 const g = gatesFor('products');
 const fresh = (description, spec) => ({description, spec});
-const use = phase => `Use when a looprig product-idea run is in its ${phase}`;
+const use = phase => `Use when a lilcaddie product-idea run is in its ${phase}`;
 const NO_CODE =
   'You MUST NOT write, change or read source code in this flow. It produces documents only.';
 
@@ -14,7 +14,7 @@ emit({
     'Take a product idea to a decision: the problem and who has it, what already exists, the solution, a first version as a list of features, the riskiest assumptions, a one-page brief, an audit, and a human go or no-go.',
   loopDescription:
     'A product idea from a rough thought to a go or no-go decision. No code is written. Documents live in docs/products/<slug>/, and the first version comes out as a list of features, each ready for a feature run.',
-  next: 'Start it with: looprig start product-idea --goal "<the idea>"  (or /looprig-product-idea <the idea> in your harness)',
+  next: 'Start it with: lilcaddie start product-idea --goal "<the idea>"  (or /lilcaddie-product-idea <the idea> in your harness)',
   variables: {},
   replacements: [],
   report: `
@@ -29,7 +29,7 @@ ${REPORT_TAIL}`,
   commands: [
     [
       'product-idea',
-      'Take a product idea to a go or no-go decision, through looprig',
+      'Take a product idea to a go or no-go decision, through lilcaddie',
       startCommand('product-idea', 'the idea'),
     ],
   ],
@@ -714,7 +714,7 @@ pass or fail, and the reason in one sentence.
             'The §audit_verdict§ output is §pass§.',
           ],
           handoff:
-            'looprig renders §report.md§. The person deciding reads §brief.md§ and §audit.md§.',
+            'lilcaddie renders §report.md§. The person deciding reads §brief.md§ and §audit.md§.',
         }
       ),
       loop: {
@@ -762,9 +762,9 @@ pass or fail, and the reason in one sentence.
           write: 'Nothing. You write no file in this phase.',
           steps: [
             'Call §loop_advance§ exactly once. It will answer that the run is escalated and needs human approval. That is the expected answer.',
-            'Tell the user, in this order: (a) the idea in one sentence; (b) your recommendation and the single strongest reason for it; (c) the strongest reason against it; (d) the first assumption to test, and how; (e) the files to read: §brief.md§ and §audit.md§, with their paths; (f) that they record a "go" by running §looprig approve§ in their own terminal, and a "no-go" by running §looprig abort§.',
+            'Tell the user, in this order: (a) the idea in one sentence; (b) your recommendation and the single strongest reason for it; (c) the strongest reason against it; (d) the first assumption to test, and how; (e) the files to read: §brief.md§ and §audit.md§, with their paths; (f) that they record a "go" by running §lilcaddie approve§ in their own terminal, and a "no-go" by running §lilcaddie abort§.',
             'End your turn.',
-            'Only after the user says they have approved: call §loop_advance§ again to complete the run. Then tell them each feature in §scope.md§ can be started with §/looprig-feature§, in the order §scope.md§ gives.',
+            'Only after the user says they have approved: call §loop_advance§ again to complete the run. Then tell them each feature in §scope.md§ can be started with §/lilcaddie-feature§, in the order §scope.md§ gives.',
           ],
           must: [
             'State the case against the idea as clearly as the case for it.',

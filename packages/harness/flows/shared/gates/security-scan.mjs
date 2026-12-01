@@ -34,7 +34,7 @@ export default async (context, gate) => {
     } else if (couldNotStart(result)) {
       missing.push(name);
       problems.push(
-        `${name} is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it; looprig does not install tools`
+        `${name} is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it; lilcaddie does not install tools`
       );
     } else if (mode === 'clean' && result.code !== 0) {
       problems.push(

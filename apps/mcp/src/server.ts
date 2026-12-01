@@ -36,7 +36,7 @@ import {
   MAX_RESERVATION_MINUTES,
   describeReport,
   MAX_RESERVED_GLOBS,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
   errorChain,
   errorCode,
@@ -44,7 +44,7 @@ import {
   oneLine,
   parseId,
   truncate,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {ERROR_CODE_META} from './observe.js';
 
@@ -60,7 +60,7 @@ export type SendAgentMessage = (
   actor: string
 ) => Promise<Sent>;
 
-export const SERVER_NAME = 'looprig';
+export const SERVER_NAME = 'lilcaddie';
 export const SERVER_VERSION = '0.1.0';
 
 const MAX_RESULT_CHARS = 24_000;
@@ -70,7 +70,7 @@ const MAX_CLIENT_NAME_CHARS = 64;
 const MAX_NAME_CHARS = 120;
 
 const INSTRUCTIONS =
-  'looprig holds this repository’s loop state, gates and memory outside the agent harness. Call loop_status first, in every session. Do the current phase, recording evidence and outputs as you go, then call loop_advance: looprig evaluates the gates and decides what happens next. Before working on the code, call app_context: it says what this application is, how it is built and tested, and what earlier sessions learned about it. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, map_affected lists what depends on it.';
+  'lilcaddie holds this repository’s loop state, gates and memory outside the agent harness. Call loop_status first, in every session. Do the current phase, recording evidence and outputs as you go, then call loop_advance: lilcaddie evaluates the gates and decides what happens next. Before working on the code, call app_context: it says what this application is, how it is built and tested, and what earlier sessions learned about it. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, map_affected lists what depends on it.';
 
 const MAP_TOOL = {destructiveHint: false, idempotentHint: true} as const;
 
@@ -252,7 +252,7 @@ export function createMcpServer(
     'loop_advance',
     {
       description:
-        'Declare the current phase finished. looprig evaluates its exit gates and applies the loop’s policy: move to the next phase, send you back with the reason, or escalate to a human. When a run ends, the orchestrator chooses what comes next.',
+        'Declare the current phase finished. lilcaddie evaluates its exit gates and applies the loop’s policy: move to the next phase, send you back with the reason, or escalate to a human. When a run ends, the orchestrator chooses what comes next.',
       inputSchema: {},
     },
     () =>
@@ -310,7 +310,7 @@ export function createMcpServer(
     'evidence_observe',
     {
       description:
-        'Have looprig run a command and record the result itself: the exit code it saw, and how the working tree stood. This is the only evidence a gate marked "observed" counts, because it does not rest on anyone’s word. Run it after your last edit: a run made before a change proves nothing about the code as it is now. A failing run is recorded as failing.',
+        'Have lilcaddie run a command and record the result itself: the exit code it saw, and how the working tree stood. This is the only evidence a gate marked "observed" counts, because it does not rest on anyone’s word. Run it after your last edit: a run made before a change proves nothing about the code as it is now. A failing run is recorded as failing.',
       inputSchema: {
         kind: observeInputSchema.shape.kind.describe(
           'The evidence kind the gate asks for, e.g. "test-run".'
@@ -423,7 +423,7 @@ export function createMcpServer(
           parseId('memory', args.id),
           args.reason
         );
-        return `Asked, as ${asked.id}. The memory is unchanged and still shown: only a person can retire it, with \`looprig approve ${asked.id}\` in their own terminal. Tell the user.`;
+        return `Asked, as ${asked.id}. The memory is unchanged and still shown: only a person can retire it, with \`lilcaddie approve ${asked.id}\` in their own terminal. Tell the user.`;
       })
   );
 
@@ -689,7 +689,7 @@ export function createMcpServer(
           dependsOn: args.after,
         });
         return item.status === 'proposed'
-          ? `Proposed ${item.id}. It waits for a person: tell them it is there, and that \`looprig work accept ${item.id}\` is theirs to run. Do not start on it.`
+          ? `Proposed ${item.id}. It waits for a person: tell them it is there, and that \`lilcaddie work accept ${item.id}\` is theirs to run. Do not start on it.`
           : `Filed ${item.id}.`;
       })
   );

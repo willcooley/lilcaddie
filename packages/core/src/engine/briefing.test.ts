@@ -3,7 +3,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {
   BRIEFING_ACTIVITY,
@@ -21,9 +25,9 @@ let root: string;
 const sessions: OpenProject[] = [];
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-briefing-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/notes.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-briefing-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/notes.json', {
     name: 'notes',
     phases: [
       {

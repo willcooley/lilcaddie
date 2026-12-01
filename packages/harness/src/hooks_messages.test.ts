@@ -3,18 +3,18 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, postMessage} from '@looprig/core';
-import {ENV, type HarnessId} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {openProject, postMessage} from '@lilcaddie/core';
+import {ENV, type HarnessId} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {handleHook, type HookReply} from './hooks.js';
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hook-messages-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/bugfix.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hook-messages-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/bugfix.json', {
     name: 'bugfix',
     phases: [{id: 'fix', gates: [{type: 'file', path: 'FIXED'}]}],
   });
@@ -146,7 +146,7 @@ describe('a session is handed its messages', () => {
     ).toContain('for codex');
   });
 
-  it('under the name LOOPRIG_AGENT gives it', async () => {
+  it('under the name LILCADDIE_AGENT gives it', async () => {
     vi.stubEnv(ENV.agent, 'claude:reviewer');
     send('claude:reviewer', 'for the reviewer');
     send('claude', 'for plain claude');
@@ -226,7 +226,7 @@ describe('where there is nothing to hand over', () => {
   });
 
   it('says nothing, outside any project', async () => {
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-none-'));
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-none-'));
     try {
       const reply = await handleHook(
         'claude',

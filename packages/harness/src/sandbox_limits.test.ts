@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, stubHome} from '@looprig/testing';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, stubHome} from '@lilcaddie/testing';
 
 import {
   SANDBOX_EGRESS_HOSTS,
@@ -36,8 +36,8 @@ let root: string;
 let home: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-sandbox-limits-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-sandbox-limits-'));
+  clearLilCaddieEnv();
   home = stubHome();
   for (const name of SANDBOX_ENV_ALLOWED) vi.stubEnv(name, undefined);
 });
@@ -62,12 +62,12 @@ function refused(work: () => unknown): boolean {
   try {
     work();
   } catch (error) {
-    return isLooprigError(error) && error.code === 'E_INVALID_INPUT';
+    return isLilCaddieError(error) && error.code === 'E_INVALID_INPUT';
   }
   return false;
 }
 
-const EGRESS = {network: 'looprig-egress-t', proxy: 'looprig-proxy-t'};
+const EGRESS = {network: 'lilcaddie-egress-t', proxy: 'lilcaddie-proxy-t'};
 const ID = `sha256:${'ab'.repeat(32)}`;
 
 describe('what the image is built from', () => {
@@ -138,14 +138,14 @@ describe('what the image is built from', () => {
       lines.filter(line => line.includes('--ignore-scripts'))
     ).toHaveLength(1);
     expect(dockerfile).toContain(
-      'chown -R root:root /opt/harness /opt/looprig'
+      'chown -R root:root /opt/harness /opt/lilcaddie'
     );
     expect(dockerfile).toContain('ENV PATH=/opt/harness/bin:$PATH');
   });
 });
 
 describe('the image a name stands for', () => {
-  it('is remembered by its own identity when looprig built it, and not otherwise', () => {
+  it('is remembered by its own identity when lilcaddie built it, and not otherwise', () => {
     expect(readBuiltImage(undefined)).toBeUndefined();
 
     recordBuiltImage(undefined, ID);
@@ -156,7 +156,7 @@ describe('the image a name stands for', () => {
     expect(readBuiltImage('mine:v2')?.id).toBe(`sha256:${'cd'.repeat(32)}`);
     expect(readBuiltImage('other:v1')).toBeUndefined();
     expect(
-      fs.existsSync(path.join(home, '.looprig', 'sandbox-built.json'))
+      fs.existsSync(path.join(home, '.lilcaddie', 'sandbox-built.json'))
     ).toBe(true);
   });
 
@@ -168,10 +168,10 @@ describe('the image a name stands for', () => {
     ).toBe(true);
     expect(readBuiltImage(undefined)).toBeUndefined();
 
-    fs.mkdirSync(path.join(home, '.looprig'), {recursive: true});
+    fs.mkdirSync(path.join(home, '.lilcaddie'), {recursive: true});
     fs.writeFileSync(
-      path.join(home, '.looprig', 'sandbox-built.json'),
-      '{"images": {"looprig-sandbox:local": {"id": "anything"}}}'
+      path.join(home, '.lilcaddie', 'sandbox-built.json'),
+      '{"images": {"lilcaddie-sandbox:local": {"id": "anything"}}}'
     );
     expect(refused(() => readBuiltImage(undefined))).toBe(true);
   });
@@ -209,7 +209,7 @@ describe('a sandbox on the network "allow"', () => {
         args({
           network: 'allow',
           egress: EGRESS,
-          command: ['looprig-mcp'],
+          command: ['lilcaddie-mcp'],
           runner: true,
         })
       )
@@ -232,7 +232,7 @@ describe('a sandbox on the network "allow"', () => {
       'bridge',
       '--internal',
       '--label',
-      'looprig.sandbox=egress',
+      'lilcaddie.sandbox=egress',
       EGRESS.network,
     ]);
     expect(sandboxEgressJoinArgs(EGRESS)).toEqual([
@@ -268,7 +268,7 @@ describe('a sandbox on the network "allow"', () => {
     expect(allowed).toEqual([...SANDBOX_EGRESS_HOSTS, 'registry.npmjs.org']);
     expect(list.slice(list.indexOf(SANDBOX_IMAGE))).toEqual([
       SANDBOX_IMAGE,
-      'looprig',
+      'lilcaddie',
       'sandbox',
       'proxy',
       ...allowed.flatMap(host => ['--allow', host]),
@@ -297,10 +297,10 @@ describe('a sandbox on the network "allow"', () => {
 
 describe('a repository mounted read-only', () => {
   it('can be written only in the folders named, which lie over it', () => {
-    fs.mkdirSync(path.join(root, '.looprig', 'reports'), {recursive: true});
+    fs.mkdirSync(path.join(root, '.lilcaddie', 'reports'), {recursive: true});
     const list = args({
       repository: 'read',
-      writable: ['.looprig/reports'],
+      writable: ['.lilcaddie/reports'],
     });
 
     const mounts = valuesOf(list, '--mount');
@@ -308,7 +308,7 @@ describe('a repository mounted read-only', () => {
       `type=bind,source=${root},target=/workspace,readonly`
     );
     expect(mounts[1]).toBe(
-      `type=bind,source=${path.join(root, '.looprig/reports')},target=/workspace/.looprig/reports`
+      `type=bind,source=${path.join(root, '.lilcaddie/reports')},target=/workspace/.lilcaddie/reports`
     );
   });
 
@@ -319,14 +319,14 @@ describe('a repository mounted read-only', () => {
   });
 
   it('refuses a writable folder that is missing, outside, the root itself, or run by this machine', () => {
-    fs.mkdirSync(path.join(root, '.looprig', 'gates'), {recursive: true});
+    fs.mkdirSync(path.join(root, '.lilcaddie', 'gates'), {recursive: true});
     fs.mkdirSync(path.join(root, 'docs'));
     for (const writable of [
       ['nowhere'],
       ['..'],
       ['.'],
       [''],
-      ['.looprig/gates'],
+      ['.lilcaddie/gates'],
       [path.join(root, 'docs')],
     ]) {
       expect([
@@ -337,29 +337,34 @@ describe('a repository mounted read-only', () => {
     expect(refused(() => args({writable: ['docs']}))).toBe(true);
   });
 
-  it('finds the folders looprig writes from where its artifacts go, and makes them', () => {
+  it('finds the folders lilcaddie writes from where its artifacts go, and makes them', () => {
     const artifact = (name: string, output: unknown): void => {
-      fs.mkdirSync(path.join(root, '.looprig', 'artifacts'), {recursive: true});
+      fs.mkdirSync(path.join(root, '.lilcaddie', 'artifacts'), {
+        recursive: true,
+      });
       fs.writeFileSync(
-        path.join(root, '.looprig', 'artifacts', `${name}.json`),
+        path.join(root, '.lilcaddie', 'artifacts', `${name}.json`),
         JSON.stringify({output, template: `${name}.md`})
       );
     };
     expect(sandboxWritableFolders(root)).toEqual([]);
 
-    artifact('report', '.looprig/reports/{{run.id}}.md');
+    artifact('report', '.lilcaddie/reports/{{run.id}}.md');
     artifact('adr', 'docs/adr/{{run.id}}-{{outputs.title}}.md');
     artifact('by-loop', 'docs/runs/{{run.loop}}/report.md');
     artifact('at-root', 'REPORT.md');
     artifact('outside', '../elsewhere/{{run.id}}.md');
     artifact('hook', '.claude/commands/{{run.id}}.md');
-    artifact('gate', '.looprig/gates/{{run.id}}.mjs');
+    artifact('gate', '.lilcaddie/gates/{{run.id}}.mjs');
     artifact('broken', 7);
-    fs.writeFileSync(path.join(root, '.looprig', 'artifacts', 'bad.json'), '{');
+    fs.writeFileSync(
+      path.join(root, '.lilcaddie', 'artifacts', 'bad.json'),
+      '{'
+    );
 
     const folders = sandboxWritableFolders(root);
 
-    expect(folders).toEqual(['.looprig/reports', 'docs/adr', 'docs/runs']);
+    expect(folders).toEqual(['.lilcaddie/reports', 'docs/adr', 'docs/runs']);
     for (const folder of folders) {
       expect(fs.statSync(path.join(root, folder)).isDirectory()).toBe(true);
     }
@@ -370,15 +375,15 @@ describe('a repository mounted read-only', () => {
 
 describe('a run that is watched', () => {
   it('is named, labelled, and left for its output to be read when it exits', () => {
-    const list = args({name: 'looprig-run-t'});
+    const list = args({name: 'lilcaddie-run-t'});
 
-    expect(valuesOf(list, '--name')).toEqual(['looprig-run-t']);
+    expect(valuesOf(list, '--name')).toEqual(['lilcaddie-run-t']);
     expect(valuesOf(list, '--label')).toEqual([SANDBOX_RUN_LABEL]);
     expect(list).not.toContain('--rm');
     expect(args()).toContain('--rm');
     expect(refused(() => args({name: 'a b'}))).toBe(true);
     expect(
-      refused(() => args({name: 'looprig-run-t', detach: {name: 'helper'}}))
+      refused(() => args({name: 'lilcaddie-run-t', detach: {name: 'helper'}}))
     ).toBe(true);
   });
 
@@ -413,7 +418,7 @@ describe('a run that is watched', () => {
       last = keepSandboxLog(root, stampOf(n), `run ${n}`);
     }
 
-    expect(last.startsWith(path.join(home, '.looprig', 'logs'))).toBe(true);
+    expect(last.startsWith(path.join(home, '.lilcaddie', 'logs'))).toBe(true);
     expect(fs.readFileSync(last, 'utf8')).toBe('run 22');
     const logs = fs.readdirSync(path.dirname(last));
     expect(logs).toHaveLength(21);
@@ -439,7 +444,7 @@ describe('what waits on a person in the sandbox’s record', () => {
     const [shell, flag, script] = sandboxWaitingCommand();
     expect([shell, flag]).toEqual(['sh', '-c']);
     expect(script).toBe(
-      '[ -f "$LOOPRIG_DB" ] || exit 0\nexec looprig status --json'
+      '[ -f "$LILCADDIE_DB" ] || exit 0\nexec lilcaddie status --json'
     );
   });
 
@@ -474,7 +479,7 @@ describe('what waits on a person in the sandbox’s record', () => {
     ).toEqual(["2 decision(s) of the agent's wait for your approval"]);
   });
 
-  it('says nothing for a run at work or ended, no record, or an answer that is not looprig’s', () => {
+  it('says nothing for a run at work or ended, no record, or an answer that is not lilcaddie’s', () => {
     for (const printed of [
       status(null),
       status({id: 'r_1', loop: 'l', status: 'active', reason: null}),
@@ -503,25 +508,27 @@ describe('what waits on a person in the sandbox’s record', () => {
 
 describe('the container that asks the sandbox’s record what waits', () => {
   const asked = (): string =>
-    sandboxWaitingArgs({root, user: USER, image: 'looprig-sandbox:local'}).join(
-      ' '
-    );
+    sandboxWaitingArgs({
+      root,
+      user: USER,
+      image: 'lilcaddie-sandbox:local',
+    }).join(' ');
 
   it('reads the record in the sandbox’s volume, as the person, and ends with the question', () => {
     expect(asked()).toMatch(
-      /type=volume,source=looprig-state-[0-9a-f]{16},target=\/looprig-state/
+      /type=volume,source=lilcaddie-state-[0-9a-f]{16},target=\/lilcaddie-state/
     );
     expect(asked()).toContain(`--env ${ENV.sandboxHuman}=1`);
     expect(
       asked().endsWith(
-        `looprig-sandbox:local ${sandboxWaitingCommand().join(' ')}`
+        `lilcaddie-sandbox:local ${sandboxWaitingCommand().join(' ')}`
       )
     ).toBe(true);
   });
 
   it('has no network, no home of the person’s and none of their keys', () => {
     expect(asked()).toContain('--network none');
-    expect(asked()).not.toContain('looprig-sandbox-home');
+    expect(asked()).not.toContain('lilcaddie-sandbox-home');
     expect(asked()).not.toMatch(/API_KEY|_TOKEN/);
   });
 });

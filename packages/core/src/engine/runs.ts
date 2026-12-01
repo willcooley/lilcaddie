@@ -1,13 +1,13 @@
 import {eq} from 'drizzle-orm';
 import {
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   hashFiles,
   newId,
   nowIso,
   withoutSecrets,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {type Loop, type Phase} from '../loop/definition.js';
 import {type FileHashes} from '../loop/gates.js';
 import {worktreeState} from '../orchestrator/worktree.js';
@@ -65,7 +65,7 @@ export function beginRun(
   ctx.store.write(tx => {
     const before = requireCursor(tx, cursorId);
     if (routed !== null && before.version !== routed.expectVersion) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `Cursor "${cursorId}" moved while a route was being chosen (expected version ${routed.expectVersion}, found ${before.version}).`,
         {
           code: 'E_CURSOR_CONFLICT',
@@ -77,11 +77,11 @@ export function beginRun(
       before.runId === null ? undefined : findRun(tx, before.runId);
     if (previous !== undefined && isLive(previous.status)) {
       if (options.force !== true) {
-        throw new LooprigError(
+        throw new LilCaddieError(
           `Run ${previous.id} (${previous.loop}) is still ${previous.status}.`,
           {
             code: 'E_RUN_LIVE',
-            hint: 'Finish it: loop_status says what it needs. Only a human ends a run early, with `looprig abort` or `looprig start <loop> --force`.',
+            hint: 'Finish it: loop_status says what it needs. Only a human ends a run early, with `lilcaddie abort` or `lilcaddie start <loop> --force`.',
           }
         );
       }
@@ -166,7 +166,7 @@ export function pause(ctx: EngineContext, runId?: RunId): RunRow {
 export function resume(ctx: EngineContext, runId?: RunId): RunRow {
   const run = resolveRun(ctx, runId);
   if (run.status !== 'paused') {
-    throw new LooprigError(`Run ${run.id} is ${run.status}, not paused.`, {
+    throw new LilCaddieError(`Run ${run.id} is ${run.status}, not paused.`, {
       code: 'E_NOT_ACTIVE',
       hint: 'Only a paused run can be resumed.',
     });
@@ -184,7 +184,7 @@ export function abort(
 ): RunRow {
   const run = resolveRun(ctx, runId);
   if (!isLive(run.status)) {
-    throw new LooprigError(`Run ${run.id} already ${run.status}.`, {
+    throw new LilCaddieError(`Run ${run.id} already ${run.status}.`, {
       code: 'E_NOT_ACTIVE',
       hint: 'Only a live run can be aborted.',
     });
@@ -203,7 +203,7 @@ export function repin(
   assertHuman('accept a change to what judges a run');
   const run = resolveRun(ctx, runId);
   if (!isLive(run.status)) {
-    throw new LooprigError(`Run ${run.id} already ${run.status}.`, {
+    throw new LilCaddieError(`Run ${run.id} already ${run.status}.`, {
       code: 'E_NOT_ACTIVE',
       hint: 'Only a live run can be re-pinned.',
     });

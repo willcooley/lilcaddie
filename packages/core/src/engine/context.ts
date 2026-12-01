@@ -4,7 +4,7 @@ import {z} from 'zod';
 
 import type {Notice} from '../project/notify.js';
 import {
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   agentEnvMarker,
   canonicalJson,
@@ -13,7 +13,7 @@ import {
   hashTextFile,
   sha256,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {type ArtifactTemplate} from '../artifact/artifact.js';
 import {
   MAX_GATE_TIMEOUT_MS,
@@ -79,9 +79,9 @@ export interface EngineContext {
 export function assertTrusted(ctx: EngineContext): void {
   const problem = ctx.untrusted();
   if (problem === null) return;
-  throw new LooprigError(`Nothing was run. ${problem}`, {
+  throw new LilCaddieError(`Nothing was run. ${problem}`, {
     code: 'E_UNTRUSTED',
-    hint: "Running them is a person's decision, made once for each set of definitions: they read what the loops and gates would run and then run `looprig trust` in their own terminal. If you are an agent, say so and end your turn; do not look for another way to run them.",
+    hint: "Running them is a person's decision, made once for each set of definitions: they read what the loops and gates would run and then run `lilcaddie trust` in their own terminal. If you are an agent, say so and end your turn; do not look for another way to run them.",
   });
 }
 
@@ -318,7 +318,7 @@ export const OUTCOME_OF = {
 export function assertHuman(action: string): void {
   const marker = agentEnvMarker();
   if (marker !== undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Refusing to ${action} from inside an agent process (${marker} is set).`,
       {
         code: 'E_HUMAN_ONLY',
@@ -341,7 +341,7 @@ export function parseInput<S extends z.ZodType>(
 ): z.output<S> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Invalid ${what}:\n${z.prettifyError(parsed.error)}`,
       {code: 'E_INVALID_INPUT', hint: 'Fix the fields listed above and retry.'}
     );
@@ -370,7 +370,7 @@ export function findCursor(conn: Conn, id: string): CursorRow | undefined {
 export function requireCursor(conn: Conn, id: string): CursorRow {
   const cursor = findCursor(conn, id);
   if (cursor === undefined) {
-    throw new LooprigError(`Cursor "${id}" does not exist.`, {
+    throw new LilCaddieError(`Cursor "${id}" does not exist.`, {
       code: 'E_INVARIANT',
     });
   }
@@ -380,7 +380,7 @@ export function requireCursor(conn: Conn, id: string): CursorRow {
 export function getRun(ctx: EngineContext, id: RunId): RunRow {
   const run = findRun(ctx.store.db, id);
   if (run === undefined) {
-    throw new LooprigError(`No run "${id}".`, {code: 'E_NOT_FOUND'});
+    throw new LilCaddieError(`No run "${id}".`, {code: 'E_NOT_FOUND'});
   }
   return run;
 }
@@ -401,7 +401,7 @@ export function resolveRun(
   if (runId !== undefined) return getRun(ctx, runId);
   const run = currentRun(ctx);
   if (run === null) {
-    throw new LooprigError('There is no current run.', {
+    throw new LilCaddieError('There is no current run.', {
       code: 'E_NOT_FOUND',
       hint: 'Start one first.',
     });
@@ -415,7 +415,7 @@ export function requireActive(
 ): RunRow {
   const run = resolveRun(ctx, runId);
   if (run.status !== 'active') {
-    throw new LooprigError(`Run ${run.id} is ${run.status}, not active.`, {
+    throw new LilCaddieError(`Run ${run.id} is ${run.status}, not active.`, {
       code: 'E_NOT_ACTIVE',
       hint:
         run.status === 'escalated'
@@ -432,11 +432,11 @@ export function requireLoop(ctx: EngineContext, name: string): Loop {
   const loop = ctx.loops.get(name);
   if (loop === undefined) {
     const known = [...ctx.loops.keys()].sort().join(', ');
-    throw new LooprigError(`Unknown loop "${name}".`, {
+    throw new LilCaddieError(`Unknown loop "${name}".`, {
       code: 'E_NOT_FOUND',
       hint: known
         ? `Known loops: ${known}.`
-        : 'No loops are defined. Add one under .looprig/loops/.',
+        : 'No loops are defined. Add one under .lilcaddie/loops/.',
     });
   }
   return loop;
@@ -448,7 +448,7 @@ export function positionOf(
 ): {loop: Loop; phase: Phase} {
   const loop = requireLoop(ctx, run.loop);
   if (loop.hash !== run.loopHash) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Loop "${loop.name}" changed while run ${run.id} was in progress (started with ${run.loopHash}, now ${loop.hash}).`,
       {
         code: 'E_DRIFT',
@@ -458,9 +458,9 @@ export function positionOf(
   }
   const drift = pinDrift(ctx, run, loop);
   if (drift !== null) {
-    throw new LooprigError(drift, {
+    throw new LilCaddieError(drift, {
       code: 'E_DRIFT',
-      hint: "Put it back as it was when the run started. If the change is meant, that is a person's decision: they accept it for this run with `looprig repin`, or abort the run and start a new one.",
+      hint: "Put it back as it was when the run started. If the change is meant, that is a person's decision: they accept it for this run with `lilcaddie repin`, or abort the run and start a new one.",
     });
   }
   return {loop, phase: phaseAt(loop, run.phaseIndex)};
@@ -516,11 +516,11 @@ export function pinDrift(
   const changed = [
     recorded.policy === now.policy
       ? ''
-      : 'the policy or the invariants in .looprig/config.json',
-    recorded.gates === now.gates ? '' : 'a custom gate under .looprig/gates/',
+      : 'the policy or the invariants in .lilcaddie/config.json',
+    recorded.gates === now.gates ? '' : 'a custom gate under .lilcaddie/gates/',
     recorded.artifacts === undefined || recorded.artifacts === now.artifacts
       ? ''
-      : 'an artifact template under .looprig/artifacts/',
+      : 'an artifact template under .lilcaddie/artifacts/',
   ].filter(part => part !== '');
   if (changed.length === 0) return null;
   return `What judges run ${run.id} changed while it was in progress: ${changed.join(', and ')}. A run is held to the rules it started under, so that nothing it is checked by can be edited to let it pass.`;
@@ -529,7 +529,7 @@ export function pinDrift(
 export function phaseAt(loop: Loop, index: number): Phase {
   const phase = loop.phases[index];
   if (phase === undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Loop "${loop.name}" has no phase at index ${index}.`,
       {code: 'E_INVARIANT'}
     );
@@ -658,7 +658,7 @@ export function keyedMemories(
 
 export function readCursor(ctx: EngineContext, id = MAIN_CURSOR): CursorRow {
   if (!NAME_PATTERN.test(id)) {
-    throw new LooprigError(`"${id}" is not a valid cursor id.`, {
+    throw new LilCaddieError(`"${id}" is not a valid cursor id.`, {
       code: 'E_INVALID_INPUT',
       hint: 'Cursor ids are lowercase-dashed, e.g. "main".',
     });

@@ -1,3 +1,3 @@
-import {defineLooprigConfig} from '@looprig/oxlint-config';
+import {defineLilCaddieConfig} from '@lilcaddie/oxlint-config';
 
-export default defineLooprigConfig();
+export default defineLilCaddieConfig();

@@ -189,11 +189,11 @@ export function AppsPage({applications}: AppsPageProps): ReactElement {
             </p>
             <Act
               lead="To add one:"
-              command="looprig view --add <path to a repository>"
+              command="lilcaddie view --add <path to a repository>"
             />
             <Act
               lead="To take one off:"
-              command="looprig view --forget <path to a repository>"
+              command="lilcaddie view --forget <path to a repository>"
             />
             <p className="max-w-3xl text-sm text-tertiary">
               The list is kept in{' '}

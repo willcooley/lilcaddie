@@ -4,8 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import type {AgentMessage} from '../agent/messages.js';
 import {readMessages} from '../project/message_log.js';
@@ -28,10 +28,10 @@ let hub: Hub | undefined;
 let subscriptions: Subscription[];
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hub-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hub-'));
+  clearLilCaddieEnv();
   subscriptions = [];
-  writeFixture(root, '.looprig/loops/idle.json', {
+  writeFixture(root, '.lilcaddie/loops/idle.json', {
     name: 'idle',
     phases: [{id: 'only'}],
   });
@@ -198,7 +198,7 @@ describe('the hub', () => {
       (error: unknown) => error
     );
 
-    expect(isLooprigError(refused, 'E_CONCURRENT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_CONCURRENT')).toBe(true);
     expect((await send('codex', 'still here')).delivered).toBe(0);
     expect(await hubHealth(root)).not.toBeNull();
   });
@@ -274,7 +274,7 @@ describe('the hub', () => {
       'test'
     ).catch((error: unknown) => error);
 
-    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
     expect(readMessages(root)).toEqual([]);
   });
 
@@ -286,7 +286,7 @@ describe('the hub', () => {
       onMessage: () => undefined,
     }).catch((error: unknown) => error);
 
-    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
   });
 });
 
@@ -354,7 +354,7 @@ describe('without a hub', () => {
       onMessage: () => undefined,
     }).catch((error: unknown) => error);
 
-    expect(isLooprigError(refused, 'E_NOT_ACTIVE')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_NOT_ACTIVE')).toBe(true);
   });
 
   it('starts after a hub that left its note behind', async () => {

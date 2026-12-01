@@ -2,14 +2,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {TOKENS_ACTIVITY, openProject, recordLimits} from '@looprig/core';
-import {ENV} from '@looprig/shared';
+import {TOKENS_ACTIVITY, openProject, recordLimits} from '@lilcaddie/core';
+import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   stubFetchHeaders,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {API, USAGE_HOURS, usageSchema} from './api.js';
@@ -24,7 +24,7 @@ let viewer: Viewer | undefined;
 
 function repository(name: string): string {
   const root = path.join(base, name);
-  writeFixture(root, '.looprig/loops/idle.json', {
+  writeFixture(root, '.lilcaddie/loops/idle.json', {
     name: 'idle',
     phases: [{id: 'only'}],
   });
@@ -81,8 +81,8 @@ function reply(project: string, id: string, at: string, tokens: number): void {
 }
 
 beforeEach(() => {
-  clearLooprigEnv();
-  base = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-usage-'));
+  clearLilCaddieEnv();
+  base = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-usage-'));
   vi.stubEnv(ENV.userHome, path.join(base, 'user'));
   vi.stubEnv(ENV.home, path.join(base, 'home'));
   vi.stubEnv(ENV.applications, path.join(base, 'home', 'applications.json'));
@@ -185,7 +185,7 @@ describe('usageView', () => {
     const shop = repository('shop');
 
     expect(usageView(shop)).toMatchObject({harnesses: [], records: 1});
-    expect(fs.existsSync(path.join(shop, '.looprig', 'state'))).toBe(false);
+    expect(fs.existsSync(path.join(shop, '.lilcaddie', 'state'))).toBe(false);
   });
 
   it('says how much of each limit is used, with how long the limit runs', () => {

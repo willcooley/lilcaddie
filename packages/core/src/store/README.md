@@ -1,7 +1,7 @@
 # store
 
-The state store: one SQLite file, by default `.looprig/state/looprig.db`.
-Everything looprig remembers is here, which is what lets any harness pick up
+The state store: one SQLite file, by default `.lilcaddie/state/lilcaddie.db`.
+Everything lilcaddie remembers is here, which is what lets any harness pick up
 where another stopped.
 
 | Module      | Holds                                                           |
@@ -50,8 +50,8 @@ hash(n) = sha256(hash(n-1) + "\n" + canonical({seq, run_id, kind, actor, payload
 ```
 
 Database triggers abort any `UPDATE` or `DELETE` on `events`. If someone edits
-the file behind looprig's back anyway, `verifyChain` reports the first event
-whose hash no longer matches (`looprig ledger verify`).
+the file behind lilcaddie's back anyway, `verifyChain` reports the first event
+whose hash no longer matches (`lilcaddie ledger verify`).
 
 ## Rules
 
@@ -60,7 +60,7 @@ whose hash no longer matches (`looprig ledger verify`).
   its shape.
 - **Add an event kind to `EVENT_KINDS` first.** It is an `as const` tuple, so
   a misspelt kind is a compile error, and queries reject unknown kinds.
-- **After editing `schema.ts`:** `pnpm --filter @looprig/core db:generate`,
+- **After editing `schema.ts`:** `pnpm --filter @lilcaddie/core db:generate`,
   and commit the generated migration.
 - `write` callbacks are synchronous and must not call `write` again; pass `tx`
   down to helpers.
@@ -68,5 +68,5 @@ whose hash no longer matches (`looprig ledger verify`).
 ## Journal mode
 
 DELETE, not WAL: WAL's shared-memory file does not work across a Docker
-Desktop bind mount, which the sandbox needs. `LOOPRIG_JOURNAL=wal`
+Desktop bind mount, which the sandbox needs. `LILCADDIE_JOURNAL=wal`
 opts in for native-only use.

@@ -1,6 +1,6 @@
 # profile
 
-What looprig can tell a session about the application before it reads a
+What lilcaddie can tell a session about the application before it reads a
 file: the **application context**.
 
 | Module           | Holds                                                           |
@@ -103,17 +103,17 @@ otherwise                                → current
 ```
 
 A stale note is still shown, with the date the shape changed and the advice
-to check it against the code. looprig never rewrites a note itself; the
+to check it against the code. lilcaddie never rewrites a note itself; the
 `onboard` flow does, and its gate requires every note to be written again in
 that run.
 
 ## Where it is shown
 
-| Where                                 | What                                             |
-| ------------------------------------- | ------------------------------------------------ |
-| Every status (`describeAppBrief`)     | About eight lines, and where to ask for the rest |
-| `app_context` tool, `looprig context` | All of it (`describeAppContext`)                 |
-| The block in `CLAUDE.md` and the like | The commands as they stood, labelled as that     |
+| Where                                   | What                                             |
+| --------------------------------------- | ------------------------------------------------ |
+| Every status (`describeAppBrief`)       | About eight lines, and where to ask for the rest |
+| `app_context` tool, `lilcaddie context` | All of it (`describeAppContext`)                 |
+| The block in `CLAUDE.md` and the like   | The commands as they stood, labelled as that     |
 
 The short form is short on purpose: context nobody asked for crowds out the
 context that matters.

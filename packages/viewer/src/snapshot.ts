@@ -13,14 +13,14 @@ import {
   type LatestGateResult,
   type Loop,
   type RunRow,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
-  LooprigError,
+  LilCaddieError,
   assertNever,
   nowIso,
   parseId,
   truncate,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {z} from 'zod';
 
@@ -423,7 +423,7 @@ export function runDetailView(
     .runs(MAX_RUNS * 4)
     .find(candidate => candidate.id === runId);
   if (run === undefined) {
-    throw new LooprigError(`There is no run "${rawId}".`, {
+    throw new LilCaddieError(`There is no run "${rawId}".`, {
       code: 'E_NOT_FOUND',
       hint: 'Pick a run from the list.',
     });

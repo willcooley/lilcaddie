@@ -95,7 +95,7 @@ export function RunGraph({
       title="What it reached for"
       description={
         graph.whole
-          ? 'The agent and its tools, on the whole code map: every file looprig has indexed, gathered by where it is in the repository and joined by its imports. A line lights when a call was recorded; it shows what was asked for, not what the model thought.'
+          ? 'The agent and its tools, on the whole code map: every file lilcaddie has indexed, gathered by where it is in the repository and joined by its imports. A line lights when a call was recorded; it shows what was asked for, not what the model thought.'
           : 'The agent, its tools, and the files, documents and scripts they were used on. A line lights when a call was recorded; it shows what was asked for, not what the model thought.'
       }
       aside={

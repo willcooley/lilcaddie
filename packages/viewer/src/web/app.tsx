@@ -127,7 +127,7 @@ function routeTo(page: Page): Route {
   return page === 'teach' || page === 'runs' ? {page, run: null} : {page};
 }
 
-const THEME_KEY = 'looprig.theme';
+const THEME_KEY = 'lilcaddie.theme';
 
 function storedTheme(): 'light' | 'dark' | null {
   try {
@@ -512,12 +512,12 @@ export function App(): ReactElement {
             href={formatRoute({page: 'overview'})}
             className="flex min-w-0 items-center gap-2.5 rounded-md px-1 outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2"
           >
-            <span className="shrink-0 text-track">
+            <span className="shrink-0 text-accent">
               <Logo />
             </span>
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-sm font-semibold text-primary">
-                {state?.project ?? 'looprig'}
+                {state?.project ?? 'LilCaddie'}
               </span>
               <span className="flex items-center gap-1 text-xs text-tertiary">
                 <GitBranch01 aria-hidden className="size-3 shrink-0" />
@@ -629,7 +629,7 @@ export function App(): ReactElement {
               title={
                 connected
                   ? 'This page updates by itself as things happen'
-                  : 'The viewer has stopped answering. Start `looprig view` again.'
+                  : 'The viewer has stopped answering. Start `lilcaddie view` again.'
               }
               className={cx(
                 'flex min-w-0 flex-1 items-center gap-1.5',
@@ -676,8 +676,8 @@ export function App(): ReactElement {
         <header className="flex h-12 shrink-0 items-center gap-3 border-b border-secondary px-4 sm:px-6 lg:px-10">
           <a
             href={formatRoute({page: 'overview'})}
-            className="text-track lg:hidden"
-            aria-label="looprig: Now"
+            className="text-accent lg:hidden"
+            aria-label="lilcaddie: Now"
           >
             <Logo />
           </a>

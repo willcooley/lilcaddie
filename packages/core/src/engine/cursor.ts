@@ -1,5 +1,5 @@
 import {and, eq} from 'drizzle-orm';
-import {LooprigError, nowIso, type RunId} from '@looprig/shared';
+import {LilCaddieError, nowIso, type RunId} from '@lilcaddie/shared';
 import {type EventPayload} from '../store/ledger.js';
 import {cursors, type CursorRow} from '../store/schema.js';
 import {type Tx} from '../store/store.js';
@@ -40,7 +40,7 @@ export function moveCursor(
     .where(and(eq(cursors.id, from.id), eq(cursors.version, from.version)))
     .run();
   if (moved.changes !== 1) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Cursor "${from.id}" moved underneath this operation (expected version ${from.version}).`,
       {
         code: 'E_CURSOR_CONFLICT',
@@ -95,7 +95,7 @@ export function resetCursor(
     const cursor = requireCursor(tx, cursorId);
     const run = cursor.runId === null ? undefined : findRun(tx, cursor.runId);
     if (run !== undefined && isLive(run.status)) {
-      throw new LooprigError(`Run ${run.id} is still ${run.status}.`, {
+      throw new LilCaddieError(`Run ${run.id} is still ${run.status}.`, {
         code: 'E_RUN_LIVE',
         hint: 'Finish or abort it before resetting the cursor.',
       });

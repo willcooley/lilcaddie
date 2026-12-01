@@ -3,14 +3,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {openProject} from '@looprig/core';
-import {writeFixture} from '@looprig/testing';
-import {VISUAL_REVIEW_KIND, visualsView} from '@looprig/viewer';
+import {openProject} from '@lilcaddie/core';
+import {writeFixture} from '@lilcaddie/testing';
+import {VISUAL_REVIEW_KIND, visualsView} from '@lilcaddie/viewer';
 
 describe('the visual review, from the skill to the run’s page', () => {
   const skill = fs.readFileSync(
     new URL(
-      '../../../packages/harness/flows/shared/skills/looprig-visual-review/SKILL.md',
+      '../../../packages/harness/flows/shared/skills/lilcaddie-visual-review/SKILL.md',
       import.meta.url
     ),
     'utf8'
@@ -18,8 +18,8 @@ describe('the visual review, from the skill to the run’s page', () => {
   let root: string;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-review-'));
-    writeFixture(root, '.looprig/loops/look.json', {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-review-'));
+    writeFixture(root, '.lilcaddie/loops/look.json', {
       name: 'look',
       phases: [{id: 'verify'}],
     });

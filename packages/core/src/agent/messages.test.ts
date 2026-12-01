@@ -4,8 +4,8 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {ZodError} from 'zod';
 
-import {isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, thrownBy, writeFixture} from '@looprig/testing';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {
   postMessage,
@@ -18,9 +18,9 @@ import {MAX_MESSAGE_CHARS, MESSAGE_EVENT} from './messages.js';
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-messages-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/idle.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-messages-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/idle.json', {
     name: 'idle',
     phases: [{id: 'only'}],
   });
@@ -121,17 +121,17 @@ describe('agent messages', () => {
   it('refuses an `after` that is not a whole number', () => {
     const refused = thrownBy(() => readMessages(root, {after: Number.NaN}));
 
-    expect(isLooprigError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('says there is no project when there is none', () => {
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-none-'));
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-none-'));
     try {
       const refused = thrownBy(() =>
         postMessage(elsewhere, {from: 'a', to: 'b', body: 'hello'}, 'test')
       );
 
-      expect(isLooprigError(refused, 'E_NOT_INITIALIZED')).toBe(true);
+      expect(isLilCaddieError(refused, 'E_NOT_INITIALIZED')).toBe(true);
     } finally {
       fs.rmSync(elsewhere, {recursive: true, force: true});
     }

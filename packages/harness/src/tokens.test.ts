@@ -10,8 +10,8 @@ import {
   promptRecordSchema,
   tokenReadingSchema,
   type ActivityRow,
-} from '@looprig/core';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+} from '@lilcaddie/core';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {hookConfig} from './config.js';
 import {handleHook} from './hooks.js';
@@ -21,10 +21,10 @@ let root: string;
 let transcripts: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-tokens-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-tokens-'));
   transcripts = path.join(root, 'transcripts');
   fs.mkdirSync(transcripts);
-  clearLooprigEnv();
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -107,7 +107,9 @@ describe('readTranscriptUsage', () => {
     const file = writeTranscript('a.jsonl', [
       reply('msg_1', {input_tokens: 5, output_tokens: 5}),
     ]);
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-other-'));
+    const elsewhere = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'lilcaddie-other-')
+    );
     try {
       expect(readTranscriptUsage(file, [elsewhere])).toBeNull();
       expect(
@@ -134,7 +136,7 @@ describe('readTranscriptUsage', () => {
 
 describe('the prompt hook', () => {
   function writeProject(): void {
-    writeFixture(root, '.looprig/loops/work.json', {
+    writeFixture(root, '.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'do', gates: [{type: 'file', path: 'DONE'}]}],
     });
@@ -210,7 +212,7 @@ describe('the prompt hook', () => {
     expect(await send('prompt', {prompt: '   '})).toEqual({output: null});
     expect(recorded(PROMPT_ACTIVITY)).toEqual([]);
 
-    const nowhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-none-'));
+    const nowhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-none-'));
     try {
       expect(
         await handleHook(
@@ -307,7 +309,7 @@ describe('the prompt hook', () => {
 
   it('keeps only a prompt’s length where the project switches prompts off', async () => {
     writeProject();
-    writeFixture(root, '.looprig/config.json', {record: {prompts: false}});
+    writeFixture(root, '.lilcaddie/config.json', {record: {prompts: false}});
 
     const outcome = await send('prompt', {prompt: 'Fix the login bug.'});
 
@@ -324,13 +326,13 @@ describe('the prompt hook', () => {
 describe('hookConfig', () => {
   it('asks each harness for its prompts, under that harness’s own event name', () => {
     const events = (harness: 'claude' | 'codex' | 'gemini'): string =>
-      JSON.stringify(hookConfig(harness, 'looprig')?.content);
+      JSON.stringify(hookConfig(harness, 'lilcaddie')?.content);
     expect(events('claude')).toContain(
-      '"UserPromptSubmit":[{"hooks":[{"type":"command","command":"looprig hook claude prompt"}]}]'
+      '"UserPromptSubmit":[{"hooks":[{"type":"command","command":"lilcaddie hook claude prompt"}]}]'
     );
-    expect(events('codex')).toContain('looprig hook codex prompt');
+    expect(events('codex')).toContain('lilcaddie hook codex prompt');
     expect(events('gemini')).toContain(
-      '"BeforeAgent":[{"hooks":[{"type":"command","command":"looprig hook gemini prompt"}]}]'
+      '"BeforeAgent":[{"hooks":[{"type":"command","command":"lilcaddie hook gemini prompt"}]}]'
     );
   });
 });

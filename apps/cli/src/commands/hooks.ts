@@ -1,4 +1,4 @@
-import {findProjectRoot, limitsLine, recordLimits} from '@looprig/core';
+import {findProjectRoot, limitsLine, recordLimits} from '@lilcaddie/core';
 import {
   handleHook,
   hookConfig,
@@ -10,7 +10,7 @@ import {
   uninstallHooks,
   type HooksChange,
   type InstallScope,
-} from '@looprig/harness';
+} from '@lilcaddie/harness';
 import {
   HARNESS_IDS,
   HOOK_EVENTS,
@@ -19,7 +19,7 @@ import {
   readEnv,
   userHome,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 import {
   EXIT_OK,
   UsageError,
@@ -71,7 +71,7 @@ function reportChange(
 
 export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
   hook: {
-    usage: `looprig hook <${HARNESS_IDS.join('|')}> <${HOOK_EVENTS.join('|')}>`,
+    usage: `lilcaddie hook <${HARNESS_IDS.join('|')}> <${HOOK_EVENTS.join('|')}>`,
     summary: 'Called by a harness, with its hook payload on stdin.',
     needs: 'nothing',
     unrecorded: true,
@@ -80,7 +80,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
       const event = args.positionals[1];
       if (!isHarnessId(harness) || !isHookEvent(event)) {
         io.err(
-          `looprig: hook was called with harness "${harness ?? ''}" and event "${event ?? ''}", which it does not know. It did nothing.`
+          `lilcaddie: hook was called with harness "${harness ?? ''}" and event "${event ?? ''}", which it does not know. It did nothing.`
         );
         return EXIT_OK;
       }
@@ -103,7 +103,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   statusline: {
-    usage: 'looprig statusline',
+    usage: 'lilcaddie statusline',
     summary:
       'Called by a harness, Claude Code, as its status line: keeps how much of the subscription’s limits is used, for the dashboard, and prints it.',
     needs: 'nothing',
@@ -114,16 +114,16 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
         io.stdin === undefined ? '' : await io.stdin()
       );
       io.out(
-        limits.length === 0 ? 'looprig' : `looprig · ${limitsLine(limits)}`
+        limits.length === 0 ? 'lilcaddie' : `lilcaddie · ${limitsLine(limits)}`
       );
       return EXIT_OK;
     },
   },
 
   'statusline install': {
-    usage: `looprig statusline install ${SCOPE_USAGE} [--command <how to run looprig>]`,
+    usage: `lilcaddie statusline install ${SCOPE_USAGE} [--command <how to run lilcaddie>]`,
     summary:
-      'Human only. Make `looprig statusline` Claude Code’s status line, in your own settings or with --project this repository’s. It is the only way Claude Code says how much of a subscription is used.',
+      'Human only. Make `lilcaddie statusline` Claude Code’s status line, in your own settings or with --project this repository’s. It is the only way Claude Code says how much of a subscription is used.',
     options: {...SCOPE_OPTIONS, command: {type: 'string'}},
     needs: 'nothing',
     humanOnly: true,
@@ -143,17 +143,17 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
       io.out(
         change.outcome === 'unchanged'
           ? `${file} needed no change.`
-          : `Added looprig's status line to ${file}.`
+          : `Added lilcaddie's status line to ${file}.`
       );
       io.out(
-        'Claude Code names the limits only to subscribers, and only after a session’s first reply. From then on `looprig view` shows how much of the 5-hour and weekly limits is used and left.'
+        'Claude Code names the limits only to subscribers, and only after a session’s first reply. From then on `lilcaddie view` shows how much of the 5-hour and weekly limits is used and left.'
       );
       return EXIT_OK;
     },
   },
 
   'hooks config': {
-    usage: `looprig hooks config <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE} [--command <how to run looprig>]`,
+    usage: `lilcaddie hooks config <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE} [--command <how to run lilcaddie>]`,
     summary:
       "Print the hook settings to add to a harness's configuration: your own, or with --project this repository's.",
     options: {...SCOPE_OPTIONS, command: {type: 'string'}},
@@ -161,11 +161,11 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
     run: ({io, args}) => {
       const harness = harnessArgument(args);
       const scope = scopeIn(args);
-      const config = hookConfig(harness, text(args, 'command') ?? 'looprig', {
+      const config = hookConfig(harness, text(args, 'command') ?? 'lilcaddie', {
         scope,
       });
       if (config === null) {
-        const plugin = opencodePlugin(text(args, 'command') ?? 'looprig');
+        const plugin = opencodePlugin(text(args, 'command') ?? 'lilcaddie');
         io.out(
           `${harness} has no hook configuration file: it loads plugins, which are code. Save this as ${plugin.file} in the repository, after reading it:`
         );
@@ -186,16 +186,16 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
           : 'This shape follows the harness’s documentation and has not been run in that harness. Check it against the harness’s own docs.'
       );
       io.out(
-        'This prints and changes nothing. `looprig hooks install` merges it into the file for you.'
+        'This prints and changes nothing. `lilcaddie hooks install` merges it into the file for you.'
       );
       return EXIT_OK;
     },
   },
 
   'hooks install': {
-    usage: `looprig hooks install <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE} [--command <how to run looprig>] [--all]`,
+    usage: `lilcaddie hooks install <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE} [--command <how to run lilcaddie>] [--all]`,
     summary:
-      "Human only. Merge looprig's hooks into a harness's settings: your own, for every repository, or with --project this repository's. --all adds the per-tool-call recorders.",
+      "Human only. Merge lilcaddie's hooks into a harness's settings: your own, for every repository, or with --project this repository's. --all adds the per-tool-call recorders.",
     options: {
       ...SCOPE_OPTIONS,
       command: {type: 'string'},
@@ -215,7 +215,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
       );
       reportChange(io, change, 'Added hooks to', scope);
       io.out(
-        `From now on, sessions in ${scope === 'user' ? 'every repository that has a looprig project' : 'this repository'} are sent back to work while gates fail. Undo with: looprig hooks uninstall ${harness}${scopeFlag(scope)}`
+        `From now on, sessions in ${scope === 'user' ? 'every repository that has a lilcaddie project' : 'this repository'} are sent back to work while gates fail. Undo with: lilcaddie hooks uninstall ${harness}${scopeFlag(scope)}`
       );
       if (!change.recordsToolCalls) {
         io.out(
@@ -232,9 +232,9 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'hooks uninstall': {
-    usage: `looprig hooks uninstall <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE}`,
+    usage: `lilcaddie hooks uninstall <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE}`,
     summary:
-      "Human only. Remove looprig's hooks from a harness's settings: your own, or with --project this repository's.",
+      "Human only. Remove lilcaddie's hooks from a harness's settings: your own, or with --project this repository's.",
     options: {...SCOPE_OPTIONS},
     needs: 'nothing',
     humanOnly: true,
@@ -252,7 +252,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'mcp config': {
-    usage: `looprig mcp config <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE} [--sandbox] [--command <executable>] [--arg <argument>]...`,
+    usage: `lilcaddie mcp config <${HARNESS_IDS.join('|')}> ${SCOPE_USAGE} [--sandbox] [--command <executable>] [--arg <argument>]...`,
     summary:
       "Print the MCP server entry to add to a harness's configuration: your own, or with --project this repository's. --sandbox: the entry that runs the server in the sandbox, where its record is kept; that one is always a repository's.",
     options: {
@@ -280,7 +280,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
         ? mcpConfig(harness, inSandbox.command, inSandbox.args, scope)
         : mcpConfig(
             harness,
-            text(args, 'command') ?? 'looprig-mcp',
+            text(args, 'command') ?? 'lilcaddie-mcp',
             Array.isArray(extra) ? extra : [],
             scope
           );
@@ -295,8 +295,8 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
       );
       io.out(
         sandboxed
-          ? 'The harness stays on this machine and needs nothing new: the server and its record are in the sandbox. Build the image first: looprig sandbox build. Docker must be running when the harness starts.'
-          : '`looprig install` writes this for you, and puts `looprig-mcp` in ~/.looprig/bin. Without that folder on the PATH, pass the built server: --command node --arg <path-to>/apps/mcp/dist/bin.js'
+          ? 'The harness stays on this machine and needs nothing new: the server and its record are in the sandbox. Build the image first: lilcaddie sandbox build. Docker must be running when the harness starts.'
+          : '`lilcaddie install` writes this for you, and puts `lilcaddie-mcp` in ~/.lilcaddie/bin. Without that folder on the PATH, pass the built server: --command node --arg <path-to>/apps/mcp/dist/bin.js'
       );
       return EXIT_OK;
     },

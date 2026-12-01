@@ -4,7 +4,7 @@ const F = 'docs/features/<slug>';
 const ACCESSIBILITY_VARIABLES = {
   accessibility_command: {
     description:
-      'Optional. A command that checks the running user interface for accessibility violations and exits non-zero when it finds one, e.g. "npx playwright test a11y" (axe-core through @axe-core/playwright), "npx @axe-core/cli http://localhost:3000 --exit", "npx pa11y-ci" or "npx lhci autorun". looprig runs it at the accessibility phase of work that has a user interface. Empty means the agent runs whichever of those tools the project has, and the gate has only its word.',
+      'Optional. A command that checks the running user interface for accessibility violations and exits non-zero when it finds one, e.g. "npx playwright test a11y" (axe-core through @axe-core/playwright), "npx @axe-core/cli http://localhost:3000 --exit", "npx pa11y-ci" or "npx lhci autorun". lilcaddie runs it at the accessibility phase of work that has a user interface. Empty means the agent runs whichever of those tools the project has, and the gate has only its word.',
     default: '',
   },
 };
@@ -22,7 +22,7 @@ const ONLY_WITH_UI = {onlyIf: {key: 'has_ui', equals: true}};
 
 const accessibilitySpec = {
   description:
-    'Use when a looprig feature run is in its accessibility phase: checking that people who use a keyboard, a screen reader, zoom or high contrast can use what the feature shows, with an accessibility testing tool and by hand, before it is verified.',
+    'Use when a lilcaddie feature run is in its accessibility phase: checking that people who use a keyboard, a screen reader, zoom or high contrast can use what the feature shows, with an accessibility testing tool and by hand, before it is verified.',
   spec: {
     title: 'Accessibility check',
     purpose:
@@ -97,7 +97,7 @@ pass or fail, and the reason in one sentence.
     done: [
       'If §has_ui§ is §false§: the §accessibility_verdict§ output is set, and the evidence record below exists. Nothing else is checked.',
       `If §has_ui§ is §true§: §${F}/accessibility.md§ exists, with the sections ${SECTIONS.map(section => `"${section}"`).join(', ')}, none empty.`,
-      'If §has_ui§ is §true§ and the loop file sets an accessibility command: looprig runs it, and it exits with code 0. A tool that is not installed fails this check.',
+      'If §has_ui§ is §true§ and the loop file sets an accessibility command: lilcaddie runs it, and it exits with code 0. A tool that is not installed fails this check.',
       'If §has_ui§ is §true§: the §accessibility_verdict§ output is §pass§. With §fail§, this phase does not pass: after it fails twice, the run returns to the §implement§ phase, which is the intended outcome.',
       `At least one evidence record of kind §${EVIDENCE_KIND}§ was added during this visit to the phase.`,
     ],

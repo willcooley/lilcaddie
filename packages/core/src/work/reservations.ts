@@ -1,13 +1,13 @@
 import {asc, eq, inArray} from 'drizzle-orm';
 
 import {
-  LooprigError,
+  LilCaddieError,
   compileGlob,
   nowIso,
   toPosix,
   truncate,
   withoutSecrets,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {appendEvent} from '../store/ledger.js';
 import {fileReservations, type FileReservationRow} from '../store/schema.js';
@@ -86,7 +86,7 @@ function normalGlob(glob: string): string {
 function checkedGlobs(globs: readonly string[]): string[] {
   const wanted = [...new Set(globs.map(normalGlob))];
   if (wanted.length === 0 || wanted.length > MAX_RESERVED_GLOBS) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `A reservation names 1 to ${MAX_RESERVED_GLOBS} globs; ${wanted.length} were given.`,
       {
         code: 'E_INVALID_INPUT',
@@ -102,10 +102,13 @@ function checkedGlobs(globs: readonly string[]): string[] {
       /^[a-zA-Z]:/.test(glob) ||
       glob.split('/').includes('..');
     if (outside) {
-      throw new LooprigError(`"${glob}" is not a glob that can be reserved.`, {
-        code: 'E_INVALID_INPUT',
-        hint: `Give a path or glob inside the repository, relative to its root, at most ${MAX_GLOB_CHARS} characters: "src/billing/**", "README.md".`,
-      });
+      throw new LilCaddieError(
+        `"${glob}" is not a glob that can be reserved.`,
+        {
+          code: 'E_INVALID_INPUT',
+          hint: `Give a path or glob inside the repository, relative to its root, at most ${MAX_GLOB_CHARS} characters: "src/billing/**", "README.md".`,
+        }
+      );
     }
     compileGlob(glob);
   }
@@ -124,7 +127,7 @@ export function reserveFiles(
     minutes < 1 ||
     minutes > MAX_RESERVATION_MINUTES
   ) {
-    throw new LooprigError(`${minutes} is not a number of minutes to hold.`, {
+    throw new LilCaddieError(`${minutes} is not a number of minutes to hold.`, {
       code: 'E_INVALID_INPUT',
       hint: `Give a whole number from 1 to ${MAX_RESERVATION_MINUTES}.`,
     });
@@ -159,18 +162,18 @@ export function reserveFiles(
     row => row.agent !== context.agent && globs.includes(row.glob)
   );
   if (taken !== undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `"${taken.glob}" is reserved by ${taken.agent} until ${taken.expires}. Nothing was reserved.`,
       {
         code: 'E_LEASED',
-        hint: 'Work on other files, or ask that agent with agent_send. It runs out by itself; a person can end it with `looprig files release`.',
+        hint: 'Work on other files, or ask that agent with agent_send. It runs out by itself; a person can end it with `lilcaddie files release`.',
       }
     );
   }
   const mine = live.filter(row => row.agent === context.agent);
   const fresh = globs.filter(glob => !mine.some(row => row.glob === glob));
   if (live.length + fresh.length > MAX_RESERVATIONS) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `This record already holds ${live.length} reservations, and ${MAX_RESERVATIONS} is the most.`,
       {
         code: 'E_LEASED',

@@ -1,7 +1,7 @@
 # device
 
 A phone or a security key as an approver, by its passkey. Started with
-`looprig device add`, `device confirm` and `device approve`. The design, and
+`lilcaddie device add`, `device confirm` and `device approve`. The design, and
 what it does not prove, are in
 [`docs/design/device-approval.md`](../../../../docs/design/device-approval.md).
 
@@ -23,9 +23,9 @@ server a person starts at a terminal for one thing:
 the terminal                 the device                        the record
 ────────────                 ──────────                        ──────────
 device add phone      →      opens the page, makes a passkey
-                             sends its public key        →     ~/.looprig/devices/phone.json
+                             sends its public key        →     ~/.lilcaddie/devices/phone.json
 fingerprint printed          fingerprint worked out there
-device confirm phone  →                                        .looprig/approvers.json
+device confirm phone  →                                        .lilcaddie/approvers.json
 
 device approve        →      opens the page, sees the run
                              signs the challenge         →     checked against the enrolled key
@@ -33,7 +33,7 @@ device approve        →      opens the page, sees the run
 ```
 
 - **The challenge is the approval.** It is the hash of exactly the text
-  `looprig approve` would sign: the event, the run, the phase, the working
+  `lilcaddie approve` would sign: the event, the run, the phase, the working
   tree's fingerprint and the hash of the ledger's newest event
   (`Engine.approvalToSign`).
 - **The engine does the approving.** The server opens the project with a

@@ -1,7 +1,7 @@
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import * as http from 'node:http';
 
-import {LooprigError, errorChain, isLooprigError} from '@looprig/shared';
+import {LilCaddieError, errorChain, isLilCaddieError} from '@lilcaddie/shared';
 
 import {gitHere} from '../orchestrator/worktree.js';
 import {execCommandHere} from './gates.js';
@@ -95,7 +95,7 @@ export async function startCommandRunner(root: string): Promise<CommandRunner> {
           await execCommandHere(root, command, {cwd, timeoutMs})
         );
       } catch (error) {
-        reply(response, isLooprigError(error) ? 400 : 500, {
+        reply(response, isLilCaddieError(error) ? 400 : 500, {
           error: errorChain(error),
         });
       }
@@ -110,7 +110,7 @@ export async function startCommandRunner(root: string): Promise<CommandRunner> {
       });
     });
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Could not start a command runner: ${errorChain(error)}`,
       {
         code: 'E_STORE',

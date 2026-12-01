@@ -2,13 +2,13 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {ENV, isLooprigError, type RunId} from '@looprig/shared';
+import {ENV, isLilCaddieError, type RunId} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   exitWith,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {PROMPT_ACTIVITY, TOKENS_ACTIVITY} from '../activity/session_records.js';
@@ -20,9 +20,9 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-report-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/fix.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-report-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/fix.json', {
     name: 'fix',
     phases: [
       {
@@ -32,7 +32,7 @@ beforeEach(() => {
       },
     ],
   });
-  writeFixture(root, '.looprig/loops/easy.json', {
+  writeFixture(root, '.lilcaddie/loops/easy.json', {
     name: 'easy',
     phases: [{id: 'do'}],
   });
@@ -95,7 +95,7 @@ describe('the report', () => {
       truncated: false,
     });
     const page = describeReport(found);
-    expect(page).toContain(`# looprig report: ${path.basename(root)}`);
+    expect(page).toContain(`# lilcaddie report: ${path.basename(root)}`);
     expect(page).toContain('Nothing stands out.');
     expect(page).toContain('No run was started or changed.');
     expect(page).toContain('No session was heard from.');
@@ -266,7 +266,7 @@ describe('the report', () => {
       const error: unknown = await report(hours).catch(
         (thrown: unknown) => thrown
       );
-      expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
     }
   });
 

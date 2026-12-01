@@ -1,5 +1,5 @@
 export type ErrorCode =
-  | 'E_LOOPRIG'
+  | 'E_LILCADDIE'
   | 'E_INVALID_INPUT'
   | 'E_INVALID_DEFINITION'
   | 'E_NOT_INITIALIZED'
@@ -22,28 +22,28 @@ export type ErrorCode =
   | 'E_INVARIANT'
   | 'E_STALE_SERVER';
 
-export interface LooprigErrorOptions {
+export interface LilCaddieErrorOptions {
   readonly code?: ErrorCode;
   readonly hint?: string;
   readonly cause?: unknown;
 }
 
-export class LooprigError extends Error {
+export class LilCaddieError extends Error {
   readonly code: ErrorCode;
   readonly hint: string | undefined;
 
-  constructor(message: string, options: LooprigErrorOptions = {}) {
+  constructor(message: string, options: LilCaddieErrorOptions = {}) {
     super(options.hint ? `${message}\n→ ${options.hint}` : message, {
       cause: options.cause,
     });
-    this.name = 'LooprigError';
-    this.code = options.code ?? 'E_LOOPRIG';
+    this.name = 'LilCaddieError';
+    this.code = options.code ?? 'E_LILCADDIE';
     this.hint = options.hint;
   }
 }
 
 export function assertNever(value: never, context = 'value'): never {
-  throw new LooprigError(`Unhandled ${context}: ${JSON.stringify(value)}`, {
+  throw new LilCaddieError(`Unhandled ${context}: ${JSON.stringify(value)}`, {
     code: 'E_INVARIANT',
   });
 }
@@ -53,7 +53,7 @@ export function invariant(
   message: string
 ): asserts condition {
   if (!condition) {
-    throw new LooprigError(`Invariant violated: ${message}`, {
+    throw new LilCaddieError(`Invariant violated: ${message}`, {
       code: 'E_INVARIANT',
     });
   }
@@ -87,11 +87,12 @@ export function errorChain(error: unknown, maxDepth = 5): string {
   return messages.join(' ← ');
 }
 
-export function isLooprigError(
+export function isLilCaddieError(
   error: unknown,
   code?: ErrorCode
-): error is LooprigError {
+): error is LilCaddieError {
   return (
-    error instanceof LooprigError && (code === undefined || error.code === code)
+    error instanceof LilCaddieError &&
+    (code === undefined || error.code === code)
   );
 }

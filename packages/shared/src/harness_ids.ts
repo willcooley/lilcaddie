@@ -28,6 +28,6 @@ export function isHookEvent(value: unknown): value is HookEvent {
   );
 }
 
-export const PROJECT_DIR = '.looprig';
+export const PROJECT_DIR = '.lilcaddie';
 
 export const NAME_PATTERN = /^[a-z][a-z0-9-]*$/;

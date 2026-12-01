@@ -5,8 +5,8 @@ import * as path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
-import {allowLongTests, thrownBy, writeFixture} from '@looprig/testing';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {allowLongTests, thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {
   distrust,
@@ -23,8 +23,8 @@ let root: string;
 let upstream: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-commands-'));
-  upstream = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-upstream-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-commands-'));
+  upstream = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-upstream-'));
 });
 
 afterEach(() => {
@@ -86,7 +86,7 @@ describe('readAgentsToml', () => {
     });
   });
 
-  it('reads looprig’s tables and leaves dotagents’ alone', () => {
+  it('reads lilcaddie’s tables and leaves dotagents’ alone', () => {
     declare(`agents = ["claude", "cursor", "codex"]
 defaultRepositorySource = "gitlab"
 
@@ -118,8 +118,8 @@ path = "prompts/fix.md"
     ]);
   });
 
-  it('[looprig].harnesses wins over agents, and may name Gemini CLI', () => {
-    declare('agents = ["claude"]\n\n[looprig]\nharnesses = ["gemini"]\n');
+  it('[lilcaddie].harnesses wins over agents, and may name Gemini CLI', () => {
+    declare('agents = ["claude"]\n\n[lilcaddie]\nharnesses = ["gemini"]\n');
     expect(readAgentsToml(root).harnesses).toEqual(['gemini']);
   });
 
@@ -137,8 +137,8 @@ path = "prompts/fix.md"
     ],
     ['has a command with no source', '[[commands]]\nname = "a"\n', /source/],
     [
-      'names a harness looprig does not have',
-      '[looprig]\nharnesses = ["cursor"]\n',
+      'names a harness lilcaddie does not have',
+      '[lilcaddie]\nharnesses = ["cursor"]\n',
       /harnesses/,
     ],
     [
@@ -149,13 +149,13 @@ path = "prompts/fix.md"
   ])('refuses a file that %s', (_label, body, message) => {
     write('agents.toml', body);
     const error = thrownBy(() => readAgentsToml(root));
-    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
     expect(String(error)).toMatch(message);
   });
 });
 
 describe('ensureAgentsToml', () => {
-  it('creates a file dotagents can read, naming Gemini CLI only for looprig', () => {
+  it('creates a file dotagents can read, naming Gemini CLI only for lilcaddie', () => {
     expect(ensureAgentsToml(root, ['claude', 'gemini'])).toBe('created');
     const text = read('agents.toml');
     expect(text).toContain('version = 1');
@@ -174,7 +174,7 @@ describe('ensureAgentsToml', () => {
   });
 
   it('leaves a table that is already there as the user has it', () => {
-    declare('[looprig]\nharnesses = ["claude"]\n');
+    declare('[lilcaddie]\nharnesses = ["claude"]\n');
     const before = read('agents.toml');
     expect(ensureAgentsToml(root, ['codex', 'gemini'])).toBe('unchanged');
     expect(read('agents.toml')).toBe(before);
@@ -252,7 +252,7 @@ describe('parseCommandSource', () => {
     'path:',
   ])('refuses %s', source => {
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => parseCommandSource(source, 'github')),
         'E_INVALID_DEFINITION'
       )
@@ -332,15 +332,15 @@ describe('installCommands from a local directory', () => {
 
   const local = (): string => `path:${path.relative(root, upstream)}`;
 
-  it('installs into .looprig/commands and records what it installed', () => {
+  it('installs into .lilcaddie/commands and records what it installed', () => {
     declare(
       `[[commands]]\nname = "fix-issue"\nsource = "${local().replaceAll('\\', '/')}"\n`
     );
     const result = installCommands(root);
     expect(result).toMatchObject({inSync: true, applied: true});
     expect(states(result)).toEqual({'fix-issue': 'missing'});
-    expect(read('.looprig/commands/fix-issue.md')).toBe(FIX);
-    expect(JSON.parse(read('.looprig/commands.lock.json'))).toMatchObject({
+    expect(read('.lilcaddie/commands/fix-issue.md')).toBe(FIX);
+    expect(JSON.parse(read('.lilcaddie/commands.lock.json'))).toMatchObject({
       version: 1,
       commands: {'fix-issue': {resolvedPath: 'commands/fix-issue.md'}},
     });
@@ -353,8 +353,8 @@ describe('installCommands from a local directory', () => {
       `[[commands]]\nname = "ship"\nsource = "${source}"\npath = "prompts/ship.md"\n\n[[commands]]\nname = "fix-issue"\nsource = "${source}"\npath = "commands"\n`
     );
     installCommands(root);
-    expect(read('.looprig/commands/ship.md')).toBe('Ship $ARGUMENTS.\n');
-    expect(read('.looprig/commands/fix-issue.md')).toBe(FIX);
+    expect(read('.lilcaddie/commands/ship.md')).toBe('Ship $ARGUMENTS.\n');
+    expect(read('.lilcaddie/commands/fix-issue.md')).toBe(FIX);
   });
 
   it('says where it looked when the command is not there', () => {
@@ -362,9 +362,9 @@ describe('installCommands from a local directory', () => {
       `[[commands]]\nname = "nope"\nsource = "${local().replaceAll('\\', '/')}"\n`
     );
     const error = thrownBy(() => installCommands(root));
-    expect(isLooprigError(error, 'E_FETCH')).toBe(true);
+    expect(isLilCaddieError(error, 'E_FETCH')).toBe(true);
     expect(String(error)).toMatch(/looked for commands\/nope\.md, /);
-    expect(exists('.looprig')).toBe(false);
+    expect(exists('.lilcaddie')).toBe(false);
   });
 
   it.each(['../outside.md', '/etc/passwd', 'C:/Windows/x.md'])(
@@ -374,7 +374,7 @@ describe('installCommands from a local directory', () => {
         `[[commands]]\nname = "fix-issue"\nsource = "${local().replaceAll('\\', '/')}"\npath = "${stated}"\n`
       );
       const error = thrownBy(() => installCommands(root));
-      expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+      expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
       expect(String(error)).toMatch(/leaves its source/);
     }
   );
@@ -386,22 +386,25 @@ describe('installCommands from a local directory', () => {
     );
     const error = thrownBy(() => installCommands(root));
     expect(String(error)).toMatch(/commands\/empty\.md: has no prompt/);
-    expect(exists('.looprig/commands/empty.md')).toBe(false);
+    expect(exists('.lilcaddie/commands/empty.md')).toBe(false);
   });
 
   it('will not replace a command someone wrote by hand, or edited after install', () => {
     const body = `[[commands]]\nname = "fix-issue"\nsource = "${local().replaceAll('\\', '/')}"\n`;
     declare(body);
-    write('.looprig/commands/fix-issue.md', 'my own\n');
+    write('.lilcaddie/commands/fix-issue.md', 'my own\n');
     const foreign = thrownBy(() => installCommands(root));
-    expect(isLooprigError(foreign, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(isLilCaddieError(foreign, 'E_SYNC_CONFLICT')).toBe(true);
     expect(String(foreign)).toContain('fix-issue.md (foreign)');
-    expect(read('.looprig/commands/fix-issue.md')).toBe('my own\n');
+    expect(read('.lilcaddie/commands/fix-issue.md')).toBe('my own\n');
 
     installCommands(root, {force: true});
-    expect(read('.looprig/commands/fix-issue.md')).toBe(FIX);
+    expect(read('.lilcaddie/commands/fix-issue.md')).toBe(FIX);
 
-    fs.appendFileSync(path.join(root, '.looprig/commands/fix-issue.md'), 'x\n');
+    fs.appendFileSync(
+      path.join(root, '.lilcaddie/commands/fix-issue.md'),
+      'x\n'
+    );
     writeFixture(upstream, 'commands/fix-issue.md', `${FIX}More.\n`);
     const edited = thrownBy(() => installCommands(root));
     expect(String(edited)).toContain('fix-issue.md (edited)');
@@ -414,7 +417,7 @@ describe('installCommands from a local directory', () => {
     installCommands(root);
     writeFixture(upstream, 'commands/fix-issue.md', `${FIX}Then test.\n`);
     expect(states(installCommands(root))).toEqual({'fix-issue': 'stale'});
-    expect(read('.looprig/commands/fix-issue.md')).toBe(`${FIX}Then test.\n`);
+    expect(read('.lilcaddie/commands/fix-issue.md')).toBe(`${FIX}Then test.\n`);
   });
 
   it('removes a command that is no longer declared, but never a hand-written one', () => {
@@ -422,14 +425,14 @@ describe('installCommands from a local directory', () => {
       `[[commands]]\nname = "fix-issue"\nsource = "${local().replaceAll('\\', '/')}"\n`
     );
     installCommands(root);
-    write('.looprig/commands/mine.md', 'Mine.\n');
+    write('.lilcaddie/commands/mine.md', 'Mine.\n');
     declare('');
     expect(states(installCommands(root, {check: true}))).toEqual({
       'fix-issue': 'orphan',
     });
     installCommands(root);
-    expect(exists('.looprig/commands/fix-issue.md')).toBe(false);
-    expect(read('.looprig/commands/mine.md')).toBe('Mine.\n');
+    expect(exists('.lilcaddie/commands/fix-issue.md')).toBe(false);
+    expect(read('.lilcaddie/commands/mine.md')).toBe('Mine.\n');
   });
 
   it('--check reads nothing from the source and writes nothing', () => {
@@ -437,7 +440,7 @@ describe('installCommands from a local directory', () => {
     const result = installCommands(root, {check: true});
     expect(result).toMatchObject({inSync: false, applied: false});
     expect(states(result)).toEqual({'fix-issue': 'missing'});
-    expect(exists('.looprig')).toBe(false);
+    expect(exists('.lilcaddie')).toBe(false);
   });
 
   it('--check notices a command now declared from somewhere else', () => {
@@ -462,8 +465,8 @@ describe('installCommands from a git repository', () => {
     );
     const result = installCommands(root);
     expect(result.entries[0]).toMatchObject({name: 'fix-issue', commit});
-    expect(read('.looprig/commands/fix-issue.md')).toBe(FIX);
-    expect(JSON.parse(read('.looprig/commands.lock.json'))).toMatchObject({
+    expect(read('.lilcaddie/commands/fix-issue.md')).toBe(FIX);
+    expect(JSON.parse(read('.lilcaddie/commands.lock.json'))).toMatchObject({
       commands: {'fix-issue': {resolvedCommit: commit}},
     });
   });
@@ -476,7 +479,7 @@ describe('installCommands from a git repository', () => {
       `[[commands]]\nname = "fix-issue"\nsource = "${upstreamSource()}"\nref = "v1"\n`
     );
     expect(installCommands(root).entries[0]?.commit).toBe(tagged);
-    expect(read('.looprig/commands/fix-issue.md')).toBe(FIX);
+    expect(read('.lilcaddie/commands/fix-issue.md')).toBe(FIX);
   });
 
   it('fetches a repository once for several commands', () => {
@@ -489,7 +492,7 @@ describe('installCommands from a git repository', () => {
     );
     const result = installCommands(root);
     expect(new Set(result.entries.map(entry => entry.commit)).size).toBe(1);
-    expect(read('.looprig/commands/ship.md')).toBe('Ship $ARGUMENTS.\n');
+    expect(read('.lilcaddie/commands/ship.md')).toBe('Ship $ARGUMENTS.\n');
   });
 
   it('reads the file as committed, whatever line endings git would check out', () => {
@@ -499,7 +502,7 @@ describe('installCommands from a git repository', () => {
       `[[commands]]\nname = "fix-issue"\nsource = "${upstreamSource()}"\n`
     );
     installCommands(root);
-    expect(read('.looprig/commands/fix-issue.md')).not.toContain('\r');
+    expect(read('.lilcaddie/commands/fix-issue.md')).not.toContain('\r');
   });
 
   it('says so when the ref does not exist, and writes nothing', () => {
@@ -508,9 +511,9 @@ describe('installCommands from a git repository', () => {
       `[[commands]]\nname = "fix-issue"\nsource = "${upstreamSource()}"\nref = "no-such-tag"\n`
     );
     const error = thrownBy(() => installCommands(root));
-    expect(isLooprigError(error, 'E_FETCH')).toBe(true);
+    expect(isLilCaddieError(error, 'E_FETCH')).toBe(true);
     expect(String(error)).toMatch(/Could not fetch no-such-tag/);
-    expect(exists('.looprig')).toBe(false);
+    expect(exists('.lilcaddie')).toBe(false);
   });
 
   it('leaves no temporary clone behind, on success or failure', () => {
@@ -535,11 +538,11 @@ describe('installCommands and trust', () => {
       `[trust]\ngithub_orgs = ["myorg"]\n\n[[commands]]\nname = "ok"\nsource = "myorg/cmds"\n\n[[commands]]\nname = "bad"\nsource = "stranger/cmds"\n`
     );
     const error = thrownBy(() => installCommands(root));
-    expect(isLooprigError(error, 'E_UNTRUSTED_SOURCE')).toBe(true);
+    expect(isLilCaddieError(error, 'E_UNTRUSTED_SOURCE')).toBe(true);
     expect(String(error)).toMatch(
       /bad: github\.com\/stranger\/cmds matches no rule/
     );
     expect(String(error)).not.toMatch(/ok:/);
-    expect(exists('.looprig')).toBe(false);
+    expect(exists('.lilcaddie')).toBe(false);
   });
 });

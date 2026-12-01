@@ -9,7 +9,7 @@
     {
       "id": "scope",
       "title": "Scope",
-      "skill": "looprig-security-scope",
+      "skill": "lilcaddie-security-scope",
       "instructions": "Write scope.md: what is assessed (folders and commit), the assets it protects, its trust boundaries, the ASVS level it is held to and why, and what is out of scope. Set `slug` first, then `asvs_level` and `has_ui`. Assess only what the user has authorised.",
       "outputs": {
         "slug": {
@@ -46,7 +46,7 @@
     {
       "id": "threat-model",
       "title": "Threat model",
-      "skill": "looprig-security-threat-model",
+      "skill": "lilcaddie-security-threat-model",
       "instructions": "Write threat-model.md: the data flow across each trust boundary in the scope, the threats at each boundary by STRIDE as numbered items (TM-1, ...) with the control that exists today, and the abuse cases.",
       "gates": [
         {
@@ -64,7 +64,7 @@
     {
       "id": "scan",
       "title": "Automated scans",
-      "skill": "looprig-security-scan",
+      "skill": "lilcaddie-security-scan",
       "instructions": "Run every security scanner the loop file sets over the target, save each report into docs/security/<slug>/scans/, and write scans.md with each tool, version, command, exit code and counts. Record the results as evidence of kind `security-scan`. Findings are expected here: the gate checks that each scanner ran.",
       "gates": [
         {
@@ -115,7 +115,7 @@
     {
       "id": "review",
       "title": "Manual OWASP review",
-      "skill": "looprig-security-review",
+      "skill": "lilcaddie-security-review",
       "instructions": "Review the code by hand against every OWASP Top 10:2025 category (A01 to A10) and the ASVS 5.0 requirements for the chosen level, naming the file and line for each result. Write owasp.md. Scanners cannot find broken access control or missing checks: read for them.",
       "gates": [
         {
@@ -149,7 +149,7 @@
     {
       "id": "findings",
       "title": "Findings",
-      "skill": "looprig-security-findings",
+      "skill": "lilcaddie-security-findings",
       "instructions": "Merge the scan reports and the review notes into findings.md: each real finding numbered SEC-1, ... with severity, OWASP category, CWE, file and line, and fix; every threat (TM id) answered; false positives and accepted risks listed. Set `has_findings` to true if any Critical, High or Medium finding is to be fixed in this run.",
       "outputs": {
         "has_findings": {
@@ -189,7 +189,7 @@
     {
       "id": "plan",
       "title": "Remediation plan",
-      "skill": "looprig-security-plan",
+      "skill": "lilcaddie-security-plan",
       "instructions": "If has_findings is false, advance: there is nothing to fix. Otherwise plan the fix for every Critical, High and Medium finding: tasks as checkbox lines `- [ ] T-1 [SEC-1] ...`, grouped into work units `### U-1 <name>` that each own their files, with no file in two units.",
       "gates": [
         {
@@ -238,7 +238,7 @@
     {
       "id": "tests",
       "title": "Security regression tests",
-      "skill": "looprig-security-tests",
+      "skill": "lilcaddie-security-tests",
       "instructions": "If has_findings is false, advance. Otherwise write a test for each finding that performs the attack and asserts it is refused, list them in tests.md against the SEC ids, and run the suite: the new tests must FAIL while the vulnerabilities are there.",
       "gates": [
         {
@@ -291,7 +291,7 @@
     {
       "id": "fix",
       "title": "Fix",
-      "skill": "looprig-security-fix",
+      "skill": "lilcaddie-security-fix",
       "instructions": "If has_findings is false, advance. Otherwise fix the findings one work unit at a time, in the order plan.md gives; where your harness has subagents, give each unit to its own subagent, restricted to that unit's files. Tick each task only after checking it. Do not edit the tests. Set `summary` to one sentence saying what was fixed.",
       "protect": [
         "**/*.test.*",
@@ -358,7 +358,7 @@
     {
       "id": "rescan",
       "title": "Re-scan",
-      "skill": "looprig-security-rescan",
+      "skill": "lilcaddie-security-rescan",
       "instructions": "Run the whole test suite and every security scanner again, fresh, saving the new reports beside the old ones. Both must pass: the tests exit 0 and every scanner exits 0. Record both as evidence. A remaining real finding sends the work back.",
       "protect": [
         "**/*.test.*",
@@ -429,7 +429,7 @@
     {
       "id": "code-review",
       "title": "Code review of the fixes",
-      "skill": "looprig-security-code-review",
+      "skill": "lilcaddie-security-code-review",
       "instructions": "Review the fixes as someone who did not write them: does each remove the cause, can it be bypassed, did it break anything? Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open.",
       "outputs": {
         "review_verdict": {
@@ -494,7 +494,7 @@
     {
       "id": "audit",
       "title": "Audit",
-      "skill": "looprig-security-audit",
+      "skill": "lilcaddie-security-audit",
       "instructions": "Read-only: change no other document. Check the assessment is complete: every OWASP Top 10 category reviewed, every threat answered, every finding to fix tested and fixed, every scanner clean. Write audit.md with the residual risk, and set `audit_verdict`.",
       "protect": [
         "**/*.test.*",
@@ -566,7 +566,7 @@
     {
       "id": "sign-off",
       "title": "Sign-off",
-      "skill": "looprig-security-sign-off",
+      "skill": "lilcaddie-security-sign-off",
       "instructions": "The assessment is finished and audited. Give the person signing off the findings by severity, what was fixed, and the residual risk, pointing at report.md. Then end your turn. Only a human signs off.",
       "artifacts": ["security-report"],
       "gates": [

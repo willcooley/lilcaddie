@@ -5,7 +5,7 @@ import {z} from 'zod';
 
 import {
   ENV,
-  LooprigError,
+  LilCaddieError,
   assertNever,
   canonicalJson,
   childEnv,
@@ -20,7 +20,7 @@ import {
   resolveProgram,
   tailLines,
   truncate,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import type {EvidenceSource} from '../store/schema.js';
 import {commandRunner, execOnRunner} from './remote_exec.js';
@@ -193,7 +193,7 @@ export async function execCommand(
 function assertCwdInside(root: string, options: ExecOptions): string {
   const cwd = path.resolve(root, options.cwd ?? '.');
   if (cwd !== path.resolve(root) && !isInside(root, cwd)) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Command working directory "${options.cwd}" is outside the repository.`,
       {
         code: 'E_INVALID_INPUT',
@@ -202,7 +202,7 @@ function assertCwdInside(root: string, options: ExecOptions): string {
     );
   }
   if (!isDirectory(cwd)) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Command working directory "${options.cwd ?? '.'}" does not exist.`,
       {
         code: 'E_INVALID_INPUT',
@@ -378,7 +378,7 @@ function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
 }
 
 export const SELF_REPORTED =
-  'as the agent reported them: looprig did not observe what they describe';
+  'as the agent reported them: lilcaddie did not observe what they describe';
 
 function evidenceGate(ctx: GateContext, gate: GateOf<'evidence'>): GateOutcome {
   if (gate.observed === true) return observedEvidenceGate(ctx, gate);
@@ -471,7 +471,7 @@ function observedEvidenceGate(
     pass: false,
     message:
       gate.message ??
-      `Found ${counted.length} observed "${gate.kind}" run(s)${where} that count; ${gate.min} required${reasons.length > 0 ? ` (${reasons.join('; ')})` : ''}. Have looprig run ${wanted === undefined ? 'the command' : `exactly ${wanted.map(command => `\`${command}\``).join(' or ')}`} so it sees the result itself: the evidence_observe tool (kind "${gate.kind}"), or \`looprig observe --kind ${gate.kind} -- ${wanted?.[0] ?? '<command>'}\`${mustBeFresh ? ', after your last edit' : ''}. What you report with evidence_add does not count here.`,
+      `Found ${counted.length} observed "${gate.kind}" run(s)${where} that count; ${gate.min} required${reasons.length > 0 ? ` (${reasons.join('; ')})` : ''}. Have lilcaddie run ${wanted === undefined ? 'the command' : `exactly ${wanted.map(command => `\`${command}\``).join(' or ')}`} so it sees the result itself: the evidence_observe tool (kind "${gate.kind}"), or \`lilcaddie observe --kind ${gate.kind} -- ${wanted?.[0] ?? '<command>'}\`${mustBeFresh ? ', after your last edit' : ''}. What you report with evidence_add does not count here.`,
     evidence,
   };
 }
@@ -514,7 +514,7 @@ function unchangedGate(
   const before = ctx.phaseSnapshot()[gate.id];
   if (before === undefined) {
     return unjudged(
-      `No snapshot of ${gate.paths.join(', ')} was taken when phase "${ctx.phase.id}" was entered, so "unchanged" cannot be proven. This is a looprig fault, not yours: stop and report it.`
+      `No snapshot of ${gate.paths.join(', ')} was taken when phase "${ctx.phase.id}" was entered, so "unchanged" cannot be proven. This is a lilcaddie fault, not yours: stop and report it.`
     );
   }
   const after = hashFiles(ctx.root, gate.paths);
@@ -606,7 +606,7 @@ function artifactGate(ctx: GateContext, gate: GateOf<'artifact'>): GateOutcome {
   const absolute = path.resolve(ctx.root, record.path);
   if (!isInside(ctx.root, absolute)) {
     return unjudged(
-      `Artifact "${gate.name}" is recorded at "${record.path}", which is outside the repository. This is a looprig fault: stop and report it.`
+      `Artifact "${gate.name}" is recorded at "${record.path}", which is outside the repository. This is a lilcaddie fault: stop and report it.`
     );
   }
   const onDisk = hashTextFile(absolute);

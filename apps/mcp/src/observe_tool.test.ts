@@ -5,13 +5,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {openProject} from '@looprig/core';
+import {openProject} from '@lilcaddie/core';
 import {
   allowLongTests,
   exitWith,
   printThenExit,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {connectRecorded} from './serve.js';
 import {createMcpServer} from './server.js';
@@ -45,8 +45,8 @@ async function call(
 }
 
 beforeEach(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-mcp-observe-'));
-  write('.looprig/loops/tested.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-mcp-observe-'));
+  write('.lilcaddie/loops/tested.json', {
     name: 'tested',
     phases: [
       {
@@ -165,7 +165,7 @@ describe('evidence_observe', () => {
   it('tells the agent in the status that observed evidence is wanted', async () => {
     const started = await call('loop_start', {loop: 'tested'});
     expect(started.text).toContain(
-      'evidence: 1 "test-run" run(s) in this phase that looprig observed exit 0, of exactly `'
+      'evidence: 1 "test-run" run(s) in this phase that lilcaddie observed exit 0, of exactly `'
     );
     expect(started.text).toContain(`\`${exitWith(0)}\``);
     expect(started.text).toContain('(observed only: recorded, does not block)');

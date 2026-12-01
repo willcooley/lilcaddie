@@ -13,7 +13,7 @@ the hub to be collected.
 | `server.ts`   | `startHub`: the process itself                                                    |
 | `client.ts`   | `hubHealth`, `sendMessage`, `subscribeMessages`: talking to it from elsewhere     |
 
-It is started with `looprig hub` and is the one part of looprig that keeps
+It is started with `lilcaddie hub` and is the one part of lilcaddie that keeps
 running. It still opens the store for one thing at a time and closes it
 again, so it never holds the store between requests.
 
@@ -21,7 +21,7 @@ again, so it never holds the store between requests.
 
 ```
 agent_send (MCP)  ─┐
-looprig hub send  ─┤  sendMessage(cwd, {from, to, body, …})
+lilcaddie hub send  ─┤  sendMessage(cwd, {from, to, body, …})
                    ▼
               POST /messages ──► hub
                                   │  postMessage      one agent.message ledger event
@@ -51,7 +51,7 @@ With no hub running, `sendMessage` still records the message and returns
   which a web page cannot open. That removes the attacks a loopback HTTP
   server has to defend against.
 - **A token on every request.** Made when the hub starts, kept in
-  `.looprig/state/hub.json` (not committed), compared in constant time.
+  `.lilcaddie/state/hub.json` (not committed), compared in constant time.
 - **Two operations.** Record-and-publish a message, and stream messages. The
   hub cannot approve, advance or change a run.
 - **A message is only text.** It is a claim by its sender: it cannot pass a
@@ -69,21 +69,21 @@ is running. The hub is for things that can hold a stream open.
 Two things are recorded, and they are different:
 
 - **`from`** is what the message says: an agent name.
-- **`sentBy`** is what looprig saw: the interface that recorded it and the
+- **`sentBy`** is what lilcaddie saw: the interface that recorded it and the
   caller that interface knew (`mcp:claude-code`, `cli:alice`,
   `cli:agent:claude`). It is the ledger event's actor, so it is under the
   hash chain with the rest. A client names itself to the hub in the
-  `x-looprig-actor` header; one that does not is recorded as `hub:unnamed`.
+  `x-lilcaddie-actor` header; one that does not is recorded as `hub:unnamed`.
 
 `from` is set by the interface, not by whoever is sending:
 
-| Sent with                    | `from` is                                                             |
-| ---------------------------- | --------------------------------------------------------------------- |
-| The `agent_send` MCP tool    | The session's own name (`sessionAgentName`). The tool takes no `from` |
-| `looprig hub send`, a person | `--from`, or `human`                                                  |
-| `looprig hub send`, an agent | The session's own name; `--from` naming another is refused            |
+| Sent with                      | `from` is                                                             |
+| ------------------------------ | --------------------------------------------------------------------- |
+| The `agent_send` MCP tool      | The session's own name (`sessionAgentName`). The tool takes no `from` |
+| `lilcaddie hub send`, a person | `--from`, or `human`                                                  |
+| `lilcaddie hub send`, an agent | The session's own name; `--from` naming another is refused            |
 
-The session's name is its harness's, or `LOOPRIG_AGENT`, which the person
+The session's name is its harness's, or `LILCADDIE_AGENT`, which the person
 sets when they start the harness.
 
 This is a guardrail, not a security boundary, like the refusal to approve
@@ -100,7 +100,7 @@ others' secrets, which is what the sandbox is for; nothing here does that.
 A request never brings the hub down. A message that cannot be recorded is
 refused and delivered to nobody, so nothing is ever delivered that the
 ledger does not hold. A hub that was killed leaves its note behind; the next
-`looprig hub` finds nothing listening and starts, and clients treat the note
+`lilcaddie hub` finds nothing listening and starts, and clients treat the note
 as "no hub".
 
 ## Adding to it

@@ -5,9 +5,9 @@ knows where files live; everything below it is handed parsed values.
 
 | Module            | Holds                                                                                              |
 | ----------------- | -------------------------------------------------------------------------------------------------- |
-| `locate.ts`       | `findProjectRoot`: walk up to the directory holding `.looprig/`, never the home directory's        |
+| `locate.ts`       | `findProjectRoot`: walk up to the directory holding `.lilcaddie/`, never the home directory's      |
 | `project.ts`      | `loadProject` (read and validate), `openProject` (plus store and engine)                           |
-| `custom_gates.ts` | `loadCustomGates`: gates from `.looprig/gates/`, imported lazily                                   |
+| `custom_gates.ts` | `loadCustomGates`: gates from `.lilcaddie/gates/`, imported lazily                                 |
 | `record.ts`       | `openRecord`: the store alone, for reading history                                                 |
 | `log_activity.ts` | `logActivity`: record one call, never throwing                                                     |
 | `message_log.ts`  | `postMessage`, `readMessages`, `recentMessages`, `takeMessages`: agents' messages, the store alone |
@@ -16,7 +16,7 @@ knows where files live; everything below it is handed parsed values.
 
 ```
 <repository>/
-  .looprig/
+  .lilcaddie/
     config.json             optional: policy overrides and invariants
     approvers.json          optional: the public keys whose approvals count
     loops/<name>.json       loop definitions
@@ -24,16 +24,16 @@ knows where files live; everything below it is handed parsed values.
     artifacts/<name>.json   { "output": "...", "template": "<file>" }
     artifacts/<file>        the template body that JSON names
     gates/<name>.mjs        custom gates: listed at load, imported when judged
-    skills/, commands/      sources for `looprig sync` (read by @looprig/harness)
+    skills/, commands/      sources for `lilcaddie sync` (read by @lilcaddie/harness)
     schema/                 JSON Schemas for editors (generated)
     sync.lock.json, commands.lock.json   what sync and commands install wrote
-    state/looprig.db        the store, created on first use (not committed)
+    state/lilcaddie.db        the store, created on first use (not committed)
 ```
 
-`~/.looprig` is not a project. It holds what belongs to a person and not to
+`~/.lilcaddie` is not a project. It holds what belongs to a person and not to
 a repository: their signing key, their list of applications, and the
-commands, skill and launchers `looprig install` puts there. `findProjectRoot`
-passes over the home directory for that reason; only `LOOPRIG_ROOT` can name
+commands, skill and launchers `lilcaddie install` puts there. `findProjectRoot`
+passes over the home directory for that reason; only `LILCADDIE_ROOT` can name
 it.
 
 Definitions are JSON: data, never code. Loading a project executes nothing
@@ -44,7 +44,7 @@ from the repository, including its custom gates, which are only listed.
 ```
 openProject(cwd, {actor, gates, signer})
   │
-  ├─ findProjectRoot(cwd)        LOOPRIG_ROOT, or the nearest parent with .looprig/
+  ├─ findProjectRoot(cwd)        LILCADDIE_ROOT, or the nearest parent with .lilcaddie/
   │
   ├─ loadProject                 read → strip BOM → JSON.parse → zod schema
   │     config.json      → Policy          (defaults filled in), invariants
@@ -56,7 +56,7 @@ openProject(cwd, {actor, gates, signer})
   │
   │   everything above is validated BEFORE the store is opened
   │
-  ├─ openStore(file)             LOOPRIG_DB, or .looprig/state/looprig.db; migrates
+  ├─ openStore(file)             LILCADDIE_DB, or .lilcaddie/state/lilcaddie.db; migrates
   │
   └─ new Engine({...})           if this throws, the store is closed again
         → { project, engine, close }
@@ -82,7 +82,7 @@ crashing a server.
 - **An error names the file** and says how to fix it.
 - **Validate before acquiring; release on every path.** (D2)
 - **Custom gates are code, and loading must not run code.** `custom_gates.ts`
-  lists `.looprig/gates/*.mjs` and wraps each in a function that imports the
+  lists `.lilcaddie/gates/*.mjs` and wraps each in a function that imports the
   module only when the gate is judged. A caller may also pass gates as
   `openProject(cwd, {gates})`; one passed in code replaces a file of the same
   name.

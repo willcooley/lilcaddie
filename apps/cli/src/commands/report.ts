@@ -6,13 +6,13 @@ import {
   MAX_REPORT_HOURS,
   describeReport,
   findProjectRoot,
-} from '@looprig/core';
-import {LooprigError} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {LilCaddieError} from '@lilcaddie/shared';
 
 import {EXIT_OK, text, whole, type Command} from '../command.js';
 import {agentText, printJson, wantsJson} from '../json.js';
 
-const REPORT_HEADING = '# looprig report';
+const REPORT_HEADING = '# lilcaddie report';
 
 function reportFile(root: string, cwd: string, given: string): string {
   const file = path.resolve(cwd, given);
@@ -23,9 +23,9 @@ function reportFile(root: string, cwd: string, given: string): string {
     path.isAbsolute(inside) ||
     path.extname(file).toLowerCase() !== '.md'
   ) {
-    throw new LooprigError(`A report is not written to "${given}".`, {
+    throw new LilCaddieError(`A report is not written to "${given}".`, {
       code: 'E_INVALID_INPUT',
-      hint: 'Give a Markdown file inside the repository, e.g. --out looprig-report.md.',
+      hint: 'Give a Markdown file inside the repository, e.g. --out lilcaddie-report.md.',
     });
   }
   let existing: string | null = null;
@@ -35,8 +35,8 @@ function reportFile(root: string, cwd: string, given: string): string {
     // Nothing is there yet.
   }
   if (existing !== null && !existing.startsWith(REPORT_HEADING)) {
-    throw new LooprigError(
-      `"${given}" is there already and is not a looprig report, so it was left alone.`,
+    throw new LilCaddieError(
+      `"${given}" is there already and is not a lilcaddie report, so it was left alone.`,
       {
         code: 'E_INVALID_INPUT',
         hint: 'Give another name. A report is only ever written over an earlier report.',
@@ -48,7 +48,7 @@ function reportFile(root: string, cwd: string, given: string): string {
 
 export const REPORT_COMMANDS: Readonly<Record<string, Command>> = {
   report: {
-    usage: 'looprig report [--hours <n>] [--out <file.md>]',
+    usage: 'lilcaddie report [--hours <n>] [--out <file.md>]',
     summary: `Say what happened here over the last ${DEFAULT_REPORT_HOURS} hours (or --hours, up to ${MAX_REPORT_HOURS}), as one page: what is worth a look, the runs, the checks that failed, who worked and what it used, what was refused. Made to be read in a chat. --out also writes it to a Markdown file.`,
     options: {hours: {type: 'string'}, out: {type: 'string'}},
     needs: 'project',
@@ -82,7 +82,7 @@ export const REPORT_COMMANDS: Readonly<Record<string, Command>> = {
       const page = describeReport(report);
       if (file !== null) {
         fs.writeFileSync(file, page);
-        io.err(`looprig: wrote the report to ${given ?? ''}.`);
+        io.err(`lilcaddie: wrote the report to ${given ?? ''}.`);
       }
       io.out(page.trimEnd());
       return EXIT_OK;

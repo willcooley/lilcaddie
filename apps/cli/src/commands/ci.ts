@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {blocks, judgeChange, type CiVerdict} from '@looprig/core';
-import {lf, truncate} from '@looprig/shared';
+import {blocks, judgeChange, type CiVerdict} from '@lilcaddie/core';
+import {lf, truncate} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -37,7 +37,7 @@ function verdictWord(verdict: CiVerdict): string {
 
 export function ciSummary(verdict: CiVerdict): string {
   const lines = [
-    `## looprig: ${span(verdict.loop)} ${verdictWord(verdict)}`,
+    `## lilcaddie: ${span(verdict.loop)} ${verdictWord(verdict)}`,
     '',
   ];
   if (verdict.outcome === 'definitions-changed') {
@@ -89,7 +89,7 @@ export function ciSummary(verdict: CiVerdict): string {
 export const CI_COMMANDS: Readonly<Record<string, Command>> = {
   ci: {
     usage:
-      'looprig ci --loop <loop> --base <ref> [--trust-base] [--summary <file>]',
+      'lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>]',
     summary:
       'For a CI job. Judge this checkout by a loop’s repository-only gates, if its definitions are exactly those of the branch it is going into.',
     options: {

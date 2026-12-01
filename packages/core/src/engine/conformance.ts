@@ -1,6 +1,6 @@
 import {and, asc, eq, inArray, sql, type SQL} from 'drizzle-orm';
 import type {SQLiteTable} from 'drizzle-orm/sqlite-core';
-import {errorChain} from '@looprig/shared';
+import {errorChain} from '@lilcaddie/shared';
 import {parsePayload, verifyChain, type EventKind} from '../store/ledger.js';
 import {
   LIVE_STATUSES,
@@ -368,7 +368,7 @@ function humanActionsAreSigned(
     return {
       title,
       pass: true,
-      detail: `No approver is enrolled, so no signature is required and none is checked: ${rows.length} human-only actions, ${signed} signed. Enroll one with \`looprig key enroll\`.`,
+      detail: `No approver is enrolled, so no signature is required and none is checked: ${rows.length} human-only actions, ${signed} signed. Enroll one with \`lilcaddie key enroll\`.`,
     };
   }
   const required = Math.min(

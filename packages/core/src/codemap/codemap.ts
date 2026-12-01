@@ -5,7 +5,7 @@ import {and, asc, count, desc, eq, inArray, ne, sql} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   PROJECT_DIR,
   isInside,
   pageLimit,
@@ -13,7 +13,7 @@ import {
   stripBom,
   toPosix,
   walkFiles,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {listWorktreeFiles} from '../orchestrator/worktree.js';
 import {refreshProfile} from '../profile/profile.js';
@@ -711,7 +711,7 @@ function relinkImports(tx: Tx, packages: ReadonlyMap<string, string>): void {
 export function mapPath(root: string, raw: string): string {
   const absolute = path.resolve(root, raw);
   if (!isInside(root, absolute)) {
-    throw new LooprigError(`"${raw}" is not a file inside this repository.`, {
+    throw new LilCaddieError(`"${raw}" is not a file inside this repository.`, {
       code: 'E_INVALID_INPUT',
       hint: 'Pass a path relative to the repository root, such as "src/store/store.ts".',
     });
@@ -731,7 +731,7 @@ export function searchSymbols(
 ): CodeSymbolRow[] {
   const query = search.query.trim();
   if (query === '') {
-    throw new LooprigError('A symbol search needs a name to look for.', {
+    throw new LilCaddieError('A symbol search needs a name to look for.', {
       code: 'E_INVALID_INPUT',
       hint: 'Pass all or part of a class, function or type name.',
     });

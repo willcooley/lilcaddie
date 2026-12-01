@@ -12,11 +12,11 @@ export const GLOSSARY: ReadonlyArray<readonly [term: string, meaning: string]> =
     ],
     [
       'Phase',
-      'One step of a workflow. The agent is told what to do in it, and looprig does not move the run on until its checks pass.',
+      'One step of a workflow. The agent is told what to do in it, and lilcaddie does not move the run on until its checks pass.',
     ],
     [
       'Check',
-      'Something that has to be true before a phase is finished: a command succeeds, a file exists, a person approves. looprig decides whether it is, not the agent. The engine calls a check a gate.',
+      'Something that has to be true before a phase is finished: a command succeeds, a file exists, a person approves. lilcaddie decides whether it is, not the agent. The engine calls a check a gate.',
     ],
     [
       'Evidence',
@@ -28,14 +28,14 @@ export const GLOSSARY: ReadonlyArray<readonly [term: string, meaning: string]> =
     ],
     [
       'The record',
-      'Everything looprig wrote down as it happened, in order, each entry sealed to the one before so that none can be changed later. The engine calls it the ledger.',
+      'Everything lilcaddie wrote down as it happened, in order, each entry sealed to the one before so that none can be changed later. The engine calls it the ledger.',
     ],
   ];
 
 export const TERMS: DocSection = {
   id: 'terms',
   title: 'Terminology',
-  lead: 'Every word looprig uses, in a sentence. The dashboard speaks in ordinary words; the command line, the files and the agent’s tools use the engine’s.',
+  lead: 'Every word lilcaddie uses, in a sentence. The dashboard speaks in ordinary words; the command line, the files and the agent’s tools use the engine’s.',
   topics: [
     topic(
       'terms-dashboard',
@@ -55,7 +55,7 @@ export const TERMS: DocSection = {
         ['Word', 'Meaning'],
         [
           '**Loop**',
-          'A named sequence of phases, defined in a JSON file in `.looprig/loops/`. The dashboard calls it a workflow',
+          'A named sequence of phases, defined in a JSON file in `.lilcaddie/loops/`. The dashboard calls it a workflow',
         ],
         [
           '**Phase**',
@@ -84,7 +84,7 @@ export const TERMS: DocSection = {
         ],
         [
           '**Observed evidence**',
-          'Evidence of a command looprig ran itself, with the exit code it saw. The rest is the agent’s word',
+          'Evidence of a command lilcaddie ran itself, with the exit code it saw. The rest is the agent’s word',
         ],
         [
           '**Output**',
@@ -120,7 +120,7 @@ export const TERMS: DocSection = {
         ],
         [
           '**Orchestrator**',
-          'Rules, in `.looprig/orchestrator.json`, that choose the next loop from recorded facts. It never asks a model',
+          'Rules, in `.lilcaddie/orchestrator.json`, that choose the next loop from recorded facts. It never asks a model',
         ],
         [
           '**Route**',
@@ -132,7 +132,7 @@ export const TERMS: DocSection = {
         ],
         [
           '**Epoch**',
-          'One piece of work under the orchestrator. `looprig reset` begins a new one',
+          'One piece of work under the orchestrator. `lilcaddie reset` begins a new one',
         ],
         [
           '**Artifact**',
@@ -167,15 +167,15 @@ export const TERMS: DocSection = {
         ],
         [
           '**MCP server**',
-          '`looprig-mcp`: how an agent in any harness reaches looprig, as a set of tools',
+          '`lilcaddie-mcp`: how an agent in any harness reaches lilcaddie, as a set of tools',
         ],
         [
           '**Hook**',
-          'A point where the harness calls looprig by itself: when a session starts, before an edit, when the agent tries to stop',
+          'A point where the harness calls lilcaddie by itself: when a session starts, before an edit, when the agent tries to stop',
         ],
         [
           '**Flow**',
-          'A ready-made way of working that looprig ships: a loop, its gates, a skill per phase, start commands and a report template',
+          'A ready-made way of working that lilcaddie ships: a loop, its gates, a skill per phase, start commands and a report template',
         ],
         [
           '**Skill**',
@@ -183,11 +183,11 @@ export const TERMS: DocSection = {
         ],
         [
           '**Command**',
-          'In a harness, a prompt you start with a slash, such as `/looprig-feature`. In a terminal, a `looprig` subcommand',
+          'In a harness, a prompt you start with a slash, such as `/lilcaddie-feature`. In a terminal, a `lilcaddie` subcommand',
         ],
         [
           '**Sync**',
-          'Writing the skills and commands kept in `.looprig/` out in each harness’s own layout',
+          'Writing the skills and commands kept in `.lilcaddie/` out in each harness’s own layout',
         ],
         [
           '**Code map**',
@@ -195,11 +195,11 @@ export const TERMS: DocSection = {
         ],
         [
           '**Application profile**',
-          'What looprig derives about the application from its manifests: packages, entry points, build and test commands',
+          'What lilcaddie derives about the application from its manifests: packages, entry points, build and test commands',
         ],
         [
           '**Context file**',
-          '`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`. looprig keeps a short block in each, between two markers',
+          '`CLAUDE.md`, `AGENTS.md` or `GEMINI.md`. lilcaddie keeps a short block in each, between two markers',
         ],
         [
           '**Checkout**',
@@ -208,13 +208,13 @@ export const TERMS: DocSection = {
         ['**Application**', 'On the dashboard, a repository on your list'],
         [
           '**Sandbox**',
-          'A Docker container that holds looprig and one repository, and nothing else of yours',
+          'A Docker container that holds lilcaddie and one repository, and nothing else of yours',
         ],
         [
           '**Hub**',
           'A small local server that hands agents’ messages to whoever is listening, after recording them',
         ],
-        ['**Viewer**', 'The dashboard: the page `looprig view` opens']
+        ['**Viewer**', 'The dashboard: the page `lilcaddie view` opens']
       )
     ),
     topic(
@@ -226,7 +226,7 @@ export const TERMS: DocSection = {
         [
           '`paused`',
           'Paused',
-          'Held by `looprig pause` until `looprig resume`',
+          'Held by `lilcaddie pause` until `lilcaddie resume`',
         ],
         [
           '`escalated`',
@@ -284,7 +284,7 @@ export const TERMS: DocSection = {
         ],
         [
           '`pending-approval`',
-          'Waiting for you. `looprig approve <decision-id>` or `looprig reject <decision-id>`',
+          'Waiting for you. `lilcaddie approve <decision-id>` or `lilcaddie reject <decision-id>`',
         ],
         ['`approved` / `rejected`', 'How a person settled it']
       )
@@ -294,37 +294,40 @@ export const TERMS: DocSection = {
       'Where things live',
       table(
         ['Path', 'Holds'],
-        ['`.looprig/loops/*.json`', 'The loops this project defines'],
-        ['`.looprig/config.json`', 'The project’s policy and invariants'],
+        ['`.lilcaddie/loops/*.json`', 'The loops this project defines'],
+        ['`.lilcaddie/config.json`', 'The project’s policy and invariants'],
         [
-          '`.looprig/orchestrator.json`',
+          '`.lilcaddie/orchestrator.json`',
           'The routes between loops, if you use them',
         ],
         [
-          '`.looprig/gates/*.mjs`',
+          '`.lilcaddie/gates/*.mjs`',
           'Custom gates: the only code among the definitions',
         ],
-        ['`.looprig/artifacts/`', 'Artifact definitions and their templates'],
+        ['`.lilcaddie/artifacts/`', 'Artifact definitions and their templates'],
         [
-          '`.looprig/skills/`, `.looprig/commands/`',
+          '`.lilcaddie/skills/`, `.lilcaddie/commands/`',
           'The one copy of each skill and command; `sync` writes them out per harness',
         ],
         [
-          '`.looprig/schema/`',
+          '`.lilcaddie/schema/`',
           'JSON Schemas, so your editor can check definition files',
         ],
         [
-          '`.looprig/state/looprig.db`',
+          '`.lilcaddie/state/lilcaddie.db`',
           'The record: one SQLite file. Kept out of git',
         ],
         [
-          '`.looprig/reports/`',
+          '`.lilcaddie/reports/`',
           'Reports rendered from the record. Never edit one',
         ],
-        ['`.looprig/approvers.json`', 'Whose signature counts on an approval'],
-        ['`.looprig/sandbox.json`', 'Says the record is kept in the sandbox'],
         [
-          '`.looprig/sync.lock.json`',
+          '`.lilcaddie/approvers.json`',
+          'Whose signature counts on an approval',
+        ],
+        ['`.lilcaddie/sandbox.json`', 'Says the record is kept in the sandbox'],
+        [
+          '`.lilcaddie/sync.lock.json`',
           'What `sync` wrote, so it can tell its files from yours',
         ],
         [
@@ -336,12 +339,12 @@ export const TERMS: DocSection = {
           'The documents one run of a flow writes, such as `docs/features/csv-export/`',
         ],
         [
-          '`~/.looprig/bin/`',
-          'Launchers for `looprig` and `looprig-mcp`, written by `looprig install`',
+          '`~/.lilcaddie/bin/`',
+          'Launchers for `lilcaddie` and `lilcaddie-mcp`, written by `lilcaddie install`',
         ],
-        ['`~/.looprig/keys/`', 'Your signing key'],
+        ['`~/.lilcaddie/keys/`', 'Your signing key'],
         [
-          '`~/.looprig/applications.json`',
+          '`~/.lilcaddie/applications.json`',
           'Your list of applications for the dashboard',
         ]
       )

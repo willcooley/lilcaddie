@@ -1,14 +1,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import type {Engine} from '@looprig/core';
+import type {Engine} from '@lilcaddie/core';
 import {
-  LooprigError,
+  LilCaddieError,
   isInside,
   parseId,
   truncate,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {z} from 'zod';
 
@@ -240,8 +240,8 @@ export function readScreenshot(
   rawFile: string
 ): ScreenshotFile {
   const runId = parseId('run', rawId);
-  const missing = (): LooprigError =>
-    new LooprigError(
+  const missing = (): LilCaddieError =>
+    new LilCaddieError(
       `That run has no screenshot "${truncate(rawFile, 200)}".`,
       {
         code: 'E_NOT_FOUND',

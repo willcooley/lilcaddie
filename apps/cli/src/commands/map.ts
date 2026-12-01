@@ -7,7 +7,7 @@ import {
   describeReferences,
   describeRefresh,
   describeSymbols,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
   EXIT_OK,
   UsageError,
@@ -19,7 +19,7 @@ import {
 
 export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
   index: {
-    usage: 'looprig index [--full]',
+    usage: 'lilcaddie index [--full]',
     summary: 'Bring the code map up to date with the source tree.',
     options: {full: {type: 'boolean'}},
     needs: 'project',
@@ -33,9 +33,9 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   context: {
-    usage: 'looprig context',
+    usage: 'lilcaddie context',
     summary:
-      'What looprig knows about this application: packages, commands, what imports what, and what has been written about it.',
+      'What lilcaddie knows about this application: packages, commands, what imports what, and what has been written about it.',
     needs: 'project',
     run: async ({io, engine}) => {
       const refreshed = await engine.refreshCodeMap();
@@ -46,7 +46,7 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'map search': {
-    usage: 'looprig map search <name> [--kind <kind>] [--limit <n>]',
+    usage: 'lilcaddie map search <name> [--kind <kind>] [--limit <n>]',
     summary: 'Find where something is defined.',
     options: {kind: {type: 'string'}, limit: {type: 'string'}},
     needs: 'project',
@@ -72,7 +72,7 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'map file': {
-    usage: 'looprig map file <path>',
+    usage: 'lilcaddie map file <path>',
     summary: 'Outline a file: what it defines, imports and is imported by.',
     needs: 'project',
     run: async ({io, args, engine}) => {
@@ -86,7 +86,7 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'map refs': {
-    usage: 'looprig map refs <name> [--limit <n>]',
+    usage: 'lilcaddie map refs <name> [--limit <n>]',
     summary: 'Find where a name is used. Matched by name alone.',
     options: {limit: {type: 'string'}},
     needs: 'project',
@@ -105,7 +105,7 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'map affected': {
-    usage: 'looprig map affected <path> [--depth <n>] [--limit <n>]',
+    usage: 'lilcaddie map affected <path> [--depth <n>] [--limit <n>]',
     summary: 'List the files that depend on a file.',
     options: {depth: {type: 'string'}, limit: {type: 'string'}},
     needs: 'project',

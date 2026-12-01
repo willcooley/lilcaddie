@@ -4,8 +4,8 @@ import * as path from 'node:path';
 import {parse as parseToml} from 'smol-toml';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {HARNESS_IDS, isLooprigError} from '@looprig/shared';
-import {thrownBy, writeFixture} from '@looprig/testing';
+import {HARNESS_IDS, isLilCaddieError} from '@lilcaddie/shared';
+import {thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {detectHarnesses, findProgram, programNames} from './detect.js';
 import {installMcp} from './install_mcp.js';
@@ -13,7 +13,7 @@ import {installMcp} from './install_mcp.js';
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-mcp-install-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-mcp-install-'));
 });
 
 afterEach(() => {
@@ -30,7 +30,7 @@ const ARGS = ['C:/x y/apps/mcp/dist/bin.js'];
 
 describe('installMcp', () => {
   it.each(HARNESS_IDS)(
-    'creates %s’s configuration with a looprig entry, and is idempotent',
+    'creates %s’s configuration with a lilcaddie entry, and is idempotent',
     harness => {
       const first = installMcp(root, harness, 'node', ARGS);
       expect(first.change).toBe('added');
@@ -44,7 +44,7 @@ describe('installMcp', () => {
   it('leaves alone an entry that names the same program by a path relative to the repository', () => {
     const portable = {
       mcpServers: {
-        looprig: {command: 'node', args: ['apps/mcp/dist/bin.js']},
+        lilcaddie: {command: 'node', args: ['apps/mcp/dist/bin.js']},
       },
     };
     write('.mcp.json', portable);
@@ -60,7 +60,7 @@ describe('installMcp', () => {
 
   it('still rewrites an entry whose relative path is to another program', () => {
     write('.mcp.json', {
-      mcpServers: {looprig: {command: 'node', args: ['old/place/bin.js']}},
+      mcpServers: {lilcaddie: {command: 'node', args: ['old/place/bin.js']}},
     });
 
     const change = installMcp(root, 'claude', 'node', [
@@ -84,17 +84,21 @@ describe('installMcp', () => {
       other: true,
       mcpServers: {
         zebra: {command: 'z'},
-        looprig: {command: 'node', args: ARGS},
+        lilcaddie: {command: 'node', args: ARGS},
       },
     });
-    const positions = ['mcpServers', 'zebra', 'alpha', 'looprig', 'other'].map(
-      key => text.indexOf(`"${key}"`)
-    );
+    const positions = [
+      'mcpServers',
+      'zebra',
+      'alpha',
+      'lilcaddie',
+      'other',
+    ].map(key => text.indexOf(`"${key}"`));
     expect(positions).toEqual([...positions].sort((x, y) => x - y));
   });
 
-  it('updates a looprig entry that points somewhere else', () => {
-    write('.mcp.json', {mcpServers: {looprig: {command: 'old', args: []}}});
+  it('updates a lilcaddie entry that points somewhere else', () => {
+    write('.mcp.json', {mcpServers: {lilcaddie: {command: 'old', args: []}}});
     expect(installMcp(root, 'claude', 'node', ARGS).change).toBe('updated');
     expect(read('.mcp.json')).not.toContain('"old"');
   });
@@ -103,7 +107,7 @@ describe('installMcp', () => {
     installMcp(root, 'opencode', 'node', ARGS);
     expect(JSON.parse(read('opencode.json'))).toEqual({
       mcp: {
-        looprig: {type: 'local', command: ['node', ...ARGS], enabled: true},
+        lilcaddie: {type: 'local', command: ['node', ...ARGS], enabled: true},
       },
     });
   });
@@ -119,13 +123,13 @@ describe('installMcp', () => {
       model: 'o',
       mcp_servers: {
         other: {command: 'x'},
-        looprig: {command: 'node', args: ARGS},
+        lilcaddie: {command: 'node', args: ARGS},
       },
     });
   });
 
   it('leaves a different Codex entry alone instead of rewriting the TOML', () => {
-    const original = '[mcp_servers.looprig]\ncommand = "mine"\nargs = []\n';
+    const original = '[mcp_servers.lilcaddie]\ncommand = "mine"\nargs = []\n';
     write('.codex/config.toml', original);
     expect(installMcp(root, 'codex', 'node', ARGS).change).toBe('kept');
     expect(read('.codex/config.toml')).toBe(original);
@@ -147,7 +151,7 @@ describe('installMcp', () => {
     (_label, harness, file, content, message) => {
       write(file, content);
       const error = thrownBy(() => installMcp(root, harness, 'node', ARGS));
-      expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
       expect(String(error)).toMatch(message);
       expect(read(file)).toBe(content);
     }

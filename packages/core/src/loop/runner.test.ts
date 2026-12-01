@@ -5,12 +5,12 @@ import * as path from 'node:path';
 import {Worker} from 'node:worker_threads';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV} from '@looprig/shared';
+import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   standInSandbox,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {execCommand} from './gates.js';
 import {
@@ -30,10 +30,10 @@ const WHERE = 'node -e "console.log(process.cwd())"';
 const real = (directory: string): string => fs.realpathSync(directory);
 
 beforeEach(async () => {
-  clearLooprigEnv();
+  clearLilCaddieEnv();
   standInSandbox();
-  here = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-runner-here-'));
-  there = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-runner-there-'));
+  here = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-runner-here-'));
+  there = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-runner-there-'));
   fs.mkdirSync(path.join(here, 'sub'));
   fs.mkdirSync(path.join(there, 'sub'));
   runner = await startCommandRunner(there);
@@ -55,7 +55,7 @@ const post = (address: string, body: string, method = 'POST') =>
 
 describe('a command sent to a runner', () => {
   it('is never sent from outside the sandbox, whatever names a runner', async () => {
-    clearLooprigEnv();
+    clearLilCaddieEnv();
     vi.stubEnv(ENV.sandbox, '1');
     vi.stubEnv(ENV.runner, runner.localAddress);
 
@@ -270,7 +270,7 @@ describe('git, asked of a runner', () => {
     };
   }
 
-  it('is what looprig’s questions about the working tree go to', async () => {
+  it('is what lilcaddie’s questions about the working tree go to', async () => {
     repository(here, 'here.txt');
     repository(there, 'there.txt');
     fs.writeFileSync(path.join(there, 'there.txt'), 'two\n');

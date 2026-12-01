@@ -10,15 +10,15 @@ import {
   openProject,
   type Engine,
   type OpenProject,
-} from '@looprig/core';
-import {isLooprigError} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {isLilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   printFile,
   thrownBy,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {
   SCANNER_VARIABLES,
@@ -36,9 +36,9 @@ let root: string;
 const sessions: OpenProject[] = [];
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-flow-'));
-  clearLooprigEnv();
-  fs.mkdirSync(path.join(root, '.looprig'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-flow-'));
+  clearLilCaddieEnv();
+  fs.mkdirSync(path.join(root, '.lilcaddie'));
 });
 
 afterEach(() => {
@@ -251,7 +251,7 @@ const RESEARCH = sections(
   '- OPT-1 by hand\n- OPT-2 a package\n- OPT-3 another\nhttps://example.com/a https://example.com/b https://example.com/c'
 );
 
-describe('the flows looprig ships', () => {
+describe('the flows lilcaddie ships', () => {
   it('are these nine; the shared gates are not a flow', () => {
     expect(listFlows().map(flow => flow.manifest.name)).toEqual(FLOWS);
     expect(listFlows().every(flow => flow.builtIn)).toBe(true);
@@ -265,8 +265,8 @@ describe('the flows looprig ships', () => {
       const loop = project.loops.get(name);
       expect(loop).toBeDefined();
       for (const phase of loop?.phases ?? []) {
-        expect(phase.skill, phase.id).toBe(`looprig-${name}-${phase.id}`);
-        expect(exists(`.looprig/skills/${phase.skill ?? ''}/SKILL.md`)).toBe(
+        expect(phase.skill, phase.id).toBe(`lilcaddie-${name}-${phase.id}`);
+        expect(exists(`.lilcaddie/skills/${phase.skill ?? ''}/SKILL.md`)).toBe(
           true
         );
         for (const gate of phase.gates) {
@@ -280,10 +280,10 @@ describe('the flows looprig ships', () => {
       expect(loop?.phases.at(-1)?.gates.map(gate => gate.type)).toContain(
         'approval'
       );
-      for (const file of fs.readdirSync(path.join(root, '.looprig'), {
+      for (const file of fs.readdirSync(path.join(root, '.lilcaddie'), {
         recursive: true,
       })) {
-        const full = path.join(root, '.looprig', String(file));
+        const full = path.join(root, '.lilcaddie', String(file));
         if (fs.statSync(full).isFile()) {
           expect(fs.readFileSync(full, 'utf8'), String(file)).not.toMatch(
             /__[A-Z_]+__|§/
@@ -298,15 +298,15 @@ describe('the flows looprig ships', () => {
     name => {
       install(name);
       const skills = fs
-        .readdirSync(path.join(root, '.looprig/skills'))
-        .filter(skill => skill.startsWith(`looprig-${name}-`));
+        .readdirSync(path.join(root, '.lilcaddie/skills'))
+        .filter(skill => skill.startsWith(`lilcaddie-${name}-`));
       const phases = loadProject(root).loops.get(name)?.phases ?? [];
       expect(phases.length).toBeGreaterThan(2);
       expect(skills.sort()).toEqual(
-        phases.map(phase => `looprig-${name}-${phase.id}`).sort()
+        phases.map(phase => `lilcaddie-${name}-${phase.id}`).sort()
       );
       for (const skill of skills) {
-        const text = read(`.looprig/skills/${skill}/SKILL.md`);
+        const text = read(`.lilcaddie/skills/${skill}/SKILL.md`);
         for (const heading of [
           '## 1. Read first',
           '## 2. Write',
@@ -323,7 +323,7 @@ describe('the flows looprig ships', () => {
         expect(text, skill).toContain(
           'You MUST NOT declare this phase finished'
         );
-        const phase = skill.slice(`looprig-${name}-`.length);
+        const phase = skill.slice(`lilcaddie-${name}-`.length);
         expect(text, skill).toContain(`Confirm the phase is \`${phase}\``);
       }
     }
@@ -356,39 +356,41 @@ describe('the flows looprig ships', () => {
       17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2
     );
     expect(synced.commands).toEqual([
-      'looprig-audit',
-      'looprig-bug',
-      'looprig-create',
-      'looprig-feature',
-      'looprig-feature-clarify',
-      'looprig-help',
-      'looprig-migrate',
-      'looprig-next',
-      'looprig-onboard',
-      'looprig-product-idea',
-      'looprig-quick',
-      'looprig-security',
-      'looprig-status',
-      'looprig-teach',
-      'looprig-tech-debt',
-      'looprig-visual',
+      'lilcaddie-audit',
+      'lilcaddie-bug',
+      'lilcaddie-create',
+      'lilcaddie-feature',
+      'lilcaddie-feature-clarify',
+      'lilcaddie-help',
+      'lilcaddie-migrate',
+      'lilcaddie-next',
+      'lilcaddie-onboard',
+      'lilcaddie-product-idea',
+      'lilcaddie-quick',
+      'lilcaddie-security',
+      'lilcaddie-status',
+      'lilcaddie-teach',
+      'lilcaddie-tech-debt',
+      'lilcaddie-visual',
     ]);
     expect(
-      synced.skills.filter(skill => !skill.startsWith('looprig-'))
+      synced.skills.filter(skill => !skill.startsWith('lilcaddie-'))
     ).toEqual([]);
-    expect(read('.claude/skills/looprig-feature-plan/SKILL.md')).toContain(
-      'name: looprig-feature-plan'
+    expect(read('.claude/skills/lilcaddie-feature-plan/SKILL.md')).toContain(
+      'name: lilcaddie-feature-plan'
     );
-    expect(read('.gemini/commands/looprig-migrate.toml')).toContain('{{args}}');
+    expect(read('.gemini/commands/lilcaddie-migrate.toml')).toContain(
+      '{{args}}'
+    );
   });
 
-  it('every command asks looprig what the application is before it acts', () => {
+  it('every command asks lilcaddie what the application is before it acts', () => {
     for (const name of FLOWS) install(name);
-    const commands = fs.readdirSync(path.join(root, '.looprig', 'commands'));
+    const commands = fs.readdirSync(path.join(root, '.lilcaddie', 'commands'));
 
     expect(commands).toHaveLength(16);
     for (const command of commands) {
-      expect(read(`.looprig/commands/${command}`), command).toContain(
+      expect(read(`.lilcaddie/commands/${command}`), command).toContain(
         'Call `app_context`.'
       );
     }
@@ -396,7 +398,7 @@ describe('the flows looprig ships', () => {
 
   it('the create command teaches gates the loop schema accepts, each one as written', () => {
     install('feature');
-    const command = read('.looprig/commands/looprig-create.md');
+    const command = read('.lilcaddie/commands/lilcaddie-create.md');
     const gates = [...command.matchAll(/`(\{"type": "[^`]+\})`/g)].map(
       found => found[1] ?? ''
     );
@@ -407,7 +409,7 @@ describe('the flows looprig ships', () => {
         written.replace('<its file name without .mjs>', 'tasks-done')
       ) as unknown;
       write(
-        '.looprig/loops/made.json',
+        '.lilcaddie/loops/made.json',
         JSON.stringify({
           name: 'made',
           phases: [
@@ -431,9 +433,9 @@ describe('the flows looprig ships', () => {
 
   it('the create command says of grep, timeouts and failure what the engine does', async () => {
     install('feature');
-    const command = read('.looprig/commands/looprig-create.md');
+    const command = read('.lilcaddie/commands/lilcaddie-create.md');
     write(
-      '.looprig/loops/made.json',
+      '.lilcaddie/loops/made.json',
       JSON.stringify({
         name: 'made',
         phases: [
@@ -466,13 +468,13 @@ describe('the flows looprig ships', () => {
 
   it('the create command’s start-command template is one sync accepts, and never names a run’s arguments itself', () => {
     install('feature');
-    const command = read('.looprig/commands/looprig-create.md');
+    const command = read('.lilcaddie/commands/lilcaddie-create.md');
     const template = /```markdown\n([\s\S]*?)\n {3}```/.exec(command)?.[1];
 
     expect(template).toBeDefined();
     expect(command.match(/\$ARGUMENTS/g)).toHaveLength(1);
     write(
-      '.looprig/commands/made.md',
+      '.lilcaddie/commands/made.md',
       (template ?? '')
         .replaceAll(/^ {3}/gm, '')
         .replaceAll('<ARGUMENTS>', '$' + 'ARGUMENTS')
@@ -483,16 +485,16 @@ describe('the flows looprig ships', () => {
 
     expect(synced.commands).toContain('made');
     expect(read('.gemini/commands/made.toml')).toContain(
-      'Start a looprig made run for: {{args}}'
+      'Start a lilcaddie made run for: {{args}}'
     );
     expect(read('.claude/commands/made.md')).toContain(
-      "description: 'Start a made run through looprig'"
+      "description: 'Start a made run through lilcaddie'"
     );
   });
 
   it('the create command writes nothing before the person agrees, and never starts a run', () => {
     install('feature');
-    const command = read('.looprig/commands/looprig-create.md');
+    const command = read('.lilcaddie/commands/lilcaddie-create.md');
 
     expect(command).toContain(
       'You MUST NOT write any file before I agree to the proposal in step 6.'
@@ -534,19 +536,19 @@ describe('the flows looprig ships', () => {
     installFlow(root, findFlow('feature', root), {
       variables: {test_command: 'pnpm test -- "a b"'},
     });
-    const loop = read('.looprig/loops/feature.json');
+    const loop = read('.lilcaddie/loops/feature.json');
     expect(loop).toContain('"command": "pnpm test -- \\"a b\\""');
     expect(loop).toContain('"command": "npm test"');
   });
 
   it('is the project’s own once installed: edits are kept unless forced', () => {
     install('feature');
-    const file = '.looprig/skills/looprig-feature-idea/SKILL.md';
+    const file = '.lilcaddie/skills/lilcaddie-feature-idea/SKILL.md';
     write(file, 'our own version\n');
     const error = thrownBy(() => {
       install('feature');
     });
-    expect(isLooprigError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
     expect(String(error)).toContain(file);
     expect(read(file)).toBe('our own version\n');
 
@@ -554,29 +556,29 @@ describe('the flows looprig ships', () => {
       variables: testVariables('feature'),
       force: true,
     });
-    expect(read(file)).toContain('name: looprig-feature-idea');
+    expect(read(file)).toContain('name: lilcaddie-feature-idea');
   });
 
-  it('takes out what an earlier looprig installed under the names before the prefix, only when forced', () => {
+  it('takes out what an earlier lilcaddie installed under the names before the prefix, only when forced', () => {
     write(
-      '.looprig/skills/feature-idea/SKILL.md',
+      '.lilcaddie/skills/feature-idea/SKILL.md',
       '---\nname: feature-idea\n---\n'
     );
-    write('.looprig/commands/feature.md', 'Start a feature.\n');
-    write('.looprig/commands/loop-next.md', 'Continue.\n');
-    write('.looprig/skills/our-review/SKILL.md', '# ours\n');
+    write('.lilcaddie/commands/feature.md', 'Start a feature.\n');
+    write('.lilcaddie/commands/loop-next.md', 'Continue.\n');
+    write('.lilcaddie/skills/our-review/SKILL.md', '# ours\n');
 
     const kept = installFlow(root, findFlow('feature', root), {
       variables: testVariables('feature'),
     });
     expect(kept.earlier).toEqual([
-      '.looprig/commands/feature.md',
-      '.looprig/commands/loop-next.md',
-      '.looprig/skills/feature-idea/SKILL.md',
+      '.lilcaddie/commands/feature.md',
+      '.lilcaddie/commands/loop-next.md',
+      '.lilcaddie/skills/feature-idea/SKILL.md',
     ]);
-    expect(fs.existsSync(path.join(root, '.looprig/commands/feature.md'))).toBe(
-      true
-    );
+    expect(
+      fs.existsSync(path.join(root, '.lilcaddie/commands/feature.md'))
+    ).toBe(true);
 
     const forced = installFlow(root, findFlow('feature', root), {
       variables: testVariables('feature'),
@@ -586,10 +588,10 @@ describe('the flows looprig ships', () => {
     for (const file of forced.earlier) {
       expect(fs.existsSync(path.join(root, file)), file).toBe(false);
     }
-    expect(fs.existsSync(path.join(root, '.looprig/skills/feature-idea'))).toBe(
-      false
-    );
-    expect(read('.looprig/skills/our-review/SKILL.md')).toBe('# ours\n');
+    expect(
+      fs.existsSync(path.join(root, '.lilcaddie/skills/feature-idea'))
+    ).toBe(false);
+    expect(read('.lilcaddie/skills/our-review/SKILL.md')).toBe('# ours\n');
     expect(
       installFlow(root, findFlow('feature', root), {
         variables: testVariables('feature'),
@@ -610,12 +612,12 @@ describe('the flows looprig ships', () => {
     const unknown = thrownBy(() =>
       installFlow(root, findFlow('feature', root), {variables: {tests: 'x'}})
     );
-    expect(isLooprigError(unknown, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(unknown, 'E_INVALID_INPUT')).toBe(true);
     expect(String(unknown)).toMatch(/has no variable "tests"/);
-    expect(exists('.looprig/loops')).toBe(false);
+    expect(exists('.lilcaddie/loops')).toBe(false);
 
     const missing = thrownBy(() => findFlow('nope', root));
-    expect(isLooprigError(missing, 'E_NOT_FOUND')).toBe(true);
+    expect(isLilCaddieError(missing, 'E_NOT_FOUND')).toBe(true);
     expect(String(missing)).toMatch(/Built-in flows: bug, feature/);
   });
 });
@@ -651,8 +653,8 @@ describe('a flow of your own', () => {
       variables: {test_command: 'make test'},
     });
     expect([...result.written].sort()).toEqual([
-      '.looprig/commands/house.md',
-      '.looprig/loops/house.json',
+      '.lilcaddie/commands/house.md',
+      '.lilcaddie/loops/house.json',
     ]);
     expect(
       loadProject(root).loops.get('house')?.phases[0]?.gates[0]
@@ -675,7 +677,7 @@ describe('a flow of your own', () => {
       variables: {report: value},
     });
 
-    const code = read('.looprig/gates/ready.mjs');
+    const code = read('.lilcaddie/gates/ready.mjs');
     expect(code).toContain("\\'");
     const literal = /message: '((?:[^'\\]|\\.)*)'\}\);\n$/.exec(code);
     expect(literal).not.toBeNull();
@@ -693,8 +695,8 @@ describe('a flow of your own', () => {
     write('team/house/flow.json', manifest({include: ['../common']}));
     write('team/house/commands/help.md', 'House help.\n');
     installFlow(root, findFlow('team/house', root));
-    expect(read('.looprig/gates/ready.mjs')).toContain('common');
-    expect(read('.looprig/commands/help.md')).toBe('House help.\n');
+    expect(read('.lilcaddie/gates/ready.mjs')).toContain('common');
+    expect(read('.lilcaddie/commands/help.md')).toBe('House help.\n');
 
     write('team/broken/flow.json', manifest({include: ['../nowhere']}));
     write('team/broken/commands/x.md', 'x\n');
@@ -705,31 +707,31 @@ describe('a flow of your own', () => {
 
   it('refuses a flow that tries to write outside the parts a flow may hold', () => {
     write('bad/flow.json', manifest());
-    write('bad/state/looprig.db', 'not a database');
+    write('bad/state/lilcaddie.db', 'not a database');
     const error = thrownBy(() => installFlow(root, findFlow('bad', root)));
-    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
     expect(String(error)).toMatch(/is not something a flow can install/);
-    expect(exists('.looprig/state')).toBe(false);
+    expect(exists('.lilcaddie/state')).toBe(false);
   });
 
   it('`flow new` starts one that loads and can be run', async () => {
     expect(scaffoldFlow(root, 'house')).toEqual([
-      '.looprig/loops/house.json',
-      '.looprig/skills/house-plan/SKILL.md',
-      '.looprig/commands/house.md',
+      '.lilcaddie/loops/house.json',
+      '.lilcaddie/skills/house-plan/SKILL.md',
+      '.lilcaddie/commands/house.md',
     ]);
     const run = engine();
     run.startRun('house');
     run.addEvidence({kind: 'plan', summary: 'the plan'});
     expect((await run.advance()).outcome).toBe('advanced');
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => scaffoldFlow(root, 'house')),
         'E_SYNC_CONFLICT'
       )
     ).toBe(true);
     expect(
-      isLooprigError(
+      isLilCaddieError(
         thrownBy(() => scaffoldFlow(root, 'Our House')),
         'E_INVALID_INPUT'
       )
@@ -1553,10 +1555,10 @@ describe('the migration flow, run', () => {
       'audit',
       'ship',
     ]);
-    expect(read('.looprig/skills/looprig-tech-debt-scope/SKILL.md')).toContain(
-      '## Why now'
-    );
-    expect(read('.looprig/loops/tech-debt.json')).toContain('"area": "debt"');
+    expect(
+      read('.lilcaddie/skills/lilcaddie-tech-debt-scope/SKILL.md')
+    ).toContain('## Why now');
+    expect(read('.lilcaddie/loops/tech-debt.json')).toContain('"area": "debt"');
   });
 });
 
@@ -1776,7 +1778,7 @@ describe('the security phase of a code flow', () => {
 
   it('a scanner that is not installed is never taken as "no findings"', async () => {
     withScanners({
-      sast_command: 'looprig-no-such-scanner-xyz --error .',
+      sast_command: 'lilcaddie-no-such-scanner-xyz --error .',
       sca_command: '',
       secrets_command: '',
     });
@@ -1804,7 +1806,7 @@ describe('the security phase of a code flow', () => {
 
   it('the default commands are Semgrep, Trivy and Gitleaks', () => {
     installFlow(root, findFlow('feature', root));
-    const loop = read('.looprig/loops/feature.json');
+    const loop = read('.lilcaddie/loops/feature.json');
     expect(loop).toContain(
       'semgrep scan --config p/default --error --metrics=off .'
     );
@@ -1881,7 +1883,7 @@ describe('the accessibility phase', () => {
   });
 
   it('a tool that is not installed is never taken as "no violations"', async () => {
-    withTool('looprig-no-such-a11y-tool-xyz http://localhost');
+    withTool('lilcaddie-no-such-a11y-tool-xyz http://localhost');
     const run = engine();
     await toAccessibility(run);
     const result = await gateOf(run, 'custom:accessibility-check');
@@ -1906,7 +1908,7 @@ describe('the accessibility phase', () => {
   it('work with no interface passes on "not-applicable" and a record, with no document', async () => {
     install('feature');
     write(
-      '.looprig/loops/quiet.json',
+      '.lilcaddie/loops/quiet.json',
       JSON.stringify({
         name: 'quiet',
         phases: [
@@ -2198,7 +2200,7 @@ describe('proof that the tests ran, from the report they write', () => {
     const refused = await gateOf(run, 'custom:tests-run');
     expect(refused.pass).toBe(false);
     expect(refused.message).toMatch(
-      /tests\.xml exists and is not a test report, so looprig will not delete it/
+      /tests\.xml exists and is not a test report, so lilcaddie will not delete it/
     );
     expect(read('tests.xml')).toBe('notes a person wants to keep\n');
   });
@@ -2227,7 +2229,7 @@ describe('proof that the tests ran, from the report they write', () => {
     const crashed = await gateOf(run, 'custom:tests-run');
     expect(crashed.pass).toBe(false);
     expect(crashed.message).toMatch(
-      /exited 1, and tests\.xml is not a test report looprig can read[\s\S]*Without the report nothing is proven either way/
+      /exited 1, and tests\.xml is not a test report lilcaddie can read[\s\S]*Without the report nothing is proven either way/
     );
     write(
       'SOURCE',
@@ -2562,7 +2564,7 @@ describe('proof that the tests ran, from the report they write', () => {
     const red = await gateOf(run, 'custom:tests-run');
     expect(red.pass).toBe(true);
     expect(red.message).toContain(
-      'Judged by exit code only: no report is set, so looprig cannot see which tests ran.'
+      'Judged by exit code only: no report is set, so lilcaddie cannot see which tests ran.'
     );
     expect(red.evidence).toMatchObject({basis: 'exit-code'});
     expect(exists(PROOF)).toBe(false);
@@ -2595,7 +2597,7 @@ describe('the visual check, with a command that takes the pictures', () => {
   function visualProject(command: string, report = ''): Engine {
     install('feature');
     write(
-      '.looprig/loops/look.json',
+      '.lilcaddie/loops/look.json',
       JSON.stringify({
         name: 'look',
         phases: [

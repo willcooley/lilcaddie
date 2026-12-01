@@ -1,4 +1,4 @@
-# Engineering rules for looprig
+# Engineering rules for lilcaddie
 
 **Audience: any agent or person changing this repository.** These rules are
 binding. They are written to be followed literally.
@@ -39,7 +39,7 @@ type, or a test instead.
 Do not disable, relax, skip or delete a check to get to green.
 
 - `// oxlint-disable…` and `// eslint-disable…` comments **fail lint** here:
-  `looprig-no-inline-config`, which every `lint` script runs beside Oxlint,
+  `lilcaddie-no-inline-config`, which every `lint` script runs beside Oxlint,
   refuses any source file that holds one.
 - No `@ts-ignore`, no `@ts-nocheck`. `@ts-expect-error` is allowed only in a
   test, with a description of the error being asserted.
@@ -53,7 +53,7 @@ entry in the `exceptions` list of that package's own `oxlint.config.ts`
 reason, and you say so in your report. That is a change to the rules of the
 project: **ask the user first.**
 
-_Enforced by: **lint** (`looprig-no-inline-config`, `ban-ts-comment`); **review** for the rest._
+_Enforced by: **lint** (`lilcaddie-no-inline-config`, `ban-ts-comment`); **review** for the rest._
 
 ### N2 — `pnpm verify` before you say "done"
 
@@ -77,12 +77,12 @@ _Enforced by: **review**._
 
 ### N4 — Never hand-edit generated files
 
-| Generated                                          | Change it by                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------------- |
-| `packages/core/drizzle/NNNN_*.sql` from the schema | editing `schema.ts`, then `pnpm --filter @looprig/core db:generate` |
-| `packages/core/drizzle/meta/*`                     | the same command                                                    |
-| `pnpm-lock.yaml`                                   | `pnpm install`                                                      |
-| `dist/`                                            | `pnpm build`                                                        |
+| Generated                                          | Change it by                                                          |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| `packages/core/drizzle/NNNN_*.sql` from the schema | editing `schema.ts`, then `pnpm --filter @lilcaddie/core db:generate` |
+| `packages/core/drizzle/meta/*`                     | the same command                                                      |
+| `pnpm-lock.yaml`                                   | `pnpm install`                                                        |
+| `dist/`                                            | `pnpm build`                                                          |
 
 A **custom** migration (SQL Drizzle cannot express: triggers, FTS5) is the one
 hand-written exception. Create it with
@@ -281,12 +281,12 @@ export function openStore(file: string, journal?: string): Store {
     migrate(drizzle(sqlite, {schema}), {migrationsFolder: MIGRATIONS_DIR});
   } catch (error) {
     sqlite.close();                                           // 4.
-    throw new LooprigError(`Could not open the state store…`, {cause: error});
+    throw new LilCaddieError(`Could not open the state store…`, {cause: error});
   }
 ```
 
 The first version of this function validated after opening, and a bad
-`LOOPRIG_JOURNAL` left the handle open — on Windows that locks the file and its
+`LILCADDIE_JOURNAL` left the handle open — on Windows that locks the file and its
 directory. **Write a test for the failure path** (T3): it is the only way this
 is caught.
 
@@ -357,14 +357,14 @@ An agent reads the error and acts on it. So every error we throw says what is
 wrong **and what to do next**.
 
 ```ts
-throw new LooprigError(`"${raw}" is not a journal mode.`, {
+throw new LilCaddieError(`"${raw}" is not a journal mode.`, {
   code: 'E_INVALID_INPUT',
   hint: `Use "delete" (default) or "wal" — as the openStore argument or in ${ENV.journal}.`,
 });
 ```
 
-- Throw `LooprigError` with a `code` from the `ErrorCode` union. Callers branch
-  on `code` (`isLooprigError(e, 'E_LEASED')`), **never** on message text.
+- Throw `LilCaddieError` with a `code` from the `ErrorCode` union. Callers branch
+  on `code` (`isLilCaddieError(e, 'E_LEASED')`), **never** on message text.
 - When you catch and rethrow, pass `cause`. Never discard the original.
 - Where an error is shown to a human or an agent, use `errorChain(error)`, not
   `error.message`. Libraries wrap driver errors: Drizzle's message is
@@ -479,15 +479,15 @@ place, and everything else is derived from it.
 
 ### R1 — One source of truth per fact; derive the rest
 
-| Fact                       | The one place                         | Derived from it                                |
-| -------------------------- | ------------------------------------- | ---------------------------------------------- |
-| Table and column shapes    | `packages/core/src/store/schema.ts`   | Row types (`$inferSelect`), migrations         |
-| Allowed values of a set    | its `as const` tuple                  | the union type, the column `enum`, validators  |
-| Shape of external data     | its zod schema                        | the type (`z.infer`)                           |
-| Environment variable names | `ENV` in `packages/shared/src/env.ts` | every read (`readEnv`, `envFlag`)              |
-| Event kinds                | `EVENT_KINDS` in `ledger.ts`          | `EventKind`                                    |
-| Error codes                | `ErrorCode` in `errors.ts`            | every `code:` and every `isLooprigError` check |
-| Harness names              | `HARNESS_IDS` in `harness_ids.ts`     | `HarnessId`, `isHarnessId`                     |
+| Fact                       | The one place                         | Derived from it                                  |
+| -------------------------- | ------------------------------------- | ------------------------------------------------ |
+| Table and column shapes    | `packages/core/src/store/schema.ts`   | Row types (`$inferSelect`), migrations           |
+| Allowed values of a set    | its `as const` tuple                  | the union type, the column `enum`, validators    |
+| Shape of external data     | its zod schema                        | the type (`z.infer`)                             |
+| Environment variable names | `ENV` in `packages/shared/src/env.ts` | every read (`readEnv`, `envFlag`)                |
+| Event kinds                | `EVENT_KINDS` in `ledger.ts`          | `EventKind`                                      |
+| Error codes                | `ErrorCode` in `errors.ts`            | every `code:` and every `isLilCaddieError` check |
+| Harness names              | `HARNESS_IDS` in `harness_ids.ts`     | `HarnessId`, `isHarnessId`                       |
 
 Concretely, never:
 
@@ -520,7 +520,7 @@ apps/cli, apps/mcp (things that run)
   referenced as `"catalog:"`.
 - A new package starts from a two-line `tsconfig.json`, a two-line
   `tsconfig.build.json` and an `oxlint.config.ts` that calls
-  `defineLooprigConfig`. Copy those from `packages/core`; do not restate
+  `defineLilCaddieConfig`. Copy those from `packages/core`; do not restate
   compiler options or rules.
 - Before writing a helper, search for it:
   `rg "export function" packages/shared/src`. Hashing, globbing, truncation,
@@ -592,15 +592,15 @@ cleanup on Windows, which is a feature: it is how the D2 bug was found.
 Use `path.join`, `os.tmpdir()`, and LF. Never hard-code `/tmp` or a separator.
 
 A test that needs a shell command takes it from
-`@looprig/testing` and **never launches `node`** as a
+`@lilcaddie/testing` and **never launches `node`** as a
 stand-in. On the machine this was developed on, `node.exe` was measured
 crashing at startup (exit code `0xC0000005`) in about 0.2–0.9% of launches
 under parallel load. That made the suite fail roughly one run in six until the
 tests stopped launching it. A flaky test is a bug in the test: find the cause,
 do not retry it away.
 
-A test file whose tests run shell commands, git or whole looprig commands
-calls `allowLongTests()` from `@looprig/testing` once, at the top. Such a test takes three to six seconds on
+A test file whose tests run shell commands, git or whole lilcaddie commands
+calls `allowLongTests()` from `@lilcaddie/testing` once, at the top. Such a test takes three to six seconds on
 its own and passes the five a test gets by default whenever the machine is
 busy. A test that times out is not only one failure: what it started goes on
 running, and can write into the directory of the test after it. Never give a
@@ -610,7 +610,7 @@ hangs: a hang still fails, a minute later.
 ### T6 — Assert on the cause, not the wrapper
 
 When asserting that something was refused, assert **why**, via `errorChain` or
-`isLooprigError(e, code)`. `toThrow()` alone passes for a syntax error too.
+`isLilCaddieError(e, code)`. `toThrow()` alone passes for a syntax error too.
 
 _Enforced by: **review** (all of §4); the existing tests are the worked examples._
 
@@ -621,10 +621,10 @@ _Enforced by: **review** (all of §4); the existing tests are the worked example
 ### Changing the database schema
 
 1. Edit `packages/core/src/store/schema.ts`.
-2. `pnpm --filter @looprig/core db:generate`.
+2. `pnpm --filter @lilcaddie/core db:generate`.
 3. Read the generated SQL. Do not edit it (N4).
 4. For triggers, virtual tables or anything else Drizzle cannot express:
-   `pnpm --filter @looprig/core exec drizzle-kit generate --custom --name=<name>`
+   `pnpm --filter @lilcaddie/core exec drizzle-kit generate --custom --name=<name>`
    and write the SQL in the file it creates.
 5. Add or extend a test in `store.test.ts` that proves the new object exists
    and behaves.
@@ -676,12 +676,12 @@ Before you report a change as finished, every line is true:
 What the tools actually check. Each lint entry was observed failing on a
 deliberate violation when the rule was added, and again when lint moved from
 ESLint to Oxlint. `restricted-syntax` and `naming-convention` are the two
-rules of the `looprig` plugin in `packages/oxlint-config`; the rest are
+rules of the `lilcaddie` plugin in `packages/oxlint-config`; the rest are
 Oxlint's own.
 
 | Rule | Mechanism                                                                                                        |
 | ---- | ---------------------------------------------------------------------------------------------------------------- |
-| N1   | `looprig-no-inline-config`, `ban-ts-comment`                                                                     |
+| N1   | `lilcaddie-no-inline-config`, `ban-ts-comment`                                                                   |
 | G1   | `restricted-syntax` (default export, namespace), `no-namespace`                                                  |
 | G2   | `naming-convention`                                                                                              |
 | G3   | `consistent-type-definitions`, `prefer-readonly`                                                                 |

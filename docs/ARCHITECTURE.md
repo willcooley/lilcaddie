@@ -1,4 +1,4 @@
-# looprig architecture
+# lilcaddie architecture
 
 This document describes the whole design and is explicit about how much of it
 exists. Every section carries one of three labels:
@@ -18,7 +18,7 @@ what happens around that loop — what the agent is told on entry, what must be
 true before it may stop, what happens when it is not, and what comes next.
 
 Harnesses keep that state inside themselves, so it dies with the session and
-cannot be shared between tools. looprig keeps it in one SQLite file next to the
+cannot be shared between tools. lilcaddie keeps it in one SQLite file next to the
 repository instead. The harness becomes a replaceable worker; the loop, its
 gates, its memory and its history live outside it.
 
@@ -34,7 +34,7 @@ Four properties drive every decision below:
 
 ## 2. The state store — BUILT
 
-`packages/core/src/store`. One SQLite file, by default `.looprig/state/looprig.db`.
+`packages/core/src/store`. One SQLite file, by default `.lilcaddie/state/lilcaddie.db`.
 
 **The ledger.** `events` is an append-only log. Each row stores the hash of the
 previous row:
@@ -57,7 +57,7 @@ hash(n) = sha256(hash(n-1) + "\n" + canonical({seq, run_id, kind, actor, payload
   carry an Ed25519 signature in the event's payload, made over the action and
   the hash of the event before it, which is meant to keep it from being altered or moved. The
   `events` table is unchanged. Verification trusts only the public keys in
-  `.looprig/approvers.json`, which is in git and is part of what a run pins.
+  `.lilcaddie/approvers.json`, which is in git and is part of what a run pins.
   Signing is opt-in, and a key that exists but cannot be used stops the
   action rather than letting it go unsigned. The key file is readable by
   any process running as that user, an agent included, so what a signature
@@ -88,21 +88,21 @@ same migrator.
 process using the database must map, which SQLite documents as unsupported
 across machines and network filesystems. A repository bind-mounted into a
 Docker Desktop container is exactly that situation, and the sandbox (§9) is a
-requirement. looprig writes tens of times a minute, so it does not need WAL's
-concurrency. `LOOPRIG_JOURNAL=wal` opts in for native-only use. _This reverses
+requirement. lilcaddie writes tens of times a minute, so it does not need WAL's
+concurrency. `LILCADDIE_JOURNAL=wal` opts in for native-only use. _This reverses
 the WAL recommendation in the earlier cutlery research, for that reason. The
 cross-container behaviour itself has not been tested here._
 
 **Sandbox exclusivity.** While a sandbox owns the store it writes a marker
 file. A host process that finds a marker with a live owner refuses to open the
 store (`E_SANDBOX_OWNED`); a stale or malformed marker is cleared.
-`looprig sandbox run` writes it (`claimStoreForSandbox`) and removes it on
+`lilcaddie sandbox run` writes it (`claimStoreForSandbox`) and removes it on
 every path. Built and tested. The marker guards against accidents, not
 against the agent: inside the container the owner's process id means
-nothing, so a looprig run there without `LOOPRIG_SANDBOX` set clears it.
+nothing, so a lilcaddie run there without `LILCADDIE_SANDBOX` set clears it.
 
 **Trust follows a worktree, from the trusted side.** What a person agrees
-to with `looprig trust` is kept by repository path, so a new worktree would
+to with `lilcaddie trust` is kept by repository path, so a new worktree would
 be asked about again although nothing in it differs. It is not: a checkout
 whose definitions have the digest a trusted repository has, and which that
 repository's own `git worktree list` names, is taken as agreed to
@@ -158,36 +158,36 @@ live at the time, and — if it failed — the error code and message.
 - `--help` is not recorded, and nothing is recorded where there is no
   project.
 
-Read it with `looprig activity` (`--errors`, `--tool`, `--source`, `--run`)
-and `looprig activity summary`, or through the `ledger_query` tool with kind
+Read it with `lilcaddie activity` (`--errors`, `--tool`, `--source`, `--run`)
+and `lilcaddie activity summary`, or through the `ledger_query` tool with kind
 `activity.*`.
 
 **A harness's own tool calls** — the agent's shell commands, file reads and
-edits — never pass through looprig's tools. They are recorded, with source
+edits — never pass through lilcaddie's tools. They are recorded, with source
 `harness`, only when that harness's post-tool hooks are installed (§8).
-Without the hooks the record holds looprig's own tools and commands and
+Without the hooks the record holds lilcaddie's own tools and commands and
 nothing else. A harness does not report how long a tool took, so those
 records carry a duration of 0.
 
 ## 3. Concepts
 
-| Concept             | What it is                                                                                | Status |
-| ------------------- | ----------------------------------------------------------------------------------------- | ------ |
-| **Ledger**          | Append-only, hash-chained event log. The system of record.                                | BUILT  |
-| **Loop**            | A named, versioned, content-hashed sequence of phases.                                    | BUILT  |
-| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.                    | BUILT  |
-| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt.         | BUILT  |
-| **Run**             | One execution of a loop. Advances a phase only when every gate passes.                    | BUILT  |
-| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.            | BUILT  |
-| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.                  | BUILT  |
-| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                              | BUILT  |
-| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                          | BUILT  |
-| **Output**          | A typed value a phase must record; what the orchestrator routes on.                       | BUILT  |
-| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                                  | BUILT  |
-| **Memory**          | Scoped lessons with supersession and full-text recall.                                    | BUILT  |
-| **Code map**        | An index of the source tree: definitions, references, resolved imports.                   | BUILT  |
-| **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.                  | BUILT  |
-| **Sandbox**         | Docker image and runner: looprig's server and record, or a whole harness, in a container. | BUILT  |
+| Concept             | What it is                                                                                  | Status |
+| ------------------- | ------------------------------------------------------------------------------------------- | ------ |
+| **Ledger**          | Append-only, hash-chained event log. The system of record.                                  | BUILT  |
+| **Loop**            | A named, versioned, content-hashed sequence of phases.                                      | BUILT  |
+| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.                      | BUILT  |
+| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt.           | BUILT  |
+| **Run**             | One execution of a loop. Advances a phase only when every gate passes.                      | BUILT  |
+| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.              | BUILT  |
+| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.                    | BUILT  |
+| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                                | BUILT  |
+| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                            | BUILT  |
+| **Output**          | A typed value a phase must record; what the orchestrator routes on.                         | BUILT  |
+| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                                    | BUILT  |
+| **Memory**          | Scoped lessons with supersession and full-text recall.                                      | BUILT  |
+| **Code map**        | An index of the source tree: definitions, references, resolved imports.                     | BUILT  |
+| **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.                    | BUILT  |
+| **Sandbox**         | Docker image and runner: lilcaddie's server and record, or a whole harness, in a container. | BUILT  |
 
 ## 4. Loops, phases and gates — BUILT
 
@@ -263,7 +263,7 @@ validated, so a gate that forgets to return a result fails).
 ## 5. Bounded autonomy — BUILT
 
 The policy functions, decision recording and human approval are built and
-tested. A human approves and rejects with the `looprig` command line; those
+tested. A human approves and rejects with the `lilcaddie` command line; those
 commands, with `break-glass`, `repin` and the `key` commands, refuse to run
 inside an agent process. `abort` is not restricted.
 
@@ -304,11 +304,11 @@ since the readings come from a file the agent can write, no more than that.
 
 **Observed evidence.** An `evidence` gate counts records, and a record made
 with `evidence_add` is the agent's own sentence. With `"observed": true` the
-gate counts only a command looprig ran itself (`looprig observe`,
+gate counts only a command lilcaddie ran itself (`lilcaddie observe`,
 `evidence_observe`): it saw the exit code, and it recorded the working
 tree's fingerprint when the command finished. A run counts while the tree
 still has that fingerprint, so a run made before the last edit is stale. The
-fingerprint leaves out the artifacts looprig renders itself; otherwise the
+fingerprint leaves out the artifacts lilcaddie renders itself; otherwise the
 report rendered just before the gates are judged would make every run stale.
 It needs git: outside a repository freshness cannot be judged, and the gate
 says so rather than passing or failing the work. Heuristics flag a run that
@@ -324,12 +324,12 @@ during the phase is still seen.
 
 **Pins.** A run already recorded its loop's hash. It now also records the
 hash of the policy with the invariants, and of every file under
-`.looprig/gates/` when its loop uses a custom gate, and each
+`.lilcaddie/gates/` when its loop uses a custom gate, and each
 `gates.evaluated` event records them again. `positionOf` compares them on
 every step and refuses with `E_DRIFT`, because the shortest way past a
 failing gate is to edit the gate or the retry count. The hashes are read
 from disk when asked, not when the engine was built: an MCP server holds one
-engine across many edits. `looprig repin`, human-only and recorded, accepts
+engine across many edits. `lilcaddie repin`, human-only and recorded, accepts
 a change for one run. The loop itself cannot be re-pinned: a run's position
 means nothing in another definition.
 
@@ -337,14 +337,14 @@ means nothing in another definition.
 touch. They are not a gate of any loop, so no loop can omit them: the engine
 judges them after every phase's own gates, against hashes taken when the run
 **started** and kept in its `run.started` event, so moving to another phase
-launders nothing. The only way past is `looprig break-glass`: human-only,
+launders nothing. The only way past is `lilcaddie break-glass`: human-only,
 with a reason, for one run, for named paths, expiring. A change made while
 one is in force is accepted by an `invariant.accepted` event carrying the
 new hashes, which becomes what the invariant expects from then on; that is
 why an accepted change still stands after the override expires and a later
 change does not.
 
-**Conformance.** `looprig conformance` asks nine questions of the store —
+**Conformance.** `lilcaddie conformance` asks nine questions of the store —
 is the chain intact, did anything advance past a failing gate, did an agent
 record what only a person may, do the tables agree with the ledger, is each
 human action signed by an enrolled approver — and answers each pass or fail. It reads; it never repairs.
@@ -422,7 +422,7 @@ hold, even when the other run has already finished.
 ## 7. Deterministic artifacts and memory — BUILT
 
 `packages/core/src/artifact` and `packages/core/src/memory`, used through the
-engine. Templates are loaded from `.looprig/artifacts/` by
+engine. Templates are loaded from `.lilcaddie/artifacts/` by
 `packages/core/src/project` and handed to the engine already compiled.
 
 **Artifacts** are rendered from a template and a snapshot of ledger data with a
@@ -435,9 +435,9 @@ the file.
 Details that matter in practice:
 
 - An artifact is never written into `.git`, into `state`, `loops`,
-  `artifacts`, `gates`, `skills`, `commands` or `schema` under `.looprig`, or
-  directly into `.looprig`, and two artifacts may not
-  share an output path. `.looprig/reports/` and anywhere else in the
+  `artifacts`, `gates`, `skills`, `commands` or `schema` under `.lilcaddie`, or
+  directly into `.lilcaddie`, and two artifacts may not
+  share an output path. `.lilcaddie/reports/` and anywhere else in the
   repository is fine.
 - "Unedited" ignores line endings: artifacts are rendered with LF, and git on
   Windows checks them out as CRLF by default.
@@ -469,7 +469,7 @@ out, never more, and a warning or a correction never moves down. A check
 that fails repeatedly in a phase and then passes drafts a lesson from its
 own results; the draft is a decision waiting for a person, belongs to no
 run, and is shown to no session until it is approved. Nothing here edits a
-skill, a loop or a gate: `looprig tune report` names what the counts put
+skill, a loop or a gate: `lilcaddie tune report` names what the counts put
 forward and a person decides. BUILT; not yet used on real runs.
 
 **The code map** (`packages/core/src/codemap`) indexes the source tree so an
@@ -490,7 +490,7 @@ code map, and rebuilt with the map; the manifest part is cached in
 purpose, architecture, conventions, workflow, pitfalls — are written by an
 agent in the `onboard` flow as memories keyed `app-*`, and approved by a
 person. When the packages or commands change after a note was written, the
-note is reported as stale; looprig never rewrites one itself. Every status
+note is reported as stale; lilcaddie never rewrites one itself. Every status
 carries a few lines of it, the `app_context` tool gives the whole, and
 `setup` and `update` keep a marked block in each harness's context file
 that points the agent at both.
@@ -514,19 +514,19 @@ What is established about it, and what is not:
   repository's `change` loop from start to completion through the tools
   there. Codex, Gemini CLI and OpenCode have not been tried at all;
   compatibility with them is expected from the protocol, not observed.
-- This repository is worked on as a looprig project: a `change` loop gates a
-  change on `pnpm verify` and renders a report. What looprig installs and
-  writes for that (`.looprig/`, `.claude/`, `.mcp.json`) is each person's
+- This repository is worked on as a lilcaddie project: a `change` loop gates a
+  change on `pnpm verify` and renders a report. What lilcaddie installs and
+  writes for that (`.lilcaddie/`, `.claude/`, `.mcp.json`) is each person's
   own and is not in git.
 - The project is opened per tool call, never held. A broken definition is
   reported to the agent on its next call, and fixing the file fixes the next
   call; the store is never left open between calls.
 - A tool never throws to the client. An error is a result whose text says
   what to do, including the root cause behind any wrapped error.
-- **A server refuses once looprig is rebuilt under it** (`apps/mcp/src/build.ts`).
+- **A server refuses once lilcaddie is rebuilt under it** (`apps/mcp/src/build.ts`).
   A harness keeps the server for a whole session and Node never reloads
   code, so a server started before an upgrade goes on without whatever the
-  upgrade added. That was seen here: a server older than `looprig trust`
+  upgrade added. That was seen here: a server older than `lilcaddie trust`
   ran gates for an agent while the command line beside it refused. The
   server now hashes its own built code when it starts and again when
   called, at most every two seconds, and answers every tool with
@@ -537,17 +537,17 @@ What is established about it, and what is not:
 
 To try it in a harness, point its MCP configuration at the built binary with
 the repository as the working directory, for example in Claude Code's
-`.mcp.json`: `{"mcpServers": {"looprig": {"command": "node", "args":
+`.mcp.json`: `{"mcpServers": {"lilcaddie": {"command": "node", "args":
 ["<path-to>/apps/mcp/dist/bin.js"]}}}`. It is not published to npm.
 
 ### Project files
 
-A project is the directory containing `.looprig/`. Everything in it is JSON —
+A project is the directory containing `.lilcaddie/`. Everything in it is JSON —
 data, never code — so loading a project never executes anything from the
 repository:
 
 ```
-.looprig/
+.lilcaddie/
   config.json             optional: policy overrides
   loops/<name>.json       loop definitions
   orchestrator.json       optional: routing rules
@@ -561,11 +561,11 @@ repository:
   schema/*.schema.json    JSON Schemas for editors (generated)
   sync.lock.json          what sync wrote (generated)
   commands.lock.json      what commands install fetched (generated)
-  state/looprig.db        the store, created on first use
+  state/lilcaddie.db        the store, created on first use
 ```
 
 **Custom gates are the one place a project holds code.** A gate is a file,
-`.looprig/gates/<name>.mjs`, whose default export returns `{pass, message}`.
+`.lilcaddie/gates/<name>.mjs`, whose default export returns `{pass, message}`.
 Loading a project lists those files and imports none of them; a gate's module
 is imported when that gate is judged. That is the same moment, and the same
 trust, as a `command` gate running a shell command from the same repository,
@@ -575,9 +575,9 @@ keyed on the file's content, so an edit takes effect in a server that already
 imported the old version. A gate that cannot be imported, has no default
 function or returns anything else is a failed gate.
 
-Each definition file may carry a `$schema` key. looprig ignores it, and it
+Each definition file may carry a `$schema` key. lilcaddie ignores it, and it
 does not affect a loop's hash; the schemas an editor reads are generated from
-the ones looprig parses with (`looprig schema`).
+the ones lilcaddie parses with (`lilcaddie schema`).
 
 **Hooks are the non-portable layer**, kept thin. One normalized lifecycle —
 `session-start`, `prompt`, `stop`, `pre-tool`, `pre-search`, `post-tool`,
@@ -613,9 +613,9 @@ against a real CLI. Three points are known to be uncertain:
 ### Hooks — BUILT
 
 `packages/harness` handles seven events; a harness runs
-`looprig hook <harness> <event>` with its payload on stdin.
+`lilcaddie hook <harness> <event>` with its payload on stdin.
 
-| Event                            | What looprig does                                                                                                                                                                                                            |
+| Event                            | What lilcaddie does                                                                                                                                                                                                          |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `session-start`                  | Injects the current phase, its gates and relevant memory as context.                                                                                                                                                         |
 | `prompt`                         | Records what the person typed, and how many tokens the session has used so far. Says nothing back; the prompt goes ahead.                                                                                                    |
@@ -643,19 +643,19 @@ against a real CLI. Three points are known to be uncertain:
 false` in `config.json` keeps a prompt's length and none of its text. Token counts are
   read from the transcript file the harness names in its hook payload — only
   Claude Code's form is known — at each prompt and each stop, and only from
-  inside the user's home directory. looprig does not see the model's traffic,
+  inside the user's home directory. lilcaddie does not see the model's traffic,
   so a harness that names no transcript has no token counts.
 - **The code map does not need hooks.** Every status the orchestrator hands
   an agent for an active run — `loop_status`, `loop_start`, `loop_route`,
-  `loop_advance`, the session-start and stop hooks, `looprig status` — first
+  `loop_advance`, the session-start and stop hooks, `lilcaddie status` — first
   refreshes the map and adds where the names in the goal and instructions are
   defined, and what depends on the files changed so far. `pre-search` adds to
   that where hooks are installed; nothing is lost where they are not.
 - **The pre-tool guard reads only tool inputs that name files.** A shell
   command that edits a protected file is not parsed; the phase's
   `unchanged` gate catches it when the agent stops.
-- `looprig hooks config <harness>` prints the settings to add, and
-  `looprig hooks install <harness>` merges them into the harness's settings
+- `lilcaddie hooks config <harness>` prints the settings to add, and
+  `lilcaddie hooks install <harness>` merges them into the harness's settings
   file, keeping everything else in it; `uninstall` removes exactly what was
   added. Both refuse to run inside an agent process: a stop hook affects
   every session in a repository, so installing it is a person's decision. By
@@ -668,19 +668,19 @@ them, in tests and through the built binary; and every hook in Claude Code
 (2026-11-28 and 2026-11-29). The first fired prompt, pre-tool, post-tool and
 stop; the second fired all seven, session-start, pre-search and
 post-tool-failure included. In both, a refused shell run was re-run through
-`looprig observe` and the run completed. **Not established:** an interactive
+`lilcaddie observe` and the run completed. **Not established:** an interactive
 session, macOS or Linux, a long piece of work, and any hook in Codex or
 Gemini CLI, whose shapes follow their documentation only. OpenCode has no
 hook file to generate.
 
-**Latency, measured.** A hook is a new process per call, and looprig's startup
+**Latency, measured.** A hook is a new process per call, and lilcaddie's startup
 dominates it:
 
-|                                           | Per hook call |
-| ----------------------------------------- | ------------- |
-| Node alone                                | ~50 ms        |
-| looprig hook, unbundled (`dist/bin.js`)   | ~510 ms       |
-| looprig hook, bundled (`dist/looprig.js`) | **~120 ms**   |
+|                                               | Per hook call |
+| --------------------------------------------- | ------------- |
+| Node alone                                    | ~50 ms        |
+| lilcaddie hook, unbundled (`dist/bin.js`)     | ~510 ms       |
+| lilcaddie hook, bundled (`dist/lilcaddie.js`) | **~120 ms**   |
 
 Medians of 15 runs on the development machine, measured together on
 2026-11-28. (An earlier measurement, on a slower day for the same machine,
@@ -689,7 +689,7 @@ read 110, 630 and 190 ms; the ratio is what carries over.)
 Nearly all of the unbundled cost is importing Drizzle, which ships as
 hundreds of small files. The CLI's build therefore ends by bundling it into
 one file with esbuild (`apps/cli/scripts/bundle.mjs`), and that file is what
-`looprig` runs. Two things stay outside the bundle: `better-sqlite3`, a
+`lilcaddie` runs. Two things stay outside the bundle: `better-sqlite3`, a
 native addon resolved at run time, and the migrations, copied beside the
 bundle where the store looks for them.
 
@@ -698,33 +698,33 @@ seconds instead of two and a half minutes. That is why `hooks install`
 still leaves them out unless asked: the cost is real, and no longer
 prohibitive. The session-start and stop hooks run once per turn.
 
-**Failure direction.** Lifecycle hooks fail **open**: a broken looprig hook
+**Failure direction.** Lifecycle hooks fail **open**: a broken lilcaddie hook
 must never trap or brick the agent. Gates fail closed (§4). The stop hook is
 where the two meet — it refuses to stop only when a gate has positively failed.
 
 ### sync — BUILT
 
-`packages/harness/src/sync.ts`; `looprig sync`. One source of skills and
-commands in `.looprig/` is written out in each harness's layout:
+`packages/harness/src/sync.ts`; `lilcaddie sync`. One source of skills and
+commands in `.lilcaddie/` is written out in each harness's layout:
 
-| Source                                | Written to                                                                                   |
-| ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `.looprig/skills/<name>/` (all files) | `.claude/skills/<name>/`, `.agents/skills/<name>/`                                           |
-| `.looprig/commands/<name>.md`         | `.claude/commands/<name>.md`, `.opencode/commands/<name>.md`, `.gemini/commands/<name>.toml` |
+| Source                                  | Written to                                                                                   |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `.lilcaddie/skills/<name>/` (all files) | `.claude/skills/<name>/`, `.agents/skills/<name>/`                                           |
+| `.lilcaddie/commands/<name>.md`         | `.claude/commands/<name>.md`, `.opencode/commands/<name>.md`, `.gemini/commands/<name>.toml` |
 
-- **A lockfile makes ownership a fact.** `.looprig/sync.lock.json` records
+- **A lockfile makes ownership a fact.** `.lilcaddie/sync.lock.json` records
   the hash of every file sync wrote. A target is then one of: current,
   missing, stale (ours, source changed), edited (ours, changed by someone
   else), foreign (never ours) or orphan (ours, source gone).
 - **It never destroys what it does not own.** An edited or foreign file stops
   the whole sync before anything is written, naming the file; `--force`
   overrides. Stale files are updated and orphans removed.
-- **Drift is a check.** `looprig sync --check` writes nothing and exits 2
+- **Drift is a check.** `lilcaddie sync --check` writes nothing and exits 2
   when anything is out of line, so CI can fail on it.
 - **Line endings are ignored** when comparing, as they are for artifacts.
 - Commands are copied as written for Claude Code and OpenCode, which both use
   `$ARGUMENTS`. For Gemini CLI a command becomes TOML with `{{args}}`.
-  Codex has no project command format looprig knows of and gets skills only.
+  Codex has no project command format lilcaddie knows of and gets skills only.
 - Skill files are copied as text; a binary file is refused.
 
 **Established:** the planning, ownership and drift rules, in tests and
@@ -736,16 +736,16 @@ uniform coverage.
 ### agents.toml, commands and setup — BUILT
 
 `packages/harness/src/agents_toml.ts`, `commands.ts`, `detect.ts`,
-`install_mcp.ts`; `looprig setup` and `looprig commands install`.
+`install_mcp.ts`; `lilcaddie setup` and `lilcaddie commands install`.
 
-**looprig shares `agents.toml` with dotagents** (github.com/getsentry/dotagents)
+**lilcaddie shares `agents.toml` with dotagents** (github.com/getsentry/dotagents)
 instead of adding a second file. It reads what dotagents defines — `agents`,
 `defaultRepositorySource`, `[trust]` — and two tables of its own:
-`[looprig] harnesses` and `[[commands]]`. This is safe in both directions.
+`[lilcaddie] harnesses` and `[[commands]]`. This is safe in both directions.
 dotagents parses with a schema that drops top-level tables it does not know
-and edits the file's text in place, so looprig's tables survive its commands
-(checked against dotagents 3.5.0, from its source). looprig never rewrites
-the file: it creates one when there is none and appends `[looprig]` when
+and edits the file's text in place, so lilcaddie's tables survive its commands
+(checked against dotagents 3.5.0, from its source). lilcaddie never rewrites
+the file: it creates one when there is none and appends `[lilcaddie]` when
 that is missing.
 
 **`[[commands]]`** fills a gap: dotagents installs skills, MCP servers and
@@ -755,7 +755,7 @@ uses for skills, with an optional `ref` and `path`.
 ```
 [[commands]]  →  parse source  →  check [trust]      nothing fetched yet
               →  fetch all     →  check ownership    nothing written yet
-              →  .looprig/commands/<name>.md  →  commands.lock.json  →  sync
+              →  .lilcaddie/commands/<name>.md  →  commands.lock.json  →  sync
 ```
 
 - **Trust before network; everything fetched before anything written.** An
@@ -767,11 +767,11 @@ uses for skills, with an optional `ref` and `path`.
   Only named transports are accepted, git's `ext` transport is off, and git
   may not prompt.
 - **Nothing fetched is executed.** A command is text.
-- **Ownership by lockfile**, as for `sync`: `.looprig/commands.lock.json`
+- **Ownership by lockfile**, as for `sync`: `.lilcaddie/commands.lock.json`
   records source, resolved commit and file hash. A hand-written or edited
   command is never replaced without `--force`; an undeclared one that
-  looprig installed is removed. `--check` is offline.
-- The lock is JSON in `.looprig/`, not an entry in dotagents' `agents.lock`:
+  lilcaddie installed is removed. `--check` is offline.
+- The lock is JSON in `.lilcaddie/`, not an entry in dotagents' `agents.lock`:
   that file is dotagents' to rewrite.
 
 **`setup`** is the one-command path: detect harnesses, create the project
@@ -784,13 +784,13 @@ people all read it.
 
 **`install`** connects a harness for the person and not for one repository:
 the MCP entry and the hooks go into the harness's own settings in the home
-directory, looprig's own commands and skill are written out to its folders
-there, and launchers go into `~/.looprig/bin`. It is the default: `setup`
+directory, lilcaddie's own commands and skill are written out to its folders
+there, and launchers go into `~/.lilcaddie/bin`. It is the default: `setup`
 runs it first and then writes only the repository's own part into the
 repository. `setup --project` writes the entry and the hooks into the
 repository's files instead, and nothing outside it. A flow's skills are
 never installed for the person, because they hold a repository's values.
-`~/.looprig` is not a project, and `findProjectRoot` passes over the home
+`~/.lilcaddie` is not a project, and `findProjectRoot` passes over the home
 directory.
 
 The MCP entry is merged like hooks are: one key set, everything else kept in
@@ -803,36 +803,36 @@ Windows; `install` in tests and, for its launchers, through the built binary
 on Windows against a stand-in home directory. **Not established:** any
 harness reading the settings `install` writes into the home directory; fetching from GitHub or GitLab over the
 network, behaviour on macOS or Linux, and that dotagents 3.5.0 itself runs
-cleanly against a file with looprig's tables (that conclusion comes from
+cleanly against a file with lilcaddie's tables (that conclusion comes from
 reading its source, not from running it).
 
 ### Flows — BUILT
 
-`packages/harness/src/flows.ts` and `packages/harness/flows/`; `looprig flow
+`packages/harness/src/flows.ts` and `packages/harness/flows/`; `lilcaddie flow
 list | install | new`. A flow is a folder of definitions installed into a
-project's `.looprig/`: a loop, custom gates, one skill per phase, commands and
+project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
 Nine ship: `quick`, `feature`, `bug`, `migration`, `tech-debt`, `product-idea`,
 `security`, `onboard` and `teach`. They `include` `flows/shared`, which holds the gates they all
 use:
 
-| Gate                  | Passes when                                                                                                                                                                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doc-complete`        | A run document exists with every required section non-empty, numbered ids, cited URLs, named terms (`A01`…`A10`), and no open markers                                                                                                                                     |
-| `ids-traced`          | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                                            |
-| `units-isolated`      | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones; with `placed`, every file the plan creates is named in the section that says where it goes                                                                       |
-| `tasks-done`          | Every task line in the plan is ticked                                                                                                                                                                                                                                     |
-| `tests-run`           | The test command passes — or, for test-first, fails. With a report (JUnit, CTRF, Jest/Vitest, Playwright) it counts the tests, refuses a crash or an empty suite, and requires each test recorded as failing earlier (`proof/tests.json`) to pass by name                 |
-| `mutation-score`      | The recorded mutation score meets a floor and has not dropped; optionally a mutation command exits 0                                                                                                                                                                      |
-| `security-scan`       | Each scanner the loop file sets ran (`ran`) or found nothing (`clean`); a missing tool fails                                                                                                                                                                              |
-| `visual-check`        | Work with a user interface has real screenshots: each is opened and must be an image of a minimum size that is not one flat colour. With a command, the gate runs it, reads its report, and counts only images written during that run                                    |
-| `accessibility-check` | Work with a user interface is checked by an accessibility tool: with a command in the loop file the gate runs it and requires exit 0, and a missing tool fails; without one it passes, saying the check rests on the agent. Work with no interface passes                 |
-| `output-equals`       | A verdict output has the value that lets the phase pass                                                                                                                                                                                                                   |
-| `context-written`     | Each named note about the application was written to memory during this run and is at least 80 characters (used by `onboard`)                                                                                                                                             |
-| `bench-defined`       | The run's benchmark names an instruction file and enough tasks, each scored by a command or a rubric, some held out. Runs nothing (the four `bench-` gates are used by `teach`)                                                                                           |
-| `bench-baseline`      | looprig ran the teacher model's command on every task and scored each answer; the scores are recorded as the bar                                                                                                                                                          |
-| `bench-met`           | looprig ran the student model's command on every task with the instruction file as it is now, and its score is within a margin of the teacher's, over all tasks and over the held-out ones. When it fails, its message names each task lost and where the two answers are |
-| `bench-kept`          | The instruction file still has the hash it was last measured with, and that measurement passed. Runs nothing                                                                                                                                                              |
+| Gate                  | Passes when                                                                                                                                                                                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doc-complete`        | A run document exists with every required section non-empty, numbered ids, cited URLs, named terms (`A01`…`A10`), and no open markers                                                                                                                                       |
+| `ids-traced`          | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                                              |
+| `units-isolated`      | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones; with `placed`, every file the plan creates is named in the section that says where it goes                                                                         |
+| `tasks-done`          | Every task line in the plan is ticked                                                                                                                                                                                                                                       |
+| `tests-run`           | The test command passes — or, for test-first, fails. With a report (JUnit, CTRF, Jest/Vitest, Playwright) it counts the tests, refuses a crash or an empty suite, and requires each test recorded as failing earlier (`proof/tests.json`) to pass by name                   |
+| `mutation-score`      | The recorded mutation score meets a floor and has not dropped; optionally a mutation command exits 0                                                                                                                                                                        |
+| `security-scan`       | Each scanner the loop file sets ran (`ran`) or found nothing (`clean`); a missing tool fails                                                                                                                                                                                |
+| `visual-check`        | Work with a user interface has real screenshots: each is opened and must be an image of a minimum size that is not one flat colour. With a command, the gate runs it, reads its report, and counts only images written during that run                                      |
+| `accessibility-check` | Work with a user interface is checked by an accessibility tool: with a command in the loop file the gate runs it and requires exit 0, and a missing tool fails; without one it passes, saying the check rests on the agent. Work with no interface passes                   |
+| `output-equals`       | A verdict output has the value that lets the phase pass                                                                                                                                                                                                                     |
+| `context-written`     | Each named note about the application was written to memory during this run and is at least 80 characters (used by `onboard`)                                                                                                                                               |
+| `bench-defined`       | The run's benchmark names an instruction file and enough tasks, each scored by a command or a rubric, some held out. Runs nothing (the four `bench-` gates are used by `teach`)                                                                                             |
+| `bench-baseline`      | lilcaddie ran the teacher model's command on every task and scored each answer; the scores are recorded as the bar                                                                                                                                                          |
+| `bench-met`           | lilcaddie ran the student model's command on every task with the instruction file as it is now, and its score is within a margin of the teacher's, over all tasks and over the held-out ones. When it fails, its message names each task lost and where the two answers are |
+| `bench-kept`          | The instruction file still has the hash it was last measured with, and that measurement passed. Runs nothing                                                                                                                                                                |
 
 - **A run's documents live in `docs/<area>/<slug>/`**, the slug being the run's
   own output, so a document left by another run never satisfies a gate.
@@ -847,12 +847,12 @@ use:
   runs.
 - **Installed files belong to the project.** Installing again never replaces a
   file that differs from the flow's, unless forced.
-- **A model is a command, and looprig still calls none.** The `teach` flow
+- **A model is a command, and lilcaddie still calls none.** The `teach` flow
   measures a model by running a command from the loop file once per task,
   with the prompt in a file, and reading what comes back
   (`flows/shared/gates/lib/bench.mjs`). Which model, and which vendor's
   program, is the person's choice. A harness started this way has
-  `LOOPRIG_GATE` set, and every looprig hook does nothing in it: its stop
+  `LILCADDIE_GATE` set, and every lilcaddie hook does nothing in it: its stop
   would otherwise judge the gate that started it, from inside itself.
 - **A judge model scores, and a number decides.** A task with a rubric is
   graded by a model, out of ten. That is the one place a model's opinion
@@ -872,9 +872,9 @@ student command was run once by hand, the way a gate runs it, on Windows
 ## 9. The Docker sandbox — BUILT, ONLY CLAUDE CODE HAS RUN INSIDE IT
 
 Unattended runs need permissive harness flags, and those belong in a container.
-The container is also meant to keep an agent away from the person's signing key, terminal and programs (§2). All of this is best effort: none of these measures is a guarantee, and looprig is not claimed to be perfectly secure.
+The container is also meant to keep an agent away from the person's signing key, terminal and programs (§2). All of this is best effort: none of these measures is a guarantee, and lilcaddie is not claimed to be perfectly secure.
 
-- An image with Node, looprig and the chosen harness CLIs. `better-sqlite3`
+- An image with Node, lilcaddie and the chosen harness CLIs. `better-sqlite3`
   ships Linux glibc and musl binaries, so the image needs no compiler.
 - The repository is bind-mounted; the process runs as a non-root user.
 - No host credentials are mounted, and none is needed. A harness logged in
@@ -883,8 +883,8 @@ The container is also meant to keep an agent away from the person's signing key,
   allow-list of environment variables.
 - Network policy and memory/PID limits are configuration.
 - "Skip permissions" style flags are used **only** in the sandbox. Being
-  there is `LOOPRIG_SANDBOX=1` **and** the image's own marker
-  (`/etc/looprig-sandbox`, root's, made when the image is built): the
+  there is `LILCADDIE_SANDBOX=1` **and** the image's own marker
+  (`/etc/lilcaddie-sandbox`, root's, made when the image is built): the
   variable alone is something any shell can set, and what it relaxes (the
   trust check, where commands are sent, driving a harness) is exactly what
   an agent on the host must not be able to ask for. `inSandbox()` in
@@ -897,18 +897,18 @@ build context (the bundled CLI, and a manifest naming `better-sqlite3` at
 the version the host runs) and the `docker run` arguments: removed on exit,
 no capabilities, no new privileges, memory and process limits (and
 processors, when `--cpus` is given), a read-only root filesystem with a
-temporary directory in memory, a network of looprig's own
-(`looprig-sandbox`, a bridge with traffic between containers switched off)
+temporary directory in memory, a network of lilcaddie's own
+(`lilcaddie-sandbox`, a bridge with traffic between containers switched off)
 or none, the repository mounted with the files the host runs
 afterwards read-only over it, a home volume shared by every repository, and
-variables passed by name from an allow-list. `looprig sandbox build` and
-`looprig sandbox run` (`apps/cli/src/commands/sandbox.ts`) run `docker` with
-them; `--print` shows what would run. `LOOPRIG_SANDBOX` counts as an agent
+variables passed by name from an allow-list. `lilcaddie sandbox build` and
+`lilcaddie sandbox run` (`apps/cli/src/commands/sandbox.ts`) run `docker` with
+them; `--print` shows what would run. `LILCADDIE_SANDBOX` counts as an agent
 marker, so the human-only commands are refused inside. Five options a
 person may give do weaken it, and are accepted: `--in-place` (the
 repository itself is mounted, not a copy), `--writable-definitions` (with
 it, no read-only mounts), `--writable-root` (the image's own files
-writable), `--env NAME` (any variable of theirs but looprig's own) and
+writable), `--env NAME` (any variable of theirs but lilcaddie's own) and
 `--network bridge` (the default: the internet, this machine's services and
 the local network are all reachable; only other containers are not).
 
@@ -943,8 +943,8 @@ uncommitted work, and the repository's status was as before.
 `packages/harness/src/egress_proxy.ts`, `withEgress` in the CLI) puts the
 container on a Docker network made for the run with `--internal`, which
 has no route out, and starts a second container from the same image that
-runs `looprig sandbox proxy` and is joined to that network and to
-`looprig-sandbox`. The proxy answers `CONNECT host:443` only, for a host
+runs `lilcaddie sandbox proxy` and is joined to that network and to
+`lilcaddie-sandbox`. The proxy answers `CONNECT host:443` only, for a host
 on its list by name, and connects to the address it resolved and checked
 to be a public one; it is given no mount, no home and no variable of the
 host's. Both are removed when the run ends. Tried in a real container on
@@ -957,13 +957,13 @@ A run is started under a name (`runSupervised`). While it runs, `docker
 stats` is read every 30 seconds, and a container under 1% of a processor
 for the idle limit (60 minutes; `--idle`) is stopped (`idleWatch`). When
 it ends its output is read with `docker logs` and kept under
-`~/.looprig/logs/` (`keepSandboxLog`, the newest twenty to a repository;
+`~/.lilcaddie/logs/` (`keepSandboxLog`, the newest twenty to a repository;
 not for a run with a terminal, whose output is a screen that holds what
 the person typed, `sandboxKeepsLog`),
 and the container is removed. A run on a copy keeps its record in the
-sandbox's volume, which the host's `looprig status` does not read, so when
+sandbox's volume, which the host's `lilcaddie status` does not read, so when
 it ends a last container without a network asks that record where its run
-stands (`looprig status --json`, as the person's own reading, and only
+stands (`lilcaddie status --json`, as the person's own reading, and only
 where a record exists, so that looking makes none: `sandboxWaitingCommand`)
 and the host says what waits on a person and how to reach it
 (`sandboxWaiting`). Found when Claude Code's second loop run in the sandbox
@@ -975,17 +975,17 @@ and the command exited 143.
 throwaway project (2026-11-29):
 
 - The image builds, with Claude Code in it.
-- looprig's MCP server runs in a container (`looprig-mcp`, a second bundle
+- lilcaddie's MCP server runs in a container (`lilcaddie-mcp`, a second bundle
   built beside the CLI's). Driven over stdio from the host, it listed its
   19 tools, started a loop, observed a command and advanced the run to
   completed, against the repository's store and against a volume.
 - With `--state volume`, the store is a Docker volume of the sandbox's own
-  (`LOOPRIG_DB=/looprig-state/looprig.db`). A later container found the run
+  (`LILCADDIE_DB=/lilcaddie-state/lilcaddie.db`). A later container found the run
   there, with `ledger verify` and `conformance` passing; the repository's
   store was not created, and the host was not kept out.
 - A container runs as uid 1000 with every capability set empty, `HOME` at
   `/home/agent`, and only the repository mounted.
-- looprig in the container opens the bind-mounted store, records an
+- lilcaddie in the container opens the bind-mounted store, records an
   observed run, and the host afterwards advances the run on that evidence;
   `ledger verify` and `conformance` pass.
 - While a container runs, the host is refused the store and a second
@@ -1006,20 +1006,20 @@ with Claude Code alone), and in it `claude` 2.1.330, `codex` 0.171.0,
 read-only root filesystem too. Those are the versions the image pins
 (`SANDBOX_HARNESS_VERSIONS`), as built on 2026-11-29.
 
-**The server in the sandbox, the harness outside.** `looprig sandbox mcp`
+**The server in the sandbox, the harness outside.** `lilcaddie sandbox mcp`
 runs the MCP server in a container with standard input and output passed
 through, its store in a volume unless told otherwise, no home and no
-terminal. `looprig mcp config <harness> --sandbox` prints the entry that
+terminal. `lilcaddie mcp config <harness> --sandbox` prints the entry that
 makes a harness start it. The harness stays on the host under its own
-login; looprig's processes and its database are what move. Run once: a
+login; lilcaddie's processes and its database are what move. Run once: a
 headless Claude Code 2.1.332 session, with no API key set, took a loop to
 completed through it, and the volume's record passed `ledger verify` and
 `conformance`.
 
-**One record for a sandboxed repository.** `.looprig/sandbox.json`
-(`looprig sandbox on`, or `looprig setup --sandbox`) says a repository keeps
+**One record for a sandboxed repository.** `.lilcaddie/sandbox.json`
+(`lilcaddie sandbox on`, or `lilcaddie setup --sandbox`) says a repository keeps
 its record in the sandbox. `runCli` then runs every command that needs the
-project or its record, and every hook, as `looprig <the same arguments>` in
+project or its record, and every hook, as `lilcaddie <the same arguments>` in
 a container (`CliIo.inSandbox`), and writes nothing to the store on the
 host, not even that the command ran. A hook's payload is rewritten first
 (`toSandboxPaths`): a path under the repository becomes the same place
@@ -1029,23 +1029,23 @@ the code map there. A setting that cannot be read stops a command rather
 than letting it use the host's store; a hook still exits 0. Run once, in a
 second headless Claude Code session: the pre-tool hook refused a protected
 edit from the sandbox, the loop completed through the MCP tools, the host's
-`looprig status` showed it, and the repository held no store.
+`lilcaddie status` showed it, and the repository held no store.
 
-_Commands run on the host._ What looprig in the sandbox has run (a gate's
+_Commands run on the host._ What lilcaddie in the sandbox has run (a gate's
 command, an observed run) goes through one function, `execCommand`. Where a
 runner is named it does not start the command: it asks the runner to
 (`loop/remote_exec.ts`) and takes the result as its own. The runner
-(`loop/runner.ts`) is a small HTTP server the host's looprig starts for as
+(`loop/runner.ts`) is a small HTTP server the host's lilcaddie starts for as
 long as it has work in the sandbox: it listens on the loopback address
 only, answers one request, and needs a 256-bit secret that is in its
-address. The address reaches the container in `LOOPRIG_RUNNER`, which
+address. The address reaches the container in `LILCADDIE_RUNNER`, which
 `docker` reads from its own environment, so it is never on a command line.
-Only looprig's own programs are ever given it: the arguments are refused
+Only lilcaddie's own programs are ever given it: the arguments are refused
 for anything else, and a harness run with `sandbox run` gets none, since a
 runner is a way to run commands on the host. A runner that cannot be
 reached is a command that failed; nothing is run in the sandbox instead.
 A runner is heeded only inside the image: on a person's own machine
-`LOOPRIG_RUNNER` is ignored, because whatever answered there would be
+`LILCADDIE_RUNNER` is ignored, because whatever answered there would be
 taken for what a gate's command did.
 Run: a command gate that passes only on Windows passed, and an observed
 `node -p process.platform` recorded `win32`, from the command line and
@@ -1055,7 +1055,7 @@ through the MCP server; and in a third headless Claude Code session.
 (`gitOnRunner`, `gitHere`). It has to: the answer depends on the host's
 configuration. On a Windows checkout with `core.autocrlf`, `git` in the
 container reported an unchanged file as modified, which would have made an
-`allow` gate name files nobody touched. looprig asks git from code that is
+`allow` gate name files nobody touched. lilcaddie asks git from code that is
 not asynchronous, so the asking side waits on a worker thread that makes
 the request; a runner must therefore be another process, which it always
 is. Run: the fingerprint an observed run recorded in the sandbox equalled
@@ -1067,11 +1067,11 @@ cannot reach the host's loopback address, and this has not been run there.
 
 _The helper._ Starting a container for each command made a hook take about
 1.1 s, against 0.22 s on the host. So one container per repository,
-`looprig-sandbox-<id>`, is started on first use and left running. Its main
-process is a hook server (`hook_server.ts`, `looprig sandbox serve`), with
+`lilcaddie-sandbox-<id>`, is started on first use and left running. Its main
+process is a hook server (`hook_server.ts`, `lilcaddie sandbox serve`), with
 its port published on the host's loopback address at a port Docker picks
 and a secret of its own; where it answers is remembered in a file in the
-user's temporary directory. The host's `looprig hook` sends the payload,
+user's temporary directory. The host's `lilcaddie hook` sends the payload,
 its runner's address and the session's token count, which only the host can
 read, and prints the reply. No container and no program is started: a
 pre-tool hook measured 0.30 to 0.37 s (0.22 s on the host), a
@@ -1086,11 +1086,11 @@ _Approvals._ The host decides whether a command is a person's by the rule
 the engine uses (no agent marker in the environment) and tells the sandbox.
 A person's command that signs (`approve`, `reject`, `break-glass`, `repin`)
 does not use the helper. It gets a container of its own that ends with it,
-with `LOOPRIG_SANDBOX_HUMAN=1`, which stops `LOOPRIG_SANDBOX` counting as an
+with `LILCADDIE_SANDBOX_HUMAN=1`, which stops `LILCADDIE_SANDBOX` counting as an
 agent marker; the person's key directory mounted read-only, and
-`LOOPRIG_KEYS` pointing at it; and no network. Keys are refused to any
+`LILCADDIE_KEYS` pointing at it; and no network. Keys are refused to any
 container that is left running. The record names the person
-(`LOOPRIG_USER`), not the container's user. Run: a one-way decision
+(`LILCADDIE_USER`), not the container's user. Run: a one-way decision
 approved from the host was signed, and `conformance` C09 accepted it; the
 same command with `CLAUDECODE` set was refused. With a key that has a
 passphrase, at a real Windows console: no terminal, refused; a wrong
@@ -1100,7 +1100,7 @@ be a person, and what stands behind an approval is the signature and the
 key's passphrase.
 
 _What else comes along._ `sandbox on` has the sandbox copy the repository's
-record into the volume (`looprig sandbox adopt`) before the setting is
+record into the volume (`lilcaddie sandbox adopt`) before the setting is
 written, and does not switch if that fails; a record with a journal beside
 it is refused, and one already in the volume is never replaced. `view`
 runs in a container of its own with its port published on the host's
@@ -1109,9 +1109,9 @@ loopback address. Not carried over: options that name host paths.
 **A harness inside it.** Claude Code 2.1.330, logged in there by the owner
 and remembered by the home volume, worked in the sandbox on a copy of a
 throwaway repository, through `--network allow` (2026-11-30, Docker Desktop
-on Windows): `claude -p` answered, and `looprig drive` took two small
+on Windows): `claude -p` answered, and `lilcaddie drive` took two small
 loops to completed, one over two rounds, each change coming back as a
-branch. It used looprig's commands, not the MCP server it was given.
+branch. It used lilcaddie's commands, not the MCP server it was given.
 `ROADMAP.md` §2 says what that did not cover.
 
 **Not established:** Codex, Gemini CLI or OpenCode inside the sandbox, or
@@ -1119,51 +1119,51 @@ against the server in it; a macOS or Linux host, where the container runs
 as the host user; a long run; and the store under concurrent use from the
 container.
 
-**The driver.** `looprig run` is the one place looprig itself gives a
-harness its "skip permissions" switch, and `looprig drive`, which it
+**The driver.** `lilcaddie run` is the one place lilcaddie itself gives a
+harness its "skip permissions" switch, and `lilcaddie drive`, which it
 starts in the container, refuses to run anywhere else: outside the sandbox,
 inside a driven round or a gate's command, and in a sandbox whose gates are
 sent to the person's machine. A round that ends with an error is not
-judged. With `looprig sandbox run` the person still passes the harness's
+judged. With `lilcaddie sandbox run` the person still passes the harness's
 own flags after `--`.
 
 **Not built, or not established:** The allow-list network is not the default: on `bridge` a container reaches
 the internet, the host's own services and the local network, and only
 Claude Code has been run through the proxy. The proxy passes on HTTPS only,
 by host name; it does not limit how much is sent to a host it allows.
-Nothing scans the image unless a person runs `looprig sandbox scan`, and
+Nothing scans the image unless a person runs `lilcaddie sandbox scan`, and
 Trivy is theirs to install. Run on an image built with Claude Code (2026-11-29, Trivy 0.76.2): 16
 findings of high severity with a fix waiting and none critical, 6 in
 Debian packages the base image holds and 10 in the modules its npm is
-made of; none in a harness or in what looprig installs. The base image
+made of; none in a harness or in what lilcaddie installs. The base image
 and every harness were already the newest allowed, so moving those pins
 cleared nothing. What did: upgrading the base image's Debian packages
 from the dated archive at a later instant, and replacing npm with 11.21.3
 (10.9.11, the newest of the line Node 22 ships, still held the same
 modules). Built and scanned again the same day: none. The Debian instant
 had to be the day itself: the fix to `zlib1g` was a day old. The check that the image under a tag is the
-one that was built covers images looprig built, not one passed with
+one that was built covers images lilcaddie built, not one passed with
 `--image`. Nothing
 moves a record from a volume into the repository's store. Claude Code has been started with
-`/opt/looprig/mcp.json` and called none of its tools; only a stand-in client has spoken to the server
+`/opt/lilcaddie/mcp.json` and called none of its tools; only a stand-in client has spoken to the server
 there.
 
 **What the host runs afterwards.** The repository is mounted read-write, and
-files in it are run on the person's machine later: looprig's definitions and
+files in it are run on the person's machine later: lilcaddie's definitions and
 custom gates, each harness's hook and MCP settings, and git's configuration
 and hooks. `sandbox run` mounts each of those that exists read-only over the
 repository (`SANDBOX_PROTECTED_PATHS`, `protect` in `sandboxRunArgs`), so
 the kernel refuses the write; `--writable-definitions` leaves them
 writable. A path that does not exist cannot be mounted, so the command
 fingerprints the same list before and after (`executableSurface`) and names
-what was created or changed when the run ends. looprig's own git calls are
+what was created or changed when the run ends. lilcaddie's own git calls are
 given `-c core.fsmonitor=false -c core.hooksPath=<null>`
 (`SAFE_GIT_OPTIONS`), because git runs both for commands that only read.
 Run on Docker Desktop on Windows (2026-11-29): a container was refused
 each of a loop file, a custom gate, `.mcp.json`, `git config` and a git
 hook, committed its own work, and its new `.claude/settings.json` was
 named afterwards; a repository whose configuration ran a program on a
-plain `git status` ran nothing under looprig's calls.
+plain `git status` ran nothing under lilcaddie's calls.
 
 **The image is chosen, not whatever is newest.** Each harness is installed
 at an exact version (`SANDBOX_HARNESS_VERSIONS`) with `npm install
@@ -1175,9 +1175,9 @@ are upgraded to it and `git` is installed from it. It is later than the
 registry's instant on purpose, since what Debian serves is signed and is
 mostly security fixes. npm itself is replaced by `SANDBOX_NPM_VERSION`,
 installed with no scripts run. npm runs as the image's
-unprivileged user, into `/opt/harness` and `/opt/looprig`, which are made
+unprivileged user, into `/opt/harness` and `/opt/lilcaddie`, which are made
 root's afterwards. `sandbox build` records the image's identity
-(`recordBuiltImage`, `sandbox-built.json` in the person's looprig
+(`recordBuiltImage`, `sandbox-built.json` in the person's lilcaddie
 directory); `builtImage` in the CLI starts every container from that
 identity and refuses a tag that leads elsewhere. Built once this way with
 Claude Code (2026-11-29): it reported the pinned version, ran as `node`,
@@ -1208,7 +1208,7 @@ runs git. Only Claude Code's updater is known to honour the switch.
 
 ### Rust
 
-Rust would not make looprig faster where it spends time. A loop iteration is
+Rust would not make lilcaddie faster where it spends time. A loop iteration is
 dominated by model calls and gate commands such as test suites — seconds to
 minutes. The framework's own work is milliseconds, and SQLite is already native
 code.
@@ -1216,7 +1216,7 @@ code.
 There is exactly one latency-critical path: a hook that runs **per tool call**,
 because each call spawns a process. That path now exists and has been
 measured (§8): Node alone starts in about **50 ms** on the development
-machine, and a looprig hook takes about **510 ms** unbundled, or about
+machine, and a lilcaddie hook takes about **510 ms** unbundled, or about
 **120 ms** now that the CLI is bundled into one file.
 
 So the first fix was bundling, not Rust: it is a build step and recovered
@@ -1243,29 +1243,29 @@ the measured problem.
 
 ## 11. Packages and port order
 
-| Package                                        | Contents                                                                                                                                                                                                                                                                                                                                                                  | Status   |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `@looprig/shared`                              | errors, hashing, canonical JSON, globbing, ids, env registry                                                                                                                                                                                                                                                                                                              | BUILT    |
-| `@looprig/core` — store                        | Drizzle schema, migrations, ledger                                                                                                                                                                                                                                                                                                                                        | BUILT    |
-| `@looprig/core` — loops                        | definitions, gates, policy                                                                                                                                                                                                                                                                                                                                                | BUILT    |
-| `@looprig/core` — engine                       | runs, phases, cursor, evidence, outputs, decisions, approval                                                                                                                                                                                                                                                                                                              | BUILT    |
-| `@looprig/core` — orchestrator                 | route conditions, selection, epochs, hop budget                                                                                                                                                                                                                                                                                                                           | BUILT    |
-| `@looprig/core` — memory, artifacts            | memory, template language, rendering, verification                                                                                                                                                                                                                                                                                                                        | BUILT    |
-| `@looprig/core` — project                      | loading and validating `.looprig/*.json`                                                                                                                                                                                                                                                                                                                                  | BUILT    |
-| `@looprig/core` — custom gates                 | gates loaded from `.looprig/gates/*.mjs`                                                                                                                                                                                                                                                                                                                                  | BUILT    |
-| `@looprig/core` — code map                     | tree-sitter index of the source tree: symbols, references, affected files                                                                                                                                                                                                                                                                                                 | BUILT    |
-| `@looprig/core` — profile, activity            | what a session is told about the application; the record of every tool call and command                                                                                                                                                                                                                                                                                   | BUILT    |
-| `@looprig/core` — rest                         | run leases                                                                                                                                                                                                                                                                                                                                                                | DESIGNED |
-| `@looprig/harness`                             | hook adapters, hook and MCP settings, flows, setup, `agents.toml` commands, context files                                                                                                                                                                                                                                                                                 | BUILT    |
-| `sync` (in `@looprig/harness`)                 | skills and commands written out per harness, with a lockfile                                                                                                                                                                                                                                                                                                              | BUILT    |
-| `@looprig/mcp` (`apps/mcp`)                    | MCP server over stdio                                                                                                                                                                                                                                                                                                                                                     | BUILT    |
-| `looprig` (`apps/cli`)                         | commands, including human-only approval                                                                                                                                                                                                                                                                                                                                   | BUILT    |
-| `@looprig/viewer`                              | `looprig view`: a local, read-only web page of runs, decisions, prompts, activity and token use                                                                                                                                                                                                                                                                           | BUILT    |
-| `@looprig/testing`                             | mechanical helpers shared by the test suites (private)                                                                                                                                                                                                                                                                                                                    | BUILT    |
-| hub (in `@looprig/core`)                       | `looprig hub`: records agents' messages in the ledger and hands each at once to its subscribers, over a named pipe or Unix socket. A harness session is handed its messages by its hooks, which read the ledger, not the hub; that has not been run in a harness                                                                                                          | BUILT    |
-| A2A server (in `@looprig/core`, entry `./a2a`) | `looprig a2a`: each agent reachable over the Agent2Agent protocol (v1.0, JSON-RPC, `@a2a-js/sdk`) on loopback with a token; no outside agent has called it                                                                                                                                                                                                                | BUILT    |
-| autonomous driver                              | `looprig run` (human-only) starts the sandbox on a copy with `looprig drive` in it: a harness started round after round in its ask-nothing mode, the gates judged by looprig after each (`packages/core/src/project/drive.ts`, `packages/harness/src/driver.ts`). It has driven Claude Code through two small loops in a real container; no other harness has been driven | BUILT    |
-| sandbox                                        | `looprig sandbox`: Docker image and runner; the MCP server in it used by Claude Code once; Claude Code has worked inside it, and no other harness has                                                                                                                                                                                                                     | BUILT    |
+| Package                                          | Contents                                                                                                                                                                                                                                                                                                                                                                        | Status   |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `@lilcaddie/shared`                              | errors, hashing, canonical JSON, globbing, ids, env registry                                                                                                                                                                                                                                                                                                                    | BUILT    |
+| `@lilcaddie/core` — store                        | Drizzle schema, migrations, ledger                                                                                                                                                                                                                                                                                                                                              | BUILT    |
+| `@lilcaddie/core` — loops                        | definitions, gates, policy                                                                                                                                                                                                                                                                                                                                                      | BUILT    |
+| `@lilcaddie/core` — engine                       | runs, phases, cursor, evidence, outputs, decisions, approval                                                                                                                                                                                                                                                                                                                    | BUILT    |
+| `@lilcaddie/core` — orchestrator                 | route conditions, selection, epochs, hop budget                                                                                                                                                                                                                                                                                                                                 | BUILT    |
+| `@lilcaddie/core` — memory, artifacts            | memory, template language, rendering, verification                                                                                                                                                                                                                                                                                                                              | BUILT    |
+| `@lilcaddie/core` — project                      | loading and validating `.lilcaddie/*.json`                                                                                                                                                                                                                                                                                                                                      | BUILT    |
+| `@lilcaddie/core` — custom gates                 | gates loaded from `.lilcaddie/gates/*.mjs`                                                                                                                                                                                                                                                                                                                                      | BUILT    |
+| `@lilcaddie/core` — code map                     | tree-sitter index of the source tree: symbols, references, affected files                                                                                                                                                                                                                                                                                                       | BUILT    |
+| `@lilcaddie/core` — profile, activity            | what a session is told about the application; the record of every tool call and command                                                                                                                                                                                                                                                                                         | BUILT    |
+| `@lilcaddie/core` — rest                         | run leases                                                                                                                                                                                                                                                                                                                                                                      | DESIGNED |
+| `@lilcaddie/harness`                             | hook adapters, hook and MCP settings, flows, setup, `agents.toml` commands, context files                                                                                                                                                                                                                                                                                       | BUILT    |
+| `sync` (in `@lilcaddie/harness`)                 | skills and commands written out per harness, with a lockfile                                                                                                                                                                                                                                                                                                                    | BUILT    |
+| `@lilcaddie/mcp` (`apps/mcp`)                    | MCP server over stdio                                                                                                                                                                                                                                                                                                                                                           | BUILT    |
+| `lilcaddie` (`apps/cli`)                         | commands, including human-only approval                                                                                                                                                                                                                                                                                                                                         | BUILT    |
+| `@lilcaddie/viewer`                              | `lilcaddie view`: a local, read-only web page of runs, decisions, prompts, activity and token use                                                                                                                                                                                                                                                                               | BUILT    |
+| `@lilcaddie/testing`                             | mechanical helpers shared by the test suites (private)                                                                                                                                                                                                                                                                                                                          | BUILT    |
+| hub (in `@lilcaddie/core`)                       | `lilcaddie hub`: records agents' messages in the ledger and hands each at once to its subscribers, over a named pipe or Unix socket. A harness session is handed its messages by its hooks, which read the ledger, not the hub; that has not been run in a harness                                                                                                              | BUILT    |
+| A2A server (in `@lilcaddie/core`, entry `./a2a`) | `lilcaddie a2a`: each agent reachable over the Agent2Agent protocol (v1.0, JSON-RPC, `@a2a-js/sdk`) on loopback with a token; no outside agent has called it                                                                                                                                                                                                                    | BUILT    |
+| autonomous driver                                | `lilcaddie run` (human-only) starts the sandbox on a copy with `lilcaddie drive` in it: a harness started round after round in its ask-nothing mode, the gates judged by lilcaddie after each (`packages/core/src/project/drive.ts`, `packages/harness/src/driver.ts`). It has driven Claude Code through two small loops in a real container; no other harness has been driven | BUILT    |
+| sandbox                                          | `lilcaddie sandbox`: Docker image and runner; the MCP server in it used by Claude Code once; Claude Code has worked inside it, and no other harness has                                                                                                                                                                                                                         | BUILT    |
 
 Suggested order, each step ending green before the next begins: loops and
 gates → policy → engine and cursor → orchestrator → memory and artifacts → MCP

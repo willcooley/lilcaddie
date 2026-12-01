@@ -7,8 +7,8 @@ import {
   type LimitReading,
   type LimitStanding,
   type LimitWindow,
-} from '@looprig/core';
-import {userHome, type HarnessId} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {userHome, type HarnessId} from '@lilcaddie/shared';
 
 const MAX_TRANSCRIPTS = 4000;
 const CHUNK_BYTES = 4 * 1024 * 1024;

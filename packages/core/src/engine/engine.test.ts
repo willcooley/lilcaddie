@@ -7,11 +7,11 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   ENV,
   errorChain,
-  isLooprigError,
+  isLilCaddieError,
   type ErrorCode,
   type RunId,
-} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
 import type {GateRegistry} from '../loop/gates.js';
@@ -41,10 +41,10 @@ const switchGate = (name: string) => ({
 });
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-engine-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-engine-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
   open = {};
-  clearLooprigEnv();
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -80,7 +80,7 @@ async function codeOf(action: () => unknown): Promise<ErrorCode | undefined> {
   try {
     await action();
   } catch (error) {
-    return isLooprigError(error) ? error.code : undefined;
+    return isLilCaddieError(error) ? error.code : undefined;
   }
   return undefined;
 }

@@ -4,9 +4,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {PROMPT_ACTIVITY, TOKENS_ACTIVITY, openProject} from '@looprig/core';
-import {isLooprigError} from '@looprig/shared';
-import {allowLongTests, stubFetchHeaders, writeFixture} from '@looprig/testing';
+import {PROMPT_ACTIVITY, TOKENS_ACTIVITY, openProject} from '@lilcaddie/core';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  stubFetchHeaders,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {
   API,
@@ -26,7 +30,7 @@ let assets: string;
 let viewer: Viewer | undefined;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-viewer-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-viewer-'));
   assets = path.join(root, 'page');
   writeFixture(root, 'page/index.html', '<!doctype html><title>page</title>');
   writeFixture(root, 'page/app.js', 'export {};');
@@ -34,7 +38,7 @@ beforeEach(() => {
   writeFixture(root, 'page/fonts/overpass-latin-400-normal.woff2', 'font');
   writeFixture(root, 'page/manifest.webmanifest', '{"name":"page"}');
   writeFixture(root, 'page/icon.svg', '<svg/>');
-  writeFixture(root, '.looprig/loops/bugfix.json', {
+  writeFixture(root, '.lilcaddie/loops/bugfix.json', {
     name: 'bugfix',
     description: 'Reproduce, then fix.',
     phases: [
@@ -51,7 +55,7 @@ beforeEach(() => {
       },
     ],
   });
-  writeFixture(root, '.looprig/loops/idle.json', {
+  writeFixture(root, '.lilcaddie/loops/idle.json', {
     name: 'idle',
     phases: [{id: 'only'}],
   });
@@ -121,7 +125,7 @@ describe('the viewer', () => {
   it('lists every workflow the project defines, run or not', async () => {
     const {url} = await start();
     const state = await getState(url);
-    expect(fs.existsSync(path.join(root, '.looprig', 'state'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
 
     expect(state.project).toBe(path.basename(root));
     expect(state.runs).toEqual([]);
@@ -356,7 +360,7 @@ describe('the viewer', () => {
     for (const outside of [
       'fonts/some-other-font.woff2',
       'fonts/LICENSE-overpass.txt',
-      '.looprig/loops/bugfix.json',
+      '.lilcaddie/loops/bugfix.json',
       '..%2f..%2fpackage.json',
     ]) {
       expect((await fetch(`${url}${outside}`)).status).toBe(404);
@@ -375,7 +379,7 @@ describe('the viewer', () => {
     expect(icon.headers.get('content-type')).toBe('image/svg+xml');
   });
 
-  it('gives the last day as the page `looprig report` prints', async () => {
+  it('gives the last day as the page `lilcaddie report` prints', async () => {
     const {url} = await start();
     await runBugfix();
 
@@ -384,7 +388,7 @@ describe('the viewer', () => {
     const report = reportSchema.parse(await response.json());
 
     expect(report.hours).toBe(24);
-    expect(report.text).toContain('looprig report');
+    expect(report.text).toContain('lilcaddie report');
   });
 
   it('is read-only: anything but GET is refused', async () => {
@@ -477,11 +481,11 @@ describe('the viewer', () => {
       return (opened.headers['set-cookie'] ?? [])[0] ?? '';
     };
     expect(await cookieFor('box.tailnet.ts.net')).toBe(
-      `looprig_viewer_${port}=${key}; HttpOnly; SameSite=Strict; Path=/; Secure`
+      `lilcaddie_viewer_${port}=${key}; HttpOnly; SameSite=Strict; Path=/; Secure`
     );
     for (const host of ['box.lan:8080', `127.0.0.1:${port}`]) {
       expect(await cookieFor(host), host).toBe(
-        `looprig_viewer_${port}=${key}; HttpOnly; SameSite=Strict; Path=/`
+        `lilcaddie_viewer_${port}=${key}; HttpOnly; SameSite=Strict; Path=/`
       );
     }
   });
@@ -507,7 +511,7 @@ describe('the viewer', () => {
     );
     opened.resume();
     expect(opened.headers['set-cookie']).toEqual([
-      `looprig_viewer_${port}=${kept}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
+      `lilcaddie_viewer_${port}=${kept}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
     ]);
   });
 
@@ -530,8 +534,8 @@ describe('the viewer', () => {
     }
     for (const headers of [
       {host, authorization: `Bearer ${'0'.repeat(64)}`},
-      {host, cookie: `looprig_viewer_${port}=${'0'.repeat(64)}`},
-      {host, cookie: `looprig_viewer_${port + 1}=${key}`},
+      {host, cookie: `lilcaddie_viewer_${port}=${'0'.repeat(64)}`},
+      {host, cookie: `lilcaddie_viewer_${port + 1}=${key}`},
     ]) {
       const refused = await rawRequest(port, {path: '/api/state', headers});
       expect(refused.status).toBe(401);
@@ -551,7 +555,7 @@ describe('the viewer', () => {
     expect(opened.headers.location).toBe('/');
     const [cookie] = opened.headers['set-cookie'] ?? [];
     expect(cookie).toBe(
-      `looprig_viewer_${port}=${key}; HttpOnly; SameSite=Strict; Path=/`
+      `lilcaddie_viewer_${port}=${key}; HttpOnly; SameSite=Strict; Path=/`
     );
     const withCookie = await rawRequest(port, {
       path: '/api/state',
@@ -589,27 +593,27 @@ describe('the viewer', () => {
 
   it('keeps answering after a request it could not serve', async () => {
     const {url} = await start();
-    writeFixture(root, '.looprig/loops/broken.json', '{not json');
+    writeFixture(root, '.lilcaddie/loops/broken.json', '{not json');
     const broken = await fetch(`${url}api/state`);
     expect(broken.status).toBe(500);
     expect(problemSchema.parse(await broken.json()).error).toContain(
       'broken.json'
     );
-    fs.rmSync(path.join(root, '.looprig/loops/broken.json'));
+    fs.rmSync(path.join(root, '.lilcaddie/loops/broken.json'));
     expect((await getState(url)).workflows).toHaveLength(2);
   });
 });
 
 describe('startViewer', () => {
   it('refuses to start where there is no project, and leaves nothing listening', async () => {
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-none-'));
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-none-'));
     try {
       const error: unknown = await startViewer({
         cwd: elsewhere,
         port: 0,
         assetsDir: assets,
       }).catch((thrown: unknown) => thrown);
-      expect(isLooprigError(error, 'E_NOT_INITIALIZED')).toBe(true);
+      expect(isLilCaddieError(error, 'E_NOT_INITIALIZED')).toBe(true);
     } finally {
       fs.rmSync(elsewhere, {recursive: true, force: true});
     }
@@ -622,7 +626,7 @@ describe('startViewer', () => {
         port,
         assetsDir: assets,
       }).catch((thrown: unknown) => thrown);
-      expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
     }
   });
 
@@ -641,7 +645,7 @@ describe('startViewer', () => {
         ...options,
       }).catch((thrown: unknown) => thrown);
       expect(
-        isLooprigError(error, 'E_INVALID_INPUT'),
+        isLilCaddieError(error, 'E_INVALID_INPUT'),
         JSON.stringify(options)
       ).toBe(true);
     }
@@ -654,7 +658,7 @@ describe('startViewer', () => {
       port: first.port,
       assetsDir: assets,
     }).catch((thrown: unknown) => thrown);
-    expect(isLooprigError(error, 'E_STORE')).toBe(true);
+    expect(isLilCaddieError(error, 'E_STORE')).toBe(true);
     expect(String(error)).toMatch(/already in use/);
     expect((await fetch(`${first.url}api/state`)).status).toBe(200);
   });

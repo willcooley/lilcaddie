@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import {describe, expect, it} from 'vitest';
 
 import {
-  LooprigError,
+  LilCaddieError,
   assertNever,
   canonicalJson,
   describeValue,
@@ -12,7 +12,7 @@ import {
   invariant,
   isIdOf,
   isInside,
-  isLooprigError,
+  isLilCaddieError,
   newId,
   parseId,
   sha256,
@@ -63,7 +63,7 @@ describe('canonicalJson', () => {
     expect(JSON.stringify({a: NaN})).toBe(JSON.stringify({a: null}));
     for (const value of [NaN, Infinity, -Infinity]) {
       const error = thrownBy(() => canonicalJson({score: [1, value]}));
-      expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
       expect(errorChain(error)).toContain(`${String(value)} at $.score[1]`);
     }
   });
@@ -71,10 +71,10 @@ describe('canonicalJson', () => {
   it('refuses a Map or a Set, which JSON would write as an empty object', () => {
     expect(JSON.stringify(new Map([['a', 1]]))).toBe('{}');
     const map = thrownBy(() => canonicalJson({seen: new Map([['a', 1]])}));
-    expect(isLooprigError(map, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(map, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(map)).toContain('A Map at $.seen');
     const set = thrownBy(() => canonicalJson([new Set([1])]));
-    expect(isLooprigError(set, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(set, 'E_INVALID_INPUT')).toBe(true);
     expect(errorChain(set)).toContain('A Set at $[0]');
   });
 
@@ -155,7 +155,7 @@ describe('ids', () => {
   });
 
   it('rejects untrusted input with an actionable error', () => {
-    expect(() => parseId('run', 'd_abc12345')).toThrow(LooprigError);
+    expect(() => parseId('run', 'd_abc12345')).toThrow(LilCaddieError);
     expect(() => parseId('run', "r_x'; drop table runs")).toThrow(
       /not a valid/
     );
@@ -165,14 +165,14 @@ describe('ids', () => {
 
 describe('errors', () => {
   it('appends the hint so agents see what to do next', () => {
-    const error = new LooprigError('No run.', {
+    const error = new LilCaddieError('No run.', {
       code: 'E_NOT_FOUND',
-      hint: 'Run `looprig start`.',
+      hint: 'Run `lilcaddie start`.',
     });
-    expect(error.message).toBe('No run.\n→ Run `looprig start`.');
-    expect(isLooprigError(error, 'E_NOT_FOUND')).toBe(true);
-    expect(isLooprigError(error, 'E_LEASED')).toBe(false);
-    expect(isLooprigError(new Error('x'))).toBe(false);
+    expect(error.message).toBe('No run.\n→ Run `lilcaddie start`.');
+    expect(isLilCaddieError(error, 'E_NOT_FOUND')).toBe(true);
+    expect(isLilCaddieError(error, 'E_LEASED')).toBe(false);
+    expect(isLilCaddieError(new Error('x'))).toBe(false);
   });
 
   it('invariant throws E_INVARIANT only when the condition is false', () => {
@@ -194,10 +194,10 @@ describe('errors', () => {
     expect(errorChain(undefined)).toBe('');
   });
 
-  it('errorCode reads system and looprig codes without casting', () => {
-    const enoent = thrownBy(() => fs.readFileSync('/no/such/looprig/file'));
+  it('errorCode reads system and lilcaddie codes without casting', () => {
+    const enoent = thrownBy(() => fs.readFileSync('/no/such/lilcaddie/file'));
     expect(errorCode(enoent)).toBe('ENOENT');
-    expect(errorCode(new LooprigError('x', {code: 'E_LEASED'}))).toBe(
+    expect(errorCode(new LilCaddieError('x', {code: 'E_LEASED'}))).toBe(
       'E_LEASED'
     );
     expect(errorCode(new Error('no code'))).toBeUndefined();

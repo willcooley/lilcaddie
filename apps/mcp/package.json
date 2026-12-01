@@ -1,12 +1,12 @@
 {
-  "name": "@looprig/mcp",
+  "name": "@lilcaddie/mcp",
   "version": "0.1.0",
   "private": true,
-  "description": "looprig MCP server: loop state, gates, routing and memory exposed to any MCP-capable agent harness over stdio.",
+  "description": "lilcaddie MCP server: loop state, gates, routing and memory exposed to any MCP-capable agent harness over stdio.",
   "type": "module",
   "license": "PolyForm-Shield-1.0.0",
   "bin": {
-    "looprig-mcp": "dist/bin.js"
+    "lilcaddie-mcp": "dist/bin.js"
   },
   "exports": {
     ".": {
@@ -24,19 +24,19 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "oxlint src && looprig-no-inline-config src",
+    "lint": "oxlint src && lilcaddie-no-inline-config src",
     "test": "vitest run"
   },
   "dependencies": {
-    "@looprig/core": "workspace:*",
-    "@looprig/shared": "workspace:*",
+    "@lilcaddie/core": "workspace:*",
+    "@lilcaddie/shared": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@looprig/oxlint-config": "workspace:*",
-    "@looprig/testing": "workspace:*",
-    "@looprig/typescript-config": "workspace:*",
+    "@lilcaddie/oxlint-config": "workspace:*",
+    "@lilcaddie/testing": "workspace:*",
+    "@lilcaddie/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",

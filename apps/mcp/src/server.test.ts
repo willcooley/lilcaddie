@@ -5,8 +5,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, type ActivityRow} from '@looprig/core';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {openProject, type ActivityRow} from '@lilcaddie/core';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {connectRecorded} from './serve.js';
 import {createMcpServer} from './server.js';
@@ -23,7 +27,7 @@ const write = (relative: string, content: unknown): void => {
 };
 
 function writeProject(): void {
-  write('.looprig/loops/triage.json', {
+  write('.lilcaddie/loops/triage.json', {
     name: 'triage',
     phases: [
       {
@@ -33,7 +37,7 @@ function writeProject(): void {
       },
     ],
   });
-  write('.looprig/loops/bugfix.json', {
+  write('.lilcaddie/loops/bugfix.json', {
     name: 'bugfix',
     phases: [
       {
@@ -48,7 +52,7 @@ function writeProject(): void {
       },
     ],
   });
-  write('.looprig/orchestrator.json', {
+  write('.lilcaddie/orchestrator.json', {
     routes: [
       {id: 'triage', when: {not: {run: 'triage'}}, to: 'triage'},
       {
@@ -61,12 +65,12 @@ function writeProject(): void {
       {id: 'finished', when: {run: 'bugfix', status: 'completed'}, to: '$done'},
     ],
   });
-  write('.looprig/artifacts/run-report.json', {
-    output: 'docs/looprig/{{run.id}}.md',
+  write('.lilcaddie/artifacts/run-report.json', {
+    output: 'docs/lilcaddie/{{run.id}}.md',
     template: 'run-report.md',
   });
   write(
-    '.looprig/artifacts/run-report.md',
+    '.lilcaddie/artifacts/run-report.md',
     '# {{loop.name}}\n{{#each evidence}}- {{kind}}: {{summary}}\n{{/each}}'
   );
 }
@@ -127,7 +131,7 @@ async function call(
 }
 
 beforeEach(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-mcp-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-mcp-'));
   openSessions = 0;
   warnings = [];
   writeProject();
@@ -261,7 +265,7 @@ describe('the code map, through tools', () => {
 
   it('says what the application is, from the manifests as they are now', async () => {
     write('package.json', {name: 'acme', scripts: {test: 'vitest run'}});
-    write('.looprig/loops/onboard.json', {
+    write('.lilcaddie/loops/onboard.json', {
       name: 'onboard',
       phases: [{id: 'write', gates: [{type: 'approval'}]}],
     });
@@ -404,9 +408,9 @@ describe('a whole piece of work, driven only through tools', () => {
     expect(finished.text).toMatch(/^completed:/);
     expect(finished.text).toMatch(/orchestrator: done/);
 
-    const [report] = fs.readdirSync(path.join(root, 'docs', 'looprig'));
+    const [report] = fs.readdirSync(path.join(root, 'docs', 'lilcaddie'));
     const body = fs.readFileSync(
-      path.join(root, 'docs', 'looprig', report ?? ''),
+      path.join(root, 'docs', 'lilcaddie', report ?? ''),
       'utf8'
     );
     expect(body).toContain('# bugfix');
@@ -466,7 +470,7 @@ describe('recording', () => {
   it('renders an artifact on request and reports when nothing changed', async () => {
     await call('loop_start', {loop: 'bugfix'});
     expect((await call('artifact_render', {name: 'run-report'})).text).toMatch(
-      /^Rendered: docs\/looprig\/r_/
+      /^Rendered: docs\/lilcaddie\/r_/
     );
     expect((await call('artifact_render', {name: 'run-report'})).text).toMatch(
       /^Unchanged: /
@@ -529,7 +533,7 @@ describe('errors are results the agent can act on', () => {
   });
 
   it('does not coerce an output: a number sent as text is refused', async () => {
-    write('.looprig/loops/count.json', {
+    write('.lilcaddie/loops/count.json', {
       name: 'count',
       phases: [{id: 'tick', outputs: {n: {type: 'number'}}}],
     });
@@ -579,13 +583,13 @@ describe('errors are results the agent can act on', () => {
   });
 
   it('reports a broken project definition instead of failing to answer', async () => {
-    write('.looprig/loops/broken.json', '{ "name": "broken", "phases": [ }');
+    write('.lilcaddie/loops/broken.json', '{ "name": "broken", "phases": [ }');
     const result = await call('loop_status');
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(
-      /\.looprig\/loops\/broken\.json: is not valid JSON/
+      /\.lilcaddie\/loops\/broken\.json: is not valid JSON/
     );
-    fs.rmSync(path.join(root, '.looprig/loops/broken.json'));
+    fs.rmSync(path.join(root, '.lilcaddie/loops/broken.json'));
     expect((await call('loop_status')).isError).toBe(false);
   });
 
@@ -670,9 +674,9 @@ describe('the activity record', () => {
   });
 
   it('records calls made while the project definitions are broken', async () => {
-    write('.looprig/loops/broken.json', '{ "name": ');
+    write('.lilcaddie/loops/broken.json', '{ "name": ');
     expect((await call('loop_status')).isError).toBe(true);
-    fs.rmSync(path.join(root, '.looprig/loops/broken.json'));
+    fs.rmSync(path.join(root, '.lilcaddie/loops/broken.json'));
     const [row] = recorded();
     expect(row).toMatchObject({
       name: 'loop_status',
@@ -682,7 +686,7 @@ describe('the activity record', () => {
   });
 
   it('answers the call and reports the problem when it cannot record', async () => {
-    const stateDir = path.join(root, '.looprig', 'state');
+    const stateDir = path.join(root, '.lilcaddie', 'state');
     fs.mkdirSync(stateDir, {recursive: true});
     fs.writeFileSync(
       path.join(stateDir, 'SANDBOX_ACTIVE'),
@@ -719,7 +723,7 @@ describe('the work queue, through the tools', () => {
   const idIn = (text: string): string => /w_[a-z0-9]+/.exec(text)?.[0] ?? '';
 
   beforeEach(() => {
-    clearLooprigEnv();
+    clearLilCaddieEnv();
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -793,7 +797,7 @@ describe('the work queue, through the tools', () => {
     const page = await call('insights_report', {hours: 6});
 
     expect(page.isError).not.toBe(true);
-    expect(page.text).toMatch(/^# looprig report: /);
+    expect(page.text).toMatch(/^# lilcaddie report: /);
     expect(page.text).toContain('The last 6 hours');
     expect(page.text).toContain('## Worth a look');
     expect(page.text).toContain('## Runs');

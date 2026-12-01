@@ -10,9 +10,13 @@ import {
   exposureRecordSchema,
   openProject,
   type ActivityRow,
-} from '@looprig/core';
-import {sha256} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+} from '@lilcaddie/core';
+import {sha256} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {handleHook} from './hooks.js';
 
@@ -23,9 +27,9 @@ let root: string;
 const INSTRUCTIONS = 'Create the file DONE.';
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-exposure-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/work.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-exposure-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/work.json', {
     name: 'work',
     phases: [
       {
@@ -165,7 +169,7 @@ describe('what the prompt hook sends along with a prompt', () => {
   });
 
   it('is nothing where there is no project, and the prompt goes ahead', async () => {
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-none-'));
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-none-'));
     try {
       const reply = await handleHook(
         'claude',

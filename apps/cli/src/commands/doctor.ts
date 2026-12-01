@@ -8,25 +8,25 @@ import {
   openRecord,
   resolveStoreFile,
   type Project,
-} from '@looprig/core';
+} from '@lilcaddie/core';
 import {
   detectHarnesses,
   findProgram,
-  hasLooprigHooks,
+  hasLilCaddieHooks,
   hasMcpEntry,
   hookConfig,
   installedHookCommand,
   mcpEntry,
   shownPath,
   type InstallScope,
-} from '@looprig/harness';
+} from '@lilcaddie/harness';
 import {
   MARKS,
   errorChain,
   firstLine,
   userHome,
   type HarnessId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {EXIT_ERROR, EXIT_OK, type CliIo, type Command} from '../command.js';
 import {printJson, wantsJson} from '../json.js';
@@ -46,7 +46,7 @@ function nodeFinding(): Finding {
     ? {verdict: 'ok', text: `Node ${process.versions.node}.`}
     : {
         verdict: 'problem',
-        text: `Node ${process.versions.node} is older than looprig needs.`,
+        text: `Node ${process.versions.node} is older than lilcaddie needs.`,
         fix: `Install Node ${NODE_MAJOR}.${NODE_MINOR} or newer.`,
       };
 }
@@ -110,7 +110,7 @@ function definitionFindings(project: Project): Finding[] {
     findings.push({
       verdict: 'note',
       text: `${approved.length === 1 ? `The "${approved[0] ?? ''}" loop waits` : `${approved.length} loops (${approved.join(', ')}) wait`} for a person's approval, and no approver is enrolled, so an approval is recorded unsigned: nothing proves a person gave it.`,
-      fix: 'looprig key init, then looprig key enroll  (a person runs them; give the key a passphrase)',
+      fix: 'lilcaddie key init, then lilcaddie key enroll  (a person runs them; give the key a passphrase)',
     });
   }
   const missing = [...needed].filter(
@@ -126,7 +126,7 @@ function definitionFindings(project: Project): Finding[] {
     findings.push({
       verdict: 'problem',
       text: `\`${program}\` is not installed, and a gate of the "${loop}" loop runs it. That gate cannot be judged, so a run that reaches it stops and waits for you.`,
-      fix: `Install ${program}, or change the command in ${PROJECT_DIR}/loops/ (a flow's: looprig flow install ${loop} --force --set <setting>="").`,
+      fix: `Install ${program}, or change the command in ${PROJECT_DIR}/loops/ (a flow's: lilcaddie flow install ${loop} --force --set <setting>="").`,
     });
   }
   return findings;
@@ -153,7 +153,7 @@ function recordFinding(root: string): Finding {
     return {
       verdict: 'problem',
       text: `The record cannot be opened: ${firstLine(errorChain(error), MAX_PROBLEM_CHARS)}`,
-      fix: 'Close whatever else has it open and try again. `looprig ledger verify` checks it once it opens.',
+      fix: 'Close whatever else has it open and try again. `lilcaddie ledger verify` checks it once it opens.',
     };
   }
 }
@@ -167,17 +167,17 @@ function holds(check: () => boolean): boolean {
 }
 
 function mcpFile(harness: HarnessId, scope: InstallScope): string {
-  return shownPath(scope, mcpEntry(harness, 'looprig-mcp', [], scope).file);
+  return shownPath(scope, mcpEntry(harness, 'lilcaddie-mcp', [], scope).file);
 }
 
 function launcherFinding(): Finding {
-  return findProgram('looprig') === null
+  return findProgram('lilcaddie') === null
     ? {
         verdict: 'note',
-        text: '`looprig` is not on your PATH, so it does not run by name. Settings that name it by its full path still work.',
-        fix: 'looprig install  (writes launchers to ~/.looprig/bin, and says how to put that on the PATH)',
+        text: '`lilcaddie` is not on your PATH, so it does not run by name. Settings that name it by its full path still work.',
+        fix: 'lilcaddie install  (writes launchers to ~/.lilcaddie/bin, and says how to put that on the PATH)',
       }
-    : {verdict: 'ok', text: '`looprig` is on your PATH.'};
+    : {verdict: 'ok', text: '`lilcaddie` is on your PATH.'};
 }
 
 function harnessFindings(root: string): Finding[] {
@@ -188,7 +188,7 @@ function harnessFindings(root: string): Finding[] {
       {
         verdict: 'note',
         text: 'No agent harness was found, in this repository or installed.',
-        fix: 'Install one (Claude Code, Codex, Gemini CLI or OpenCode), then run `looprig setup`.',
+        fix: 'Install one (Claude Code, Codex, Gemini CLI or OpenCode), then run `lilcaddie setup`.',
       },
     ];
   }
@@ -197,12 +197,12 @@ function harnessFindings(root: string): Finding[] {
     const mine = holds(() => hasMcpEntry(home, harness, 'user'));
     const here = holds(() => hasMcpEntry(root, harness, 'project'));
     const files = `${mcpFile(harness, 'user')} or ${mcpFile(harness, 'project')}`;
-    const myHooks = holds(() => hasLooprigHooks(home, harness));
-    const hooksHere = holds(() => hasLooprigHooks(root, harness));
+    const myHooks = holds(() => hasLilCaddieHooks(home, harness));
+    const hooksHere = holds(() => hasLilCaddieHooks(root, harness));
     const byName = (base: string): boolean =>
-      holds(() => installedHookCommand(base, harness) === 'looprig');
+      holds(() => installedHookCommand(base, harness) === 'lilcaddie');
     const unrunnable =
-      findProgram('looprig') === null
+      findProgram('lilcaddie') === null
         ? (
             [
               ['user', home],
@@ -214,7 +214,7 @@ function harnessFindings(root: string): Finding[] {
       mine || here
         ? {
             verdict: 'ok',
-            text: `${harness}: looprig's MCP server is in ${
+            text: `${harness}: lilcaddie's MCP server is in ${
               here
                 ? mcpFile(harness, 'project')
                 : `${mcpFile(harness, 'user')}, for every repository`
@@ -223,35 +223,35 @@ function harnessFindings(root: string): Finding[] {
         : usedHere
           ? {
               verdict: 'problem',
-              text: `${harness}: looprig's MCP server is not in ${files}, so an agent there has none of its tools.`,
-              fix: 'looprig setup',
+              text: `${harness}: lilcaddie's MCP server is not in ${files}, so an agent there has none of its tools.`,
+              fix: 'lilcaddie setup',
             }
           : {
               verdict: 'note',
-              text: `${harness} is installed, and is not connected to looprig: its MCP server is not in ${files}.`,
-              fix: 'looprig install',
+              text: `${harness} is installed, and is not connected to lilcaddie: its MCP server is not in ${files}.`,
+              fix: 'lilcaddie install',
             },
       unrunnable[0] !== undefined
         ? {
             verdict: 'problem',
-            text: `${harness}: looprig's hooks are in ${shownPath(unrunnable[0][0], hookConfig(harness, 'looprig')?.file ?? 'its settings')} and call \`looprig\` by name, which is not on your PATH. None of them runs: nothing sends an agent back when it stops early, and no prompt or token is recorded.`,
-            fix: `looprig hooks install ${harness}${unrunnable[0][0] === 'project' ? ' --project' : ''}  (a person runs it, not an agent; it rewrites them to run looprig by its full path)`,
+            text: `${harness}: lilcaddie's hooks are in ${shownPath(unrunnable[0][0], hookConfig(harness, 'lilcaddie')?.file ?? 'its settings')} and call \`lilcaddie\` by name, which is not on your PATH. None of them runs: nothing sends an agent back when it stops early, and no prompt or token is recorded.`,
+            fix: `lilcaddie hooks install ${harness}${unrunnable[0][0] === 'project' ? ' --project' : ''}  (a person runs it, not an agent; it rewrites them to run lilcaddie by its full path)`,
           }
         : myHooks && hooksHere
           ? {
               verdict: 'note',
-              text: `${harness}: looprig's hooks are in your own settings and in this repository's, so each runs twice here.`,
-              fix: `looprig hooks uninstall ${harness} --project  (a person runs it, not an agent)`,
+              text: `${harness}: lilcaddie's hooks are in your own settings and in this repository's, so each runs twice here.`,
+              fix: `lilcaddie hooks uninstall ${harness} --project  (a person runs it, not an agent)`,
             }
           : myHooks || hooksHere
             ? {
                 verdict: 'ok',
-                text: `${harness}: looprig's hooks are installed${hooksHere ? '' : ', in your own settings'}.`,
+                text: `${harness}: lilcaddie's hooks are installed${hooksHere ? '' : ', in your own settings'}.`,
               }
             : {
                 verdict: 'note',
-                text: `${harness}: looprig's hooks are not installed. Without them nothing stops an agent that stops early; the MCP tools still work.`,
-                fix: `looprig hooks install ${harness}  (a person runs it, not an agent)`,
+                text: `${harness}: lilcaddie's hooks are not installed. Without them nothing stops an agent that stops early; the MCP tools still work.`,
+                fix: `lilcaddie hooks install ${harness}  (a person runs it, not an agent)`,
               },
     ];
   });
@@ -267,8 +267,8 @@ function examine(io: CliIo, away: boolean): Finding[] {
       ...findings,
       {
         verdict: 'problem',
-        text: 'There is no looprig project here, or in any folder above.',
-        fix: 'looprig setup',
+        text: 'There is no lilcaddie project here, or in any folder above.',
+        fix: 'lilcaddie setup',
       },
       ...(away ? awayFindings(null) : []),
     ];
@@ -280,14 +280,14 @@ function examine(io: CliIo, away: boolean): Finding[] {
     findings.push({
       verdict: 'problem',
       text: `A definition is invalid, and nothing can start until it is fixed: ${firstLine(errorChain(error), MAX_PROBLEM_CHARS)}`,
-      fix: 'looprig validate  (lists every problem, with the line it is on)',
+      fix: 'lilcaddie validate  (lists every problem, with the line it is on)',
     });
   }
   findings.push(recordFinding(root));
   if (listGitWorktrees(root) === null) {
     findings.push({
       verdict: 'note',
-      text: 'This is not a git repository. Gates that ask what changed (`allow`, `protect`, evidence looprig saw "since your last edit") cannot be judged without one.',
+      text: 'This is not a git repository. Gates that ask what changed (`allow`, `protect`, evidence lilcaddie saw "since your last edit") cannot be judged without one.',
       fix: 'git init',
     });
   }
@@ -298,7 +298,7 @@ function examine(io: CliIo, away: boolean): Finding[] {
 
 export const DOCTOR_COMMANDS: Readonly<Record<string, Command>> = {
   doctor: {
-    usage: 'looprig doctor [--away]',
+    usage: 'lilcaddie doctor [--away]',
     summary:
       'Check this repository is set up to work, and say what to do about anything that is not. --away also checks what working from a phone rests on: notices, the viewer, a heartbeat, a way to approve.',
     options: {away: {type: 'boolean'}},

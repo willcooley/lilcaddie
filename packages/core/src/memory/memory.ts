@@ -12,7 +12,7 @@ import {
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   compileGlob,
   oneLine,
@@ -24,7 +24,7 @@ import {
   withoutSecrets,
   type MemoryId,
   type RunId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {appendEvent} from '../store/ledger.js';
 import {indexedFiles, memories, type MemoryRow} from '../store/schema.js';
@@ -271,17 +271,17 @@ export function retireMemory(
 ): {id: MemoryId; seq: number} {
   const row = tx.select().from(memories).where(eq(memories.id, id)).get();
   if (row === undefined) {
-    throw new LooprigError(`There is no memory ${id}.`, {
+    throw new LilCaddieError(`There is no memory ${id}.`, {
       code: 'E_NOT_FOUND',
-      hint: 'List them with `looprig memory list --all`.',
+      hint: 'List them with `lilcaddie memory list --all`.',
     });
   }
   if (row.retiredAt !== null || row.supersededBy !== null) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Memory ${id} is already ${row.retiredAt !== null ? 'retired' : `superseded by ${row.supersededBy ?? ''}`}: it is not recalled.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Nothing needs doing. `looprig memory list` shows the ones that are still recalled.',
+        hint: 'Nothing needs doing. `lilcaddie memory list` shows the ones that are still recalled.',
       }
     );
   }
@@ -334,7 +334,7 @@ export function recallMemories(
     if (options.scopes.length === 0) return [];
     for (const scope of options.scopes) {
       if (!scopeSchema.safeParse(scope).success) {
-        throw new LooprigError(`"${scope}" is not a memory scope.`, {
+        throw new LilCaddieError(`"${scope}" is not a memory scope.`, {
           code: 'E_INVALID_INPUT',
           hint: 'Use "repo", "loop:<name>" or "path:<glob>", or leave the scope out to search every scope.',
         });
@@ -392,7 +392,7 @@ export function recallByKeyPrefix(
   limit?: number
 ): Memory[] {
   if (!KEY_PATTERN.test(prefix)) {
-    throw new LooprigError(`"${prefix}" is not the start of a memory key.`, {
+    throw new LilCaddieError(`"${prefix}" is not the start of a memory key.`, {
       code: 'E_INVALID_INPUT',
       hint: 'A key is lowercase letters, digits and dashes, starting with a letter, e.g. "app-".',
     });

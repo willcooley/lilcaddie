@@ -1,4 +1,4 @@
-import type {Tone} from '@looprig/shared/theme';
+import type {Tone} from '@lilcaddie/shared/theme';
 import {useState, type ReactElement, type ReactNode} from 'react';
 
 import type {
@@ -950,7 +950,7 @@ export function TeachPage({
     <Page wide>
       <PageHeader
         title="Teach"
-        lead="A cheaper student model taught to match a stronger teacher: both scores on the same benchmark, every time looprig measured, and what was changed in the instructions to close the gap."
+        lead="A cheaper student model taught to match a stronger teacher: both scores on the same benchmark, every time lilcaddie measured, and what was changed in the instructions to close the gap."
       >
         {teach.runs.length > 1 && (
           <Filters
@@ -978,11 +978,11 @@ export function TeachPage({
       {run === undefined ? (
         <Section>
           <Empty title="No model has been taught here yet">
-            Install the flow with <Code>looprig flow install teach</Code>,
+            Install the flow with <Code>lilcaddie flow install teach</Code>,
             giving it the command that runs the teacher model and the one that
             runs the student. Then start a run on an instruction file:{' '}
-            <Code>looprig start teach --goal "&lt;the file&gt;"</Code>, or{' '}
-            <Code>/looprig-teach &lt;the file&gt;</Code> in your harness.
+            <Code>lilcaddie start teach --goal "&lt;the file&gt;"</Code>, or{' '}
+            <Code>/lilcaddie-teach &lt;the file&gt;</Code> in your harness.
           </Empty>
         </Section>
       ) : (

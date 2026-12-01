@@ -247,8 +247,8 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
             >
               {readings.length === 0 ? (
                 <p className="py-1 text-xs text-tertiary">
-                  No token readings for this run. looprig’s hooks record them at
-                  each prompt and each stop; Claude Code is the harness whose
+                  No token readings for this run. lilcaddie’s hooks record them
+                  at each prompt and each stop; Claude Code is the harness whose
                   transcript they can read.
                 </p>
               ) : (

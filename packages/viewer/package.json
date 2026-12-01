@@ -1,8 +1,8 @@
 {
-  "name": "@looprig/viewer",
+  "name": "@lilcaddie/viewer",
   "version": "0.1.0",
   "private": true,
-  "description": "looprig viewer: a local, read-only web page that shows loops in progress, their gates, and each run's ledger and activity, live.",
+  "description": "lilcaddie viewer: a local, read-only web page that shows loops in progress, their gates, and each run's ledger and activity, live.",
   "type": "module",
   "license": "PolyForm-Shield-1.0.0",
   "exports": {
@@ -22,19 +22,19 @@
     "build": "tsc -p tsconfig.build.json && node scripts/bundle_web.mjs",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "oxlint src && looprig-no-inline-config src",
+    "lint": "oxlint src && lilcaddie-no-inline-config src",
     "test": "vitest run",
     "docs:site": "node scripts/site_docs.mjs && node scripts/site_graph.mjs"
   },
   "dependencies": {
-    "@looprig/core": "workspace:*",
-    "@looprig/shared": "workspace:*",
+    "@lilcaddie/core": "workspace:*",
+    "@lilcaddie/shared": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@looprig/oxlint-config": "workspace:*",
-    "@looprig/testing": "workspace:*",
-    "@looprig/typescript-config": "workspace:*",
+    "@lilcaddie/oxlint-config": "workspace:*",
+    "@lilcaddie/testing": "workspace:*",
+    "@lilcaddie/typescript-config": "workspace:*",
     "@tailwindcss/cli": "4.3.5",
     "@types/node": "catalog:",
     "@types/react": "19.3.3",

@@ -6,7 +6,7 @@ and "what depends on this?" without reading the tree again.
 
 The idea comes from [graphify](https://github.com/Graphify-Labs/graphify):
 parse code locally with tree-sitter, cache by content hash, and say plainly
-which links are certain and which are guesses. looprig keeps the result in its
+which links are certain and which are guesses. lilcaddie keeps the result in its
 own SQLite store, not in files, and leaves out graphify's clustering, its
 model-written links and its viewer.
 
@@ -56,7 +56,7 @@ refreshCodeMap(context, {full})
   │ list files: git ls-files (tracked + untracked, not ignored),
   │             or a directory walk when there is no git
   │ keep those whose extension is a known language
-  │ (.looprig/ included: a project's gates are code; its state is not listed)
+  │ (.lilcaddie/ included: a project's gates are code; its state is not listed)
   ▼
   for each file ── size and mtime as recorded? ──► unchanged, not read
   │                        no

@@ -67,7 +67,7 @@ function parseNamingOptions(options) {
   for (const option of options) {
     if (!NAMING_SELECTORS.includes(option?.selector)) {
       throw new TypeError(
-        `looprig/naming-convention: unknown selector ${JSON.stringify(option?.selector)}. Use one of ${NAMING_SELECTORS.join(', ')}.`
+        `lilcaddie/naming-convention: unknown selector ${JSON.stringify(option?.selector)}. Use one of ${NAMING_SELECTORS.join(', ')}.`
       );
     }
     if (
@@ -76,7 +76,7 @@ function parseNamingOptions(options) {
       option.format.some(format => !NAMING_FORMATS.includes(format))
     ) {
       throw new TypeError(
-        `looprig/naming-convention: the format of ${option.selector} must be a list of ${NAMING_FORMATS.join(', ')}.`
+        `lilcaddie/naming-convention: the format of ${option.selector} must be a list of ${NAMING_FORMATS.join(', ')}.`
       );
     }
     bySelector.set(option.selector, option);
@@ -186,7 +186,7 @@ const restrictedSyntax = {
 };
 
 export const plugin = {
-  meta: {name: 'looprig'},
+  meta: {name: 'lilcaddie'},
   rules: {
     'naming-convention': namingConvention,
     'restricted-syntax': restrictedSyntax,

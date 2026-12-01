@@ -5,10 +5,10 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   stubHome,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {EXIT_NOT_YET, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -19,8 +19,8 @@ let root: string;
 let home: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-context-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-context-'));
+  clearLilCaddieEnv();
   home = stubHome();
 });
 
@@ -30,7 +30,7 @@ afterEach(() => {
   fs.rmSync(home, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 const write = (relative: string, content: unknown): void => {
   writeFixture(root, relative, content);
 };
@@ -53,76 +53,81 @@ describe('init', () => {
   it('points the feature flow’s test gates at the repository’s own test command', async () => {
     writeApplication();
 
-    const result = await looprig('init');
+    const result = await lilcaddie('init');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain(
       'Its test gates run `pnpm run test`, read from this repository’s manifests.'
     );
-    const loop = read('.looprig/loops/feature.json');
+    const loop = read('.lilcaddie/loops/feature.json');
     expect(loop).toContain('pnpm run test');
     expect(loop).not.toContain('npm test');
   });
 
   it('keeps the default, and says so, where no test command can be read', async () => {
-    const result = await looprig('init');
+    const result = await lilcaddie('init');
 
     expect(result.out).toContain(
       'Its test gates run `npm test`, the default, because no test command could be read from this repository.'
     );
-    expect(read('.looprig/loops/feature.json')).toContain('npm test');
+    expect(read('.lilcaddie/loops/feature.json')).toContain('npm test');
   });
 
   it('installs the onboard flow, with the gate that checks its notes', async () => {
-    await looprig('init');
+    await lilcaddie('init');
 
-    expect(exists('.looprig/loops/onboard.json')).toBe(true);
-    expect(exists('.looprig/gates/context-written.mjs')).toBe(true);
-    expect((await looprig('validate')).code).toBe(EXIT_OK);
+    expect(exists('.lilcaddie/loops/onboard.json')).toBe(true);
+    expect(exists('.lilcaddie/gates/context-written.mjs')).toBe(true);
+    expect((await lilcaddie('validate')).code).toBe(EXIT_OK);
   });
 });
 
 describe('setup', () => {
-  it('builds the profile, writes looprig’s block into the context file, and says to onboard', async () => {
+  it('builds the profile, writes lilcaddie’s block into the context file, and says to onboard', async () => {
     writeApplication();
     write('CLAUDE.md', '# Acme\n\nOur rules.\n');
 
-    const result = await looprig('setup', '--harness', 'claude', '--no-hooks');
+    const result = await lilcaddie(
+      'setup',
+      '--harness',
+      'claude',
+      '--no-hooks'
+    );
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain(
       '✓ Application profile: 2 package(s) and 2 command(s) read from the manifests; tests run with `pnpm run test`.'
     );
     expect(result.out).toContain(
-      '✓ CLAUDE.md: looprig’s block added at the end; the rest is as it was.'
+      '✓ CLAUDE.md: lilcaddie’s block added at the end; the rest is as it was.'
     );
     expect(result.out).toContain(
-      'First, have an agent record what this application is: /looprig-onboard in your harness'
+      'First, have an agent record what this application is: /lilcaddie-onboard in your harness'
     );
     const file = read('CLAUDE.md');
-    expect(file.startsWith('# Acme\n\nOur rules.\n\n<!-- looprig:begin')).toBe(
-      true
-    );
+    expect(
+      file.startsWith('# Acme\n\nOur rules.\n\n<!-- lilcaddie:begin')
+    ).toBe(true);
     expect(file).toContain('2. Call `app_context` before working on the code.');
     expect(file).toContain('- test: `pnpm run test`');
-    expect(exists('.claude/commands/looprig-onboard.md')).toBe(true);
+    expect(exists('.claude/commands/lilcaddie-onboard.md')).toBe(true);
   });
 
   it('a second run finds the block current and leaves the file as it is', async () => {
     writeApplication();
-    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    await lilcaddie('setup', '--harness', 'claude', '--no-hooks');
     const before = read('CLAUDE.md');
 
-    const again = await looprig('setup', '--harness', 'claude', '--no-hooks');
+    const again = await lilcaddie('setup', '--harness', 'claude', '--no-hooks');
 
-    expect(again.out).toContain('✓ CLAUDE.md: looprig’s block is current.');
+    expect(again.out).toContain('✓ CLAUDE.md: lilcaddie’s block is current.');
     expect(read('CLAUDE.md')).toBe(before);
   });
 
   it('--no-context-files leaves the context files alone', async () => {
     writeApplication();
 
-    const result = await looprig(
+    const result = await lilcaddie(
       'setup',
       '--harness',
       'codex',
@@ -136,7 +141,7 @@ describe('setup', () => {
   });
 
   it('--dry-run names the context files it would write, and writes none', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'setup',
       '--harness',
       'claude',
@@ -146,39 +151,51 @@ describe('setup', () => {
     );
 
     expect(result.out).toContain(
-      '· put looprig’s block into CLAUDE.md, GEMINI.md, leaving the rest of each file as it is'
+      '· put lilcaddie’s block into CLAUDE.md, GEMINI.md, leaving the rest of each file as it is'
     );
     expect(exists('CLAUDE.md')).toBe(false);
   });
 
   it('reports a context file with half a block, leaves it alone, and still finishes', async () => {
     writeApplication();
-    write('GEMINI.md', '# Notes\n\n<!-- looprig:begin -->\nhalf\n');
+    write('GEMINI.md', '# Notes\n\n<!-- lilcaddie:begin -->\nhalf\n');
 
-    const result = await looprig('setup', '--harness', 'gemini', '--no-hooks');
+    const result = await lilcaddie(
+      'setup',
+      '--harness',
+      'gemini',
+      '--no-hooks'
+    );
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain(
-      '· Context files not written: GEMINI.md: has one of looprig’s markers without the other.'
+      '· Context files not written: GEMINI.md: has one of lilcaddie’s markers without the other.'
     );
-    expect(read('GEMINI.md')).toBe('# Notes\n\n<!-- looprig:begin -->\nhalf\n');
+    expect(read('GEMINI.md')).toBe(
+      '# Notes\n\n<!-- lilcaddie:begin -->\nhalf\n'
+    );
     expect(result.out).toContain('Next:');
   });
 
   it('adds the onboard flow to a project that was made before it existed', async () => {
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
 
-    const result = await looprig('setup', '--harness', 'claude', '--no-hooks');
+    const result = await lilcaddie(
+      'setup',
+      '--harness',
+      'claude',
+      '--no-hooks'
+    );
 
     expect(result.out).toContain('✓ Flow "onboard" added');
-    expect(exists('.looprig/loops/onboard.json')).toBe(true);
+    expect(exists('.lilcaddie/loops/onboard.json')).toBe(true);
   });
 });
 
 describe('update', () => {
   it('rebuilds the profile and the block when the repository’s commands change', async () => {
     writeApplication();
-    await looprig('setup', '--harness', 'claude', '--no-hooks');
+    await lilcaddie('setup', '--harness', 'claude', '--no-hooks');
 
     write('package.json', {
       name: 'acme',
@@ -188,34 +205,34 @@ describe('update', () => {
     const file = path.join(root, 'package.json');
     const stat = fs.statSync(file);
     fs.utimesSync(file, stat.atime, new Date(stat.mtimeMs + 5000));
-    const result = await looprig('update');
+    const result = await lilcaddie('update');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain(
-      '✓ CLAUDE.md: looprig’s block brought up to date; the rest is as it was.'
+      '✓ CLAUDE.md: lilcaddie’s block brought up to date; the rest is as it was.'
     );
     expect(read('CLAUDE.md')).toContain('- lint: `pnpm run lint`');
   });
 
-  it('adds the onboard flow and the block to a project set up by an earlier looprig', async () => {
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+  it('adds the onboard flow and the block to a project set up by an earlier lilcaddie', async () => {
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
     write('.claude/settings.json', {});
 
-    const result = await looprig('update');
+    const result = await lilcaddie('update');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain('✓ Flow "onboard" added');
     expect(result.out).toContain(
-      '✓ CLAUDE.md: created, holding looprig’s block.'
+      '✓ CLAUDE.md: created, holding lilcaddie’s block.'
     );
-    expect(result.out).toContain('/looprig-onboard in your harness');
+    expect(result.out).toContain('/lilcaddie-onboard in your harness');
   });
 
   it('--no-context-files leaves the context files alone', async () => {
-    write('.looprig/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
     write('.claude/settings.json', {});
 
-    await looprig('update', '--no-context-files');
+    await lilcaddie('update', '--no-context-files');
 
     expect(exists('CLAUDE.md')).toBe(false);
   });
@@ -231,36 +248,38 @@ describe('sync', () => {
     const file = path.join(root, 'package.json');
     const stat = fs.statSync(file);
     fs.utimesSync(file, stat.atime, new Date(stat.mtimeMs + 5000));
-    await looprig('index');
+    await lilcaddie('index');
   }
 
   it('--check reports a block that no longer matches the commands, and sync brings it into line', async () => {
     writeApplication();
-    await looprig('setup', '--harness', 'claude', '--no-hooks');
-    expect((await looprig('sync', '--check')).out).toContain(
-      '✓ CLAUDE.md — looprig’s block in sync'
+    await lilcaddie('setup', '--harness', 'claude', '--no-hooks');
+    expect((await lilcaddie('sync', '--check')).out).toContain(
+      '✓ CLAUDE.md — lilcaddie’s block in sync'
     );
     await addLintScript();
 
-    const stale = await looprig('sync', '--check');
+    const stale = await lilcaddie('sync', '--check');
 
     expect(stale.code).toBe(EXIT_NOT_YET);
-    expect(stale.out).toContain('✗ CLAUDE.md — looprig’s block is out of date');
+    expect(stale.out).toContain(
+      '✗ CLAUDE.md — lilcaddie’s block is out of date'
+    );
     expect(read('CLAUDE.md')).not.toContain('- lint:');
 
-    const applied = await looprig('sync');
+    const applied = await lilcaddie('sync');
 
     expect(applied.code).toBe(EXIT_OK);
-    expect(applied.out).toContain('· CLAUDE.md — looprig’s block updated');
+    expect(applied.out).toContain('· CLAUDE.md — lilcaddie’s block updated');
     expect(applied.out).not.toContain('Already in sync.');
     expect(read('CLAUDE.md')).toContain('- lint: `pnpm run lint`');
-    expect((await looprig('sync', '--check')).code).toBe(EXIT_OK);
+    expect((await lilcaddie('sync', '--check')).code).toBe(EXIT_OK);
   });
 
   it('never puts a block into a context file that has none', async () => {
     writeApplication();
     write('AGENTS.md', '# Rules\n');
-    await looprig(
+    await lilcaddie(
       'setup',
       '--harness',
       'codex',
@@ -268,8 +287,8 @@ describe('sync', () => {
       '--no-context-files'
     );
 
-    const checked = await looprig('sync', '--check');
-    await looprig('sync');
+    const checked = await lilcaddie('sync', '--check');
+    await lilcaddie('sync');
 
     expect(checked.code).toBe(EXIT_OK);
     expect(checked.out).not.toContain('AGENTS.md');
@@ -280,10 +299,10 @@ describe('sync', () => {
 
 describe('context', () => {
   it('prints what is known about the application, read as it is now', async () => {
-    await looprig('init');
+    await lilcaddie('init');
     writeApplication();
 
-    const result = await looprig('context');
+    const result = await lilcaddie('context');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toContain('# Application context — acme');
@@ -295,11 +314,11 @@ describe('context', () => {
   });
 
   it('status says what the application is once the profile is built', async () => {
-    await looprig('init');
+    await lilcaddie('init');
     writeApplication();
-    await looprig('index');
+    await lilcaddie('index');
 
-    const status = await looprig('status');
+    const status = await lilcaddie('status');
 
     expect(status.out).toContain('## This application');
     expect(status.out).toContain(

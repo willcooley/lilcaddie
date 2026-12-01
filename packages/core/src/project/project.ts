@@ -3,13 +3,13 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   assertNever,
   errorChain,
   isDirectory,
   isInside,
   stripBom,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {
   parseArtifactTemplate,
@@ -150,16 +150,19 @@ function readJson(file: string, label: string): unknown {
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (error) {
-    throw new LooprigError(`${label}: cannot be read (${errorChain(error)}).`, {
-      code: 'E_INVALID_DEFINITION',
-      hint: 'Check that the file exists and is readable.',
-      cause: error,
-    });
+    throw new LilCaddieError(
+      `${label}: cannot be read (${errorChain(error)}).`,
+      {
+        code: 'E_INVALID_DEFINITION',
+        hint: 'Check that the file exists and is readable.',
+        cause: error,
+      }
+    );
   }
   try {
     return JSON.parse(stripBom(text)) as unknown;
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${label}: is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_DEFINITION',
@@ -171,7 +174,7 @@ function readJson(file: string, label: string): unknown {
 }
 
 function invalid(label: string, error: z.ZodError, hint: string): never {
-  throw new LooprigError(`${label}: is invalid.\n${z.prettifyError(error)}`, {
+  throw new LilCaddieError(`${label}: is invalid.\n${z.prettifyError(error)}`, {
     code: 'E_INVALID_DEFINITION',
     hint,
   });
@@ -182,17 +185,20 @@ function loadLoop(file: string, label: string): Loop {
   try {
     text = stripBom(fs.readFileSync(file, 'utf8'));
   } catch (error) {
-    throw new LooprigError(`${label}: cannot be read (${errorChain(error)}).`, {
-      code: 'E_INVALID_DEFINITION',
-      hint: 'Check that the file exists and is readable.',
-      cause: error,
-    });
+    throw new LilCaddieError(
+      `${label}: cannot be read (${errorChain(error)}).`,
+      {
+        code: 'E_INVALID_DEFINITION',
+        hint: 'Check that the file exists and is readable.',
+        cause: error,
+      }
+    );
   }
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${label}: is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_DEFINITION',
@@ -212,7 +218,7 @@ function loadLoops(directory: string): Map<string, Loop> {
     const loop = loadLoop(path.join(loopsDir, name), label);
     const existing = loops.get(loop.name);
     if (existing !== undefined) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `${label}: defines loop "${loop.name}", which ${existing.source} already defines.`,
         {
           code: 'E_INVALID_DEFINITION',
@@ -243,7 +249,7 @@ function loadArtifacts(directory: string): Map<string, ArtifactTemplate> {
     }
     const claimedBy = outputs.get(parsed.data.output);
     if (claimedBy !== undefined) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `${label}: writes to "${parsed.data.output}", which ${claimedBy} already writes to.`,
         {
           code: 'E_INVALID_DEFINITION',
@@ -254,7 +260,7 @@ function loadArtifacts(directory: string): Map<string, ArtifactTemplate> {
     outputs.set(parsed.data.output, label);
     const bodyFile = path.resolve(artifactsDir, parsed.data.template);
     if (!isInside(artifactsDir, bodyFile)) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `${label}: template "${parsed.data.template}" is outside ${PROJECT_DIR}/artifacts/.`,
         {
           code: 'E_INVALID_DEFINITION',
@@ -266,7 +272,7 @@ function loadArtifacts(directory: string): Map<string, ArtifactTemplate> {
     try {
       body = stripBom(fs.readFileSync(bodyFile, 'utf8'));
     } catch (error) {
-      throw new LooprigError(
+      throw new LilCaddieError(
         `${label}: template "${parsed.data.template}" cannot be read (${errorChain(error)}).`,
         {
           code: 'E_INVALID_DEFINITION',

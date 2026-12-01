@@ -16,13 +16,13 @@ function json(value: unknown): string {
 export const EXAMPLES: DocSection = {
   id: 'examples',
   title: 'Custom loop examples',
-  lead: 'Loops you can copy into `.looprig/loops/`, from the smallest to one that routes between others. Each is complete, and each is checked against looprig’s own schema.',
+  lead: 'Loops you can copy into `.lilcaddie/loops/`, from the smallest to one that routes between others. Each is complete, and each is checked against lilcaddie’s own schema.',
   topics: [
     topic(
       'examples-anatomy',
       'What a loop file is',
       text(
-        'A loop is one JSON file in `.looprig/loops/`. It is data, never code, and it is checked strictly: an unknown key is an error, so a typo such as `gate` for `gates` is reported instead of producing a phase with no exit checks.'
+        'A loop is one JSON file in `.lilcaddie/loops/`. It is data, never code, and it is checked strictly: an unknown key is an error, so a typo such as `gate` for `gates` is reported instead of producing a phase with no exit checks.'
       ),
       table(
         ['Phase field', 'Meaning'],
@@ -71,12 +71,12 @@ export const EXAMPLES: DocSection = {
         [
           '`evidence`',
           '`{"type": "evidence", "kind": "test-run", "observed": true}`',
-          'looprig itself saw that run pass, since the last edit',
+          'lilcaddie itself saw that run pass, since the last edit',
         ],
         [
           '`approval`',
           '`{"type": "approval"}`',
-          'A person ran `looprig approve`',
+          'A person ran `lilcaddie approve`',
         ],
         [
           '`artifact`',
@@ -86,7 +86,7 @@ export const EXAMPLES: DocSection = {
         [
           '`custom`',
           '`{"type": "custom", "name": "my-gate"}`',
-          'Your own check in `.looprig/gates/my-gate.mjs` says so',
+          'Your own check in `.lilcaddie/gates/my-gate.mjs` says so',
         ],
         [
           '`output`',
@@ -111,23 +111,23 @@ export const EXAMPLES: DocSection = {
       code(
         'sh',
         [
-          'looprig validate',
-          'looprig start <name> --goal "<what you want>"',
+          'lilcaddie validate',
+          'lilcaddie start <name> --goal "<what you want>"',
         ].join('\n')
       ),
       note(
-        'To get a starting point instead of a blank file: `looprig flow new <name>` writes a three-phase loop, a skill and a command to edit, and `/looprig-create` in your harness designs one with you and writes it once you agree.'
+        'To get a starting point instead of a blank file: `lilcaddie flow new <name>` writes a three-phase loop, a skill and a command to edit, and `/lilcaddie-create` in your harness designs one with you and writes it once you agree.'
       )
     ),
     topic(
       'examples-smallest',
       'The smallest loop',
       text(
-        'One phase, finished when a piece of evidence has been recorded. This is the example loop `looprig init` writes; it is enough to see the whole model work.'
+        'One phase, finished when a piece of evidence has been recorded. This is the example loop `lilcaddie init` writes; it is enough to see the whole model work.'
       ),
       definition(
         'loop',
-        '.looprig/loops/example.json',
+        '.lilcaddie/loops/example.json',
         json({
           name: 'example',
           description: 'One phase: do something and say what you saw.',
@@ -150,7 +150,7 @@ export const EXAMPLES: DocSection = {
       ),
       definition(
         'loop',
-        '.looprig/loops/bugfix.json',
+        '.lilcaddie/loops/bugfix.json',
         json({
           name: 'bugfix',
           description: 'Reproduce a bug, fix it, prove it.',
@@ -182,7 +182,7 @@ export const EXAMPLES: DocSection = {
       ),
       code(
         'sh',
-        'looprig start bugfix --goal "Login fails for emails with a plus sign"'
+        'lilcaddie start bugfix --goal "Login fails for emails with a plus sign"'
       )
     ),
     topic(
@@ -193,7 +193,7 @@ export const EXAMPLES: DocSection = {
       ),
       definition(
         'loop',
-        '.looprig/loops/change.json',
+        '.lilcaddie/loops/change.json',
         json({
           name: 'change',
           description: 'Plan a change, make it, prove it, and get it approved.',
@@ -246,7 +246,7 @@ export const EXAMPLES: DocSection = {
       ),
       definition(
         'loop',
-        '.looprig/loops/docs.json',
+        '.lilcaddie/loops/docs.json',
         json({
           name: 'docs',
           description:
@@ -279,11 +279,11 @@ export const EXAMPLES: DocSection = {
       'examples-observed',
       'An expensive test suite, run once and proven',
       text(
-        'The end-to-end suite takes twenty minutes, so it should run once, at the right moment, and count only if nothing was edited afterwards. The gate asks for a run of exactly that command which looprig saw pass itself.'
+        'The end-to-end suite takes twenty minutes, so it should run once, at the right moment, and count only if nothing was edited afterwards. The gate asks for a run of exactly that command which lilcaddie saw pass itself.'
       ),
       definition(
         'loop',
-        '.looprig/loops/e2e.json',
+        '.lilcaddie/loops/e2e.json',
         json({
           name: 'e2e',
           description: 'Make a change and prove it with the end-to-end suite.',
@@ -298,7 +298,7 @@ export const EXAMPLES: DocSection = {
             {
               id: 'prove',
               instructions:
-                'Run the end-to-end suite through looprig: evidence_observe with kind "e2e-run" and the command "npm run test:e2e". If it fails, fix the cause and run it again.',
+                'Run the end-to-end suite through lilcaddie: evidence_observe with kind "e2e-run" and the command "npm run test:e2e". If it fails, fix the cause and run it again.',
               protect: ['e2e/**'],
               gates: [
                 {
@@ -316,7 +316,7 @@ export const EXAMPLES: DocSection = {
       ),
       code(
         'sh',
-        'looprig observe --kind e2e-run -- npm run test:e2e',
+        'lilcaddie observe --kind e2e-run -- npm run test:e2e',
         'What the agent’s tool call does'
       )
     ),
@@ -328,7 +328,7 @@ export const EXAMPLES: DocSection = {
       ),
       definition(
         'loop',
-        '.looprig/loops/release.json',
+        '.lilcaddie/loops/release.json',
         json({
           name: 'release',
           description:
@@ -382,7 +382,7 @@ export const EXAMPLES: DocSection = {
         })
       ),
       text(
-        'The `report` artifact is the one `looprig init` creates; [Produce a report from the record](#howto-report) shows how to write your own.'
+        'The `report` artifact is the one `lilcaddie init` creates; [Produce a report from the record](#howto-report) shows how to write your own.'
       )
     ),
     topic(
@@ -393,7 +393,7 @@ export const EXAMPLES: DocSection = {
       ),
       definition(
         'loop',
-        '.looprig/loops/triage.json',
+        '.lilcaddie/loops/triage.json',
         json({
           name: 'triage',
           description: 'Decide what kind of work a request is.',
@@ -415,7 +415,7 @@ export const EXAMPLES: DocSection = {
       ),
       definition(
         'orchestrator',
-        '.looprig/orchestrator.json',
+        '.lilcaddie/orchestrator.json',
         json({
           routes: [
             {
@@ -445,9 +445,9 @@ export const EXAMPLES: DocSection = {
       code(
         'sh',
         [
-          'looprig reset --goal "Search returns stale results"',
-          'looprig route --dry-run   # first → triage',
-          'looprig route             # starts triage; when it completes, route again',
+          'lilcaddie reset --goal "Search returns stale results"',
+          'lilcaddie route --dry-run   # first → triage',
+          'lilcaddie route             # starts triage; when it completes, route again',
         ].join('\n')
       ),
       text(
@@ -462,7 +462,7 @@ export const EXAMPLES: DocSection = {
       ),
       definition(
         'loop',
-        '.looprig/loops/covered.json',
+        '.lilcaddie/loops/covered.json',
         json({
           name: 'covered',
           description: 'Make a change without letting coverage fall.',
@@ -484,7 +484,7 @@ export const EXAMPLES: DocSection = {
         })
       ),
       text(
-        '[Check something no built-in gate does](#howto-custom-gate) has the gate file, `.looprig/gates/coverage-above.mjs`. Remove `"mode": "observe"` when its results are right.'
+        '[Check something no built-in gate does](#howto-custom-gate) has the gate file, `.lilcaddie/gates/coverage-above.mjs`. Remove `"mode": "observe"` when its results are right.'
       )
     ),
     topic(
@@ -509,13 +509,13 @@ export const EXAMPLES: DocSection = {
         'team-flows/release/flow.json'
       ),
       bullets(
-        'Beside `flow.json` go `loops/`, `gates/`, `skills/`, `commands/` and `artifacts/`, installed into `.looprig/` as they are.',
+        'Beside `flow.json` go `loops/`, `gates/`, `skills/`, `commands/` and `artifacts/`, installed into `.lilcaddie/` as they are.',
         '`__TEST_COMMAND__` in any file becomes the value of `test_command`, which each repository sets when it installs the flow.',
         '`include` installs another folder’s files too, for gates several flows share.'
       ),
       code(
         'sh',
-        'looprig flow install ../team-flows/release --set test_command="pnpm test"'
+        'lilcaddie flow install ../team-flows/release --set test_command="pnpm test"'
       ),
       text(
         'Installed files belong to the repository: edit any of them, and installing again will not overwrite your edits unless you pass `--force`.'

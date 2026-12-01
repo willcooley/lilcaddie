@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 
-import type {RunId} from '@looprig/shared';
+import type {RunId} from '@lilcaddie/shared';
 
 import {
   queryActivity,

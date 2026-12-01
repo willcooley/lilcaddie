@@ -3,16 +3,16 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLooprigError, type ErrorCode} from '@looprig/shared';
+import {ENV, isLilCaddieError, type ErrorCode} from '@lilcaddie/shared';
 import {
   allowLongTests,
-  clearLooprigEnv,
+  clearLilCaddieEnv,
   exitWith,
   fileContains,
   printEnv,
   writeFixture,
   writeToFile,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {CASE_FORMAT, parseCase, type FrozenCase} from '../engine/cases.js';
 import {replayCase, type ReplayOptions} from './replay.js';
@@ -24,9 +24,9 @@ let root: string;
 const CHECK = `command:${fileContains('notes.txt', 'done')}`;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-replay-test-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/notes.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-replay-test-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/notes.json', {
     name: 'notes',
     phases: [
       {
@@ -74,7 +74,7 @@ async function codeOf(act: () => Promise<unknown>): Promise<ErrorCode | null> {
   try {
     await act();
   } catch (error) {
-    return isLooprigError(error) ? error.code : null;
+    return isLilCaddieError(error) ? error.code : null;
   }
   return null;
 }
@@ -95,7 +95,7 @@ describe('replayCase', () => {
     expect(result.gates).toEqual([
       {phase: 'write', gate: CHECK, before: 2, now: 0},
     ]);
-    expect(fs.existsSync(path.join(root, '.looprig', 'state'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
   });
 
   it('stops when its rounds are spent, and says how far the run got', async () => {
@@ -116,7 +116,7 @@ describe('replayCase', () => {
     const store = await replay(printEnv(ENV.db));
 
     expect(driver.output.trim()).toBe('1');
-    expect(store.output).toContain('looprig-replay-');
+    expect(store.output).toContain('lilcaddie-replay-');
     expect(store.output).not.toContain(root);
   });
 
@@ -158,7 +158,7 @@ describe('parseCase', () => {
     for (const text of [
       'not json',
       '{}',
-      JSON.stringify({format: 'looprig.case/9'}),
+      JSON.stringify({format: 'lilcaddie.case/9'}),
     ]) {
       expect(() => parseCase(text)).toThrow(/not (JSON|a case)/);
     }

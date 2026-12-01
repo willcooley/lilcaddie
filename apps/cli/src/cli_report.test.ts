@@ -3,7 +3,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -13,9 +17,9 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-report-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/easy.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-report-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/easy.json', {
     name: 'easy',
     phases: [{id: 'do', gates: [{type: 'evidence', kind: 'done'}]}],
   });
@@ -26,17 +30,17 @@ afterEach(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
-describe('looprig report', () => {
+describe('lilcaddie report', () => {
   it('prints one page: what is worth a look, then the runs and the detail', async () => {
-    await looprig('start', 'easy', '--goal', 'Tidy the logs');
-    await looprig('advance');
+    await lilcaddie('start', 'easy', '--goal', 'Tidy the logs');
+    await lilcaddie('advance');
 
-    const result = await looprig('report');
+    const result = await lilcaddie('report');
 
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toMatch(/^# looprig report: /);
+    expect(result.out).toMatch(/^# lilcaddie report: /);
     expect(result.out).toContain('## Worth a look');
     expect(result.out).toContain('1 run: 1 active.');
     expect(result.out).toContain('| easy | active, in do |');
@@ -48,14 +52,14 @@ describe('looprig report', () => {
   });
 
   it('gives the same as a document a script can read, with text a session wrote marked', async () => {
-    await looprig('start', 'easy', '--goal', 'Tidy the logs');
+    await lilcaddie('start', 'easy', '--goal', 'Tidy the logs');
 
-    const result = await looprig('report', '--hours', '2', '--json');
+    const result = await lilcaddie('report', '--hours', '2', '--json');
 
     expect(result.code).toBe(EXIT_OK);
     const document: unknown = JSON.parse(result.out);
     expect(document).toMatchObject({
-      schema: 'looprig.report/1',
+      schema: 'lilcaddie.report/1',
       hours: 2,
       runs: [{loop: 'easy', goal: {text: 'Tidy the logs', untrusted: true}}],
       worthALook: [],
@@ -63,26 +67,26 @@ describe('looprig report', () => {
   });
 
   it('writes the page to a Markdown file in the repository, over an earlier report and nothing else', async () => {
-    const first = await looprig('report', '--out', 'notes/report.md');
+    const first = await lilcaddie('report', '--out', 'notes/report.md');
     expect(first.code).toBe(EXIT_ERROR);
 
     fs.mkdirSync(path.join(root, 'notes'));
-    const written = await looprig('report', '--out', 'notes/report.md');
+    const written = await lilcaddie('report', '--out', 'notes/report.md');
     expect(written.code).toBe(EXIT_OK);
     expect(written.err).toContain('wrote the report to notes/report.md');
     const file = path.join(root, 'notes', 'report.md');
-    expect(fs.readFileSync(file, 'utf8')).toMatch(/^# looprig report: /);
-    expect((await looprig('report', '--out', 'notes/report.md')).code).toBe(
+    expect(fs.readFileSync(file, 'utf8')).toMatch(/^# lilcaddie report: /);
+    expect((await lilcaddie('report', '--out', 'notes/report.md')).code).toBe(
       EXIT_OK
     );
 
     fs.writeFileSync(path.join(root, 'README.md'), '# Mine\n');
     for (const [out, said] of [
-      ['README.md', /is not a looprig report, so it was left alone/],
+      ['README.md', /is not a lilcaddie report, so it was left alone/],
       ['../elsewhere.md', /A report is not written to/],
       ['report.txt', /A report is not written to/],
     ] as const) {
-      const refused = await looprig('report', '--out', out);
+      const refused = await lilcaddie('report', '--out', out);
       expect(refused.code).toBe(EXIT_ERROR);
       expect(refused.err).toMatch(said);
       expect(refused.out).toBe('');
@@ -93,7 +97,7 @@ describe('looprig report', () => {
   });
 
   it('refuses a span that is not one', async () => {
-    const result = await looprig('report', '--hours', '9999');
+    const result = await lilcaddie('report', '--hours', '9999');
 
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/not a number of hours to report on/);

@@ -6,8 +6,8 @@ import {
   openProject,
   openRecord,
   resolveStoreFile,
-} from '@looprig/core';
-import {nowIso} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {nowIso} from '@lilcaddie/shared';
 
 import {
   FLEET_HOURS,

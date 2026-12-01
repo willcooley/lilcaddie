@@ -4,7 +4,7 @@
   "include": ["../shared"],
   "variables": {
     "teacher_command": {
-      "description": "The command that runs the TEACHER model on one task: the stronger model whose score is the bar. looprig replaces {prompt} with a file holding the instructions and then the task ({instructions} and {input} hold each alone), and takes what the command prints as the answer; if the command names {answer}, it reads the answer from that file instead. Run it with no tools, so the model cannot read the other answers in the repository.",
+      "description": "The command that runs the TEACHER model on one task: the stronger model whose score is the bar. lilcaddie replaces {prompt} with a file holding the instructions and then the task ({instructions} and {input} hold each alone), and takes what the command prints as the answer; if the command names {answer}, it reads the answer from that file instead. Run it with no tools, so the model cannot read the other answers in the repository.",
       "default": "claude -p --model claude-fable-5-2 --tools \"\" < {prompt}"
     },
     "student_command": {
@@ -16,5 +16,5 @@
       "default": ""
     }
   },
-  "next": "Start it with: looprig start teach --goal \"<the instruction file to teach>\"  (or /looprig-teach <the instruction file> in your harness). looprig runs the teacher and student commands itself, once per task: check both in .looprig/loops/teach.json first."
+  "next": "Start it with: lilcaddie start teach --goal \"<the instruction file to teach>\"  (or /lilcaddie-teach <the instruction file> in your harness). lilcaddie runs the teacher and student commands itself, once per task: check both in .lilcaddie/loops/teach.json first."
 }

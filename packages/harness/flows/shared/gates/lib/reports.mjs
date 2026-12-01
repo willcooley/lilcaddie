@@ -149,7 +149,7 @@ export function clearReport(file, rel) {
   if (!isReport) {
     return {
       ok: false,
-      message: `${rel} exists and is not a test report, so looprig will not delete it to make room for one. A person must point the report option in the loop file at the file the test command writes. Stop and tell the user.`,
+      message: `${rel} exists and is not a test report, so lilcaddie will not delete it to make room for one. A person must point the report option in the loop file at the file the test command writes. Stop and tell the user.`,
     };
   }
   fs.rmSync(file, {force: true});
@@ -171,7 +171,7 @@ export function readTestReport(file, rel) {
   if (parsed === null) {
     return {
       ok: false,
-      message: `${rel} is not a test report looprig can read. It reads JUnit XML, CTRF, Jest or Vitest JSON, and Playwright JSON`,
+      message: `${rel} is not a test report lilcaddie can read. It reads JUnit XML, CTRF, Jest or Vitest JSON, and Playwright JSON`,
     };
   }
   const named = status =>

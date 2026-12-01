@@ -11,7 +11,7 @@ import {
   stripBom,
   userDirectory,
   walkFiles,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {listGitWorktrees} from '../orchestrator/worktree.js';
 

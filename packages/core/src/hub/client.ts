@@ -1,7 +1,7 @@
 import * as http from 'node:http';
 import {z} from 'zod';
 
-import {LooprigError, errorChain} from '@looprig/shared';
+import {LilCaddieError, errorChain} from '@lilcaddie/shared';
 
 import {
   agentMessageSchema,
@@ -104,7 +104,7 @@ function problemIn(answer: Answer): string {
 }
 
 const NOT_RUNNING_HINT =
-  'Start it with `looprig hub`, in a terminal that stays open.';
+  'Start it with `lilcaddie hub`, in a terminal that stays open.';
 
 export async function hubHealth(cwd: string): Promise<HubHealth | null> {
   const info = readHubInfo(findProjectRoot(cwd));
@@ -132,7 +132,7 @@ export async function sendMessage(
 ): Promise<Sent> {
   const parsed = messageInputSchema.safeParse(input);
   if (!parsed.success) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `That is not a message: ${z.prettifyError(parsed.error)}`,
       {
         code: 'E_INVALID_INPUT',
@@ -161,12 +161,12 @@ export async function sendMessage(
       if (answer.status === HTTP_CREATED && published.success) {
         return published.data;
       }
-      throw new LooprigError(
+      throw new LilCaddieError(
         `The hub did not send the message: ${problemIn(answer)}`,
         {
           code:
             answer.status === HTTP_BAD_REQUEST ? 'E_INVALID_INPUT' : 'E_STORE',
-          hint: 'Read the reason above. If the hub itself is at fault, stop it and start it again with `looprig hub`.',
+          hint: 'Read the reason above. If the hub itself is at fault, stop it and start it again with `lilcaddie hub`.',
         }
       );
     }
@@ -190,8 +190,8 @@ export function subscribeMessages(
   options: SubscribeOptions
 ): Promise<Subscription> {
   const info = readHubInfo(findProjectRoot(cwd));
-  const notRunning = (cause?: unknown): LooprigError =>
-    new LooprigError('No hub is running for this project.', {
+  const notRunning = (cause?: unknown): LilCaddieError =>
+    new LilCaddieError('No hub is running for this project.', {
       code: 'E_NOT_ACTIVE',
       hint: NOT_RUNNING_HINT,
       cause,
@@ -226,7 +226,7 @@ export function subscribeMessages(
         });
         response.on('end', () => {
           reject(
-            new LooprigError(
+            new LilCaddieError(
               `The hub refused the subscription: ${problemIn({status: response.statusCode ?? 0, text})}`,
               {
                 code: 'E_INVALID_INPUT',

@@ -2,7 +2,7 @@ import * as path from 'node:path';
 
 import {and, desc, eq, gt, inArray, or} from 'drizzle-orm';
 
-import {LooprigError, nowIso, oneLine, type RunId} from '@looprig/shared';
+import {LilCaddieError, nowIso, oneLine, type RunId} from '@lilcaddie/shared';
 
 import {fleetSessions} from '../activity/fleet.js';
 import {LIVE_STATUSES, activity, gateResults, runs} from '../store/schema.js';
@@ -100,10 +100,13 @@ export function insightsReport(
 ): InsightsReport {
   const hours = options.hours ?? DEFAULT_REPORT_HOURS;
   if (!Number.isInteger(hours) || hours < 1 || hours > MAX_REPORT_HOURS) {
-    throw new LooprigError(`${hours} is not a number of hours to report on.`, {
-      code: 'E_INVALID_INPUT',
-      hint: `Give a whole number from 1 to ${MAX_REPORT_HOURS}.`,
-    });
+    throw new LilCaddieError(
+      `${hours} is not a number of hours to report on.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: `Give a whole number from 1 to ${MAX_REPORT_HOURS}.`,
+      }
+    );
   }
   const {db} = ctx.store;
   const generatedAt = nowIso();
@@ -260,18 +263,18 @@ export function insightsReport(
     if (untouched < LONG_WAIT_HOURS) continue;
     if (run.status === 'escalated' || run.status === 'paused') {
       worthALook.push(
-        `Run ${run.id} (${run.loop}) has waited on you for ${plural(untouched, 'hour')}: \`looprig status\` says what it needs.`
+        `Run ${run.id} (${run.loop}) has waited on you for ${plural(untouched, 'hour')}: \`lilcaddie status\` says what it needs.`
       );
     } else if (run.status === 'active') {
       worthALook.push(
-        `Run ${run.id} (${run.loop}) is active, and nothing has moved it for ${plural(untouched, 'hour')}: nobody may be working on it. Take it up again (\`looprig status\`), or end it with \`looprig abort\`.`
+        `Run ${run.id} (${run.loop}) is active, and nothing has moved it for ${plural(untouched, 'hour')}: nobody may be working on it. Take it up again (\`lilcaddie status\`), or end it with \`lilcaddie abort\`.`
       );
     }
   }
   for (const check of allChecks) {
     if (check.failures >= REPEATED_FAILURES && check.runs >= REPEATED_IN_RUNS) {
       worthALook.push(
-        `The check "${line(check.gate)}" of phase "${check.phase}" failed ${check.failures} times across ${plural(check.runs, 'run')}: the instructions for that phase, or the check itself, may want another look (\`looprig tune report\`).`
+        `The check "${line(check.gate)}" of phase "${check.phase}" failed ${check.failures} times across ${plural(check.runs, 'run')}: the instructions for that phase, or the check itself, may want another look (\`lilcaddie tune report\`).`
       );
     }
   }
@@ -283,25 +286,25 @@ export function insightsReport(
       );
     } else if (refusal.code === 'E_LEASED') {
       worthALook.push(
-        `Agents were refused files or work another holds ${refusal.count} times (${refusal.name}): \`looprig files\` and \`looprig work list\` say who holds what.`
+        `Agents were refused files or work another holds ${refusal.count} times (${refusal.name}): \`lilcaddie files\` and \`lilcaddie work list\` say who holds what.`
       );
     } else if (refusal.code === 'E_STALE_SERVER') {
       worthALook.push(
-        `A session’s looprig server was older than the looprig on disk ${refusal.count} times (${refusal.name}): reconnect it in that harness, or start a new session.`
+        `A session’s lilcaddie server was older than the lilcaddie on disk ${refusal.count} times (${refusal.name}): reconnect it in that harness, or start a new session.`
       );
     } else if (refusal.code === 'E_UNTRUSTED') {
       worthALook.push(
-        `Calls were refused ${refusal.count} times because what this repository defines changed since you agreed to it (${refusal.name}): read the change, then \`looprig trust\`.`
+        `Calls were refused ${refusal.count} times because what this repository defines changed since you agreed to it (${refusal.name}): read the change, then \`lilcaddie trust\`.`
       );
     } else if (refusal.code === 'E_DRIFT') {
       worthALook.push(
-        `Calls were refused ${refusal.count} times because what judges a run changed under it (${refusal.name}): put it back, or \`looprig repin\`.`
+        `Calls were refused ${refusal.count} times because what judges a run changed under it (${refusal.name}): put it back, or \`lilcaddie repin\`.`
       );
     }
   }
   if (queue.proposed > 0) {
     worthALook.push(
-      `${plural(queue.proposed, 'piece')} of work an agent proposed ${queue.proposed === 1 ? 'waits' : 'wait'} for you to accept: \`looprig work list\`.`
+      `${plural(queue.proposed, 'piece')} of work an agent proposed ${queue.proposed === 1 ? 'waits' : 'wait'} for you to accept: \`lilcaddie work list\`.`
     );
   }
   const uncounted = [...byHarness.values()].filter(
@@ -345,7 +348,7 @@ function cell(text: string): string {
 
 export function describeReport(report: InsightsReport): string {
   const lines: string[] = [
-    `# looprig report: ${cell(report.project)}`,
+    `# lilcaddie report: ${cell(report.project)}`,
     '',
     `The last ${plural(report.hours, 'hour')}, to ${report.generatedAt}. Counted from the record; nothing here is a model's opinion.`,
     '',

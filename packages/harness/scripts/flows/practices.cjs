@@ -134,7 +134,7 @@ const VERIFY_MUST = [
 ];
 
 const VISUAL_REVIEW_STEP =
-  'If §has_ui§ is §true§: use the §looprig-visual-review§ skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in §looprig view§. Under "Visual checks", write each finding it gives beside the screenshot it was found in.';
+  'If §has_ui§ is §true§: use the §lilcaddie-visual-review§ skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in §lilcaddie view§. Under "Visual checks", write each finding it gives beside the screenshot it was found in.';
 
 module.exports = {
   VISUAL_REVIEW_STEP,

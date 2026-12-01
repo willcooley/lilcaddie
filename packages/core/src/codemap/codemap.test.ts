@@ -4,8 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
-import {allowLongTests, thrownBy, writeFixture} from '@looprig/testing';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {allowLongTests, thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {
   codeMapBriefing,
@@ -25,8 +25,8 @@ let store: Store;
 let engine: Engine;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-codemap-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-codemap-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
   engine = new Engine({store, root, loops: new Map()});
 });
 
@@ -46,7 +46,7 @@ describe('refreshCodeMap', () => {
     writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
     writeFixture(root, 'README.md', '# not source\n');
     writeFixture(root, 'node_modules/dep/index.js', 'function hidden() {}\n');
-    writeFixture(root, '.looprig/state/cache.js', 'function hidden() {}\n');
+    writeFixture(root, '.lilcaddie/state/cache.js', 'function hidden() {}\n');
 
     const result = await engine.refreshCodeMap();
 
@@ -57,10 +57,10 @@ describe('refreshCodeMap', () => {
     expect(engine.searchSymbols({query: 'hidden'})).toEqual([]);
   });
 
-  it('indexes the project’s own gates in .looprig, which are code people write', async () => {
+  it('indexes the project’s own gates in .lilcaddie, which are code people write', async () => {
     writeFixture(
       root,
-      '.looprig/gates/coverage.js',
+      '.lilcaddie/gates/coverage.js',
       'export function checkCoverage() {}\n'
     );
 
@@ -68,7 +68,7 @@ describe('refreshCodeMap', () => {
 
     expect(
       engine.searchSymbols({query: 'checkCoverage'}).map(s => s.file)
-    ).toEqual(['.looprig/gates/coverage.js']);
+    ).toEqual(['.lilcaddie/gates/coverage.js']);
   });
 
   it('does nothing, and writes no event, when no file changed', async () => {
@@ -199,7 +199,7 @@ describe('refreshCodeMap in a git working tree', () => {
 
   it('indexes tracked and untracked files, and leaves out what git ignores', async () => {
     git('init', '-q');
-    writeFixture(root, '.gitignore', '.looprig/state/\ngenerated/\n');
+    writeFixture(root, '.gitignore', '.lilcaddie/state/\ngenerated/\n');
     writeFixture(root, 'src/tracked.ts', 'export function tracked() {}\n');
     git('add', 'src/tracked.ts');
     writeFixture(root, 'src/untracked.ts', 'export function untracked() {}\n');
@@ -219,7 +219,7 @@ describe('refreshCodeMap in a git working tree', () => {
 
   it('drops a tracked file that was deleted from disk but not yet from git', async () => {
     git('init', '-q');
-    writeFixture(root, '.gitignore', '.looprig/state/\n');
+    writeFixture(root, '.gitignore', '.lilcaddie/state/\n');
     writeFixture(root, 'src/gone.ts', 'export function gone() {}\n');
     git('add', 'src/gone.ts');
     await engine.refreshCodeMap();
@@ -614,7 +614,7 @@ describe('searchSymbols', () => {
 
   it('refuses an empty query', () => {
     const error = thrownBy(() => engine.searchSymbols({query: '  '}));
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
   });
 });
 
@@ -661,7 +661,7 @@ describe('affectedBy', () => {
 
   it('refuses a path outside the repository', () => {
     const error = thrownBy(() => engine.affectedBy('../elsewhere.ts'));
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
   });
 });
 
@@ -740,7 +740,7 @@ describe('recallForPaths', () => {
 
   it('refuses a path outside the repository', () => {
     const error = thrownBy(() => engine.recallForPaths(['../../etc/passwd']));
-    expect(isLooprigError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
   });
 });
 
@@ -751,7 +751,7 @@ describe('memories for the files being changed', () => {
 
   it('offers, with the status, what was learned about files that differ from the last commit', () => {
     git('init', '-q');
-    writeFixture(root, '.gitignore', '.looprig/state/\n');
+    writeFixture(root, '.gitignore', '.lilcaddie/state/\n');
     writeFixture(root, 'src/store.ts', 'export const a = 1;\n');
     writeFixture(root, 'src/other.ts', 'export const b = 1;\n');
     git('add', '.');
@@ -790,7 +790,7 @@ describe('memories for the files being changed', () => {
 
   it('counts a staged file and a new untracked one as being changed', () => {
     git('init', '-q');
-    writeFixture(root, '.gitignore', '.looprig/state/\n');
+    writeFixture(root, '.gitignore', '.lilcaddie/state/\n');
     engine.writeMemory({content: 'About src.', scope: 'path:src'});
     engine.writeMemory({content: 'About lib.', scope: 'path:lib'});
     writeFixture(root, 'src/new.ts', 'export const a = 1;\n');
@@ -830,7 +830,7 @@ describe('codeMapBriefing', () => {
 
   it('says what depends on each file changed since the last commit', async () => {
     git('init', '-q');
-    writeFixture(root, '.gitignore', '.looprig/state/\n');
+    writeFixture(root, '.gitignore', '.lilcaddie/state/\n');
     writeFixture(root, 'src/auth.ts', 'export const token = 1;\n');
     writeFixture(root, 'src/app.ts', "import {token} from './auth.js';\n");
     git('add', '.');

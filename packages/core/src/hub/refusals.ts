@@ -1,4 +1,4 @@
-import {LooprigError} from '@looprig/shared';
+import {LilCaddieError} from '@lilcaddie/shared';
 
 import {describeFailure} from '../activity/activity.js';
 import {logActivity} from '../project/log_activity.js';
@@ -21,7 +21,7 @@ export function refusalRecorder(
         name: `${server}:refused`,
         ok: false,
         ...describeFailure(
-          new LooprigError(
+          new LilCaddieError(
             last
               ? `${what} No more of these are recorded until the server is started again.`
               : what,

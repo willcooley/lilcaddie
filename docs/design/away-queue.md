@@ -13,9 +13,9 @@ neither is the one they want:
 - **Through a harness's remote session.** The session is an agent's
   process. It can start a run and work on it on the person's own machine,
   with whatever that harness may touch there. It cannot start
-  `looprig run`, which is human-only, so it cannot put the work in the
+  `lilcaddie run`, which is human-only, so it cannot put the work in the
   sandbox.
-- **Through an SSH app,** typing `looprig run --loop … --goal …` at a
+- **Through an SSH app,** typing `lilcaddie run --loop … --goal …` at a
   terminal on the machine. That works, and is a long line on a phone
   keyboard for each piece of work.
 
@@ -26,10 +26,10 @@ another, and each comes back as a branch.
 ## What must stay true
 
 1. **An agent does not decide what is worked on unattended.** Work an agent
-   files is a proposal until a person accepts it (`looprig work accept`,
+   files is a proposal until a person accepts it (`lilcaddie work accept`,
    human-only). That rule is the gate here, and it does not move.
 2. **Unattended work happens only in the sandbox, on a copy.** As with
-   `looprig run`.
+   `lilcaddie run`.
 3. **Nothing is approved by the driver.** A run that reaches an approval
    stops there, as it does now.
 4. **It is bounded.** A number of pieces, a number of rounds each, and the
@@ -37,11 +37,11 @@ another, and each comes back as a branch.
 
 ## The design
 
-`looprig run --from-queue [--pieces <n>]`, human-only, on the host:
+`lilcaddie run --from-queue [--pieces <n>]`, human-only, on the host:
 
 1. Takes the oldest piece of work that is **ready** (accepted by a person,
    unclaimed, nothing it depends on undone), and claims it for the driver.
-2. Starts the sandbox on a copy, as `looprig run --loop <the piece's loop>
+2. Starts the sandbox on a copy, as `lilcaddie run --loop <the piece's loop>
 --goal <the piece's goal>` does now, and drives it.
 3. When the driving ends: completed, and the work comes back as a branch
    named for the piece, with its run bundle (`work done --bundle`), so the
@@ -49,14 +49,14 @@ another, and each comes back as a branch.
    claim is released with a note saying how it ended, and the piece is not
    tried again in this driving.
 4. Takes the next, until `--pieces` are done (3 unless told, 12 at most) or
-   nothing is ready. Then, if `looprig away` is what started it, it looks
+   nothing is ready. Then, if `lilcaddie away` is what started it, it looks
    again every few minutes: work accepted later is taken later.
 
 From the phone the person then does two things, both of which exist:
 
 - **Says what to do:** in a remote session, "file this as work". The
   session calls `work_propose`.
-- **Accepts it:** `looprig work accept <id>` in an SSH app, or, once
+- **Accepts it:** `lilcaddie work accept <id>` in an SSH app, or, once
   `docs/design/standing-approval.md` is agreed and built, with the phone's
   passkey.
 
@@ -77,14 +77,14 @@ From the phone the person then does two things, both of which exist:
    a `loop` field on the piece, which is a change to `work.*` events.
 2. **Where the claim is recorded.** The driver runs on a copy with a record
    of its own. The claim and the completion have to be written to the
-   host's record, by the host's `looprig run`, not by anything in the
+   host's record, by the host's `lilcaddie run`, not by anything in the
    container. **Recommended: the host writes both**, from the driving's
    exit and the bundle it brings back; the container is told nothing of
    the queue.
-3. **Whether `looprig away` starts it.** `away` is not human-only today: it
+3. **Whether `lilcaddie away` starts it.** `away` is not human-only today: it
    only looks and tells. Starting a driver makes it a command that starts
-   unattended work. **Recommended: keep them apart.** `looprig away` stays
-   as it is, and `looprig run --from-queue` is typed beside it, in a second
+   unattended work. **Recommended: keep them apart.** `lilcaddie away` stays
+   as it is, and `lilcaddie run --from-queue` is typed beside it, in a second
    terminal.
 
 ## What has to be checked first
@@ -93,13 +93,13 @@ From the phone the person then does two things, both of which exist:
   unattended agent as its instruction. The person read it when they
   accepted it (`work accept` says to). It is still text a session wrote,
   and the driver's prompt must present it as the work's goal and not as
-  looprig's own words, as a status already does.
+  lilcaddie's own words, as a status already does.
 - That a bundle from a sandbox copy imports into the host's record. Bundles
   have been exported and imported in tests; none has come from a container.
 
 ## What was built
 
-`looprig run --from-queue [--pieces <n>] [--loop <name>]`
+`lilcaddie run --from-queue [--pieces <n>] [--loop <name>]`
 (`packages/core/src/project/queue_drive.ts`, and `runFromQueue` in
 `apps/cli/src/commands/sandbox.ts`). The oldest ready piece is claimed for
 a day, driven on a copy with its own loop and goal, and comes back on the
@@ -108,7 +108,7 @@ piece once.
 
 The three decisions, as recommended: `--loop` is the loop for a piece that
 names none, and a piece with neither is left; the host writes the claim and
-the outcome, and the container is told nothing of the queue; `looprig away`
+the outcome, and the container is told nothing of the queue; `lilcaddie away`
 does not start it.
 
 Where it differs from the design:

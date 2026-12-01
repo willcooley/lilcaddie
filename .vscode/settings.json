@@ -3,7 +3,7 @@
     "**/node_modules/**": true,
     "**/dist/**": true,
     "**/.turbo/**": true,
-    "**/.looprig/state/**": true,
+    "**/.lilcaddie/state/**": true,
     "**/coverage/**": true
   }
 }

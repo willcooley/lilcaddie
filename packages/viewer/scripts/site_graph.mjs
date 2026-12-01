@@ -27,7 +27,7 @@ if (process.argv.includes('--check')) {
     : '';
   if (committed !== script) {
     process.stderr.write(
-      'site/run-graph.js is out of date. Run: pnpm --filter @looprig/viewer build && pnpm --filter @looprig/viewer docs:site\n'
+      'site/run-graph.js is out of date. Run: pnpm --filter @lilcaddie/viewer build && pnpm --filter @lilcaddie/viewer docs:site\n'
     );
     process.exit(1);
   }

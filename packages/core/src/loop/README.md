@@ -10,9 +10,9 @@ the engine supplies the data they need.
 | `gates.ts`       | `evaluateGates`: one function per gate type, plus `execCommand`                                                  |
 | `policy.ts`      | `decideAfterGates`, `classifyDecision`: bounded autonomy                                                         |
 | `remote_exec.ts` | The asking side: `withCommandRunner`, `execOnRunner`, `gitOnRunner` send a command or a git question to a runner |
-| `runner.ts`      | The answering side: `startCommandRunner` runs them on the host, for looprig in the sandbox                       |
+| `runner.ts`      | The answering side: `startCommandRunner` runs them on the host, for lilcaddie in the sandbox                     |
 
-Where a runner is named (`LOOPRIG_RUNNER`, or `withCommandRunner`),
+Where a runner is named (`LILCADDIE_RUNNER`, or `withCommandRunner`),
 `execCommand` does not start the command itself: the runner does. Only
 inside the sandbox image (`inSandbox`): anywhere else a named runner is
 ignored and the command is run here, since a runner's answer is taken as
@@ -21,7 +21,7 @@ what the command did.
 ## From a file to a decision
 
 ```
-.looprig/loops/bugfix.json
+.lilcaddie/loops/bugfix.json
    │  parseLoop        unknown keys rejected, defaults filled in, definition hashed
    ▼
 Loop { name, hash, phases: [ Phase { gates, outputs, protect, onFail } ] }
@@ -45,7 +45,7 @@ its definition changed underneath it.
 | `file`      | A path matches the glob (or, with `absent`, none does)             |
 | `grep`      | The pattern is found in the files (or, with `absent`, is not)      |
 | `evidence`  | At least `min` records of `kind` exist in this phase or run        |
-|             | With `observed`: runs looprig saw exit as expected, still fresh    |
+|             | With `observed`: runs lilcaddie saw exit as expected, still fresh  |
 |             | With `commands` too: only a run of exactly one of those commands   |
 | `output`    | A declared output is set and valid. Added for you per output       |
 | `unchanged` | The paths match their hashes from phase entry. Added by `protect`  |
@@ -93,7 +93,7 @@ phases of the loop.
 
 A `custom` gate names a function in the `GateRegistry` handed to
 `evaluateGates`. This folder does not know where the registry comes from;
-`../project/custom_gates.ts` builds it from `.looprig/gates/*.mjs`. What a
+`../project/custom_gates.ts` builds it from `.lilcaddie/gates/*.mjs`. What a
 gate returns is parsed against `gateOutcomeSchema`, never trusted, so a gate
 that forgets to return a result fails instead of passing.
 
@@ -107,5 +107,5 @@ budget, `maxTokens`, is off too: set, a failing phase escalates once the run
 has used that many tokens as the hooks recorded them, counted since the run
 started or a person last approved it. The engine reads the count only where
 a budget is set, and a budget that is off is left out of what a run pins. A
-project overrides it in `.looprig/config.json`, and a phase overrides retry
+project overrides it in `.lilcaddie/config.json`, and a phase overrides retry
 and `then` with `onFail`.

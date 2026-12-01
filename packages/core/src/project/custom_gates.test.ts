@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, thrownBy, writeFixture} from '@looprig/testing';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {parseLoop} from '../loop/definition.js';
 import {
@@ -19,8 +19,8 @@ let root: string;
 const sessions: OpenProject[] = [];
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-gates-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-gates-'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -39,7 +39,7 @@ function project(): OpenProject {
 }
 
 function writeLoop(options: Record<string, unknown> = {}): void {
-  write('.looprig/loops/work.json', {
+  write('.lilcaddie/loops/work.json', {
     name: 'work',
     phases: [
       {
@@ -51,9 +51,9 @@ function writeLoop(options: Record<string, unknown> = {}): void {
   });
 }
 
-const gateFile = '.looprig/gates/ready.mjs';
+const gateFile = '.lilcaddie/gates/ready.mjs';
 
-describe('a custom gate in .looprig/gates', () => {
+describe('a custom gate in .lilcaddie/gates', () => {
   it('judges the phase, with the context and the options the loop gave it', async () => {
     writeLoop({file: 'READY', word: 'go'});
     write(
@@ -120,9 +120,9 @@ throw new Error('this module must not be imported at load');`
       () => undefined,
       (error: unknown) => error
     );
-    expect(isLooprigError(refused, 'E_DRIFT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_DRIFT')).toBe(true);
     expect(await engine.advance().catch((error: unknown) => error)).toSatisfy(
-      error => isLooprigError(error, 'E_DRIFT')
+      error => isLilCaddieError(error, 'E_DRIFT')
     );
     expect(engine.currentRun()).toMatchObject({status: 'active', iteration: 0});
   });
@@ -141,7 +141,7 @@ throw new Error('this module must not be imported at load');`
 
   it('is pinned together with the files it imports from beside it', async () => {
     writeLoop();
-    write('.looprig/gates/lib/verdict.mjs', 'export const pass = false;');
+    write('.lilcaddie/gates/lib/verdict.mjs', 'export const pass = false;');
     write(
       gateFile,
       `import {pass} from './lib/verdict.mjs';
@@ -151,12 +151,12 @@ export default () => ({pass, message: 'as the helper says'});`
     engine.startRun('work');
     expect((await engine.checkGates())[0]?.pass).toBe(false);
 
-    write('.looprig/gates/lib/verdict.mjs', 'export const pass = true;');
+    write('.lilcaddie/gates/lib/verdict.mjs', 'export const pass = true;');
     const refused = await engine.checkGates().then(
       () => undefined,
       (error: unknown) => error
     );
-    expect(isLooprigError(refused, 'E_DRIFT')).toBe(true);
+    expect(isLilCaddieError(refused, 'E_DRIFT')).toBe(true);
   });
 
   it.each([
@@ -204,17 +204,17 @@ export default () => ({pass, message: 'as the helper says'});`
 
   it('refuses a file whose name cannot be a gate name, naming the file', () => {
     writeLoop();
-    write('.looprig/gates/Not A Name.mjs', 'export default () => ({});');
+    write('.lilcaddie/gates/Not A Name.mjs', 'export default () => ({});');
     const error = thrownBy(() => loadProject(root));
-    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
-    expect(String(error)).toContain('.looprig/gates/Not A Name.mjs');
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(String(error)).toContain('.lilcaddie/gates/Not A Name.mjs');
   });
 
   it('ignores files that are not .mjs, and a project with no gates folder', () => {
     writeLoop();
     expect(loadProject(root).gates).toEqual({});
-    write('.looprig/gates/README.md', '# notes');
-    write('.looprig/gates/helper.js', 'export default 1;');
+    write('.lilcaddie/gates/README.md', '# notes');
+    write('.lilcaddie/gates/helper.js', 'export default 1;');
     expect(loadProject(root).gates).toEqual({});
   });
 });
@@ -245,18 +245,18 @@ describe('JSON Schemas for definition files', () => {
       parseLoop({$schema: '../schema/loop.schema.json', ...loop}, 'a').hash
     ).toBe(parseLoop(loop, 'a').hash);
 
-    write('.looprig/loops/work.json', {$schema: 'x', ...loop});
-    write('.looprig/config.json', {$schema: 'x', policy: {retry: 1}});
-    write('.looprig/orchestrator.json', {
+    write('.lilcaddie/loops/work.json', {$schema: 'x', ...loop});
+    write('.lilcaddie/config.json', {$schema: 'x', policy: {retry: 1}});
+    write('.lilcaddie/orchestrator.json', {
       $schema: 'x',
       routes: [{id: 'first', to: 'work'}],
     });
-    write('.looprig/artifacts/report.json', {
+    write('.lilcaddie/artifacts/report.json', {
       $schema: 'x',
       output: 'docs/{{run.id}}.md',
       template: 'report.md',
     });
-    write('.looprig/artifacts/report.md', '# {{loop.name}}');
+    write('.lilcaddie/artifacts/report.md', '# {{loop.name}}');
     const loaded = loadProject(root);
     expect(loaded.policy.retry).toBe(1);
     expect(loaded.orchestrator?.routes).toHaveLength(1);
@@ -266,25 +266,25 @@ describe('JSON Schemas for definition files', () => {
 
 describe('artifacts and the new project folders', () => {
   it.each(['gates', 'skills', 'commands', 'schema'])(
-    'an artifact may not be written into .looprig/%s',
+    'an artifact may not be written into .lilcaddie/%s',
     async folder => {
-      write('.looprig/loops/work.json', {
+      write('.lilcaddie/loops/work.json', {
         name: 'work',
         phases: [{id: 'do', artifacts: ['report']}],
       });
-      write('.looprig/artifacts/report.json', {
-        output: `.looprig/${folder}/x.mjs`,
+      write('.lilcaddie/artifacts/report.json', {
+        output: `.lilcaddie/${folder}/x.mjs`,
         template: 'report.md',
       });
-      write('.looprig/artifacts/report.md', 'export default 1;');
+      write('.lilcaddie/artifacts/report.md', 'export default 1;');
       const {engine} = project();
       engine.startRun('work');
       const error = await engine.advance().then(
         () => undefined,
         (caught: unknown) => caught
       );
-      expect(String(error)).toMatch(/which looprig or git depends on/);
-      expect(fs.existsSync(path.join(root, `.looprig/${folder}/x.mjs`))).toBe(
+      expect(String(error)).toMatch(/which lilcaddie or git depends on/);
+      expect(fs.existsSync(path.join(root, `.lilcaddie/${folder}/x.mjs`))).toBe(
         false
       );
     }

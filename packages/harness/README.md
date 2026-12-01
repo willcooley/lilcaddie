@@ -1,7 +1,7 @@
-# @looprig/harness
+# @lilcaddie/harness
 
 Translates one hook lifecycle for each agent harness. Depends on
-`@looprig/core` and `@looprig/shared`.
+`@lilcaddie/core` and `@lilcaddie/shared`.
 
 | Module            | Holds                                                                                                                                                                                                      |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -9,15 +9,15 @@ Translates one hook lifecycle for each agent harness. Depends on
 | `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript                                                                                                                                          |
 | `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs                                                                                                                                                 |
 | `scope.ts`        | `INSTALL_SCOPES`: `user` (the home directory, every repository) or `project` (one repository's files)                                                                                                      |
-| `user_install.ts` | `installSharedFiles`, `writeLaunchers` and their removal: what looprig keeps in `~/.looprig`                                                                                                               |
-| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file; `hasLooprigHooks`, `installedHookCommand`; `installStatusLine`                                                                         |
+| `user_install.ts` | `installSharedFiles`, `writeLaunchers` and their removal: what lilcaddie keeps in `~/.lilcaddie`                                                                                                           |
+| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file; `hasLilCaddieHooks`, `installedHookCommand`; `installStatusLine`                                                                       |
 | `sync.ts`         | `syncHarnesses`: skills and commands written out per harness                                                                                                                                               |
 | `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust                                                                                                                                              |
 | `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares                                                                                                                                                    |
 | `install_mcp.ts`  | `installMcp`, `uninstallMcp`, `hasMcpEntry`: the MCP entry in a harness's config                                                                                                                           |
 | `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use                                                                                                                                            |
 | `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows                                                                                                                                              |
-| `context_file.ts` | `writeContextFiles`: looprig's block in `CLAUDE.md` and the like                                                                                                                                           |
+| `context_file.ts` | `writeContextFiles`: lilcaddie's block in `CLAUDE.md` and the like                                                                                                                                         |
 | `sandbox.ts`      | The sandbox image's files and the `docker` arguments; starts nothing                                                                                                                                       |
 | `driver.ts`       | `HARNESS_DRIVERS`, `driverCommand`: how each harness is started with nobody there, for the sandbox only. `HARNESS_ACP`: how each is started as an Agent Client Protocol agent                              |
 | `acp.ts`          | The package's `./acp` entry: one round of a driven harness over the Agent Client Protocol (`acpRound`, `acpAgent`), on `@agentclientprotocol/sdk`. Loaded only by the command that drives, never by a hook |
@@ -28,29 +28,29 @@ Translates one hook lifecycle for each agent harness. Depends on
 
 Every installer here takes a base directory and writes paths relative to it.
 For a repository that is its root. For a person it is their home directory
-(`userHome()`, which `LOOPRIG_USER_HOME` overrides), with `scope: 'user'`:
+(`userHome()`, which `LILCADDIE_USER_HOME` overrides), with `scope: 'user'`:
 
-| What                | In a repository        | In the home directory (`user`)                                   |
-| ------------------- | ---------------------- | ---------------------------------------------------------------- |
-| MCP entry, Claude   | `.mcp.json`            | `.claude.json`                                                   |
-| MCP entry, OpenCode | `opencode.json`        | `.config/opencode/opencode.json`                                 |
-| OpenCode commands   | `.opencode/commands`   | `.config/opencode/commands`                                      |
-| Everything else     | the same relative path | the same relative path                                           |
-| Sources for `sync`  | `<root>/.looprig`      | `userDirectory()` (`~/.looprig`), filled by `installSharedFiles` |
+| What                | In a repository        | In the home directory (`user`)                                     |
+| ------------------- | ---------------------- | ------------------------------------------------------------------ |
+| MCP entry, Claude   | `.mcp.json`            | `.claude.json`                                                     |
+| MCP entry, OpenCode | `opencode.json`        | `.config/opencode/opencode.json`                                   |
+| OpenCode commands   | `.opencode/commands`   | `.config/opencode/commands`                                        |
+| Everything else     | the same relative path | the same relative path                                             |
+| Sources for `sync`  | `<root>/.lilcaddie`    | `userDirectory()` (`~/.lilcaddie`), filled by `installSharedFiles` |
 
 To support a harness, give both columns in `mcpEntry`, `hookConfig` and
 `targetsOf` (`sync.ts`), and mark a shape `verified` only for the scope it
 has been run in. No `user` shape has been run in its harness yet.
 
-`~/.looprig` has a project's layout and is never one: `findProjectRoot`
+`~/.lilcaddie` has a project's layout and is never one: `findProjectRoot`
 skips the home directory, or every folder below it would belong to a project
 rooted there. Only `flows/shared`'s commands and skills are installed for a
 person. A flow's own skills hold one repository's values (its test command),
 so they are installed into that repository alone.
 
-Tests never touch the real home directory: `clearLooprigEnv()` points
-`LOOPRIG_USER_HOME` where nothing can be written, and a test that installs for
-the user calls `stubHome()` from `@looprig/testing`.
+Tests never touch the real home directory: `clearLilCaddieEnv()` points
+`LILCADDIE_USER_HOME` where nothing can be written, and a test that installs for
+the user calls `stubHome()` from `@lilcaddie/testing`.
 
 `flows/` holds the nine built-in flows, and `flows/shared/` the gates and
 the commands they share. Two phases are written once and placed in each code
@@ -64,7 +64,7 @@ of kind `visual-review`, which the viewer reads (`packages/viewer/src/visuals.ts
 "Flows", says what each does. The flows are driven end to end in
 `src/flows.test.ts`.
 
-**Every shipped skill and command is named `looprig-<name>`.** They are
+**Every shipped skill and command is named `lilcaddie-<name>`.** They are
 written into people's own harness folders, beside their skills and other
 tools', so a bare `feature` would take someone else's name. `named()` in
 `scripts/flows/lib.cjs` gives the prefix and `out()` refuses a skill or
@@ -79,22 +79,22 @@ share most of their wording: a rule is written once there and each flow says
 only how it differs. Never edit a generated file. Change the scripts, then:
 
 ```sh
-pnpm --filter @looprig/harness flows:generate   # write the flows
-pnpm --filter @looprig/harness flows:check      # fail if any file has drifted
+pnpm --filter @lilcaddie/harness flows:generate   # write the flows
+pnpm --filter @lilcaddie/harness flows:check      # fail if any file has drifted
 ```
 
 The same check runs as a test (`src/flows_generated.test.ts`), so a hand edit or a stale file fails
 `pnpm verify`. `scripts/flows/generate.cjs` says what each script holds. The
 gates in `flows/shared/gates/` are ordinary hand-written source.
 
-A harness runs `looprig hook <harness> <event>` (in `apps/cli`) with its hook
+A harness runs `lilcaddie hook <harness> <event>` (in `apps/cli`) with its hook
 payload on stdin; that command calls `handleHook` and prints the reply.
 
 ## How a hook flows
 
 ```
 harness reaches a lifecycle point (the agent is about to stop, or to edit a file)
-  │  runs: looprig hook claude stop          payload as JSON on stdin
+  │  runs: lilcaddie hook claude stop          payload as JSON on stdin
   ▼
 apps/cli  commands/hooks.ts   reads stdin, calls handleHook
   ▼
@@ -117,8 +117,8 @@ handleHook (hooks.ts)
   ├─ pre-tool       → is the file the tool names under a project invariant, with
   │                   no break-glass covering it? or protected in this phase? then deny.
   │                   a shell line holding a command a gate wants observed: deny,
-  │                   and give the `looprig observe` line to run instead, with
-  │                   looprig named as this repository's hooks run it
+  │                   and give the `lilcaddie observe` line to run instead, with
+  │                   lilcaddie named as this repository's hooks run it
   ├─ pre-search     → a search for a name the map knows: add where it is defined
   │                   and used; otherwise point at the map tools, at most 3 times
   │                   in 30 minutes and never once the agent has used one.
@@ -149,8 +149,8 @@ harness shows the model.
 | `stop`          | As the reason it may not stop yet, unless a gate already sent it back            |
 
 - **The name** is the harness's (`claude`, `codex`, `gemini`, `opencode`),
-  or `LOOPRIG_AGENT` when that is set. The MCP server's `agent_send` signs
-  with the same name (`sessionAgentName` in `@looprig/core`), so a reply
+  or `LILCADDIE_AGENT` when that is set. The MCP server's `agent_send` signs
+  with the same name (`sessionAgentName` in `@lilcaddie/core`), so a reply
   finds its way back.
 - **Once each.** What a session was handed is an activity record
   (`agent:delivery`): the agent, the session and the last message number.
@@ -186,14 +186,14 @@ and it is never removed. `fixtures/false-blocks/README.md` has the format.
 ## How sync flows
 
 ```
-.looprig/skills/<name>/**      .looprig/commands/<name>.md
+.lilcaddie/skills/<name>/**      .lilcaddie/commands/<name>.md
             │                              │
             └──────── readSources ─────────┘      names checked, commands parsed,
                           │                       binary files refused
                           ▼
                    plan(sources, harnesses)       every target file and its content
                           │
-          compare each with the disk and .looprig/sync.lock.json
+          compare each with the disk and .lilcaddie/sync.lock.json
                           ▼
    current · missing · stale · edited · foreign · orphan
                           │
@@ -211,7 +211,7 @@ touched may be replaced or removed; anything else stops the sync.
 ## Installing commands from agents.toml
 
 ```
-agents.toml  [[commands]]            readAgentsToml: strict for looprig's tables,
+agents.toml  [[commands]]            readAgentsToml: strict for lilcaddie's tables,
         │                            loose for everything dotagents owns
         ▼
 parseCommandSource → distrust        every command, before any network
@@ -219,13 +219,13 @@ parseCommandSource → distrust        every command, before any network
 fetchAll                             a local folder, or one shallow git fetch per
         │                            repository and ref, read with no working tree
         ▼
-compare with .looprig/commands/ and commands.lock.json
+compare with .lilcaddie/commands/ and commands.lock.json
         │   edited or foreign, and no --force → E_SYNC_CONFLICT; nothing written
         ▼
-write commands, remove undeclared ones looprig installed, write the lock last
+write commands, remove undeclared ones lilcaddie installed, write the lock last
 ```
 
-From there a command is an ordinary file in `.looprig/commands/`, and
+From there a command is an ordinary file in `.lilcaddie/commands/`, and
 `syncHarnesses` writes it out. Nothing fetched is ever executed.
 
 ## Installing hooks
@@ -233,11 +233,11 @@ From there a command is an ordinary file in `.looprig/commands/`, and
 `installHooks` merges `hookConfig`'s entries into the harness's settings file:
 it adds what is missing, keeps every other key in the order the user wrote
 it, and changes nothing the second time. `uninstallHooks` removes entries
-whose command ends in `hook <harness> <event>`, whatever looprig was invoked
+whose command ends in `hook <harness> <event>`, whatever lilcaddie was invoked
 as. Both refuse inside an agent process, and both leave a file they cannot
 read as a JSON object exactly as it was.
 
-**To support another harness:** add it to `HARNESS_IDS` in `@looprig/shared`.
+**To support another harness:** add it to `HARNESS_IDS` in `@lilcaddie/shared`.
 The compiler then points at every `switch` that needs a case — the reply
 shapes in `hooks.ts`, the settings in `config.ts` and the layout in
 `sync.ts`.

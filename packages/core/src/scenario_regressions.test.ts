@@ -4,8 +4,17 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, errorChain, isLooprigError, type ErrorCode} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {
+  ENV,
+  errorChain,
+  isLilCaddieError,
+  type ErrorCode,
+} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {parseArtifactTemplate, renderArtifact} from './artifact/artifact.js';
 import {describeStatus} from './engine/describe.js';
@@ -24,8 +33,8 @@ let root: string;
 const sessions: OpenProject[] = [];
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-scenario-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-scenario-'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -51,7 +60,7 @@ async function failure(
     await action();
   } catch (error) {
     return {
-      code: isLooprigError(error) ? error.code : undefined,
+      code: isLilCaddieError(error) ? error.code : undefined,
       message: errorChain(error),
     };
   }
@@ -67,17 +76,17 @@ const evidenceLoop = (name: string, artifacts: readonly string[] = []) => ({
 describe('definition files as Windows editors write them', () => {
   it('loads a loop, a config and a template that start with a byte-order mark', () => {
     const loopJson = JSON.stringify(evidenceLoop('bom', ['rep']), null, 2);
-    write('.looprig/loops/bom.json', BOM + loopJson.replace(/\n/g, '\r\n'));
-    write('.looprig/config.json', `${BOM}{"policy": {"retry": 1}}`);
+    write('.lilcaddie/loops/bom.json', BOM + loopJson.replace(/\n/g, '\r\n'));
+    write('.lilcaddie/config.json', `${BOM}{"policy": {"retry": 1}}`);
     write(
-      '.looprig/orchestrator.json',
+      '.lilcaddie/orchestrator.json',
       `${BOM}{"routes": [{"id": "go", "to": "bom"}]}`
     );
     write(
-      '.looprig/artifacts/rep.json',
+      '.lilcaddie/artifacts/rep.json',
       `${BOM}{"output": "out/rep.md", "template": "rep.md"}`
     );
-    write('.looprig/artifacts/rep.md', `${BOM}# {{run.goal}}\r\n`);
+    write('.lilcaddie/artifacts/rep.md', `${BOM}# {{run.goal}}\r\n`);
     const {engine} = project();
     expect(engine.loopNames()).toEqual(['bom']);
     engine.startRun('bom', {goal: 'g'});
@@ -100,7 +109,7 @@ describe('an approval gate', () => {
   };
 
   it('hands the run to a human instead of spending the retry budget', async () => {
-    write('.looprig/loops/release.json', release);
+    write('.lilcaddie/loops/release.json', release);
     write('CHANGELOG.md', 'notes');
     const {engine} = project();
     const run = engine.startRun('release');
@@ -115,7 +124,7 @@ describe('an approval gate', () => {
   });
 
   it('still asks for a retry while work the agent can do is failing', async () => {
-    write('.looprig/loops/release.json', release);
+    write('.lilcaddie/loops/release.json', release);
     const {engine} = project();
     const run = engine.startRun('release');
     expect((await engine.advance()).outcome).toBe('retry');
@@ -123,7 +132,7 @@ describe('an approval gate', () => {
   });
 
   it('is shown as satisfied once approved, before the gates are evaluated again', async () => {
-    write('.looprig/loops/release.json', release);
+    write('.lilcaddie/loops/release.json', release);
     write('CHANGELOG.md', 'notes');
     const {engine} = project();
     engine.startRun('release');
@@ -158,21 +167,21 @@ describe('artifact output paths', () => {
 
   it('refuses to write over the store, the definitions or anything in .git', async () => {
     for (const output of [
-      '.looprig/state/looprig.db',
-      '.looprig/loops/a.json',
-      '.looprig/artifacts/report.md',
-      '.looprig/config.json',
-      '.looprig/orchestrator.json',
+      '.lilcaddie/state/lilcaddie.db',
+      '.lilcaddie/loops/a.json',
+      '.lilcaddie/artifacts/report.md',
+      '.lilcaddie/config.json',
+      '.lilcaddie/orchestrator.json',
       '.git/config',
       '.GIT/hooks/pre-commit',
-      '.LOOPRIG/State/looprig.db',
+      '.LILCADDIE/State/lilcaddie.db',
       'docs/../.git/config',
     ]) {
       const result = await failure(() =>
         renderArtifact(root, template(output), {})
       );
       expect(result.code, output).toBe('E_INVALID_INPUT');
-      expect(result.message, output).toMatch(/looprig or git depends on/);
+      expect(result.message, output).toMatch(/lilcaddie or git depends on/);
     }
   });
 
@@ -185,22 +194,22 @@ describe('artifact output paths', () => {
 
   it('allows reports inside the project directory and files that only look reserved', () => {
     for (const output of [
-      '.looprig/reports/r1.md',
+      '.lilcaddie/reports/r1.md',
       'docs/.git-notes.md',
       '.github/report.md',
-      'state/looprig.db.md',
+      'state/lilcaddie.db.md',
     ]) {
       expect(renderArtifact(root, template(output), {}).path).toBe(output);
     }
   });
 
   it('a rendered artifact cannot destroy the store it is recorded in', async () => {
-    write('.looprig/loops/a.json', evidenceLoop('a'));
-    write('.looprig/artifacts/evil.json', {
-      output: '.looprig/state/looprig.db',
+    write('.lilcaddie/loops/a.json', evidenceLoop('a'));
+    write('.lilcaddie/artifacts/evil.json', {
+      output: '.lilcaddie/state/lilcaddie.db',
       template: 'evil.md',
     });
-    write('.looprig/artifacts/evil.md', 'not a database\n');
+    write('.lilcaddie/artifacts/evil.md', 'not a database\n');
     const {engine} = project();
     engine.startRun('a');
     expect((await failure(() => engine.renderArtifact('evil'))).code).toBe(
@@ -211,25 +220,25 @@ describe('artifact output paths', () => {
   });
 
   it('refuses two artifacts that write to the same path', async () => {
-    write('.looprig/loops/a.json', evidenceLoop('a'));
+    write('.lilcaddie/loops/a.json', evidenceLoop('a'));
     for (const name of ['one', 'two']) {
-      write(`.looprig/artifacts/${name}.json`, {
+      write(`.lilcaddie/artifacts/${name}.json`, {
         output: 'docs/report.md',
         template: `${name}.md`,
       });
-      write(`.looprig/artifacts/${name}.md`, `${name}\n`);
+      write(`.lilcaddie/artifacts/${name}.md`, `${name}\n`);
     }
     const result = await failure(() => loadProject(root));
     expect(result.code).toBe('E_INVALID_DEFINITION');
     expect(result.message).toMatch(
-      /two\.json: writes to "docs\/report\.md", which \.looprig\/artifacts\/one\.json already writes to/
+      /two\.json: writes to "docs\/report\.md", which \.lilcaddie\/artifacts\/one\.json already writes to/
     );
   });
 });
 
 describe('an artifact checked out with CRLF line endings', () => {
   it('is still unedited: the artifact gate passes and verify agrees', async () => {
-    write('.looprig/loops/a.json', {
+    write('.lilcaddie/loops/a.json', {
       name: 'a',
       phases: [
         {
@@ -242,11 +251,11 @@ describe('an artifact checked out with CRLF line endings', () => {
         },
       ],
     });
-    write('.looprig/artifacts/report.json', {
+    write('.lilcaddie/artifacts/report.json', {
       output: 'docs/report.md',
       template: 'report.md',
     });
-    write('.looprig/artifacts/report.md', '# {{run.goal}}\nline two\n');
+    write('.lilcaddie/artifacts/report.md', '# {{run.goal}}\nline two\n');
     const {engine} = project();
     engine.startRun('a', {goal: 'g'});
     engine.renderArtifact('report');
@@ -269,7 +278,7 @@ describe('an artifact checked out with CRLF line endings', () => {
 
 describe('messages that sent people the wrong way', () => {
   it('an output outside its allowed values is not told to "pass a string"', async () => {
-    write('.looprig/loops/triage.json', {
+    write('.lilcaddie/loops/triage.json', {
       name: 'triage',
       phases: [{id: 'classify', outputs: {kind: {enum: ['bug', 'feature']}}}],
     });
@@ -295,8 +304,8 @@ describe('messages that sent people the wrong way', () => {
   });
 
   it('a finished run under a finished cursor says to reset, not to route', async () => {
-    write('.looprig/loops/a.json', evidenceLoop('a'));
-    write('.looprig/orchestrator.json', {
+    write('.lilcaddie/loops/a.json', evidenceLoop('a'));
+    write('.lilcaddie/orchestrator.json', {
       routes: [
         {id: 'done', when: {run: 'a', status: 'completed'}, to: '$done'},
         {id: 'go', to: 'a'},
@@ -323,7 +332,7 @@ describe('the store', () => {
   });
 
   it('explains a read-only store instead of quoting SQLite', async () => {
-    const file = path.join(root, 'state', 'looprig.db');
+    const file = path.join(root, 'state', 'lilcaddie.db');
     openStore(file).close();
     fs.chmodSync(file, 0o444);
     const store = openStore(file);
@@ -343,7 +352,7 @@ describe('the store', () => {
   });
 
   it('refuses a page size or position that is not a whole number', async () => {
-    const store = openStore(path.join(root, 'state', 'looprig.db'));
+    const store = openStore(path.join(root, 'state', 'lilcaddie.db'));
     try {
       for (const action of [
         () => queryEvents(store.db, {limit: Number.NaN}),
@@ -363,11 +372,11 @@ describe('the store', () => {
 
 describe('the record', () => {
   it('can be read while a definition is broken', async () => {
-    write('.looprig/loops/a.json', evidenceLoop('a'));
+    write('.lilcaddie/loops/a.json', evidenceLoop('a'));
     const session = openProject(root, {actor: 'test'});
     session.engine.startRun('a');
     session.close();
-    fs.writeFileSync(path.join(root, '.looprig/loops/a.json'), '{ broken');
+    fs.writeFileSync(path.join(root, '.lilcaddie/loops/a.json'), '{ broken');
     expect((await failure(() => loadProject(root))).code).toBe(
       'E_INVALID_DEFINITION'
     );

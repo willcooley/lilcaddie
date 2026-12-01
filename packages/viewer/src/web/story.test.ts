@@ -111,7 +111,7 @@ describe('phaseAt', () => {
 });
 
 describe('checksOf', () => {
-  it('lists each check oldest first, with what failed and what looprig did', () => {
+  it('lists each check oldest first, with what failed and what lilcaddie did', () => {
     const checks = checksOf([
       ruling(3, {
         action: 'advance',
@@ -154,6 +154,6 @@ describe('checksOf', () => {
       checksOf([
         ruling(1, {action: 'defer', phase: 'fix', reason: 'Later.'}),
       ])[0]?.outcome
-    ).toBe('looprig chose to defer.');
+    ).toBe('lilcaddie chose to defer.');
   });
 });

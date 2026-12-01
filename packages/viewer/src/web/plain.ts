@@ -64,13 +64,13 @@ export function plainCheck(description: string): PlainCheck {
     };
   }
   found = match(
-    /^evidence: (\d+) "(.+?)" run\(s\) in this \w+ that looprig observed exit (\d+)(.*)$/
+    /^evidence: (\d+) "(.+?)" run\(s\) in this \w+ that lilcaddie observed exit (\d+)(.*)$/
   );
   if (found !== null) {
     const [number = '1', kind = '', , rest = ''] = found;
     return {
       written,
-      text: `looprig itself watches ${pieces(number, `“${kind}” run`, `“${kind}” runs`)} succeed${rest.includes('since your last edit') ? ', after the last edit' : ''}`,
+      text: `lilcaddie itself watches ${pieces(number, `“${kind}” run`, `“${kind}” runs`)} succeed${rest.includes('since your last edit') ? ', after the last edit' : ''}`,
     };
   }
   found = match(/^evidence: (\d+) "(.+?)" record\(s\) in this \w+$/);

@@ -6,8 +6,8 @@ import {
   startHub,
   subscribeMessages,
   type AgentMessage,
-} from '@looprig/core';
-import {LooprigError, MARKS, agentEnvMarker} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {LilCaddieError, MARKS, agentEnvMarker} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -32,7 +32,7 @@ function line(message: AgentMessage): string {
 
 export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
   hub: {
-    usage: 'looprig hub',
+    usage: 'lilcaddie hub',
     summary:
       'Run the hub: agents’ messages are recorded in the ledger and handed at once to whoever is listening.',
     needs: 'nothing',
@@ -40,7 +40,7 @@ export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
     run: async ({io}) => {
       const hub = await startHub({cwd: io.cwd});
       try {
-        io.out(`${MARKS.pass} looprig hub: ${hub.endpoint}`);
+        io.out(`${MARKS.pass} lilcaddie hub: ${hub.endpoint}`);
         io.out(
           `${MARKS.none} Reachable from this machine only, and only with the token in this project’s state directory. It carries messages; it cannot approve or advance anything.`
         );
@@ -60,14 +60,14 @@ export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'hub status': {
-    usage: 'looprig hub status',
+    usage: 'lilcaddie hub status',
     summary: 'Whether this project’s hub is running, and how many listen.',
     needs: 'nothing',
     run: async ({io}) => {
       const health = await hubHealth(io.cwd);
       if (health === null) {
         io.out(
-          'No hub is running for this project. Messages are still recorded, and nobody is told of them. Start one with `looprig hub`.'
+          'No hub is running for this project. Messages are still recorded, and nobody is told of them. Start one with `lilcaddie hub`.'
         );
         return EXIT_NOT_YET;
       }
@@ -80,7 +80,7 @@ export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
 
   'hub send': {
     usage:
-      'looprig hub send <to> <text> [--from <name>] [--context <id>] [--task <id>] [--reply-to <n>]',
+      'lilcaddie hub send <to> <text> [--from <name>] [--context <id>] [--task <id>] [--reply-to <n>]',
     summary:
       'Send a message to an agent: recorded, then handed at once to whoever listens as that name.',
     options: {
@@ -98,7 +98,7 @@ export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
       const own = marker === undefined ? null : sessionAgentName(marker);
       const asked = nonEmpty(args, 'from');
       if (own !== null && asked !== undefined && asked !== own) {
-        throw new LooprigError(
+        throw new LilCaddieError(
           `Refusing to send as "${asked}" from inside an agent process (${marker ?? ''} is set).`,
           {
             code: 'E_HUMAN_ONLY',
@@ -120,7 +120,7 @@ export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
       );
       io.out(
         sent.delivered === null
-          ? `Recorded #${sent.message.seq} for ${to}. No hub is running, so nobody listening was told as it was sent; a session of that name is handed it by its next hook. Start a hub with \`looprig hub\`.`
+          ? `Recorded #${sent.message.seq} for ${to}. No hub is running, so nobody listening was told as it was sent; a session of that name is handed it by its next hook. Start a hub with \`lilcaddie hub\`.`
           : `Sent #${sent.message.seq} to ${to}; ${sent.delivered} listening received it.`
       );
       return EXIT_OK;
@@ -128,7 +128,7 @@ export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'hub listen': {
-    usage: 'looprig hub listen [--to <name>] [--after <n>]',
+    usage: 'lilcaddie hub listen [--to <name>] [--after <n>]',
     summary:
       'Print messages as they are sent: all of them, or those for one agent. --after also prints what was sent since that message.',
     options: {to: {type: 'string'}, after: {type: 'string'}},

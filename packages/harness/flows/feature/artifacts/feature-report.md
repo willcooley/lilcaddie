@@ -29,5 +29,5 @@
 {{#each evidence}}- {{phase}} · {{kind}}: {{summary}}
 {{else}}None recorded.
 {{/each}}
-This report is rendered from looprig's record of the run. Do not edit it: an
+This report is rendered from lilcaddie's record of the run. Do not edit it: an
 edited report fails its gate. Record what is missing and it is rendered again.

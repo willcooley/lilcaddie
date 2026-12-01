@@ -2,7 +2,7 @@ import {and, asc, desc, eq, gt, inArray} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   canonicalJson,
   newId,
   parseId,
@@ -10,7 +10,7 @@ import {
   truncate,
   withoutSecrets,
   type DecisionId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {type Loop, type Phase} from '../loop/definition.js';
 import {type GateResult} from '../loop/gates.js';
@@ -154,7 +154,7 @@ export function proposeLearnings(
 
     const id = newId('decision');
     const question = `Keep this as a lesson for later sessions? The "${result.gate}" check of ${loop.name}/${phase.id} failed ${failed.count} times in run ${run.id} before it passed.`;
-    const rationale = `looprig drafted this from the check's own results; no model wrote it and nobody has read it. Approved, later sessions of the "${loop.name}" loop are shown it.`;
+    const rationale = `lilcaddie drafted this from the check's own results; no model wrote it and nobody has read it. Approved, later sessions of the "${loop.name}" loop are shown it.`;
     const rule = `${RULE_PREFIX}${key}`;
     const event = emit(ctx, tx, 'decision.recorded', {
       id,
@@ -204,11 +204,11 @@ export function keepLearning(
       ? draftSchema.safeParse(event.payload)
       : null;
   if (draft?.success !== true) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Nothing was kept: decision ${decision.id} is not in the ledger as it is in the store.`,
       {
         code: 'E_INVARIANT',
-        hint: `Reject it with \`looprig reject ${decision.id}\`, and check the record with \`looprig ledger verify\`.`,
+        hint: `Reject it with \`lilcaddie reject ${decision.id}\`, and check the record with \`lilcaddie ledger verify\`.`,
       }
     );
   }

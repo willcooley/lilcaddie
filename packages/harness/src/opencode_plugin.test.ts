@@ -4,13 +4,13 @@ import * as path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {isLooprigError} from '@looprig/shared';
+import {isLilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
   exitWith,
   printFileIgnoringArguments,
   writeFixture,
-} from '@looprig/testing';
+} from '@lilcaddie/testing';
 
 import {
   OPENCODE_PLUGIN_FILE,
@@ -24,7 +24,7 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-opencode-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-opencode-'));
 });
 
 afterEach(() => {
@@ -40,10 +40,10 @@ async function hooksOf(command: string): Promise<{before: Hook; system: Hook}> {
   fs.writeFileSync(file, opencodePluginText(command));
   const loaded: unknown = await import(pathToFileURL(file).href);
   const make: unknown =
-    typeof loaded === 'object' && loaded !== null && 'LooprigPlugin' in loaded
-      ? loaded.LooprigPlugin
+    typeof loaded === 'object' && loaded !== null && 'LilCaddiePlugin' in loaded
+      ? loaded.LilCaddiePlugin
       : undefined;
-  if (typeof make !== 'function') throw new Error('no LooprigPlugin export');
+  if (typeof make !== 'function') throw new Error('no LilCaddiePlugin export');
   const made: unknown = await Reflect.apply(make, undefined, [
     {directory: root},
   ]);
@@ -68,13 +68,13 @@ const CALL = [
 ] as const;
 
 describe('opencodePlugin', () => {
-  it('is one file with no dependency, marked as looprig’s and as never run', () => {
-    const plugin = opencodePlugin('node /opt/looprig/looprig.js');
+  it('is one file with no dependency, marked as lilcaddie’s and as never run', () => {
+    const plugin = opencodePlugin('node /opt/lilcaddie/lilcaddie.js');
 
     expect(plugin).toMatchObject({file: OPENCODE_PLUGIN_FILE, verified: false});
     expect(plugin.text.startsWith(OPENCODE_PLUGIN_MARK)).toBe(true);
     expect(plugin.text).toContain(
-      'const LOOPRIG = "node /opt/looprig/looprig.js";'
+      'const LILCADDIE = "node /opt/lilcaddie/lilcaddie.js";'
     );
     expect(plugin.text).toContain('not yet run in OpenCode');
     expect(plugin.text.match(/^import .*$/gm)).toEqual([
@@ -83,18 +83,23 @@ describe('opencodePlugin', () => {
   });
 
   it('refuses a command a shell would read as more than a program', () => {
-    for (const command of ['', 'looprig; rm -rf .', 'looprig && x', '$(x)']) {
+    for (const command of [
+      '',
+      'lilcaddie; rm -rf .',
+      'lilcaddie && x',
+      '$(x)',
+    ]) {
       let thrown: unknown;
       try {
         opencodePlugin(command);
       } catch (error) {
         thrown = error;
       }
-      expect(isLooprigError(thrown, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(thrown, 'E_INVALID_INPUT')).toBe(true);
     }
   });
 
-  it('refuses a tool call looprig denies, with looprig’s reason', async () => {
+  it('refuses a tool call lilcaddie denies, with lilcaddie’s reason', async () => {
     const {before} = await hooksOf(
       answering({decision: 'deny', reason: 'Not in this phase.'})
     );
@@ -102,13 +107,13 @@ describe('opencodePlugin', () => {
     await expect(before(...CALL)).rejects.toThrow('Not in this phase.');
   });
 
-  it('lets a call go ahead when looprig only advises, says nothing, or cannot be run', async () => {
+  it('lets a call go ahead when lilcaddie only advises, says nothing, or cannot be run', async () => {
     const advised = await hooksOf(
       answering({hookSpecificOutput: {additionalContext: 'Mind the gate.'}})
     );
     const silent = await hooksOf(exitWith(0));
     const failing = await hooksOf(exitWith(3));
-    const absent = await hooksOf('no-such-program-looprig-test');
+    const absent = await hooksOf('no-such-program-lilcaddie-test');
 
     for (const {before} of [advised, silent, failing, absent]) {
       await expect(before(...CALL)).resolves.toBeUndefined();
@@ -120,7 +125,7 @@ describe('opencodePlugin', () => {
       answering({
         hookSpecificOutput: {
           hookEventName: 'SessionStart',
-          additionalContext: '# looprig — change',
+          additionalContext: '# lilcaddie — change',
         },
       })
     );
@@ -134,8 +139,8 @@ describe('opencodePlugin', () => {
 
     expect(system).toEqual([
       'You are a coding agent.',
-      '# looprig — change',
-      '# looprig — change',
+      '# lilcaddie — change',
+      '# lilcaddie — change',
     ]);
     expect(untouched).toEqual([]);
   });

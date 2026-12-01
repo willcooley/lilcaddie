@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
-  LooprigError,
+  LilCaddieError,
   NAME_PATTERN,
   PROJECT_DIR,
   canonicalJson,
@@ -10,7 +10,7 @@ import {
   lf,
   sha256,
   toPosix,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {compileTemplate, type CompiledTemplate} from './template.js';
 
@@ -60,7 +60,7 @@ export function parseArtifactTemplate(
 ): ArtifactTemplate {
   const parsed = artifactTemplateSchema.safeParse(input);
   if (!parsed.success) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `${source}: the artifact template is invalid.\n${z.prettifyError(parsed.error)}`,
       {
         code: 'E_INVALID_DEFINITION',
@@ -94,20 +94,20 @@ export function renderArtifact(
     path.isAbsolute(relative) ||
     !isInside(root, absolute)
   ) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Artifact "${template.name}" would be written to "${relative}", which is not a path inside the repository.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Use a relative output path such as docs/looprig/{{run.id}}.md, built only from values that are set.',
+        hint: 'Use a relative output path such as docs/lilcaddie/{{run.id}}.md, built only from values that are set.',
       }
     );
   }
   if (isReservedPath(toPosix(path.relative(root, absolute)))) {
-    throw new LooprigError(
-      `Artifact "${template.name}" would be written to "${relative}", which looprig or git depends on.`,
+    throw new LilCaddieError(
+      `Artifact "${template.name}" would be written to "${relative}", which lilcaddie or git depends on.`,
       {
         code: 'E_INVALID_INPUT',
-        hint: `Write artifacts outside .git and outside ${PROJECT_DIR}/state, ${PROJECT_DIR}/loops and ${PROJECT_DIR}/artifacts, for example docs/looprig/{{run.id}}.md or ${PROJECT_DIR}/reports/{{run.id}}.md.`,
+        hint: `Write artifacts outside .git and outside ${PROJECT_DIR}/state, ${PROJECT_DIR}/loops and ${PROJECT_DIR}/artifacts, for example docs/lilcaddie/{{run.id}}.md or ${PROJECT_DIR}/reports/{{run.id}}.md.`,
       }
     );
   }

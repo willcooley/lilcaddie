@@ -4,8 +4,8 @@ import {fileURLToPath} from 'node:url';
 
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 
-import {openProject, sendMessage} from '@looprig/core';
-import {inSandbox} from '@looprig/shared';
+import {openProject, sendMessage} from '@lilcaddie/core';
+import {inSandbox} from '@lilcaddie/shared';
 
 import {watchBuild} from './build.js';
 import {connectRecorded} from './serve.js';
@@ -25,8 +25,8 @@ function builtIn(name: string): string | null {
 const build = watchBuild(
   [
     path.dirname(fileURLToPath(import.meta.url)),
-    builtIn('@looprig/core'),
-    builtIn('@looprig/shared'),
+    builtIn('@lilcaddie/core'),
+    builtIn('@lilcaddie/shared'),
   ].filter(directory => directory !== null)
 );
 const server = createMcpServer(

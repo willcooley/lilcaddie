@@ -2,13 +2,13 @@
 
 **Status: agreed by the owner on 2026-11-30, with the three
 recommendations below, and built.** `ROADMAP.md` §6 and §7 said this needed
-a design the owner agrees before any code, because it changes who looprig
+a design the owner agrees before any code, because it changes who lilcaddie
 takes to be a person. This is that design, with what was built against it
 at the end. It has not been used with a real phone.
 
 ## What it is for
 
-Today a run that waits for approval waits for `looprig approve` typed at a
+Today a run that waits for approval waits for `lilcaddie approve` typed at a
 terminal on the machine. From a phone that means an SSH app. The request is
 to approve from the phone itself: read what is waiting in the viewer's
 Inbox, and approve it there with the phone's own lock (a fingerprint, a
@@ -33,14 +33,14 @@ machine can approve.
 
 **Enrolling a device** (once, at a terminal on the machine; human-only):
 
-1. `looprig approver add-device <name>` prints an address of the viewer and
+1. `lilcaddie approver add-device <name>` prints an address of the viewer and
    waits.
 2. The phone opens it and makes a passkey. The page sends the public key
    back.
 3. The terminal shows the key's fingerprint, and the phone shows the same.
    The person compares them and confirms at the terminal.
-4. The public key goes into `.looprig/approvers.json`, beside the keys
-   enrolled today. That file is in git and is covered by `looprig trust`,
+4. The public key goes into `.lilcaddie/approvers.json`, beside the keys
+   enrolled today. That file is in git and is covered by `lilcaddie trust`,
    so adding a device is reviewed like any change to who may approve.
 
 **Approving:**
@@ -68,13 +68,13 @@ dependencies of its own.
 
 The phone signs a challenge. **What the phone's screen said the challenge
 was for is shown by a page this machine serves.** An agent that can write
-looprig's own files, or the viewer's, could show "approve the typo fix" and
+lilcaddie's own files, or the viewer's, could show "approve the typo fix" and
 have the phone sign an approval of something else. The phone cannot tell.
 
 This is the limit `signing.ts` already states for a passphrase: it holds
 against an agent that reads files, and not against one that replaces the
 program. It is closed the same way, by keeping the agent where it cannot
-write looprig: `looprig sandbox`. So a device approval proves "the holder
+write lilcaddie: `lilcaddie sandbox`. So a device approval proves "the holder
 of this phone approved this challenge", and proves what the challenge meant
 only where the agent is in the sandbox.
 
@@ -85,7 +85,7 @@ Two smaller limits:
 - A passkey is tied to the name the page was opened under. Enrolled under
   one name, it does not work under another.
 
-## What changes in looprig
+## What changes in lilcaddie
 
 | Part              | Change                                                                                                          |
 | ----------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -93,13 +93,13 @@ Two smaller limits:
 | The viewer        | Its first two requests that are not `GET`: one to enroll, one to approve. Today it is read-only by construction |
 | `signing.ts`      | Checks a passkey's signature as well as an Ed25519 one                                                          |
 | The approval gate | Unchanged: it already asks for an approval by an enrolled approver                                              |
-| The CLI           | `looprig approver add-device`, human-only                                                                       |
+| The CLI           | `lilcaddie approver add-device`, human-only                                                                     |
 
 ## The three decisions
 
 1. **Where the write goes.** The viewer could accept an approval itself,
    which ends "the viewer is read-only by construction". Or a second small
-   server could, started only by `looprig approve --from-device` and
+   server could, started only by `lilcaddie approve --from-device` and
    stopped when it has one answer, which keeps the viewer read-only and
    means the phone opens a second address. **Recommended: the second
    server**, because the viewer's read-only rule is one of the few things
@@ -107,7 +107,7 @@ Two smaller limits:
 2. **Whether to accept the limit above outside the sandbox.** The choices:
    allow device approval anywhere and say plainly what it proves; or allow
    it only for a repository that keeps its record in the sandbox
-   (`looprig sandbox on`). **Recommended: only with the sandbox**, since
+   (`lilcaddie sandbox on`). **Recommended: only with the sandbox**, since
    otherwise it is weaker than it looks, and looks stronger than a typed
    command.
 3. **Write the check here, or take the library.** **Recommended: write
@@ -120,7 +120,7 @@ is a policy, and `ROADMAP.md` §6 already sets it apart.
 
 ## What was built
 
-The commands are `looprig device add`, `device confirm` and
+The commands are `lilcaddie device add`, `device confirm` and
 `device approve`, in place of the names used above (`approver add-device`,
 `approve --from-device`): three verbs under one noun read better.
 
@@ -133,13 +133,13 @@ The commands are `looprig device add`, `device confirm` and
 Three things that differ from the design, or that it did not say:
 
 - **Enrolling takes two commands, not a prompt.** `device add` leaves the
-  passkey in the person's own directory (`~/.looprig/devices/<name>.json`)
+  passkey in the person's own directory (`~/.lilcaddie/devices/<name>.json`)
   and `device confirm` enrolls it. No command waits on typed input.
 - **A device approves a run only when no question waits.** Approving a
   run with pending decisions is several events, each signed, and a device
   signs one thing at a time. Those are settled at a terminal.
 - **The sandbox closes less than the design said.** With the record in the
-  sandbox, the page is served by the looprig in the image, which an agent
+  sandbox, the page is served by the lilcaddie in the image, which an agent
   on the machine cannot rewrite. An agent on the machine that can stand
   between the phone and that container (its own server on the port, the
   proxy's configuration) can still show one thing and have another

@@ -3,9 +3,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, startCommandRunner} from '@looprig/core';
-import {ENV, isLooprigError} from '@looprig/shared';
-import {clearLooprigEnv, standInSandbox, writeFixture} from '@looprig/testing';
+import {openProject, startCommandRunner} from '@lilcaddie/core';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {
+  clearLilCaddieEnv,
+  standInSandbox,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {
   askHookServer,
@@ -27,10 +31,10 @@ let server: HookServer;
 let address: string;
 
 beforeEach(async () => {
-  clearLooprigEnv();
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hook-server-'));
+  clearLilCaddieEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hook-server-'));
   vi.stubEnv(ENV.home, path.join(root, 'home'));
-  writeFixture(root, '.looprig/loops/work.json', {
+  writeFixture(root, '.lilcaddie/loops/work.json', {
     name: 'work',
     phases: [
       {
@@ -132,10 +136,10 @@ describe('the hook server', () => {
 
   it('sends the commands a stop hook runs to the caller’s runner', async () => {
     standInSandbox();
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-else-'));
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-else-'));
     const runner = await startCommandRunner(elsewhere);
     try {
-      writeFixture(root, '.looprig/loops/work.json', {
+      writeFixture(root, '.lilcaddie/loops/work.json', {
         name: 'work',
         phases: [
           {
@@ -232,7 +236,7 @@ describe('the hook server', () => {
     } catch (error) {
       caught = error;
     }
-    expect(isLooprigError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
 });
 

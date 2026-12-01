@@ -3,8 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV} from '@looprig/shared';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {ENV} from '@lilcaddie/shared';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {postMessage, takeMessages} from '../project/message_log.js';
 import {openRecord} from '../project/record.js';
@@ -14,9 +14,9 @@ import {sessionAgentName} from './identity.js';
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-delivery-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/idle.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-delivery-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/idle.json', {
     name: 'idle',
     phases: [{id: 'only'}],
   });
@@ -134,7 +134,7 @@ describe('sessionAgentName', () => {
     expect(sessionAgentName('***')).toBe('agent');
   });
 
-  it('is what LOOPRIG_AGENT says, when that is a name', () => {
+  it('is what LILCADDIE_AGENT says, when that is a name', () => {
     vi.stubEnv(ENV.agent, 'claude:reviewer');
     expect(sessionAgentName('claude')).toBe('claude:reviewer');
 

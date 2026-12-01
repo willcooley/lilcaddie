@@ -3,9 +3,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, type ActivityRow, type Engine} from '@looprig/core';
-import {ENV, HARNESS_IDS} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {openProject, type ActivityRow, type Engine} from '@lilcaddie/core';
+import {ENV, HARNESS_IDS} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {hookConfig} from './config.js';
 import {handleHook, targetPaths} from './hooks.js';
@@ -15,8 +19,8 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hooks-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hooks-'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -29,7 +33,7 @@ const write = (relative: string, content: unknown): void => {
 };
 
 function writeProject(): void {
-  write('.looprig/loops/bugfix.json', {
+  write('.lilcaddie/loops/bugfix.json', {
     name: 'bugfix',
     phases: [
       {
@@ -138,7 +142,7 @@ describe('stop', () => {
     const reply = await hook('claude', 'stop');
     expect(reply.output).toMatchObject({decision: 'block'});
     const reason = String(reply.output?.['reason']);
-    expect(reason).toMatch(/^looprig: you are not done/);
+    expect(reason).toMatch(/^lilcaddie: you are not done/);
     expect(reason).toContain('Why you are not done yet');
     expect(reason).toMatch(/evidence:reproduction/);
   });
@@ -146,7 +150,7 @@ describe('stop', () => {
   it('judges the project the session was started in, not one the agent made and walked into', async () => {
     writeProject();
     withEngine(engine => engine.startRun('bugfix'));
-    fs.mkdirSync(path.join(root, 'scratch', '.looprig'), {recursive: true});
+    fs.mkdirSync(path.join(root, 'scratch', '.lilcaddie'), {recursive: true});
     const from = JSON.stringify({cwd: path.join(root, 'scratch')});
 
     const held = await handleHook('claude', 'stop', from, {
@@ -155,7 +159,7 @@ describe('stop', () => {
     });
     expect(held.output).toMatchObject({decision: 'block'});
 
-    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-else-'));
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-else-'));
     try {
       const reply = await handleHook('claude', 'stop', from, {
         cwd: root,
@@ -169,7 +173,7 @@ describe('stop', () => {
 
   it('uses each harness’s own word for "keep going"', async () => {
     for (const harness of HARNESS_IDS) {
-      fs.rmSync(path.join(root, '.looprig'), {recursive: true, force: true});
+      fs.rmSync(path.join(root, '.lilcaddie'), {recursive: true, force: true});
       writeProject();
       withEngine(engine => engine.startRun('bugfix'));
       const reply = await hook(harness, 'stop');
@@ -207,7 +211,7 @@ describe('stop', () => {
 
   it('cannot hold the agent forever: the budget escalates and releases it', async () => {
     writeProject();
-    write('.looprig/config.json', {policy: {retry: 2}});
+    write('.lilcaddie/config.json', {policy: {retry: 2}});
     withEngine(engine => engine.startRun('bugfix'));
     const decisions: unknown[] = [];
     for (let attempt = 0; attempt < 10; attempt++) {
@@ -221,8 +225,8 @@ describe('stop', () => {
   });
 
   it('starts the next loop when the orchestrator routes to one', async () => {
-    write('.looprig/loops/first.json', {name: 'first', phases: [{id: 'a'}]});
-    write('.looprig/loops/second.json', {
+    write('.lilcaddie/loops/first.json', {name: 'first', phases: [{id: 'a'}]});
+    write('.lilcaddie/loops/second.json', {
       name: 'second',
       phases: [
         {
@@ -232,7 +236,7 @@ describe('stop', () => {
         },
       ],
     });
-    write('.looprig/orchestrator.json', {
+    write('.lilcaddie/orchestrator.json', {
       routes: [
         {id: 'next', when: {run: 'first', status: 'completed'}, to: 'second'},
       ],
@@ -371,7 +375,7 @@ describe('pre-tool', () => {
   it('refuses an edit to an invariant path, in a phase that protects nothing', async () => {
     writeProject();
     write('.env', 'SECRET=1\n');
-    write('.looprig/config.json', {invariants: {protect: ['.env']}});
+    write('.lilcaddie/config.json', {invariants: {protect: ['.env']}});
     withEngine(engine => engine.startRun('bugfix'));
     const reply = await hook('claude', 'pre-tool', {
       tool_name: 'Edit',
@@ -385,7 +389,7 @@ describe('pre-tool', () => {
         ) as string,
       },
     });
-    expect(JSON.stringify(reply.output)).toContain('looprig break-glass');
+    expect(JSON.stringify(reply.output)).toContain('lilcaddie break-glass');
     expect(
       await hook('claude', 'pre-tool', {
         tool_name: 'Edit',
@@ -397,7 +401,7 @@ describe('pre-tool', () => {
   it('lets an edit to an invariant path through while a break-glass covers it', async () => {
     writeProject();
     write('.env', 'SECRET=1\n');
-    write('.looprig/config.json', {invariants: {protect: ['.env']}});
+    write('.lilcaddie/config.json', {invariants: {protect: ['.env']}});
     withEngine(engine => {
       engine.startRun('bugfix');
       engine.breakGlass({
@@ -413,7 +417,7 @@ describe('pre-tool', () => {
   });
 
   function wantingObservedTests(): void {
-    write('.looprig/loops/tested.json', {
+    write('.lilcaddie/loops/tested.json', {
       name: 'tested',
       phases: [
         {
@@ -432,9 +436,9 @@ describe('pre-tool', () => {
     withEngine(engine => engine.startRun('tested'));
   }
 
-  it('sends a run a gate wants observed through looprig, in each harness’s shape', async () => {
+  it('sends a run a gate wants observed through lilcaddie, in each harness’s shape', async () => {
     wantingObservedTests();
-    const instead = 'looprig observe --kind test-run -- npm test';
+    const instead = 'lilcaddie observe --kind test-run -- npm test';
     const claude = await hook('claude', 'pre-tool', {
       tool_name: 'Bash',
       tool_input: {command: 'cd app && npm test -- --run'},
@@ -463,9 +467,9 @@ describe('pre-tool', () => {
     ).toEqual([]);
   });
 
-  it('names looprig the way this repository’s hooks run it', async () => {
+  it('names lilcaddie the way this repository’s hooks run it', async () => {
     wantingObservedTests();
-    const runner = 'node "C:/tools/looprig/bin.js"';
+    const runner = 'node "C:/tools/lilcaddie/bin.js"';
     write('.claude/settings.json', {
       hooks: {
         PreToolUse: [
@@ -499,23 +503,23 @@ describe('pre-tool', () => {
           })
         ).output
       )
-    ).toContain('this instead: looprig observe');
+    ).toContain('this instead: lilcaddie observe');
     write('.claude/settings.json', '{not json');
     expect(
       JSON.stringify((await hook('claude', 'pre-tool', run)).output)
-    ).toContain('this instead: looprig observe');
+    ).toContain('this instead: lilcaddie observe');
   });
 
-  it('leaves alone other commands, the run through looprig, and looprig’s own tool', async () => {
+  it('leaves alone other commands, the run through lilcaddie, and lilcaddie’s own tool', async () => {
     wantingObservedTests();
     for (const payload of [
       {tool_name: 'Bash', tool_input: {command: 'git status'}},
       {
         tool_name: 'Bash',
-        tool_input: {command: 'looprig observe --kind test-run -- npm test'},
+        tool_input: {command: 'lilcaddie observe --kind test-run -- npm test'},
       },
       {
-        tool_name: 'mcp__looprig__evidence_observe',
+        tool_name: 'mcp__lilcaddie__evidence_observe',
         tool_input: {kind: 'test-run', command: 'npm test'},
       },
     ]) {
@@ -698,12 +702,12 @@ describe('post-tool', () => {
 
   it('records while the project definitions are broken', async () => {
     writeProject();
-    write('.looprig/loops/broken.json', '{ not json');
+    write('.lilcaddie/loops/broken.json', '{ not json');
     await hook('claude', 'post-tool', {
       tool_name: 'Read',
       tool_input: {file_path: 'a.ts'},
     });
-    fs.rmSync(path.join(root, '.looprig/loops/broken.json'));
+    fs.rmSync(path.join(root, '.lilcaddie/loops/broken.json'));
     expect(recorded()[0]).toMatchObject({name: 'Read', ok: true});
   });
 
@@ -731,7 +735,7 @@ describe('failing open', () => {
     async event => {
       writeProject();
       withEngine(engine => engine.startRun('bugfix'));
-      write('.looprig/loops/broken.json', '{ not json');
+      write('.lilcaddie/loops/broken.json', '{ not json');
       const reply = await hook('claude', event, {
         tool_name: 'Edit',
         tool_input: {file_path: 'test/x.ts'},
@@ -740,7 +744,7 @@ describe('failing open', () => {
       expect(reply.note).toMatch(
         /did nothing: .*broken\.json: is not valid JSON/
       );
-      fs.rmSync(path.join(root, '.looprig/loops/broken.json'));
+      fs.rmSync(path.join(root, '.lilcaddie/loops/broken.json'));
       expect(recorded()[0]).toMatchObject({
         source: 'harness',
         name: `hook:${event}`,
@@ -766,7 +770,7 @@ describe('failing open', () => {
   it('uses the payload’s cwd in preference to the process’s', async () => {
     writeProject();
     withEngine(engine => engine.startRun('bugfix'));
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-else-'));
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-else-'));
     try {
       const reply = await handleHook(
         'claude',
@@ -783,7 +787,7 @@ describe('failing open', () => {
 
 describe('hookConfig', () => {
   it('wires every event for Claude Code, guarding tools that write or run a shell', () => {
-    const config = hookConfig('claude', 'looprig');
+    const config = hookConfig('claude', 'lilcaddie');
     expect(config?.file).toBe('.claude/settings.json');
     const hooks = config?.content['hooks'] as Record<string, unknown[]>;
     expect(Object.keys(hooks).sort()).toEqual([
@@ -795,16 +799,16 @@ describe('hookConfig', () => {
       'UserPromptSubmit',
     ]);
     expect(hooks['Stop']).toEqual([
-      {hooks: [{type: 'command', command: 'looprig hook claude stop'}]},
+      {hooks: [{type: 'command', command: 'lilcaddie hook claude stop'}]},
     ]);
     expect(hooks['PreToolUse']).toEqual([
       {
         matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash',
-        hooks: [{type: 'command', command: 'looprig hook claude pre-tool'}],
+        hooks: [{type: 'command', command: 'lilcaddie hook claude pre-tool'}],
       },
       {
         matcher: 'Grep|Glob',
-        hooks: [{type: 'command', command: 'looprig hook claude pre-search'}],
+        hooks: [{type: 'command', command: 'lilcaddie hook claude pre-search'}],
       },
     ]);
   });
@@ -822,13 +826,13 @@ describe('hookConfig', () => {
     expect(JSON.stringify(gemini?.content)).toContain(
       'node cli.js hook gemini stop'
     );
-    expect(hookConfig('codex', 'looprig')?.file).toBe('.codex/hooks.json');
+    expect(hookConfig('codex', 'lilcaddie')?.file).toBe('.codex/hooks.json');
   });
 
   it('claims only the Claude Code shape has been run, and has none for OpenCode', () => {
-    expect(hookConfig('opencode', 'looprig')).toBeNull();
+    expect(hookConfig('opencode', 'lilcaddie')).toBeNull();
     for (const harness of ['claude', 'codex', 'gemini'] as const) {
-      expect(hookConfig(harness, 'looprig')?.verified).toBe(
+      expect(hookConfig(harness, 'lilcaddie')?.verified).toBe(
         harness === 'claude'
       );
     }

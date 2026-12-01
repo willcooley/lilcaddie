@@ -1,4 +1,4 @@
-import {oneLine, truncate} from '@looprig/shared';
+import {oneLine, truncate} from '@lilcaddie/shared';
 
 import {
   ALLOW_GATE_ID,
@@ -39,7 +39,7 @@ export function describeGate(gate: Gate): string {
       return `grep: /${gate.pattern}/ ${gate.absent ? 'absent from' : 'in'} ${gate.path.join(', ')}`;
     case 'evidence':
       return gate.observed === true
-        ? `evidence: ${gate.min} "${gate.kind}" run(s) in this ${gate.scope} that looprig observed exit ${gate.expectExit ?? 0}${gate.fresh === false ? '' : ', since your last edit'}${gate.commands === undefined ? '' : `, of exactly ${gate.commands.map(command => `\`${command}\``).join(' or ')}`} (evidence_observe)`
+        ? `evidence: ${gate.min} "${gate.kind}" run(s) in this ${gate.scope} that lilcaddie observed exit ${gate.expectExit ?? 0}${gate.fresh === false ? '' : ', since your last edit'}${gate.commands === undefined ? '' : `, of exactly ${gate.commands.map(command => `\`${command}\``).join(' or ')}`} (evidence_observe)`
         : `evidence: ${gate.min} "${gate.kind}" record(s) in this ${gate.scope}`;
     case 'output':
       return `output: "${gate.key}" is set`;
@@ -63,10 +63,10 @@ function howGatesAreRun(gates: readonly Gate[]): string {
   const commands = gates.some(gate => gate.type === 'command');
   return (
     (observed
-      ? ' For a gate that says "observed", have looprig run the command the gate names and record the result itself, with evidence_observe: that is the only evidence such a gate counts.'
+      ? ' For a gate that says "observed", have lilcaddie run the command the gate names and record the result itself, with evidence_observe: that is the only evidence such a gate counts.'
       : '') +
     (commands
-      ? ' A `command` gate is run by looprig itself when the gates are judged: nothing is recorded for it beforehand.'
+      ? ' A `command` gate is run by lilcaddie itself when the gates are judged: nothing is recorded for it beforehand.'
       : '')
   );
 }
@@ -199,7 +199,7 @@ export function describeStatus(
 
   if (run === null) {
     lines.push(
-      '# looprig — no run',
+      '# lilcaddie — no run',
       '',
       cursor.status === 'done' || cursor.status === 'halted'
         ? `The cursor is ${cursor.status}: ${cursor.reason ?? 'no reason recorded'} A human resets it to begin again.`
@@ -212,7 +212,7 @@ export function describeStatus(
 
   if (loop === null || phase === null) {
     lines.push(
-      `# looprig — run ${run.id} (${run.loop}) cannot continue`,
+      `# lilcaddie — run ${run.id} (${run.loop}) cannot continue`,
       '',
       loop === null
         ? `Loop "${run.loop}" is no longer defined.`
@@ -229,16 +229,16 @@ export function describeStatus(
       run.status === 'escalated')
   ) {
     lines.push(
-      `# looprig — run ${run.id} (${run.loop}) cannot continue`,
+      `# lilcaddie — run ${run.id} (${run.loop}) cannot continue`,
       '',
       view.drift,
-      'Stop and tell the user. Put what changed back as it was; or, if the change is meant, a person accepts it for this run with `looprig repin`, or aborts the run.'
+      'Stop and tell the user. Put what changed back as it was; or, if the change is meant, a person accepts it for this run with `lilcaddie repin`, or aborts the run.'
     );
     return lines.join('\n');
   }
 
   const position = `phase ${run.phaseIndex + 1}/${loop.phases.length}: ${phase.title}${phase.title === phase.id ? '' : ` (\`${phase.id}\`)`}`;
-  lines.push(`# looprig — ${run.loop} · ${position}`, '');
+  lines.push(`# lilcaddie — ${run.loop} · ${position}`, '');
   if (run.goal !== null) lines.push(`**Goal:** ${oneLine(run.goal)}`, '');
   lines.push(
     `Run \`${run.id}\` · attempt ${Math.min(run.attempt + 1, view.maxAttempts)}/${view.maxAttempts} · gate evaluations ${run.iteration}/${view.maxIterations}`,
@@ -392,7 +392,7 @@ export function describeStatus(
     lines.push(
       '## How to proceed',
       '',
-      `Do the work for this phase. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, and map_affected lists what depends on it. Record what you observe with evidence_add.${howGatesAreRun(phase.gates)} Set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: looprig evaluates the gates and decides what happens next.`
+      `Do the work for this phase. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, and map_affected lists what depends on it. Record what you observe with evidence_add.${howGatesAreRun(phase.gates)} Set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: lilcaddie evaluates the gates and decides what happens next.`
     );
   }
   return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);

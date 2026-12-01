@@ -2,7 +2,7 @@ import {randomBytes} from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {LooprigError, errorCode, userDirectory} from '@looprig/shared';
+import {LilCaddieError, errorCode, userDirectory} from '@lilcaddie/shared';
 
 export const VIEWER_KEY_FILE = 'viewer.key';
 const KEY_BYTES = 32;
@@ -18,9 +18,9 @@ export function keptViewerKey(): string {
   }
   if (found !== null) {
     if (VIEWER_KEY_PATTERN.test(found)) return found;
-    throw new LooprigError(`${file} does not hold a viewer key.`, {
+    throw new LilCaddieError(`${file} does not hold a viewer key.`, {
       code: 'E_INVALID_INPUT',
-      hint: 'Delete it and run `looprig view --keep-key` again to make a new one. Addresses you saved with the old key stop working.',
+      hint: 'Delete it and run `lilcaddie view --keep-key` again to make a new one. Addresses you saved with the old key stop working.',
     });
   }
   const key = randomBytes(KEY_BYTES).toString('hex');

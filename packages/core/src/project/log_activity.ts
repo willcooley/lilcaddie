@@ -1,4 +1,4 @@
-import {errorChain, firstLine, isLooprigError} from '@looprig/shared';
+import {errorChain, firstLine, isLilCaddieError} from '@lilcaddie/shared';
 
 import {recordActivity, type ActivityInput} from '../activity/activity.js';
 import {openStore} from '../store/store.js';
@@ -25,7 +25,7 @@ export function logActivity(
   } catch (error) {
     return {
       recorded: false,
-      noProject: isLooprigError(error, 'E_NOT_INITIALIZED'),
+      noProject: isLilCaddieError(error, 'E_NOT_INITIALIZED'),
       problem: firstLine(errorChain(error), MAX_ERROR_CHARS),
     };
   }

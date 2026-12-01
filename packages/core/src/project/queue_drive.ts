@@ -1,9 +1,9 @@
 import {
-  LooprigError,
+  LilCaddieError,
   errorChain,
   firstLine,
   type WorkId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import type {Engine} from '../engine/engine.js';
 import {MAX_CLAIM_MINUTES} from '../work/work.js';
@@ -53,7 +53,7 @@ export interface QueueDrive {
 export function queuePieces(pieces: number | undefined): number {
   const count = pieces ?? DEFAULT_QUEUE_PIECES;
   if (!Number.isInteger(count) || count < 1 || count > MAX_QUEUE_PIECES) {
-    throw new LooprigError(`${count} is not a number of pieces of work.`, {
+    throw new LilCaddieError(`${count} is not a number of pieces of work.`, {
       code: 'E_INVALID_INPUT',
       hint: `Give a whole number from 1 to ${MAX_QUEUE_PIECES}: how many pieces of accepted work to drive, one after another.`,
     });

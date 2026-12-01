@@ -20,7 +20,7 @@ function install(directory: string, name: string): string {
 }
 
 beforeEach(() => {
-  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-program-'));
+  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-program-'));
 });
 
 afterEach(() => {
@@ -30,21 +30,21 @@ afterEach(() => {
 
 describe('resolveProgram', () => {
   it('finds a program on the PATH, and gives its absolute path', () => {
-    const installed = install('tools', 'looprig-probe');
+    const installed = install('tools', 'lilcaddie-probe');
     vi.stubEnv('PATH', path.join(scratch, 'tools'));
-    expect(resolveProgram('looprig-probe')).toBe(installed);
+    expect(resolveProgram('lilcaddie-probe')).toBe(installed);
   });
 
   it('finds nothing for a name that is not on the PATH, and does not hand the name back', () => {
     vi.stubEnv('PATH', path.join(scratch, 'empty'));
-    expect(resolveProgram('looprig-probe')).toBeNull();
+    expect(resolveProgram('lilcaddie-probe')).toBeNull();
   });
 
   it('never takes a program from the repository, even when the PATH leads there', () => {
     const repository = path.join(scratch, 'repo');
-    install(path.join('repo', 'node_modules', '.bin'), 'looprig-probe');
-    install('repo', 'looprig-probe');
-    const real = install('tools', 'looprig-probe');
+    install(path.join('repo', 'node_modules', '.bin'), 'lilcaddie-probe');
+    install('repo', 'lilcaddie-probe');
+    const real = install('tools', 'lilcaddie-probe');
     vi.stubEnv(
       'PATH',
       [
@@ -53,36 +53,36 @@ describe('resolveProgram', () => {
         path.join(scratch, 'tools'),
       ].join(path.delimiter)
     );
-    expect(resolveProgram('looprig-probe', repository)).toBe(real);
+    expect(resolveProgram('lilcaddie-probe', repository)).toBe(real);
     vi.stubEnv('PATH', repository);
-    expect(resolveProgram('looprig-probe', repository)).toBeNull();
+    expect(resolveProgram('lilcaddie-probe', repository)).toBeNull();
   });
 
   it('skips an entry of the PATH that is not absolute: it would mean the working directory', () => {
-    install('tools', 'looprig-probe');
+    install('tools', 'lilcaddie-probe');
     vi.stubEnv('PATH', ['.', 'tools', ''].join(path.delimiter));
-    expect(resolveProgram('looprig-probe')).toBeNull();
+    expect(resolveProgram('lilcaddie-probe')).toBeNull();
   });
 
   it('leaves alone a name that already says where the program is', () => {
-    const named = path.join(scratch, 'tools', fileOf('looprig-probe'));
+    const named = path.join(scratch, 'tools', fileOf('lilcaddie-probe'));
     expect(resolveProgram(named)).toBe(named);
   });
 
   it('does not take a directory, or a file of another kind, for a program', () => {
-    fs.mkdirSync(path.join(scratch, 'tools', fileOf('looprig-probe')), {
+    fs.mkdirSync(path.join(scratch, 'tools', fileOf('lilcaddie-probe')), {
       recursive: true,
     });
     vi.stubEnv('PATH', path.join(scratch, 'tools'));
-    expect(resolveProgram('looprig-probe')).toBeNull();
+    expect(resolveProgram('lilcaddie-probe')).toBeNull();
   });
 });
 
 describe('childEnv', () => {
   it('passes this process’s environment on, with what was set for the child', () => {
-    vi.stubEnv('LOOPRIG_PROBE_VALUE', 'kept');
+    vi.stubEnv('LILCADDIE_PROBE_VALUE', 'kept');
     const env = childEnv({[ENV.gate]: '1'});
-    expect(env['LOOPRIG_PROBE_VALUE']).toBe('kept');
+    expect(env['LILCADDIE_PROBE_VALUE']).toBe('kept');
     expect(env[ENV.gate]).toBe('1');
   });
 

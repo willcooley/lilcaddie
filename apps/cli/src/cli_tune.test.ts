@@ -3,9 +3,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, recordExposure, relevantMemories} from '@looprig/core';
-import {ENV, sha256} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {openProject, recordExposure, relevantMemories} from '@lilcaddie/core';
+import {ENV, sha256} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -17,9 +21,9 @@ let root: string;
 const INSTRUCTIONS = 'Check the release notes.';
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-tune-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/release.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-tune-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/release.json', {
     name: 'release',
     phases: [
       {
@@ -36,7 +40,7 @@ afterEach(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 function showStatus(): void {
   const session = openProject(root, {actor: 'mcp:test'});
@@ -55,23 +59,23 @@ function showStatus(): void {
 
 describe('tune report', () => {
   it('says how an exposure comes to be recorded when there is none', async () => {
-    await looprig('start', 'release');
-    await looprig('status');
+    await lilcaddie('start', 'release');
+    await lilcaddie('status');
 
-    const report = await looprig('tune', 'report');
+    const report = await lilcaddie('tune', 'report');
 
     expect(report.code).toBe(EXIT_OK);
     expect(report.out).toMatch(/^No exposure recorded yet\./);
   });
 
-  it('records what `looprig status` showed an agent in its own process, once', async () => {
-    await looprig('start', 'release');
+  it('records what `lilcaddie status` showed an agent in its own process, once', async () => {
+    await lilcaddie('start', 'release');
     vi.stubEnv('CLAUDECODE', '1');
-    await looprig('status');
-    await looprig('status');
+    await lilcaddie('status');
+    await lilcaddie('status');
     vi.stubEnv('CLAUDECODE', undefined);
 
-    const report = await looprig('tune', 'report');
+    const report = await lilcaddie('tune', 'report');
 
     expect(report.out).toContain(
       `release/prepare ${sha256(INSTRUCTIONS).slice(0, 12)} — shown 1`
@@ -80,37 +84,37 @@ describe('tune report', () => {
   });
 
   it('records it for a harness the driver started, which reads its phase there', async () => {
-    await looprig('start', 'release');
+    await lilcaddie('start', 'release');
     vi.stubEnv(ENV.driver, '1');
-    await looprig('status');
+    await lilcaddie('status');
     vi.stubEnv(ENV.driver, undefined);
 
-    expect((await looprig('tune', 'report')).out).toContain(
+    expect((await lilcaddie('tune', 'report')).out).toContain(
       'From 1 exposure record(s).'
     );
   });
 
   it('records it for `status --json` too, which carries the same instructions', async () => {
-    await looprig('start', 'release');
+    await lilcaddie('start', 'release');
     vi.stubEnv('CLAUDECODE', '1');
-    await looprig('status', '--json');
+    await lilcaddie('status', '--json');
     vi.stubEnv('CLAUDECODE', undefined);
 
-    expect((await looprig('tune', 'report')).out).toContain(
+    expect((await lilcaddie('tune', 'report')).out).toContain(
       'From 1 exposure record(s).'
     );
   });
 
   it('sets how phases came out beside the instructions and memories shown', async () => {
-    await looprig('memory', 'add', 'The notes are in CHANGELOG.md.');
-    await looprig('start', 'release');
+    await lilcaddie('memory', 'add', 'The notes are in CHANGELOG.md.');
+    await lilcaddie('start', 'release');
     showStatus();
-    await looprig('advance');
+    await lilcaddie('advance');
     showStatus();
-    await looprig('evidence', 'add', 'checked', 'Read them.');
-    await looprig('advance');
+    await lilcaddie('evidence', 'add', 'checked', 'Read them.');
+    await lilcaddie('advance');
 
-    const report = await looprig('tune', 'report');
+    const report = await lilcaddie('tune', 'report');
 
     expect(report.code).toBe(EXIT_OK);
     const counts = 'shown 1 · passed 1 · first try 0 · failed evaluations 1';
@@ -123,13 +127,13 @@ describe('tune report', () => {
   });
 
   it('lists a lesson drafted from a check that kept failing, for a person to keep', async () => {
-    await looprig('start', 'release');
-    await looprig('advance');
-    await looprig('advance');
-    await looprig('evidence', 'add', 'checked', 'Read them.');
-    await looprig('advance');
+    await lilcaddie('start', 'release');
+    await lilcaddie('advance');
+    await lilcaddie('advance');
+    await lilcaddie('evidence', 'add', 'checked', 'Read them.');
+    await lilcaddie('advance');
 
-    const report = await looprig('tune', 'report');
+    const report = await lilcaddie('tune', 'report');
 
     expect(report.code).toBe(EXIT_OK);
     expect(report.out).toContain(
@@ -140,15 +144,15 @@ describe('tune report', () => {
         report.out
       );
     expect(drafted).not.toBeNull();
-    expect((await looprig('memory', 'list')).out).toBe('No memories.');
+    expect((await lilcaddie('memory', 'list')).out).toBe('No memories.');
 
-    const approved = await looprig('approve', drafted?.[1] ?? '');
+    const approved = await lilcaddie('approve', drafted?.[1] ?? '');
 
     expect(approved.code).toBe(EXIT_OK);
-    expect((await looprig('memory', 'list')).out).toMatch(
+    expect((await lilcaddie('memory', 'list')).out).toMatch(
       /\(learning, loop:release, learned-[0-9a-f]{12}\) The "evidence:checked" check/
     );
-    expect((await looprig('tune', 'report')).out).not.toContain(
+    expect((await lilcaddie('tune', 'report')).out).not.toContain(
       'waiting for you'
     );
   });

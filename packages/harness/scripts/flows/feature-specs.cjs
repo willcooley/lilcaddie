@@ -7,7 +7,7 @@ function skill(id, description, spec) {
 
 skill(
   'idea',
-  'Use when a looprig feature run is in its idea phase: turning a goal into a one-page idea before any specification is written.',
+  'Use when a lilcaddie feature run is in its idea phase: turning a goal into a one-page idea before any specification is written.',
   {
     title: 'Idea',
     purpose:
@@ -62,7 +62,7 @@ What this will not do. Name specific things.
 
 skill(
   'spec',
-  'Use when a looprig feature run is in its specification phase: writing what must be true when the feature is done, as numbered, testable acceptance criteria.',
+  'Use when a lilcaddie feature run is in its specification phase: writing what must be true when the feature is done, as numbered, testable acceptance criteria.',
   {
     title: 'Specification',
     purpose:
@@ -129,7 +129,7 @@ None.
 
 skill(
   'investigate',
-  'Use when a looprig feature run is in its investigation phase: establishing from the code itself how things work today, before planning a change.',
+  'Use when a lilcaddie feature run is in its investigation phase: establishing from the code itself how things work today, before planning a change.',
   {
     title: 'Investigation',
     purpose:
@@ -197,7 +197,7 @@ What you could not establish, and what it would take to find out.
 
 skill(
   'impact',
-  'Use when a looprig feature run is in its impact analysis phase: working out what a change will touch and what could break, before planning it.',
+  'Use when a lilcaddie feature run is in its impact analysis phase: working out what a change will touch and what could break, before planning it.',
   {
     title: 'Impact analysis',
     purpose:
@@ -262,7 +262,7 @@ How this is undone after it has shipped.
 
 skill(
   'plan',
-  'Use when a looprig feature run is in its planning phase: reviewing the specification, investigation and impact analysis, then breaking the feature into atomic tasks grouped into work units that own separate files.',
+  'Use when a lilcaddie feature run is in its planning phase: reviewing the specification, investigation and impact analysis, then breaking the feature into atomic tasks grouped into work units that own separate files.',
   {
     title: 'Plan',
     purpose:
@@ -355,7 +355,7 @@ Depends on: U-1
 
 skill(
   'architecture',
-  'Use when a looprig feature run is in its architecture phase: fixing the shape of the solution and recording the decisions behind it.',
+  'Use when a lilcaddie feature run is in its architecture phase: fixing the shape of the solution and recording the decisions behind it.',
   {
     title: 'Architecture',
     purpose:
@@ -433,7 +433,7 @@ The solution in one paragraph, and how it fits what already exists.
 
 skill(
   'plan-audit',
-  'Use when a looprig feature run is in its plan audit phase: checking the plan against the specification and the architecture before any code is written.',
+  'Use when a lilcaddie feature run is in its plan audit phase: checking the plan against the specification and the architecture before any code is written.',
   {
     title: 'Audit the plan',
     purpose:
@@ -502,7 +502,7 @@ pass or revise, and the reason in one sentence.
 
 skill(
   'tests',
-  'Use when a looprig feature run is in its test-writing phase: writing failing tests for the acceptance criteria before the feature is implemented.',
+  'Use when a lilcaddie feature run is in its test-writing phase: writing failing tests for the acceptance criteria before the feature is implemented.',
   {
     title: 'Write the tests',
     purpose:
@@ -553,8 +553,8 @@ None: the integration tests exercise the only path a user takes.
       ...P.TEST_MUST_NOT,
       'You MUST NOT skip, disable or mark as expected-to-fail any test.',
       'You MUST NOT weaken or delete an existing test.',
-      'You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, looprig records the name of every failing test in §proof/tests.json§ and requires each one, by that name, to pass before the run can finish.',
-      'You MUST NOT create, edit or delete anything in a §proof/§ folder. looprig writes those records and checks them.',
+      'You MUST NOT rename, skip or delete a test after this phase. Where the loop file names a test report, lilcaddie records the name of every failing test in §proof/tests.json§ and requires each one, by that name, to pass before the run can finish.',
+      'You MUST NOT create, edit or delete anything in a §proof/§ folder. lilcaddie writes those records and checks them.',
     ],
     stop: [
       'A criterion cannot be tested at any level. The spec is then not testable: say which criterion.',
@@ -574,7 +574,7 @@ None: the integration tests exercise the only path a user takes.
 
 skill(
   'implement',
-  'Use when a looprig feature run is in its build phase: building planned work units against tests that already exist, delegating each unit to a subagent where the harness has them.',
+  'Use when a lilcaddie feature run is in its build phase: building planned work units against tests that already exist, delegating each unit to a subagent where the harness has them.',
   {
     title: 'Build',
     purpose:
@@ -628,7 +628,7 @@ skill(
       'The §summary§ output is set.',
     ],
     handoff:
-      "The next phase runs the whole test suite fresh. The review phase reads your changes against the plan.\n\n### The subagent brief\n\nGive each subagent exactly this, with the parts in angle brackets filled in:\n\n§§§text\nYou are building ONE work unit of a larger feature. Other workers are building\nother units at the same time, in other files.\n\nYour unit: <U-n and its name>\nYou may create or change ONLY these files: <the unit's Files: list>\nYour tasks, in order:\n<the unit's task lines, copied exactly>\n\nThe acceptance criteria these serve:\n<the text of each AC the tasks name, copied from spec.md>\n\nRead before you start: docs/features/<slug>/architecture.md and the tests\nlisted for those criteria in docs/features/<slug>/tests.md.\n\nRules:\n- You MUST NOT create, change or delete any file outside the list above.\n- You MUST NOT change any test file. The tests are fixed; make them pass.\n- You MUST NOT edit plan.md or any file under docs/features/ or .looprig/.\n- You MUST NOT call loop_advance, output_set, or any other looprig tool.\n- You MUST NOT do anything your tasks do not ask for.\n- If you cannot finish without touching another file, STOP and say which\n  file and why. Do not touch it.\n\nRules for the code:\n" +
+      "The next phase runs the whole test suite fresh. The review phase reads your changes against the plan.\n\n### The subagent brief\n\nGive each subagent exactly this, with the parts in angle brackets filled in:\n\n§§§text\nYou are building ONE work unit of a larger feature. Other workers are building\nother units at the same time, in other files.\n\nYour unit: <U-n and its name>\nYou may create or change ONLY these files: <the unit's Files: list>\nYour tasks, in order:\n<the unit's task lines, copied exactly>\n\nThe acceptance criteria these serve:\n<the text of each AC the tasks name, copied from spec.md>\n\nRead before you start: docs/features/<slug>/architecture.md and the tests\nlisted for those criteria in docs/features/<slug>/tests.md.\n\nRules:\n- You MUST NOT create, change or delete any file outside the list above.\n- You MUST NOT change any test file. The tests are fixed; make them pass.\n- You MUST NOT edit plan.md or any file under docs/features/ or .lilcaddie/.\n- You MUST NOT call loop_advance, output_set, or any other lilcaddie tool.\n- You MUST NOT do anything your tasks do not ask for.\n- If you cannot finish without touching another file, STOP and say which\n  file and why. Do not touch it.\n\nRules for the code:\n" +
       P.CODE_RULES_BRIEF +
       '\n\nWhen you finish, report: each task and whether it is done, every file you\nchanged, the test command you ran, and its exact result.\n§§§',
   }
@@ -636,7 +636,7 @@ skill(
 
 skill(
   'run-tests',
-  'Use when a looprig feature run is in its test-run phase: running the whole test suite fresh and recording the real result.',
+  'Use when a lilcaddie feature run is in its test-run phase: running the whole test suite fresh and recording the real result.',
   {
     title: 'Run the tests',
     purpose:
@@ -675,7 +675,7 @@ skill(
 
 skill(
   'review',
-  'Use when a looprig feature run is in its code review phase: reviewing a finished change against its plan and specification as someone who did not write it.',
+  'Use when a lilcaddie feature run is in its code review phase: reviewing a finished change against its plan and specification as someone who did not write it.',
   {
     title: 'Code review',
     purpose:
@@ -737,7 +737,7 @@ approve or changes, and the reason in one sentence.
 
 skill(
   'verify',
-  'Use when a looprig feature run is in its verification phase: proving a built feature works as a user would meet it, with screenshots and integration tests.',
+  'Use when a lilcaddie feature run is in its verification phase: proving a built feature works as a user would meet it, with screenshots and integration tests.',
   {
     title: 'Visual and functional verification',
     purpose:
@@ -793,7 +793,7 @@ The command run, its exit code, and the counts of passed and failed.
       `§${F}/verification.md§ exists.`,
       'It has the sections "Functional checks", "Visual checks", "Integration tests", and none is empty.',
       "The project's integration test command exits with code 0, without timing out.",
-      `If §has_ui§ is §true§: at least one real screenshot exists in §${F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. looprig opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.`,
+      `If §has_ui§ is §true§: at least one real screenshot exists in §${F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.`,
       'At least one evidence record of kind §verification§ was added in this phase.',
     ],
     handoff:
@@ -803,7 +803,7 @@ The command run, its exit code, and the counts of passed and failed.
 
 skill(
   'audit',
-  'Use when a looprig feature run is in its final audit phase: checking finished work against every earlier document before it is put up for shipping approval.',
+  'Use when a lilcaddie feature run is in its final audit phase: checking finished work against every earlier document before it is put up for shipping approval.',
   {
     title: 'Final audit',
     purpose:
@@ -845,7 +845,7 @@ pass or fail, and the reason in one sentence.
       'You MUST NOT fix anything in this phase. Not code, not tests, not earlier documents.',
       'You MUST NOT write "yes" for a row with missing evidence.',
       'You MUST NOT set §pass§ to finish the run. A failed audit escalates to a human, which is the correct outcome when something is not as claimed.',
-      `You MUST NOT edit §${F}/report.md§. It is rendered by looprig.`,
+      `You MUST NOT edit §${F}/report.md§. It is rendered by lilcaddie.`,
     ],
     stop: [
       'An earlier document is missing.',
@@ -858,13 +858,13 @@ pass or fail, and the reason in one sentence.
       'Every task line in §plan.md§ is ticked.',
       'The §audit_verdict§ output is §pass§.',
     ],
-    handoff: `looprig renders §${F}/report.md§ from the record of this run. The person approving reads that file and §audit.md§.`,
+    handoff: `lilcaddie renders §${F}/report.md§ from the record of this run. The person approving reads that file and §audit.md§.`,
   }
 );
 
 skill(
   'ship',
-  'Use when a looprig feature run has reached shipping approval: handing finished, audited work to a human for the decision to ship.',
+  'Use when a lilcaddie feature run has reached shipping approval: handing finished, audited work to a human for the decision to ship.',
   {
     title: 'Shipping approval',
     purpose:
@@ -873,7 +873,7 @@ skill(
     write: 'Nothing. You write no file in this phase.',
     steps: [
       'Call §loop_advance§ exactly once. It will answer that the run is escalated and needs human approval. That is the expected answer.',
-      'Tell the user, in this order: (a) what was built, in one sentence; (b) the two files to read, §report.md§ and §audit.md§, with their paths; (c) anything open: Minor findings, a decision awaiting them, anything you could not verify; (d) that they approve by running §looprig approve§ in their own terminal.',
+      'Tell the user, in this order: (a) what was built, in one sentence; (b) the two files to read, §report.md§ and §audit.md§, with their paths; (c) anything open: Minor findings, a decision awaiting them, anything you could not verify; (d) that they approve by running §lilcaddie approve§ in their own terminal.',
       'End your turn.',
       'Only after the user says they have approved: call §loop_advance§ again to complete the run.',
     ],
@@ -883,7 +883,7 @@ skill(
     ],
     mustNot: [
       'You MUST NOT approve the run, or try any way of approving it. There is no tool for it, on purpose.',
-      'You MUST NOT run §looprig approve§ yourself.',
+      'You MUST NOT run §lilcaddie approve§ yourself.',
       'You MUST NOT push, publish, merge, tag, release or deploy anything.',
       `You MUST NOT edit §${F}/report.md§. An edited report fails its gate.`,
       'You MUST NOT call §loop_advance§ repeatedly while waiting.',

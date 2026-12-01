@@ -26,11 +26,11 @@ describe('what a sandbox run says, when it ends, of what waits in the sandbox', 
     );
     expect(io.said).toHaveLength(3);
     expect(io.said[0]).toBe(
-      'looprig: in the sandbox, run r_1 (careful) has stopped and waits for you: This phase needs human approval.'
+      'lilcaddie: in the sandbox, run r_1 (careful) has stopped and waits for you: This phase needs human approval.'
     );
-    expect(io.said[1]).toMatch(/`looprig status` here does not show it/);
+    expect(io.said[1]).toMatch(/`lilcaddie status` here does not show it/);
     expect(io.said[2]).toMatch(
-      /looprig sandbox on, then looprig status and looprig approve/
+      /lilcaddie sandbox on, then lilcaddie status and lilcaddie approve/
     );
     expect(io.said[2]).toMatch(/kept, not written over/);
   });
@@ -44,8 +44,8 @@ describe('what a sandbox run says, when it ends, of what waits in the sandbox', 
       })
     );
     expect(io.said.slice(0, 2)).toEqual([
-      'looprig: in the sandbox, run r_1 (careful) is paused.',
-      "looprig: in the sandbox, 1 decision(s) of the agent's wait for your approval.",
+      'lilcaddie: in the sandbox, run r_1 (careful) is paused.',
+      "lilcaddie: in the sandbox, 1 decision(s) of the agent's wait for your approval.",
     ]);
     expect(io.said).toHaveLength(4);
   });

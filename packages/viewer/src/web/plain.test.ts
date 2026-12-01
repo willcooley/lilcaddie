@@ -60,10 +60,10 @@ describe('plainCheck', () => {
     );
     expect(
       said(
-        'evidence: 1 "test-run" run(s) in this phase that looprig observed exit 0, since your last edit (evidence_observe)'
+        'evidence: 1 "test-run" run(s) in this phase that lilcaddie observed exit 0, since your last edit (evidence_observe)'
       )
     ).toBe(
-      'looprig itself watches a “test-run” run succeed, after the last edit'
+      'lilcaddie itself watches a “test-run” run succeed, after the last edit'
     );
     expect(said('output: "summary" is set')).toBe(
       'The agent writes down its “summary”'
@@ -133,8 +133,8 @@ describe('runTitle', () => {
     expect(runTitle('Fix the login. Then tidy up.', 'bugfix')).toBe(
       'Fix the login'
     );
-    expect(runTitle('Try looprig by hand', 'example')).toBe(
-      'Try looprig by hand'
+    expect(runTitle('Try lilcaddie by hand', 'example')).toBe(
+      'Try lilcaddie by hand'
     );
   });
 
@@ -190,7 +190,8 @@ describe('producedBy', () => {
             id: 'artifact:change-report',
             description: 'artifact: "change-report" is rendered and unedited',
             state: 'pass',
-            message: '.looprig/reports/r_mx0abc.md matches its recorded hash.',
+            message:
+              '.lilcaddie/reports/r_mx0abc.md matches its recorded hash.',
           },
           {
             id: 'output:notes',
@@ -209,7 +210,7 @@ describe('producedBy', () => {
       {
         kind: 'report',
         name: 'change-report',
-        text: '.looprig/reports/r_mx0abc.md',
+        text: '.lilcaddie/reports/r_mx0abc.md',
       },
     ]);
   });

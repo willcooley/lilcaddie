@@ -3,16 +3,16 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject} from '@looprig/core';
-import {clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {openProject} from '@lilcaddie/core';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {handleHook} from './hooks.js';
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-hook-scenario-'));
-  clearLooprigEnv();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hook-scenario-'));
+  clearLilCaddieEnv();
 });
 
 afterEach(() => {
@@ -44,7 +44,7 @@ const statusOf = (): string | undefined => {
 
 describe('pre-tool', () => {
   beforeEach(() => {
-    write('.looprig/loops/fix.json', {
+    write('.lilcaddie/loops/fix.json', {
       name: 'fix',
       phases: [
         {id: 'fix', protect: ['test.js'], gates: [{type: 'file', path: 'X'}]},
@@ -85,12 +85,12 @@ describe('pre-tool', () => {
 
 describe('a payload that starts with a byte-order mark', () => {
   it('is still read: the stop hook sends the agent back', async () => {
-    write('.looprig/loops/a.json', {
+    write('.lilcaddie/loops/a.json', {
       name: 'a',
       phases: [{id: 'work', gates: [{type: 'evidence', kind: 'done'}]}],
     });
     start('a');
-    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-else-'));
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-else-'));
     try {
       const reply = await handleHook(
         'claude',
@@ -107,7 +107,7 @@ describe('a payload that starts with a byte-order mark', () => {
 
 describe('stop, in a phase that only lacks a human’s approval', () => {
   it('lets the agent stop at once instead of sending it back until the budget runs out', async () => {
-    write('.looprig/loops/release.json', {
+    write('.lilcaddie/loops/release.json', {
       name: 'release',
       phases: [{id: 'ship', gates: [{type: 'approval'}]}],
     });

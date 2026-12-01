@@ -4,16 +4,16 @@ import * as path from 'node:path';
 import * as prettier from 'prettier';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import type {AppContext} from '@looprig/core';
-import {isLooprigError} from '@looprig/shared';
-import {thrownBy, writeFixture} from '@looprig/testing';
+import type {AppContext} from '@lilcaddie/core';
+import {isLilCaddieError} from '@lilcaddie/shared';
+import {thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {contextBlock, writeContextFiles} from './context_file.js';
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-context-file-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-context-file-'));
 });
 
 afterEach(() => {
@@ -65,7 +65,7 @@ describe('writeContextFiles', () => {
     expect(read('AGENTS.md')).toBe(`${contextBlock(CONTEXT)}\n`);
   });
 
-  it('says to ask looprig first, and gives the commands as a dated copy', () => {
+  it('says to ask lilcaddie first, and gives the commands as a dated copy', () => {
     const block = contextBlock(CONTEXT);
 
     expect(block).toContain('1. Call `loop_status` first');
@@ -139,7 +139,7 @@ describe('writeContextFiles', () => {
 
     const text = read('AGENTS.md');
     expect(
-      text.startsWith('# Rules\r\n\r\nBe careful.\r\n\r\n<!-- looprig')
+      text.startsWith('# Rules\r\n\r\nBe careful.\r\n\r\n<!-- lilcaddie')
     ).toBe(true);
     expect(text.replaceAll('\r\n', '')).not.toContain('\n');
     expect(writeContextFiles(root, ['codex'], CONTEXT)).toEqual([
@@ -197,17 +197,17 @@ describe('writeContextFiles', () => {
   });
 
   it('refuses a file with one marker and not the other, and then writes no file at all', () => {
-    write('GEMINI.md', '# Notes\n\n<!-- looprig:begin -->\nhalf a block\n');
+    write('GEMINI.md', '# Notes\n\n<!-- lilcaddie:begin -->\nhalf a block\n');
 
     const error = thrownBy(() =>
       writeContextFiles(root, ['codex', 'gemini'], CONTEXT)
     );
 
-    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
     expect(String(error)).toContain('GEMINI.md');
     expect(exists('AGENTS.md')).toBe(false);
     expect(read('GEMINI.md')).toBe(
-      '# Notes\n\n<!-- looprig:begin -->\nhalf a block\n'
+      '# Notes\n\n<!-- lilcaddie:begin -->\nhalf a block\n'
     );
   });
 
@@ -216,7 +216,7 @@ describe('writeContextFiles', () => {
 
     const error = thrownBy(() => writeContextFiles(root, ['codex'], CONTEXT));
 
-    expect(isLooprigError(error, 'E_INVALID_DEFINITION')).toBe(true);
-    expect(String(error)).toContain('more than one looprig block');
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(String(error)).toContain('more than one lilcaddie block');
   });
 });

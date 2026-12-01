@@ -15,17 +15,17 @@ import {
   readPendingDevice,
   startDeviceServer,
   type DeviceTask,
-} from '@looprig/core';
-import {readSandboxImage, readSandboxSetting} from '@looprig/harness';
+} from '@lilcaddie/core';
+import {readSandboxImage, readSandboxSetting} from '@lilcaddie/harness';
 import {
-  LooprigError,
+  LilCaddieError,
   MARKS,
   agentEnvMarker,
   inSandbox,
   isIdOf,
   oneLine,
   parseId,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -42,7 +42,7 @@ import {
 function refuseAgents(action: string): void {
   const marker = agentEnvMarker();
   if (marker !== undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Refusing to ${action} from inside an agent process (${marker} is set).`,
       {
         code: 'E_HUMAN_ONLY',
@@ -93,7 +93,7 @@ async function serve(
     );
     if (task.kind === 'listen') {
       io.out(
-        `${MARKS.none} For as long as this stays, a run can be approved with nobody at this terminal. That is what it is for, and it is only as safe as this machine is from an agent that can stand between the device and this page: keep unattended agents in the sandbox (looprig run). Press Ctrl+C to close it.`
+        `${MARKS.none} For as long as this stays, a run can be approved with nobody at this terminal. That is what it is for, and it is only as safe as this machine is from an agent that can stand between the device and this page: keep unattended agents in the sandbox (lilcaddie run). Press Ctrl+C to close it.`
       );
       void io.untilStopped?.().then(() => server.close());
     }
@@ -109,7 +109,7 @@ async function serve(
           `${MARKS.pass} The device made a passkey. Its fingerprint is ${outcome.fingerprint}.`
         );
         io.out(
-          `Compare that with the fingerprint the device shows. If they are the same: looprig device confirm ${outcome.name}`
+          `Compare that with the fingerprint the device shows. If they are the same: lilcaddie device confirm ${outcome.name}`
         );
         return EXIT_OK;
       case 'approved':
@@ -134,7 +134,7 @@ function approvingDevice(root: string, named: string | undefined): string {
   const [only] = devices;
   if (only === undefined) {
     throw new UsageError(
-      'No device is enrolled in this project. Enroll one first: looprig device add <name>'
+      'No device is enrolled in this project. Enroll one first: lilcaddie device add <name>'
     );
   }
   if (devices.length > 1) {
@@ -153,11 +153,11 @@ async function inTheSandbox(
 ): Promise<number | null> {
   if (inSandbox()) return null;
   if (readSandboxSetting(root) === null || io.inSandbox === undefined) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       'Nothing was served: a device approves only where this repository keeps its record in the sandbox.',
       {
         code: 'E_INVALID_INPUT',
-        hint: 'The phone signs what a page of this machine says is being approved, so that page must come from a looprig an agent here cannot change. Keep the record in the sandbox with `looprig sandbox on`, or approve at a terminal: `looprig approve`.',
+        hint: 'The phone signs what a page of this machine says is being approved, so that page must come from a lilcaddie an agent here cannot change. Keep the record in the sandbox with `lilcaddie sandbox on`, or approve at a terminal: `lilcaddie approve`.',
       }
     );
   }
@@ -172,7 +172,7 @@ async function inTheSandbox(
 
 export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
   'device add': {
-    usage: 'looprig device add <name> [--host <name>]... [--port <n>]',
+    usage: 'lilcaddie device add <name> [--host <name>]... [--port <n>]',
     summary:
       'Human only. Serve a page on which a phone or a security key makes a passkey, to become an approver of this repository. Nothing is enrolled until `device confirm`.',
     options: {
@@ -191,7 +191,7 @@ export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'device confirm': {
-    usage: 'looprig device confirm <name> [--forget]',
+    usage: 'lilcaddie device confirm <name> [--forget]',
     summary:
       'Human only. Enroll the passkey `device add` took, once you have compared its fingerprint with the one the device shows. --forget throws it away instead.',
     options: {forget: {type: 'boolean'}},
@@ -203,7 +203,7 @@ export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
       const pending = readPendingDevice(name);
       if (pending === null) {
         throw new UsageError(
-          `No passkey is waiting for "${name}". Make one first: looprig device add ${name}`
+          `No passkey is waiting for "${name}". Make one first: lilcaddie device add ${name}`
         );
       }
       if (args.values['forget'] === true) {
@@ -222,7 +222,7 @@ export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
       );
       if (added) {
         io.out(
-          'From now on this project accepts only signed approvals, as with any enrolled key. Who may approve is part of what looprig runs for you: agree to it with `looprig trust`, and a run in progress stops until you `looprig repin` it.'
+          'From now on this project accepts only signed approvals, as with any enrolled key. Who may approve is part of what lilcaddie runs for you: agree to it with `lilcaddie trust`, and a run in progress stops until you `lilcaddie repin` it.'
         );
       }
       return EXIT_OK;
@@ -231,9 +231,9 @@ export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
 
   'device approve': {
     usage:
-      'looprig device approve [<run-id>] [--device <name>] [--note <text>] [--host <name>]... [--port <n>]',
+      'lilcaddie device approve [<run-id>] [--device <name>] [--note <text>] [--host <name>]... [--port <n>]',
     summary:
-      'Human only. Serve a page on which an enrolled device approves a run, by its passkey. Only for a repository that keeps its record in the sandbox (`looprig sandbox on`), and only for a run with no question waiting.',
+      'Human only. Serve a page on which an enrolled device approves a run, by its passkey. Only for a repository that keeps its record in the sandbox (`lilcaddie sandbox on`), and only for a run with no question waiting.',
     options: {
       device: {type: 'string'},
       note: {type: 'string'},
@@ -277,7 +277,7 @@ export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
 
   'device listen': {
     usage:
-      'looprig device listen [--device <name>] [--hours <n>] [--host <name>]... [--port <n>]',
+      'lilcaddie device listen [--device <name>] [--hours <n>] [--host <name>]... [--port <n>]',
     summary: `Human only. Before you leave: serve the page on which an enrolled device approves, and keep it there for ${DEFAULT_LISTEN_HOURS} hours (--hours, ${MAX_LISTEN_HOURS} at most). Each time the device opens it, it shows the run that waits then and signs that one run, up to ${MAX_LISTEN_APPROVALS} runs. Only for a repository that keeps its record in the sandbox, and only for a run with no question waiting.`,
     options: {
       device: {type: 'string'},

@@ -1,16 +1,16 @@
 import {spawn} from 'node:child_process';
 import * as path from 'node:path';
 
-import {findProjectRoot} from '@looprig/core';
-import {readSandboxImage, readSandboxSetting} from '@looprig/harness';
-import {MARKS, inSandbox} from '@looprig/shared';
+import {findProjectRoot} from '@lilcaddie/core';
+import {readSandboxImage, readSandboxSetting} from '@lilcaddie/harness';
+import {MARKS, inSandbox} from '@lilcaddie/shared';
 import {
   DEFAULT_PORT,
   addApplication,
   forgetApplication,
   keptViewerKey,
   startViewer,
-} from '@looprig/viewer';
+} from '@lilcaddie/viewer';
 
 import {EXIT_OK, text, whole, type CliIo, type Command} from '../command.js';
 
@@ -54,7 +54,7 @@ function sandboxOf(
 export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
   view: {
     usage:
-      'looprig view [--port <n>] [--no-open] [--host <name>]... [--keep-key] [--add <repository>] [--forget <repository>]',
+      'lilcaddie view [--port <n>] [--no-open] [--host <name>]... [--keep-key] [--add <repository>] [--forget <repository>]',
     summary:
       'Open a live, read-only page of the work in progress: across the repositories on your list (--add puts one on it), checkout by checkout, and run by run.',
     options: {
@@ -117,13 +117,13 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
         key: args.values['keep-key'] === true ? keptViewerKey() : undefined,
       });
       try {
-        io.out(`${MARKS.pass} looprig viewer: ${viewer.openUrl}`);
+        io.out(`${MARKS.pass} lilcaddie viewer: ${viewer.openUrl}`);
         for (const remote of viewer.remoteUrls) {
           io.out(`${MARKS.pass} From another device of yours: ${remote}`);
         }
         if (viewer.remoteUrls.length > 0) {
           io.out(
-            `${MARKS.none} looprig still listens on this machine only. What carries a request for that name here is yours to set up, on a network that is yours alone${args.values['keep-key'] === true ? '' : '; with --keep-key the address stays the same the next time'}.`
+            `${MARKS.none} lilcaddie still listens on this machine only. What carries a request for that name here is yours to set up, on a network that is yours alone${args.values['keep-key'] === true ? '' : '; with --keep-key the address stays the same the next time'}.`
           );
         }
         io.out(

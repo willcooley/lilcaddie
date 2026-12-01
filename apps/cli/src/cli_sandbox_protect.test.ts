@@ -3,7 +3,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -13,9 +17,9 @@ allowLongTests();
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-protect-'));
-  clearLooprigEnv();
-  writeFixture(root, '.looprig/loops/bugfix.json', {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-protect-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/bugfix.json', {
     name: 'bugfix',
     phases: [{id: 'fix', gates: [{type: 'command', run: 'npm test'}]}],
   });
@@ -27,11 +31,11 @@ afterEach(() => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
-describe('looprig sandbox run, and what the host runs afterwards', () => {
+describe('lilcaddie sandbox run, and what the host runs afterwards', () => {
   it('gives a harness the definitions and its own settings read-only', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'sandbox',
       'run',
       '--in-place',
@@ -41,13 +45,15 @@ describe('looprig sandbox run, and what the host runs afterwards', () => {
     );
 
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toMatch(/target=\/workspace\/\.looprig\/loops,readonly/);
+    expect(result.out).toMatch(
+      /target=\/workspace\/\.lilcaddie\/loops,readonly/
+    );
     expect(result.out).toMatch(/target=\/workspace\/\.claude,readonly/);
     expect(result.out).toMatch(/target=\/workspace(?!\/)(?!,readonly)/);
   });
 
   it('leaves them writable only when the person says so', async () => {
-    const result = await looprig(
+    const result = await lilcaddie(
       'sandbox',
       'run',
       '--in-place',

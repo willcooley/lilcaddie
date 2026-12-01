@@ -3,8 +3,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV} from '@looprig/shared';
-import {allowLongTests, clearLooprigEnv, writeFixture} from '@looprig/testing';
+import {ENV} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
@@ -15,10 +19,10 @@ let root: string;
 let home: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-away-'));
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-cli-away-home-'));
-  clearLooprigEnv();
-  vi.stubEnv('LOOPRIG_HOME', home);
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-away-'));
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-cli-away-home-'));
+  clearLilCaddieEnv();
+  vi.stubEnv('LILCADDIE_HOME', home);
 });
 
 afterEach(() => {
@@ -28,7 +32,7 @@ afterEach(() => {
   fs.rmSync(home, {recursive: true, force: true});
 });
 
-const looprig = (...argv: string[]) => runIn(root, argv);
+const lilcaddie = (...argv: string[]) => runIn(root, argv);
 
 function notifyFile(value: unknown): void {
   fs.writeFileSync(path.join(home, 'notify.json'), JSON.stringify(value));
@@ -45,12 +49,12 @@ function network(ok = true): Array<{url: string; body: unknown}> {
 
 describe('doctor --away', () => {
   it('says what is missing for a person who has set nothing up, and counts none of it a problem', async () => {
-    writeFixture(root, '.looprig/loops/ship.json', {
+    writeFixture(root, '.lilcaddie/loops/ship.json', {
       name: 'ship',
       phases: [{id: 'ship', gates: [{type: 'approval'}]}],
     });
 
-    const result = await looprig('doctor', '--away');
+    const result = await lilcaddie('doctor', '--away');
 
     expect(result.out).toMatch(/· No notices: nothing tells you/);
     expect(result.out).toMatch(/→ Write .*notify\.json/);
@@ -63,15 +67,15 @@ describe('doctor --away', () => {
   });
 
   it('is left out unless asked for', async () => {
-    writeFixture(root, '.looprig/loops/work.json', {
+    writeFixture(root, '.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'do', gates: [{type: 'evidence', kind: 'done'}]}],
     });
-    expect((await looprig('doctor')).out).not.toMatch(/notices/i);
+    expect((await lilcaddie('doctor')).out).not.toMatch(/notices/i);
   });
 
   it('names the host notices go to and never the rest of the address', async () => {
-    writeFixture(root, '.looprig/loops/work.json', {
+    writeFixture(root, '.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'do', gates: [{type: 'evidence', kind: 'done'}]}],
     });
@@ -83,7 +87,7 @@ describe('doctor --away', () => {
     });
     fs.writeFileSync(path.join(home, 'viewer.key'), `${'a'.repeat(64)}\n`);
 
-    const result = await looprig('doctor', '--away');
+    const result = await lilcaddie('doctor', '--away');
 
     expect(result.out).toMatch(/✓ Notices go to ntfy\.sh, for: waiting/);
     expect(result.out).toMatch(
@@ -97,13 +101,13 @@ describe('doctor --away', () => {
   });
 
   it('counts a notify.json that cannot be used as a problem, since the person thinks they will be told', async () => {
-    writeFixture(root, '.looprig/loops/work.json', {
+    writeFixture(root, '.lilcaddie/loops/work.json', {
       name: 'work',
       phases: [{id: 'do', gates: [{type: 'evidence', kind: 'done'}]}],
     });
     notifyFile({url: 'http://example.com/hook'});
 
-    const result = await looprig('doctor', '--away');
+    const result = await lilcaddie('doctor', '--away');
 
     expect(result.out).toMatch(/✗ .*notify\.json names an address/);
     expect(result.code).toBe(EXIT_ERROR);
@@ -113,7 +117,7 @@ describe('doctor --away', () => {
 describe('notify test', () => {
   it('says there is nowhere to send where the person has set none', async () => {
     const calls = network();
-    const result = await looprig('notify', 'test');
+    const result = await lilcaddie('notify', 'test');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.out).toMatch(/Nothing was sent: there is no notify\.json/);
     expect(calls).toEqual([]);
@@ -123,14 +127,14 @@ describe('notify test', () => {
     notifyFile({url: 'https://ntfy.sh/a-topic', on: ['failed']});
     const calls = network();
 
-    const sent = await looprig('notify', 'test');
+    const sent = await lilcaddie('notify', 'test');
 
     expect(sent.code).toBe(EXIT_OK);
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.body).toMatch(/^looprig: a test notice\./);
+    expect(calls[0]?.body).toMatch(/^lilcaddie: a test notice\./);
 
     network(false);
-    const refused = await looprig('notify', 'test');
+    const refused = await lilcaddie('notify', 'test');
     expect(refused.code).toBe(EXIT_ERROR);
     expect(refused.out).toMatch(/did not take a test notice/);
   });
@@ -138,20 +142,20 @@ describe('notify test', () => {
 
 describe('away', () => {
   beforeEach(() => {
-    writeFixture(root, '.looprig/loops/notes.json', {
+    writeFixture(root, '.lilcaddie/loops/notes.json', {
       name: 'notes',
       phases: [{id: 'write', gates: [{type: 'evidence', kind: 'done'}]}],
     });
   });
 
   it('says what it rests on, looks once where nothing can wait, and writes nothing into the repository', async () => {
-    const result = await looprig('away', '--no-view');
+    const result = await lilcaddie('away', '--no-view');
 
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/· No notices: nothing tells you/);
     expect(result.out).toMatch(/✓ Keeping watch on /);
     expect(result.out).toMatch(/looked once and ended/);
-    expect(fs.existsSync(path.join(root, '.looprig', 'state'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
   });
 
   it('tells of an active run that has not been heard from, and asks for the heartbeat', async () => {
@@ -161,11 +165,11 @@ describe('away', () => {
       stalledAfterMinutes: 5,
     });
     vi.stubEnv(ENV.now, '2026-11-30T10:00:00.000Z');
-    await looprig('start', 'notes', '--goal', 'Write the notes');
+    await lilcaddie('start', 'notes', '--goal', 'Write the notes');
     vi.stubEnv(ENV.now, '2026-11-30T10:30:00.000Z');
     const calls = network();
 
-    const result = await looprig('away', '--no-view');
+    const result = await lilcaddie('away', '--no-view');
 
     expect(result.out).toMatch(
       /has not been heard from for a while: a notice was sent/
@@ -175,7 +179,7 @@ describe('away', () => {
       'https://hc.example/ping/abc',
     ]);
     expect(calls[0]?.body).toMatch(
-      /^looprig: .* has an active run that nothing has been heard from for a while \(notes, r_/
+      /^lilcaddie: .* has an active run that nothing has been heard from for a while \(notes, r_/
     );
     expect(String(calls[0]?.body)).not.toContain('Write the notes');
   });

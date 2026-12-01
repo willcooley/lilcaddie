@@ -21,7 +21,7 @@ packages/    libraries and config     shared, core, harness, viewer, testing,
                                       typescript-config, oxlint-config
 docs/        ENGINEERING (the rules), ARCHITECTURE (the design and its
              build status), ROADMAP (agreed work not yet built)
-.looprig/    this repository's own looprig project
+.lilcaddie/    this repository's own lilcaddie project
 site/        the project's web page (GitHub Pages)
 .github/     CI (`pnpm verify` on Linux and Windows) and the Pages deploy
 ```
@@ -54,7 +54,7 @@ taken from the `catalog` in `pnpm-workspace.yaml`.
 
 ## Who owns a contribution
 
-looprig is not open source ([`LICENSE`](LICENSE)); Chris Cooley owns it. A
+lilcaddie is not open source ([`LICENSE`](LICENSE)); Chris Cooley owns it. A
 change is accepted only on these terms, and offering one means you agree to
 them:
 
@@ -64,4 +64,4 @@ them:
   that, you give Chris Cooley a perpetual, worldwide, irrevocable,
   royalty-free licence to use, change, distribute and relicense it on any
   terms.
-- You get no right in looprig beyond what `LICENSE` gives everyone.
+- You get no right in lilcaddie beyond what `LICENSE` gives everyone.

@@ -6,7 +6,7 @@ import {
 } from 'node:worker_threads';
 import {z} from 'zod';
 
-import {ENV, errorChain, inSandbox, readEnv} from '@looprig/shared';
+import {ENV, errorChain, inSandbox, readEnv} from '@lilcaddie/shared';
 
 import type {ExecOptions, ExecResult} from './gates.js';
 

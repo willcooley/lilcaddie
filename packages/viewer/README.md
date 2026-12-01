@@ -1,12 +1,12 @@
-# @looprig/viewer
+# @lilcaddie/viewer
 
 A local web page that shows a project's workflows, live: which are running,
 where each run is, how its gates came out, and what it recorded and called.
 
 ```sh
-looprig view            # opens http://127.0.0.1:4747/ in your browser
-looprig view --port 0   # any free port
-looprig view --no-open  # print the address only
+lilcaddie view            # opens http://127.0.0.1:4747/ in your browser
+lilcaddie view --port 0   # any free port
+lilcaddie view --no-open  # print the address only
 ```
 
 It is for watching. Nothing can be changed through it: approving, rejecting
@@ -27,7 +27,7 @@ The `Host` check stops a web page elsewhere; it does not stop them.
 address and nowhere else. `--host <name>` adds a name it answers to: the
 one your private network gives the machine, whose own proxy, or a port your
 SSH app forwards, carries the request here. `--keep-key` holds requests to
-a key kept in `~/.looprig/viewer.key` in place of a new one, so a saved
+a key kept in `~/.lilcaddie/viewer.key` in place of a new one, so a saved
 address goes on working, and gives its cookie thirty days. Neither is a
 way in by itself: the name is checked and the key is still asked for.
 Because the page a phone shows is served by this machine, it is for
@@ -48,7 +48,7 @@ looking; nothing is approved through it.
 | `src/visuals.ts`      | A run's screenshots and what reviewing them found; the one place a file of the repository's is read    |
 | `src/server.ts`       | `startViewer`: the HTTP server                                                                         |
 | `src/index.ts`        | The package's exports                                                                                  |
-| `src/docs/`           | looprig's guide, as data: drawn by the Docs page and written out as `site/docs.html`                   |
+| `src/docs/`           | lilcaddie's guide, as data: drawn by the Docs page and written out as `site/docs.html`                 |
 | `src/web/`            | The page: React, built from Untitled UI components, with React Flow for the diagram                    |
 | `src/web/ui/`         | Untitled UI React's components (MIT), ported to this repository's rules                                |
 | `src/web/kit.tsx`     | The viewer's own building blocks, made from those: page header, section, badges, filters, command line |
@@ -91,15 +91,15 @@ to be there. The page a person is on always has its tab.
 | One repository         | Work (`#/work`)         | Each of its checkouts (git worktrees): its branch, the run going on there, how many files are changed and not committed, and, with [Worktrunk](https://worktrunk.dev) installed, its pull request, checks and marker |
 | One piece of work      | A run (`#/runs/<id>`)   | The run, told from start to finish                                                                                                                                                                                   |
 
-looprig keeps its record inside a working copy (`.looprig/state/`), so each
+lilcaddie keeps its record inside a working copy (`.lilcaddie/state/`), so each
 checkout has its own. `src/work.ts` reads them side by side.
 
 **Your list of applications** is yours, kept outside every repository in
-`~/.looprig/applications.json` (`LOOPRIG_APPLICATIONS` moves it):
+`~/.lilcaddie/applications.json` (`LILCADDIE_APPLICATIONS` moves it):
 
 ```sh
-looprig view --add <path to a repository>      # put a repository on the list
-looprig view --forget <path to a repository>   # take it off; its record is untouched
+lilcaddie view --add <path to a repository>      # put a repository on the list
+lilcaddie view --forget <path to a repository>   # take it off; its record is untouched
 ```
 
 **Looking at another checkout.** An address with `?w=<id>` before the `#`
@@ -120,7 +120,7 @@ Work page there lists only that one correctly.
 
 ### Words before terms
 
-Every page leads with ordinary words and keeps looprig's own terms a hover
+Every page leads with ordinary words and keeps lilcaddie's own terms a hover
 or a click away. `src/web/plain.ts` is where that is done, and the one place
 to change it:
 
@@ -145,27 +145,27 @@ viewer never acts itself.
 Five things and nothing else, under a sentence that says how things stand
 ("Nothing needs you, and 1 run is working."):
 
-| Part                        | Shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Subscription: used and left | A widget for each limit a harness reports (the 5-hour and weekly limits of Claude Code and of Codex): the share left and used, when it starts again, and a burn-down since it began with where the pace so far leads, with a table behind each. The figures are the harness's own, in percent. Claude Code tells them only to its status line: `looprig statusline` keeps them (`readLimits` in core), and until a person runs `looprig statusline install` the part says how to turn it on. Codex writes them in its session files, which `src/transcripts.ts` reads; that has not been tried on a real Codex session |
-| Tokens used                 | A widget for each harness with tokens in the last seven days: its total, the last hour, the hourly average, and the span as bars (24 hours, or 7 days), all drawn to one scale, with a table behind each. Those of Claude Code, Codex and Gemini CLI are counted from every session file each keeps on this machine (`src/transcripts.ts`), hooks or no hooks; only Claude Code's files have been read for real, the other two from lines written to match their source. Another harness's come from the readings in the records of the applications on the person's list (`src/usage.ts`, `/api/usage`)               |
-| Waiting on you              | Only when something is: each question, held run or run that did not finish, with why, and the command that settles it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Working now                 | Each run an agent is working on, as a card: its title, the phase it is in, when it started                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| How the latest runs ended   | The last six runs that ended, as cards that lead with how each came out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Part                        | Shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Subscription: used and left | A widget for each limit a harness reports (the 5-hour and weekly limits of Claude Code and of Codex): the share left and used, when it starts again, and a burn-down since it began with where the pace so far leads, with a table behind each. The figures are the harness's own, in percent. Claude Code tells them only to its status line: `lilcaddie statusline` keeps them (`readLimits` in core), and until a person runs `lilcaddie statusline install` the part says how to turn it on. Codex writes them in its session files, which `src/transcripts.ts` reads; that has not been tried on a real Codex session |
+| Tokens used                 | A widget for each harness with tokens in the last seven days: its total, the last hour, the hourly average, and the span as bars (24 hours, or 7 days), all drawn to one scale, with a table behind each. Those of Claude Code, Codex and Gemini CLI are counted from every session file each keeps on this machine (`src/transcripts.ts`), hooks or no hooks; only Claude Code's files have been read for real, the other two from lines written to match their source. Another harness's come from the readings in the records of the applications on the person's list (`src/usage.ts`, `/api/usage`)                   |
+| Waiting on you              | Only when something is: each question, held run or run that did not finish, with why, and the command that settles it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Working now                 | Each run an agent is working on, as a card: its title, the phase it is in, when it started                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| How the latest runs ended   | The last six runs that ended, as cards that lead with how each came out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### A run (`#/runs/<id>`)
 
 The one place a run's story is told, top to bottom:
 
-| Part                | Shows                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Heading             | A short title, one sentence on how it stands, and, when it waits on a person, the commands that continue or end it. The goal in full opens beneath                                                                                                                                                                                                         |
-| What it produced    | The outputs the run wrote down and the report it rendered, read from the checks that asked for them                                                                                                                                                                                                                                                        |
-| What it looked like | Shown when the run recorded screenshots or a visual review: each picture with what it shows and who vouches for it (looprig opened it when a check ran, or the agent listed it), opening at full size; then the latest review's verdict and findings, most serious marked, with earlier reviews closed beneath. A picture deleted since is said to be gone |
-| Step by step        | Each phase in order as a stop on one line: how it stands and how long it took, what the agent was asked to do, what had to be true to finish it and what each check found, what looprig did each time the checks ran, the questions the agent raised there, and what a person typed during it                                                              |
-| What it reached for | Shown when the run recorded a call: the agent, its tools, and the files, documents and scripts they were used on, as a network. See below                                                                                                                                                                                                                  |
-| The record          | Closed until opened: every ledger event and tool call of the run, as recorded                                                                                                                                                                                                                                                                              |
-| Other runs          | The run before this one and the run after                                                                                                                                                                                                                                                                                                                  |
+| Part                | Shows                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Heading             | A short title, one sentence on how it stands, and, when it waits on a person, the commands that continue or end it. The goal in full opens beneath                                                                                                                                                                                                           |
+| What it produced    | The outputs the run wrote down and the report it rendered, read from the checks that asked for them                                                                                                                                                                                                                                                          |
+| What it looked like | Shown when the run recorded screenshots or a visual review: each picture with what it shows and who vouches for it (lilcaddie opened it when a check ran, or the agent listed it), opening at full size; then the latest review's verdict and findings, most serious marked, with earlier reviews closed beneath. A picture deleted since is said to be gone |
+| Step by step        | Each phase in order as a stop on one line: how it stands and how long it took, what the agent was asked to do, what had to be true to finish it and what each check found, what lilcaddie did each time the checks ran, the questions the agent raised there, and what a person typed during it                                                              |
+| What it reached for | Shown when the run recorded a call: the agent, its tools, and the files, documents and scripts they were used on, as a network. See below                                                                                                                                                                                                                    |
+| The record          | Closed until opened: every ledger event and tool call of the run, as recorded                                                                                                                                                                                                                                                                                |
+| Other runs          | The run before this one and the run after                                                                                                                                                                                                                                                                                                                    |
 
 The words for an event are in `src/web/events.ts`, and what is worked out
 for a run's story in `src/web/story.ts`; add a new event kind's sentence in
@@ -189,7 +189,7 @@ there, with what they import and what imports them.
 
 It shows what an agent asked its tools for, not what a model computed. A
 harness with no hooks installed records none of its own tools, so only
-looprig's are drawn. Of a command only the program and its subcommand are
+lilcaddie's are drawn. Of a command only the program and its subcommand are
 named (`pnpm verify`), and nothing outside the repository is named at all.
 Where the reader's system asks for less movement the picture is still
 until "Show it moving" is pressed. It is drawn on a canvas by
@@ -202,7 +202,7 @@ The project's web page shows the same picture, playing back a run that is
 made up and says so. `src/web/site_graph.ts` holds that run and draws it
 with the same stage; `scripts/site_graph.mjs` bundles the two into
 `site/run-graph.js`, which is committed because `site/` is published with
-no build step. `pnpm --filter @looprig/viewer docs:site` writes it, after a
+no build step. `pnpm --filter @lilcaddie/viewer docs:site` writes it, after a
 build, and `src/web/site_graph.test.ts` fails when it was not run after the
 drawing code changed.
 
@@ -223,7 +223,7 @@ written before runs had their own page do, goes on to `#/runs/<run>`.
 What happened is gathered by day and, within a day, by run: one line per
 group until opened, the newest open to begin with. Each event is a sentence
 that opens to exactly what was recorded. The filters are named for what an
-event is about ("Checks", "Notes kept"), and looprig's own upkeep is left
+event is about ("Checks", "Notes kept"), and lilcaddie's own upkeep is left
 out until asked for.
 
 **Decisions** are the questions an agent raised with `decision_record`: what
@@ -231,11 +231,11 @@ it asked, the answers it considered, the one it chose and why. Each says how
 it was settled — answered autonomously, waiting for you (with the command
 that settles it), approved or rejected. **Prompts** are what was typed into
 the harness, and **tokens** how much each turn used; both are recorded by
-looprig's hooks, so a run made without them shows neither.
+lilcaddie's hooks, so a run made without them shows neither.
 
 ### Agents (`#/agents/<name>`)
 
-What agents have said to each other through looprig's hub, read from the
+What agents have said to each other through lilcaddie's hub, read from the
 newest 300 `agent.message` events in the ledger.
 
 | Card                   | Shows                                                                                                                                                                |
@@ -258,13 +258,13 @@ the ledger once a second; the page does not subscribe to the hub itself.
 One run of the `teach` flow as a dashboard: a cheaper student model being
 taught to match a stronger teacher. With no run named, the newest one.
 
-| Part                           | Shows                                                                                                                                                                                                                                                                             |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Four figures                   | The student's score less the teacher's, marked met or behind; the student's score and what it needed; the teacher's score; the student's score on the held-out tasks                                                                                                              |
-| Score by measurement           | The student's score every time looprig measured it, as a line, against two level lines: the teacher's score and what the student needed. A filled point met the bar, a hollow one did not. Pointing at a measurement shows its figures; the table under the chart has all of them |
-| Assessment by task             | Each task of the benchmark: the teacher's score, the student's, a small line of the student's score at each measurement against the teacher's level, and whether the student met it or is behind and by how much. A held-out task shows the teacher's score only                  |
-| Lessons                        | `lessons.md`: what was learned each round                                                                                                                                                                                                                                         |
-| Instructions: before and after | The instruction file as it is now against how it was before the teaching: lines removed and added, with unchanged stretches folded. A marker says whether the file on disk is the one the student was last measured with, or has been edited since                                |
+| Part                           | Shows                                                                                                                                                                                                                                                                               |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Four figures                   | The student's score less the teacher's, marked met or behind; the student's score and what it needed; the teacher's score; the student's score on the held-out tasks                                                                                                                |
+| Score by measurement           | The student's score every time lilcaddie measured it, as a line, against two level lines: the teacher's score and what the student needed. A filled point met the bar, a hollow one did not. Pointing at a measurement shows its figures; the table under the chart has all of them |
+| Assessment by task             | Each task of the benchmark: the teacher's score, the student's, a small line of the student's score at each measurement against the teacher's level, and whether the student met it or is behind and by how much. A held-out task shows the teacher's score only                    |
+| Lessons                        | `lessons.md`: what was learned each round                                                                                                                                                                                                                                           |
+| Instructions: before and after | The instruction file as it is now against how it was before the teaching: lines removed and added, with unchanged stretches folded. A marker says whether the file on disk is the one the student was last measured with, or has been edited since                                  |
 
 The measurements are what the measuring gate recorded each time it was
 judged, read from the store. The rest is read from the files the benchmark
@@ -273,7 +273,7 @@ nothing but the layout.
 
 ### Docs (`#/docs/<section>/<topic>`)
 
-looprig's guide, read in the viewer: one section at a time, its topics as
+lilcaddie's guide, read in the viewer: one section at a time, its topics as
 cards, a search across every topic, and an address for each topic. What it
 says is not in the page. It is data in `src/docs/sections/`, one file per
 section, in a small model (`src/docs/model.ts`): text, notes, code, lists
@@ -287,14 +287,14 @@ and tables, with three marks (code, strong, link). Two things draw it:
 After changing the guide, write the web page again; a test fails until you do:
 
 ```sh
-pnpm --filter @looprig/viewer build
-pnpm --filter @looprig/viewer docs:site
+pnpm --filter @lilcaddie/viewer build
+pnpm --filter @lilcaddie/viewer docs:site
 ```
 
 What keeps the guide true: every whole loop and route file it shows is
 parsed by the engine's own schema (`src/docs/docs.test.ts`), every link
 inside it must lead to a topic that exists, and a test in `apps/cli` fails
-when its command reference and `looprig help` disagree.
+when its command reference and `lilcaddie help` disagree.
 
 ### Narrow screens
 
@@ -367,16 +367,16 @@ repository's rules (named function exports, read-only props) on
 styled with Tailwind CSS. Its licence (MIT) is beside them. To add another
 component, port it from https://github.com/untitleduico/react the same way.
 
-They are drawn in looprig's theme, not Untitled UI's. `src/web/theme.css`
+They are drawn in lilcaddie's theme, not Untitled UI's. `src/web/theme.css`
 gives every one of Untitled UI's colour names (`bg-primary`,
 `text-secondary`, `border-secondary`, `bg-brand-solid` …) a value made from
-looprig's palette, so nothing in it is a colour of its own, and light and
+lilcaddie's palette, so nothing in it is a colour of its own, and light and
 dark both follow. A page uses only those names and the palette's own
 (`bg-paper`, `text-proceed` …): never a hex value, never one of Tailwind's
 stock palettes.
 
 The page's colours are not in its stylesheet. They are defined once, in
-`@looprig/shared` (`theme.ts`), with what each one means; the command line
+`@lilcaddie/shared` (`theme.ts`), with what each one means; the command line
 colours its output from the same values. `scripts/bundle_web.mjs` writes them
 into the stylesheet as custom properties. To change a colour, change it there.
 
@@ -389,11 +389,11 @@ the classes the page's source uses) into `.tailwind/`, and bundles
 `dist/viewer/`, where the bundled server looks.
 
 To work on the page: `node scripts/bundle_web.mjs --watch` in one terminal,
-`looprig view` in another, and reload.
+`lilcaddie view` in another, and reload.
 
 React, React Flow, React Aria Components, Tailwind and their types are
 development dependencies: they are in
-the bundle, not installed with looprig.
+the bundle, not installed with lilcaddie.
 
 `src/web/*.tsx` has one reviewed lint exception, in `oxlint.config.ts`: React
 requires a component's name to start with a capital, so functions there may

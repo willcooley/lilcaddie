@@ -1,4 +1,4 @@
-import type {DecisionId, MemoryId, RunId, WorkId} from '@looprig/shared';
+import type {DecisionId, MemoryId, RunId, WorkId} from '@lilcaddie/shared';
 import {index, integer, real, sqliteTable, text} from 'drizzle-orm/sqlite-core';
 
 export const RUN_STATUSES = [

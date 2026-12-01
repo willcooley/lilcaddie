@@ -9,15 +9,15 @@ import {
   sendTestNotice,
   watchNotices,
   watchSetting,
-} from '@looprig/core';
-import {readSandboxSetting} from '@looprig/harness';
-import {MARKS, inSandbox} from '@looprig/shared';
+} from '@lilcaddie/core';
+import {readSandboxSetting} from '@lilcaddie/harness';
+import {MARKS, inSandbox} from '@lilcaddie/shared';
 import {
   DEFAULT_PORT,
   keptViewerKey,
   startViewer,
   type Viewer,
-} from '@looprig/viewer';
+} from '@lilcaddie/viewer';
 
 import {
   EXIT_ERROR,
@@ -82,7 +82,7 @@ async function viewerForPhone(
 ): Promise<Viewer | null> {
   if (root !== null && !inSandbox() && readSandboxSetting(root) !== null) {
     io.out(
-      `${MARKS.none} This repository keeps its record in the sandbox, so its viewer runs there: start it in another terminal with \`looprig view --no-open\`.`
+      `${MARKS.none} This repository keeps its record in the sandbox, so its viewer runs there: start it in another terminal with \`lilcaddie view --no-open\`.`
     );
     return null;
   }
@@ -100,7 +100,7 @@ async function viewerForPhone(
     io.out(
       viewer.remoteUrls.length === 0
         ? `${MARKS.none} No --host was given, so the viewer answers to this machine’s own name only: reach it through a port your SSH app forwards, or start again with --host <the name your private network gives this machine>.`
-        : `${MARKS.none} looprig still listens on this machine only. What carries a request for that name here is yours to set up, on a network that is yours alone. The address carries the viewer’s key: save it on the phone, and send it nowhere.`
+        : `${MARKS.none} lilcaddie still listens on this machine only. What carries a request for that name here is yours to set up, on a network that is yours alone. The address carries the viewer’s key: save it on the phone, and send it nowhere.`
     );
     return viewer;
   } catch (error) {
@@ -113,7 +113,7 @@ async function viewerForPhone(
 
 export const AWAY_COMMANDS: Readonly<Record<string, Command>> = {
   away: {
-    usage: 'looprig away [--host <name>]... [--port <n>] [--no-view]',
+    usage: 'lilcaddie away [--host <name>]... [--port <n>] [--no-view]',
     summary:
       'Before you leave the machine: check what working from a phone rests on, start the viewer under the names your phone reaches it by (with a key that stays the same), and keep watch until stopped, sending the notices nothing else can: an active run not heard from, a usage limit that is close, and a heartbeat so that silence means something.',
     options: {
@@ -141,7 +141,7 @@ export const AWAY_COMMANDS: Readonly<Record<string, Command>> = {
             );
       try {
         io.out(
-          `${MARKS.pass} Keeping watch${root === null ? ' on your usage limits (there is no looprig project here to watch a run in)' : ` on ${root}`}: a look every minute.`
+          `${MARKS.pass} Keeping watch${root === null ? ' on your usage limits (there is no lilcaddie project here to watch a run in)' : ` on ${root}`}: a look every minute.`
         );
         let told = await look(io, root, new Set(), true);
         if (io.untilStopped === undefined) {
@@ -164,7 +164,7 @@ export const AWAY_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   'notify test': {
-    usage: 'looprig notify test',
+    usage: 'lilcaddie notify test',
     summary:
       'Send one notice that says only that it is a test, to the address in your notify.json, whatever kinds it asks for and whatever the hour. Says whether the address took it.',
     needs: 'nothing',
@@ -173,9 +173,9 @@ export const AWAY_COMMANDS: Readonly<Record<string, Command>> = {
       const {setting, problem} = examineNotifySetting();
       if (setting === null) {
         io.out(
-          `${MARKS.fail} Nothing was sent: ${problem === 'missing' ? `there is no ${NOTIFY_FILE} in your looprig directory` : `your ${NOTIFY_FILE} cannot be used`}.`
+          `${MARKS.fail} Nothing was sent: ${problem === 'missing' ? `there is no ${NOTIFY_FILE} in your lilcaddie directory` : `your ${NOTIFY_FILE} cannot be used`}.`
         );
-        io.out('  → looprig doctor --away  (says what it needs)');
+        io.out('  → lilcaddie doctor --away  (says what it needs)');
         return EXIT_ERROR;
       }
       const sent = await sendTestNotice(setting);

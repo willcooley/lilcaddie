@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {THEME, themeStylesheet} from '@looprig/shared/theme';
+import {THEME, themeStylesheet} from '@lilcaddie/shared/theme';
 import {build, context} from 'esbuild';
 
 const packageDir = fileURLToPath(new URL('..', import.meta.url));
@@ -77,20 +77,20 @@ fs.writeFileSync(
   fs
     .readFileSync(path.join(source, 'index.html'), 'utf8')
     .replaceAll('__TRACK_PLAIN__', THEME.light.track)
-    .replaceAll('__TRACK__', encodeURIComponent(THEME.light.track))
+    .replaceAll('__ACCENT__', encodeURIComponent(THEME.light.accent))
     .replaceAll('__PROCEED__', encodeURIComponent(THEME.dark.proceed))
 );
 
 fs.writeFileSync(
   path.join(out, 'icon.svg'),
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="${THEME.light.track}"/><rect x="5" y="11" width="22" height="12" rx="6" fill="none" stroke="#fff" stroke-width="3"/><circle cx="21" cy="11" r="5.5" fill="${THEME.light.track}"/><circle cx="21" cy="11" r="3.5" fill="${THEME.dark.proceed}"/></svg>\n`
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="${THEME.light.accent}"/><path d="M16 17c-2.3-3.7-4.6-5.5-7.4-5.5a5.5 5.5 0 0 0 0 11c2.8 0 5.1-1.8 7.4-5.5s4.6-5.5 7.4-5.5a5.5 5.5 0 0 1 0 11c-2.8 0-5.1-1.8-7.4-5.5z" stroke="#fff" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M25.5 3.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" fill="${THEME.dark.proceed}"/></svg>\n`
 );
 fs.writeFileSync(
   path.join(out, 'manifest.webmanifest'),
   `${JSON.stringify(
     {
-      name: 'looprig viewer',
-      short_name: 'looprig',
+      name: 'LilCaddie viewer',
+      short_name: 'LilCaddie',
       description: 'The work in progress, read-only.',
       start_url: '/#/inbox',
       scope: '/',

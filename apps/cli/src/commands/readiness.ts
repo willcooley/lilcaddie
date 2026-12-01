@@ -7,10 +7,10 @@ import {
   readLimits,
   watchSetting,
   type NotifyProblem,
-} from '@looprig/core';
-import {readSandboxSetting} from '@looprig/harness';
-import {MARKS, nowIso, userDirectory} from '@looprig/shared';
-import {VIEWER_KEY_FILE} from '@looprig/viewer';
+} from '@lilcaddie/core';
+import {readSandboxSetting} from '@lilcaddie/harness';
+import {MARKS, nowIso, userDirectory} from '@lilcaddie/shared';
+import {VIEWER_KEY_FILE} from '@lilcaddie/viewer';
 
 export type Verdict = 'ok' | 'problem' | 'note';
 
@@ -43,7 +43,7 @@ const NOTIFY_WRONG: Readonly<
 > = {
   unreadable: 'is not JSON',
   invalid:
-    'holds something it may not: a key looprig does not know, or a value of the wrong kind',
+    'holds something it may not: a key lilcaddie does not know, or a value of the wrong kind',
   address:
     'names an address a notice may not go to: only https, or http to this machine',
 };
@@ -67,7 +67,7 @@ function noticeFindings(): Finding[] {
       {
         verdict: 'note',
         text: 'No notices: nothing tells you when a run stops for you, ends, or goes quiet. You would have to look.',
-        fix: `Write ${file}: ${NOTIFY_EXAMPLE}. Then: looprig notify test`,
+        fix: `Write ${file}: ${NOTIFY_EXAMPLE}. Then: lilcaddie notify test`,
       },
     ];
   }
@@ -84,7 +84,7 @@ function noticeFindings(): Finding[] {
   const findings: Finding[] = [
     {
       verdict: 'ok',
-      text: `Notices go to ${hostOf(setting.url)}, for: ${setting.on.join(', ')}. Whether they arrive: looprig notify test`,
+      text: `Notices go to ${hostOf(setting.url)}, for: ${setting.on.join(', ')}. Whether they arrive: lilcaddie notify test`,
     },
     setting.viewer === undefined
       ? {
@@ -100,18 +100,18 @@ function noticeFindings(): Finding[] {
       ? {
           verdict: 'note',
           text: 'No heartbeat: if this machine goes to sleep or loses its network, nothing is sent, and from a phone that reads as work still going on.',
-          fix: `Add "heartbeat" to ${file}: an address of a service that tells you when it stops being asked for (a healthchecks.io check is one). \`looprig away\` asks for it every few minutes.`,
+          fix: `Add "heartbeat" to ${file}: an address of a service that tells you when it stops being asked for (a healthchecks.io check is one). \`lilcaddie away\` asks for it every few minutes.`,
         }
       : {
           verdict: 'ok',
-          text: `A heartbeat goes to ${hostOf(setting.heartbeat)} while \`looprig away\` runs.`,
+          text: `A heartbeat goes to ${hostOf(setting.heartbeat)} while \`lilcaddie away\` runs.`,
         },
   ];
   if (setting.on.includes('stalled') || setting.on.includes('limit')) {
     findings.push({
       verdict: 'note',
       text: `"stalled" (an active run not heard from for ${watch.stalledAfterMinutes} minutes) and "limit" (a usage limit ${watch.limitAt}% used) are sent only while something keeps watch.`,
-      fix: 'looprig away  (leave it running in a terminal on this machine)',
+      fix: 'lilcaddie away  (leave it running in a terminal on this machine)',
     });
   }
   if (setting.quiet !== undefined) {
@@ -132,7 +132,7 @@ function viewerFinding(): Finding {
     : {
         verdict: 'note',
         text: 'The viewer makes a new key each time it starts, so an address saved on your phone stops working when it is started again.',
-        fix: 'looprig away --host <this machine, by your private network’s name>  (or: looprig view --host <name> --keep-key --no-open)',
+        fix: 'lilcaddie away --host <this machine, by your private network’s name>  (or: lilcaddie view --host <name> --keep-key --no-open)',
       };
 }
 
@@ -151,7 +151,7 @@ function limitsFinding(): Finding {
     : {
         verdict: 'note',
         text: 'No usage limit has been read, so no "limit" notice can be sent. Only Claude Code says how much of a subscription is used, and only to its status line.',
-        fix: 'looprig statusline install  (a person runs it, not an agent)',
+        fix: 'lilcaddie statusline install  (a person runs it, not an agent)',
       };
 }
 
@@ -175,7 +175,7 @@ function approvalFindings(root: string): Finding[] {
     return [
       {
         verdict: 'ok',
-        text: `A run that waits for approval can be approved from ${devices.join(', ')}: looprig device approve, started at a terminal on this machine, serves the page.`,
+        text: `A run that waits for approval can be approved from ${devices.join(', ')}: lilcaddie device approve, started at a terminal on this machine, serves the page.`,
       },
     ];
   }
@@ -185,8 +185,8 @@ function approvalFindings(root: string): Finding[] {
       text: `A run that waits for approval waits for a terminal on this machine: from a phone, that is an SSH app.${devices.length > 0 ? ' A device is enrolled, and approves only where the record is kept in the sandbox.' : ''}`,
       fix:
         devices.length > 0
-          ? 'looprig sandbox on'
-          : 'To approve with the phone’s own lock instead: looprig sandbox on, then looprig device add phone --host <name>',
+          ? 'lilcaddie sandbox on'
+          : 'To approve with the phone’s own lock instead: lilcaddie sandbox on, then lilcaddie device add phone --host <name>',
     },
   ];
 }
@@ -199,7 +199,7 @@ export function awayFindings(root: string | null): Finding[] {
     ...(root === null ? [] : approvalFindings(root)),
     {
       verdict: 'note',
-      text: 'looprig does not keep this machine awake. A machine that sleeps stops every session on it.',
+      text: 'lilcaddie does not keep this machine awake. A machine that sleeps stops every session on it.',
       fix: 'Set it not to sleep while it is plugged in, in the system’s own power settings.',
     },
   ];

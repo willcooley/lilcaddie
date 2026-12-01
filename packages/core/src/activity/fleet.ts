@@ -1,6 +1,6 @@
 import {and, desc, inArray, lt} from 'drizzle-orm';
 
-import {LooprigError, type RunId} from '@looprig/shared';
+import {LilCaddieError, type RunId} from '@lilcaddie/shared';
 
 import {activity} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
@@ -35,7 +35,7 @@ export interface Fleet {
 export function fleetSessions(conn: Conn, since: string): Fleet {
   const start = Date.parse(since);
   if (Number.isNaN(start)) {
-    throw new LooprigError(`"${since}" is not an instant.`, {
+    throw new LilCaddieError(`"${since}" is not an instant.`, {
       code: 'E_INVALID_INPUT',
       hint: 'Give an ISO 8601 instant, such as 2026-11-30T12:00:00.000Z.',
     });

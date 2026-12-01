@@ -2,13 +2,13 @@ import {timingSafeEqual} from 'node:crypto';
 import * as http from 'node:http';
 import {z} from 'zod';
 
-import {withCommandRunner} from '@looprig/core';
+import {withCommandRunner} from '@lilcaddie/core';
 import {
   HARNESS_IDS,
   HOOK_EVENTS,
-  LooprigError,
+  LilCaddieError,
   errorChain,
-} from '@looprig/shared';
+} from '@lilcaddie/shared';
 
 import {handleHook, type HookReply} from './hooks.js';
 
@@ -78,10 +78,13 @@ export async function startHookServer(
   options: HookServerOptions
 ): Promise<HookServer> {
   if (options.token.length < 32) {
-    throw new LooprigError('The hook server was given no secret to ask for.', {
-      code: 'E_INVALID_INPUT',
-      hint: 'It is started by `looprig` on the host, which gives it one. Do not start it by hand.',
-    });
+    throw new LilCaddieError(
+      'The hook server was given no secret to ask for.',
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'It is started by `lilcaddie` on the host, which gives it one. Do not start it by hand.',
+      }
+    );
   }
   const wanted = `/${options.token}/hook`;
   const ping = `/${options.token}/ping`;
@@ -122,7 +125,7 @@ export async function startHookServer(
           handleHook(harness, event, payload, {cwd: options.cwd, usage})
         );
       } catch (error) {
-        answer = {output: null, note: `looprig: ${errorChain(error)}`};
+        answer = {output: null, note: `lilcaddie: ${errorChain(error)}`};
       }
       reply(response, 200, answer);
     })();
@@ -136,11 +139,11 @@ export async function startHookServer(
       });
     });
   } catch (error) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `Could not start the hook server: ${errorChain(error)}`,
       {
         code: 'E_STORE',
-        hint: 'Another process may hold the port. Stop the helper with `looprig sandbox stop` and try again.',
+        hint: 'Another process may hold the port. Stop the helper with `lilcaddie sandbox stop` and try again.',
         cause: error,
       }
     );

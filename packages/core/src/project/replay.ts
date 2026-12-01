@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {ENV, LooprigError, type RunId} from '@looprig/shared';
+import {ENV, LilCaddieError, type RunId} from '@lilcaddie/shared';
 
 import type {FrozenCase, GateCounts} from '../engine/cases.js';
 import {assertHuman} from '../engine/context.js';
@@ -120,7 +120,7 @@ function assertSameTree(
     frozen.commit !== null && tree?.head === frozen.commit && !changed;
   if (same || anyTree) return same;
   if (frozen.commit === null) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       'The case records no commit, so it cannot be replayed from the tree it began at.',
       {
         code: 'E_INVALID_INPUT',
@@ -128,7 +128,7 @@ function assertSameTree(
       }
     );
   }
-  throw new LooprigError(
+  throw new LilCaddieError(
     `Nothing was replayed: the case began at commit ${frozen.commit}, and this checkout is ${tree?.head ?? 'not a git working tree'}${changed ? ' with changes not committed' : ''}.`,
     {
       code: 'E_INVALID_INPUT',
@@ -151,7 +151,7 @@ export async function replayCase(
   const timeoutMs = roundTime(options.timeoutMs);
   const project = loadProject(start);
   if (!project.loops.has(frozen.loop)) {
-    throw new LooprigError(
+    throw new LilCaddieError(
       `This project has no loop "${frozen.loop}", which the case was a run of.`,
       {
         code: 'E_NOT_FOUND',
@@ -165,9 +165,9 @@ export async function replayCase(
     options.anyTree === true
   );
 
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-replay-'));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-replay-'));
   try {
-    const storeFile = path.join(scratch, 'looprig.db');
+    const storeFile = path.join(scratch, 'lilcaddie.db');
     const run = inRecord(project, storeFile, engine =>
       engine.startRun(frozen.loop, {goal: frozen.goal ?? undefined})
     );

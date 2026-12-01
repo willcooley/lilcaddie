@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {writeFixture} from '@looprig/testing';
+import {writeFixture} from '@lilcaddie/testing';
 
 import {Engine} from '../engine/engine.js';
 import {openStore, type Store} from '../store/store.js';
@@ -15,8 +15,8 @@ let store: Store;
 let engine: Engine;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'looprig-manifests-'));
-  store = openStore(path.join(root, '.looprig', 'state', 'looprig.db'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-manifests-'));
+  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
   engine = new Engine({store, root, loops: new Map()});
 });
 
