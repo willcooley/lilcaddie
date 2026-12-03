@@ -238,12 +238,10 @@ Work goes to `develop` by pull request; `main` takes `develop` only.
 ## License
 
 Copyright 2026 Chris Cooley.
-[PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0);
-terms in [`LICENSE`](LICENSE). Not open source.
+[MIT License](https://opensource.org/license/mit); terms in
+[`LICENSE`](LICENSE). Open source.
 
-- Use, change and share it, at work included.
-- Do not use it to provide a product that competes with lilcaddie without a
-  written licence from Chris Cooley.
+- Use, change, share and sell it, at work included.
 - Pass on the licence terms and the copyright notice with any copy.
 - No right to the name "lilcaddie" or its logo.
 - No warranty, no liability.

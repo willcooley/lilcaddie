@@ -269,7 +269,7 @@ export const FAQ: DocSection = {
       'faq-licence',
       'What does it cost, and what is the licence?',
       text(
-        'lilcaddie costs nothing. It is released under the PolyForm Shield License 1.0.0. Anyone may use it, change it and share it, at work included; nobody may use it to provide a product that competes with lilcaddie without a separate written licence. It is not open source.'
+        'lilcaddie costs nothing. It is open source, released under the MIT License. Anyone may use it, change it, share it and sell it, at work included, as long as the licence terms and the copyright notice go with any copy.'
       )
     ),
     topic(

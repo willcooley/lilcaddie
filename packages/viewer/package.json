@@ -4,7 +4,7 @@
   "private": true,
   "description": "lilcaddie viewer: a local, read-only web page that shows loops in progress, their gates, and each run's ledger and activity, live.",
   "type": "module",
-  "license": "PolyForm-Shield-1.0.0",
+  "license": "MIT",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

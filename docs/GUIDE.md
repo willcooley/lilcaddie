@@ -3097,12 +3097,10 @@ source file. Agents start from [`AGENTS.md`](../AGENTS.md).
 Copyright 2026 Chris Cooley.
 
 lilcaddie is licensed under the
-[PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0);
-the terms are in [`LICENSE`](../LICENSE). It is not open source.
+[MIT License](https://opensource.org/license/mit); the terms are in
+[`LICENSE`](../LICENSE). It is open source.
 
-- Anyone may use it, change it and share it, at work included.
-- Nobody may use it to provide a product that competes with lilcaddie, paid or
-  free, without a separate written licence from Chris Cooley.
+- Anyone may use it, change it, share it and sell it, at work included.
 - Whoever passes on a copy passes on the licence terms and the copyright
   notice with it.
 - No right to the name "lilcaddie" or its logo is granted.

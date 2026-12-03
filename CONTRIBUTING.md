@@ -54,7 +54,8 @@ taken from the `catalog` in `pnpm-workspace.yaml`.
 
 ## Who owns a contribution
 
-lilcaddie is not open source ([`LICENSE`](LICENSE)); Chris Cooley owns it. A
+lilcaddie is released under the MIT License ([`LICENSE`](LICENSE)); Chris
+Cooley holds its copyright. A
 change is accepted only on these terms, and offering one means you agree to
 them:
 
