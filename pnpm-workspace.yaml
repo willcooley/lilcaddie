@@ -26,6 +26,11 @@ catalog:
 # @esbuild-kit.
 overrides:
   '@esbuild-kit/core-utils>esbuild': 0.25.12
+  # @modelcontextprotocol/sdk asks for cross-spawn 7.0.x, which has
+  # GHSA-ghv9-86vm-4v8m (command injection on Windows when a batch file is
+  # started). Only the SDK's stdio client uses it, and lilcaddie does not.
+  # Remove this when the SDK asks for 7.1 or later itself.
+  cross-spawn: ^7.1.0
 
 # pnpm 10 blocks dependency install scripts unless a package is listed here.
 #
@@ -66,6 +71,11 @@ minimumReleaseAge: 10080
 # it. It is a week old by 2026-12-04; remove this list then.
 minimumReleaseAgeExclude:
   - vite
+  # A second, allowed by the owner on 2026-12-03: the cross-spawn releases
+  # that fix GHSA-ghv9-86vm-4v8m were published on 2026-11-28 and 29, and the
+  # audit fails until one is installed. They are a week old by 2026-12-06;
+  # remove this entry then.
+  - cross-spawn
 # Refuse a version that drops the provenance or trusted publishing an earlier
 # version of the same package had.
 trustPolicy: no-downgrade
