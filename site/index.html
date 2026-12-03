@@ -3538,8 +3538,10 @@ lilcaddie run --loop change --goal "Fix the flaky retry test" --network allow</c
         <div class="wrap">
           <h2>Setup</h2>
           <p class="intro">
-            You need Node 22.18 or newer and pnpm 10. No C++ toolchain is
-            needed: the SQLite driver ships prebuilt binaries.
+            With <a href="https://mise.jdx.dev">mise</a>, one command installs
+            Node and pnpm and builds. Without it, you need Node 22.18 or newer
+            and pnpm 10. No C++ toolchain is needed: the SQLite driver ships
+            prebuilt binaries.
           </p>
 
           <ol class="steps">
@@ -3548,9 +3550,12 @@ lilcaddie run --loop change --goal "Fix the flaky retry test" --network allow</c
               <div class="code">
                 <pre><code>git clone <span data-repo-clone>&lt;this repository&gt;</span> lilcaddie
 cd lilcaddie
-pnpm install
-pnpm build</code></pre>
+mise run setup</code></pre>
               </div>
+              <p>
+                Without mise, <code>pnpm install</code> then
+                <code>pnpm build</code> does the same.
+              </p>
               <p>
                 That produces two programs: the CLI at
                 <code>apps/cli/dist/lilcaddie.js</code>, for you, and the MCP

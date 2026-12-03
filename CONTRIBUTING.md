@@ -4,11 +4,33 @@ This applies to people and to agents alike.
 
 ## Setup
 
-Node 22.18 or newer and pnpm 10. No C++ toolchain is needed.
+One command, with [mise](https://mise.jdx.dev) installed:
+
+```sh
+mise run setup   # Node, pnpm, the dependencies, the build, and a check that the CLI starts
+```
+
+mise asks once whether you trust this repository's `mise.toml`; that file
+names the tools and the two tasks, and nothing else. An agent asked to set
+the repository up runs the same command, as [`AGENTS.md`](AGENTS.md) says,
+and leaves installing mise and trusting the file to you.
+
+Without mise, you need Node 22.18 or newer and pnpm 10. No C++ toolchain is
+needed.
 
 ```sh
 pnpm install
-pnpm verify      # build, typecheck, lint, test, format check
+pnpm build
+```
+
+Later, `mise run update` takes the newest version: it pulls, installs what
+changed and builds again (without mise: `git pull`, `pnpm install`,
+`pnpm build`).
+
+Then, either way:
+
+```sh
+pnpm verify      # build, typecheck, lint, test, format check (or: mise run verify)
 ```
 
 `pnpm verify` must exit 0 before a change is called done.

@@ -20,7 +20,11 @@
     },
     "test": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/site/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/site/**",
+        "$TURBO_ROOT$/mise.toml"
+      ],
       "outputs": []
     },
     "dev": {

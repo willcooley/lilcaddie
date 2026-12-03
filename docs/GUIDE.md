@@ -384,12 +384,22 @@ context, the phase, the gates, the budget, and the record.
 
 ## Setup
 
-Requires **Node 22.18 or newer** and **pnpm 10**. No C++ toolchain is needed:
-the SQLite driver ships prebuilt binaries.
+With [mise](https://mise.jdx.dev) installed, one command sets a clone up:
 
 ```sh
 git clone https://github.com/willcooley/lilcaddie.git
 cd lilcaddie
+mise run setup
+```
+
+It installs Node and pnpm for this folder, installs the dependencies, builds,
+and checks that the CLI starts. mise asks once whether you trust the
+repository's `mise.toml`.
+
+Without mise, it requires **Node 22.18 or newer** and **pnpm 10**. No C++
+toolchain is needed: the SQLite driver ships prebuilt binaries.
+
+```sh
 pnpm install
 pnpm build
 ```
@@ -580,6 +590,17 @@ the application (`app-*`) are written by an agent only in the `onboard` run,
 which you approve; at any other time the write is refused.
 
 ### After upgrading lilcaddie
+
+In lilcaddie's clone, one command takes the newest version: it pulls,
+installs what changed and builds again.
+
+```sh
+mise run update   # without mise: git pull, pnpm install, pnpm build
+```
+
+The launchers `lilcaddie install` wrote run the build in that clone, so
+`lilcaddie` is the new version as soon as it has built. Then, in each
+repository you set up:
 
 ```sh
 lilcaddie update
@@ -3181,7 +3202,7 @@ in [`docs/ROADMAP.md`](ROADMAP.md).
 ## Developing lilcaddie
 
 ```sh
-pnpm install
+mise run setup  # or, with Node and pnpm already there: pnpm install && pnpm build
 pnpm verify     # build + typecheck + lint + test, then format check
 ```
 

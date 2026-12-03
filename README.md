@@ -40,8 +40,8 @@ the gates and answers.
 
 ## Requirements
 
-- Node 22.18 or newer
-- pnpm 10
+- [mise](https://mise.jdx.dev), which installs the rest; or Node 22.18 or
+  newer and pnpm 10, installed yourself
 - No C++ toolchain: the SQLite driver ships prebuilt binaries
 
 ## Install
@@ -49,10 +49,16 @@ the gates and answers.
 ```sh
 git clone https://github.com/willcooley/lilcaddie.git
 cd lilcaddie
-pnpm install
-pnpm build
+mise run setup
 node apps/cli/dist/lilcaddie.js install
 ```
+
+`mise run setup` installs Node and pnpm for this folder, installs the
+dependencies and builds. mise asks once whether you trust the repository's
+`mise.toml`. Without mise, `pnpm install` and `pnpm build` do the same.
+
+To take a newer version later, `mise run update` pulls, installs what changed
+and builds again; then `lilcaddie update` in each repository you set up.
 
 `install` finds the harnesses on your machine and, for each, adds the MCP
 server, the hooks and lilcaddie's commands to that harness's own settings. It
@@ -204,7 +210,7 @@ and its limits. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says.
 ## Develop
 
 ```sh
-pnpm install
+mise run setup  # or, with Node and pnpm already there: pnpm install && pnpm build
 pnpm verify     # build + typecheck + lint + test, then format check
 ```
 

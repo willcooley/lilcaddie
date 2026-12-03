@@ -25,6 +25,10 @@ export const SETUP: DocSection = {
         ],
         ['**pnpm 10**', 'Builds lilcaddie from its clone'],
         [
+          '**mise** (optional)',
+          'Installs Node and pnpm for you and builds, with `mise run setup`',
+        ],
+        [
           '**git**',
           'To clone lilcaddie. Some checks also need the repository you work in to be a git repository',
         ],
@@ -44,15 +48,19 @@ export const SETUP: DocSection = {
     topic(
       'setup-build',
       'Get lilcaddie and build it',
+      text(
+        'With [mise](https://mise.jdx.dev) installed, one command sets the clone up: it installs Node and pnpm for that folder, installs the dependencies, builds, and checks that the CLI starts. mise asks once whether you trust the repository’s `mise.toml`.'
+      ),
       code(
         'sh',
         [
           'git clone https://github.com/willcooley/lilcaddie.git',
           'cd lilcaddie',
-          'pnpm install',
-          'pnpm build',
+          'mise run setup',
         ].join('\n')
       ),
+      text('Without mise, with Node and pnpm already installed:'),
+      code('sh', ['pnpm install', 'pnpm build'].join('\n')),
       text('That produces two programs:'),
       table(
         ['Program', 'Path in the clone', 'For'],
@@ -210,12 +218,15 @@ export const SETUP: DocSection = {
     topic(
       'setup-upgrade',
       'After upgrading lilcaddie',
+      text(
+        'In lilcaddie’s clone, one command takes the newest version: it pulls, installs what changed and builds again. The launchers `lilcaddie install` wrote run the build in that clone, so `lilcaddie` is the new version as soon as it has built.'
+      ),
       code(
         'sh',
-        ['git pull', 'pnpm install', 'pnpm build', 'lilcaddie update'].join(
-          '\n'
-        )
+        'mise run update   # without mise: git pull, pnpm install, pnpm build'
       ),
+      text('Then, in each repository you set up:'),
+      code('sh', 'lilcaddie update'),
       text(
         'Run `lilcaddie update` in each repository you set up. It rewrites lilcaddie’s MCP entry and hooks (adding any that are new), adds new files of the flows you have installed, writes skills and commands out again, refreshes the code map and the application profile, and brings its block in each context file up to date.'
       ),

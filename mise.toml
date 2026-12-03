@@ -1,0 +1,38 @@
+# A fresh clone is set up with one command: mise run setup
+#
+# mise (https://mise.jdx.dev) installs the tools named here, for this folder
+# only, and runs the tasks. Nothing here is needed by someone who already has
+# Node and pnpm: `pnpm install && pnpm build` does the same.
+
+[tools]
+# package.json's `engines` asks for 22.18 or newer; CI runs 22.
+node = "22"
+# The version `packageManager` in package.json names. A test holds the two
+# equal (packages/harness/src/mise.test.ts).
+pnpm = "10.34.9"
+
+[tasks.setup]
+description = "Install the dependencies, build lilcaddie, and check that it starts"
+run = [
+  "pnpm install --frozen-lockfile",
+  "pnpm build",
+  "node apps/cli/dist/lilcaddie.js --version",
+  "echo Built. A person, not an agent, runs the next step at a terminal: node apps/cli/dist/lilcaddie.js install",
+]
+
+[tasks.update]
+description = "Take the newest lilcaddie: pull, install what changed, and build again"
+# The launchers `lilcaddie install` wrote run the build in this clone, so
+# building is what puts the new version in use. The pull refuses rather than
+# merges where the branch has work of its own.
+run = [
+  "git pull --ff-only",
+  "pnpm install --frozen-lockfile",
+  "pnpm build",
+  "node apps/cli/dist/lilcaddie.js --version",
+  "echo Updated. In each repository you set up, a person runs: lilcaddie update",
+]
+
+[tasks.verify]
+description = "Build, typecheck, lint, test, then the format check: what must pass before a change is done"
+run = "pnpm verify"
