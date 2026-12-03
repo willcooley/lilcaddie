@@ -36,6 +36,28 @@ jobs:
       - run: pnpm exec turbo run test --concurrency=1 -- --maxWorkers=1
       - run: pnpm exec prettier --check .
 
+  trial:
+    # The bundled `lilcaddie ci`, started as a process of its own on four
+    # pull requests made in a throwaway repository. Its own job, so that a
+    # fault in the trial is told apart from a broken build.
+    name: lilcaddie ci trial (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build
+      - run: node apps/cli/scripts/ci-trial.mjs
+
   audit:
     # Known advisories against what is installed, production and development
     # alike. Its own job, so that an advisory published overnight is told
