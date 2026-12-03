@@ -30,6 +30,7 @@ import {
   type Command,
 } from '../command.js';
 import {mcpStartFor, selfCommands} from '../self.js';
+import {selfVariables} from './flow.js';
 import {
   chooseHarnesses,
   indexWhereTheRecordIs,
@@ -96,7 +97,9 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
         const loop = path.join(root, PROJECT_DIR, 'loops', `${name}.json`);
         if (!fs.existsSync(loop)) continue;
         try {
-          const installed = installFlow(root, flow);
+          const installed = installFlow(root, flow, {
+            variables: selfVariables(flow, self.cli),
+          });
           io.out(
             installed.written.length === 0
               ? `✓ Flow "${name}" is current.`

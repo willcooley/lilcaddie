@@ -11,7 +11,7 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 
-import {events, type EventRow} from './schema.js';
+import {LIVE_STATUSES, cursors, events, runs, type EventRow} from './schema.js';
 import type {Conn, Tx} from './store.js';
 
 export const EVENT_KINDS = [
@@ -45,6 +45,7 @@ export const EVENT_KINDS = [
   'checkout.released',
   'files.reserved',
   'files.released',
+  'guard.would-refuse',
   'run.imported',
   'artifact.rendered',
   'cursor.moved',
@@ -100,6 +101,23 @@ export function eventHash(
   }
 ): string {
   return sha256(`${prevHash}\n${canonicalJson(body)}`);
+}
+
+export interface LiveRun {
+  readonly id: RunId;
+  readonly phase: string;
+}
+
+export function liveRun(conn: Conn): LiveRun | null {
+  const run = conn
+    .select({id: runs.id, status: runs.status, phase: runs.phase})
+    .from(cursors)
+    .innerJoin(runs, eq(runs.id, cursors.runId))
+    .where(eq(cursors.id, 'main'))
+    .get();
+  return run !== undefined && LIVE_STATUSES.includes(run.status)
+    ? {id: run.id, phase: run.phase}
+    : null;
 }
 
 export function appendEvent(tx: Tx, input: AppendInput): LedgerEvent {

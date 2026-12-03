@@ -2982,6 +2982,13 @@ Recorded "done" evidence #1.
                     a stronger one
                   </td>
                 </tr>
+                <tr>
+                  <td><code>tune</code></td>
+                  <td>
+                    Making a loop's instructions or a skill better, one measured
+                    change at a time
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -4345,6 +4352,20 @@ lilcaddie route             # take it</code></pre>
                     tests with stand-in models. No run with real models yet
                   </td>
                 </tr>
+                <tr data-tone="caution">
+                  <td>
+                    <code>tune</code> flow: one change to a loop's instructions
+                    or a skill, measured on past runs
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; run with
+                    Claude Code on four frozen runs, which it already passed at
+                    the first try;
+                    <span class="state-no"
+                      >no change has won with a real agent</span
+                    >
+                  </td>
+                </tr>
                 <tr data-tone="proceed">
                   <td>
                     Security phase in every flow; Semgrep, Trivy, Gitleaks
@@ -4486,7 +4507,10 @@ lilcaddie route             # take it</code></pre>
                 </tr>
                 <tr>
                   <td>Tested on</td>
-                  <td>Windows 11 only. CI for Linux is written, never run</td>
+                  <td>
+                    Windows 11 on the machine it is written on; CI runs the
+                    suite on Linux and Windows
+                  </td>
                 </tr>
               </tbody>
             </table>

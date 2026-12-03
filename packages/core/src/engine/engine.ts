@@ -93,6 +93,13 @@ import {
   type FileReservation,
   type ReserveInput,
 } from '../work/reservations.js';
+import {
+  countWouldRefusalsSince,
+  listWouldRefusals,
+  recordWouldRefuse,
+  type WouldRefusalList,
+  type WouldRefuseInput,
+} from '../guard/would_refuse.js';
 import {insightsReport, type InsightsReport} from './report.js';
 import {callerAgent, passedBy} from './roles.js';
 import {
@@ -114,6 +121,7 @@ import {
 } from '../store/ledger.js';
 import {
   type ActivityRow,
+  type WouldBeRefusalRow,
   type CodeRefRow,
   type CodeSymbolRow,
   type DecisionRow,
@@ -151,6 +159,7 @@ import {
   NO_TRACK_RECORD,
   trackRecord,
   tuneReport,
+  tuningWon,
   type TrackRecord,
   type TuneReport,
 } from './tuning.js';
@@ -564,6 +573,22 @@ export class Engine {
     return reservedByOther(this.ctx.store.db, file, agent);
   }
 
+  recordWouldRefuse(input: WouldRefuseInput): WouldBeRefusalRow {
+    return this.ctx.store.write(tx =>
+      recordWouldRefuse(tx, input, this.ctx.actor)
+    );
+  }
+
+  wouldRefusals(
+    options: {readonly hours?: number | undefined} = {}
+  ): WouldRefusalList {
+    return listWouldRefusals(this.ctx.store.db, options);
+  }
+
+  wouldRefusalsSince(since: string | null): number {
+    return countWouldRefusalsSince(this.ctx.store.db, since);
+  }
+
   releaseWork(id: WorkId, note?: string): WorkItem {
     return this.ctx.store.write(tx => {
       releaseWork(tx, id, {actor: this.ctx.actor, note});
@@ -741,6 +766,10 @@ export class Engine {
 
   tuneReport(): TuneReport {
     return tuneReport(this.ctx.store.db);
+  }
+
+  tuningWon(slug: string, digest: string): boolean {
+    return tuningWon(this.ctx.store.db, slug, digest);
   }
 
   trackRecord(except?: RunId): TrackRecord {

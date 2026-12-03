@@ -47,6 +47,7 @@ export function isGitQuestion(args: readonly string[]): boolean {
 }
 
 const COMMIT_NAME = /^[0-9a-f]{40,64}$/;
+const MAX_PARENT_DIRECTORIES = 64;
 
 export function gitEnv(): NodeJS.ProcessEnv {
   return Object.fromEntries(
@@ -135,6 +136,24 @@ function contentHash(root: string, file: string): string {
 export interface WorktreeState {
   readonly head: string | null;
   readonly dirty: Readonly<Record<string, string>>;
+}
+
+function insideGitTree(root: string): boolean {
+  let directory = path.resolve(root);
+  for (let depth = 0; depth < MAX_PARENT_DIRECTORIES; depth++) {
+    if (fs.existsSync(path.join(directory, '.git'))) return true;
+    const parent = path.dirname(directory);
+    if (parent === directory) return false;
+    directory = parent;
+  }
+  return false;
+}
+
+export function headCommit(root: string): string | null {
+  // Asked of git only where there is a repository to ask: a run starts in many places that have none.
+  if (commandRunner() === undefined && !insideGitTree(root)) return null;
+  const head = git(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])?.trim();
+  return head !== undefined && COMMIT_NAME.test(head) ? head : null;
 }
 
 export function worktreeState(root: string): WorktreeState | null {

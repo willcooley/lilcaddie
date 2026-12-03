@@ -3,14 +3,15 @@
 Turns a directory on disk into a running engine. This is the only folder that
 knows where files live; everything below it is handed parsed values.
 
-| Module            | Holds                                                                                              |
-| ----------------- | -------------------------------------------------------------------------------------------------- |
-| `locate.ts`       | `findProjectRoot`: walk up to the directory holding `.lilcaddie/`, never the home directory's      |
-| `project.ts`      | `loadProject` (read and validate), `openProject` (plus store and engine)                           |
-| `custom_gates.ts` | `loadCustomGates`: gates from `.lilcaddie/gates/`, imported lazily                                 |
-| `record.ts`       | `openRecord`: the store alone, for reading history                                                 |
-| `log_activity.ts` | `logActivity`: record one call, never throwing                                                     |
-| `message_log.ts`  | `postMessage`, `readMessages`, `recentMessages`, `takeMessages`: agents' messages, the store alone |
+| Module            | Holds                                                                                                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `locate.ts`       | `findProjectRoot`: walk up to the directory holding `.lilcaddie/`, never the home directory's                                                                                                             |
+| `project.ts`      | `loadProject` (read and validate), `openProject` (plus store and engine)                                                                                                                                  |
+| `custom_gates.ts` | `loadCustomGates`: gates from `.lilcaddie/gates/`, imported lazily                                                                                                                                        |
+| `record.ts`       | `openRecord`: the store alone, for reading history                                                                                                                                                        |
+| `log_activity.ts` | `logActivity`: record one call, never throwing                                                                                                                                                            |
+| `tune.ts`         | `measureCase`: a frozen case's work done again on a clone at its commit, under the definitions as they are now and a candidate's one file; `readCandidate`, `applyCandidate`: what a candidate may change |
+| `message_log.ts`  | `postMessage`, `readMessages`, `recentMessages`, `takeMessages`: agents' messages, the store alone                                                                                                        |
 
 ## What a project is
 

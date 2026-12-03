@@ -279,6 +279,10 @@ export const HOWTO: DocSection = {
         [
           'Keep two sessions from overwriting each other in one checkout',
           '`"checkout": {"oneWriter": true}` beside `"policy"`: the first session to write holds the checkout and a second is refused its file writes, until the first has written nothing for 30 minutes or you run `lilcaddie checkout release`. Needs the hooks; a file written by a shell command is not seen',
+        ],
+        [
+          'See what lilcaddie would stop before it stops anything',
+          '`"guard": {"mode": "monitor"}` beside `"policy"`: a call the pre-tool hook would have refused goes through, the agent is told why it would have been refused, and it is kept. `lilcaddie guard` lists what was kept; `lilcaddie doctor` and `lilcaddie brief` say the guard refuses nothing while it is on. Gates are judged as ever. Take the setting out to refuse again',
         ]
       )
     ),

@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -111,5 +112,75 @@ describe('work accept with several ids', () => {
     expect((await lilcaddie('work', 'list')).out).toContain(
       'proposed by an agent'
     );
+  });
+});
+
+describe('brief in monitor mode', () => {
+  const writesLocked = () =>
+    runIn(
+      root,
+      ['hook', 'claude', 'pre-tool'],
+      JSON.stringify({
+        cwd: root,
+        session_id: 'session-a',
+        tool_name: 'Edit',
+        tool_input: {file_path: path.join(root, 'locked', 'a.ts')},
+      })
+    );
+
+  it('says the guard refuses nothing, with the would-be refusals since the last brief', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/loops/easy.json', {
+      name: 'easy',
+      phases: [{id: 'do', protect: ['locked/**']}],
+    });
+    writeFixture(root, '.lilcaddie/config.json', {guard: {mode: 'monitor'}});
+    vi.stubEnv(ENV.now, '2026-01-10T10:00:00.000Z');
+    await lilcaddie('start', 'easy');
+    await writesLocked();
+    vi.stubEnv(ENV.now, '2026-01-10T10:01:00.000Z');
+    await lilcaddie('brief');
+    vi.stubEnv(ENV.now, '2026-01-10T10:02:00.000Z');
+    await writesLocked();
+    await writesLocked();
+    vi.stubEnv(ENV.now, '2026-01-10T10:03:00.000Z');
+
+    // Act
+    const brief = await lilcaddie('brief');
+
+    // Assert
+    expect(brief.out).toContain(
+      'The guard refuses nothing: guard.mode is "monitor". 2 would-be refusal(s) since the last brief. See them with: lilcaddie guard'
+    );
+  });
+
+  it('gives a script the mode and the count', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/loops/easy.json', {
+      name: 'easy',
+      phases: [{id: 'do', protect: ['locked/**']}],
+    });
+    writeFixture(root, '.lilcaddie/config.json', {guard: {mode: 'monitor'}});
+    await lilcaddie('start', 'easy');
+    await writesLocked();
+
+    // Act
+    const brief = await lilcaddie('brief', '--json');
+
+    // Assert
+    const json: unknown = JSON.parse(brief.out);
+    expect(json).toMatchObject({guard: {mode: 'monitor', wouldRefuse: 1}});
+  });
+
+  it('says nothing of the guard in enforce mode, and gives a script the mode', async () => {
+    // Arrange: the project of beforeEach, which names no mode.
+
+    // Act
+    const brief = await lilcaddie('brief');
+    const json: unknown = JSON.parse((await lilcaddie('brief', '--json')).out);
+
+    // Assert
+    expect(brief.out).not.toContain('guard');
+    expect(json).toMatchObject({guard: {mode: 'enforce', wouldRefuse: 0}});
   });
 });

@@ -13,13 +13,10 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 
-import {appendEvent} from '../store/ledger.js';
+import {appendEvent, liveRun} from '../store/ledger.js';
 import {
   ACTIVITY_SOURCES,
-  LIVE_STATUSES,
   activity,
-  cursors,
-  runs,
   type ActivityRow,
   type ActivitySource,
 } from '../store/schema.js';
@@ -87,14 +84,7 @@ export function recordActivity(
       };
   const durationMs = Math.round(parsed.durationMs);
 
-  const live = tx
-    .select({id: runs.id, status: runs.status})
-    .from(cursors)
-    .innerJoin(runs, eq(runs.id, cursors.runId))
-    .where(eq(cursors.id, 'main'))
-    .get();
-  const runId =
-    live !== undefined && LIVE_STATUSES.includes(live.status) ? live.id : null;
+  const runId = liveRun(tx)?.id ?? null;
 
   const event = appendEvent(tx, {
     runId,

@@ -67,6 +67,7 @@ import {REPORT_COMMANDS} from './commands/report.js';
 import {DEMO_COMMANDS} from './commands/demo.js';
 import {GATE_COMMANDS} from './commands/gate.js';
 import {CHECKOUT_COMMANDS} from './commands/checkout.js';
+import {GUARD_COMMANDS} from './commands/guard.js';
 import {DEVICE_COMMANDS} from './commands/device.js';
 import {FILES_COMMANDS} from './commands/files.js';
 import {WORK_COMMANDS} from './commands/work.js';
@@ -101,7 +102,12 @@ const GROUPS: ReadonlyArray<
   ['Run a loop', RUN_COMMANDS],
   [
     'The queue: work waiting to be done',
-    {...WORK_COMMANDS, ...CHECKOUT_COMMANDS, ...FILES_COMMANDS},
+    {
+      ...WORK_COMMANDS,
+      ...CHECKOUT_COMMANDS,
+      ...FILES_COMMANDS,
+      ...GUARD_COMMANDS,
+    },
   ],
   ['What only a person decides', {...APPROVAL_COMMANDS, ...DEVICE_COMMANDS}],
   ['Record what happened', RECORD_COMMANDS],

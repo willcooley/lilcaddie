@@ -38,6 +38,9 @@ import {notify} from './notify.js';
 import {trustProblem} from './trust.js';
 import {MAX_CLAIMED, MAX_CLAIMED_CEILING} from '../work/work.js';
 
+export const GUARD_MODES = ['enforce', 'monitor'] as const;
+export type GuardMode = (typeof GUARD_MODES)[number];
+
 const configSchema = z.strictObject({
   $schema: z.string().optional(),
   policy: z
@@ -78,6 +81,11 @@ const configSchema = z.strictObject({
       oneWriter: z.boolean().default(false),
     })
     .default({oneWriter: false}),
+  guard: z
+    .strictObject({
+      mode: z.enum(GUARD_MODES).default('enforce'),
+    })
+    .default({mode: 'enforce'}),
 });
 
 export interface RecordSettings {
@@ -125,6 +133,7 @@ export interface Project {
   readonly record: RecordSettings;
   readonly maxClaimed: number;
   readonly oneWriter: boolean;
+  readonly guardMode: GuardMode;
   readonly approvers: readonly Approver[];
   readonly gates: GateRegistry;
   readonly gateFiles: Readonly<Record<string, string>>;
@@ -304,6 +313,7 @@ export function loadProject(start: string): Project {
   let record: RecordSettings = {prompts: true};
   let maxClaimed: number = MAX_CLAIMED;
   let oneWriter = false;
+  let guardMode: GuardMode = 'enforce';
   const configFile = path.join(directory, 'config.json');
   if (fs.existsSync(configFile)) {
     const label = `${PROJECT_DIR}/config.json`;
@@ -320,6 +330,7 @@ export function loadProject(start: string): Project {
     record = parsed.data.record;
     maxClaimed = parsed.data.work.maxClaimed;
     oneWriter = parsed.data.checkout.oneWriter;
+    guardMode = parsed.data.guard.mode;
   }
 
   const loops = loadLoops(directory);
@@ -343,6 +354,7 @@ export function loadProject(start: string): Project {
     record,
     maxClaimed,
     oneWriter,
+    guardMode,
     approvers: loadApprovers(directory),
     gates: loadCustomGates(directory),
     gateFiles: hashGateFiles(directory),

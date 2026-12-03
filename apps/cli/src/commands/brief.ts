@@ -2,6 +2,7 @@ import {
   PROMPT_ACTIVITY,
   catchUp,
   findProjectRoot,
+  loadProject,
   promptRecordSchema,
   type Engine,
 } from '@lilcaddie/core';
@@ -68,6 +69,8 @@ export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
       const brief = catchUp(engine);
       const unhooked = withoutHooks(findProjectRoot(io.cwd));
       const sessions = sessionsAtWork(engine);
+      const guardMode = loadProject(io.cwd).guardMode;
+      const wouldRefuse = engine.wouldRefusalsSince(brief.since);
       if (wantsJson(args)) {
         printJson(io, 'brief', {
           since: brief.since,
@@ -93,6 +96,7 @@ export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
           ready: brief.ready,
           harnessesWithoutHooks: unhooked,
           sessionsAtWork: sessions,
+          guard: {mode: guardMode, wouldRefuse},
         });
         return EXIT_OK;
       }
@@ -132,6 +136,11 @@ export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
       if (unhooked.length > 0) {
         io.out(
           `Not held to its gates: lilcaddie's hooks are not installed for ${unhooked.join(', ')}, so nothing sends an agent back when it stops early. A person installs them: lilcaddie hooks install ${unhooked[0] ?? '<harness>'}`
+        );
+      }
+      if (guardMode === 'monitor') {
+        io.out(
+          `The guard refuses nothing: guard.mode is "monitor". ${wouldRefuse} would-be refusal(s) ${brief.since === null ? 'so far' : 'since the last brief'}. See them with: lilcaddie guard`
         );
       }
       if (sessions > 1) {

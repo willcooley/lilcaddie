@@ -16,6 +16,10 @@ const entrySchema = z.looseObject({
   tree: z.looseObject({head: z.string().nullable()}).nullable().optional(),
 });
 
+const startSchema = z.looseObject({head: z.string().nullable().optional()});
+
+const MAX_PHASES_ENTERED = 1_000;
+
 const caseGateSchema = z.strictObject({
   gate: z.string(),
   passes: z.number().int().min(0),
@@ -107,6 +111,35 @@ export function countGates(conn: Conn, runId: RunId): GateCounts {
   };
 }
 
+function commitAtStart(conn: Conn, runId: RunId): string | null {
+  const started = conn
+    .select({payload: events.payload})
+    .from(events)
+    .where(and(eq(events.runId, runId), eq(events.kind, 'run.started')))
+    .orderBy(asc(events.seq))
+    .limit(1)
+    .get();
+  if (started === undefined) return null;
+  const parsed = startSchema.safeParse(parsePayload(started.payload));
+  return parsed.success ? (parsed.data.head ?? null) : null;
+}
+
+// A run started before the commit was recorded at every start has it only where a phase said what may change.
+function commitAtFirstScope(conn: Conn, runId: RunId): string | null {
+  for (const entered of conn
+    .select({payload: events.payload})
+    .from(events)
+    .where(and(eq(events.runId, runId), eq(events.kind, 'phase.entered')))
+    .orderBy(asc(events.seq))
+    .limit(MAX_PHASES_ENTERED)
+    .all()) {
+    const parsed = entrySchema.safeParse(parsePayload(entered.payload));
+    const head = parsed.success ? (parsed.data.tree?.head ?? null) : null;
+    if (head !== null) return head;
+  }
+  return null;
+}
+
 export function freezeCase(conn: Conn, runId: RunId): FrozenCase {
   const run = conn.select().from(runs).where(eq(runs.id, runId)).get();
   if (run === undefined) {
@@ -124,20 +157,7 @@ export function freezeCase(conn: Conn, runId: RunId): FrozenCase {
       }
     );
   }
-  let commit: string | null = null;
-  for (const entered of conn
-    .select({payload: events.payload})
-    .from(events)
-    .where(and(eq(events.runId, runId), eq(events.kind, 'phase.entered')))
-    .orderBy(asc(events.seq))
-    .all()) {
-    const parsed = entrySchema.safeParse(parsePayload(entered.payload));
-    const head = parsed.success ? (parsed.data.tree?.head ?? null) : null;
-    if (head !== null) {
-      commit = head;
-      break;
-    }
-  }
+  const commit = commitAtStart(conn, runId) ?? commitAtFirstScope(conn, runId);
   return {
     format: CASE_FORMAT,
     run: run.id,

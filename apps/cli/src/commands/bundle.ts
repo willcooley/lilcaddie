@@ -53,7 +53,7 @@ export function readBundleFile(io: CliIo, named: string): RunBundle {
   return parseBundle(fs.readFileSync(file, 'utf8'));
 }
 
-function readCaseFile(io: CliIo, named: string): FrozenCase {
+export function readCaseFile(io: CliIo, named: string): FrozenCase {
   const file = isIdOf('run', named)
     ? path.join(
         findProjectRoot(io.cwd),

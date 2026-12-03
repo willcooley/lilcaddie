@@ -1,14 +1,22 @@
+import {execFileSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV, isLilCaddieError} from '@lilcaddie/shared';
-import {clearLilCaddieEnv, thrownBy, writeFixture} from '@lilcaddie/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  thrownBy,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {openProject, type OpenProject} from '../project/project.js';
 import {parseBundle, type RunBundle} from './bundle.js';
 import {createSigningKey, enrollApprover} from './signing.js';
+
+allowLongTests();
 
 let worktree: string;
 let main: string;
@@ -247,6 +255,27 @@ describe('work done on a bundle', () => {
 });
 
 describe('freezeCase', () => {
+  it('records the commit a run began at, whatever its phases say may change', async () => {
+    const git = (...args: string[]): string =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=test', '-c', 'user.email=t@example.invalid', ...args],
+        {cwd: worktree, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}
+      ).trim();
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'start');
+    const engine = open(worktree);
+    const run = engine.startRun('ship', {goal: 'Ship the thing'});
+    engine.addEvidence({kind: 'built', summary: 'Built it.'});
+    await engine.advance();
+    await engine.advance();
+    engine.approveRun(undefined, {by: 'chris'});
+    await engine.advance();
+
+    expect(engine.freezeCase(run.id).commit).toBe(git('rev-parse', 'HEAD'));
+  });
+
   it('keeps what a replay needs from a run that completed, and refuses one that did not', async () => {
     const engine = open(worktree);
     const run = engine.startRun('ship', {goal: 'Ship the thing'});

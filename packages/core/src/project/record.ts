@@ -27,7 +27,7 @@ import {
 } from '../store/ledger.js';
 import type {ActivityRow} from '../store/schema.js';
 import {ledgerHead} from '../engine/history.js';
-import {tuneReport, type TuneReport} from '../engine/tuning.js';
+import {tuneReport, tuningWon, type TuneReport} from '../engine/tuning.js';
 import {openStore} from '../store/store.js';
 import {checkoutHolder, type CheckoutClaim} from '../work/checkout.js';
 import {findProjectRoot, resolveStoreFile} from './locate.js';
@@ -41,6 +41,7 @@ export interface ProjectRecord {
   activitySummary(runId?: RunId): ActivityCount[];
   ledgerHead(): number;
   tuneReport(): TuneReport;
+  tuningWon(slug: string, digest: string): boolean;
   usage(runId?: RunId): UsageReport;
   usageByHour(until: string, hours: number): UsageByHour;
   fleet(since: string): Fleet;
@@ -67,6 +68,7 @@ export function openRecord(
     activitySummary: runId => summarizeActivity(store.db, runId),
     ledgerHead: () => ledgerHead(store.db),
     tuneReport: () => tuneReport(store.db),
+    tuningWon: (slug, digest) => tuningWon(store.db, slug, digest),
     usage: runId => usageReport(store.db, runId),
     usageByHour: (until, hours) => usageByHour(store.db, until, hours),
     fleet: since => fleetSessions(store.db, since),

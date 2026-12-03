@@ -1,0 +1,132 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "tune",
+  "description": "Make the text an agent is shown here better, by measurement: agree which past runs to measure on, have an agent do them again with the text as it stands, then propose one change to a loop's instructions or a skill at a time until one does better on the cases held out. lilcaddie does every replay on a throwaway copy and judges it with the run's own gates. Each run leaves its documents in docs/tune/<slug>/.",
+  "budget": {
+    "maxIterations": 40
+  },
+  "phases": [
+    {
+      "id": "cases",
+      "title": "Cases",
+      "skill": "lilcaddie-tune-cases",
+      "instructions": "Agree what a change to this project's instructions will be measured on. Choose a slug and set it as the `slug` output first. Write docs/tune/<slug>/tune.json: at least 3 frozen cases (runs kept with lilcaddie case freeze), at least 1 of them held out. Show it to the person and end your turn. Only a human approves the cases: they decide what \"better\" means, and an agent does each of them again many times.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for what is being tuned, e.g. build-instructions. It names the run's folder."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tune-defined",
+          "options": {
+            "area": "tune",
+            "minCases": 3,
+            "minHoldout": 1
+          }
+        },
+        {
+          "type": "approval"
+        }
+      ]
+    },
+    {
+      "id": "baseline",
+      "title": "Baseline",
+      "skill": "lilcaddie-tune-baseline",
+      "instructions": "lilcaddie has an agent do every case again, several times, with the text as it stands, each on a throwaway copy of the repository, and records the scores as the bar. Call loop_advance and wait: it can take an hour or more. Change no file.",
+      "protect": ["docs/tune/*/tune.json", ".lilcaddie/cases/**"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tune-baseline",
+          "options": {
+            "area": "tune",
+            "lilcaddie": "__LILCADDIE_COMMAND__",
+            "agent": "__AGENT_COMMAND__",
+            "times": 3,
+            "rounds": 2
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "propose",
+      "title": "Propose",
+      "skill": "lilcaddie-tune-propose",
+      "instructions": "Propose one change to the text an agent is shown, and have it measured. Read what the checks said in docs/tune/<slug>/runs/baseline/. Copy the one file you will reword from .lilcaddie/<path> to docs/tune/<slug>/candidate/<path> (a skill's SKILL.md, or a loop file in which you change only \"instructions\"), and make one change of at most 40 lines in the copy. Call loop_advance: lilcaddie has the agent do every case again with your change and answers with the scores. Edit nothing under .lilcaddie/. You have 4 measurements.",
+      "protect": [
+        "docs/tune/*/tune.json",
+        ".lilcaddie/cases/**",
+        "docs/tune/*/proof/**",
+        "docs/tune/*/runs/baseline/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tune-won",
+          "options": {
+            "area": "tune",
+            "lilcaddie": "__LILCADDIE_COMMAND__",
+            "agent": "__AGENT_COMMAND__",
+            "times": 3,
+            "rounds": 2,
+            "margin": 0.05,
+            "tokenRise": 0.1
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "ship",
+      "title": "Ship",
+      "skill": "lilcaddie-tune-ship",
+      "instructions": "The candidate won. Set `summary` to one sentence saying what the text now tells the agent that it did not before. Show the person the change and the scores, pointing at report.md, then end your turn. Only a human approves, and only a human puts the change in place: lilcaddie tune apply <slug>. Do not change the candidate: it is approved as it was measured.",
+      "artifacts": ["tune-report"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tune-kept",
+          "options": {
+            "area": "tune"
+          }
+        },
+        {
+          "type": "artifact",
+          "name": "tune-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "protect": [
+        "docs/tune/*/tune.json",
+        ".lilcaddie/cases/**",
+        "docs/tune/*/proof/**",
+        "docs/tune/*/runs/baseline/**",
+        "docs/tune/*/results.json"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what the text now tells the agent that it did not before."
+        }
+      },
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "propose"
+        }
+      }
+    }
+  ]
+}

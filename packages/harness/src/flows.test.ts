@@ -64,6 +64,7 @@ const FLOWS = [
   'security',
   'teach',
   'tech-debt',
+  'tune',
 ];
 
 const TESTS = printFile('GREEN');
@@ -348,12 +349,16 @@ describe('the flows lilcaddie ships', () => {
       'security-scan',
       'tasks-done',
       'tests-run',
+      'tune-baseline',
+      'tune-defined',
+      'tune-kept',
+      'tune-won',
       'units-isolated',
       'visual-check',
     ]);
     const synced = syncHarnesses(root);
     expect(synced.skills).toHaveLength(
-      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2
+      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2 + 4
     );
     expect(synced.commands).toEqual([
       'lilcaddie-audit',
@@ -371,6 +376,7 @@ describe('the flows lilcaddie ships', () => {
       'lilcaddie-status',
       'lilcaddie-teach',
       'lilcaddie-tech-debt',
+      'lilcaddie-tune',
       'lilcaddie-visual',
     ]);
     expect(
@@ -388,7 +394,7 @@ describe('the flows lilcaddie ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.lilcaddie', 'commands'));
 
-    expect(commands).toHaveLength(16);
+    expect(commands).toHaveLength(17);
     for (const command of commands) {
       expect(read(`.lilcaddie/commands/${command}`), command).toContain(
         'Call `app_context`.'
@@ -2736,10 +2742,15 @@ describe('missingPrograms', () => {
     ]);
   });
 
-  it('has nothing to say about a cleared command or a shell built-in', () => {
+  it('has nothing to say about a cleared command, a shell built-in, or one a placeholder starts', () => {
     expect(
       missingPrograms(
-        {sast_command: '', dast_command: '   ', test_command: 'echo ok'},
+        {
+          sast_command: '',
+          dast_command: '   ',
+          test_command: 'echo ok',
+          agent_command: '{lilcaddie} sandbox run -- lilcaddie drive',
+        },
         pathWith()
       )
     ).toEqual([]);

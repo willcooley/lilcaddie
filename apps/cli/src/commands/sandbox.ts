@@ -578,6 +578,13 @@ function sayTaken(io: CliIo, copy: RepositoryCopy, taken: TakenBranch): void {
   }
 }
 
+// Stands in for the proxy a run on the network "allow" is given, where options are only being checked.
+function checkedEgress(options: SandboxRunOptions): SandboxEgress | undefined {
+  return options.network === 'allow'
+    ? {network: 'lilcaddie-egress-check', proxy: 'lilcaddie-proxy-check'}
+    : undefined;
+}
+
 async function runOnCopy(
   io: CliIo,
   program: string,
@@ -598,10 +605,7 @@ async function runOnCopy(
   sandboxRunArgs({
     ...onCopy,
     root,
-    egress:
-      options.network === 'allow'
-        ? {network: 'lilcaddie-egress-check', proxy: 'lilcaddie-proxy-check'}
-        : undefined,
+    egress: checkedEgress(options),
   });
   const copy = copyRepository(root, directory, bring);
   io.err(
@@ -1667,7 +1671,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       }
       assertOnHost();
       // Refuses options it cannot use before Docker is asked for anything.
-      sandboxRunArgs(options);
+      sandboxRunArgs({...options, egress: checkedEgress(options)});
       const checked = {
         ...options,
         image: await builtImage(program, options.image),

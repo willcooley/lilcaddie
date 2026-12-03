@@ -10,7 +10,7 @@ import {
 } from '@lilcaddie/shared';
 import {type Loop, type Phase} from '../loop/definition.js';
 import {type FileHashes} from '../loop/gates.js';
-import {worktreeState} from '../orchestrator/worktree.js';
+import {headCommit, worktreeState} from '../orchestrator/worktree.js';
 import {runs, type RunRow, type RunStatus} from '../store/schema.js';
 import {type Tx} from '../store/store.js';
 import {
@@ -61,6 +61,7 @@ export function beginRun(
   const snapshots = snapshotPhase(ctx, first);
   const pins = currentPins(ctx, loop);
   const invariants = invariantBaseline(ctx);
+  const head = headCommit(ctx.root);
   const id = newId('run');
   ctx.store.write(tx => {
     const before = requireCursor(tx, cursorId);
@@ -123,6 +124,7 @@ export function beginRun(
         harness: options.harness ?? null,
         pins,
         ...(invariants === null ? {} : {invariants}),
+        ...(head === null ? {} : {head}),
       },
       id
     );

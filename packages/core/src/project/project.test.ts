@@ -253,3 +253,40 @@ describe('openProject', () => {
     }).not.toThrow();
   });
 });
+
+describe('the guard mode setting', () => {
+  it('is "enforce" where the settings name none', () => {
+    // Arrange
+    write('.lilcaddie/loops/a.json', loop('work'));
+
+    // Act
+    const project = loadProject(root);
+
+    // Assert
+    expect(project.guardMode).toBe('enforce');
+  });
+
+  it.each(['enforce', 'monitor'])('is "%s" where the settings say so', mode => {
+    // Arrange
+    write('.lilcaddie/config.json', {guard: {mode}});
+
+    // Act
+    const project = loadProject(root);
+
+    // Assert
+    expect(project.guardMode).toBe(mode);
+  });
+
+  it('is rejected where it is neither, naming the two values it accepts', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {guard: {mode: 'off'}});
+
+    // Act
+    const refused = failure(() => loadProject(root));
+
+    // Assert
+    expect(refused.code).toBe('E_INVALID_DEFINITION');
+    expect(refused.message).toContain('"enforce"');
+    expect(refused.message).toContain('"monitor"');
+  });
+});

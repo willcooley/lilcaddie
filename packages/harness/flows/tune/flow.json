@@ -1,0 +1,16 @@
+{
+  "name": "tune",
+  "description": "Tune lilcaddie's own text by measurement: replay frozen cases with a loop's instructions or a skill as they stand, then with one proposed change, and keep the change only if it wins on the cases held out.",
+  "include": ["../shared"],
+  "variables": {
+    "lilcaddie_command": {
+      "description": "How lilcaddie itself is run from a shell in this repository. The gates run `<this> tune replay ...` once for every replay. `lilcaddie flow install` fills it in with the lilcaddie that did the installing.",
+      "default": "lilcaddie"
+    },
+    "agent_command": {
+      "description": "The command that starts the agent whose text is being tuned, on one case. lilcaddie runs it in a throwaway copy of the repository in which the case's run has been started, and judges the gates itself when it ends; {lilcaddie} is replaced by lilcaddie_command. The default drives Claude Code in the sandbox, where the copy is all it can change. Use another model for the session that proposes the changes.",
+      "default": "{lilcaddie} sandbox run --in-place --state bind --network allow -- lilcaddie drive --rounds 6"
+    }
+  },
+  "next": "Keep some completed runs as cases first (lilcaddie case freeze <run-id>), then start it with: lilcaddie start tune --goal \"<the text to make better>\"  (or /lilcaddie-tune <the text> in your harness). lilcaddie starts the agent command itself, once for every replay: check it in .lilcaddie/loops/tune.json first."
+}

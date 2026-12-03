@@ -31,6 +31,7 @@ export const JSON_KINDS = [
   'memory',
   'work',
   'brief',
+  'guard',
   'report',
   'bundle',
   'usage',
@@ -38,6 +39,7 @@ export const JSON_KINDS = [
   'gate-test',
   'rehearsal',
   'replay',
+  'tune-replay',
   'error',
 ] as const;
 export type JsonKind = (typeof JSON_KINDS)[number];

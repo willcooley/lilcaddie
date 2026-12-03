@@ -74,6 +74,7 @@ export interface GateEvaluation {
   readonly gate: string;
   readonly pass: boolean;
   readonly evaluated: boolean;
+  readonly enforced: boolean;
   readonly message: string;
   readonly evidence: string;
   readonly attempt: number;
@@ -102,12 +103,30 @@ export function gateHistory(
       gate: row.gate,
       pass: row.pass,
       evaluated: row.evaluated,
+      enforced: row.enforced,
       message: row.message,
       evidence: row.evidence,
       attempt: row.attempt,
       eventSeq: row.eventSeq,
       createdAt: row.createdAt,
     }));
+}
+
+// An advance records its decision as the event after its gate results; a look at the gates records none.
+export function advanceEvaluations(conn: Conn, runId: RunId): Set<number> {
+  const decided = new Set(
+    conn
+      .select({seq: events.seq})
+      .from(events)
+      .where(and(eq(events.runId, runId), eq(events.kind, 'decision.made')))
+      .orderBy(asc(events.seq))
+      .limit(MAX_GATE_RESULTS)
+      .all()
+      .map(row => row.seq)
+  );
+  const advances = new Set<number>();
+  for (const seq of decided) advances.add(seq - 1);
+  return advances;
 }
 
 export function ledgerHead(conn: Conn): number {

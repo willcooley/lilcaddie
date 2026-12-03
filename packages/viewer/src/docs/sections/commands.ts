@@ -267,6 +267,10 @@ export const COMMANDS: DocSection = {
           '**Human only.** Ends the claim a session has on this checkout, so that the next session to write takes it',
         ],
         [
+          '`lilcaddie guard [--hours <n>]`',
+          'Says whether the guard on an agent’s actions refuses or only records (`"guard": {"mode": "monitor"}` in `.lilcaddie/config.json`), and lists what it would have refused in monitor mode, newest first: 24 hours unless told, 672 at most',
+        ],
+        [
           '`lilcaddie files`',
           'Lists the files agents have reserved in this checkout, the earliest first: another agent’s write to them is refused until the reservation runs out or is released',
         ],
@@ -447,6 +451,14 @@ export const COMMANDS: DocSection = {
         [
           '`lilcaddie tune report`',
           'How phases came out, beside the instructions and memories an agent was shown. Also lists the lessons lilcaddie drafted from checks that failed repeatedly and then passed, for you to keep with `lilcaddie approve <decision-id>` or turn down with `lilcaddie reject <decision-id>`, and the memories and lessons the counts put forward for a skill or a gate',
+        ],
+        [
+          '`lilcaddie tune replay <case-file|run-id> [--candidate <folder>] [--include <path>]... [--rounds <n>] [--timeout-ms <n>] (--command-file <file> | -- <command>)`',
+          'Does the work of a frozen case again on a throwaway copy of the repository: from the commit the case began at, under the definitions as they are now, with a candidate’s one reworded file over them if `--candidate` names its folder. The copy has that one commit and none of the history; `--include` copies in what git ignores, such as installed dependencies; a person’s approval is left out of its loops. Starts your command in the copy round after round and judges the gates itself (`--command-file` names a file holding it on one line, which keeps its quoting); says the score, each check’s failures and the tokens recorded. Changes nothing here. The `tune` flow’s gates run it',
+        ],
+        [
+          '`lilcaddie tune apply <slug>`',
+          '**Human only.** Puts the candidate of a tuning that won into `.lilcaddie/`: the one file under `docs/tune/<slug>/candidate/`, exactly as it was measured. Refuses unless the record shows a completed run of the tune flow with that slug in which the candidate won; refuses a candidate edited since, and definitions that changed since. Then `lilcaddie trust`',
         ]
       )
     ),
@@ -552,6 +564,10 @@ export const COMMANDS: DocSection = {
         [
           '`/lilcaddie-teach <file>`',
           'Starts the `teach` flow for an instruction file',
+        ],
+        [
+          '`/lilcaddie-tune <the text>`',
+          'Starts the `tune` flow for a phase’s instructions or a skill',
         ],
         [
           '`/lilcaddie-quick <the change>`',

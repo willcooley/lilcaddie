@@ -183,6 +183,11 @@ export const USE: DocSection = {
           'Making a cheaper model follow an instruction file as well as a stronger one',
         ],
         [
+          '`tune`',
+          '`/lilcaddie-tune <the text>`',
+          'Making a loop’s instructions or a skill better, one measured change at a time',
+        ],
+        [
           '`quick`',
           '`/lilcaddie-quick <the change>`',
           'A small change: a one-page plan, the change and its tests, the scanners, approval. A gate measures that it stays small (ten files; no dependency, migration, deployment or secret) and stops the run for you when it does not',

@@ -15,6 +15,7 @@ import {
 const COPY_TIMEOUT_MS = 10 * 60 * 1000;
 const GIT_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 const MAX_FILES_NAMED = 500;
+const REMOVE_RETRIES = 5;
 
 const FETCH_OPTIONS: readonly string[] = [
   '-c',
@@ -42,6 +43,7 @@ export interface RepositoryCopy {
 export interface CopyOptions {
   readonly changes?: boolean | undefined;
   readonly include?: readonly string[] | undefined;
+  readonly at?: string | undefined;
 }
 
 export interface TakenBranch {
@@ -270,6 +272,13 @@ export function copyRepository(
       'Give a directory that does not exist yet.'
     );
   }
+  const {at} = options;
+  if (at !== undefined && (!COMMIT_NAME.test(at) || options.changes === true)) {
+    throw failed(
+      `"${at}" is not the full name of a commit, or the copy was also asked to carry work not yet committed, which belongs to another commit.`,
+      'Name the commit by all of its hexadecimal digits, as `git rev-parse HEAD` prints it.'
+    );
+  }
   const included = includedPaths(root, options.include ?? []);
   const uncommitted = changedWorktreeFiles(root)?.length ?? 0;
   const identity = identityOptions(root);
@@ -295,6 +304,15 @@ export function copyRepository(
     );
   }
   try {
+    if (at !== undefined) {
+      const moved = git(directory, ['checkout', '--quiet', '--detach', at]);
+      if (!moved.ok) {
+        throw failed(
+          `The copy could not be put at commit ${at}: ${moved.err || 'git did not say why.'}`,
+          'The commit must be one this repository still has: `git cat-file -t <commit>` says whether it does.'
+        );
+      }
+    }
     const work =
       options.changes === true && uncommitted > 0
         ? commitOfWorkingTree(root, base)
@@ -308,8 +326,8 @@ export function copyRepository(
     }
     return {
       directory,
-      base,
-      start: work ?? base,
+      base: at ?? base,
+      start: work ?? at ?? base,
       uncommitted,
       carried: work !== null,
       included,
@@ -318,6 +336,53 @@ export function copyRepository(
   } catch (error) {
     fs.rmSync(directory, {recursive: true, force: true});
     throw error;
+  }
+}
+
+const NO_SIGNING: readonly string[] = ['-c', 'commit.gpgsign=false'];
+
+// Leaves the copy a repository of one commit: nothing of the history it was cloned with can be read back.
+export function restartHistory(directory: string, message: string): void {
+  const [name, email] = ['user.name', 'user.email'].map(key => {
+    const asked = git(directory, ['config', '--get', key]);
+    return asked.ok ? asked.out.trim() : '';
+  });
+  fs.rmSync(path.join(directory, '.git'), {
+    recursive: true,
+    force: true,
+    maxRetries: REMOVE_RETRIES,
+  });
+  const steps: ReadonlyArray<readonly string[]> = [
+    ['init', '--quiet'],
+    ['config', 'core.autocrlf', 'false'],
+    ['config', 'commit.gpgsign', 'false'],
+    ...(name !== undefined && name !== '' && email !== undefined && email !== ''
+      ? [
+          ['config', 'user.name', name],
+          ['config', 'user.email', email],
+        ]
+      : []),
+    ['add', '--all', '--', '.'],
+  ];
+  let refused: ReturnType<typeof git> | null = null;
+  for (const step of steps) {
+    const ran = git(directory, step);
+    if (ran.ok) continue;
+    refused = ran;
+    break;
+  }
+  const made =
+    refused ??
+    git(
+      directory,
+      ['commit', '--quiet', '--allow-empty', '-m', message],
+      [...CARRY_IDENTITY, ...NO_SIGNING]
+    );
+  if (!made.ok) {
+    throw failed(
+      `git could not make the copy at ${directory} a repository of its own: ${made.err || 'it did not say why.'}`,
+      'Check that git works in the repository, then run this again.'
+    );
   }
 }
 
