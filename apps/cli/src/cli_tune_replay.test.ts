@@ -435,8 +435,9 @@ describe('flow install tune', () => {
     fs.rmSync(path.join(root, '.lilcaddie', 'gates'), {recursive: true});
     await lilcaddie('flow', 'install', 'tune');
 
-    const updated = await lilcaddie('update');
+    const updated = await lilcaddie('update', '--harness', 'claude');
 
+    expect(updated.code, updated.err).toBe(EXIT_OK);
     expect(updated.out).toContain('Flow "tune" is current.');
     const tune = findFlow('tune', root);
     expect(selfVariables(tune, 'node "/opt/lilcaddie.js"')).toEqual({
