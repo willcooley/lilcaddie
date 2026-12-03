@@ -517,9 +517,19 @@ export function App(): ReactElement {
             </span>
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-sm font-semibold text-primary">
-                {state?.project ?? 'LilCaddie'}
+                LilCaddie
               </span>
               <span className="flex items-center gap-1 text-xs text-tertiary">
+                {state?.project !== undefined && (
+                  <>
+                    <span className="truncate font-medium text-secondary">
+                      {state.project}
+                    </span>
+                    <span aria-hidden className="text-fg-quaternary">
+                      ·
+                    </span>
+                  </>
+                )}
                 <GitBranch01 aria-hidden className="size-3 shrink-0" />
                 <span className="truncate">{here?.branch ?? 'no branch'}</span>
               </span>
@@ -677,7 +687,7 @@ export function App(): ReactElement {
           <a
             href={formatRoute({page: 'overview'})}
             className="text-accent lg:hidden"
-            aria-label="lilcaddie: Now"
+            aria-label="LilCaddie: Now"
           >
             <Logo />
           </a>
