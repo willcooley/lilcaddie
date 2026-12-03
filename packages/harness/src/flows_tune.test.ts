@@ -23,6 +23,8 @@ const FOLDER = 'docs/tune/build-text';
 const CANDIDATE = `${FOLDER}/candidate/loops/change.json`;
 const REPLAY = 'REPLAY.json';
 const CASES = ['r_aaaaaaaa1', 'r_aaaaaaaa2', 'r_aaaaaaaa3'] as const;
+// `echo` stands in for lilcaddie, and prints the quotes only where cmd.exe is the shell.
+const QUOTE = process.platform === 'win32' ? '"' : '';
 const HOUSE_RULE = 'House rule broken: clamp has no comment above it.';
 
 const loop = (instructions: string): string =>
@@ -236,7 +238,7 @@ describe('the tune flow, run', () => {
 
     expect(refused).toContain('did not give a measurement');
     expect(refused).toContain(
-      `tune replay ${CASES[0]} --rounds 2 --timeout-ms 900000 --json --command-file "${FOLDER}/runs/baseline/agent-command.txt"`
+      `tune replay ${CASES[0]} --rounds 2 --timeout-ms 900000 --json --command-file ${QUOTE}${FOLDER}/runs/baseline/agent-command.txt${QUOTE}`
     );
     expect(read(`${FOLDER}/runs/baseline/agent-command.txt`)).toBe(
       'echo the-agent\n'
@@ -262,7 +264,7 @@ describe('what git ignores', () => {
     const run = await agreed();
 
     expect((await advance(run)).refused).toContain(
-      `tune replay ${CASES[0]} --include "node_modules" --include ".env" --rounds 2`
+      `tune replay ${CASES[0]} --include ${QUOTE}node_modules${QUOTE} --include ${QUOTE}.env${QUOTE} --rounds 2`
     );
   });
 
