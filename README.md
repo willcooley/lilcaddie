@@ -40,8 +40,10 @@ the gates and answers.
 
 ## Requirements
 
-- [mise](https://mise.jdx.dev), which installs the rest; or Node 22.18 or
-  newer and pnpm 10, installed yourself
+- Node 22.18 or newer, on your `PATH`: lilcaddie's launchers, hooks and MCP
+  server start `node` from whichever repository you are working in
+- pnpm 10 to build it; or [mise](https://mise.jdx.dev), which installs pnpm
+  and builds with one command
 - No C++ toolchain: the SQLite driver ships prebuilt binaries
 
 ## Install
@@ -53,12 +55,14 @@ mise run setup
 node apps/cli/dist/lilcaddie.js install
 ```
 
-`mise run setup` installs Node and pnpm for this folder, installs the
-dependencies and builds. mise asks once whether you trust the repository's
-`mise.toml`. Without mise, `pnpm install` and `pnpm build` do the same.
+`mise run setup` installs pnpm, and a Node for the build, for this folder
+only; then it installs the dependencies, builds, and runs `lilcaddie demo` to
+check the result. It runs what [`mise.toml`](mise.toml) says without asking
+first. Without mise, `pnpm install` and `pnpm build` do the same.
 
-To take a newer version later, `mise run update` pulls, installs what changed
-and builds again; then `lilcaddie update` in each repository you set up.
+To take a newer version later, close your harness sessions and the viewer,
+which run from this clone; `mise run update` pulls, installs what changed and
+builds again; then `lilcaddie update` in each repository you set up.
 
 `install` finds the harnesses on your machine and, for each, adds the MCP
 server, the hooks and lilcaddie's commands to that harness's own settings. It
@@ -213,6 +217,10 @@ and its limits. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says.
 mise run setup  # or, with Node and pnpm already there: pnpm install && pnpm build
 pnpm verify     # build + typecheck + lint + test, then format check
 ```
+
+mise puts pnpm on your `PATH` only inside `mise run` and `mise exec`, unless
+you have [activated it in your shell](https://mise.jdx.dev/getting-started.html):
+without that, `mise run verify`, or `mise exec -- pnpm <command>`.
 
 | Command                                     | Does                                        |
 | ------------------------------------------- | ------------------------------------------- |

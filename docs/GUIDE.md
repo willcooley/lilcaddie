@@ -384,7 +384,11 @@ context, the phase, the gates, the budget, and the record.
 
 ## Setup
 
-With [mise](https://mise.jdx.dev) installed, one command sets a clone up:
+Requires **Node 22.18 or newer** on your `PATH`: lilcaddie's launchers, hooks
+and MCP server start `node` from whichever repository you are working in. No
+C++ toolchain is needed: the SQLite driver ships prebuilt binaries.
+
+With [mise](https://mise.jdx.dev) installed, one command builds a clone:
 
 ```sh
 git clone https://github.com/willcooley/lilcaddie.git
@@ -392,12 +396,12 @@ cd lilcaddie
 mise run setup
 ```
 
-It installs Node and pnpm for this folder, installs the dependencies, builds,
-and checks that the CLI starts. mise asks once whether you trust the
-repository's `mise.toml`.
+It installs pnpm, and a Node for the build, for this folder only; then it
+installs the dependencies, builds, and runs `lilcaddie demo` to check the
+result. It runs what `mise.toml` says without asking first. If mise itself
+fails, [`CONTRIBUTING.md`](../CONTRIBUTING.md) says what is known.
 
-Without mise, it requires **Node 22.18 or newer** and **pnpm 10**. No C++
-toolchain is needed: the SQLite driver ships prebuilt binaries.
+Without mise, it also requires **pnpm 10**:
 
 ```sh
 pnpm install
@@ -591,7 +595,8 @@ which you approve; at any other time the write is refused.
 
 ### After upgrading lilcaddie
 
-In lilcaddie's clone, one command takes the newest version: it pulls,
+Close your harness sessions and the viewer first: they run from lilcaddie's
+clone. Then, in that clone, one command takes the newest version: it pulls,
 installs what changed and builds again.
 
 ```sh

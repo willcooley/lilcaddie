@@ -20,10 +20,16 @@
     },
     "test": {
       "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/site/**"],
+      "outputs": []
+    },
+    "@lilcaddie/harness#test": {
+      "dependsOn": ["build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/site/**",
-        "$TURBO_ROOT$/mise.toml"
+        "$TURBO_ROOT$/mise.toml",
+        "$TURBO_ROOT$/package.json"
       ],
       "outputs": []
     },

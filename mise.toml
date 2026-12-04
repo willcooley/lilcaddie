@@ -1,36 +1,48 @@
-# A fresh clone is set up with one command: mise run setup
+# A clone is built with one command: mise run setup
 #
 # mise (https://mise.jdx.dev) installs the tools named here, for this folder
-# only, and runs the tasks. Nothing here is needed by someone who already has
-# Node and pnpm: `pnpm install && pnpm build` does the same.
+# only, and runs the tasks: setup, update and verify. It runs them without
+# asking: there is no trust prompt for a file like this one.
+#
+# Nothing here is needed by someone who already has pnpm:
+# `pnpm install && pnpm build` does the same. And the Node below is for the
+# build only: lilcaddie's launchers, hooks and MCP server start whatever
+# `node` is on the PATH of the repository they are used in.
 
 [tools]
-# package.json's `engines` asks for 22.18 or newer; CI runs 22.
-node = "22"
-# The version `packageManager` in package.json names. A test holds the two
-# equal (packages/harness/src/mise.test.ts).
+# Exact versions, so that a clone is built with the same tools every time
+# and none newer than someone chose. A loose one would also let mise take an
+# older Node that is already installed. A test holds each to package.json
+# (packages/harness/src/mise.test.ts): Node to `engines`, pnpm to
+# `packageManager`.
+node = "22.23.5"
 pnpm = "10.34.9"
 
 [tasks.setup]
-description = "Install the dependencies, build lilcaddie, and check that it starts"
+description = "Install the dependencies, build lilcaddie, and run its demo to check that it works"
 run = [
   "pnpm install --frozen-lockfile",
   "pnpm build",
-  "node apps/cli/dist/lilcaddie.js --version",
+  # A whole small loop in a temporary folder: it opens a real store, so it
+  # fails where the SQLite driver cannot load.
+  "node apps/cli/dist/lilcaddie.js demo",
   "echo Built. A person, not an agent, runs the next step at a terminal: node apps/cli/dist/lilcaddie.js install",
 ]
 
 [tasks.update]
-description = "Take the newest lilcaddie: pull, install what changed, and build again"
+description = "Take the newest lilcaddie: pull, then set up again with what was pulled"
 # The launchers `lilcaddie install` wrote run the build in this clone, so
-# building is what puts the new version in use. The pull refuses rather than
-# merges where the branch has work of its own.
+# building is what puts the new version in use: close harness sessions and
+# the viewer first. The pull refuses rather than merges where the branch has
+# work of its own.
+#
+# Setup is started as a second mise, after the pull: mise reads this file
+# and chooses the tools once, when it starts, so the steps and the versions
+# that were pulled are only seen by a new one.
 run = [
   "git pull --ff-only",
-  "pnpm install --frozen-lockfile",
-  "pnpm build",
-  "node apps/cli/dist/lilcaddie.js --version",
-  "echo Updated. In each repository you set up, a person runs: lilcaddie update",
+  "mise run setup",
+  "echo Updated. In each repository you set up, run: lilcaddie update",
 ]
 
 [tasks.verify]

@@ -25,6 +25,9 @@ const packageSchema = z.object({
   engines: z.object({node: z.string()}),
 });
 
+const EXACT_VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
+const AT_LEAST = /^>=(\d+)\.(\d+)$/;
+
 function readRoot(name: string): string {
   return readFileSync(new URL(`../../../${name}`, import.meta.url), 'utf8');
 }
@@ -37,12 +40,29 @@ describe('mise.toml', () => {
     expect(`pnpm@${mise.tools.pnpm}`).toBe(root.packageManager);
   });
 
-  it('installs a Node major that package.json accepts', () => {
-    const wanted = /^>=(\d+)\./.exec(root.engines.node);
-    expect(wanted, 'engines.node is expected to read ">=major.minor"').not.toBe(
-      null
-    );
-    expect(Number(mise.tools.node)).toBeGreaterThanOrEqual(Number(wanted?.[1]));
+  it('names one exact Node, so an older one already installed is never taken', () => {
+    expect(mise.tools.node).toMatch(EXACT_VERSION);
+  });
+
+  it('names a Node that package.json accepts', () => {
+    const pinned = EXACT_VERSION.exec(mise.tools.node);
+    const wanted = AT_LEAST.exec(root.engines.node);
+    expect(
+      wanted,
+      'engines.node is expected to read ">=major.minor"'
+    ).not.toBeNull();
+
+    const pinnedMajor = Number(pinned?.[1]);
+    const pinnedMinor = Number(pinned?.[2]);
+    const wantedMajor = Number(wanted?.[1]);
+    const wantedMinor = Number(wanted?.[2]);
+    const accepted =
+      pinnedMajor > wantedMajor ||
+      (pinnedMajor === wantedMajor && pinnedMinor >= wantedMinor);
+    expect(
+      accepted,
+      `mise.toml names Node ${mise.tools.node}; package.json asks for ${root.engines.node}`
+    ).toBe(true);
   });
 
   it('sets a clone up from the lockfile, then builds it', () => {
@@ -52,10 +72,10 @@ describe('mise.toml', () => {
     ]);
   });
 
-  it('updates a clone by pulling, then doing what setup does', () => {
-    expect(mise.tasks.update.run.slice(0, 3)).toEqual([
+  it('updates a clone by pulling, then starting setup afresh', () => {
+    expect(mise.tasks.update.run.slice(0, 2)).toEqual([
       'git pull --ff-only',
-      ...mise.tasks.setup.run.slice(0, 2),
+      'mise run setup',
     ]);
   });
 

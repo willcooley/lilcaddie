@@ -7,13 +7,13 @@ This applies to people and to agents alike.
 One command, with [mise](https://mise.jdx.dev) installed:
 
 ```sh
-mise run setup   # Node, pnpm, the dependencies, the build, and a check that the CLI starts
+mise run setup   # pnpm, a Node for the build, the dependencies, the build, and `lilcaddie demo` as a check
 ```
 
-mise asks once whether you trust this repository's `mise.toml`; that file
-names the tools and the two tasks, and nothing else. An agent asked to set
-the repository up runs the same command, as [`AGENTS.md`](AGENTS.md) says,
-and leaves installing mise and trusting the file to you.
+[`mise.toml`](mise.toml) names the two tools and three tasks (`setup`,
+`update`, `verify`), and nothing else. mise runs them without asking first,
+as `pnpm install` would. An agent asked to set the repository up does what
+[`AGENTS.md`](AGENTS.md) says, and leaves installing mise to you.
 
 Without mise, you need Node 22.18 or newer and pnpm 10. No C++ toolchain is
 needed.
@@ -23,15 +23,32 @@ pnpm install
 pnpm build
 ```
 
+Either way, Node 22.18 or newer has to be on your `PATH` afterwards: the Node
+mise installs is for this folder only, and lilcaddie's launchers, hooks and
+MCP server start `node` from whichever repository they are used in.
+
 Later, `mise run update` takes the newest version: it pulls, installs what
 changed and builds again (without mise: `git pull`, `pnpm install`,
-`pnpm build`).
-
-Then, either way:
+`pnpm build`). Close harness sessions and the viewer first: they run from
+this clone.
+Then:
 
 ```sh
-pnpm verify      # build, typecheck, lint, test, format check (or: mise run verify)
+pnpm verify      # build, typecheck, lint, test, format check
 ```
+
+mise puts pnpm on your `PATH` only inside `mise run` and `mise exec`, unless
+you have activated it in your shell: without that, `mise run verify`, or
+`mise exec -- pnpm <command>`.
+
+If mise itself fails, the pnpm commands above still work. One failure is
+known: on Windows, where your profile folder is encrypted, mise stops with
+"cannot move the file to a different disk drive". Point `MISE_DATA_DIR`,
+`MISE_CACHE_DIR` and `MISE_STATE_DIR` at a folder that is not encrypted.
+
+This path has been run on one Windows 11 machine. CI runs `mise run setup` on
+Linux and Windows; `mise run update` has not been run against a real
+pull.
 
 `pnpm verify` must exit 0 before a change is called done.
 

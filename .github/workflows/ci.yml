@@ -58,6 +58,23 @@ jobs:
       - run: pnpm exec turbo run build
       - run: node apps/cli/scripts/ci-trial.mjs
 
+  setup:
+    # What the README tells someone with a new clone to type. Nothing is
+    # installed for it beforehand except mise: the task installs pnpm and its
+    # Node itself, builds, and runs the demo.
+    name: mise run setup (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: false
+      - run: mise run setup
+
   audit:
     # Known advisories against what is installed, production and development
     # alike. Its own job, so that an advisory published overnight is told

@@ -24,31 +24,36 @@ do/don't examples from this codebase. Lint errors carry the rule id (`[D1]`).
 
 ## Setting up a fresh clone
 
-If you are asked to set this repository up, run one command at its root:
+If you are asked to set this repository up, take the first of these that
+applies, at its root:
 
-```sh
-mise run setup        # installs Node and pnpm, the dependencies, builds, and checks the CLI starts
-```
+1. **mise is installed**: one command.
 
-To take a newer lilcaddie into a clone that is already set up:
+   ```sh
+   mise run setup        # installs pnpm and a Node for the build, the dependencies, builds, and runs the demo as a check
+   ```
 
-```sh
-mise run update       # git pull --ff-only, then install and build as setup does
-```
+2. **No mise, but Node 22.18 or newer and pnpm 10 are on the `PATH`**:
 
-It refuses to pull where the branch has commits of its own; say so rather
-than merging or resetting. `lilcaddie update`, which it names when it ends,
-is run by the person in each repository they set up.
+   ```sh
+   pnpm install --frozen-lockfile && pnpm build
+   ```
 
-- **mise is not installed, or it asks to trust `mise.toml`**: stop and give
-  the person the command (`winget install jdx.mise`, `brew install mise`, or
-  `curl https://mise.run | sh`; then `mise trust`). Installing a program and
-  trusting a repository's configuration are theirs to do.
-- **No mise wanted**: with Node 22.18 or newer and pnpm 10 already there,
-  `pnpm install --frozen-lockfile && pnpm build` does the same.
+3. **Neither**: stop and tell the person what is missing. Installing a
+   program is theirs to do; mise's own page says how
+   (<https://mise.jdx.dev/installing-mise.html>).
+
+After `mise run setup`, pnpm is on the `PATH` only inside mise: where a
+command below is not found, run it as `mise exec -- pnpm …`, or
+`mise run verify` for `pnpm verify`.
+
 - **Never run** `lilcaddie install`, `trust`, `approve` or `reject`. They are
   for a person at a terminal: when the build is done, tell the person to run
-  `node apps/cli/dist/lilcaddie.js install`.
+  `node apps/cli/dist/lilcaddie.js install`, with Node 22.18 or newer on
+  their `PATH`.
+- **Do not run `mise run update`**, which pulls and rebuilds. The session you
+  are in runs lilcaddie's MCP server and hooks from this clone's build, so
+  rebuilding it is for the person, with their sessions closed.
 - **An install that fails is reported, not worked around**: do not add a
   dependency, allow an install script or loosen `pnpm-workspace.yaml` to get
   past it.
@@ -112,7 +117,7 @@ docs/design/reference-js     leftover notes from the first draft (do not import)
 site/index.html              the project's web page (GitHub Pages); keep it true to docs/GUIDE.md
 site/docs.html               the guide, written from packages/viewer/src/docs; never edit it by hand
 site/run-graph.js            the run's graph on the web page, bundled from the viewer's drawing code; never edit it by hand
-mise.toml                    the tools a clone needs and the `setup` task; a test holds it to package.json
+mise.toml                    the tools a build needs and the `setup`, `update` and `verify` tasks; a test holds it to package.json
 CONTRIBUTING.md              setup, where things go, what to ask first
 ```
 
