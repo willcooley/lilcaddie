@@ -18,7 +18,9 @@ import {
 import {CASE_FORMAT, parseCase, type FrozenCase} from '../engine/cases.js';
 import {openProject} from './project.js';
 import {
+  COPY_PREFIX,
   MAX_CANDIDATE_LINES,
+  STALE_COPY_HOURS,
   applyCandidate,
   measureCase,
   readCandidate,
@@ -372,6 +374,34 @@ describe('measureCase', () => {
     );
 
     expect(fs.readdirSync(temporary)).toEqual([]);
+  });
+
+  it('removes copies abandoned a day ago before it makes its own, and leaves newer ones', async () => {
+    vi.stubEnv('TEMP', temporary);
+    vi.stubEnv('TMP', temporary);
+    vi.stubEnv('TMPDIR', temporary);
+    const abandoned = path.join(temporary, `${COPY_PREFIX}killed`);
+    const recent = path.join(temporary, `${COPY_PREFIX}running`);
+    const unrelated = path.join(temporary, 'someone-elses');
+    for (const directory of [abandoned, recent, unrelated]) {
+      writeFixture(directory, 'copy/file.txt', 'x');
+    }
+    const longAgo = new Date(
+      Date.parse('2026-01-01T00:00:00.000Z') -
+        (STALE_COPY_HOURS + 1) * 3_600_000
+    );
+    fs.utimesSync(abandoned, longAgo, longAgo);
+    fs.utimesSync(unrelated, longAgo, longAgo);
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    fs.utimesSync(recent, now, now);
+    vi.stubEnv(ENV.now, '2026-01-01T00:00:00.000Z');
+
+    await measure(writeToFile('notes.txt', 'done'));
+
+    expect(fs.readdirSync(temporary).sort()).toEqual([
+      `${COPY_PREFIX}running`,
+      'someone-elses',
+    ]);
   });
 
   it('refuses a case with no commit, a loop that is gone, rounds out of range and no command', async () => {
