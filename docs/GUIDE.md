@@ -1801,6 +1801,86 @@ So an agent may close work on a bundle only when it carries such a
 signature. Without one a bundle is its maker's own account, and closing work
 on it is yours to do.
 
+### A run's record, carried with its commits
+
+A bundle in a file has to be handed over. A record in the repository's own
+history travels with a push. Three commands, each one's use a person's to
+decide; nothing is written to a commit or to the history until you ask.
+
+**Claiming.** Have each commit made while a run is live name that run:
+
+```sh
+lilcaddie claim on       # human only; once per repository
+```
+
+This writes git's own `prepare-commit-msg` step into the repository's git
+folder. From then on a commit made while a run is live carries one more
+line in its message, `LilCaddie-Run: <run-id>`; a commit made with no live
+run is left as written, and so is one that already carries the line. The
+step never stops a commit: whatever goes wrong, the commit goes ahead with
+its message as you wrote it. A `prepare-commit-msg` step the repository
+already had is kept beside it and still runs first; `lilcaddie claim off`
+takes lilcaddie's out and puts yours back.
+
+- The step runs this lilcaddie by its full path; `--command` names another
+  way to run it.
+- Where the repository keeps its hooks in a tracked folder (as with Husky),
+  `claim on` writes nothing and prints the one line to add to your own hook
+  instead: a step there would carry one machine's path into the branch.
+- Git worktrees share one hooks folder, so `claim on` in one turns claiming
+  on in all of them. Each commit still names the run of the checkout it is
+  made in.
+- It is the first thing lilcaddie writes inside `.git`. It is a few lines of
+  shell; read it at `.git/hooks/prepare-commit-msg`.
+
+**Attaching.** When a run is completed, keep its record in the history:
+
+```sh
+lilcaddie bundle attach r_mf3k9x2a1b     # human only
+git push origin 'refs/lilcaddie/runs/*:refs/lilcaddie/runs/*'
+```
+
+`attach` records which commits were made since the run started (one event,
+`run.attached`, at most 500 commits), exports the bundle, and stores it as
+a git object under `refs/lilcaddie/runs/<run-id>`. It adds no file to any
+branch, moves no branch and pushes nothing: it prints the push command, and
+you run it. Attach from the branch the run's commits are on, since "the
+commits made since the run started" are those of the branch checked out.
+Attaching again replaces what was kept. A run that is not completed is
+refused, and so is an attach from inside the sandbox.
+
+**Checking.** Anyone with the history can then ask about a range:
+
+```sh
+git fetch origin 'refs/lilcaddie/runs/*:refs/lilcaddie/runs/*'
+lilcaddie bundle check origin/main..HEAD
+```
+
+| Outcome    | Means                                                                                                                                                                           | Fails the check      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `verified` | The run's record is there, every event is as it was hashed, the run completed, a person's actions are signed by a key this repository enrolls, and the record names this commit | no                   |
+| `missing`  | No record is attached for the run the commit claims                                                                                                                             | yes                  |
+| `invalid`  | The record does not hold, is of another run or of a run that is not completed, is over 32 megabytes, or carries a person's action no enrolled key signed; the reason is printed | yes                  |
+| `unnamed`  | The record holds and does not name this commit, as after a rebase or a squash                                                                                                   | only with `--strict` |
+
+A commit that claims no run is counted and never fails: claiming is not
+required of every commit. The exit code is `0`, or `2` when something
+fails. `--json` prints one document of kind `bundle-check`. A range of more
+than 1,000 commits is refused. The check changes nothing, in git or in
+lilcaddie's record, and an agent may run it.
+
+What it shows, and what it does not:
+
+- **A claim is the commit's own word.** Anyone can type the line. What makes
+  it more is the record naming that commit, and the record holding.
+- **A record is its maker's account** unless a person's signed approval is
+  in it, exactly as with a bundle in a file. A run with no approval gate has
+  nothing signed, and is `verified` on its hashes alone.
+- **Tried on one machine only.** The commands are tested with real git
+  repositories and real commits on Windows. No record has been pushed to or
+  fetched from a real remote, no code host's squash or rebase has been
+  seen to keep or drop the line, and nothing here has run in a CI job.
+
 ### A run kept as a case
 
 `lilcaddie case freeze <run-id>` writes a completed run to
@@ -2854,6 +2934,10 @@ the other three programs are from their documentation.
 | `lilcaddie work accept <work-id>...` / `drop`                                                                                                                                               | **Human only.** Accepts an agent's proposals, one or several; takes work off the queue                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `lilcaddie work start <work-id> [--minutes]`                                                                                                                                                | **Human only.** Claims ready work and makes a git worktree for it beside the repository, on branch `work/<work-id>`                                                                                                                                                                                                                                                                                                                                                                               |
 | `lilcaddie bundle export <run-id> [--out]` / `verify <file>` / `import <file>`                                                                                                              | Writes one run's record to a file; checks one; records here that one that holds was shown                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `lilcaddie bundle attach <run-id>`                                                                                                                                                          | **Human only.** Keeps a completed run's record in the repository's history under `refs/lilcaddie/runs/<run-id>`, naming its commits. Changes no branch, pushes nothing                                                                                                                                                                                                                                                                                                                            |
+| `lilcaddie bundle check <range> [--strict]`                                                                                                                                                 | For each commit in the range that claims a run: `verified`, `missing`, `invalid` or `unnamed`. Exit `2` on missing or invalid, and on unnamed with `--strict`. Changes nothing                                                                                                                                                                                                                                                                                                                    |
+| `lilcaddie claim on [--command]` / `claim off`                                                                                                                                              | **Human only.** Makes each commit made while a run is live name that run, through git's own `prepare-commit-msg` step; takes it out again                                                                                                                                                                                                                                                                                                                                                         |
+| `lilcaddie claim add <message-file>`                                                                                                                                                        | What git's step runs for each commit: adds the line naming the live run, and always exits 0                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie case replay <case-file\|run-id> [--rounds] [--timeout-ms] [--any-tree] -- <command>`                                                                                             | **Human only.** Does a frozen case's work again with your command, judges its gates, and prints each gate's failures then and now. Changes the checkout it runs in; records nothing here                                                                                                                                                                                                                                                                                                          |
 | `lilcaddie tune apply <slug>`                                                                                                                                                               | **Human only.** Puts the candidate of a tuning that won into `.lilcaddie/`, exactly as it was measured, where the record shows a completed tune run in which it won. Then `lilcaddie trust`                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie case freeze <run-id>`                                                                                                                                                            | Keeps a completed run as a case to measure a later change against                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -2919,7 +3003,7 @@ error, `2` "not yet" (gates or a verification failing).
 
 `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`,
 `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`,
-`memory list`, `gate test`, `ci` and the `work` commands take `--json`. The command then prints one JSON document on standard output and
+`memory list`, `gate test`, `ci`, `bundle check` and the `work` commands take `--json`. The command then prints one JSON document on standard output and
 nothing else there; the exit code is the same as without it.
 
 ```sh
@@ -3319,6 +3403,7 @@ understands JSON Schema:
 | The work queue (`lilcaddie work`), and a trusted repository vouching for its worktrees                                                                                                                              | Built, tested with real git worktrees on Windows. **No agent has taken work from it**, there is no MCP tool for it, and nothing creates the worktree or carries its record back                                                                                                                                                                                                                                                                                                                                                                         |
 | MCP tools for the queue; a server that refuses once lilcaddie is rebuilt under it                                                                                                                                   | Built, tested. The refusal was seen with a stand-in build folder, **not yet in a harness session**                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `work start`, run bundles (`lilcaddie bundle`), `case freeze`                                                                                                                                                       | Built, tested with real git worktrees and signed approvals on Windows. **No bundle has crossed machines**; `case replay` has been run with stand-in commands only, and before 2026-12-03 it failed in any project with a loop that renders a report                                                                                                                                                                                                                                                                                                     |
+| A run's record carried with its commits (`claim on`, `bundle attach`, `bundle check`)                                                                                                                               | Built, tested with real git repositories and real commits on Windows. **No record has been pushed to or fetched from a remote**, no code host's squash has been seen, and it has not run in a CI job                                                                                                                                                                                                                                                                                                                                                    |
 | Application profile, `app_context`, context-file block                                                                                                                                                              | Built, tested; used on this repository. Block seen loaded by Claude Code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `onboard` flow                                                                                                                                                                                                      | Built, tested; run once from `/lilcaddie-onboard` in Claude Code; approved by a person                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `teach` flow: a student model taught to a teacher model's benchmark score                                                                                                                                           | Built; driven end to end in tests with stand-in models. No run with real models yet                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |

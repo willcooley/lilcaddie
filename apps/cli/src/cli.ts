@@ -68,6 +68,7 @@ import {DEMO_COMMANDS} from './commands/demo.js';
 import {TRIAL_COMMANDS} from './commands/trial.js';
 import {GATE_COMMANDS} from './commands/gate.js';
 import {CHECKOUT_COMMANDS} from './commands/checkout.js';
+import {CLAIM_COMMANDS} from './commands/claim.js';
 import {GUARD_COMMANDS} from './commands/guard.js';
 import {DEVICE_COMMANDS} from './commands/device.js';
 import {FILES_COMMANDS} from './commands/files.js';
@@ -130,6 +131,7 @@ const GROUPS: ReadonlyArray<
       ...TUNE_COMMANDS,
       ...CI_COMMANDS,
       ...BUNDLE_COMMANDS,
+      ...CLAIM_COMMANDS,
     },
   ],
   [

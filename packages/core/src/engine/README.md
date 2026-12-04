@@ -8,31 +8,33 @@ moves a run.
 single line delegating to a function in a module beside it. Those functions
 all take an `EngineContext` (the store, the loops, the policy, the actor).
 
-| Module             | Holds                                                                                                                             |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `engine.ts`        | The `Engine` class                                                                                                                |
-| `context.ts`       | `EngineContext`, input schemas, lookups. The bottom layer                                                                         |
-| `cursor.ts`        | The compare-and-swap pointer to "where are we"                                                                                    |
-| `runs.ts`          | Start, pause, resume, abort, end; entering a phase                                                                                |
-| `records.ts`       | Evidence, outputs, decisions, human approval                                                                                      |
-| `observe.ts`       | Evidence from a command lilcaddie runs itself; freshness                                                                          |
-| `invariants.ts`    | Project-wide protected files, and the human break-glass                                                                           |
-| `advance.ts`       | Evaluate the gates and invariants, apply the policy                                                                               |
-| `conformance.ts`   | Numbered checks that the record backs what it claims                                                                              |
-| `signing.ts`       | Signatures on human-only actions; keys and approvers                                                                              |
-| `run_artifacts.ts` | Render and verify a run's artifacts                                                                                               |
-| `routing.ts`       | The orchestrator's move between runs                                                                                              |
-| `status.ts`        | The read-only view of the current run                                                                                             |
-| `history.ts`       | Read-only, across runs: the runs there are, how each phase's gates last came out, decisions                                       |
-| `describe.ts`      | That view as the text an agent or a person reads                                                                                  |
-| `exposure.ts`      | Records what a status showed an agent: the instructions by hash, the memories by id                                               |
-| `briefing.ts`      | What is looked up for a prompt: where the names in it are defined, what was learned of them                                       |
-| `tuning.ts`        | Read-only: how phases came out, beside each version of the instructions and each memory                                           |
-| `track_record.ts`  | Moves the memories a status chose a few places, by how the phases shown them came out                                             |
-| `learning.ts`      | Drafts a lesson when a check fails repeatedly and then passes; a person keeps or rejects it                                       |
-| `roles.ts`         | Whose turn a phase is, where a loop says (`by`, `apartFrom`): who the caller is, and the refusal of an agent the phase is not for |
-| `passkey.ts`       | Checking a device's signature: a passkey's WebAuthn assertion, with Node's own `crypto`                                           |
-| `report.ts`        | Read-only: what happened over a stretch of time, counted from the record, and that as a page of Markdown for a person             |
+| Module             | Holds                                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `engine.ts`        | The `Engine` class                                                                                                                               |
+| `context.ts`       | `EngineContext`, input schemas, lookups. The bottom layer                                                                                        |
+| `cursor.ts`        | The compare-and-swap pointer to "where are we"                                                                                                   |
+| `runs.ts`          | Start, pause, resume, abort, end; entering a phase                                                                                               |
+| `records.ts`       | Evidence, outputs, decisions, human approval                                                                                                     |
+| `observe.ts`       | Evidence from a command lilcaddie runs itself; freshness                                                                                         |
+| `invariants.ts`    | Project-wide protected files, and the human break-glass                                                                                          |
+| `advance.ts`       | Evaluate the gates and invariants, apply the policy                                                                                              |
+| `conformance.ts`   | Numbered checks that the record backs what it claims                                                                                             |
+| `signing.ts`       | Signatures on human-only actions; keys and approvers                                                                                             |
+| `run_artifacts.ts` | Render and verify a run's artifacts                                                                                                              |
+| `routing.ts`       | The orchestrator's move between runs                                                                                                             |
+| `status.ts`        | The read-only view of the current run                                                                                                            |
+| `history.ts`       | Read-only, across runs: the runs there are, how each phase's gates last came out, decisions                                                      |
+| `describe.ts`      | That view as the text an agent or a person reads                                                                                                 |
+| `exposure.ts`      | Records what a status showed an agent: the instructions by hash, the memories by id                                                              |
+| `briefing.ts`      | What is looked up for a prompt: where the names in it are defined, what was learned of them                                                      |
+| `tuning.ts`        | Read-only: how phases came out, beside each version of the instructions and each memory                                                          |
+| `track_record.ts`  | Moves the memories a status chose a few places, by how the phases shown them came out                                                            |
+| `learning.ts`      | Drafts a lesson when a check fails repeatedly and then passes; a person keeps or rejects it                                                      |
+| `roles.ts`         | Whose turn a phase is, where a loop says (`by`, `apartFrom`): who the caller is, and the refusal of an agent the phase is not for                |
+| `passkey.ts`       | Checking a device's signature: a passkey's WebAuthn assertion, with Node's own `crypto`                                                          |
+| `report.ts`        | Read-only: what happened over a stretch of time, counted from the record, and that as a page of Markdown for a person                            |
+| `attach.ts`        | `attachRun`: a completed run's record kept in the repository's history, naming the commits made since the run started (`run.attached`)           |
+| `claims.ts`        | Read-only: for a range of commits, whether each run a commit claims has a record there that holds, is completed and signed, and names the commit |
 
 Modules import downwards only; `context.ts` imports only types, from
 `signing.ts`.

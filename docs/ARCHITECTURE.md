@@ -129,6 +129,50 @@ that they happened: that is why work is closed on one by an agent only
 where an enrolled person's signature is in it. BUILT; no bundle has crossed
 machines.
 
+**A run's record can travel in git** (`orchestrator/git_record.ts`,
+`engine/attach.ts`, `engine/claims.ts`). Three parts, each behind a command
+a person runs:
+
+- _The claim._ A commit names its run with one line in its message,
+  `LilCaddie-Run: <run-id>`. It is added by a step in git's own
+  `prepare-commit-msg` hook (`packages/harness/src/git_claim.ts`), written
+  only by `lilcaddie claim on`, which is human-only. The step runs a hook
+  that was there first, then `lilcaddie claim add "$1"` by this
+  lilcaddie's full path, and exits 0 whatever happens: a hook of lilcaddie's
+  fails open. `claim add` takes the file's name as outside data and touches
+  only a file inside the repository's git folder, of at most a megabyte.
+  The line itself is added by `git interpret-trailers`. A hooks folder
+  outside the git folder (`core.hooksPath` at a tracked folder) is refused.
+  This is the one place lilcaddie writes inside `.git`, and its own git
+  calls still run with hooks switched off.
+- _The record._ `attachRun` takes a completed run, appends one event,
+  `run.attached`, naming the commits from the run's starting commit to
+  `HEAD` (at most 500), exports the bundle in the format it already has,
+  and stores its canonical JSON with `git hash-object -w --stdin`, pointing
+  `refs/lilcaddie/runs/<run-id>` at the blob with `git update-ref`. These
+  are the second and third git writes lilcaddie makes; like the first
+  (`git worktree add`) they are refused behind the sandbox's runner, and
+  the ref's name is built only from a parsed run id. No branch moves and
+  no file is added to one. If the git write fails after the event was
+  appended, the store is whole and the attach is run again; a second
+  attach appends a second event and the last one is the one read.
+- _The check._ `verifyClaims` reads the commits of a range (refused past
+  1,000, and where git cannot resolve it; the range is passed after
+  `--end-of-options` and never reaches a shell), takes the run ids each
+  message claims, and judges each claimed run's record once: `missing`
+  with no ref; `invalid` where the blob is over 32 megabytes (asked of git
+  before it is read), is not a bundle, is of another run, does not pass
+  `verifyBundle`, is of a run that is not completed, or holds a person's
+  action no enrolled approver signed; otherwise `verified` for a commit the
+  last `run.attached` names and `unnamed` for one it does not. It writes
+  nothing, and `bundle check` leaves no line in the activity record.
+
+A claim is the commit's own word; the record naming the commit is what
+binds the two. `unnamed` fails only with `--strict`, because a rebase or a
+squash changes a commit's id. `lilcaddie ci` is unchanged: it judges a
+change with gates and reads no record, and a CI job calls both. BUILT;
+tried with real repositories on one machine, never pushed to a remote.
+
 ## 2a. The activity record — BUILT
 
 The ledger above records what **changed**. The activity record is what was

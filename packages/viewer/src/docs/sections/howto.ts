@@ -631,6 +631,37 @@ export const HOWTO: DocSection = {
       )
     ),
     topic(
+      'howto-claims',
+      'Check a pull request’s commits against their runs',
+      text(
+        'Three steps, each a person’s to turn on. First, have commits name the run they were made in:'
+      ),
+      code('sh', 'lilcaddie claim on', 'Once, in the repository'),
+      text(
+        'When a run is completed, keep its record in the repository’s history and send it with the branch:'
+      ),
+      code(
+        'sh',
+        [
+          'lilcaddie bundle attach r_mf3k9x2a1b',
+          "git push origin 'refs/lilcaddie/runs/*:refs/lilcaddie/runs/*'",
+        ].join('\n')
+      ),
+      text(
+        'Then anyone with the history, a CI job included, can check a range:'
+      ),
+      code(
+        'sh',
+        [
+          "git fetch origin 'refs/lilcaddie/runs/*:refs/lilcaddie/runs/*'",
+          'lilcaddie bundle check origin/main..HEAD',
+        ].join('\n')
+      ),
+      text(
+        'A commit whose run’s record is there, holds, is completed and signed, and names the commit is `verified`. `missing` and `invalid` fail the check. A commit that was rebased or squashed after its run is `unnamed`, which fails only with `--strict`. A commit that claims no run is counted and never fails. No push to a remote has been tried with these commands yet.'
+      )
+    ),
+    topic(
       'howto-help',
       'Find out how to do something else',
       code(

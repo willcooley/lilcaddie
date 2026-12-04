@@ -41,6 +41,7 @@ export const JSON_KINDS = [
   'replay',
   'tune-replay',
   'harness-trial',
+  'bundle-check',
   'error',
 ] as const;
 export type JsonKind = (typeof JSON_KINDS)[number];
