@@ -145,6 +145,7 @@ export function agentEnvMarker(): string | undefined {
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 
 export const HOUR_MS = 3_600_000;
+export const MINUTE_MS = 60_000;
 
 export function nowIso(): string {
   const fixed = readEnv(ENV.now);

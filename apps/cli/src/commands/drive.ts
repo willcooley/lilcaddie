@@ -3,6 +3,7 @@ import {
   MAX_DRIVE_AGENTS,
   MAX_DRIVE_ROUNDS,
   driveRun,
+  driveRecovery,
   driveWaits,
   findProjectRoot,
   roundCount,
@@ -34,7 +35,7 @@ import {HARNESS_NAME} from './wiring.js';
 
 const DEFAULT_DRIVEN: HarnessId = 'claude';
 
-export const DRIVE_USAGE = `[--harness <${HARNESS_IDS.join('|')}>[:<role>]]... [--then <harness>]... [--via <${DRIVE_VIAS.join('|')}>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]]`;
+export const DRIVE_USAGE = `[--harness <${HARNESS_IDS.join('|')}>[:<role>]]... [--then <harness>]... [--via <${DRIVE_VIAS.join('|')}>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [--retries <n>] [--stall-minutes <n>]`;
 
 export const DRIVE_OPTIONS = {
   harness: {type: 'string', multiple: true},
@@ -46,6 +47,8 @@ export const DRIVE_OPTIONS = {
   'round-timeout-ms': {type: 'string'},
   waits: {type: 'string'},
   'wait-minutes': {type: 'string'},
+  retries: {type: 'string'},
+  'stall-minutes': {type: 'string'},
 } as const;
 
 export interface DrivenHarness {
@@ -65,6 +68,8 @@ export interface DriveSettings {
   readonly timeoutMs: number | undefined;
   readonly waits: number;
   readonly waitMinutes: number;
+  readonly retries: number;
+  readonly stallMinutes: number | undefined;
 }
 
 function thenNamed(args: Parsed, first: readonly string[]): string[] {
@@ -155,6 +160,12 @@ export function driveSettings(args: Parsed): DriveSettings {
       '--wait-minutes says how long one wait lasts, and nothing waits without --waits <n>: how many times to wait and start every harness again once each has ended with an error.'
     );
   }
+  const stallMinutes = whole(args, 'stall-minutes', 0);
+  const recovery = driveRecovery(
+    whole(args, 'retries', 0),
+    stallMinutes,
+    roundTime(timeoutMs)
+  );
   return {
     harnesses:
       command !== ''
@@ -174,6 +185,8 @@ export function driveSettings(args: Parsed): DriveSettings {
     timeoutMs,
     waits: waiting.waits,
     waitMinutes: waiting.minutes,
+    retries: recovery.retries,
+    stallMinutes,
   };
 }
 
@@ -198,6 +211,10 @@ export function driveArgv(settings: DriveSettings): string[] {
           '--wait-minutes',
           String(settings.waitMinutes),
         ]),
+    ...(settings.retries === 0 ? [] : ['--retries', String(settings.retries)]),
+    ...(settings.stallMinutes === undefined
+      ? []
+      : ['--stall-minutes', String(settings.stallMinutes)]),
     ...(settings.command === null ? [] : ['--', settings.command]),
   ];
 }
@@ -266,6 +283,7 @@ export const DRIVE_COMMANDS: Readonly<Record<string, Command>> = {
       const settings = driveSettings(args);
       const by = drivenBy(settings);
       const untried = untriedNote(settings);
+      let rounds = 0;
       const drive = await driveRun(engine, findProjectRoot(io.cwd), {
         command: settings.command ?? undefined,
         agents: await drivenAgents(settings),
@@ -275,6 +293,13 @@ export const DRIVE_COMMANDS: Readonly<Record<string, Command>> = {
         timeoutMs: settings.timeoutMs,
         waits: settings.waits,
         waitMinutes: settings.waitMinutes,
+        retries: settings.retries,
+        stallMinutes: settings.stallMinutes,
+        onRetry: retry => {
+          io.out(
+            `Round ${rounds} ended as ${retry.ending}. Waiting ${retry.seconds} second(s), then starting it again (retry ${retry.attempt} of ${settings.retries}).`
+          );
+        },
         onWait: (wait, minutes) => {
           io.out(
             `Every harness named here has ended a round with an error. Waiting ${minutes} minute(s), then starting ${settings.harnesses.length === 1 ? 'it' : 'them'} again (wait ${wait} of ${settings.waits}): a usage limit starts again by itself.`
@@ -287,8 +312,9 @@ export const DRIVE_COMMANDS: Readonly<Record<string, Command>> = {
           const worker = settings.harnesses.find(
             harness => harness.name === round.agent
           );
+          rounds = round.round;
           io.out(
-            `Round ${round.round}: ${worker === undefined ? by : shownAs(worker)} ${round.timedOut ? 'ran out of time' : `ended (exit ${round.code})`}. The run is ${round.status}${round.status !== 'active' || round.phase === null ? '' : `, in phase "${round.phase}"`}.`
+            `Round ${round.round}: ${worker === undefined ? by : shownAs(worker)} ${round.ending === 'stalled' ? `was stopped: nothing was recorded for ${settings.stallMinutes ?? 0} minute(s)` : round.timedOut ? 'ran out of time' : `ended (exit ${round.code})`}. The run is ${round.status}${round.status !== 'active' || round.phase === null ? '' : `, in phase "${round.phase}"`}.`
           );
         },
       });
@@ -304,6 +330,11 @@ export const DRIVE_COMMANDS: Readonly<Record<string, Command>> = {
       if (drive.failed.length > 0 && drive.end !== 'command') {
         io.out(
           `Handed on from ${drive.failed.join(', ')}, whose round ended with an error or ran out of time: what it left was not judged.`
+        );
+      }
+      if (drive.failures.length > 0) {
+        io.out(
+          `Rounds that did not work: ${drive.failures.map(failure => `round ${failure.round} (${failure.agent === null ? '' : `${failure.agent}: `}${failure.ending})`).join(', ')}.`
         );
       }
       if (drive.end === 'command') {

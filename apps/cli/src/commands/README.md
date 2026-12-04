@@ -21,7 +21,7 @@ option parsing and the activity record all work from that table.
 | `brief.ts`    | `brief`: what needs a person, what is running and what ended since the last brief, in a few lines                                                                                              |
 | `gate.ts`     | `gate test`: try a custom gate on its cases, without a run; `rehearse`: judge a phase's gates in a record that is thrown away                                                                  |
 | `bundle.ts`   | `bundle export`, `bundle verify`, `bundle import`, `case freeze`, `case replay`                                                                                                                |
-| `drive.ts`    | `drive`: the driver's rounds, inside the sandbox; what it and `run` both take. `run` itself, which starts the sandbox, is in `sandbox.ts`                                                      |
+| `drive.ts`    | `drive`: the driver's rounds, inside the sandbox; what it and `run` both take, `--retries` and `--stall-minutes` among them. `run` itself, which starts the sandbox, is in `sandbox.ts`        |
 | `ci.ts`       | `ci`: judge a checkout in a CI job, by the base branch's definitions                                                                                                                           |
 | `tune.ts`     | `tune report`: how phases came out, beside what the agent was shown; `tune replay`: a frozen case done again on a throwaway copy; `tune apply`: a candidate that won, put in place by a person |
 | `setup.ts`    | `setup`, `commands install`                                                                                                                                                                    |

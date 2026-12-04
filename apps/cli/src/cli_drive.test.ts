@@ -10,6 +10,7 @@ import {
   exitWith,
   fileContains,
   printThenExit,
+  sleepFor,
   stubHome,
   writeFixture,
   writeToFile,
@@ -17,6 +18,7 @@ import {
 } from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
+import {driveArgv} from './commands/drive.js';
 import {runIn} from './testing/run.js';
 
 allowLongTests();
@@ -290,5 +292,131 @@ describe('lilcaddie run', () => {
         .err
     ).toMatch(/with Claude Code, then Gemini CLI, for 10/);
     expect(result.err).toMatch(/nothing to copy/);
+  });
+});
+
+describe('lilcaddie drive, recovering', () => {
+  beforeEach(() => {
+    standInSandbox();
+  });
+
+  it('tries a failed round again after a wait, says so, and names each round that did not work', async () => {
+    // Arrange: the project of beforeEach. The wait is 10 real seconds.
+
+    // Act
+    const result = await lilcaddie(
+      'drive',
+      '--loop',
+      'notes',
+      '--retries',
+      '1',
+      '--',
+      exitWith(3)
+    );
+
+    // Assert
+    expect(result.code).toBe(EXIT_NOT_YET);
+    expect(result.out).toContain(
+      'Round 1 ended as error. Waiting 10 second(s), then starting it again (retry 1 of 1).'
+    );
+    expect(result.out).toMatch(/Round 2: /);
+    expect(result.out).toContain(
+      'Rounds that did not work: round 1 (error), round 2 (error).'
+    );
+  });
+
+  it.each([
+    [['--retries', '11'], '0 to 10'],
+    [['--stall-minutes', '241'], '1 to 240'],
+    [['--stall-minutes', '1', '--round-timeout-ms', '60000'], 'shorter'],
+  ] as const)(
+    'refuses %j, saying why, and starts no run',
+    async (options, why) => {
+      // Arrange: the project of beforeEach.
+
+      // Act
+      const result = await lilcaddie(
+        'drive',
+        '--loop',
+        'notes',
+        ...options,
+        '--',
+        exitWith(0)
+      );
+
+      // Assert
+      expect(result.code).toBe(EXIT_ERROR);
+      expect(result.err).toContain(why);
+      expect(await runsStarted()).toBe(0);
+    }
+  );
+
+  it('stops a round that has recorded nothing for the stall time, and says so', async () => {
+    // Arrange: the clock is moved past the stall time while the command sleeps; the watch looks every 15 real seconds.
+    vi.stubEnv(ENV.now, '2026-01-01T00:00:00.000Z');
+    setTimeout(() => {
+      vi.stubEnv(ENV.now, '2026-01-01T00:01:01.000Z');
+    }, 1_000);
+
+    // Act
+    const result = await lilcaddie(
+      'drive',
+      '--loop',
+      'notes',
+      '--stall-minutes',
+      '1',
+      '--',
+      sleepFor(45)
+    );
+
+    // Assert
+    expect(result.code).toBe(EXIT_NOT_YET);
+    expect(result.out).toContain(
+      'was stopped: nothing was recorded for 1 minute(s).'
+    );
+    expect(result.out).toContain(
+      'Rounds that did not work: round 1 (stalled).'
+    );
+  });
+
+  it('passes retries and a stall time on to the driving inside the sandbox, and neither where none is set', () => {
+    // Arrange
+    const settings = {
+      harnesses: [],
+      via: 'cli',
+      command: 'agent',
+      loop: undefined,
+      goal: undefined,
+      rounds: 3,
+      timeoutMs: undefined,
+      waits: 0,
+      waitMinutes: 30,
+    } as const;
+
+    // Act
+    const set = driveArgv({...settings, retries: 2, stallMinutes: 5});
+    const unset = driveArgv({...settings, retries: 0, stallMinutes: undefined});
+
+    // Assert
+    expect(set).toEqual([
+      'lilcaddie',
+      'drive',
+      '--rounds',
+      '3',
+      '--retries',
+      '2',
+      '--stall-minutes',
+      '5',
+      '--',
+      'agent',
+    ]);
+    expect(unset).toEqual([
+      'lilcaddie',
+      'drive',
+      '--rounds',
+      '3',
+      '--',
+      'agent',
+    ]);
   });
 });

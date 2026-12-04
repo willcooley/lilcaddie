@@ -94,3 +94,20 @@ Give it a strict zod schema in `project.ts`, read it in `loadProject` with
 `readJson` (which strips a byte-order mark and names the file in errors), and
 add it to the `Project` interface. If an artifact could overwrite it, add its
 location to the reserved paths in `../artifact/artifact.ts`.
+
+## A round that does not work
+
+`drive.ts` gives every round one ending from `DRIVE_ROUND_ENDINGS`
+(`roundEnding`): `worked`, `not-started`, `error`, `timed-out`, `stalled`.
+Only `worked` is judged. With `retries` set, an agent whose round ended
+`error`, `timed-out` or `stalled` is started again after
+`retryWaitSeconds` (10 seconds doubling to 300), until it has failed more
+times in a row than the retries; then it is put aside, as every failed
+agent is where no retries are set. `not-started` is never retried. With
+`stallMinutes` set, `watchForQuiet` reads the newest entry of the activity
+record at an interval and fires the round's `AbortSignal` once nothing has
+been recorded for that long; an agent stops its command when the signal
+fires (`execCommandHere` for a shell agent, `acpRound` for one over the
+Agent Client Protocol). Both options are checked by `driveRecovery` before
+a run is started. A new ending goes in the tuple first; the compiler then
+points at what must handle it.

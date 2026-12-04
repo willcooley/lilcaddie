@@ -1,8 +1,10 @@
 import {
   ENV,
   LilCaddieError,
+  MINUTE_MS,
   envFlag,
   inSandbox,
+  nowIso,
   readEnv,
   type RunId,
 } from '@lilcaddie/shared';
@@ -23,6 +25,22 @@ export const MAX_DRIVE_WAITS = 12;
 export const DEFAULT_DRIVE_WAIT_MINUTES = 30;
 export const MAX_DRIVE_WAIT_MINUTES = 300;
 
+const DEFAULT_DRIVE_RETRIES = 0;
+const MAX_DRIVE_RETRIES = 10;
+const MAX_DRIVE_STALL_MINUTES = 240;
+const RETRY_FIRST_WAIT_SECONDS = 10;
+const RETRY_LONGEST_WAIT_SECONDS = 300;
+const STALL_WATCH_MS = 15_000;
+
+const DRIVE_ROUND_ENDINGS = [
+  'worked',
+  'not-started',
+  'error',
+  'timed-out',
+  'stalled',
+] as const;
+export type DriveRoundEnding = (typeof DRIVE_ROUND_ENDINGS)[number];
+
 export const DRIVE_ENDS = [
   'completed',
   'stopped',
@@ -37,6 +55,7 @@ export interface DriveRound {
   readonly agent: string | null;
   readonly code: number;
   readonly timedOut: boolean;
+  readonly ending: DriveRoundEnding;
   readonly status: RunStatus;
   readonly phase: string | null;
 }
@@ -52,6 +71,20 @@ export interface DriveRoundContext {
   readonly root: string;
   readonly marks: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
+  readonly signal: AbortSignal;
+}
+
+export interface DriveFailure {
+  readonly round: number;
+  readonly agent: string | null;
+  readonly ending: DriveRoundEnding;
+}
+
+export interface DriveRetry {
+  readonly agent: string | null;
+  readonly ending: DriveRoundEnding;
+  readonly attempt: number;
+  readonly seconds: number;
 }
 
 export interface DriveAgent {
@@ -62,8 +95,13 @@ export interface DriveAgent {
 export function shellAgent(name: string | null, command: string): DriveAgent {
   return {
     name,
-    round: async ({root, marks, timeoutMs}) => {
-      const ran = await execCommandHere(root, command, {timeoutMs}, marks);
+    round: async ({root, marks, timeoutMs, signal}) => {
+      const ran = await execCommandHere(
+        root,
+        command,
+        {timeoutMs, signal},
+        marks
+      );
       return {
         ran: ran.ran !== false,
         code: ran.code,
@@ -89,6 +127,10 @@ export interface DriveOptions {
   readonly waitMinutes?: number | undefined;
   readonly onWait?: ((wait: number, minutes: number) => void) | undefined;
   readonly sleep?: ((ms: number) => Promise<void>) | undefined;
+  readonly retries?: number | undefined;
+  readonly stallMinutes?: number | undefined;
+  readonly onRetry?: ((retry: DriveRetry) => void) | undefined;
+  readonly watchEveryMs?: number | undefined;
 }
 
 export interface Drive {
@@ -100,6 +142,7 @@ export interface Drive {
   readonly rounds: number;
   readonly end: DriveEnd;
   readonly failed: readonly string[];
+  readonly failures: readonly DriveFailure[];
   readonly waited: number;
   readonly output: string;
 }
@@ -142,6 +185,62 @@ export function driveWaits(
     });
   }
   return {waits: count, minutes: length};
+}
+
+export function driveRecovery(
+  retries: number | undefined,
+  stallMinutes: number | undefined,
+  roundMs: number
+): {readonly retries: number; readonly stallMs: number | null} {
+  const count = retries ?? DEFAULT_DRIVE_RETRIES;
+  if (!Number.isInteger(count) || count < 0 || count > MAX_DRIVE_RETRIES) {
+    throw new LilCaddieError(`${count} is not a number of retries.`, {
+      code: 'E_INVALID_INPUT',
+      hint: `Give a whole number from 0 to ${MAX_DRIVE_RETRIES}: how many times in a row an agent whose round ended with an error, ran out of time or went quiet is started again before it is put aside.`,
+    });
+  }
+  if (stallMinutes === undefined) return {retries: count, stallMs: null};
+  if (
+    !Number.isInteger(stallMinutes) ||
+    stallMinutes < 1 ||
+    stallMinutes > MAX_DRIVE_STALL_MINUTES
+  ) {
+    throw new LilCaddieError(
+      `${stallMinutes} minutes is not a time after which a quiet round is stopped.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: `Give whole minutes from 1 to ${MAX_DRIVE_STALL_MINUTES}.`,
+      }
+    );
+  }
+  const stallMs = stallMinutes * MINUTE_MS;
+  if (stallMs >= roundMs) {
+    throw new LilCaddieError(
+      `A stall time of ${stallMinutes} minute(s) is not shorter than the ${roundMs} ms one round may take, so it would never stop a round.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Give a shorter stall time, or a longer time for a round.',
+      }
+    );
+  }
+  return {retries: count, stallMs};
+}
+
+function retryWaitSeconds(failuresInARow: number): number {
+  return Math.min(
+    RETRY_FIRST_WAIT_SECONDS * 2 ** Math.max(0, failuresInARow - 1),
+    RETRY_LONGEST_WAIT_SECONDS
+  );
+}
+
+function roundEnding(
+  result: DriveRoundResult,
+  stoppedForQuiet: boolean
+): DriveRoundEnding {
+  if (stoppedForQuiet) return 'stalled';
+  if (!result.ran) return 'not-started';
+  if (result.timedOut) return 'timed-out';
+  return result.code === 0 ? 'worked' : 'error';
 }
 
 function sleepFor(ms: number): Promise<void> {
@@ -271,6 +370,36 @@ function runToDrive(
   );
 }
 
+function watchForQuiet(
+  engine: Engine,
+  stallMs: number | null,
+  everyMs: number | undefined,
+  quiet: AbortController
+): NodeJS.Timeout | undefined {
+  if (stallMs === null) return undefined;
+  const started = Date.parse(nowIso());
+  const watch = setInterval(
+    () => {
+      let heard = started;
+      try {
+        const [newest] = engine.activity({limit: 1});
+        if (newest !== undefined) {
+          heard = Math.max(started, Date.parse(newest.createdAt));
+        }
+      } catch {
+        // A record that cannot be read says nothing about quiet: stop nothing.
+        return;
+      }
+      if (Date.parse(nowIso()) - heard >= stallMs) {
+        clearInterval(watch);
+        quiet.abort();
+      }
+    },
+    everyMs ?? Math.min(STALL_WATCH_MS, stallMs)
+  );
+  return watch;
+}
+
 export async function driveRun(
   engine: Engine,
   root: string,
@@ -284,6 +413,11 @@ export async function driveRun(
   );
   const timeoutMs = roundTime(options.timeoutMs);
   const waiting = driveWaits(options.waits, options.waitMinutes);
+  const recovery = driveRecovery(
+    options.retries,
+    options.stallMinutes,
+    timeoutMs
+  );
   const agents: readonly DriveAgent[] =
     options.agents ??
     (options.command === undefined || options.command.trim() === ''
@@ -308,6 +442,8 @@ export async function driveRun(
   let done = 0;
   const out = new Set<DriveAgent>();
   const failed: string[] = [];
+  const failures: DriveFailure[] = [];
+  const inARow = new Map<DriveAgent, number>();
   let waited = 0;
   while (done < rounds && status === 'active') {
     if (agents.every(candidate => out.has(candidate))) {
@@ -317,7 +453,7 @@ export async function driveRun(
       }
       waited += 1;
       options.onWait?.(waited, waiting.minutes);
-      await (options.sleep ?? sleepFor)(waiting.minutes * 60_000);
+      await (options.sleep ?? sleepFor)(waiting.minutes * MINUTE_MS);
       out.clear();
     }
     const left = agents.filter(agent => !out.has(agent));
@@ -329,17 +465,31 @@ export async function driveRun(
     done += 1;
     if (done === 1) options.onStart?.();
     const startedOn = engine.getRun(run.id).phaseIndex;
-    const ran = await agent.round({
-      root,
-      marks: {
-        [ENV.driver]: '1',
-        [ENV.run]: run.id,
-        ...(agent.name === null ? {} : {[ENV.agent]: agent.name}),
-      },
-      timeoutMs,
-    });
+    const quiet = new AbortController();
+    const watch = watchForQuiet(
+      engine,
+      recovery.stallMs,
+      options.watchEveryMs,
+      quiet
+    );
+    let ran: DriveRoundResult;
+    try {
+      ran = await agent.round({
+        root,
+        marks: {
+          [ENV.driver]: '1',
+          [ENV.run]: run.id,
+          ...(agent.name === null ? {} : {[ENV.agent]: agent.name}),
+        },
+        timeoutMs,
+        signal: quiet.signal,
+      });
+    } finally {
+      clearInterval(watch);
+    }
     output = ran.output.slice(-MAX_OUTPUT_CHARS);
-    const worked = ran.ran && ran.code === 0 && !ran.timedOut;
+    const ending = roundEnding(ran, quiet.signal.aborted);
+    const worked = ending === 'worked';
     if (worked) {
       status = await judgeRun(
         engine,
@@ -353,13 +503,26 @@ export async function driveRun(
       agent: agent.name,
       code: ran.code,
       timedOut: ran.timedOut,
+      ending,
       status,
       phase: engine.status().phase?.id ?? null,
     });
-    if (!worked) {
+    if (worked) {
+      inARow.set(agent, 0);
+      continue;
+    }
+    failures.push({round: done, agent: agent.name, ending});
+    const count = (inARow.get(agent) ?? 0) + 1;
+    inARow.set(agent, count);
+    if (ending === 'not-started' || count > recovery.retries) {
       out.add(agent);
       failed.push(agent.name ?? 'command');
+      continue;
     }
+    if (done >= rounds) break;
+    const seconds = retryWaitSeconds(count);
+    options.onRetry?.({agent: agent.name, ending, attempt: count, seconds});
+    await (options.sleep ?? sleepFor)(seconds * 1_000);
   }
   if (
     end === 'rounds' &&
@@ -380,6 +543,7 @@ export async function driveRun(
     rounds: done,
     end,
     failed,
+    failures,
     waited,
     output,
   };

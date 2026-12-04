@@ -43,10 +43,13 @@ const OUTPUT_DROPPED_NOTE = '… [earlier output truncated]';
 const OUTPUT_KEEP_CHARS = MAX_COMMAND_OUTPUT_CHARS - 200;
 const KILL_GRACE_MS = 5_000;
 export const TIMEOUT_EXIT_CODE = 124;
+const STOPPED_EXIT_CODE = 143;
+const STOPPED_NOTE = '[stopped]';
 
 export interface ExecOptions {
   readonly cwd?: string | undefined;
   readonly timeoutMs?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface ExecResult {
@@ -238,6 +241,7 @@ export async function execCommandHere(
     let output = '';
     let dropped = false;
     let timedOut = false;
+    let stopped = false;
     let settled = false;
     let graceTimer: NodeJS.Timeout | undefined;
     const timeoutNote = `[timed out after ${timeoutMs}ms]`;
@@ -257,6 +261,7 @@ export async function execCommandHere(
       settled = true;
       clearTimeout(timeoutTimer);
       clearTimeout(graceTimer);
+      options.signal?.removeEventListener('abort', stop);
       let text = output;
       if (dropped || text.length > OUTPUT_KEEP_CHARS) {
         text = `${OUTPUT_DROPPED_NOTE}\n${text.slice(-OUTPUT_KEEP_CHARS)}`;
@@ -266,6 +271,7 @@ export async function execCommandHere(
     };
 
     const timeoutTimer = setTimeout(() => {
+      if (stopped) return;
       timedOut = true;
       killProcessTree(child);
       graceTimer = setTimeout(() => {
@@ -275,12 +281,27 @@ export async function execCommandHere(
       }, KILL_GRACE_MS);
     }, timeoutMs);
 
+    function stop(): void {
+      if (settled || timedOut || stopped) return;
+      stopped = true;
+      killProcessTree(child);
+      graceTimer = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(STOPPED_EXIT_CODE, STOPPED_NOTE);
+      }, KILL_GRACE_MS);
+    }
+    options.signal?.addEventListener('abort', stop, {once: true});
+    if (options.signal?.aborted === true) stop();
+
     child.on('error', error => {
       finish(1, `[could not run: ${errorChain(error)}]`, false);
     });
     child.on('close', code => {
       if (timedOut) {
         finish(TIMEOUT_EXIT_CODE, timeoutNote);
+      } else if (stopped) {
+        finish(STOPPED_EXIT_CODE, STOPPED_NOTE);
       } else {
         finish(code ?? 1);
       }

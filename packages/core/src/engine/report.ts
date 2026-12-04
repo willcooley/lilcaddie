@@ -4,6 +4,7 @@ import {and, desc, eq, gt, inArray, or} from 'drizzle-orm';
 
 import {
   HOUR_MS,
+  MINUTE_MS,
   LilCaddieError,
   nowIso,
   oneLine,
@@ -23,7 +24,6 @@ const MAX_RUNS_LISTED = 15;
 const MAX_ROWS = 5_000;
 const MAX_LISTED = 5;
 const MAX_TEXT_CHARS = 160;
-const MINUTE_MS = 60_000;
 
 const REPEATED_FAILURES = 3;
 const REPEATED_IN_RUNS = 2;
