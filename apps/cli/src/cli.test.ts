@@ -211,6 +211,13 @@ describe('human-only commands', () => {
     );
     expect(approved.code).toBe(EXIT_OK);
     expect(approved.out).toMatch(/^Approved run r_.*; it is active\.$/m);
+    const lines = approved.out.split('\n');
+    const said = lines.findIndex(line => line.startsWith('Approving run r_'));
+    expect(lines[said]).toContain('of "release", at phase "');
+    expect(lines[said]).toContain(fs.realpathSync.native(root));
+    expect(said).toBeLessThan(
+      lines.findIndex(line => line.startsWith('Approved run'))
+    );
     expect(approved.out).toMatch(/^Ledger head: #\d+ [0-9a-f]{64}\./m);
     const done = await lilcaddie('advance');
     expect(done.out).toMatch(/^completed:/);

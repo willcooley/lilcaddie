@@ -11,6 +11,7 @@ import {
   errorChain,
   isInside,
   lf,
+  nowIso,
   sha256,
   stripBom,
   toPosix,
@@ -40,6 +41,10 @@ export const MAX_MEASURE_ROUNDS = 20;
 const MAX_CANDIDATE_ENTRIES = 200;
 const MAX_FAILURE_CHARS = 1_200;
 const REMOVE_RETRIES = 5;
+export const COPY_PREFIX = 'lilcaddie-replay-copy-';
+export const STALE_COPY_HOURS = 24;
+const HOUR_MS = 3_600_000;
+const MAX_COPIES_SWEPT = 200;
 const LOOPS_FOLDER = 'loops/';
 const APPROVAL_GATE = 'approval';
 
@@ -374,6 +379,30 @@ function leaveOutApprovals(copy: string): number {
   return left;
 }
 
+// A replay that is killed cannot remove its copy, so each one starts by removing those long abandoned.
+function sweepStaleCopies(): void {
+  const before = Date.parse(nowIso()) - STALE_COPY_HOURS * HOUR_MS;
+  let names: string[];
+  try {
+    names = fs.readdirSync(os.tmpdir());
+  } catch {
+    // The temporary folder cannot be listed: nothing to sweep.
+    return;
+  }
+  const copies = names
+    .filter(name => name.startsWith(COPY_PREFIX))
+    .slice(0, MAX_COPIES_SWEPT);
+  for (const name of copies) {
+    const directory = path.join(os.tmpdir(), name);
+    try {
+      if (fs.statSync(directory).mtimeMs >= before) continue;
+      fs.rmSync(directory, {recursive: true, force: true});
+    } catch {
+      // In use, or gone already: left for a later replay.
+    }
+  }
+}
+
 export async function measureCase(
   start: string,
   frozen: FrozenCase,
@@ -426,7 +455,8 @@ export async function measureCase(
   }
   const definitions = readDefinitions(project.root).digest;
 
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-tune-'));
+  sweepStaleCopies();
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), COPY_PREFIX));
   try {
     const copy = path.join(scratch, 'copy');
     copyRepository(project.root, copy, {

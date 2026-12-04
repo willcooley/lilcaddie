@@ -4,7 +4,13 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {isLilCaddieError} from './errors.js';
-import {MAX_GLOB_CHARS, compileGlob, isInside} from './glob.js';
+import {
+  MAX_GLOB_CHARS,
+  compileGlob,
+  hashFiles,
+  isInside,
+  walkFiles,
+} from './glob.js';
 import {canonicalJson} from './hash.js';
 
 function thrown(work: () => unknown): unknown {
@@ -15,6 +21,38 @@ function thrown(work: () => unknown): unknown {
   }
   return undefined;
 }
+
+describe('walkFiles', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-walk-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  const write = (relative: string): void => {
+    const file = path.join(root, relative);
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.writeFileSync(file, relative);
+  };
+
+  it('leaves out another checkout kept inside this one, whose files are not this repository’s', () => {
+    write('src/a.test.ts');
+    write('.claude/worktrees/other/.git');
+    write('.claude/worktrees/other/src/a.test.ts');
+    write('vendor/lib/.git/HEAD');
+    write('vendor/lib/b.test.ts');
+    write('.git/HEAD');
+
+    expect(walkFiles(root)).toEqual(['src/a.test.ts']);
+    expect(Object.keys(hashFiles(root, '**/*.test.*'))).toEqual([
+      'src/a.test.ts',
+    ]);
+  });
+});
 
 describe('compileGlob', () => {
   it('matches what the globs in use have always matched', () => {

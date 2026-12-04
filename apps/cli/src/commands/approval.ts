@@ -6,6 +6,7 @@ import {
   type DecisionId,
   type RunId,
 } from '@lilcaddie/shared';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   APPROVERS_FILE,
@@ -44,6 +45,40 @@ function sayIfStillEscalated(io: CliIo, engine: Engine): void {
       ? `Run ${run.id} is still escalated: ${pendingDecisions.length} more decision(s) wait.`
       : `Run ${run.id} is still escalated. Let it continue with: lilcaddie approve`
   );
+}
+
+// Said before anything is approved or a passphrase is asked for: the run that waits is whichever one this folder holds.
+function sayWhatIsApproved(
+  io: CliIo,
+  engine: Engine,
+  runId: RunId | undefined
+): void {
+  const {run, phase} = engine.status();
+  let named = run;
+  if (runId !== undefined && run?.id !== runId) {
+    try {
+      named = engine.getRun(runId);
+    } catch {
+      // No such run: approving it says so.
+      return;
+    }
+  }
+  if (named === null) return;
+  const held =
+    named.id === run?.id && phase !== null ? `, at phase "${phase.id}"` : '';
+  io.out(
+    `Approving run ${named.id} of "${named.loop}"${held}, in ${folderAsNamed(findProjectRoot(io.cwd))}${named.goal === null ? '' : `: ${oneLine(named.goal)}`}`
+  );
+}
+
+// The folder by its full name: Windows may hand over a short one (RUNNER~1), which is not what a person typed.
+function folderAsNamed(where: string): string {
+  try {
+    return fs.realpathSync.native(where);
+  } catch {
+    // Not there to be asked: shown as it was given.
+    return where;
+  }
 }
 
 const MAX_DECISIONS_SHOWN = 10;
@@ -205,10 +240,9 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
         sayLedgerHead(io, engine);
         return EXIT_OK;
       }
-      const run = engine.approveRun(
-        target === undefined ? undefined : parseId('run', target),
-        action
-      );
+      const runId = target === undefined ? undefined : parseId('run', target);
+      sayWhatIsApproved(io, engine, runId);
+      const run = engine.approveRun(runId, action);
       io.out(`Approved run ${run.id}; it is ${run.status}.`);
       sayAppliedDecisions(io, engine, run.id);
       sayLedgerHead(io, engine);

@@ -153,7 +153,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]`',
-          'Approves a decision, or a run and its pending decisions. For one decision, `--option <n>` approves it with the nth option the agent named and `--choose <text>` with your own words, in place of what the agent recommended; `lilcaddie brief` lists the options with their numbers',
+          'Approves a decision, or a run and its pending decisions. With no id it approves the run waiting in the folder you are in, and says which first: its id, loop, phase, folder and goal. For one decision, `--option <n>` approves it with the nth option the agent named and `--choose <text>` with your own words, in place of what the agent recommended; `lilcaddie brief` lists the options with their numbers',
         ],
         [
           '`lilcaddie device add <name> [--host <name>]... [--port <n>]`',
