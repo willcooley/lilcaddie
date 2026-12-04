@@ -2,7 +2,7 @@
 
 **Goal:** A person can try a harness against lilcaddie for real: one command runs a short scripted session of that harness in a throwaway repository and reports, check by check, which of lilcaddie's hooks and tools the harness actually honoured.
 
-**Run:** r_mx8ahbovbab418 · **Status:** active · **Risk:** medium
+**Run:** r_mx8ahbovbab418 · **Status:** completed · **Risk:** medium
 
 **Summary:** lilcaddie harness try <harness>: a human-only command that makes a throwaway repository, starts the harness in it once on a fixed instruction with no skip-every-check flag, and reports seven checks from lilcaddie's own record; trust in the throwaway repository is taken back whatever happens. Tested with stand-ins only; no trial has been run with a real harness.
 
@@ -93,7 +93,10 @@
  - custom:output-equals: PASS — audit_verdict is "pass".
  - output:audit_verdict: PASS — audit_verdict = "pass"
  - protect: PASS — 161 protected file(s) unchanged.
-- [current] Shipping approval
+- [passed] Shipping approval
+ - artifact:feature-report: PASS — docs/features/harness-trial/report.md matches its recorded hash.
+ - approval: PASS — Approved by Chris Cooley.
+ - protect: PASS — 161 protected file(s) unchanged.
 
 
 ## Decisions
@@ -128,6 +131,7 @@
 - (policy, two-way, applied) After gates on "accessibility" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "verify" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "audit" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "ship" (attempt 0) → complete — All exit gates of the final phase passed.
 
 ## Evidence
 
