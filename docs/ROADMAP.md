@@ -772,6 +772,32 @@ Known limits of monitor mode:
 - `store.test.ts` does not name the new table `would_be_refusals` among
   those a migrated store must hold; `would_refuse.test.ts` proves it exists.
 
+### The driver recovers from a stalled or failed round — built
+
+Borrowed from Symphony (retry with a growing wait, stall detection) and
+Archon (a fixed list of ways to fail). `lilcaddie run --retries <n>
+--stall-minutes <n>`, both off unless given
+(`packages/core/src/project/drive.ts`; documents of the run in
+`docs/features/driver-stall-recovery/`). Every round ends as `worked`,
+`not-started`, `error`, `timed-out` or `stalled`; a failed round is tried
+again with the same harness after 10 seconds doubling to 300; a round that
+has recorded nothing for the stall time is stopped.
+
+Not established:
+
+- No harness has been retried or stopped for quiet. The tests use stand-in
+  agents, and one real shell command for the stop.
+- What Codex, Gemini CLI and OpenCode record under the driver, and so
+  whether a stall time can be used with them.
+- A failed round is still not judged: work a harness finished before it
+  hung is found by the next round, not counted.
+- Why a round failed is not read from what it printed: a usage limit and a
+  lost login both end as `error`.
+- A command sent to the person's machine through the sandbox's runner is
+  not stopped by the signal; a driving is refused there already.
+- A retry and a stop for quiet are printed by the driving and not written
+  to the record, so `lilcaddie report` does not show them.
+
 ### One attention item when a run stops for a person — built
 
 Borrowed from Archon (an item with what, why, a recommendation and the

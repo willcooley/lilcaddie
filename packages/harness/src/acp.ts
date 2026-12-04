@@ -85,6 +85,7 @@ export interface AcpRoundOptions {
   readonly cwd: string;
   readonly prompt: string;
   readonly timeoutMs: number;
+  readonly signal?: AbortSignal | undefined;
 }
 
 export async function acpRound(
@@ -128,11 +129,18 @@ export async function acpRound(
         }
       }
     );
-  const clock = {timedOut: false};
+  const clock = {timedOut: false, stopped: false};
   const timer = setTimeout(() => {
     clock.timedOut = true;
     transport.close();
   }, options.timeoutMs);
+  const stop = (): void => {
+    if (clock.timedOut) return;
+    clock.stopped = true;
+    transport.close();
+  };
+  options.signal?.addEventListener('abort', stop, {once: true});
+  if (options.signal?.aborted === true) stop();
   try {
     const stopReason = await app.connectWith(transport.target, async agent => {
       await agent.request(methods.agent.initialize, {
@@ -169,7 +177,9 @@ export async function acpRound(
         said,
         clock.timedOut
           ? 'The round ran out of time, and the agent was ended.'
-          : `The agent did not finish its turn: ${errorChain(error)}`,
+          : clock.stopped
+            ? 'The round was stopped, and the agent was ended.'
+            : `The agent did not finish its turn: ${errorChain(error)}`,
         errors,
       ]
         .filter(part => part !== '')
@@ -177,6 +187,7 @@ export async function acpRound(
     };
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener('abort', stop);
     transport.close();
   }
 }
@@ -184,11 +195,12 @@ export async function acpRound(
 export function acpAgent(harness: HarnessId, name: string): DriveAgent {
   return {
     name,
-    round: ({root, marks, timeoutMs}) =>
+    round: ({root, marks, timeoutMs, signal}) =>
       acpRound(() => spawnAcp(HARNESS_ACP[harness].start, root, marks), {
         cwd: root,
         prompt: DRIVE_PROMPT,
         timeoutMs,
+        signal,
       }),
   };
 }

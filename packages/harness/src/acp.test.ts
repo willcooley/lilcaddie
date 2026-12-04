@@ -175,6 +175,28 @@ describe('a round over the Agent Client Protocol', () => {
     expect(seen.closed).toBeGreaterThan(0);
   });
 
+  it('ends an agent whose round is stopped by its signal, and does not call that running out of time', async () => {
+    // Arrange
+    const {transport, seen} = standIn({hangs: true});
+    const stop = new AbortController();
+    setTimeout(() => {
+      stop.abort();
+    }, 50);
+
+    // Act
+    const result = await acpRound(() => transport, {
+      cwd: '/work',
+      prompt: 'Do the phase.',
+      timeoutMs: 4_000,
+      signal: stop.signal,
+    });
+
+    // Assert
+    expect(result).toMatchObject({ran: true, code: 1, timedOut: false});
+    expect(result.output).toContain('was stopped');
+    expect(seen.closed).toBeGreaterThan(0);
+  });
+
   it('starts nothing outside the sandbox', async () => {
     vi.stubEnv(ENV.sandbox, undefined);
     const open = vi.fn(() => standIn().transport);

@@ -1367,6 +1367,20 @@ for a run already started, and nothing yet asks a person to accept a
 change to these files between runs. A git filter still runs when a person
 runs git. Only Claude Code's updater is known to honour the switch.
 
+### How a driven round ends
+
+The driver (`packages/core/src/project/drive.ts`) names how each round
+ended, from how it finished and never from what it printed: `worked`,
+`not-started`, `error`, `timed-out`, `stalled`. Only `worked` is judged.
+Asked to (`--retries`), it starts the same agent again after `error`,
+`timed-out` or `stalled`, waiting 10 seconds doubling to 300, until the
+agent has failed more times in a row than the retries; every retry is a
+round against the limit on rounds. Asked to (`--stall-minutes`), it watches
+the activity record while a round runs and stops the round through an
+`AbortSignal` once nothing has been recorded for that long. Both are off
+unless given, per driving. The existing wait-and-start-all-again (`--waits`)
+is untouched and applies once every agent has been put aside.
+
 ## 10. Decisions
 
 | Decision      | Choice                                  | Why                                                                                                                                                                                                                                    |
