@@ -34,6 +34,7 @@ option parsing and the activity record all work from that table.
 | `a2a.ts`      | `a2a`: serve the project's agents over the Agent2Agent protocol until stopped                                                                                                                  |
 | `sync.ts`     | `sync`                                                                                                                                                                                         |
 | `hooks.ts`    | `hook`, `statusline`, `statusline install`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`                                                                                   |
+| `trial.ts`    | `harness try`: one real session of a harness in a throwaway repository, and what it honoured. Human only; the trial itself is `runTrial` in `@lilcaddie/harness`                               |
 | `sandbox.ts`  | `sandbox adopt`, `sandbox on`, `sandbox off`, `sandbox serve`, `sandbox stop`, `sandbox build`, `sandbox mcp`, `sandbox run`: the only commands that start `docker`                            |
 
 ## How a command line runs

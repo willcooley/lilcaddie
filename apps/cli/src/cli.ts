@@ -65,6 +65,7 @@ import {AWAY_COMMANDS} from './commands/away.js';
 import {BRIEF_COMMANDS} from './commands/brief.js';
 import {REPORT_COMMANDS} from './commands/report.js';
 import {DEMO_COMMANDS} from './commands/demo.js';
+import {TRIAL_COMMANDS} from './commands/trial.js';
 import {GATE_COMMANDS} from './commands/gate.js';
 import {CHECKOUT_COMMANDS} from './commands/checkout.js';
 import {GUARD_COMMANDS} from './commands/guard.js';
@@ -136,6 +137,7 @@ const GROUPS: ReadonlyArray<
     {
       ...SYNC_COMMANDS,
       ...HOOK_COMMANDS,
+      ...TRIAL_COMMANDS,
       ...SANDBOX_COMMANDS,
       ...DRIVE_COMMANDS,
     },

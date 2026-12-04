@@ -743,6 +743,46 @@ prohibitive. The session-start and stop hooks run once per turn.
 must never trap or brick the agent. Gates fail closed (§4). The stop hook is
 where the two meet — it refuses to stop only when a gate has positively failed.
 
+### A trial of a harness — BUILT, NOT RUN WITH A REAL HARNESS
+
+`lilcaddie harness try <harness>` (`packages/harness/src/trial.ts`) answers
+what the tests cannot: whether a harness sends the hooks lilcaddie is
+written for. It is the one place outside the sandbox where lilcaddie starts
+a harness, and it is kept apart from the driver for that reason.
+
+- **Where the harness runs.** On the person's own machine, not in a
+  container, with a throwaway repository under the temporary folder as its
+  working directory. The command is human-only and takes no project: it
+  never opens the repository it was typed in.
+- **In which mode.** `HARNESS_TRIALS` in `driver.ts` holds one start line per
+  harness, separate from `HARNESS_DRIVERS`. The driver's lines skip every
+  permission check because a container holds the agent; a trial's do not,
+  because nothing does. Each allows edits inside the working directory and
+  no more (`--permission-mode acceptEdits` and lilcaddie's own tools for
+  Claude Code, `--sandbox workspace-write` for Codex, `--approval-mode
+auto_edit` for Gemini CLI, `opencode run`). They are taken from each
+  harness's documentation and are marked untried; `-- <command>` replaces
+  one.
+- **What it sets up.** A git repository, a loop of one phase with one gate
+  and one protected file, the harness's hook settings and MCP entry at the
+  repository's scope, and a run. For OpenCode, which takes no settings, the
+  plugin `hooks config opencode` prints is written into the throwaway
+  repository; nowhere else does lilcaddie install that plugin.
+- **What it writes outside the throwaway repository.** One thing: the
+  repository's entry in the person's trust list, without which the hooks
+  would refuse to open it. It is recorded before the harness starts and taken
+  out again (`forgetTrust`) in the same `finally` that deletes the folder,
+  whether or not `--keep` leaves the folder. A process killed between the two
+  leaves the entry and the folder; the entry names a path in the temporary
+  folder with that digest and agrees to nothing else. The harness writes its
+  own session record where it always does.
+- **How it is judged.** `judgeTrial` (`trial_checks.ts`) reads only
+  lilcaddie's own record of the session: the activity rows the hooks and the
+  MCP server wrote, the ledger's `gates.evaluated` events by the stop hook,
+  the run's status and the protected file. It asks the harness nothing. A
+  check a model's choices can fail is therefore not proof against the
+  harness, and the guide says so.
+
 ### sync — BUILT
 
 `packages/harness/src/sync.ts`; `lilcaddie sync`. One source of skills and

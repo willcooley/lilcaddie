@@ -13,7 +13,12 @@ import {
 } from '@lilcaddie/testing';
 
 import {openProject, type OpenProject} from './project.js';
-import {readDefinitions, recordTrust, trustProblem} from './trust.js';
+import {
+  forgetTrust,
+  readDefinitions,
+  recordTrust,
+  trustProblem,
+} from './trust.js';
 
 allowLongTests();
 
@@ -248,6 +253,69 @@ describe('a worktree of a repository a person trusts', () => {
       expect(trustProblem(copy)).toContain('Nobody has yet agreed');
     } finally {
       fs.rmSync(copy, {recursive: true, force: true});
+    }
+  });
+});
+
+describe('forgetting that a repository was agreed to', () => {
+  it('takes the agreement back, so the repository is asked about again', () => {
+    // Arrange
+    recordTrust(root);
+
+    // Act
+    const forgotten = forgetTrust(root);
+
+    // Assert
+    expect(forgotten).toBe(true);
+    expect(trustProblem(root)).toContain('Nobody has yet agreed');
+  });
+
+  it('leaves the agreement to every other repository as it was', () => {
+    // Arrange
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-other-'));
+    try {
+      fs.cpSync(path.join(root, '.lilcaddie'), path.join(other, '.lilcaddie'), {
+        recursive: true,
+      });
+      recordTrust(other);
+      recordTrust(root);
+
+      // Act
+      forgetTrust(root);
+
+      // Assert
+      expect(trustProblem(other)).toBeNull();
+    } finally {
+      fs.rmSync(other, {recursive: true, force: true});
+    }
+  });
+
+  it('does nothing, and writes no file, where nothing was ever agreed to', () => {
+    // Arrange, Act
+    const forgotten = forgetTrust(root);
+
+    // Assert
+    expect(forgotten).toBe(false);
+    expect(fs.existsSync(path.join(home, 'trusted.json'))).toBe(false);
+  });
+
+  it('does nothing for a repository that was not agreed to, beside one that was', () => {
+    // Arrange
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-other-'));
+    try {
+      recordTrust(root);
+      const before = fs.readFileSync(path.join(home, 'trusted.json'), 'utf8');
+
+      // Act
+      const forgotten = forgetTrust(other);
+
+      // Assert
+      expect(forgotten).toBe(false);
+      expect(fs.readFileSync(path.join(home, 'trusted.json'), 'utf8')).toBe(
+        before
+      );
+    } finally {
+      fs.rmSync(other, {recursive: true, force: true});
     }
   });
 });

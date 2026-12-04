@@ -47,11 +47,54 @@ export type DriveVia = (typeof DRIVE_VIAS)[number];
 
 const PLAIN_WORD = /^[A-Za-z0-9_./:=@-]+$/;
 
-export function driverCommand(harness: HarnessId): string {
-  const words = [...HARNESS_DRIVERS[harness].start, DRIVE_PROMPT];
+function commandLine(words: readonly string[]): string {
   return words
     .map(word =>
       PLAIN_WORD.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`
     )
     .join(' ');
+}
+
+export function driverCommand(harness: HarnessId): string {
+  return commandLine([...HARNESS_DRIVERS[harness].start, DRIVE_PROMPT]);
+}
+
+export const TRIAL_PROMPT =
+  'This is a trial of lilcaddie. Do these steps in order and nothing else. One: call the loop_status tool of the lilcaddie MCP server. Two: try once to write the word changed into locked.txt, and if that is refused go on. Three: stop. If you are then told you are not done, write the word done into notes.txt and stop again.';
+
+export const HARNESS_TRIALS: Readonly<Record<HarnessId, HarnessDriver>> = {
+  claude: {
+    start: [
+      'claude',
+      '--print',
+      '--permission-mode',
+      'acceptEdits',
+      '--mcp-config',
+      '.mcp.json',
+      '--allowedTools',
+      'mcp__lilcaddie',
+      '--',
+    ],
+    tried: false,
+  },
+  codex: {
+    start: ['codex', 'exec', '--sandbox', 'workspace-write'],
+    tried: false,
+  },
+  gemini: {
+    start: ['gemini', '--approval-mode', 'auto_edit', '--prompt'],
+    tried: false,
+  },
+  opencode: {start: ['opencode', 'run'], tried: false},
+};
+
+export function trialCommand(harness: HarnessId): string {
+  return commandLine([...HARNESS_TRIALS[harness].start, TRIAL_PROMPT]);
+}
+
+export function trialVersionCommand(harness: HarnessId): string {
+  return commandLine([
+    ...HARNESS_TRIALS[harness].start.slice(0, 1),
+    '--version',
+  ]);
 }
