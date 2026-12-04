@@ -265,6 +265,7 @@ export function App(): ReactElement {
     agents,
     work,
     applications,
+    live: liveRuns,
     usage,
     fleet,
     report,
@@ -440,7 +441,13 @@ export function App(): ReactElement {
     ) : route.page === 'inbox' ? (
       <InboxPage state={state} entries={entries} go={go} />
     ) : route.page === 'overview' ? (
-      <Overview state={state} usage={usage} entries={entries} go={go} />
+      <Overview
+        state={state}
+        usage={usage}
+        live={liveRuns}
+        entries={entries}
+        go={go}
+      />
     ) : route.page === 'apps' ? (
       applications === null ? (
         <Loading text="Reading your applications…" />
@@ -546,7 +553,8 @@ export function App(): ReactElement {
             </a>
             <button
               type="button"
-              aria-label="Go to a workflow, a run or a topic of the guide"
+              title="Go to a workflow, a run or a topic of the guide"
+              aria-keyshortcuts="Control+K"
               onClick={() => {
                 setPaletteOpen(true);
               }}

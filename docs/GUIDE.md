@@ -372,6 +372,7 @@ context, the phase, the gates, the budget, and the record.
 - [How it works](#how-it-works)
 - [Flows](#flows): feature, bug, migration, tech-debt, product-idea, security, onboard, teach, tune
 - [Writing loops](#writing-loops)
+- [Runs beside each other](#runs-beside-each-other): `lilcaddie start --worktree`, and one page for them all
 - [The queue](#the-queue-more-than-one-piece-of-work): `lilcaddie work`
 - [Routing between loops](#routing-between-loops)
 - [Artifacts](#artifacts)
@@ -1655,6 +1656,37 @@ An **escalated** run waits for you. Look at `lilcaddie status`, then
 `lilcaddie approve` to let it continue or `lilcaddie abort` to end it. `approve`
 refuses to run inside an agent process.
 
+## Runs beside each other
+
+A checkout holds one run at a time. To have a second run go beside it,
+start it in a checkout of its own:
+
+```sh
+lilcaddie start bug --goal "Login fails for emails with a plus sign" --worktree plus-sign
+```
+
+That makes a git worktree in a folder beside the repository
+(`<repository>.plus-sign`), on a new branch `run/plus-sign` from the commit
+you are on, gives it the definitions this repository has (also where git
+ignores `.lilcaddie/`, as a new worktree then has none), and starts the run
+there. It prints the folder, the branch and the run's id. Work on that run
+in that folder; the one here goes on untouched. If the run cannot be
+started, the folder and the branch are taken away again.
+
+Only a person makes one: it puts a folder and a branch beside your
+repository. The definitions must be ones you have agreed to run
+(`lilcaddie trust`); the new checkout is then not asked again. Work you
+have not committed is not carried into it.
+
+The viewer's first page lists every run going now, in every checkout of
+this repository and of each application on your list: what it is for, how
+far it has got, where it is, and whether it waits on you. A run that
+waits on you comes first and names the folder to act in, because
+`lilcaddie approve` approves the run in the folder it is typed in. The
+list keeps itself current while the page is open: a change in a checkout
+it already shows appears within a few seconds, a new checkout within
+about ten. It shows at most 50 runs and says how many more there are.
+
 ## The queue: more than one piece of work
 
 A run is one piece of work in one checkout. When there is more to do than
@@ -2721,7 +2753,7 @@ the other three programs are from their documentation.
 | `lilcaddie a2a --caller <name>... [--port]`                                                                                                                                                 | Serves the project's agents over the Agent2Agent protocol on this machine, until stopped                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `lilcaddie map search\|file\|refs\|affected`                                                                                                                                                | Asks the code map where things are and what depends (`--limit`; `--kind` on search, `--depth` on affected)                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lilcaddie commands install [--check] [--force] [--no-sync]`                                                                                                                                | Installs the commands `agents.toml` declares                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `lilcaddie start <loop> [--goal] [--force]`                                                                                                                                                 | Starts a loop. `--force` aborts a live run first, which only a person may do                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `lilcaddie start <loop> [--goal] [--force] [--worktree <name>]`                                                                                                                             | Starts a loop. `--force` aborts a live run first, which only a person may do. `--worktree <name>` starts it in a checkout of its own instead, beside whatever is going here; only a person may make one                                                                                                                                                                                                                                                                                           |
 | `lilcaddie route [--dry-run]`                                                                                                                                                               | Lets the orchestrator choose the next loop                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lilcaddie check`                                                                                                                                                                           | Evaluates the gates without moving the run                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lilcaddie advance`                                                                                                                                                                         | Evaluates the gates and applies the policy                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

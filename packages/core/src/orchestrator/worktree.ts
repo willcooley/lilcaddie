@@ -329,6 +329,7 @@ export function changedFromRef(
 }
 
 const WORK_BRANCH = /^work\/w_[a-z0-9]{8,32}$/;
+const RUN_BRANCH = /^run\/[a-z][a-z0-9-]{0,62}$/;
 
 export type AddedWorktree =
   | {readonly ok: true; readonly path: string; readonly branch: string}
@@ -346,8 +347,11 @@ export function addWorktree(
         'A worktree is made on the machine the repository is on, not from the sandbox.',
     };
   }
-  if (!WORK_BRANCH.test(branch)) {
-    return {ok: false, problem: `"${branch}" is not a work branch.`};
+  if (!WORK_BRANCH.test(branch) && !RUN_BRANCH.test(branch)) {
+    return {
+      ok: false,
+      problem: `"${branch}" is not a branch lilcaddie makes a worktree on.`,
+    };
   }
   const target = path.resolve(path.dirname(root), folder);
   if (
@@ -395,4 +399,33 @@ export function addWorktree(
     };
   }
   return {ok: true, path: target, branch};
+}
+
+// Undoes addWorktree: for a checkout that was made and then could not be used.
+export function removeWorktree(
+  root: string,
+  folder: string,
+  branch: string
+): void {
+  const program = resolveProgram('git', root);
+  const filters = filterOverrides(root);
+  const ask = (args: readonly string[]): void => {
+    if (program === null || filters === null) return;
+    // git by a fixed name, its arguments a list, no shell.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
+    spawnSync(program, [...SAFE_GIT_OPTIONS, ...filters, ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: GIT_TIMEOUT_MS,
+      maxBuffer: GIT_MAX_BUFFER_BYTES,
+      windowsHide: true,
+      env: gitEnv(),
+    });
+  };
+  ask(['worktree', 'remove', '--force', folder]);
+  fs.rmSync(folder, {recursive: true, force: true});
+  ask(['worktree', 'prune']);
+  if (WORK_BRANCH.test(branch) || RUN_BRANCH.test(branch)) {
+    ask(['branch', '-D', branch]);
+  }
 }

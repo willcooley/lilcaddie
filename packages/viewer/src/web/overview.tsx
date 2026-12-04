@@ -3,7 +3,15 @@ import type {ReactElement, ReactNode} from 'react';
 
 import type {Tone} from '@lilcaddie/shared';
 
-import type {RunView, StateView, UsageView} from '../api.js';
+import type {
+  LiveRunView,
+  LiveRunsView,
+  RunView,
+  StateView,
+  UnreadCheckoutView,
+  UsageView,
+} from '../api.js';
+import {addressOf} from './client.js';
 import {between, duration, latestInstant, whereabouts} from './format.js';
 import {StateIcon, type StateIconName} from './icons.js';
 import {
@@ -16,6 +24,8 @@ import {
   PageHeader,
   Part,
   PhaseSteps,
+  Row,
+  RowList,
   Section,
   StandingMark,
   TONE_TEXT,
@@ -28,6 +38,7 @@ import {LimitWidgets} from './limit_widgets.js';
 import {UsageWidgets} from './usage_widgets.js';
 import {
   STANDING_ICON,
+  STANDING_TONE,
   inboxOf,
   standingOf,
   type WorkflowEntry,
@@ -67,9 +78,140 @@ export function sortValue(run: RunView, key: SortKey): string | number {
   }
 }
 
+export function liveSentence(view: LiveRunsView): string {
+  const going = view.runs.length + view.more;
+  if (going === 0) return 'Nothing is going now, in any checkout.';
+  const waiting = view.runs.filter(entry => entry.waiting).length;
+  const runs = `${going} ${going === 1 ? 'run is' : 'runs are'} going now`;
+  return waiting === 0
+    ? `${runs}.`
+    : `${runs}; ${waiting} ${waiting === 1 ? 'waits' : 'wait'} on you.`;
+}
+
+export function notListed(view: LiveRunsView): string | null {
+  if (view.more === 0) return null;
+  return `${view.more} more ${view.more === 1 ? 'run is' : 'runs are'} going and ${view.more === 1 ? 'is' : 'are'} not listed here.`;
+}
+
+export function whereToAct(entry: LiveRunView): string | null {
+  return entry.waiting ? `Waiting on you. Act in ${entry.path}` : null;
+}
+
+export function notRead(unread: UnreadCheckoutView): string {
+  return `${unread.application}, in ${unread.path}, could not be read: ${unread.problem}`;
+}
+
+export function liveRunLink(entry: LiveRunView): {
+  readonly checkout: string;
+  readonly hash: string;
+} {
+  return {
+    checkout: entry.checkout,
+    hash: `#/runs/${encodeURIComponent(entry.run.id)}`,
+  };
+}
+
+function LiveRuns({
+  view,
+  first,
+}: {
+  readonly view: LiveRunsView;
+  readonly first: string;
+}): ReactElement {
+  const more = notListed(view);
+  return (
+    <Part
+      label="Going now, in every checkout"
+      title="Going now, in every checkout"
+      count={view.runs.length + view.more}
+    >
+      {view.unread.map(unread => (
+        <Notice key={unread.path} tone="caution">
+          {notRead(unread)}
+        </Notice>
+      ))}
+      {view.runs.length === 0 ? (
+        <Section>
+          <Empty title={liveSentence(view)}>
+            <span className="flex flex-col items-center gap-2">
+              <span>To start one beside whatever is going here:</span>
+              <CommandLine
+                text={`lilcaddie start ${first} --goal "<what you want done>" --worktree <name>`}
+              />
+            </span>
+          </Empty>
+        </Section>
+      ) : (
+        <Section flush description={liveSentence(view)}>
+          <RowList label="Runs going now, in every checkout">
+            {view.runs.map(entry => {
+              const {run} = entry;
+              const standing = standingOf(run);
+              const link = liveRunLink(entry);
+              const act = whereToAct(entry);
+              return (
+                <Row
+                  key={`${entry.checkout}:${run.id}`}
+                  href={addressOf(link.checkout, link.hash)}
+                  title={run.goal ?? undefined}
+                >
+                  <span className="shrink-0 sm:w-36">
+                    <StandingMark
+                      tone={STANDING_TONE[standing]}
+                      icon={STANDING_ICON[standing]}
+                    >
+                      {statusWords(run.status)}
+                    </StandingMark>
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="min-w-0 text-md font-semibold break-words text-primary">
+                      {runTitle(run.goal, run.loop)}
+                    </span>
+                    <span className="text-sm break-words text-tertiary">
+                      {run.loop} · {whereabouts(run)}
+                    </span>
+                    {act !== null && (
+                      <span
+                        className={cx(
+                          'text-sm font-medium break-all',
+                          TONE_TEXT.caution
+                        )}
+                      >
+                        {act}
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-1 sm:max-w-72 sm:shrink-0 sm:text-right">
+                    <span className="text-sm break-words text-secondary">
+                      {entry.application}
+                      {entry.here && ' · this checkout'}
+                    </span>
+                    <code className="font-mono text-xs break-all text-tertiary">
+                      {entry.branch ?? 'no branch'}
+                    </code>
+                    <code className="font-mono text-xs break-all text-quaternary">
+                      {entry.path}
+                    </code>
+                  </span>
+                </Row>
+              );
+            })}
+          </RowList>
+          {more !== null && (
+            <p className="border-t border-secondary px-4 py-3 text-sm text-tertiary sm:px-6">
+              {more}
+            </p>
+          )}
+        </Section>
+      )}
+    </Part>
+  );
+}
+
 export interface OverviewProps {
   readonly state: StateView;
   readonly usage: UsageView | null;
+  readonly live: LiveRunsView | null;
   readonly entries: readonly WorkflowEntry[];
   readonly go: (route: Route) => void;
 }
@@ -78,12 +220,23 @@ function plural(number: number, one: string, many = `${one}s`): string {
   return `${number} ${number === 1 ? one : many}`;
 }
 
+export function waitingElsewhere(live: LiveRunsView | null): number {
+  if (live === null) return 0;
+  return live.runs.filter(entry => entry.waiting && !entry.here).length;
+}
+
 export function homeSentence(
   needs: number,
   working: number,
-  runs: number
+  runs: number,
+  elsewhere = 0
 ): string {
-  if (runs === 0) return 'Nothing has been run in this project yet.';
+  const others =
+    elsewhere === 0
+      ? ''
+      : ` ${plural(elsewhere, 'run waits', 'runs wait')} on you in ${elsewhere === 1 ? 'another checkout' : 'other checkouts'}.`;
+  if (runs === 0) return `Nothing has been run in this project yet.${others}`;
+  const here = elsewhere === 0 ? '' : ' in this checkout';
   const need =
     needs === 0
       ? 'Nothing needs you'
@@ -92,7 +245,7 @@ export function homeSentence(
     working === 0
       ? 'no run is in progress'
       : `${plural(working, 'run is', 'runs are')} working`;
-  return `${need}, and ${work}.`;
+  return `${need}${here}, and ${work}.${others}`;
 }
 
 function Waiting({
@@ -207,6 +360,7 @@ const RUN_LIST = cx(CARD_FRAME, 'divide-y divide-secondary overflow-hidden');
 export function Overview({
   state,
   usage,
+  live,
   entries,
   go,
 }: OverviewProps): ReactElement {
@@ -222,7 +376,12 @@ export function Overview({
   return (
     <Page>
       <PageHeader
-        title={homeSentence(inbox.count, working.length, runs.length)}
+        title={homeSentence(
+          inbox.count,
+          working.length,
+          runs.length,
+          waitingElsewhere(live)
+        )}
       />
       {state.cursor.status === 'halted' && (
         <Notice tone="caution">
@@ -349,6 +508,8 @@ export function Overview({
           </ul>
         )}
       </Part>
+
+      {live !== null && <LiveRuns view={live} first={first} />}
 
       <Part
         label="How the latest runs ended"

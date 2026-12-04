@@ -240,18 +240,22 @@ function readText(file: string): string | null {
   }
 }
 
-function overlayDefinitions(
-  root: string,
-  copy: string,
-  candidateDir: string | undefined,
-  candidate: Candidate
-): void {
+export function copyDefinitions(root: string, copy: string): void {
   for (const relative of DEFINITION_PATHS) {
     const to = path.join(copy, relative);
     fs.rmSync(to, {recursive: true, force: true});
     const from = path.join(root, relative);
     if (fs.existsSync(from)) fs.cpSync(from, to, {recursive: true});
   }
+}
+
+function overlayDefinitions(
+  root: string,
+  copy: string,
+  candidateDir: string | undefined,
+  candidate: Candidate
+): void {
+  copyDefinitions(root, copy);
   if (candidateDir === undefined) return;
   for (const change of candidate.changes) {
     fs.copyFileSync(

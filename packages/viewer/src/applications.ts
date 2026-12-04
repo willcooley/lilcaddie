@@ -12,7 +12,7 @@ import {
 import {z} from 'zod';
 
 import type {ApplicationView, ApplicationsView} from './api.js';
-import {checkoutId, workView} from './work.js';
+import {checkoutId, workView, type KeptCheckouts} from './work.js';
 
 const MAX_APPLICATIONS = 50;
 
@@ -114,11 +114,15 @@ export function readableRoots(started: string): string[] {
   }
 }
 
+// Across every application a count of changed files may be a minute old: the Work page of one repository asks sooner.
+const LISTED_CHANGES_KEPT_MS = 60_000;
+
 function applicationView(
   root: string,
   main: string,
   started: string,
-  here: boolean
+  here: boolean,
+  kept: KeptCheckouts | undefined
 ): ApplicationView {
   const base = {
     id: checkoutId(main),
@@ -137,14 +141,25 @@ function applicationView(
     return {
       ...base,
       problem: null,
-      items: workView(root, started, null, started).items,
+      items: workView(
+        root,
+        started,
+        null,
+        started,
+        kept === undefined
+          ? undefined
+          : {...kept, changesKeptMs: LISTED_CHANGES_KEPT_MS}
+      ).items,
     };
   } catch (error) {
     return {...base, problem: errorChain(error), items: []};
   }
 }
 
-export function applicationsView(started: string): ApplicationsView {
+export function applicationsView(
+  started: string,
+  kept?: KeptCheckouts
+): ApplicationsView {
   let listed: string[] = [];
   let problem: string | null = null;
   try {
@@ -160,7 +175,7 @@ export function applicationsView(started: string): ApplicationsView {
     if (seen.has(key)) continue;
     seen.add(key);
     applications.push(
-      applicationView(root, main, started, applications.length === 0)
+      applicationView(root, main, started, applications.length === 0, kept)
     );
   }
   return {file: applicationsFile(), problem, applications};

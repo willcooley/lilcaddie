@@ -240,7 +240,7 @@ export const USE: DocSection = {
         ],
         [
           '**Now**',
-          'Does anything need me, what is working now, and how did the latest runs end? At the top, how much of your subscription is used and left, as a burn-down of each 5-hour and weekly limit a harness reports: Claude Code’s once `lilcaddie statusline install` has made lilcaddie its status line, and Codex’s from its session files; then the tokens Claude Code, Codex and Gemini CLI have used over the last 24 hours or 7 days, counted from the session files each keeps on this machine. Only Claude Code’s have been read on a real machine',
+          'Does anything need me, what is working now, what is going in my other checkouts and applications, and how did the latest runs end? At the top, how much of your subscription is used and left, as a burn-down of each 5-hour and weekly limit a harness reports: Claude Code’s once `lilcaddie statusline install` has made lilcaddie its status line, and Codex’s from its session files; then the tokens Claude Code, Codex and Gemini CLI have used over the last 24 hours or 7 days, counted from the session files each keeps on this machine. Only Claude Code’s have been read on a real machine',
         ],
         [
           '**Runs**',

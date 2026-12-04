@@ -559,6 +559,31 @@ export const applicationsSchema = z.object({
 });
 export type ApplicationsView = Readonly<z.infer<typeof applicationsSchema>>;
 
+const liveRunSchema = z.object({
+  application: z.string(),
+  checkout: z.string(),
+  path: z.string(),
+  branch: z.string().nullable(),
+  here: z.boolean(),
+  waiting: z.boolean(),
+  run: runSchema,
+});
+export type LiveRunView = Readonly<z.infer<typeof liveRunSchema>>;
+
+const unreadCheckoutSchema = z.object({
+  application: z.string(),
+  path: z.string(),
+  problem: z.string(),
+});
+export type UnreadCheckoutView = Readonly<z.infer<typeof unreadCheckoutSchema>>;
+
+export const liveRunsSchema = z.object({
+  runs: z.array(liveRunSchema),
+  more: z.number(),
+  unread: z.array(unreadCheckoutSchema),
+});
+export type LiveRunsView = Readonly<z.infer<typeof liveRunsSchema>>;
+
 export const USAGE_HOURS = 24 * 7;
 
 export const usageSchema = z.object({
@@ -639,6 +664,7 @@ export const API = {
   records: '/api/records',
   teach: '/api/teach',
   applications: '/api/applications',
+  live: '/api/live',
   usage: '/api/usage',
   fleet: '/api/fleet',
   report: '/api/report',
