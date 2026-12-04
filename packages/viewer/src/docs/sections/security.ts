@@ -338,7 +338,8 @@ export const SECURITY: DocSection = {
         'It answers `GET` and nothing else. Nothing can be approved, started or changed through it.',
         'It shows the record only to a page opened from the address `lilcaddie view` prints. That address carries a key made anew each time the viewer starts; the page keeps it as a cookie no script can read, and without it nothing of the record is answered. That is meant to keep another program on your machine that finds the port from reading the record.',
         'It refuses a request whose `Host` header is not `127.0.0.1` or `localhost` at its port, a measure against a web page elsewhere reading it by pointing a name of its own at your machine.',
-        'Whatever path is asked for, it serves only its own page, script, stylesheet and typefaces.',
+        'Whatever path is asked for, it serves only its own page, scripts, stylesheet and typefaces.',
+        'Of your repository’s files it sends only what a run’s record names: the screenshots a run recorded, and the text of a run’s documents, which are the reports lilcaddie rendered and the text files in that run’s own folder. Each is checked to be inside the repository and under a size limit before it is read.',
         'It reads only the repository it was started in, that repository’s checkouts, and the repositories you put on your list. It never searches the disk for projects.'
       )
     ),

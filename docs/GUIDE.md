@@ -810,6 +810,12 @@ that checks those documents and the code, not the agent's word:
   plan, the tests and the audit; every research option (`OPT-1`) must be
   chosen or rejected in the architecture; every threat (`TM-1`) must be
   answered in the security findings.
+- **The design is drawn.** In the `feature` flow the architecture phase also
+  writes `design.md`: what the work does, its parts and how one request
+  flows, in plain words, with at least one Mermaid diagram. A gate refuses
+  it without a diagram. The final audit brings it up to what was built and
+  adds "What was built"; a gate refuses the audit without that section. The
+  other flows do not write one.
 - **Work is isolated per file.** The plan groups tasks into work units, each
   owning its files, and a gate refuses a plan where two units share a file.
   Where the harness has subagents, the build phase gives each unit to its own
@@ -1131,6 +1137,18 @@ During a run the review is recorded as evidence of kind `visual-review`, and
 screenshot the run recorded, whether lilcaddie opened it at a check or the
 agent listed it, and the findings. The review is the agent's own account,
 and the page says so.
+
+The run's page also lists **the documents it wrote**: the reports lilcaddie
+rendered from the record, and the text files in the run's folder
+(`docs/<area>/<slug>/`, the folder the flows write their idea, spec, plan and
+the rest into). Picking one opens it on the page, Markdown laid out or as
+written. A document is the file as it is in the checkout now, not as it was
+when the run wrote it; the page says when it last changed.
+
+Where the run's folder holds a `design.md`, the page shows it near the top as
+**System design**, with its Mermaid diagrams drawn. It is the agent's own
+account, and the page says so. A diagram Mermaid cannot read is shown as
+written.
 
 ### What a gate proves
 
@@ -3182,6 +3200,8 @@ understands JSON Schema:
 | `tune` flow: one change to a loop's instructions or a skill, measured on frozen cases                     | Built, tested. Its gates were run for real in a Linux container, each starting `tune replay` on clones: once with a script standing in for the agent, and once with Claude Code on four frozen runs, where every replay passed at the first try and no candidate could win. **No candidate has won with a real agent**, no token reading has been compared, and a person's approvals and `tune apply` have been reached in tests only |
 | Security phase in every flow; Semgrep, Trivy, Gitleaks                                                    | Built; tests use stand-ins. Run by hand with the real three, Windows only                                                                                                                                                                                                                                                                                                                                                             |
 | Viewer (`lilcaddie view`): a workbench of five areas, live, read-only, on 127.0.0.1                       | Built, tested; used on this repository, in Chrome on Windows only                                                                                                                                                                                                                                                                                                                                                                     |
+| A run's page lists the documents the run wrote and opens each to be read                                  | Built, tested; read in the browser pane on Windows, wide and at phone width, with this repository's one feature run. No other flow's run, and no run in a worktree of its own, has been looked at                                                                                                                                                                                                                                     |
+| A system design with diagrams: the `feature` flow writes `design.md`, the run's page draws it             | Built, tested. The gates ran in tests only: **no real run has written a `design.md`**. The page was seen drawing a flowchart and a sequence diagram written by hand, in a throwaway project, in the browser pane on Windows, in both themes and at phone width. A repository set up earlier has the new gates only after its flows are updated                                                                                        |
 | A run's page draws what the run reached for, as a network that lights up and can be played back           | Built, tested; seen in headless Edge on Windows with this repository's own runs. **Not watched while a run was working.** The project's web page plays back a made-up run with the same code                                                                                                                                                                                                                                          |
 | Viewer from a phone: other names it answers to (`--host`), a kept key (`--keep-key`), a link in a notice  | Built, tested with requests sent under those names. **Not opened from a phone**, and no private network's proxy has carried a request to it                                                                                                                                                                                                                                                                                           |
 | Viewer's Who is working page: every session heard from in a day, across your applications                 | Built, tested with recorded sessions; **not yet seen in a browser with real sessions**. Tokens are read for Claude Code only, and a subscription is not recorded                                                                                                                                                                                                                                                                      |

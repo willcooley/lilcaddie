@@ -42,6 +42,7 @@
     "@untitledui/icons": "0.0.23",
     "@xyflow/react": "13.0.3",
     "esbuild": "catalog:",
+    "mermaid": "12.3.0",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "react": "19.3.1",

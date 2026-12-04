@@ -195,6 +195,33 @@ const screenshotSchema = z.object({
 });
 export type ScreenshotView = Readonly<z.infer<typeof screenshotSchema>>;
 
+export const DOCUMENT_SOURCES = ['rendered', 'folder'] as const;
+export type DocumentSource = (typeof DOCUMENT_SOURCES)[number];
+
+const documentSchema = z.object({
+  file: z.string(),
+  source: z.enum(DOCUMENT_SOURCES),
+  artifact: z.string().nullable(),
+  bytes: z.number().nullable(),
+  changedAt: z.string().nullable(),
+  readable: z.boolean(),
+});
+export type DocumentView = Readonly<z.infer<typeof documentSchema>>;
+
+const documentsSchema = z.object({
+  folders: z.array(z.string()),
+  documents: z.array(documentSchema),
+  truncated: z.boolean(),
+});
+export type DocumentsView = Readonly<z.infer<typeof documentsSchema>>;
+
+export const documentTextSchema = z.object({
+  file: z.string(),
+  text: z.string(),
+  bytes: z.number(),
+});
+export type DocumentTextView = Readonly<z.infer<typeof documentTextSchema>>;
+
 export const FINDING_SEVERITIES = ['critical', 'important', 'minor'] as const;
 export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
 
@@ -261,6 +288,7 @@ export type RunGraphView = Readonly<z.infer<typeof runGraphSchema>>;
 export const runDetailSchema = z.object({
   run: runSchema,
   visuals: visualsSchema,
+  documents: documentsSchema,
   decisions: z.array(decisionSchema),
   prompts: z.array(promptSchema),
   tokens: z.array(tokenReadingViewSchema),
@@ -558,6 +586,7 @@ export type FleetView = Readonly<z.infer<typeof fleetSchema>>;
 
 export const CHECKOUT_PARAM = 'w';
 export const SCREENSHOT_PARAM = 'f';
+export const DOCUMENT_PARAM = 'f';
 
 export const problemSchema = z.object({error: z.string()});
 export type ProblemView = Readonly<z.infer<typeof problemSchema>>;
@@ -581,5 +610,6 @@ export const API = {
   work: '/api/work',
   agents: '/api/agents',
   screenshot: '/api/screenshots/',
+  document: '/api/documents/',
   changes: '/api/changes',
 } as const;

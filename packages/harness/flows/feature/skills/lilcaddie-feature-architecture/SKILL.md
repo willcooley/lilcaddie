@@ -17,7 +17,7 @@ or MUST NOT, there is no exception and no judgement call.
 
 ## 2. Write
 
-Exactly one file: `docs/features/<slug>/architecture.md`. And one `decision_record` call per decision.
+Two files: `docs/features/<slug>/architecture.md`, then `docs/features/<slug>/design.md`. And one `decision_record` call per decision. The headings below are those of `architecture.md`; step 8 gives those of `design.md`.
 
 Use exactly these headings, in this order:
 
@@ -62,7 +62,9 @@ The solution in one paragraph, and how it fits what already exists.
 5. For EACH decision, call `decision_record` with: `question`, `chosen`, `rationale`, `options`, `reversibility` (`two-way` or `one-way`) and `confidence` (0 to 1).
 6. Answer EVERY option in `research.md` by its id. The one you choose goes under "Decisions" ("D-1 Use OPT-2 …"). Every other one goes under "Alternatives rejected", by id, with the specific reason it lost.
 7. If the architecture means a task should change, edit that task line in `plan.md` now.
-8. Call `loop_advance`.
+8. Write `docs/features/<slug>/design.md`: the system design, which a person who has read nothing else reads first. It is the same design as `architecture.md` told from further away, in plain words, with pictures. Give it exactly three sections, in this order. "What it does": two or three sentences on what a user can do once this exists. "The parts": a diagram of the components and what connects them, then one line for each box saying what it is and whether it is new or changed. "How it flows": a diagram following one request from start to finish, then one sentence on what it shows.
+9. Draw every diagram in `design.md` in Mermaid, as a fenced block whose opening line is three backticks followed by the word `mermaid`. Start "The parts" with the line `flowchart LR` and write one line per connection, such as `route[Orders route] --> export[Export builder]`. Start "How it flows" with `sequenceDiagram` and write one line per step, such as `Browser->>Orders route: GET /orders/export`. Name each box with the words "Components" uses. A diagram has at most twelve boxes: one that needs more is two diagrams.
+10. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -88,6 +90,7 @@ The solution in one paragraph, and how it fits what already exists.
 - You MUST NOT add an interface, a base type, an option or a setting that has one use in this design. It is added when a second real use exists.
 - You MUST NOT choose a package or an approach that `research.md` did not examine. If you need one, STOP.
 - You MUST NOT leave an option from the research unanswered. Rejecting it with a reason is required.
+- You MUST NOT put in `design.md` a part, a step or a decision that `architecture.md` does not have.
 - You MUST NOT write code in this phase.
 - You MUST NOT change `spec.md`.
 - You MUST NOT declare this phase finished. Only `loop_advance` decides that.
@@ -111,6 +114,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - It has the sections "Approach", "Components", "File placement", "Data flow", "Decisions", "Alternatives rejected", and none is empty.
 - Every `OPT-<number>` id that appears in `research.md` also appears in `architecture.md`.
 - `plan.md` still isolates the work, and every file in one of its `Files:` lines that does not exist yet is named, by that exact path, under "File placement".
+- `docs/features/<slug>/design.md` exists, has the sections "What it does", "The parts", "How it flows" with none empty, and holds at least one Mermaid diagram that is not empty.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

@@ -4,9 +4,11 @@ import type {z} from 'zod';
 import {
   API,
   CHECKOUT_PARAM,
+  DOCUMENT_PARAM,
   SCREENSHOT_PARAM,
   agentsSchema,
   applicationsSchema,
+  documentTextSchema,
   fleetSchema,
   problemSchema,
   recordsSchema,
@@ -18,6 +20,7 @@ import {
   workSchema,
   type AgentsView,
   type ApplicationsView,
+  type DocumentTextView,
   type FleetView,
   type RecordsView,
   type ReportView,
@@ -74,6 +77,19 @@ async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
     );
   }
   return parsed.data;
+}
+
+export async function readDocument(
+  runId: string,
+  file: string
+): Promise<DocumentTextView> {
+  const query = new URLSearchParams({[DOCUMENT_PARAM]: file});
+  const checkout = checkoutScope();
+  if (checkout !== null) query.set(CHECKOUT_PARAM, checkout);
+  return read(
+    `${API.document}${encodeURIComponent(runId)}?${query.toString()}`,
+    documentTextSchema
+  );
 }
 
 export interface Watched {

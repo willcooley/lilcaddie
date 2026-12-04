@@ -27,11 +27,13 @@ import {applicationsView, readableRoots} from './applications.js';
 import {
   API,
   CHECKOUT_PARAM,
+  DOCUMENT_PARAM,
   SCREENSHOT_PARAM,
   type AgentsView,
   type ProblemView,
   type ReportView,
 } from './api.js';
+import {readDocument} from './documents.js';
 import {fleetView} from './fleet.js';
 import {recordsView, runDetailView, stateView} from './snapshot.js';
 import {teachView} from './teach.js';
@@ -78,6 +80,10 @@ const FONT_FILES = [
 const ASSETS: Readonly<Record<string, {file: string; type: string}>> = {
   '/': {file: 'index.html', type: 'text/html; charset=utf-8'},
   '/app.js': {file: 'app.js', type: 'text/javascript; charset=utf-8'},
+  '/diagrams.js': {
+    file: 'diagrams.js',
+    type: 'text/javascript; charset=utf-8',
+  },
   '/app.css': {file: 'app.css', type: 'text/css; charset=utf-8'},
   '/manifest.webmanifest': {
     file: 'manifest.webmanifest',
@@ -472,6 +478,29 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
           searchParams.get(SCREENSHOT_PARAM) ?? ''
         );
         send(response, 200, image.type, image.bytes);
+      } finally {
+        session.close();
+      }
+      return;
+    }
+
+    if (pathname.startsWith(API.document)) {
+      const checkout = asked();
+      const session = openProject(checkout, {
+        actor: 'viewer',
+        createStore: false,
+      });
+      try {
+        sendJson(
+          response,
+          200,
+          readDocument(
+            session.engine,
+            checkout,
+            safeDecode(pathname.slice(API.document.length)),
+            searchParams.get(DOCUMENT_PARAM) ?? ''
+          )
+        );
       } finally {
         session.close();
       }

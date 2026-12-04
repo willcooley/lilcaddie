@@ -732,3 +732,37 @@ Known limits of monitor mode:
 - Would-be refusals are not on the viewer's pages.
 - `store.test.ts` does not name the new table `would_be_refusals` among
   those a migrated store must hold; `would_refuse.test.ts` proves it exists.
+
+## The run's documents and its system design, on the run's page
+
+Requested (2026-12-04): a person should see and read, in the dashboard, the
+documents a run creates; and a run should leave a system design, with
+diagrams, saying from a distance what was done.
+
+**Built** (2026-12-04): the run's page lists the reports lilcaddie rendered
+and the text files in the run's folder, and opens each to read
+(`packages/viewer/src/documents.ts`). The `feature` flow's architecture
+phase writes `design.md` with at least one Mermaid diagram, its final audit
+brings it up to what was built, and the run's page shows it as **System
+design** with the diagrams drawn (`packages/viewer/src/web/diagram.tsx`;
+`mermaid` 12.3.0 was added to the viewer for this, agreed by the owner).
+
+Not built, and known limits:
+
+- Only the `feature` flow writes a design. The bug, migration, tech-debt and
+  other flows do not.
+- No real run has written a `design.md`: the gates ran in tests, and the page
+  drew diagrams written by hand.
+- A repository set up before this has the new gates and skills only after
+  its flows are updated; a run already past architecture there has no
+  `design.md` and its audit will ask for one.
+- The run's folder is found from the `area` option of the workflow's custom
+  gates and the run's `slug` output. A workflow that names no area shows
+  only rendered reports.
+- A document is shown as it is in the checkout now, not as it was when the
+  run wrote it. A run done in a worktree of its own is read from that
+  worktree's record, not from the main checkout's page.
+- The Markdown reader is lilcaddie's own and small: no images, no nested
+  quotes, no HTML. Mermaid's script is 5 MB and is fetched the first time a
+  document holds a diagram.
+- A wide flowchart is drawn small at phone width; it does not zoom.

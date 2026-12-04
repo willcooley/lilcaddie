@@ -225,6 +225,8 @@ const TEST_GLOBS = [
   '**/__tests__/**',
 ];
 
+const DESIGN_SECTIONS = ['What it does', 'The parts', 'How it flows'];
+
 function gatesFor(area) {
   const custom = (name, options = {}) => ({
     type: 'custom',
@@ -868,7 +870,7 @@ Rules:
         id: 'architecture',
         loop: {
           instructions:
-            'Write architecture.md: the shape of the solution, where each new file goes and why there, and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human.',
+            'Write architecture.md: the shape of the solution, where each new file goes and why there, and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human. Then write design.md: the system design a person reads first, in plain words, with at least one Mermaid diagram of the parts and how they connect.',
           gates: [
             g.doc('architecture', [
               'Approach',
@@ -882,6 +884,10 @@ Rules:
             g.units({
               placed: {doc: 'architecture', section: 'File placement'},
             }),
+            {
+              ...g.doc('design', DESIGN_SECTIONS, {diagrams: 1}),
+              id: 'design-drawn',
+            },
           ],
         },
       },
@@ -942,12 +948,16 @@ Rules:
       },
       {
         id: 'audit',
-        loop: auditLoop(
+        over: auditAsBuilt(SPECS.audit.spec),
+        loop: asBuilt(
           g,
-          'feature',
-          'spec',
-          'AC',
-          'Check the finished work against everything written before it: spec, plan, architecture, tests, review, security review and verification. Write audit.md with one row per acceptance criterion. Set `audit_verdict` to `pass` only if every criterion is met with evidence.'
+          auditLoop(
+            g,
+            'feature',
+            'spec',
+            'AC',
+            'Check the finished work against everything written before it: spec, plan, architecture, tests, review, security review and verification. Write audit.md with one row per acceptance criterion. Set `audit_verdict` to `pass` only if every criterion is met with evidence.'
+          )
         ),
       },
       {id: 'ship', loop: shipLoop(g, 'feature')},
@@ -1043,6 +1053,55 @@ function verifyLoop(g, back, sections, extraGates = []) {
     onFail: {retry: 2, then: {goto: back}},
   };
 }
+function asBuilt(g, loop) {
+  return {
+    ...loop,
+    instructions: `${loop.instructions} Bring design.md up to what was built: correct its diagrams and add "What was built", saying where the finished work differs from the design.`,
+    gates: [
+      ...loop.gates,
+      {
+        ...g.doc('design', [...DESIGN_SECTIONS, 'What was built'], {
+          diagrams: 1,
+        }),
+        id: 'design-as-built',
+      },
+    ],
+  };
+}
+
+function auditAsBuilt(spec) {
+  const before = (lines, marker, added) =>
+    lines.flatMap(line => (line.includes(marker) ? [added, line] : [line]));
+  return {
+    read: spec.read.map(line =>
+      line.replace('§architecture.md§,', '§architecture.md§, §design.md§,')
+    ),
+    write: spec.write
+      .replace('Exactly one file:', 'One new file:')
+      .replace(
+        '. And one output:',
+        '. One file brought up to date: §design.md§, beside it. And one output:'
+      ),
+    steps: before(
+      spec.steps,
+      'Call §output_set§ with key §audit_verdict§',
+      'Bring §design.md§ up to what was built. Correct each diagram so that its boxes and arrows are the parts and the steps the finished code has. Then add a last section, "What was built", saying in plain words where the finished work differs from the design, or "As designed." where it does not. Change nothing else in it.'
+    ),
+    mustNot: spec.mustNot.map(line =>
+      line.replace(
+        'Not code, not tests, not earlier documents.',
+        'Not code, not tests, not earlier documents. The one exception is §design.md§, which the steps above bring up to what was built.'
+      )
+    ),
+    done: before(
+      spec.done,
+      'The §audit_verdict§ output is §pass§.',
+      '§design.md§ has the sections "What it does", "The parts", "How it flows", "What was built" with none empty, and still holds at least one Mermaid diagram.'
+    ),
+    handoff: `${spec.handoff} §lilcaddie view§ shows §design.md§ on the run’s page with its diagrams drawn.`,
+  };
+}
+
 function auditLoop(g, flow, source, ids, instructions) {
   return {
     instructions,

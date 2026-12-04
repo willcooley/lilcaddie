@@ -189,7 +189,7 @@
       "id": "architecture",
       "title": "Architecture",
       "skill": "lilcaddie-feature-architecture",
-      "instructions": "Write architecture.md: the shape of the solution, where each new file goes and why there, and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human.",
+      "instructions": "Write architecture.md: the shape of the solution, where each new file goes and why there, and the decisions behind it. Every option in research.md must be answered: chosen under Decisions, or named under Alternatives rejected with the reason. Record each real choice with decision_record, and be honest about reversibility: a one-way door waits for a human. Then write design.md: the system design a person reads first, in plain words, with at least one Mermaid diagram of the parts and how they connect.",
       "gates": [
         {
           "type": "custom",
@@ -228,6 +228,17 @@
               "section": "File placement"
             }
           }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "design",
+            "sections": ["What it does", "The parts", "How it flows"],
+            "diagrams": 1
+          },
+          "id": "design-drawn"
         }
       ]
     },
@@ -717,7 +728,7 @@
       "id": "audit",
       "title": "Final audit",
       "skill": "lilcaddie-feature-audit",
-      "instructions": "Check the finished work against everything written before it: spec, plan, architecture, tests, review, security review and verification. Write audit.md with one row per acceptance criterion. Set `audit_verdict` to `pass` only if every criterion is met with evidence.",
+      "instructions": "Check the finished work against everything written before it: spec, plan, architecture, tests, review, security review and verification. Write audit.md with one row per acceptance criterion. Set `audit_verdict` to `pass` only if every criterion is met with evidence. Bring design.md up to what was built: correct its diagrams and add \"What was built\", saying where the finished work differs from the design.",
       "artifacts": ["feature-report"],
       "outputs": {
         "audit_verdict": {
@@ -760,6 +771,22 @@
             "key": "audit_verdict",
             "equals": "pass"
           }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "features",
+            "doc": "design",
+            "sections": [
+              "What it does",
+              "The parts",
+              "How it flows",
+              "What was built"
+            ],
+            "diagrams": 1
+          },
+          "id": "design-as-built"
         }
       ],
       "onFail": {

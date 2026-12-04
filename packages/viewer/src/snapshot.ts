@@ -38,6 +38,7 @@ import type {
   RunView,
   StateView,
 } from './api.js';
+import {documentsView} from './documents.js';
 import {visualsView} from './visuals.js';
 
 const MAX_RUNS = 50;
@@ -449,6 +450,7 @@ export function runDetailView(
   return {
     run: runView(engine, run),
     visuals: visualsView(engine, root, runId),
+    documents: documentsView(engine, root, runId),
     decisions: engine
       .decisions(runId)
       .filter(row => row.source === 'agent')
