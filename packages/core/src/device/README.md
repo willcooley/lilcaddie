@@ -16,7 +16,8 @@ The check of a passkey's signature is not here: it is
 
 ## What the server is
 
-It is not the viewer, and the viewer stays read-only. This is a second
+It is not the viewer, whose buttons work only on the machine it was
+started on, and never sign with a passkey. This is a second
 server a person starts at a terminal for one thing:
 
 ```

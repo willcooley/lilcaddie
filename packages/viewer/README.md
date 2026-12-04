@@ -9,8 +9,35 @@ lilcaddie view --port 0   # any free port
 lilcaddie view --no-open  # print the address only
 ```
 
-It is for watching. Nothing can be changed through it: approving, rejecting
-and aborting stay with the commands a person types.
+It is for watching, and for four decisions. A viewer that a person started
+at a terminal puts a button beside the commands `lilcaddie approve <id>`,
+`lilcaddie reject <id>`, `lilcaddie abort <id>` and `lilcaddie trust`
+wherever a page shows one. The button asks first, then does what the
+command does. Everything else stays a command to copy.
+
+**What a button is, and when there is none** (`src/act.ts`,
+`src/web/acting.tsx`):
+
+- The button calls the engine operation the command calls
+  (`approveRun`, `approveDecision`, `rejectDecision`, `abort`,
+  `recordTrust`), in the viewer's own process, recorded with the actor
+  `viewer:<who started it>`. No command is spawned.
+- `lilcaddie view` gives the viewer its buttons only where a terminal is
+  attached, outside the sandbox, and without `--host`, `--listen`,
+  `--keep-key` or `--read-only`. The server leaves them off inside an
+  agent's process whatever it was given, and the engine refuses there too.
+- A request to act is one `POST` to `/api/act`: it needs the viewer's key,
+  the loopback name the viewer listens under, an `Origin` that is the
+  viewer's own, a JSON body of one known shape, and at most 16 KB.
+- Agreeing to definitions sends the digest of what the page listed; if the
+  files changed since, nothing is agreed to.
+- A signing key with a passphrase: the dialog asks for it, the server uses
+  it for that one signature and keeps nothing.
+- **What it does not prove.** A press shows that someone holding the
+  viewer's address pressed it, not that a person did: an agent that can
+  read the address, or drive the browser the page is open in, can press
+  too. A signing key with a passphrase is what makes a press yours.
+  `--read-only` turns the buttons off.
 
 **The address it prints carries a key, and the record is shown only to a
 page opened from it.** The key is made anew each time the viewer starts.
@@ -31,7 +58,7 @@ a key kept in `~/.lilcaddie/viewer.key` in place of a new one, so a saved
 address goes on working, and gives its cookie thirty days. Neither is a
 way in by itself: the name is checked and the key is still asked for.
 Because the page a phone shows is served by this machine, it is for
-looking; nothing is approved through it.
+looking: a viewer given `--host` or `--keep-key` has no buttons.
 
 | Module                | Holds                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -42,6 +69,7 @@ looking; nothing is approved through it.
 | `src/agents.ts`       | Building what the Agents page shows, from the messages agents sent each other                          |
 | `src/applications.ts` | The person's list of applications, and the work in each                                                |
 | `src/fleet.ts`        | Who is working: the sessions each checkout's hooks recorded, across the applications                   |
+| `src/act.ts`          | What a button does: the engine operation of the command it stands beside                               |
 | `src/key.ts`          | A viewer key kept between starts, for a page opened from another device                                |
 | `src/work.ts`         | Work in progress across a repository's checkouts                                                       |
 | `src/worktrunk.ts`    | What Worktrunk knows about those checkouts, when it is installed                                       |

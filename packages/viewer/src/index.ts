@@ -1,3 +1,4 @@
+export type {ViewerActions} from './act.js';
 export * from './api.js';
 export * from './applications.js';
 export * from './documents.js';

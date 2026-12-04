@@ -393,8 +393,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie view [--port <n>] [--no-open] [--add <repository>] [--forget <repository>]`',
-          'Opens the dashboard: a live, read-only page of the work, across the repositories on your list',
+          '`lilcaddie view [--port <n>] [--no-open] [--read-only] [--add <repository>] [--forget <repository>]`',
+          'Opens the dashboard: a live page of the work, across the repositories on your list. Started by you at a terminal, its buttons approve, reject, end a run and agree to definitions; `--read-only` leaves them off',
         ],
         [
           '`lilcaddie hub`',

@@ -56,8 +56,10 @@ export function Glossary({onClose}: GlossaryProps): ReactElement {
               </dl>
               <footer className="flex flex-col gap-3 border-t border-secondary bg-secondary px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <p className="text-sm text-tertiary">
-                  This viewer only shows. To approve, start or end something,
-                  copy the command a page gives you and run it in a terminal.
+                  Where a page gives a command, copy it and run it in a
+                  terminal. A viewer you started yourself also has a button for
+                  approving, rejecting, ending a run and agreeing to
+                  definitions.
                 </p>
                 <Button
                   color="secondary"

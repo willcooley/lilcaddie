@@ -162,7 +162,7 @@ export const FAQ: DocSection = {
       'faq-dashboard-act',
       'Can I approve or start things from the dashboard?',
       text(
-        'No, on purpose. The dashboard is read-only: it answers reads and nothing else. Wherever a page asks you to do something it shows the command, with a Copy button, and you run it in a terminal.'
+        'Four things, when you started the dashboard yourself at a terminal: approve a run or a decision, reject a decision, end a run, and agree to run a repository’s definitions. Each has a button beside its command, and asks before it acts. Everything else, starting a run included, is a command the page shows with a Copy button, for you to run in a terminal. See [Buttons on the dashboard](#security-buttons) for what a button proves and when there are none.'
       )
     ),
     topic(
