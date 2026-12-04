@@ -1043,6 +1043,16 @@ a cheaper model as the agent and a person approving: a candidate won and
 was applied (ROADMAP.md §4). **Not established:** how large such a gain is,
 on two replays a case, and any comparison of tokens.
 
+### A gate that reads a code host
+
+`pr-ready` is the one shipped gate that asks something outside the machine:
+the state of the branch's pull request. It does so only through two
+commands named in the loop file, which a person trusts, and holds no
+credential: signing in belongs to the code host's own tool. It reads and
+never writes. It decides from fields it asked for by name, and anything it
+cannot read is a gate that could not be judged, which goes to a person
+without spending an attempt.
+
 ## 9. The Docker sandbox — BUILT, ONLY CLAUDE CODE HAS RUN INSIDE IT
 
 Unattended runs need permissive harness flags, and those belong in a container.

@@ -3109,6 +3109,60 @@ place, and each place has a README with the steps:
 | An MCP tool           | `apps/mcp/README.md`                       |
 | Support for a harness | `packages/harness/README.md`               |
 
+### A gate on the pull request
+
+lilcaddie ships one gate that looks outside the machine: `pr-ready`. Put it
+in a phase and that phase passes only when the pull request of the branch
+being worked on is ready. Until then the agent is told what to look at, and
+the run stays open:
+
+```json
+{
+  "id": "pull-request",
+  "instructions": "Push the branch and see its pull request through: fix what its checks and its reviewers report.",
+  "gates": [
+    {
+      "type": "custom",
+      "name": "pr-ready",
+      "options": {
+        "view": {
+          "command": "gh pr view --json number,url,state,isDraft,mergeable,reviewDecision,headRefOid"
+        },
+        "checks": {"command": "gh pr checks --json name,bucket,link"},
+        "waitMinutes": 10
+      }
+    }
+  ]
+}
+```
+
+It passes when the pull request is open with every check passed or skipped,
+no reviewer asking for changes and no conflict with its base, or when it is
+already merged. It fails, saying which, when a check failed or was
+cancelled (it names up to ten, each with its address), when checks are
+still running, when a reviewer asked for changes, when the branch conflicts
+with its base, when the pull request was closed, and when the branch has
+none. Every option but the name may be left out:
+
+| Option                           | Does                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `view.command`, `checks.command` | The two commands it runs. The ones above are what it runs unless told; both only read. Writing them out lets `lilcaddie doctor` check that `gh` is installed                               |
+| `waitMinutes`                    | While checks are still running and none has failed, ask again every 30 seconds for this long: 0 unless told, 30 at most. Without it, "still running" fails the phase and spends an attempt |
+| `requireApproval`                | `true`: an approving review must have been given. Until one is, the gate says it could not judge and the run goes to you, since nothing in the code is wrong                               |
+| `requireChecks`                  | `true`: a pull request with no checks at all fails                                                                                                                                         |
+| `allowDraft`                     | `false`: a draft fails                                                                                                                                                                     |
+
+Where `gh` is not installed or not signed in, or answers something the gate
+cannot read, the gate says it could not judge and the run goes to you: it
+never calls work wrong because it could not look. It decides from what the
+tool prints, not from its exit code.
+
+What it does not do: it opens, merges and comments on nothing; it does not
+read a review's text or a check's log into the run, it tells the agent how
+to; no flow that ships has this phase, so you add it; and it has been run
+against GitHub only. Another host's tool can stand in if it prints the same
+fields.
+
 ### Custom gates
 
 When no built-in gate fits, write one. A custom gate is a file,
