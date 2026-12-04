@@ -24,6 +24,12 @@ import {
   type Signer,
 } from '../engine/engine.js';
 import {loopJsonSchema, parseLoop, type Loop} from '../loop/definition.js';
+import {
+  ALWAYS_SHOWN,
+  DECISION_RUNS,
+  MAX_DECISION_RUNS,
+  type DecisionRuns,
+} from '../memory/decay.js';
 import type {GateRegistry} from '../loop/gates.js';
 import {DEFAULT_POLICY, type Policy} from '../loop/policy.js';
 import {
@@ -40,6 +46,8 @@ import {MAX_CLAIMED, MAX_CLAIMED_CEILING} from '../work/work.js';
 
 export const GUARD_MODES = ['enforce', 'monitor'] as const;
 export type GuardMode = (typeof GUARD_MODES)[number];
+
+const DECISION_RUNS_ACCEPTED = `Expected a whole number from 0 to ${MAX_DECISION_RUNS}, or "${ALWAYS_SHOWN}".`;
 
 const configSchema = z.strictObject({
   $schema: z.string().optional(),
@@ -86,6 +94,23 @@ const configSchema = z.strictObject({
       mode: z.enum(GUARD_MODES).default('enforce'),
     })
     .default({mode: 'enforce'}),
+  memory: z
+    .strictObject({
+      decisionRuns: z
+        .union(
+          [
+            z
+              .number({error: DECISION_RUNS_ACCEPTED})
+              .int({error: DECISION_RUNS_ACCEPTED})
+              .min(0, {error: DECISION_RUNS_ACCEPTED})
+              .max(MAX_DECISION_RUNS, {error: DECISION_RUNS_ACCEPTED}),
+            z.literal(ALWAYS_SHOWN),
+          ],
+          {error: DECISION_RUNS_ACCEPTED}
+        )
+        .default(DECISION_RUNS),
+    })
+    .default({decisionRuns: DECISION_RUNS}),
 });
 
 export interface RecordSettings {
@@ -134,6 +159,7 @@ export interface Project {
   readonly maxClaimed: number;
   readonly oneWriter: boolean;
   readonly guardMode: GuardMode;
+  readonly decisionRuns: DecisionRuns;
   readonly approvers: readonly Approver[];
   readonly gates: GateRegistry;
   readonly gateFiles: Readonly<Record<string, string>>;
@@ -314,6 +340,7 @@ export function loadProject(start: string): Project {
   let maxClaimed: number = MAX_CLAIMED;
   let oneWriter = false;
   let guardMode: GuardMode = 'enforce';
+  let decisionRuns: DecisionRuns = DECISION_RUNS;
   const configFile = path.join(directory, 'config.json');
   if (fs.existsSync(configFile)) {
     const label = `${PROJECT_DIR}/config.json`;
@@ -331,6 +358,7 @@ export function loadProject(start: string): Project {
     maxClaimed = parsed.data.work.maxClaimed;
     oneWriter = parsed.data.checkout.oneWriter;
     guardMode = parsed.data.guard.mode;
+    decisionRuns = parsed.data.memory.decisionRuns;
   }
 
   const loops = loadLoops(directory);
@@ -355,6 +383,7 @@ export function loadProject(start: string): Project {
     maxClaimed,
     oneWriter,
     guardMode,
+    decisionRuns,
     approvers: loadApprovers(directory),
     gates: loadCustomGates(directory),
     gateFiles: hashGateFiles(directory),
@@ -385,6 +414,7 @@ export function openProject(
       gates: {...project.gates, ...options.gates},
       policy: project.policy,
       maxClaimed: project.maxClaimed,
+      decisionRuns: project.decisionRuns,
       invariants: project.invariants,
       approvers: project.approvers,
       signer: options.signer ?? (() => loadSigner()),

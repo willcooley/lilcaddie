@@ -7,6 +7,7 @@ import {
   describeStatus,
   recordExposure,
   relevantMemories,
+  shownMemories,
   TOOL_COMMANDS,
   forTerminal,
   trustProblem,
@@ -194,7 +195,7 @@ export function recordStatusShown(engine: Engine): void {
 export async function printStatus(io: CliIo, engine: Engine): Promise<void> {
   recordStatusShown(engine);
   const view = engine.status();
-  const memories = relevantMemories(engine, view);
+  const {memories, faded} = shownMemories(engine, view);
   const {cursor} = view;
   const waiting =
     view.run !== null &&
@@ -212,7 +213,8 @@ export async function printStatus(io: CliIo, engine: Engine): Promise<void> {
         view,
         memories,
         await codeMapBriefing(engine, view),
-        describeAppBrief(engine.appContext(), isOnboarding(view.run))
+        describeAppBrief(engine.appContext(), isOnboarding(view.run)),
+        faded
       )
     )
   );

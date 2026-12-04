@@ -682,6 +682,17 @@ false` in `config.json` keeps a prompt's length and none of its text. Token coun
 - **The pre-tool guard reads only tool inputs that name files.** A shell
   command that edits a protected file is not parsed; the phase's
   `unchanged` gate catches it when the agent stops.
+- **A run's decisions fade from later runs** (`memory.decisionRuns` in
+  `.lilcaddie/config.json`, `packages/core/src/memory/decay.ts`). Where
+  memories are chosen for a status (`shownMemories`) and for a prompt's
+  briefing, the candidates pass through `Engine.stillShown` before they are
+  ranked: a memory of kind `decision` that came from another run is set
+  aside once more runs of the loop its scope names have started after it
+  than the setting allows (3 unless set; `"always"` sets none aside). One
+  query reads the loop and start time of the newest 200 runs. Nothing is
+  written: recall and the list are separate paths and return it as before,
+  and the exposure record names only what was shown. The status carries the
+  number set aside in one line.
 - **The guard has two modes** (`guard.mode` in `.lilcaddie/config.json`,
   `GUARD_MODES` in `packages/core/src/project/project.ts`). `enforce`, the
   default, refuses. `monitor` refuses nothing: each of the pre-tool hook's

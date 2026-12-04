@@ -2,7 +2,7 @@ import {
   type Engine,
   type GateResult,
   blocks,
-  relevantMemories,
+  shownMemories,
 } from '@lilcaddie/core';
 import {truncate} from '@lilcaddie/shared';
 
@@ -99,6 +99,7 @@ export function evaluatedGateJson(
 export function statusJson(engine: Engine): Readonly<Record<string, unknown>> {
   const view = engine.status();
   const {cursor, run, phase} = view;
+  const shown = shownMemories(engine, view);
   return {
     cursor: {
       id: cursor.id,
@@ -147,7 +148,8 @@ export function statusJson(engine: Engine): Readonly<Record<string, unknown>> {
       question: agentText(decision.question),
       chosen: agentText(decision.chosen),
     })),
-    memories: relevantMemories(engine, view).map(memory => ({
+    decisionsNotShown: shown.faded,
+    memories: shown.memories.map(memory => ({
       id: memory.id,
       kind: memory.kind,
       scope: memory.scope,

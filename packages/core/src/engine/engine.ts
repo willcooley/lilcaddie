@@ -70,6 +70,14 @@ import {
   type RecallOptions,
   writeMemory,
 } from '../memory/memory.js';
+import {
+  ALWAYS_SHOWN,
+  DECISION_RUNS,
+  isFromAnotherRun,
+  newestRuns,
+  stillShown,
+  type Shown,
+} from '../memory/decay.js';
 import {addWorktree, changedWorktreeFiles} from '../orchestrator/worktree.js';
 import {
   MAX_CLAIMED,
@@ -280,6 +288,7 @@ export class Engine {
       untrusted: options.untrusted ?? (() => null),
       notify: options.notify ?? (() => Promise.resolve(false)),
       maxClaimed: options.maxClaimed ?? MAX_CLAIMED,
+      decisionRuns: options.decisionRuns ?? DECISION_RUNS,
     };
   }
 
@@ -647,6 +656,19 @@ export class Engine {
 
   recall(options: RecallOptions = {}): Memory[] {
     return recallMemories(this.ctx.store.db, options);
+  }
+
+  stillShown(memories: readonly Memory[], runId: RunId | null): Shown {
+    const {decisionRuns} = this.ctx;
+    const counted =
+      decisionRuns !== ALWAYS_SHOWN &&
+      memories.some(memory => isFromAnotherRun(memory, runId));
+    return stillShown(
+      memories,
+      counted ? newestRuns(this.ctx.store.db) : [],
+      runId,
+      decisionRuns
+    );
   }
 
   recallForPaths(files: readonly string[], limit?: number): Memory[] {

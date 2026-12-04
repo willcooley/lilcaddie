@@ -290,3 +290,58 @@ describe('the guard mode setting', () => {
     expect(refused.message).toContain('"monitor"');
   });
 });
+
+describe('the number of later runs a decision is shown to', () => {
+  it('is 3 where the settings give none', () => {
+    // Arrange
+    write('.lilcaddie/loops/a.json', loop('work'));
+
+    // Act
+    const project = loadProject(root);
+
+    // Assert
+    expect(project.decisionRuns).toBe(3);
+  });
+
+  it.each([0, 1, 50, 'always'] as const)(
+    'is %s where the settings say so',
+    decisionRuns => {
+      // Arrange
+      write('.lilcaddie/config.json', {memory: {decisionRuns}});
+
+      // Act
+      const project = loadProject(root);
+
+      // Assert
+      expect(project.decisionRuns).toBe(decisionRuns);
+    }
+  );
+
+  it.each([51, -1, 1.5, 'never', null])(
+    'is rejected as %s, naming what is accepted',
+    decisionRuns => {
+      // Arrange
+      write('.lilcaddie/config.json', {memory: {decisionRuns}});
+
+      // Act
+      const refused = failure(() => loadProject(root));
+
+      // Assert
+      expect(refused.code).toBe('E_INVALID_DEFINITION');
+      expect(refused.message).toContain(
+        'a whole number from 0 to 50, or "always"'
+      );
+    }
+  );
+
+  it('rejects a setting beside it that it does not know', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {memory: {decisionDays: 30}});
+
+    // Act
+    const refused = failure(() => loadProject(root));
+
+    // Assert
+    expect(refused.code).toBe('E_INVALID_DEFINITION');
+  });
+});

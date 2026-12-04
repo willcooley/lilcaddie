@@ -27,6 +27,7 @@ import {
   type KeyedMemory,
 } from '../loop/gates.js';
 import {type GateDecision, type Policy} from '../loop/policy.js';
+import type {DecisionRuns} from '../memory/decay.js';
 import {recallByKeyPrefix} from '../memory/memory.js';
 import {type WorktreeState} from '../orchestrator/worktree.js';
 import type {Approver, Signer} from './signing.js';
@@ -74,6 +75,7 @@ export interface EngineContext {
   readonly untrusted: () => string | null;
   readonly notify: (notice: Notice) => Promise<boolean>;
   readonly maxClaimed: number;
+  readonly decisionRuns: DecisionRuns;
 }
 
 export function assertTrusted(ctx: EngineContext): void {
@@ -196,6 +198,7 @@ export interface EngineOptions {
   readonly untrusted?: (() => string | null) | undefined;
   readonly notify?: ((notice: Notice) => Promise<boolean>) | undefined;
   readonly maxClaimed?: number | undefined;
+  readonly decisionRuns?: DecisionRuns | undefined;
 }
 
 export interface ArtifactCheck {

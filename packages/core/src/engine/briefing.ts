@@ -109,22 +109,32 @@ export async function promptBriefing(
 
     const limit = MAX_PROMPT_MEMORIES * CANDIDATES_PER_SHOWN;
     const chosen = new Map<string, Memory>();
+    const forPaths = engine.recallForPaths(
+      [...new Set(defined.map(symbol => symbol.file))],
+      limit
+    );
+    const forNames = engine.recall({
+      query: [...new Set(defined.map(symbol => symbol.name))].join(' '),
+      scopes: active === null ? ['repo'] : ['repo', `loop:${active.loop}`],
+      limit,
+    });
+    const faded = new Set(
+      engine
+        .stillShown([...forPaths, ...forNames], view.run?.id ?? null)
+        .faded.map(memory => memory.id)
+    );
     for (const memory of [
-      ...engine.recallForPaths(
-        [...new Set(defined.map(symbol => symbol.file))],
-        limit
-      ),
-      ...rankByTrackRecord(
-        engine.recall({
-          query: [...new Set(defined.map(symbol => symbol.name))].join(' '),
-          scopes: active === null ? ['repo'] : ['repo', `loop:${active.loop}`],
-          limit,
-        }),
-        engine.trackRecord(active?.id)
-      ),
+      ...forPaths,
+      ...rankByTrackRecord(forNames, engine.trackRecord(active?.id)),
     ]) {
       if (chosen.size >= MAX_PROMPT_MEMORIES) break;
-      if (isAppNote(memory) || shown.memories.has(memory.id)) continue;
+      if (
+        isAppNote(memory) ||
+        shown.memories.has(memory.id) ||
+        faded.has(memory.id)
+      ) {
+        continue;
+      }
       chosen.set(memory.id, memory);
     }
     const memories = [...chosen.values()];

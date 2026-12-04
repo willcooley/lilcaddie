@@ -101,6 +101,68 @@ describe('session-start', () => {
     expect(context).toContain('Fix login');
   });
 
+  it('says a decision from an earlier run is no longer shown, and does not show it', async () => {
+    // Arrange
+    writeProject();
+    withEngine(engine => {
+      engine.startRun('bugfix', {goal: 'Fix login'});
+      vi.stubEnv(ENV.now, '2026-01-02T03:00:00.000Z');
+      engine.recordDecision({
+        question: 'Which retry strategy?',
+        chosen: 'exponential backoff',
+        rationale: 'Matches the client default.',
+        reversibility: 'two-way',
+        confidence: 0.9,
+      });
+      for (let later = 1; later <= 4; later++) {
+        vi.stubEnv(ENV.now, `2026-01-02T03:00:0${later}.000Z`);
+        engine.abort();
+        engine.startRun('bugfix', {goal: 'Fix login'});
+      }
+    });
+
+    // Act
+    const reply = await hook('claude', 'session-start');
+
+    // Assert
+    const context = JSON.stringify(reply.output);
+    expect(context).toContain(
+      '1 decision from earlier runs is no longer shown here.'
+    );
+    expect(context).not.toContain('Which retry strategy?');
+  });
+
+  it('does not record a decision it left out as shown to the session', async () => {
+    // Arrange
+    writeProject();
+    const faded = withEngine(engine => {
+      engine.startRun('bugfix', {goal: 'Fix login'});
+      vi.stubEnv(ENV.now, '2026-01-02T03:00:00.000Z');
+      engine.recordDecision({
+        question: 'Which retry strategy?',
+        chosen: 'exponential backoff',
+        rationale: 'Matches the client default.',
+        reversibility: 'two-way',
+        confidence: 0.9,
+      });
+      for (let later = 1; later <= 4; later++) {
+        vi.stubEnv(ENV.now, `2026-01-02T03:00:0${later}.000Z`);
+        engine.abort();
+        engine.startRun('bugfix', {goal: 'Fix login'});
+      }
+      return engine.recall({kind: 'decision'}).map(memory => memory.id);
+    });
+
+    // Act
+    await hook('claude', 'session-start');
+
+    // Assert
+    const exposures = recorded().filter(row => row.name === 'exposure');
+    expect(faded).toHaveLength(1);
+    expect(exposures).toHaveLength(1);
+    expect(exposures[0]?.args ?? '').not.toContain(faded[0]);
+  });
+
   it('says nothing when there is no run and nothing remembered', async () => {
     writeProject();
     expect(await hook('claude', 'session-start')).toEqual({output: null});

@@ -26,7 +26,7 @@ import {
   promptBriefing,
   type TokenReading,
   recordExposure,
-  relevantMemories,
+  shownMemories,
   wantedRunIn,
   type Engine,
   type GateRegistry,
@@ -239,14 +239,20 @@ function newMessages(
 
 async function statusText(engine: Engine): Promise<string> {
   const view = engine.status();
-  const memories = relevantMemories(engine, view);
+  const {memories, faded} = shownMemories(engine, view);
   recordExposure(engine, view, memories, 'harness');
-  return describeStatus(view, memories, await codeMapBriefing(engine, view));
+  return describeStatus(
+    view,
+    memories,
+    await codeMapBriefing(engine, view),
+    [],
+    faded
+  );
 }
 
 async function sessionStart(engine: Engine): Promise<string | null> {
   const view = engine.status();
-  const memories = relevantMemories(engine, view);
+  const {memories, faded} = shownMemories(engine, view);
   const application = describeAppBrief(
     engine.appContext(),
     isOnboarding(view.run)
@@ -259,7 +265,8 @@ async function sessionStart(engine: Engine): Promise<string | null> {
     view,
     memories,
     await codeMapBriefing(engine, view),
-    application
+    application,
+    faded
   );
 }
 

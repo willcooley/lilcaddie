@@ -1,0 +1,346 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {ENV} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
+
+import {openProject, type OpenProject} from '../project/project.js';
+import {describeStatus, relevantMemories, shownMemories} from './describe.js';
+import type {Engine} from './engine.js';
+
+allowLongTests();
+
+const DECISION =
+  'Which retry strategy? → exponential backoff (Matches the client default.)';
+const ONE_LEFT_OUT =
+  '1 decision from earlier runs is no longer shown here. `memory_recall` still finds it.';
+const TWO_LEFT_OUT =
+  '2 decisions from earlier runs are no longer shown here. `memory_recall` still finds them.';
+const MAX_SHOWN = 8;
+
+let root: string;
+let seconds: number;
+const sessions: OpenProject[] = [];
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-describe-'));
+  clearLilCaddieEnv();
+  seconds = 0;
+  for (const name of ['notes', 'chores']) {
+    writeFixture(root, `.lilcaddie/loops/${name}.json`, {
+      name,
+      phases: [{id: 'write', instructions: 'Write it down.'}],
+    });
+  }
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  for (const session of sessions.splice(0)) session.close();
+  fs.rmSync(root, {recursive: true, force: true});
+});
+
+function tick(): void {
+  seconds += 1;
+  vi.stubEnv(
+    ENV.now,
+    new Date(Date.UTC(2026, 0, 2, 3, 0, seconds)).toISOString()
+  );
+}
+
+function project(): Engine {
+  tick();
+  const session = openProject(root, {actor: 'test'});
+  sessions.push(session);
+  return session.engine;
+}
+
+function decide(engine: Engine, question = 'Which retry strategy?'): void {
+  tick();
+  engine.recordDecision({
+    question,
+    chosen: 'exponential backoff',
+    rationale: 'Matches the client default.',
+    reversibility: 'two-way',
+    confidence: 0.9,
+  });
+}
+
+function runs(engine: Engine, count: number, loop = 'notes'): void {
+  for (let started = 0; started < count; started++) {
+    tick();
+    if (engine.status().run !== null) engine.abort();
+    tick();
+    engine.startRun(loop, {goal: 'Take notes'});
+  }
+}
+
+const contents = (engine: Engine): string[] =>
+  relevantMemories(engine, engine.status()).map(memory => memory.content);
+
+describe('the memories a status shows', () => {
+  it('shows a decision memory to the run it came from', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+
+    // Act
+    const shown = contents(engine);
+
+    // Assert
+    expect(shown).toEqual([DECISION]);
+  });
+
+  it('shows a decision memory to the third run after it', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 3);
+
+    // Act
+    const shown = contents(engine);
+
+    // Assert
+    expect(shown).toEqual([DECISION]);
+  });
+
+  it('does not show a decision memory to the fourth run after it', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 4);
+
+    // Act
+    const shown = contents(engine);
+
+    // Assert
+    expect(shown).toEqual([]);
+  });
+
+  it('counts the decisions it left out', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    decide(engine, 'Which log format?');
+    runs(engine, 4);
+
+    // Act
+    const shown = shownMemories(engine, engine.status());
+
+    // Assert
+    expect(shown).toEqual({memories: [], faded: 2});
+  });
+
+  it('counts none left out while every decision is still shown', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 3);
+
+    // Act
+    const shown = shownMemories(engine, engine.status());
+
+    // Assert
+    expect(shown.faded).toBe(0);
+  });
+
+  it('fills the place of a decision memory it left out with the next memory', () => {
+    // Arrange
+    const engine = project();
+    const facts = Array.from(
+      {length: MAX_SHOWN},
+      (_, index) => `Fact number ${index + 1} about the store.`
+    );
+    for (const content of facts) {
+      tick();
+      engine.writeMemory({content});
+    }
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 4);
+
+    // Act
+    const shown = contents(engine);
+
+    // Assert
+    expect([...shown].sort()).toEqual([...facts].sort());
+  });
+
+  it('goes on showing a memory that is not a decision, from the same run', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    tick();
+    engine.writeMemory({
+      kind: 'learning',
+      scope: 'loop:notes',
+      content: 'Close the store on every path.',
+    });
+    decide(engine);
+    runs(engine, 4);
+
+    // Act
+    const shown = contents(engine);
+
+    // Assert
+    expect(shown).toEqual(['Close the store on every path.']);
+  });
+
+  it('still finds by search a decision memory it no longer shows', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 4);
+
+    // Act
+    const found = engine.recall({query: 'retry strategy'});
+
+    // Assert
+    expect(found.map(memory => memory.content)).toEqual([DECISION]);
+  });
+
+  it('still lists a decision memory it no longer shows', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 4);
+
+    // Act
+    const listed = engine.listMemories();
+
+    // Assert
+    expect(listed.map(memory => memory.content)).toEqual([DECISION]);
+  });
+
+  it('with the number at 0 does not show a decision memory to the next run', () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {memory: {decisionRuns: 0}});
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 1);
+
+    // Act
+    const shown = contents(engine);
+
+    // Assert
+    expect(shown).toEqual([]);
+  });
+
+  it('with "always" shows a decision memory to the fourth run after it', () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      memory: {decisionRuns: 'always'},
+    });
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 4);
+
+    // Act
+    const shown = contents(engine);
+
+    // Assert
+    expect(shown).toEqual([DECISION]);
+  });
+
+  it('does not count a run of another loop as later', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 4, 'chores');
+    runs(engine, 1);
+
+    // Act
+    const shown = contents(engine);
+
+    // Assert
+    expect(shown).toEqual([DECISION]);
+  });
+
+  it('sets a decision memory aside when its four later runs are among the newest 200', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 4);
+    runs(engine, 196, 'chores');
+    tick();
+    engine.abort();
+
+    // Act
+    const shown = engine.stillShown(engine.recall({kind: 'decision'}), null);
+
+    // Assert
+    expect(shown.faded.map(memory => memory.content)).toEqual([DECISION]);
+  });
+
+  it('reads no more than the newest 200 runs to count the later ones', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    decide(engine);
+    runs(engine, 4);
+    runs(engine, 197, 'chores');
+    tick();
+    engine.abort();
+
+    // Act
+    const shown = engine.stillShown(engine.recall({kind: 'decision'}), null);
+
+    // Assert
+    expect(shown.kept.map(memory => memory.content)).toEqual([DECISION]);
+  });
+});
+
+describe('describeStatus', () => {
+  it('says one decision was left out and how to find it', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+
+    // Act
+    const text = describeStatus(engine.status(), [], [], [], 1);
+
+    // Assert
+    expect(text).toContain(ONE_LEFT_OUT);
+  });
+
+  it('says how many decisions were left out when there are several', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+
+    // Act
+    const text = describeStatus(engine.status(), [], [], [], 2);
+
+    // Assert
+    expect(text).toContain(TWO_LEFT_OUT);
+  });
+
+  it('says nothing of decisions when none was left out', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+
+    // Act
+    const text = describeStatus(engine.status(), [], [], [], 0);
+
+    // Assert
+    expect(text).not.toContain('no longer shown');
+  });
+});

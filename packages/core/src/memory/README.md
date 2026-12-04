@@ -31,6 +31,18 @@ An agent's decision becomes a memory when it takes effect: at once if it was
 applied autonomously, on approval if it was held, never if it was rejected.
 That happens in `../engine/records.ts`.
 
+## Fading
+
+`decay.ts` holds the rule for which memories a status and a prompt's
+briefing still show. `stillShown(memories, runs, runId, decisionRuns)` is
+pure: it keeps every memory that is not a decision, every decision that did
+not come from a run, and every decision of the run asking; another run's
+decision is set aside (`faded`) once more than `decisionRuns` runs of the
+loop in its scope started after it was written, or at once when the number
+is 0. `"always"` keeps everything. `newestRuns(conn)` is the one query: the
+loop and start time of the newest 200 runs. Nothing is written, so recall
+and the list return a faded memory as they return any other.
+
 ## Recalling
 
 ```
