@@ -13,7 +13,7 @@ import {
 } from '@lilcaddie/testing';
 
 import {MAX_GOAL_CHARS} from '../work/work.js';
-import {startBeside, type BesideOptions} from './beside.js';
+import {startBeside, startRunBeside, type BesideOptions} from './beside.js';
 import {openProject} from './project.js';
 import {readDefinitions, recordTrust} from './trust.js';
 
@@ -172,6 +172,27 @@ describe('a workflow started in a checkout of its own', () => {
 });
 
 describe('a workflow that is not started in a checkout of its own', () => {
+  it('is started for an agent by the entry that does not ask who it is, under the harness given', () => {
+    // Arrange
+    vi.stubEnv('CLAUDECODE', '1');
+
+    // Act
+    const started = startRunBeside(root, {
+      loop: 'notes',
+      name: 'second',
+      harness: 'some-harness',
+    });
+
+    // Assert
+    const there = openProject(started.path);
+    try {
+      expect(there.engine.currentRun()?.harness).toBe('some-harness');
+    } finally {
+      there.close();
+    }
+    expect(started.branch).toBe('run/second');
+  });
+
   it('is refused to an agent, making no checkout and no branch', () => {
     // Arrange
     vi.stubEnv('CLAUDECODE', '1');

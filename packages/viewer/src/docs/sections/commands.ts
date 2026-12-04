@@ -644,7 +644,10 @@ export const COMMANDS: DocSection = {
           '`loop_status`',
           'Where the work stands and what to do now. Called first, every session',
         ],
-        ['`loop_start`', 'Starts a named loop'],
+        [
+          '`loop_start`',
+          'Starts a named loop; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
+        ],
         [
           '`loop_advance`',
           'Declares the phase finished; lilcaddie judges and decides',

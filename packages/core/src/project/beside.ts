@@ -20,6 +20,7 @@ export interface BesideOptions {
   readonly name: string;
   readonly requireTrust?: boolean | undefined;
   readonly actor?: string | undefined;
+  readonly harness?: string | undefined;
 }
 
 export interface Beside {
@@ -47,11 +48,16 @@ function leftBehind(cause: unknown, folder: string, branch: string): Error {
 
 export function startBeside(start: string, options: BesideOptions): Beside {
   assertHuman('start a run in a checkout of its own');
+  return startRunBeside(start, options);
+}
+
+/** The same with no check of who asks: the caller decides who may. */
+export function startRunBeside(start: string, options: BesideOptions): Beside {
   const {loop, goal, name} = options;
   if (!NAME_PATTERN.test(name)) {
     refused(
       `"${name}" cannot name a checkout: it becomes a folder and a branch.`,
-      'Use lower case, digits and hyphens, e.g. --worktree login-fix.'
+      'Use lower case, digits and hyphens, e.g. login-fix.'
     );
   }
   if (goal !== undefined && goal.length > MAX_GOAL_CHARS) {
@@ -96,7 +102,10 @@ export function startBeside(start: string, options: BesideOptions): Beside {
       requireTrust: options.requireTrust,
     });
     try {
-      const run = session.engine.startRun(loop, {goal, harness: 'cli'});
+      const run = session.engine.startRun(loop, {
+        goal,
+        harness: options.harness ?? 'cli',
+      });
       return {path: made.path, branch, runId: run.id};
     } finally {
       session.close();

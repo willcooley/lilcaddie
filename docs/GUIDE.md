@@ -1708,8 +1708,18 @@ there. It prints the folder, the branch and the run's id. Work on that run
 in that folder; the one here goes on untouched. If the run cannot be
 started, the folder and the branch are taken away again.
 
-Only a person makes one: it puts a folder and a branch beside your
-repository. The definitions must be ones you have agreed to run
+From the command line only a person makes one: it puts a folder and a
+branch beside your repository. An agent can ask for one through the MCP
+server, when you tell it to do the work apart: `loop_start` takes a
+`worktree` name, makes the same folder and branch, and from then until
+that run ends the session's lilcaddie tools answer from the new folder's
+record. The session's hooks do not follow: they still watch the folder the
+session was opened in, so **nothing guards what the agent writes in the
+new folder**. A session opened in that folder is guarded there. A session
+started later answers from its own folder again. This is not offered
+inside the sandbox, and it has not been tried with a real harness.
+
+The definitions must be ones you have agreed to run
 (`lilcaddie trust`); the new checkout is then not asked again. Work you
 have not committed is not carried into it.
 
@@ -2410,35 +2420,35 @@ reads: for your own settings, or with `--project` for the repository's.
 
 The agent then has twenty-nine tools:
 
-| Tool                              | Does                                                                                                                             |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `loop_status`                     | Where the work stands and what to do now. Called first, every session                                                            |
-| `loop_route`                      | Lets the orchestrator choose the next loop (`dry_run` to preview)                                                                |
-| `loop_start`                      | Starts a named loop                                                                                                              |
-| `gate_check`                      | Evaluates the gates without moving the run                                                                                       |
-| `loop_advance`                    | Declares the phase finished; lilcaddie judges and decides                                                                        |
-| `evidence_add`                    | Records something observed                                                                                                       |
-| `evidence_observe`                | Has lilcaddie run a command and record the result it saw itself                                                                  |
-| `output_set`                      | Sets a declared output                                                                                                           |
-| `decision_record`                 | Records a choice, with reversibility and confidence                                                                              |
-| `memory_write`                    | Keeps a lesson for future sessions                                                                                               |
-| `memory_recall`                   | Searches what earlier sessions learned, and what is attached to a file                                                           |
-| `memory_retire_request`           | Asks for a memory to be retired; a person approves or turns it down                                                              |
-| `map_search`                      | Finds where a class, function or type is defined                                                                                 |
-| `map_file`                        | Outlines a file: definitions, imports, importers, attached memory                                                                |
-| `map_refs`                        | Finds where a name is used (matched by name)                                                                                     |
-| `map_affected`                    | Lists the files that depend on a file                                                                                            |
-| `map_refresh`                     | Brings the code map up to date and reports what it holds                                                                         |
-| `app_context`                     | What the application is: packages, commands, structure, written notes                                                            |
-| `artifact_render`                 | Renders an artifact                                                                                                              |
-| `ledger_query`                    | Reads the history                                                                                                                |
-| `insights_report`                 | What happened over the last day, as one page for the person: what is worth a look, the runs, failed checks, who worked, refusals |
-| `work_list`                       | The queue: what is ready to take, what waits, who holds what                                                                     |
-| `work_propose`                    | Proposes a piece of work. It waits for a person to accept it                                                                     |
-| `work_claim` / `work_release`     | Takes a piece of ready work for a time; gives it back                                                                            |
-| `work_done`                       | Marks work done, on a run of this record that completed                                                                          |
-| `files_reserve` / `files_release` | Reserves the files the agent is about to change, so another agent's write to them is refused; ends its own                       |
-| `agent_send`                      | Sends a message to another agent, in any harness, under the session's own name                                                   |
+| Tool                              | Does                                                                                                                                          |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loop_status`                     | Where the work stands and what to do now. Called first, every session                                                                         |
+| `loop_route`                      | Lets the orchestrator choose the next loop (`dry_run` to preview)                                                                             |
+| `loop_start`                      | Starts a named loop; with `worktree`, in a new checkout beside the repository, which the session's tools then answer from until that run ends |
+| `gate_check`                      | Evaluates the gates without moving the run                                                                                                    |
+| `loop_advance`                    | Declares the phase finished; lilcaddie judges and decides                                                                                     |
+| `evidence_add`                    | Records something observed                                                                                                                    |
+| `evidence_observe`                | Has lilcaddie run a command and record the result it saw itself                                                                               |
+| `output_set`                      | Sets a declared output                                                                                                                        |
+| `decision_record`                 | Records a choice, with reversibility and confidence                                                                                           |
+| `memory_write`                    | Keeps a lesson for future sessions                                                                                                            |
+| `memory_recall`                   | Searches what earlier sessions learned, and what is attached to a file                                                                        |
+| `memory_retire_request`           | Asks for a memory to be retired; a person approves or turns it down                                                                           |
+| `map_search`                      | Finds where a class, function or type is defined                                                                                              |
+| `map_file`                        | Outlines a file: definitions, imports, importers, attached memory                                                                             |
+| `map_refs`                        | Finds where a name is used (matched by name)                                                                                                  |
+| `map_affected`                    | Lists the files that depend on a file                                                                                                         |
+| `map_refresh`                     | Brings the code map up to date and reports what it holds                                                                                      |
+| `app_context`                     | What the application is: packages, commands, structure, written notes                                                                         |
+| `artifact_render`                 | Renders an artifact                                                                                                                           |
+| `ledger_query`                    | Reads the history                                                                                                                             |
+| `insights_report`                 | What happened over the last day, as one page for the person: what is worth a look, the runs, failed checks, who worked, refusals              |
+| `work_list`                       | The queue: what is ready to take, what waits, who holds what                                                                                  |
+| `work_propose`                    | Proposes a piece of work. It waits for a person to accept it                                                                                  |
+| `work_claim` / `work_release`     | Takes a piece of ready work for a time; gives it back                                                                                         |
+| `work_done`                       | Marks work done, on a run of this record that completed                                                                                       |
+| `files_reserve` / `files_release` | Reserves the files the agent is about to change, so another agent's write to them is refused; ends its own                                    |
+| `agent_send`                      | Sends a message to another agent, in any harness, under the session's own name                                                                |
 
 There is deliberately no tool for approving anything.
 
