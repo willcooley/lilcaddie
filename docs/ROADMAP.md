@@ -772,6 +772,27 @@ Known limits of monitor mode:
 - `store.test.ts` does not name the new table `would_be_refusals` among
   those a migrated store must hold; `would_refuse.test.ts` proves it exists.
 
+### One attention item when a run stops for a person — built
+
+Borrowed from Archon (an item with what, why, a recommendation and the
+choices; the answer becomes what the agent works from). `lilcaddie brief`
+shows a held decision with its reason and numbered options and a command
+for each choice, and a stopped run with the checks that failed;
+`lilcaddie approve <decision-id> --option <n>` or `--choose <text>` approves
+with a choice of the person's own (`packages/core/src/engine/catch_up.ts`,
+`records.ts`; documents of the run in `docs/features/attention-item/`).
+
+Not built, and not established:
+
+- The web viewer's Inbox does not show the new parts: it does not use the
+  catch-up, and was left alone.
+- An answer with a choice from a phone: `lilcaddie device approve` signs a
+  run's approval and carries no choice.
+- A signed approval with a choice has been tested with a stand-in signer
+  that records what it was asked to sign, not with a real key.
+- A run stopped by failing checks has no recommendation: the agent is not
+  asked for one.
+
 ## The run's documents and its system design, on the run's page
 
 Requested (2026-12-04): a person should see and read, in the dashboard, the

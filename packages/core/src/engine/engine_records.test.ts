@@ -1,4 +1,5 @@
 import {sql} from 'drizzle-orm';
+import {z} from 'zod';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -17,6 +18,7 @@ import {MAX_USAGE_HOURS, usageByHour, usageReport} from '../activity/usage.js';
 import {parseLoop, type Loop} from '../loop/definition.js';
 import {queryEvents, verifyChain} from '../store/ledger.js';
 import {openStore, type Store} from '../store/store.js';
+import {decisionInputSchema} from './context.js';
 import {Engine} from './engine.js';
 
 let root: string;
@@ -837,5 +839,255 @@ describe('usageByHour', () => {
     expect(() => usageByHour(store.db, 'yesterday', 1)).toThrow(
       /not an instant/
     );
+  });
+});
+
+describe('a held decision approved with a choice', () => {
+  const single = {name: 'work', phases: [{id: 'do'}]};
+  const question = {
+    question: 'Drop the legacy column?',
+    chosen: 'yes',
+    options: ['yes', 'no'],
+    rationale: 'Unused since v2.',
+    reversibility: 'one-way',
+    confidence: 0.9,
+  } as const;
+
+  const approvals = () =>
+    queryEvents(store.db, {kind: 'decision.approved', limit: 50}).events.map(
+      event => event.payload
+    );
+
+  function refusal(act: () => unknown): unknown {
+    try {
+      act();
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  }
+
+  it('is recorded as approved with the person’s choice, the recommendation kept beside it', () => {
+    // Arrange
+    const engine = engineFor([single]);
+    const run = engine.startRun('work');
+    const held = engine.recordDecision(question);
+
+    // Act
+    engine.approveDecision(held.id, {chosen: 'no, archive it first'});
+
+    // Assert
+    expect(approvals()).toEqual([
+      {
+        id: held.id,
+        note: null,
+        by: 'human',
+        chosen: 'no, archive it first',
+        recommended: 'yes',
+      },
+    ]);
+    expect(engine.decisions(run.id)).toMatchObject([
+      {id: held.id, status: 'approved', chosen: 'no, archive it first'},
+    ]);
+  });
+
+  it('writes an approval without a choice exactly as before, beside one with a choice', () => {
+    // Arrange
+    const engine = engineFor([single]);
+    engine.startRun('work');
+    const first = engine.recordDecision(question);
+    const second = engine.recordDecision({
+      ...question,
+      question: 'Rename the table?',
+    });
+
+    // Act
+    engine.approveDecision(first.id);
+    engine.approveDecision(second.id, {chosen: 'no'});
+
+    // Assert
+    expect(approvals()).toEqual([
+      {id: first.id, note: null, by: 'human'},
+      {
+        id: second.id,
+        note: null,
+        by: 'human',
+        chosen: 'no',
+        recommended: 'yes',
+      },
+    ]);
+  });
+
+  it('becomes a memory that states the person’s choice and that a person made it', () => {
+    // Arrange
+    const engine = engineFor([single]);
+    engine.startRun('work');
+    const held = engine.recordDecision(question);
+
+    // Act
+    engine.approveDecision(held.id, {chosen: 'no, archive it first'});
+
+    // Assert
+    expect(
+      engine.recall({kind: 'decision'}).map(memory => memory.content)
+    ).toEqual([
+      'Drop the legacy column? → no, archive it first (a person chose this; the agent recommended "yes": Unused since v2.)',
+    ]);
+  });
+
+  it('accepts a choice that is not one of the options, and one of exactly 2,000 characters', () => {
+    // Arrange
+    const engine = engineFor([single]);
+    const run = engine.startRun('work');
+    const held = engine.recordDecision(question);
+    const longest = 'c'.repeat(2_000);
+
+    // Act
+    engine.approveDecision(held.id, {chosen: longest});
+
+    // Assert
+    expect(engine.decisions(run.id)).toMatchObject([
+      {status: 'approved', chosen: longest},
+    ]);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['only spaces', '   '],
+    ['2,001 characters', 'c'.repeat(2_001)],
+  ])(
+    'is refused for a choice that is %s, naming the limit, with nothing changed',
+    (_, chosen) => {
+      // Arrange
+      const engine = engineFor([single]);
+      const run = engine.startRun('work');
+      const held = engine.recordDecision(question);
+
+      // Act
+      const error = refusal(() => {
+        engine.approveDecision(held.id, {chosen});
+      });
+
+      // Assert
+      expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
+      expect(isLilCaddieError(error) ? error.hint : '').toContain('2,000');
+      expect(engine.decisions(run.id)).toMatchObject([
+        {status: 'pending-approval', chosen: 'yes'},
+      ]);
+      expect(approvals()).toEqual([]);
+    }
+  );
+
+  it('is refused with a rejection, with nothing changed', () => {
+    // Arrange
+    const engine = engineFor([single]);
+    const run = engine.startRun('work');
+    const held = engine.recordDecision(question);
+
+    // Act
+    const error = refusal(() => {
+      engine.rejectDecision(held.id, {chosen: 'no'});
+    });
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(engine.decisions(run.id)).toMatchObject([
+      {status: 'pending-approval', chosen: 'yes'},
+    ]);
+  });
+
+  it('is refused when a whole run is approved, with nothing changed', () => {
+    // Arrange
+    const engine = engineFor([single]);
+    const run = engine.startRun('work');
+    engine.recordDecision(question);
+
+    // Act
+    const error = refusal(() => engine.approveRun(run.id, {chosen: 'no'}));
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(isLilCaddieError(error) ? error.message : '').toContain(
+      'answers one decision'
+    );
+    expect(engine.decisions(run.id)).toMatchObject([
+      {status: 'pending-approval', chosen: 'yes'},
+    ]);
+    expect(
+      queryEvents(store.db, {kind: 'approval.granted', limit: 50}).events
+    ).toEqual([]);
+  });
+
+  it('is refused for a request to retire a memory, which an agent did not decide', () => {
+    // Arrange
+    const engine = engineFor([single]);
+    const memory = engine.writeMemory({content: 'The cache is per process.'});
+    const request = engine.requestRetirement(
+      parseId('memory', memory.id),
+      'It is shared now.'
+    );
+
+    // Act
+    const error = refusal(() => {
+      engine.approveDecision(request.id, {chosen: 'keep it'});
+    });
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_INVALID_INPUT')).toBe(true);
+    expect(engine.retirementRequests()).toHaveLength(1);
+    expect(approvals()).toEqual([]);
+  });
+
+  it('is inside what is signed where the project has a signer', () => {
+    // Arrange
+    const signed: string[] = [];
+    const loop = parseLoop(single, 'test');
+    const engine = new Engine({
+      store,
+      root,
+      loops: new Map<string, Loop>([[loop.name, loop]]),
+      actor: 'test',
+      signer: () => ({
+        keyId: 'test-key',
+        sign: message => {
+          signed.push(message);
+          return 'signature';
+        },
+      }),
+    });
+    engine.startRun('work');
+    const held = engine.recordDecision(question);
+
+    // Act
+    engine.approveDecision(held.id, {chosen: 'no'});
+
+    // Assert
+    const message: unknown = JSON.parse(signed.at(-1) ?? 'null');
+    expect(message).toMatchObject({
+      kind: 'decision.approved',
+      payload: {
+        id: held.id,
+        note: null,
+        by: 'human',
+        chosen: 'no',
+        recommended: 'yes',
+      },
+    });
+  });
+});
+
+describe('the input of a decision, as a tool is told it', () => {
+  it('says options is a list of strings an agent sends, not one it only reads', () => {
+    // Arrange
+    const schema: unknown = z.toJSONSchema(decisionInputSchema, {io: 'input'});
+
+    // Act
+    const text = JSON.stringify(schema);
+
+    // Assert
+    expect(schema).toMatchObject({
+      properties: {options: {type: 'array', items: {type: 'string'}}},
+    });
+    expect(text).not.toContain('readOnly');
   });
 });

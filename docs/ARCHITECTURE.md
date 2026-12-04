@@ -393,6 +393,19 @@ is the chain intact, did anything advance past a failing gate, did an agent
 record what only a person may, do the tables agree with the ledger, is each
 human action signed by an enrolled approver — and answers each pass or fail. It reads; it never repairs.
 
+### A person's choice in an approval
+
+A held decision may be approved with a choice of the person's own: one of
+the options the agent named, by number, or other words. The choice travels
+in the same signed event as any approval, `decision.approved`, whose payload
+then also holds `chosen` and `recommended`; the row's `chosen` becomes the
+person's, and the memory the decision turns into says a person chose it. No
+new record or event kind exists for this. A choice answers one decision an
+agent recorded: it is refused when a whole run is approved, with a
+rejection, and for a lesson or a retirement, which are yes or no. What a
+person is shown to decide from is built by `catchUp`, and its commands never
+contain an agent's words.
+
 ## 6. The orchestrator and the cursor — BUILT
 
 `packages/core/src/orchestrator` holds the routing rules; `Engine.route` applies

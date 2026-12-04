@@ -152,8 +152,8 @@ export const COMMANDS: DocSection = {
           'Lists what this repository’s loops and gates would run, and records that you agree to run them. Asked again whenever those files change',
         ],
         [
-          '`lilcaddie approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]`',
-          'Approves a decision, or a run and its pending decisions',
+          '`lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]`',
+          'Approves a decision, or a run and its pending decisions. For one decision, `--option <n>` approves it with the nth option the agent named and `--choose <text>` with your own words, in place of what the agent recommended; `lilcaddie brief` lists the options with their numbers',
         ],
         [
           '`lilcaddie device add <name> [--host <name>]... [--port <n>]`',
