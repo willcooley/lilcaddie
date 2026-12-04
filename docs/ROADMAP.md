@@ -732,3 +732,29 @@ Known limits of monitor mode:
 - Would-be refusals are not on the viewer's pages.
 - `store.test.ts` does not name the new table `would_be_refusals` among
   those a migrated store must hold; `would_refuse.test.ts` proves it exists.
+
+### A gate that judges the pull request — built
+
+Borrowed from Agent Orchestrator (a failed check or a review goes back to
+the agent that owns the branch) and Archon (a merge gate on the review
+verdict and CI). `pr-ready`, a shipped gate
+(`packages/harness/flows/shared/gates/pr-ready.mjs`; documents of the run in
+`docs/features/pr-ready-gate/`): a phase with it passes only when the
+branch's pull request has every check passed, no reviewer asking for
+changes and no conflict. It runs GitHub's `gh` through two read-only
+commands in the loop file and holds no credential.
+
+Not established:
+
+- It has asked GitHub about one public pull request, in the verification of
+  its run. It has never judged a pull request of a real run, one with a
+  failing check, or one a reviewer asked changes on: those were tested with
+  recorded answers.
+- The words `gh` prints when a branch has no pull request, and when it is
+  not signed in, were matched from its documentation and not seen.
+- No flow that ships has the phase, and nothing opens the pull request.
+- Hosts other than GitHub.
+- **The gate does not compare the pull request's head commit with the
+  checkout's.** Work committed and not pushed, or pushed after the checks
+  ran, can pass on an earlier commit's checks. The head commit is kept as
+  evidence; a comparison is a follow-up.

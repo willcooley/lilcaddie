@@ -287,6 +287,24 @@ export const HOWTO: DocSection = {
       )
     ),
     topic(
+      'howto-pull-request',
+      'Keep a run open until its pull request is ready',
+      text(
+        'Add a phase whose gate is `pr-ready`. It asks GitHub’s `gh` about the pull request of the branch being worked on and passes only when every check has passed, no reviewer asks for changes and nothing conflicts:'
+      ),
+      code(
+        'json',
+        '{"id": "pull-request", "gates": [{"type": "custom", "name": "pr-ready", "options": {"waitMinutes": 10}}]}',
+        'A phase'
+      ),
+      text(
+        'When a check fails the agent is told which, with its address, and goes back to work; while checks are still running the gate waits as long as `waitMinutes` says, 30 at most. It only reads: it opens, merges and comments on nothing.'
+      ),
+      note(
+        'Where `gh` is missing or not signed in, the gate says it could not judge and the run comes to you. It has been run against GitHub only.'
+      )
+    ),
+    topic(
       'howto-try-gate',
       'Try a gate before it can block',
       text(

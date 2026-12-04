@@ -175,6 +175,17 @@ agent back when a gate has positively failed.
 
 ## The false-block corpus
 
+One shared gate looks outside the machine. `pr-ready.mjs` runs two
+read-only commands from its options, GitHub's `gh pr view` and `gh pr
+checks` unless told, and decides from the JSON they print, never from an
+exit code. `lib/answers.mjs` finds that JSON among the other lines a tool
+prints (`jsonAnswer`) and puts outside text on one bounded line (`shown`).
+Whatever it cannot read is reported as not judged (`evaluated: false`), so
+a missing tool never fails correct work. No flow uses it; a person adds the
+phase. Its tests (`src/gate_pr_ready.test.ts`) call it with recorded
+answers, and set the pause between looks with an `intervalMs` option that
+exists for them: a loop file has no reason to set it.
+
 A gate that blocks correct work is worse than one that misses a fault: it
 sends the agent to fix what is right, and people stop trusting it.
 `fixtures/false-blocks/` holds work that was correct and that a shared flow
