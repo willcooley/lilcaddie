@@ -24,7 +24,7 @@ let store: Store;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-learning-'));
-  store = openStore(path.join(root, '.lilcaddie', 'state', 'lilcaddie.db'));
+  store = openStore(':memory:');
   clearLilCaddieEnv();
 });
 
