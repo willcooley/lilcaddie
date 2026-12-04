@@ -2,7 +2,7 @@
 
 **Goal:** Carry a run's record with its commits: a commit trailer names the run, the run's signed bundle travels in git under its own refs, and lilcaddie ci can find and verify the record of the commits in a pull request.
 
-**Run:** r_mx875ivu185301 · **Status:** active · **Risk:** high
+**Run:** r_mx875ivu185301 · **Status:** completed · **Risk:** high
 
 **Summary:** A commit's message names the live run (claim on/off/add), a completed run's record is kept in git under refs/lilcaddie/runs/<run-id> (bundle attach), and bundle check verifies the record of each commit in a range. After the review: one git runner shared with git_copy.ts, reasons free of control characters, two exports withdrawn, a kept hook put back if the write fails.
 
@@ -93,7 +93,10 @@
  - custom:output-equals: PASS — audit_verdict is "pass".
  - output:audit_verdict: PASS — audit_verdict = "pass"
  - protect: PASS — 164 protected file(s) unchanged.
-- [current] Shipping approval
+- [passed] Shipping approval
+ - artifact:feature-report: PASS — docs/features/run-record-in-git/report.md matches its recorded hash.
+ - approval: PASS — Approved by Chris Cooley.
+ - protect: PASS — 164 protected file(s) unchanged.
 
 
 ## Decisions
@@ -130,6 +133,7 @@
 - (policy, two-way, applied) After gates on "accessibility" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "verify" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "audit" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "ship" (attempt 0) → complete — All exit gates of the final phase passed.
 
 ## Evidence
 
