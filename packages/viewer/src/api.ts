@@ -67,7 +67,42 @@ const workflowSchema = z.object({
 });
 export type WorkflowView = Readonly<z.infer<typeof workflowSchema>>;
 
+export const ACTIONS = ['approve', 'reject', 'abort', 'trust'] as const;
+export type Action = (typeof ACTIONS)[number];
+
+const MAX_NOTE_CHARS = 2_000;
+const MAX_PASSPHRASE_CHARS = 1_000;
+const MAX_ID_CHARS = 200;
+
+/** What a button on the page asks the viewer to do, as the person who started it. */
+export const actSchema = z.strictObject({
+  action: z.enum(ACTIONS),
+  target: z.string().min(1).max(MAX_ID_CHARS).optional(),
+  note: z.string().max(MAX_NOTE_CHARS).optional(),
+  passphrase: z.string().max(MAX_PASSPHRASE_CHARS).optional(),
+  digest: z.string().max(MAX_ID_CHARS).optional(),
+});
+export type ActRequest = Readonly<z.infer<typeof actSchema>>;
+
+export const actedSchema = z.object({said: z.string()});
+export type ActedView = Readonly<z.infer<typeof actedSchema>>;
+
+const actingSchema = z.object({
+  enabled: z.boolean(),
+  passphrase: z.boolean(),
+  trust: z
+    .object({
+      problem: z.string(),
+      digest: z.string(),
+      files: z.number(),
+      wouldRun: z.array(z.string()),
+    })
+    .nullable(),
+});
+export type ActingView = Readonly<z.infer<typeof actingSchema>>;
+
 export const stateSchema = z.object({
+  acting: actingSchema,
   project: z.string(),
   now: z.string(),
   head: z.number(),
@@ -582,4 +617,5 @@ export const API = {
   agents: '/api/agents',
   screenshot: '/api/screenshots/',
   changes: '/api/changes',
+  act: '/api/act',
 } as const;

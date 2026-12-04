@@ -1,0 +1,122 @@
+import {
+  loadProject,
+  loadSigner,
+  openProject,
+  readDefinitions,
+  recordTrust,
+  signingKeyLocked,
+  trustProblem,
+  whatWouldRun,
+  type Engine,
+} from '@lilcaddie/core';
+import {LilCaddieError, assertNever, isIdOf, parseId} from '@lilcaddie/shared';
+
+import type {ActRequest, Action, ActingView} from './api.js';
+
+/** Who a button acts as: the person who started the viewer at a terminal. */
+export interface ViewerActions {
+  readonly by: string;
+}
+
+/** What the page needs to know to offer buttons, and to ask about trust. */
+export function actingView(root: string, enabled: boolean): ActingView {
+  const problem = trustProblem(root);
+  const definitions = problem === null ? null : readDefinitions(root);
+  return {
+    enabled,
+    passphrase: enabled && signingKeyLocked(),
+    trust:
+      problem === null || definitions === null
+        ? null
+        : {
+            problem,
+            digest: definitions.digest,
+            files: definitions.files.length,
+            wouldRun: whatWouldRun(loadProject(root), definitions),
+          },
+  };
+}
+
+function agree(root: string, shown: string | undefined): string {
+  const definitions = readDefinitions(root);
+  if (shown !== definitions.digest) {
+    throw new LilCaddieError(
+      'What this repository defines has changed since the page showed it, so nothing was agreed to.',
+      {
+        code: 'E_DRIFT',
+        hint: 'Reload the page, read what it lists now, and agree again.',
+      }
+    );
+  }
+  recordTrust(root);
+  return `Agreed to run what ${root} defines, in ${definitions.files.length} file(s), as they are now.`;
+}
+
+type Deciding = Exclude<Action, 'trust'>;
+
+function decide(
+  engine: Engine,
+  by: string,
+  action: Deciding,
+  asked: ActRequest
+): string {
+  const id = asked.target;
+  if (id === undefined) {
+    throw new LilCaddieError(`Nothing was named to ${action}.`, {
+      code: 'E_INVALID_INPUT',
+      hint: 'Press the button beside the run or the decision it is for.',
+    });
+  }
+  const note = asked.note === '' ? undefined : asked.note;
+  switch (action) {
+    case 'approve': {
+      if (isIdOf('decision', id)) {
+        engine.approveDecision(parseId('decision', id), {note, by});
+        return `Approved decision ${id}.`;
+      }
+      const run = engine.approveRun(parseId('run', id), {note, by});
+      return `Approved run ${run.id}; it is ${run.status}.`;
+    }
+    case 'reject':
+      engine.rejectDecision(parseId('decision', id), {note, by});
+      return `Rejected decision ${id}.`;
+    case 'abort':
+      return `Aborted run ${engine.abort(parseId('run', id), note).id}.`;
+    default:
+      return assertNever(action, 'action');
+  }
+}
+
+/**
+ * Does what a button asked, with the engine operation the command of the
+ * same name calls. The engine still refuses inside an agent's process.
+ */
+export function perform(
+  root: string,
+  actions: ViewerActions,
+  asked: ActRequest
+): string {
+  if (asked.action === 'trust') return agree(root, asked.digest);
+  if (signingKeyLocked() && asked.passphrase === undefined) {
+    throw new LilCaddieError(
+      'Your signing key is protected by a passphrase, and none was given.',
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Type the passphrase where the page asks for it. Nothing was recorded.',
+      }
+    );
+  }
+  const signer =
+    asked.passphrase === undefined ? undefined : loadSigner(asked.passphrase);
+  const session = openProject(root, {
+    actor: `viewer:${actions.by}`,
+    signer: signer === undefined ? undefined : () => signer,
+    requireTrust: true,
+    createStore: false,
+  });
+  try {
+    return decide(session.engine, actions.by, asked.action, asked);
+  } finally {
+    session.close();
+  }
+}

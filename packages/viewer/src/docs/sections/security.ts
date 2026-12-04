@@ -110,6 +110,20 @@ export const SECURITY: DocSection = {
       )
     ),
     topic(
+      'security-buttons',
+      'Buttons on the dashboard',
+      text(
+        'A dashboard you started yourself, at a terminal, puts a button beside four of the commands it shows: approve, reject, end a run, and agree to run a repository’s definitions. A button asks first, then does exactly what its command does, recorded as done by you through the viewer.'
+      ),
+      bullets(
+        '**When there are none.** A dashboard started by an agent, through a pipe or a script, or in the sandbox has no buttons; neither has one given `--host`, `--listen`, `--keep-key` or `--read-only`. It shows commands to copy, as before.',
+        '**What a request to act needs.** The viewer’s key, the address on this machine it was started at, and to come from the viewer’s own page. Another site, and another device, cannot ask.',
+        '**Agreeing to definitions** covers exactly the files the page listed: if one changed since, nothing is agreed to and the page lists them again.',
+        '**A signing key with a passphrase** is asked for in the dialog, used for that one signature, and not kept.',
+        '**What a press does not prove.** That a person pressed. Anything holding the dashboard’s address, or able to drive the browser it is open in, can press too, an agent included. If that matters, [sign approvals](#security-signing) with a key that has a passphrase, or start the dashboard with `--read-only`.'
+      )
+    ),
+    topic(
       'security-trust',
       'Agreeing to run a repository’s definitions',
       text(
@@ -126,7 +140,7 @@ export const SECURITY: DocSection = {
         'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `orchestrator.json`, `config.json` and `approvers.json`.',
         'It is kept in your own lilcaddie directory (`~/.lilcaddie/trusted.json`), by repository, and never in the repository.',
         '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `lilcaddie trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
-        '`trust` is human-only, like `approve`: it needs a terminal. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'
+        '`trust` is human-only, like `approve`: it needs a terminal, or the button of a dashboard you started at one. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'
       )
     ),
     topic(

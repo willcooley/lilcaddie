@@ -5,6 +5,7 @@ import {
   API,
   CHECKOUT_PARAM,
   SCREENSHOT_PARAM,
+  actedSchema,
   agentsSchema,
   applicationsSchema,
   fleetSchema,
@@ -16,6 +17,7 @@ import {
   teachSchema,
   usageSchema,
   workSchema,
+  type ActRequest,
   type AgentsView,
   type ApplicationsView,
   type FleetView,
@@ -55,8 +57,10 @@ export function screenshotAddress(runId: string, file: string): string {
   return `${API.screenshot}${encodeURIComponent(runId)}?${query.toString()}`;
 }
 
-async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
-  const response = await fetch(url, {headers: {accept: 'application/json'}});
+async function answered<T>(
+  response: Response,
+  schema: z.ZodType<T>
+): Promise<T> {
   const body: unknown = await response.json();
   if (!response.ok) {
     const refused = problemSchema.safeParse(body);
@@ -76,6 +80,29 @@ async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
   return parsed.data;
 }
 
+async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
+  return answered(
+    await fetch(url, {headers: {accept: 'application/json'}}),
+    schema
+  );
+}
+
+/** Asks the viewer to do what a button stands for; answers what it did. */
+export async function act(request: ActRequest): Promise<string> {
+  const acted = await answered(
+    await fetch(scoped(API.act), {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(request),
+    }),
+    actedSchema
+  );
+  return acted.said;
+}
+
 export interface Watched {
   readonly state: StateView | null;
   readonly records: RecordsView | null;
@@ -89,6 +116,8 @@ export interface Watched {
   readonly detail: RunDetailView | null;
   readonly problem: string | null;
   readonly connected: boolean;
+  /** Reads everything again now, after something was done from the page. */
+  readonly reread: () => void;
 }
 
 export function useWatched(selectedRun: string | null): Watched {
@@ -182,7 +211,13 @@ export function useWatched(selectedRun: string | null): Watched {
     };
   }, [refresh, refreshWide]);
 
+  const reread = useCallback((): void => {
+    void refresh();
+    void refreshWide();
+  }, [refresh, refreshWide]);
+
   return {
+    reread,
     state,
     records,
     teach,

@@ -204,7 +204,7 @@ export const SETUP: DocSection = {
         ].join('\n')
       ),
       text(
-        'The dashboard is a local, read-only page of the work: what is waiting on you, what is running, and what happened. To see several repositories together, put them on your list:'
+        'The dashboard is a local page of the work: what is waiting on you, what is running, and what happened. Started by you at a terminal, it has buttons to approve, reject, end a run and agree to definitions; `--read-only` leaves them off. To see several repositories together, put them on your list:'
       ),
       code(
         'sh',

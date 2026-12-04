@@ -41,6 +41,7 @@ function state(
   runs: readonly RunView[]
 ): StateView {
   return {
+    acting: {enabled: false, passphrase: false, trust: null},
     project: 'demo',
     now: '2026-11-29T12:00:00.000Z',
     head: 1,

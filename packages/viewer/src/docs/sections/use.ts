@@ -291,7 +291,7 @@ export const USE: DocSection = {
         ['`Esc`', 'Closes what is open']
       ),
       note(
-        'The dashboard only shows. Wherever a page asks you to do something, it gives the command as a terminal line with a Copy button: approving, rejecting, starting and ending are a person’s decisions, made at the command line. It listens on `127.0.0.1` only and answers nothing but reads.'
+        'Wherever a page asks you to do something, it gives the command as a terminal line with a Copy button. In a dashboard you started yourself at a terminal, four of them also have a button that does the same thing after asking you: approve, reject, end a run, and agree to definitions. Starting a run stays at the command line. The dashboard listens on `127.0.0.1` only. See [Buttons on the dashboard](#security-buttons).'
       )
     ),
     topic(

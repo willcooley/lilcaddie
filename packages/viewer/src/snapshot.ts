@@ -25,6 +25,7 @@ import {
 import {z} from 'zod';
 
 import type {
+  ActingView,
   ActivityView,
   DecisionView,
   PromptView,
@@ -207,13 +208,24 @@ function runView(engine: Engine, run: RunRow): RunView {
   };
 }
 
-export function stateView(engine: Engine, root: string): StateView {
+export const NOT_ACTING: ActingView = {
+  enabled: false,
+  passphrase: false,
+  trust: null,
+};
+
+export function stateView(
+  engine: Engine,
+  root: string,
+  acting: ActingView = NOT_ACTING
+): StateView {
   const cursor = engine.cursor();
   const runs = engine.runs(MAX_RUNS);
   const defined = engine.loopNames();
   const head = engine.ledgerHead();
   const loopOf = new Map(runs.map(run => [run.id as string, run.loop]));
   return {
+    acting,
     project: path.basename(root),
     now: nowIso(),
     head,

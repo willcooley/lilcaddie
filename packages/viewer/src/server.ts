@@ -17,17 +17,21 @@ import {
 import {
   LilCaddieError,
   errorChain,
+  agentEnvMarker,
   errorCode,
   isLilCaddieError,
   nowIso,
 } from '@lilcaddie/shared';
 
+import {actingView, perform, type ViewerActions} from './act.js';
 import {agentsView} from './agents.js';
 import {applicationsView, readableRoots} from './applications.js';
 import {
   API,
   CHECKOUT_PARAM,
   SCREENSHOT_PARAM,
+  actSchema,
+  type ActedView,
   type AgentsView,
   type ProblemView,
   type ReportView,
@@ -55,6 +59,10 @@ const KEY_BYTES = 32;
 const KEPT_COOKIE_SECONDS = 30 * 24 * 60 * 60;
 const MAX_HOSTS = 8;
 const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?$/;
+const MAX_ACT_BYTES = 16 * 1024;
+const JSON_TYPE = 'application/json';
+const NOT_ACTING_HERE =
+  'This viewer only shows: its buttons are off. Run the command the page gives you in a terminal, or start `lilcaddie view` yourself, at a terminal, on the machine the repository is on.';
 const NOT_THIS_VIEWER =
   'This viewer answers only a page opened from the address lilcaddie printed when it started, which carries its key. Open that address (run `lilcaddie view` again if you no longer have it).';
 
@@ -118,9 +126,16 @@ export interface ViewerOptions {
   readonly hosts?: readonly string[] | undefined;
   readonly key?: string | undefined;
   readonly assetsDir?: string | undefined;
+  /**
+   * Given only by a person who started the viewer at a terminal: its pages
+   * then offer buttons that act as that person. Left out, it only shows.
+   */
+  readonly actions?: ViewerActions | undefined;
 }
 
 export interface Viewer {
+  /** Whether its pages offer buttons that act. */
+  readonly acting: boolean;
   readonly url: string;
   readonly openUrl: string;
   readonly remoteUrls: readonly string[];
@@ -180,6 +195,37 @@ function problem(error: unknown): {status: number; body: ProblemView} {
   return {status, body: {error: errorChain(error)}};
 }
 
+function refusal(error: unknown): {status: number; body: ProblemView} {
+  if (!isLilCaddieError(error)) return problem(error);
+  const status = isLilCaddieError(error, 'E_NOT_FOUND')
+    ? 404
+    : isLilCaddieError(error, 'E_INVALID_INPUT')
+      ? 400
+      : isLilCaddieError(error, 'E_HUMAN_ONLY')
+        ? 403
+        : 409;
+  return {status, body: {error: errorChain(error)}};
+}
+
+function readBody(
+  request: http.IncomingMessage,
+  limit: number
+): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    request.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      // Past the limit the rest is read and dropped, so the answer arrives.
+      if (size <= limit) chunks.push(chunk);
+    });
+    request.on('end', () => {
+      resolve(size > limit ? null : Buffer.concat(chunks).toString('utf8'));
+    });
+    request.on('error', reject);
+  });
+}
+
 function reportView(engine: Engine): ReportView {
   const report = engine.report();
   return {
@@ -230,6 +276,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   const watchers = new Map<http.ServerResponse, string>();
   const lastHeads = new Map<string, number>();
   let allowedHosts: ReadonlySet<string> = new Set();
+  let ownHosts: ReadonlySet<string> = new Set();
 
   const readHead = (watched: string): number | null => {
     try {
@@ -277,6 +324,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     return view;
   };
 
+  const actions = agentEnvMarker() === undefined ? options.actions : undefined;
   const key = options.key ?? randomBytes(KEY_BYTES).toString('hex');
   const cookieLife =
     options.key === undefined ? '' : `; Max-Age=${KEPT_COOKIE_SECONDS}`;
@@ -291,6 +339,52 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     });
   };
 
+  const checkoutOf = (id: string | null): string =>
+    id === null || id === '' ? root : resolveCheckout(readableRoots(root), id);
+
+  const act = async (
+    request: http.IncomingMessage,
+    checkout: string | null
+  ): Promise<{status: number; body: ActedView | ProblemView}> => {
+    if (!carriesKey(request)) {
+      return {status: 401, body: {error: NOT_THIS_VIEWER}};
+    }
+    const host = (request.headers.host ?? '').toLowerCase();
+    if (actions === undefined || !ownHosts.has(host)) {
+      return {status: 403, body: {error: NOT_ACTING_HERE}};
+    }
+    if (request.headers.origin !== `http://${host}`) {
+      return {
+        status: 403,
+        body: {error: 'Only this viewer’s own page may ask it to act.'},
+      };
+    }
+    const type = (request.headers['content-type'] ?? '').split(';')[0];
+    if (type?.trim().toLowerCase() !== JSON_TYPE) {
+      return {status: 415, body: {error: 'A request to act is JSON.'}};
+    }
+    const raw = await readBody(request, MAX_ACT_BYTES);
+    if (raw === null) {
+      return {status: 413, body: {error: 'That request is too large.'}};
+    }
+    let given: unknown;
+    try {
+      given = JSON.parse(raw);
+    } catch {
+      return {status: 400, body: {error: 'That request is not JSON.'}};
+    }
+    const asked = actSchema.safeParse(given);
+    if (!asked.success) {
+      return {
+        status: 400,
+        body: {error: 'That is not a request this viewer knows how to act on.'},
+      };
+    }
+    const said = perform(checkoutOf(checkout), actions, asked.data);
+    kept.clear();
+    return {status: 200, body: {said}};
+  };
+
   const answer = (
     request: http.IncomingMessage,
     response: http.ServerResponse
@@ -301,18 +395,29 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       } satisfies ProblemView);
       return;
     }
-    if (request.method !== 'GET') {
-      response.setHeader('allow', 'GET');
-      sendJson(response, 405, {
-        error:
-          'The viewer is read-only. Use the lilcaddie command line to act.',
-      } satisfies ProblemView);
-      return;
-    }
     const {pathname, searchParams} = new URL(
       request.url ?? '/',
       `http://${HOST}`
     );
+    if (request.method === 'POST' && pathname === API.act) {
+      void act(request, searchParams.get(CHECKOUT_PARAM))
+        .then(({status, body}) => {
+          sendJson(response, status, body);
+        })
+        .catch((error: unknown) => {
+          const {status, body} = refusal(error);
+          sendJson(response, status, body);
+        });
+      return;
+    }
+    if (request.method !== 'GET') {
+      response.setHeader('allow', 'GET');
+      sendJson(response, 405, {
+        error:
+          'The viewer answers reads, and one kind of request that acts: a button on its own page. Use the lilcaddie command line to act.',
+      } satisfies ProblemView);
+      return;
+    }
     const offered = pathname === '/' ? searchParams.get(KEY_PARAM) : null;
     if (offered !== null) {
       if (!sameSecret(offered, key)) {
@@ -333,12 +438,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       sendJson(response, 401, {error: NOT_THIS_VIEWER} satisfies ProblemView);
       return;
     }
-    const asked = (): string => {
-      const id = searchParams.get(CHECKOUT_PARAM);
-      return id === null || id === ''
-        ? root
-        : resolveCheckout(readableRoots(root), id);
-    };
+    const asked = (): string => checkoutOf(searchParams.get(CHECKOUT_PARAM));
 
     const asset = Object.hasOwn(ASSETS, pathname)
       ? ASSETS[pathname]
@@ -442,7 +542,11 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
           response,
           200,
           pathname === API.state
-            ? stateView(session.engine, checkout)
+            ? stateView(
+                session.engine,
+                checkout,
+                actingView(checkout, actions !== undefined)
+              )
             : pathname === API.records
               ? recordsView(session.engine)
               : pathname === API.teach
@@ -523,14 +627,12 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
 
   const listening = (server.address() as AddressInfo).port;
   listeningOn = listening;
-  allowedHosts = new Set([
-    `${HOST}:${listening}`,
-    `localhost:${listening}`,
-    ...hosts,
-  ]);
+  ownHosts = new Set([`${HOST}:${listening}`, `localhost:${listening}`]);
+  allowedHosts = new Set([...ownHosts, ...hosts]);
   let closed = false;
   const url = `http://${HOST}:${listening}/`;
   return {
+    acting: actions !== undefined,
     url,
     openUrl: `${url}?${KEY_PARAM}=${key}`,
     remoteUrls: hosts.map(
