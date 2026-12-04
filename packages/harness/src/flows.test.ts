@@ -347,6 +347,7 @@ describe('the flows lilcaddie ships', () => {
       'mutation-score',
       'output-equals',
       'security-scan',
+      'slop-score',
       'tasks-done',
       'tests-run',
       'tune-baseline',
