@@ -4,6 +4,7 @@ export * from './config.js';
 export * from './context_file.js';
 export * from './detect.js';
 export * from './flows.js';
+export * from './git_claim.js';
 export * from './hook_server.js';
 export * from './hooks.js';
 export * from './install.js';

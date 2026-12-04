@@ -47,6 +47,7 @@ export const EVENT_KINDS = [
   'files.released',
   'guard.would-refuse',
   'run.imported',
+  'run.attached',
   'artifact.rendered',
   'cursor.moved',
   'lease.acquired',

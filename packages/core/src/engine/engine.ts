@@ -44,6 +44,8 @@ import {
   type FrozenCase,
   type GateCounts,
 } from './cases.js';
+import {attachRun, type AttachedRun} from './attach.js';
+import {verifyClaims, type ClaimsReport} from './claims.js';
 import {
   exportBundle,
   verifyBundle,
@@ -401,6 +403,14 @@ export class Engine {
 
   verifyBundle(bundle: RunBundle): BundleVerdict {
     return verifyBundle(bundle, this.ctx.approvers);
+  }
+
+  attachRun(runId: RunId): AttachedRun {
+    return attachRun(this.ctx, runId);
+  }
+
+  verifyClaims(range: string): ClaimsReport {
+    return verifyClaims(this.ctx, range);
   }
 
   importBundle(bundle: RunBundle): BundleVerdict {

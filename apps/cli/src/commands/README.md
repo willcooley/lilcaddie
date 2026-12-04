@@ -20,7 +20,8 @@ option parsing and the activity record all work from that table.
 | `away.ts`     | `away`: check, start the viewer for a phone and keep watch; `notify test`. What `doctor --away` looks at is in `readiness.ts`                                                                  |
 | `brief.ts`    | `brief`: what needs a person, what is running and what ended since the last brief, in a few lines                                                                                              |
 | `gate.ts`     | `gate test`: try a custom gate on its cases, without a run; `rehearse`: judge a phase's gates in a record that is thrown away                                                                  |
-| `bundle.ts`   | `bundle export`, `bundle verify`, `bundle import`, `case freeze`, `case replay`                                                                                                                |
+| `bundle.ts`   | `bundle export`, `bundle verify`, `bundle import`, `bundle attach`, `bundle check`, `case freeze`, `case replay`                                                                               |
+| `claim.ts`    | `claim on`, `claim off`: git's own step that names the live run in each commit's message. `claim add`, which that step runs                                                                    |
 | `drive.ts`    | `drive`: the driver's rounds, inside the sandbox; what it and `run` both take. `run` itself, which starts the sandbox, is in `sandbox.ts`                                                      |
 | `ci.ts`       | `ci`: judge a checkout in a CI job, by the base branch's definitions                                                                                                                           |
 | `tune.ts`     | `tune report`: how phases came out, beside what the agent was shown; `tune replay`: a frozen case done again on a throwaway copy; `tune apply`: a candidate that won, put in place by a person |

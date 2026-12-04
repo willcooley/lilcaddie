@@ -40,6 +40,7 @@ export const JSON_KINDS = [
   'rehearsal',
   'replay',
   'tune-replay',
+  'bundle-check',
   'error',
 ] as const;
 export type JsonKind = (typeof JSON_KINDS)[number];

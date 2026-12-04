@@ -251,6 +251,22 @@ export const COMMANDS: DocSection = {
           'Records here, as one event, that a bundle that holds was shown. `lilcaddie work done <work-id> --bundle <file>` closes work on one whose run completed',
         ],
         [
+          '`lilcaddie claim on [--command <command>]` / `lilcaddie claim off`',
+          '**Human only.** Makes each commit made while a run is live name that run, with the line `LilCaddie-Run: <run-id>` in its message, through git’s own `prepare-commit-msg` step; `off` takes it out. A step already there is kept and still runs first',
+        ],
+        [
+          '`lilcaddie claim add <message-file>`',
+          'What git’s step runs for each commit. Adds the line for the live run, does nothing without one, and always exits 0',
+        ],
+        [
+          '`lilcaddie bundle attach <run-id>`',
+          '**Human only.** Keeps a completed run’s record in the repository’s history under `refs/lilcaddie/runs/<run-id>`, naming the commits made since the run started. No branch is changed and nothing is pushed',
+        ],
+        [
+          '`lilcaddie bundle check <range> [--strict]`',
+          'For each commit in the range that claims a run: `verified`, `missing`, `invalid` or `unnamed`. Exit `2` on missing or invalid, and on unnamed with `--strict`. Changes nothing',
+        ],
+        [
           '`lilcaddie case freeze <run-id>`',
           'Keeps a completed run as a case in `.lilcaddie/cases/`: its goal, the loop that judged it, and how each gate came out',
         ],
