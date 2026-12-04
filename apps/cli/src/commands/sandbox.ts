@@ -1468,8 +1468,8 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         (await builtImage(program, text(args, 'image'))) ??
         sandboxImage(text(args, 'image'));
       const code = await new Promise<number>((resolve, reject) => {
-        // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
         const child = spawn(
+          // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
           located,
           [
             'image',

@@ -69,6 +69,8 @@ export function gitHere(root: string, args: readonly string[]): string | null {
   const filters = filterOverrides(root);
   if (filters === null) return null;
   const result = spawnSync(
+    // git by a fixed name, its arguments a list, no shell.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     program,
     [...SAFE_GIT_OPTIONS, ...filters, ...args],
     {
@@ -363,6 +365,8 @@ export function addWorktree(
     return {ok: false, problem: 'git could not be run safely here.'};
   }
   const result = spawnSync(
+    // git by a fixed name, its arguments a list, no shell.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     program,
     [
       ...SAFE_GIT_OPTIONS,

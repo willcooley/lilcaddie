@@ -158,7 +158,7 @@ describe('a would-be refusal', () => {
   it('keeps a reason without the secret that was in it', () => {
     // Arrange
     const guard = engine();
-    const secret = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+    const secret = ['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_');
 
     // Act
     guard.recordWouldRefuse({

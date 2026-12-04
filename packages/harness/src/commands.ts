@@ -161,6 +161,8 @@ function git(
     return {ok: false, stdout: '', stderr: 'git is not installed'};
   }
   const result = spawnSync(
+    // git by a fixed name, its arguments a list, no shell.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     program,
     ['-c', 'protocol.ext.allow=never', '-C', directory, ...args],
     {

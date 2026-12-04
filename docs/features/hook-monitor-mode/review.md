@@ -33,10 +33,21 @@ Pass 1: every criterion AC-1 to AC-20 has code that delivers it, and each was
 followed in the code. The search the plan audit asked for (F-3) was done: no
 shipped skill, command or flow tells an agent to edit `config.json`.
 
+This is now the third visit. The security review returned the work for two
+scanner findings in test files, and suppressed ten others; the changes since
+the second visit were read as a diff (14 files, 37 lines added, 2 removed):
+a scanner directive with a one-line reason at ten places in files outside the
+feature, one directive moved two lines down in
+`apps/cli/src/commands/sandbox.ts`, the made-up token of one test joined from
+two parts, and a directive in `packages/shared/src/theme.test.ts`. Each
+"no shell" reason was checked: none of the five files passes `shell` to the
+call it annotates. No behaviour changed; `pnpm verify` exits 0 and all three
+scanners exit 0.
+
 ## Findings
 
 Findings R-1 to R-8 were raised on the first visit and are closed; each row
-says what was checked on this one. R-9 to R-13 are open and Minor.
+says what was checked on this one. R-9 to R-14 are open and Minor.
 
 | ID   | Severity                      | Where                                                                            | Problem                                                                                                                                                                                                                                                                        | Recommendation                                                                                      |
 | ---- | ----------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
@@ -53,7 +64,8 @@ says what was checked on this one. R-9 to R-13 are open and Minor.
 | R-11 | Minor                         | `packages/harness/src/hooks.ts:837`                                              | When keeping the would-be refusal fails, the hook's existing `catch` lets the call through and records the failure; that path is tested for other failures, not for this one.                                                                                                  | No change.                                                                                          |
 | R-12 | Minor                         | `apps/cli/src/commands/guard.ts:16`                                              | `--hours soon` is answered "NaN is not a number of hours to list would-be refusals for", which names `NaN` and not what was typed. The hint beside it is right.                                                                                                                | Leave, or have `checkedHours` take the text that was typed; not worth a second message.             |
 | R-13 | Minor                         | `packages/core/src/guard/would_refuse.ts:6`                                      | The `guard` folder imports `checkedHours` from the `engine` folder, and the engine imports the `guard` folder. Other folders of `core` do the same (`work` and `engine`), so it follows the surroundings; it is noted because the limit on hours now lives in a report's file. | Leave; move `checkedHours` and `MAX_REPORT_HOURS` to a file of their own if a third caller appears. |
+| R-14 | Minor                         | `apps/cli/src/commands/sandbox.ts:1472`                                          | The directive that was moved has no reason beside it, where the ten added on this visit each have one. The four older directives in the repository have none either.                                                                                                           | Leave: it matches the older ones. Add reasons to all of them together if the owner wants them.      |
 
 ## Verdict
 
-approve: no Critical or Important finding is open; the six Important findings of the first visit are fixed and were checked in the code, and five Minor ones are noted.
+approve: no Critical or Important finding is open; the six Important findings of the first visit are fixed and were checked in the code, and six Minor ones are noted.
