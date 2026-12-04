@@ -65,6 +65,8 @@ export function readWorktrunk(root: string): Map<string, Forge> | null {
   for (const name of PROGRAMS) {
     const program = resolveProgram(name, root);
     if (program === null) continue;
+    // One of PROGRAMS by name, fixed arguments, no shell.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     const result = spawnSync(program, ['list', '--format=json'], {
       cwd: root,
       encoding: 'utf8',

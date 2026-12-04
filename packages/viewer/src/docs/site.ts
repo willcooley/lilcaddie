@@ -354,6 +354,8 @@ export function renderSiteDocs(sections: readonly DocSection[]): string {
 <meta name="color-scheme" content="light dark" />
 <link rel="preload" href="fonts/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/overpass-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
+<!-- The icon is in the page itself: there is no file to check. -->
+<!-- nosemgrep: html.security.audit.missing-integrity.missing-integrity -->
 <link rel="icon" href="${ICON}" />
 <style>
 ${FONT_FACES}

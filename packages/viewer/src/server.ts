@@ -10,7 +10,9 @@ import {
   findProjectRoot,
   hubHealth,
   openProject,
+  listGitWorktrees,
   openRecord,
+  resolveStoreFile,
   recentMessages,
   type Engine,
 } from '@lilcaddie/core';
@@ -23,7 +25,8 @@ import {
 } from '@lilcaddie/shared';
 
 import {agentsView} from './agents.js';
-import {applicationsView, readableRoots} from './applications.js';
+import {applicationsView, canonical, readableRoots} from './applications.js';
+import {liveRunsOf} from './live_runs.js';
 import {
   API,
   CHECKOUT_PARAM,
@@ -38,7 +41,7 @@ import {teachView} from './teach.js';
 import {usageView} from './usage.js';
 import {VIEWER_KEY_PATTERN} from './key.js';
 import {readScreenshot} from './visuals.js';
-import {resolveCheckout, workView} from './work.js';
+import {keptCheckouts, resolveCheckout, workView} from './work.js';
 import {readWorktrunk} from './worktrunk.js';
 
 export const DEFAULT_PORT = 4747;
@@ -47,6 +50,9 @@ const POLL_MS = 1_000;
 const KEEPALIVE_MS = 20_000;
 const AGENT_MESSAGES = 300;
 const MAX_WATCHERS = 32;
+const WIDE_POLL_MS = 3_000;
+const WIDE_LIST_MS = 9_000;
+const MAX_WATCHED_CHECKOUTS = 50;
 const HEADERS_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const API_PREFIX = '/api/';
@@ -244,11 +250,108 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     }
   };
 
+  const hasRecord = (tree: string): boolean => {
+    try {
+      return fs.existsSync(resolveStoreFile(tree));
+    } catch {
+      // Not a project any more: nothing to watch there.
+      return false;
+    }
+  };
+
+  // Every checkout, across the applications: a run going in any of them belongs on the first page.
+  // It asks git and the disk only, where the applications view opens every record: this runs while the server waits.
+  // A checkout with no record yet is kept apart: one made a moment ago gets its record when its run starts.
+  const listCheckouts = (): {
+    readonly recorded: string[];
+    readonly unrecorded: string[];
+    readonly mains: string[];
+  } => {
+    const recorded: string[] = [];
+    const unrecorded: string[] = [];
+    const mains: string[] = [];
+    for (const application of readableRoots(root)) {
+      if (!fs.existsSync(application)) continue;
+      const listed = listGitWorktrees(application);
+      const main = listed?.find(tree => tree.main)?.path;
+      if (main !== undefined) mains.push(main);
+      const trees = listed
+        ?.filter(tree => !tree.prunable)
+        .map(tree => tree.path) ?? [application];
+      for (const tree of trees) {
+        const into = hasRecord(tree) ? recorded : unrecorded;
+        if (into.length < MAX_WATCHED_CHECKOUTS) into.push(tree);
+      }
+    }
+    return {recorded, unrecorded, mains};
+  };
+
+  // When git last added or took away a worktree of each repository: its own folder of them changes then.
+  const worktreesStamp = (mains: readonly string[]): string =>
+    mains
+      .map(main => {
+        try {
+          return fs.statSync(path.join(main, '.git', 'worktrees')).mtimeMs;
+        } catch {
+          return 0;
+        }
+      })
+      .join(',');
+
+  let wideCheckouts: readonly string[] = [];
+  let wideUnrecorded: readonly string[] = [];
+  let wideMains: readonly string[] = [];
+  let wideStamp = '';
+  let wideListedAt = 0;
+  let wideReadAt = 0;
+  let wideHeads: ReadonlyMap<string, number | null> | null = null;
+
+  // The checkouts whose record moved, appeared or went since the last look, each named as `canonical` names it.
+  const movedCheckouts = (now: number): readonly string[] => {
+    if (now - wideReadAt < WIDE_POLL_MS) return [];
+    wideReadAt = now;
+    if (
+      now - wideListedAt >= WIDE_LIST_MS ||
+      wideHeads === null ||
+      worktreesStamp(wideMains) !== wideStamp
+    ) {
+      wideListedAt = now;
+      const listed = listCheckouts();
+      wideCheckouts = listed.recorded;
+      wideUnrecorded = listed.unrecorded;
+      wideMains = listed.mains;
+      wideStamp = worktreesStamp(wideMains);
+    } else {
+      const arrived = wideUnrecorded.filter(hasRecord);
+      if (arrived.length > 0) {
+        wideCheckouts = [...wideCheckouts, ...arrived].slice(
+          0,
+          MAX_WATCHED_CHECKOUTS
+        );
+        wideUnrecorded = wideUnrecorded.filter(tree => !arrived.includes(tree));
+      }
+    }
+    const heads = new Map(
+      wideCheckouts.map(checkout => [canonical(checkout), readHead(checkout)])
+    );
+    const before = wideHeads;
+    wideHeads = heads;
+    if (before === null) return [];
+    return [
+      ...[...heads]
+        .filter(([checkout, head]) => before.get(checkout) !== head)
+        .map(([checkout]) => checkout),
+      ...[...before.keys()].filter(checkout => !heads.has(checkout)),
+    ];
+  };
+
   const poll = setInterval(() => {
+    let changed = false;
     for (const watched of new Set(watchers.values())) {
       const head = readHead(watched);
       if (head === null || head === lastHeads.get(watched)) continue;
       lastHeads.set(watched, head);
+      changed = true;
       for (const [watcher, checkout] of watchers) {
         if (checkout !== watched) continue;
         watcher.write(`event: change\ndata: ${JSON.stringify({head})}\n\n`);
@@ -257,6 +360,22 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     for (const watched of lastHeads.keys()) {
       if (![...watchers.values()].includes(watched)) lastHeads.delete(watched);
     }
+    if (watchers.size === 0) {
+      wideHeads = null;
+      return;
+    }
+    const moved = movedCheckouts(Date.parse(nowIso()));
+    if (moved.length > 0) {
+      changed = true;
+      for (const [watcher, checkout] of watchers) {
+        // Its own checkout's change was announced to it above, by the watcher that looks each second.
+        const own = canonical(checkout);
+        if (moved.every(elsewhere => elsewhere === own)) continue;
+        const head = lastHeads.get(checkout) ?? 0;
+        watcher.write(`event: change\ndata: ${JSON.stringify({head})}\n\n`);
+      }
+    }
+    if (changed) kept.clear();
   }, POLL_MS);
   const keepalive = setInterval(() => {
     for (const watcher of watchers.keys()) watcher.write(': still here\n\n');
@@ -265,6 +384,8 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   keepalive.unref();
 
   const kept = new Map<string, {readonly at: number; readonly view: unknown}>();
+  // Kept across changes, where `lately` forgets everything: a change in one checkout has only that one read again.
+  const keptWork = keptCheckouts();
   const lately = <T>(key: string, work: () => T): T => {
     const now = Date.parse(nowIso());
     const found = kept.get(key);
@@ -380,7 +501,20 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
         response,
         200,
         lately(`work:${checkout}`, () =>
-          workView(checkout, checkout, readWorktrunk(checkout), root)
+          workView(checkout, checkout, readWorktrunk(checkout), root, keptWork)
+        )
+      );
+      return;
+    }
+
+    if (pathname === API.live) {
+      sendJson(
+        response,
+        200,
+        lately('live', () =>
+          liveRunsOf(
+            lately('applications', () => applicationsView(root, keptWork))
+          )
         )
       );
       return;
@@ -390,7 +524,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       sendJson(
         response,
         200,
-        lately('applications', () => applicationsView(root))
+        lately('applications', () => applicationsView(root, keptWork))
       );
       return;
     }

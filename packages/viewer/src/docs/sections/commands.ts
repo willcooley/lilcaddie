@@ -112,8 +112,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie start <loop> [--goal <text>] [--force]`',
-          'Starts a loop. `--force` aborts a live run first',
+          '`lilcaddie start <loop> [--goal <text>] [--force] [--worktree <name>]`',
+          'Starts a loop. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions. Only a person may make one',
         ],
         [
           '`lilcaddie check`',

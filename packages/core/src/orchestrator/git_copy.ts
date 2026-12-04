@@ -72,6 +72,8 @@ function git(
   if (program === null) {
     return {ok: false, out: '', err: 'git was not found on the PATH.'};
   }
+  // git by a fixed name, its arguments a list, no shell.
+  // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
   const result = spawnSync(program, [...SAFE_GIT_OPTIONS, ...extra, ...args], {
     cwd,
     encoding: 'utf8',

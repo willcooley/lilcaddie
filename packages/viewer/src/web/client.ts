@@ -8,6 +8,7 @@ import {
   agentsSchema,
   applicationsSchema,
   fleetSchema,
+  liveRunsSchema,
   problemSchema,
   recordsSchema,
   reportSchema,
@@ -19,6 +20,7 @@ import {
   type AgentsView,
   type ApplicationsView,
   type FleetView,
+  type LiveRunsView,
   type RecordsView,
   type ReportView,
   type RunDetailView,
@@ -82,6 +84,7 @@ export interface Watched {
   readonly teach: TeachView | null;
   readonly agents: AgentsView | null;
   readonly applications: ApplicationsView | null;
+  readonly live: LiveRunsView | null;
   readonly work: WorkView | null;
   readonly usage: UsageView | null;
   readonly fleet: FleetView | null;
@@ -100,6 +103,7 @@ export function useWatched(selectedRun: string | null): Watched {
   const [applications, setApplications] = useState<ApplicationsView | null>(
     null
   );
+  const [live, setLive] = useState<LiveRunsView | null>(null);
   const [usage, setUsage] = useState<UsageView | null>(null);
   const [fleet, setFleet] = useState<FleetView | null>(null);
   const [report, setReport] = useState<ReportView | null>(null);
@@ -138,6 +142,8 @@ export function useWatched(selectedRun: string | null): Watched {
 
   const refreshWide = useCallback(async (): Promise<void> => {
     try {
+      // Asked for first and shown as soon as it answers: the heavier views below are not waited for.
+      const liveShown = read(API.live, liveRunsSchema).then(setLive);
       const [nextWork, nextApplications, nextUsage, nextFleet, nextReport] =
         await Promise.all([
           read(scoped(API.work), workSchema),
@@ -145,6 +151,7 @@ export function useWatched(selectedRun: string | null): Watched {
           read(API.usage, usageSchema),
           read(API.fleet, fleetSchema),
           read(scoped(API.report), reportSchema),
+          liveShown,
         ]);
       setWork(nextWork);
       setReport(nextReport);
@@ -189,6 +196,7 @@ export function useWatched(selectedRun: string | null): Watched {
     agents,
     work,
     applications,
+    live,
     usage,
     fleet,
     report,

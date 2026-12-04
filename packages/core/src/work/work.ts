@@ -24,7 +24,7 @@ import {
 } from '../store/schema.js';
 import type {Conn, Tx} from '../store/store.js';
 
-const MAX_GOAL_CHARS = 2_000;
+export const MAX_GOAL_CHARS = 2_000;
 const MAX_NOTE_CHARS = 500;
 const MAX_CLAIMANT_CHARS = 120;
 const MAX_DEPENDENCIES = 20;
