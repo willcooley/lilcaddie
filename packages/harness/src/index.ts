@@ -11,6 +11,7 @@ export * from './install_mcp.js';
 export * from './driver.js';
 export * from './opencode_plugin.js';
 export * from './sandbox.js';
+export * from './sandbox_disk.js';
 export * from './scope.js';
 export * from './sync.js';
 export * from './tokens.js';

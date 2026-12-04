@@ -18,6 +18,9 @@ import {
   hookConfig,
   installedHookCommand,
   mcpEntry,
+  readSandboxCopies,
+  sandboxCopiesDirectory,
+  shownBytes,
   shownPath,
   type InstallScope,
 } from '@lilcaddie/harness';
@@ -258,6 +261,19 @@ function harnessFindings(root: string): Finding[] {
   });
 }
 
+function sandboxDiskFindings(): Finding[] {
+  const copies = readSandboxCopies();
+  if (copies.length === 0) return [];
+  const bytes = copies.reduce((sum, copy) => sum + copy.bytes, 0);
+  return [
+    {
+      verdict: 'note',
+      text: `${copies.length} copy(ies) of sandbox runs are kept in ${sandboxCopiesDirectory()} (${shownBytes(bytes)}): each is a run whose work was not brought back, or that did not end.`,
+      fix: 'lilcaddie sandbox usage  (what the sandbox takes on this disk; `lilcaddie sandbox clear` lists what a person can remove)',
+    },
+  ];
+}
+
 interface Examination {
   readonly findings: readonly Finding[];
   readonly guardMode: GuardMode | null;
@@ -311,6 +327,7 @@ function examine(io: CliIo, away: boolean): Examination {
     });
   }
   findings.push(...harnessFindings(root));
+  findings.push(...sandboxDiskFindings());
   if (away) findings.push(...awayFindings(root));
   return {findings, guardMode};
 }

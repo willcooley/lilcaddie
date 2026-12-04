@@ -163,6 +163,14 @@ Known rough edges:
   user's settings instead are not looked at, and the message then says
   `lilcaddie`; where that is not on the agent's PATH, the agent has to work
   out the command or use the `evidence_observe` tool.
+- What the sandbox takes on disk can be seen (`lilcaddie sandbox usage`) and
+  what old runs left can be removed by a person (`lilcaddie sandbox clear`,
+  2026-12-03). `usage` was run against Docker Desktop on Windows.
+  **`clear` has not removed anything from a real Docker**: it refuses where
+  nobody is at a terminal, so only its tests have run it. Not built: a run
+  cleaning up after a `lilcaddie` that died (the cause of the leftover
+  containers), `--json`, the sizes in the viewer, a limit on the build cache
+  set at build time, and sizes for `sandbox/…` branches.
 - The sandbox (`lilcaddie sandbox build`, `lilcaddie sandbox run`) was built and
   run once, on Docker Desktop on Windows (2026-11-29; `ARCHITECTURE.md` §9
   lists what was checked). Claude Code has since worked inside it (above);

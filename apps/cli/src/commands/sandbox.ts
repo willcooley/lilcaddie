@@ -29,7 +29,10 @@ import {
 } from '@lilcaddie/core';
 import {
   SANDBOX_ENV_ALLOWED,
+  SANDBOX_EGRESS_PREFIX,
   SANDBOX_HELPER_LABEL,
+  SANDBOX_PROXY_PREFIX,
+  SANDBOX_RUN_PREFIX,
   SANDBOX_HELPER_PORT,
   adoptRepositoryRecord,
   askHookServer,
@@ -130,7 +133,7 @@ import {
   type DriveSettings,
 } from './drive.js';
 
-function dockerProgram(args: Parsed): string {
+export function dockerProgram(args: Parsed): string {
   const program = text(args, 'docker') ?? 'docker';
   if (program === '' || program.startsWith('-')) {
     throw new UsageError(
@@ -289,13 +292,13 @@ function runOptions(io: CliIo, args: Parsed): SandboxRunOptions {
   };
 }
 
-interface DockerEnded {
+export interface DockerEnded {
   readonly code: number;
   readonly out: string;
   readonly err: string;
 }
 
-function dockerQuietly(
+export function dockerQuietly(
   dockerArgs: readonly string[],
   output: 'inherit' | 'collect',
   input?: string,
@@ -424,8 +427,8 @@ async function withEgress<T>(
   work: (egress: SandboxEgress) => Promise<T>
 ): Promise<T> {
   const egress: SandboxEgress = {
-    network: `lilcaddie-egress-${tag}`,
-    proxy: `lilcaddie-proxy-${tag}`,
+    network: `${SANDBOX_EGRESS_PREFIX}${tag}`,
+    proxy: `${SANDBOX_PROXY_PREFIX}${tag}`,
   };
   const quietly = (dockerArgs: readonly string[]): Promise<DockerEnded> =>
     dockerQuietly(dockerArgs, 'collect', '', undefined, program);
@@ -482,7 +485,7 @@ async function runSupervised(
   record: string
 ): Promise<number> {
   const tag = stamp().toLowerCase();
-  const name = `lilcaddie-run-${tag}`;
+  const name = `${SANDBOX_RUN_PREFIX}${tag}`;
   const quietly = (dockerArgs: readonly string[]): Promise<DockerEnded> =>
     dockerQuietly(dockerArgs, 'collect', '', undefined, program);
   const run = async (egress?: SandboxEgress): Promise<number> => {
@@ -581,7 +584,10 @@ function sayTaken(io: CliIo, copy: RepositoryCopy, taken: TakenBranch): void {
 // Stands in for the proxy a run on the network "allow" is given, where options are only being checked.
 function checkedEgress(options: SandboxRunOptions): SandboxEgress | undefined {
   return options.network === 'allow'
-    ? {network: 'lilcaddie-egress-check', proxy: 'lilcaddie-proxy-check'}
+    ? {
+        network: `${SANDBOX_EGRESS_PREFIX}check`,
+        proxy: `${SANDBOX_PROXY_PREFIX}check`,
+      }
     : undefined;
 }
 
