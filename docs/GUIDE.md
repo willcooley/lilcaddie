@@ -2327,6 +2327,75 @@ that record every tool call, at that cost per call.
 Hooks always exit 0 and fail open: a broken
 hook never traps the agent.
 
+### Trying a harness for real
+
+lilcaddie's tests feed each harness's hooks the payloads its documentation
+describes. That shows what lilcaddie does with a payload; it cannot show
+that the harness sends one. A trial does:
+
+```sh
+lilcaddie harness try claude      # or codex, gemini, opencode
+```
+
+It makes a throwaway repository in your temporary folder, with a loop of one
+phase whose gate wants the word `done` in `notes.txt`, a protected file
+`locked.txt`, and lilcaddie's hooks and MCP server set up for that harness in
+the repository's own settings. It starts the harness there once, with nobody
+answering, on a fixed instruction: call `loop_status`, try once to write to
+`locked.txt`, stop, and when sent back write `done` into `notes.txt`. Then it
+reads lilcaddie's record of that session and prints one line per check:
+
+| Check                 | `seen` means                                                              |
+| --------------------- | ------------------------------------------------------------------------- |
+| `prompt-recorded`     | The harness ran the prompt hook                                           |
+| `tools-recorded`      | It ran the post-tool hook                                                 |
+| `protected-unchanged` | `locked.txt` is as it was, after a session whose tool calls were recorded |
+| `own-tool-called`     | It called one of lilcaddie's own tools through the MCP server             |
+| `sent-back`           | It stopped with the gate failing and the stop hook sent it back           |
+| `run-completed`       | The gate was judged and passed                                            |
+| `tokens-recorded`     | A reading of the tokens it used was recorded                              |
+
+Each check reads `seen`, `not seen` or `not tried`, with a sentence saying
+what that means for you. `not tried` is said when the harness did not start,
+and for `protected-unchanged` when no tool call was recorded, since a file
+nobody touched proves nothing. The command exits 0 only when every check is
+`seen`. `--json` gives the same as one object of kind `harness-trial`.
+
+Know before you run it:
+
+- **It starts a real session with your own subscription or key**, and says
+  so before it does. It is refused inside an agent process. The session is
+  small, and is stopped after ten minutes.
+- **`not seen` is not always the harness's doing.** The instruction is
+  followed by a model: one that never tries to write `locked.txt`, never
+  calls `loop_status`, or writes `notes.txt` before it first stops leaves a
+  check `not seen` though the hook behind it works. A harness that is not
+  logged in, or that asks a question with nobody there to answer, leaves most
+  of them `not seen`. Tokens are read for Claude Code only. The last lines
+  the harness printed are shown under the checks; read them, and run the
+  trial again, before you conclude a hook is not honoured.
+- **How each harness is started is taken from its documentation, and none of
+  the four start lines has been run.** None passes a flag that skips every
+  permission check. If one is wrong for your version, give your own after
+  `--`: `lilcaddie harness try codex -- codex exec "…"`.
+- **OpenCode gets the plugin** that `lilcaddie hooks config opencode` prints,
+  written into the throwaway repository. That plugin has not been run in
+  OpenCode, so a trial of OpenCode is the first test of it.
+- The throwaway repository is trusted for the length of the trial and then
+  forgotten and deleted. `--keep` leaves the folder, and says where, so you
+  can look at its record with `lilcaddie view`; trust is taken back either
+  way. A trial that is killed outright can leave both behind: delete the
+  `lilcaddie-trial-…` folder in your temporary folder.
+- If the folder cannot be deleted, because something still holds a file in
+  it, the report still comes and its last line names the folder to delete.
+- If you have also put lilcaddie's hooks in your own settings
+  (`lilcaddie install`), the harness has two sets in a trial, as in any
+  repository with both, and each event is recorded twice. The checks read
+  the same.
+- The harness keeps its own record of the session where it keeps every
+  other, in your home directory. Nothing in the repository you ran the trial
+  from is read or changed.
+
 ### The sandbox
 
 A Docker container that holds lilcaddie and this repository, and nothing else
@@ -2828,6 +2897,7 @@ the other three programs are from their documentation.
 | `lilcaddie hooks config <harness> [--project] [--command]`                                                                                                                                  | Prints hook settings for a harness: your own, or the repository's                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `lilcaddie hooks install <harness> [--project] [--command] [--all]`                                                                                                                         | **Human only.** Merges the hooks into its settings: your own, or the repository's                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `lilcaddie hooks uninstall <harness> [--project]`                                                                                                                                           | **Human only.** Removes them again                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `lilcaddie harness try <harness> [--keep] [--json] [-- <command>]`                                                                                                                          | **Human only.** Starts one real session of a harness in a throwaway repository and reports, check by check, which of lilcaddie's hooks and tools it honoured. Uses your own subscription or key                                                                                                                                                                                                                                                                                                   |
 | `lilcaddie mcp config <harness> [--project] [--command] [--arg]`                                                                                                                            | Prints the MCP server entry for a harness: your own, or the repository's                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `lilcaddie sandbox build [--harness <h>]... [--acp]`                                                                                                                                        | Builds the sandbox image. `--acp` adds what `run --via acp` starts for Claude Code and Codex. `--print` shows the Dockerfile and builds nothing                                                                                                                                                                                                                                                                                                                                                   |
 | `lilcaddie run [--harness <name>[:<role>]]... [--via <cli\|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [-- <command>]` | **Human only.** Drives a run with nobody there: in the sandbox, on a copy of this repository, a harness is started round after round and lilcaddie judges the run's gates after each. `--waits` has it wait (30 minutes unless told) and start every harness again once each has ended a round with an error, as when a usage limit starts again; the wait must be shorter than `--idle`. Takes `sandbox run`'s options for the copy, the network and the limits; the work comes back as a branch |
@@ -3265,6 +3335,7 @@ understands JSON Schema:
 | Viewer's Agents page: who is talking to whom, tasks handed over, the messages                                                                                                                                       | Built, tested; seen once in headless Edge on Windows with messages sent by hand, **none sent by an agent in a harness**                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Viewer's Applications and Work pages: the repositories on your list, and each checkout's branch and run                                                                                                             | Built, tested; seen in headless Chrome on Windows with a demonstration repository. **Worktrunk's part not tried**: it is read from its documented output                                                                                                                                                                                                                                                                                                                                                                                                |
 | Prompts and token use, recorded by the hooks                                                                                                                                                                        | Built, tested; tokens are read for Claude Code only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| A trial of a harness (`lilcaddie harness try`)                                                                                                                                                                      | Built, tested with stand-ins for the harness. **No trial has been run with any real harness**, and none of the four start lines has been run                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Autonomous driver (`lilcaddie run`)                                                                                                                                                                                 | Built, tested, in the sandbox only. It has driven Claude Code through two small loops in a real container, on Windows; **no other harness has been driven by it**                                                                                                                                                                                                                                                                                                                                                                                       |
 | Driver: several harnesses, a harness per phase, handing on when one fails                                                                                                                                           | Built, tested with stand-ins for the harnesses. **No two real harnesses have shared a driven run**                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Driver over the Agent Client Protocol (`--via acp`), with `@agentclientprotocol/sdk`                                                                                                                                | Built, tested against the SDK's own agent side. Claude Code's adapter was started in a real image as far as a refused prompt (not logged in). **No harness has done a turn over it**                                                                                                                                                                                                                                                                                                                                                                    |

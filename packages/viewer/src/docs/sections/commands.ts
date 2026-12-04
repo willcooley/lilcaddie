@@ -491,6 +491,10 @@ export const COMMANDS: DocSection = {
           '**Human only.** Removes exactly what `hooks install` added',
         ],
         [
+          '`lilcaddie harness try <harness> [--keep] [-- <command>]`',
+          '**Human only.** Starts one real session of a harness in a throwaway repository and reports, check by check, which of lilcaddie’s hooks and tools it honoured. It uses your own subscription or key, and no trial has been run with a real harness yet',
+        ],
+        [
           '`lilcaddie statusline install`',
           '**Human only.** Makes `lilcaddie statusline` Claude Code’s status line, in your own settings (`--project`: this repository’s). It is the only thing Claude Code tells how much of a subscription’s 5-hour and weekly limits is used; Claude Code then runs it with its status on stdin, and it keeps the limits in `~/.lilcaddie/limits.jsonl` for the dashboard to draw. A status line of your own is left alone',
         ]
