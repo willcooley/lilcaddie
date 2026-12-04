@@ -1,4 +1,5 @@
 import {isIdOf, oneLine, parseId, type RunId} from '@lilcaddie/shared';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   APPROVERS_FILE,
@@ -57,8 +58,18 @@ function sayWhatIsApproved(
   const held =
     named.id === run?.id && phase !== null ? `, at phase "${phase.id}"` : '';
   io.out(
-    `Approving run ${named.id} of "${named.loop}"${held}, in ${findProjectRoot(io.cwd)}${named.goal === null ? '' : `: ${oneLine(named.goal)}`}`
+    `Approving run ${named.id} of "${named.loop}"${held}, in ${folderAsNamed(findProjectRoot(io.cwd))}${named.goal === null ? '' : `: ${oneLine(named.goal)}`}`
   );
+}
+
+// The folder by its full name: Windows may hand over a short one (RUNNER~1), which is not what a person typed.
+function folderAsNamed(where: string): string {
+  try {
+    return fs.realpathSync.native(where);
+  } catch {
+    // Not there to be asked: shown as it was given.
+    return where;
+  }
 }
 
 const MAX_DECISIONS_SHOWN = 10;
