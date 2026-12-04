@@ -539,6 +539,14 @@ export const COMMANDS: DocSection = {
           'Stops this repository’s helper container; the next command starts it again',
         ],
         [
+          '`lilcaddie sandbox usage`',
+          'Shows what the sandbox takes on this machine’s disk, largest first. Changes nothing',
+        ],
+        [
+          '`lilcaddie sandbox clear [--older-than <hours>] [--copies] [--build-cache] [--state-of <repository>] [--remove]`',
+          '**Human only.** Lists what old runs left behind and what removing it frees; removes it only with `--remove`. Never the login, an image, or a record that is not named',
+        ],
+        [
           '`lilcaddie sandbox run [--branch <name>] [--committed-only] [--include <path>] [--network allow [--allow-host <host>]] [--idle <minutes>] -- <command>`',
           'Runs a command in the sandbox: a container that holds a copy of this repository and nothing else of yours. What the run commits comes back as a new branch. `--network allow` lets it reach only the hosts its harness calls',
         ],

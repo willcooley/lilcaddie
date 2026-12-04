@@ -673,8 +673,12 @@ export function sandboxHelperName(root: string): string {
   return `lilcaddie-sandbox-${repositoryId(root)}`;
 }
 
+export function sandboxCopiesDirectory(): string {
+  return path.join(userDirectory(), 'copies');
+}
+
 export function sandboxCopyDirectory(root: string, stamp: string): string {
-  return path.join(userDirectory(), 'copies', `${repositoryId(root)}-${stamp}`);
+  return path.join(sandboxCopiesDirectory(), `${repositoryId(root)}-${stamp}`);
 }
 
 export function sandboxSnapshotCommand(): string[] {
@@ -1300,7 +1304,7 @@ export function idleWatch(
 
 const MAX_SANDBOX_LOGS = 20;
 
-function sandboxLogDirectory(): string {
+export function sandboxLogDirectory(): string {
   return path.join(userDirectory(), 'logs');
 }
 

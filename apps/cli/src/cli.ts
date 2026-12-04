@@ -54,6 +54,7 @@ import {SYNC_COMMANDS} from './commands/sync.js';
 import {HOOK_COMMANDS} from './commands/hooks.js';
 import {DRIVE_COMMANDS} from './commands/drive.js';
 import {SANDBOX_COMMANDS} from './commands/sandbox.js';
+import {SANDBOX_DISK_COMMANDS} from './commands/sandbox_disk.js';
 import {TUNE_COMMANDS} from './commands/tune.js';
 import {askCommands} from './commands/ask.js';
 import {DOCTOR_COMMANDS} from './commands/doctor.js';
@@ -143,6 +144,7 @@ const GROUPS: ReadonlyArray<
       ...HOOK_COMMANDS,
       ...TRIAL_COMMANDS,
       ...SANDBOX_COMMANDS,
+      ...SANDBOX_DISK_COMMANDS,
       ...DRIVE_COMMANDS,
     },
   ],

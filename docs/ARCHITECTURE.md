@@ -1169,6 +1169,21 @@ stopped for an approval and nothing on the host said so (2026-11-30). Watched on
 (2026-11-29): `sleep 900` under `--idle 1` was stopped after its minute,
 and the command exited 143.
 
+**What it takes on disk** is read, not tracked (`sandbox_disk.ts` in the
+harness package): one `docker system df --verbose` as JSON, the
+`lilcaddie-egress-` networks, and the copies and logs folders in the
+person's own directory. What is the sandbox's is told by name and by the
+`lilcaddie.sandbox` label, and a run's age by the time in its names.
+`sandboxClearPlan` turns that into steps and into a list of what is kept and
+why; `runClearPlan` does the steps one at a time, goes on after one that
+fails, and removes a folder only if it is directly under the copies folder.
+The plan never holds the home volume, an image, a helper container, or a
+record volume that was not named. Docker cannot tell a run still in use from
+one whose `lilcaddie` died, so age is the only test, and `sandbox clear` is a
+person's command that lists before it removes. Measured on one machine
+(2026-12-03): 24.4 GB of build cache after about twelve builds, against
+2.3 GB for the image and under 40 MB for every volume together.
+
 **Established,** once, on Docker Desktop 29.9.3 (WSL 2) on Windows 11, in a
 throwaway project (2026-11-29):
 
