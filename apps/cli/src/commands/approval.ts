@@ -1,10 +1,18 @@
-import {isIdOf, oneLine, parseId, type RunId} from '@lilcaddie/shared';
+import {
+  LilCaddieError,
+  isIdOf,
+  oneLine,
+  parseId,
+  type DecisionId,
+  type RunId,
+} from '@lilcaddie/shared';
 import * as path from 'node:path';
 import {
   APPROVERS_FILE,
   MIN_PASSPHRASE_CHARS,
   PROJECT_DIR,
   createSigningKey,
+  decisionOptions,
   enrollApprover,
   findProjectRoot,
   loadProject,
@@ -13,6 +21,7 @@ import {
   readPublicKey,
   recordTrust,
   signingKeyLocked,
+  type DecisionRow,
   type Engine,
   type Project,
 } from '@lilcaddie/core';
@@ -38,6 +47,33 @@ function sayIfStillEscalated(io: CliIo, engine: Engine): void {
 }
 
 const MAX_DECISIONS_SHOWN = 10;
+
+function heldDecision(engine: Engine, id: DecisionId): DecisionRow {
+  const {pendingDecisions} = engine.status();
+  const held = pendingDecisions.find(decision => decision.id === id);
+  if (held === undefined) {
+    throw new LilCaddieError(`Decision ${id} is not waiting for an answer.`, {
+      code: 'E_INVALID_INPUT',
+      hint: '`lilcaddie brief` lists what waits, with the options of each.',
+    });
+  }
+  return held;
+}
+
+function optionOf(held: DecisionRow, option: number): string {
+  const options = decisionOptions(held.options);
+  const chosen = options[option - 1];
+  if (option < 1 || chosen === undefined) {
+    throw new LilCaddieError(
+      `Decision ${held.id} names ${options.length} option(s), and ${option} is not one of them.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: '`lilcaddie brief` lists them with their numbers. For a choice of your own: --choose "<your words>".',
+      }
+    );
+  }
+  return chosen;
+}
 
 function sayAppliedDecisions(io: CliIo, engine: Engine, runId: RunId): void {
   const applied = engine
@@ -164,10 +200,15 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   approve: {
     signs: true,
     usage:
-      'lilcaddie approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]',
+      'lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]',
     summary:
-      'Human only. Approve a decision, or a run (and its pending decisions).',
-    options: {note: {type: 'string'}, by: {type: 'string'}},
+      'Human only. Approve a decision, or a run (and its pending decisions). For one decision, --option <n> approves it with the nth option the agent named and --choose <text> with your own words, in place of what it recommended.',
+    options: {
+      note: {type: 'string'},
+      by: {type: 'string'},
+      option: {type: 'string'},
+      choose: {type: 'string'},
+    },
     needs: 'project',
     run: ({io, args, engine}) => {
       const action = {
@@ -175,9 +216,32 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
         by: text(args, 'by') ?? whoami(),
       };
       const target = args.positionals[0];
+      const option = whole(args, 'option', 0);
+      const words = text(args, 'choose');
+      if (option !== undefined && words !== undefined) {
+        throw new UsageError(
+          '--option picks one the agent named and --choose gives your own words: give one of them.'
+        );
+      }
+      const choosing = option !== undefined || words !== undefined;
+      if (choosing && (target === undefined || !isIdOf('decision', target))) {
+        throw new UsageError(
+          'A choice answers one decision: give the decision’s id. `lilcaddie brief` lists what waits.'
+        );
+      }
       if (target !== undefined && isIdOf('decision', target)) {
-        engine.approveDecision(parseId('decision', target), action);
-        io.out(`Approved decision ${target}.`);
+        const id = parseId('decision', target);
+        const held = choosing ? heldDecision(engine, id) : undefined;
+        const chosen =
+          held === undefined
+            ? undefined
+            : (words ?? optionOf(held, option ?? 0));
+        engine.approveDecision(id, {...action, chosen});
+        io.out(
+          held === undefined || chosen === undefined
+            ? `Approved decision ${target}.`
+            : `Approved decision ${target}: chosen "${oneLine(chosen.trim())}". The agent had recommended "${oneLine(held.chosen)}".`
+        );
         sayIfStillEscalated(io, engine);
         sayLedgerHead(io, engine);
         return EXIT_OK;
@@ -385,7 +449,12 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   reject: {
     usage: 'lilcaddie reject <decision-id> [--note <text>] [--by <name>]',
     summary: 'Human only. Reject a pending decision.',
-    options: {note: {type: 'string'}, by: {type: 'string'}},
+    options: {
+      note: {type: 'string'},
+      by: {type: 'string'},
+      choose: {type: 'string'},
+      option: {type: 'string'},
+    },
     needs: 'project',
     signs: true,
     run: ({io, args, engine}) => {
@@ -393,6 +462,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       engine.rejectDecision(id, {
         note: text(args, 'note'),
         by: text(args, 'by') ?? whoami(),
+        chosen: text(args, 'choose') ?? text(args, 'option'),
       });
       io.out(`Rejected decision ${id}.`);
       sayIfStillEscalated(io, engine);

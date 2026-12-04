@@ -101,3 +101,20 @@ crash between steps 3 and 5 leaves the run exactly where it was.
    `../store/ledger.ts` and write the event with its projection.
 4. Surface it where it should be reachable: a tool in `apps/mcp`, a command in
    `apps/cli`, or both.
+
+## What waits for a person
+
+`catch_up.ts` builds one item for each thing that waits (`NeedsYou`). A held
+decision's item carries its reason, the agent's recommendation, up to six of
+its options (`decisionOptions` reads them back from the row) and its
+choices, each a label and a command. A stopped run's item carries up to
+three of the checks that last failed. **A command in an item holds ids and
+an option's number, never text an agent wrote**: a brief's commands are
+copied into a shell.
+
+A person may approve one held decision with a choice (`HumanAction.chosen`).
+`resolveDecision` in `records.ts` checks it (1 to 2,000 characters, only
+with an approval, only for a decision an agent recorded) and
+`settleDecision` puts `chosen` and `recommended` into the payload that is
+signed, sets the row's `chosen`, and has the memory say a person chose it.
+An approval without a choice writes exactly what it always did.

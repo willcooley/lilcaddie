@@ -127,7 +127,10 @@ export const decisionInputSchema = z.strictObject({
   reversibility: z.enum(REVERSIBILITY),
   confidence: z.number().min(0).max(1),
 });
-export type DecisionInput = z.input<typeof decisionInputSchema>;
+export type DecisionInput = Omit<
+  z.input<typeof decisionInputSchema>,
+  'options'
+> & {readonly options?: readonly string[] | undefined};
 
 const worktreeStateSchema = z.object({
   head: z.string().nullable(),
@@ -233,9 +236,12 @@ export interface StartRunOptions {
   readonly cursorId?: string | undefined;
 }
 
+export const MAX_CHOICE_CHARS = 2_000;
+
 export interface HumanAction {
   readonly note?: string | undefined;
   readonly by?: string | undefined;
+  readonly chosen?: string | undefined;
 }
 
 export type AdvanceResult =
