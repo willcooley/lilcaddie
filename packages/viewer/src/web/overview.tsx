@@ -391,6 +391,27 @@ export function Overview({
         </Notice>
       )}
 
+      {state.acting.trust !== null && (
+        <Notice tone="caution">
+          <div className="flex flex-col gap-2">
+            <p>
+              {state.acting.trust.problem} Until a person agrees, lilcaddie runs
+              none of it. Agreeing covers {state.acting.trust.files} file(s), as
+              they are now:
+            </p>
+            <ul className="list-disc pl-5">
+              {state.acting.trust.wouldRun.map(line => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <Act
+              lead="To agree, after reading them:"
+              command="lilcaddie trust"
+            />
+          </div>
+        </Notice>
+      )}
+
       {usage !== null && <LimitWidgets usage={usage} />}
       {usage !== null && <UsageWidgets usage={usage} />}
 

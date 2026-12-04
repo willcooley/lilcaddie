@@ -354,6 +354,10 @@ describe('the viewer', () => {
     expect(page.headers.get('content-type')).toMatch(/^text\/html/);
     expect(await page.text()).toContain('<title>page</title>');
     expect((await fetch(`${url}app.js`)).status).toBe(200);
+    writeFixture(root, 'page/diagrams.js', 'export {};');
+    const diagrams = await fetch(`${url}diagrams.js`);
+    expect(diagrams.status).toBe(200);
+    expect(diagrams.headers.get('content-type')).toContain('text/javascript');
     const font = await fetch(`${url}fonts/overpass-latin-400-normal.woff2`);
     expect(font.status).toBe(200);
     expect(font.headers.get('content-type')).toBe('font/woff2');

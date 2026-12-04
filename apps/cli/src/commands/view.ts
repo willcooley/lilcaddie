@@ -12,7 +12,14 @@ import {
   startViewer,
 } from '@lilcaddie/viewer';
 
-import {EXIT_OK, text, whole, type CliIo, type Command} from '../command.js';
+import {
+  EXIT_OK,
+  text,
+  whoami,
+  whole,
+  type CliIo,
+  type Command,
+} from '../command.js';
 
 function openInBrowser(url: string): void {
   const [program, ...args] =
@@ -54,9 +61,9 @@ function sandboxOf(
 export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
   view: {
     usage:
-      'lilcaddie view [--port <n>] [--no-open] [--host <name>]... [--keep-key] [--add <repository>] [--forget <repository>]',
+      'lilcaddie view [--port <n>] [--no-open] [--read-only] [--host <name>]... [--keep-key] [--add <repository>] [--forget <repository>]',
     summary:
-      'Open a live, read-only page of the work in progress: across the repositories on your list (--add puts one on it), checkout by checkout, and run by run.',
+      'Open a live page of the work in progress: across the repositories on your list (--add puts one on it), checkout by checkout, and run by run. Started by a person at a terminal, its buttons approve, reject, end a run and agree to definitions; --read-only leaves them off.',
     options: {
       add: {type: 'string'},
       forget: {type: 'string'},
@@ -64,6 +71,7 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
       'no-open': {type: 'boolean'},
       host: {type: 'string', multiple: true},
       'keep-key': {type: 'boolean'},
+      'read-only': {type: 'boolean'},
       listen: {type: 'string'},
     },
     needs: 'nothing',
@@ -107,6 +115,16 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
         });
       }
       const hosts = args.values['host'];
+      const named = Array.isArray(hosts) && hosts.length > 0;
+      // Buttons act as the person, so they are offered only by a viewer that
+      // person started at a terminal and that no other device can reach.
+      const acts =
+        io.attended === true &&
+        !inSandbox() &&
+        !named &&
+        text(args, 'listen') === undefined &&
+        args.values['keep-key'] !== true &&
+        args.values['read-only'] !== true;
       const viewer = await startViewer({
         cwd: io.cwd,
         port: whole(args, 'port', 0) ?? DEFAULT_PORT,
@@ -115,6 +133,7 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
           ? hosts.filter(host => typeof host === 'string')
           : undefined,
         key: args.values['keep-key'] === true ? keptViewerKey() : undefined,
+        actions: acts ? {by: whoami()} : undefined,
       });
       try {
         io.out(`${MARKS.pass} lilcaddie viewer: ${viewer.openUrl}`);
@@ -127,7 +146,9 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
           );
         }
         io.out(
-          `${MARKS.none} Read-only. The address carries this viewer's key: the record is shown only to a page opened from it. Approve, reject and abort from the command line.`
+          viewer.acting
+            ? `${MARKS.none} The address carries this viewer's key: the record is shown only to a page opened from it. Its buttons approve, reject, end a run and agree to definitions, as you: keep the address to yourself. --read-only leaves them off.`
+            : `${MARKS.none} Read-only. The address carries this viewer's key: the record is shown only to a page opened from it. Approve, reject and abort from the command line.`
         );
         const listen = text(args, 'listen');
         if (listen !== undefined && !inSandbox()) {

@@ -1,5 +1,7 @@
+export type {ViewerActions} from './act.js';
 export * from './api.js';
 export * from './applications.js';
+export * from './documents.js';
 export * from './key.js';
 export * from './live_runs.js';
 export * from './server.js';

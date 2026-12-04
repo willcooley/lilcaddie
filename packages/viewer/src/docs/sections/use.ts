@@ -244,7 +244,7 @@ export const USE: DocSection = {
         ],
         [
           '**Runs**',
-          'Every run, sortable and searchable. Open one to read it start to finish. Its page draws what the run reached for as a network that lights up: the agent in the middle, its tools around it, and beyond them the files of your code map, gathered by where they are in the repository and joined by their imports. Each call the hooks recorded travels as a pulse from the agent through the tool to what it reached; a working run plays each call as it happens, and “Play it back” replays a finished one from its first call, in half a minute at most. A call that failed travels in red. It shows what the agent asked its tools for, not what a model computed, and a harness with no hooks installed shows only lilcaddie’s own tools',
+          'Every run, sortable and searchable. Open one to read it start to finish. Its page lists the documents the run wrote (the reports lilcaddie rendered and the files in the run’s folder, such as the spec and the plan) and opens each to be read there. Where the run wrote a system design (`design.md`, which the feature flow writes), the page shows it near the top with its diagrams drawn. Its page draws what the run reached for as a network that lights up: the agent in the middle, its tools around it, and beyond them the files of your code map, gathered by where they are in the repository and joined by their imports. Each call the hooks recorded travels as a pulse from the agent through the tool to what it reached; a working run plays each call as it happens, and “Play it back” replays a finished one from its first call, in half a minute at most. A call that failed travels in red. It shows what the agent asked its tools for, not what a model computed, and a harness with no hooks installed shows only lilcaddie’s own tools',
         ],
         [
           '**Runs › Teaching**',
@@ -291,7 +291,7 @@ export const USE: DocSection = {
         ['`Esc`', 'Closes what is open']
       ),
       note(
-        'The dashboard only shows. Wherever a page asks you to do something, it gives the command as a terminal line with a Copy button: approving, rejecting, starting and ending are a person’s decisions, made at the command line. It listens on `127.0.0.1` only and answers nothing but reads.'
+        'Wherever a page asks you to do something, it gives the command as a terminal line with a Copy button. In a dashboard you started yourself at a terminal, four of them also have a button that does the same thing after asking you: approve, reject, end a run, and agree to definitions. Starting a run stays at the command line. The dashboard listens on `127.0.0.1` only. See [Buttons on the dashboard](#security-buttons).'
       )
     ),
     topic(

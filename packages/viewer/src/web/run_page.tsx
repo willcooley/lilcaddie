@@ -18,6 +18,7 @@ import {
   fullTime,
   latestInstant,
 } from './format.js';
+import {Documents, SystemDesign} from './documents.js';
 import {History} from './history.js';
 import {StateIcon} from './icons.js';
 import {
@@ -506,6 +507,14 @@ export function RunPage({
             ))}
           </dl>
         </Section>
+      )}
+
+      {detail !== null && (
+        <SystemDesign runId={run.id} documents={detail.documents} />
+      )}
+
+      {detail !== null && (
+        <Documents runId={run.id} documents={detail.documents} />
       )}
 
       {detail !== null && <Visuals runId={run.id} visuals={detail.visuals} />}

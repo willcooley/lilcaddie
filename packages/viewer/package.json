@@ -43,6 +43,7 @@
     "@xyflow/react": "13.0.3",
     "axe-core": "4.14.1",
     "esbuild": "catalog:",
+    "mermaid": "12.3.0",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "react": "19.3.1",

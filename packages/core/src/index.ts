@@ -63,6 +63,7 @@ export * from './project/beside.js';
 export * from './project/tune.js';
 export * from './project/trust.js';
 export * from './project/watch.js';
+export * from './project/would_run.js';
 export * from './store/ledger.js';
 export * from './work/work.js';
 export * from './work/checkout.js';

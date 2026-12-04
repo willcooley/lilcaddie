@@ -13,8 +13,8 @@ import {
   readPublicKey,
   recordTrust,
   signingKeyLocked,
+  whatWouldRun,
   type Engine,
-  type Project,
 } from '@lilcaddie/core';
 import {
   EXIT_OK,
@@ -89,29 +89,6 @@ async function choosePassphrase(
   return first;
 }
 
-function whatWouldRun(project: Project): string[] {
-  const lines: string[] = [];
-  for (const loop of project.loops.values()) {
-    for (const phase of loop.phases) {
-      for (const gate of phase.gates) {
-        const where = `${loop.name} / ${phase.id}`;
-        if (gate.type === 'command') {
-          lines.push(`  ${where}: runs \`${gate.run}\``);
-        } else if (gate.type === 'evidence' && gate.observed === true) {
-          for (const command of gate.commands ?? []) {
-            lines.push(`  ${where}: runs \`${command}\` when asked to observe`);
-          }
-        } else if (gate.type === 'custom') {
-          lines.push(
-            `  ${where}: runs the code in ${PROJECT_DIR}/gates/${gate.name}.mjs`
-          );
-        }
-      }
-    }
-  }
-  return lines;
-}
-
 export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   trust: {
     usage: 'lilcaddie trust',
@@ -130,26 +107,8 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
         return EXIT_OK;
       }
       io.out(`${root} defines, in ${definitions.files.length} file(s):`);
-      const lines = whatWouldRun(project);
-      io.out(
-        lines.length === 0
-          ? '  no command and no custom gate. Its loops check files, evidence and approvals only.'
-          : lines.join('\n')
-      );
-      if (project.orchestrator !== null) {
-        io.out(
-          `  ${PROJECT_DIR}/orchestrator.json: routes, which may run commands of their own to choose a loop`
-        );
-      }
-      const told = definitions.files.filter(
-        file =>
-          file.startsWith(`${PROJECT_DIR}/skills/`) ||
-          file.startsWith(`${PROJECT_DIR}/commands/`)
-      );
-      if (told.length > 0) {
-        io.out(
-          `  ${told.length} skill and command file(s), which \`lilcaddie sync\` copies into each harness: they become what every session there is told, and a command may carry lines a harness runs`
-        );
+      for (const line of whatWouldRun(project, definitions)) {
+        io.out(`  ${line}`);
       }
       recordTrust(root);
       io.out('');

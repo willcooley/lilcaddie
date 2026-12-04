@@ -51,6 +51,21 @@ const options = {
   entryPoints: [
     {in: path.join(source, 'main.tsx'), out: 'app'},
     {in: stylesEntry, out: 'app'},
+    {in: path.join(source, 'diagram_drawing.ts'), out: 'diagrams'},
+  ],
+  plugins: [
+    {
+      // Mermaid is several megabytes. It is its own file, which the page
+      // asks for only when a document holds a diagram.
+      name: 'diagrams-apart',
+      setup(bundling) {
+        bundling.onResolve({filter: /\/diagram_drawing\.js$/}, found =>
+          found.kind === 'dynamic-import'
+            ? {path: '/diagrams.js', external: true}
+            : undefined
+        );
+      },
+    },
   ],
   outdir: out,
   bundle: true,

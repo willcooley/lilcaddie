@@ -60,3 +60,5 @@ harness reaches through `lilcaddie hook`, and `cli_guard.test.ts` goes
 through that command for its set-up. Whether a real harness shows the advice
 to its model is not tested here and cannot be: it is named in the plan as
 untried.
+
+On the return from the security review: the secret in "keeps a reason without the secret that was in it" (AC-20) is now put together from two parts, so that no whole token stands in the source for a scanner to find; the test proves what it did. A scanner suppression with its reason was added to one line of `packages/shared/src/theme.test.ts`, a test outside this feature. No test was added, removed or weakened.

@@ -110,7 +110,40 @@ describe('view', () => {
     expect(result.out).toMatch(
       /✓ lilcaddie viewer: http:\/\/127\.0\.0\.1:\d+\//
     );
-    expect(result.out).toMatch(/Read-only/);
+    expect(result.out).toMatch(/Its buttons approve, reject, end a run/);
+    expect(result.out).not.toMatch(/Read-only/);
+  });
+
+  it('has no buttons when asked for none, or when nobody is at a terminal', async () => {
+    const asked = await lilcaddie(
+      'view',
+      '--no-open',
+      '--port',
+      '0',
+      '--read-only'
+    );
+    const unattended = await runIn(
+      root,
+      ['view', '--no-open', '--port', '0'],
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+    const named = await lilcaddie(
+      'view',
+      '--no-open',
+      '--port',
+      '0',
+      '--host',
+      'box.example'
+    );
+
+    for (const result of [asked, unattended, named]) {
+      expect(result.code).toBe(EXIT_OK);
+      expect(result.out).toMatch(/Read-only/);
+      expect(result.out).not.toMatch(/Its buttons/);
+    }
   });
 
   it('refuses a port that is not a number', async () => {

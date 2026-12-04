@@ -55,6 +55,7 @@ Depends on: none
 - [x] T-41 [R-2] Export `HOUR_MS` once beside `nowIso` and import it in the three files that each defined it (`packages/shared/src/env.ts`, `packages/core/src/engine/report.ts`, `packages/core/src/activity/usage.ts`, `packages/core/src/guard/would_refuse.ts`)
 - [x] T-42 [R-3] Add `liveRun` to the ledger module and call it from `recordActivity` and from `recordWouldRefuse` in place of the copied lookup (`packages/core/src/store/ledger.ts`, `packages/core/src/activity/activity.ts`, `packages/core/src/guard/would_refuse.ts`)
 - [x] T-43 [R-4] Stop exporting `MAX_WOULD_REFUSE_REASON_CHARS` (`packages/core/src/guard/would_refuse.ts`)
+- [x] T-46 [SEC-4] Write the made-up token of the secret test so that no whole token appears in the source, the test proving the same thing (`packages/core/src/guard/would_refuse.test.ts`)
 
 ### U-3 The hook
 
@@ -98,3 +99,13 @@ Depends on: U-3, U-4
 - [x] T-38 [AC-3] Describe the record and the mode in the design (`docs/ARCHITECTURE.md`)
 - [x] T-39 [AC-3] List the new folder's README (`docs/README.md`)
 - [x] T-45 [R-7] Say "(above)" for the gate's observe mode, and add to the limits that a session held back by `checkout.oneWriter` keeps one would-be refusal a write (`docs/GUIDE.md`)
+
+### U-6 Scanner findings outside the feature
+
+Files: `apps/cli/src/commands/sandbox.ts`, `packages/core/src/loop/explain.ts`, `packages/core/src/orchestrator/git_copy.ts`, `packages/core/src/orchestrator/worktree.ts`, `packages/harness/src/commands.ts`, `packages/viewer/src/worktrunk.ts`, `packages/viewer/src/docs/site.ts`, `packages/viewer/src/web/index.html`, `site/index.html`, `packages/shared/src/theme.test.ts`
+Depends on: none
+
+- [x] T-47 [SEC-6] Suppress `detect-child-process` on the six lines that start a program found by a fixed name with a list of arguments, each with its reason (`apps/cli/src/commands/sandbox.ts`, `packages/core/src/orchestrator/git_copy.ts`, `packages/core/src/orchestrator/worktree.ts`, `packages/harness/src/commands.ts`, `packages/viewer/src/worktrunk.ts`)
+- [x] T-48 [SEC-7] Suppress `prototype-pollution-loop` on the line that only reads, with its reason (`packages/core/src/loop/explain.ts`)
+- [x] T-49 [SEC-8] Suppress `missing-integrity` on the three icon links that hold their picture in the page, with the reason (`packages/viewer/src/docs/site.ts`, `packages/viewer/src/web/index.html`, `site/index.html`)
+- [x] T-50 [SEC-5] Suppress `detect-non-literal-regexp` on the line that builds a pattern from another pattern's source, with its reason (`packages/shared/src/theme.test.ts`)

@@ -341,7 +341,7 @@ should be refreshed, not redone, when this starts. Its conclusion still bears
 on scope: spec-kit owns greenfield specification, so Firestarter should compose
 with it where present rather than compete.
 
-## 4. Tuning what an agent is shown — built; tried with real agents, which had nothing to tune
+## 4. Tuning what an agent is shown — built; run once start to finish with a real agent and a person
 
 Requested: research how teams tune prompts and loops, then propose how
 lilcaddie should tune its own context and prompts.
@@ -508,16 +508,53 @@ replay's result by its schema name, whatever else was printed around it;
 and `lilcaddie update` fills in how lilcaddie is run as `flow install`
 does, so it no longer takes the tune flow for one a person changed.
 
+**A candidate won with a real agent** (2026-12-03, a second throwaway
+repository). Its three house rules are in a custom gate that names one
+broken rule at a time, so no agent can run the check beforehand.
+
+- Claude Code on its default model still passed four driven runs at the
+  first try: it took the rules from the one function already there, and
+  ran `lilcaddie check` itself before stopping. Nothing to tune for it.
+- Haiku, measured on those four runs as cases (two replays each, in one
+  container): 0.75 over all four and 0.50 on the held-out one. Every
+  failure was the same rule, a missing changelog line.
+- A candidate adding one sentence to the phase's instructions, to add
+  that line, scored 1.00 over all four and 1.00 on the held-out case.
+  `tune-won` recorded the win and `tune-kept` held.
+- Two replays a case is few: one more first-try pass by chance would have
+  put the baseline at 0.81. The size of the gain is not established; that
+  the gates carry a real win through is.
+- The default agent command was started by hand from the machine itself,
+  on a clone with a run another process had started and the driver's mark
+  set as a replay sets it: Claude Code in the sandbox completed the run,
+  and the machine read it as completed.
+
+**The whole flow, from the machine, with a person** (the same day, the
+same repository, after the owner's `lilcaddie trust`). A run of the `tune`
+flow, the proposing done by a session on a stronger model and the
+measured agent Haiku, driven in the sandbox by the agent command the loop
+file names (`sandbox run --in-place` on each copy, with `lilcaddie drive`
+in it), started by the gates themselves:
+
+- The owner approved the four cases. The baseline gate did eight replays:
+  0.69 over all four, 0.75 on the held-out one, every failure the missing
+  changelog line. Each copy was removed.
+- One candidate, the sentence above, was measured: 1.00 over all four and
+  1.00 held out, needing 0.80. `tune-won` passed at the first candidate.
+- The owner approved the ship phase and the run completed, its report
+  rendered and its protected files unchanged.
+- The owner's first approval of the ship phase went to another run: typed
+  in another repository's folder, it approved the run waiting there.
+  `lilcaddie approve` names the run it approved; it does not ask.
+
 Still not established:
 
-- **A candidate that wins with a real agent**, and so the path from a win
-  to a person's approval and `lilcaddie tune apply`, which only tests
-  reach.
-- The default agent command (`sandbox run --in-place` on the clone, started
-  from the machine itself) has never been started by a gate: every real
-  replay so far ran inside one container, because on the machine a
-  throwaway repository needs a person's `lilcaddie trust`. No token
-  reading has been compared.
+- No token reading has been compared: a copy has no hooks. (The owner
+  then ran `lilcaddie tune apply`: it changed the one line of the loop
+  file, and the definitions still load.)
+- Copies left in the temporary folder. Ten were found there, none from
+  these replays: all date from runs of the whole test suite on a busy
+  machine, and neither test file leaves one when run alone. Not explained.
 - On the machine itself, a clone is not a repository anyone has agreed to
   run, so an agent's own `lilcaddie advance` there is refused; lilcaddie's
   judging is not. Whether a harness then stops cleanly has not been seen.
@@ -707,16 +744,16 @@ Requested (2026-12-03): survey open-source projects near lilcaddie and bring
 in what is worth having. Eight ideas were chosen, each to be built with
 lilcaddie's own `feature` loop on this repository.
 
-| Idea                                              | Borrowed from         | Outcome                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A monitor mode for the guard.                     | Turnstile, Gatekeeper | **Built** (2026-12-03): `"guard": {"mode": "monitor"}` in `config.json`; the pre-tool hook lets through what it would have refused, tells the agent, and keeps a would-be refusal (`packages/core/src/guard/would_refuse.ts`, table `would_be_refusals`, event `guard.would-refuse`); `lilcaddie guard` lists them, and `doctor` and `brief` say the mode is on. The hook now refuses a file-tool write to `.lilcaddie/config.json` in both modes. Documents of the run: `docs/features/hook-monitor-mode/`. Tried with hook payloads in tests, not in a live session. |
-| Carry the run record with the commit.             | Entire CLI            | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Stall recovery and failure classes in the driver. | Symphony, Archon      | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Memory decay for a run's decisions.               | Beads                 | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| One attention item per stop.                      | Archon                | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| A gate on the pull request.                       | Agent Orchestrator    | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| A harness conformance suite.                      | Symphony              | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| A landing queue for returned branches.            | Gas Town              | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Idea                                              | Borrowed from         | Outcome                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A monitor mode for the guard.                     | Turnstile, Gatekeeper | **Built** (2026-12-03): `"guard": {"mode": "monitor"}` in `config.json`; the pre-tool hook lets through what it would have refused, tells the agent, and keeps a would-be refusal (`packages/core/src/guard/would_refuse.ts`, table `would_be_refusals`, event `guard.would-refuse`); `lilcaddie guard` lists them, and `doctor` and `brief` say the mode is on. The hook now refuses a file-tool write to `.lilcaddie/config.json` in both modes. Documents of the run: `docs/features/hook-monitor-mode/`. Tried with hook payloads in tests, and in a sandbox container on a throwaway repository with the hook called as a harness calls it (`docs/features/hook-monitor-mode/verification.md`); not in a live session of any harness. |
+| Carry the run record with the commit.             | Entire CLI            | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Stall recovery and failure classes in the driver. | Symphony, Archon      | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Memory decay for a run's decisions.               | Beads                 | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| One attention item per stop.                      | Archon                | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| A gate on the pull request.                       | Agent Orchestrator    | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| A harness conformance suite.                      | Symphony              | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| A landing queue for returned branches.            | Gas Town              | Not built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Known limits of monitor mode:
 
@@ -730,3 +767,39 @@ Known limits of monitor mode:
 - A shell command that writes a file is not seen by the hook, in either
   mode, the settings file included.
 - Would-be refusals are not on the viewer's pages.
+- `store.test.ts` does not name the new table `would_be_refusals` among
+  those a migrated store must hold; `would_refuse.test.ts` proves it exists.
+
+## The run's documents and its system design, on the run's page
+
+Requested (2026-12-04): a person should see and read, in the dashboard, the
+documents a run creates; and a run should leave a system design, with
+diagrams, saying from a distance what was done.
+
+**Built** (2026-12-04): the run's page lists the reports lilcaddie rendered
+and the text files in the run's folder, and opens each to read
+(`packages/viewer/src/documents.ts`). The `feature` flow's architecture
+phase writes `design.md` with at least one Mermaid diagram, its final audit
+brings it up to what was built, and the run's page shows it as **System
+design** with the diagrams drawn (`packages/viewer/src/web/diagram.tsx`;
+`mermaid` 12.3.0 was added to the viewer for this, agreed by the owner).
+
+Not built, and known limits:
+
+- Only the `feature` flow writes a design. The bug, migration, tech-debt and
+  other flows do not.
+- No real run has written a `design.md`: the gates ran in tests, and the page
+  drew diagrams written by hand.
+- A repository set up before this has the new gates and skills only after
+  its flows are updated; a run already past architecture there has no
+  `design.md` and its audit will ask for one.
+- The run's folder is found from the `area` option of the workflow's custom
+  gates and the run's `slug` output. A workflow that names no area shows
+  only rendered reports.
+- A document is shown as it is in the checkout now, not as it was when the
+  run wrote it. A run done in a worktree of its own is read from that
+  worktree's record, not from the main checkout's page.
+- The Markdown reader is lilcaddie's own and small: no images, no nested
+  quotes, no HTML. Mermaid's script is 5 MB and is fetched the first time a
+  document holds a diagram.
+- A wide flowchart is drawn small at phone width; it does not zoom.
