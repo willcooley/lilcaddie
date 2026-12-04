@@ -929,9 +929,10 @@ their score and never what their checks said. The gates are driven in
 standing in for the agent. The four gates were run once for real, in a
 Linux container, on cases a shell script had made (ROADMAP.md §4).
 They were run again with Claude Code as the agent, where every replay
-passed at the first try. **Not established:** a candidate that wins with a
-real agent, the default agent command started from the machine itself, and
-any comparison of tokens.
+passed at the first try, and then as the whole flow from the machine, with
+a cheaper model as the agent and a person approving: a candidate won and
+was applied (ROADMAP.md §4). **Not established:** how large such a gain is,
+on two replays a case, and any comparison of tokens.
 
 ## 9. The Docker sandbox — BUILT, ONLY CLAUDE CODE HAS RUN INSIDE IT
 
