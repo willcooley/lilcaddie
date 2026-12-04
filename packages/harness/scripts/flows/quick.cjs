@@ -18,6 +18,12 @@ const SIZE = {
   name: 'change-size',
   options: {maxFiles: MAX_FILES, ignore: [`docs/${AREA}/`]},
 };
+const SLOP = {
+  type: 'custom',
+  name: 'slop-score',
+  mode: 'observe',
+  options: {ignore: [`docs/${AREA}/`]},
+};
 const ANY_FILE = ['**'];
 const TOOLS = [
   {name: 'semgrep', command: '__SAST_COMMAND__'},
@@ -134,6 +140,7 @@ const PHASES = [
         g.security({tools: TOOLS, mode: 'clean'}),
         g.evidence('checked'),
         SIZE,
+        SLOP,
         g.tests('__TEST_COMMAND__', 'pass'),
       ],
       onFail: {retry: 2, then: {goto: 'build'}},

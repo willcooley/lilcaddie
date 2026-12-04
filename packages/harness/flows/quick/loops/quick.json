@@ -105,6 +105,14 @@
         },
         {
           "type": "custom",
+          "name": "slop-score",
+          "mode": "observe",
+          "options": {
+            "ignore": ["docs/changes/"]
+          }
+        },
+        {
+          "type": "custom",
           "name": "tests-run",
           "options": {
             "area": "changes",
