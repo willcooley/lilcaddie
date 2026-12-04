@@ -7,7 +7,7 @@ import {ENV, LilCaddieError, type RunId} from '@lilcaddie/shared';
 import type {FrozenCase, GateCounts} from '../engine/cases.js';
 import {assertHuman} from '../engine/context.js';
 import type {Engine} from '../engine/engine.js';
-import {execCommandHere} from '../loop/gates.js';
+import {execCommandHere, type ChildMarks} from '../loop/gates.js';
 import {worktreeState} from '../orchestrator/worktree.js';
 import type {RunStatus} from '../store/schema.js';
 import {openStore} from '../store/store.js';
@@ -72,6 +72,70 @@ async function judge(
   } finally {
     store.close();
   }
+}
+
+export interface ReplayRunOptions {
+  readonly command: string;
+  readonly rounds: number;
+  readonly timeoutMs: number;
+  readonly marks?: ChildMarks | undefined;
+}
+
+export interface ReplayRun {
+  readonly run: RunId;
+  readonly loopHash: string;
+  readonly status: RunStatus;
+  readonly rounds: number;
+  readonly counted: GateCounts;
+  readonly output: string;
+  readonly failed: FailedRound | null;
+}
+
+export interface FailedRound {
+  readonly round: number;
+  readonly code: number;
+  readonly timedOut: boolean;
+}
+
+// lilcaddie's own commands exit 2 for "not yet": the work ran and is not done.
+const RAN_EXIT_CODES: ReadonlySet<number> = new Set([0, 2]);
+
+export async function replayRun(
+  project: Project,
+  storeFile: string,
+  frozen: FrozenCase,
+  options: ReplayRunOptions
+): Promise<ReplayRun> {
+  const run = inRecord(project, storeFile, engine =>
+    engine.startRun(frozen.loop, {goal: frozen.goal ?? undefined})
+  );
+  let status: RunStatus = run.status;
+  let output = '';
+  let done = 0;
+  let failed: FailedRound | null = null;
+  while (done < options.rounds && status === 'active') {
+    done += 1;
+    const ran = await execCommandHere(
+      project.root,
+      options.command,
+      {timeoutMs: options.timeoutMs},
+      {[ENV.driver]: '1', [ENV.run]: run.id, ...options.marks}
+    );
+    output = ran.output.slice(-MAX_OUTPUT_CHARS);
+    if (ran.timedOut || !RAN_EXIT_CODES.has(ran.code)) {
+      failed = {round: done, code: ran.code, timedOut: ran.timedOut};
+    }
+    status = await judge(project, storeFile, run.id);
+  }
+  return {
+    run: run.id,
+    loopHash: run.loopHash,
+    status,
+    rounds: done,
+    counted: inRecord(project, storeFile, engine => engine.gateCounts(run.id)),
+    output,
+    failed,
+  };
 }
 
 function sideBySide(frozen: FrozenCase, replayed: GateCounts): ReplayGate[] {
@@ -168,36 +232,22 @@ export async function replayCase(
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-replay-'));
   try {
     const storeFile = path.join(scratch, 'lilcaddie.db');
-    const run = inRecord(project, storeFile, engine =>
-      engine.startRun(frozen.loop, {goal: frozen.goal ?? undefined})
-    );
-    let status: RunStatus = run.status;
-    let output = '';
-    let done = 0;
-    while (done < rounds && status === 'active') {
-      done += 1;
-      const ran = await execCommandHere(
-        project.root,
-        options.command,
-        {timeoutMs},
-        {[ENV.driver]: '1', [ENV.run]: run.id, [ENV.db]: storeFile}
-      );
-      output = ran.output.slice(-MAX_OUTPUT_CHARS);
-      status = await judge(project, storeFile, run.id);
-    }
-    const counted = inRecord(project, storeFile, engine =>
-      engine.gateCounts(run.id)
-    );
+    const done = await replayRun(project, storeFile, frozen, {
+      command: options.command,
+      rounds,
+      timeoutMs,
+      marks: {[ENV.db]: storeFile},
+    });
     return {
       case: frozen.run,
       loop: frozen.loop,
-      sameDefinition: run.loopHash === frozen.loopHash,
+      sameDefinition: done.loopHash === frozen.loopHash,
       sameTree,
-      status,
-      rounds: done,
-      attempts: {before: frozen.attempts, now: counted.attempts},
-      gates: sideBySide(frozen, counted),
-      output,
+      status: done.status,
+      rounds: done.rounds,
+      attempts: {before: frozen.attempts, now: done.counted.attempts},
+      gates: sideBySide(frozen, done.counted),
+      output: done.output,
     };
   } finally {
     fs.rmSync(scratch, {recursive: true, force: true});

@@ -54,6 +54,7 @@ import {SYNC_COMMANDS} from './commands/sync.js';
 import {HOOK_COMMANDS} from './commands/hooks.js';
 import {DRIVE_COMMANDS} from './commands/drive.js';
 import {SANDBOX_COMMANDS} from './commands/sandbox.js';
+import {SANDBOX_DISK_COMMANDS} from './commands/sandbox_disk.js';
 import {TUNE_COMMANDS} from './commands/tune.js';
 import {askCommands} from './commands/ask.js';
 import {DOCTOR_COMMANDS} from './commands/doctor.js';
@@ -61,12 +62,16 @@ import {HUB_COMMANDS} from './commands/hub.js';
 import {A2A_COMMANDS} from './commands/a2a.js';
 import {BUNDLE_COMMANDS} from './commands/bundle.js';
 import {CI_COMMANDS} from './commands/ci.js';
+import {LAND_COMMANDS} from './commands/land.js';
 import {AWAY_COMMANDS} from './commands/away.js';
 import {BRIEF_COMMANDS} from './commands/brief.js';
 import {REPORT_COMMANDS} from './commands/report.js';
 import {DEMO_COMMANDS} from './commands/demo.js';
+import {TRIAL_COMMANDS} from './commands/trial.js';
 import {GATE_COMMANDS} from './commands/gate.js';
 import {CHECKOUT_COMMANDS} from './commands/checkout.js';
+import {CLAIM_COMMANDS} from './commands/claim.js';
+import {GUARD_COMMANDS} from './commands/guard.js';
 import {DEVICE_COMMANDS} from './commands/device.js';
 import {FILES_COMMANDS} from './commands/files.js';
 import {WORK_COMMANDS} from './commands/work.js';
@@ -101,7 +106,12 @@ const GROUPS: ReadonlyArray<
   ['Run a loop', RUN_COMMANDS],
   [
     'The queue: work waiting to be done',
-    {...WORK_COMMANDS, ...CHECKOUT_COMMANDS, ...FILES_COMMANDS},
+    {
+      ...WORK_COMMANDS,
+      ...CHECKOUT_COMMANDS,
+      ...FILES_COMMANDS,
+      ...GUARD_COMMANDS,
+    },
   ],
   ['What only a person decides', {...APPROVAL_COMMANDS, ...DEVICE_COMMANDS}],
   ['Record what happened', RECORD_COMMANDS],
@@ -122,7 +132,9 @@ const GROUPS: ReadonlyArray<
       ...LEDGER_COMMANDS,
       ...TUNE_COMMANDS,
       ...CI_COMMANDS,
+      ...LAND_COMMANDS,
       ...BUNDLE_COMMANDS,
+      ...CLAIM_COMMANDS,
     },
   ],
   [
@@ -130,7 +142,9 @@ const GROUPS: ReadonlyArray<
     {
       ...SYNC_COMMANDS,
       ...HOOK_COMMANDS,
+      ...TRIAL_COMMANDS,
       ...SANDBOX_COMMANDS,
+      ...SANDBOX_DISK_COMMANDS,
       ...DRIVE_COMMANDS,
     },
   ],

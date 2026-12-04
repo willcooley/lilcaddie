@@ -7,6 +7,7 @@ import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {TOKENS_ACTIVITY} from '../activity/session_records.js';
 import {parseLoop, type Loop} from '../loop/definition.js';
+import type {GateRegistry} from '../loop/gates.js';
 import {DEFAULT_POLICY} from '../loop/policy.js';
 import type {Notice} from '../project/notify.js';
 import {openStore, type Store} from '../store/store.js';
@@ -159,5 +160,196 @@ describe('a notice', () => {
 
     expect((await engine.advance()).outcome).toBe('retry');
     expect(sent).toEqual([]);
+  });
+});
+
+describe('what waits for a person, as one item', () => {
+  const says: GateRegistry = {
+    says: (_context, gate) => ({
+      pass: false,
+      message: String(gate.options['says']),
+    }),
+  };
+  const saying = (id: string, text: string) => ({
+    type: 'custom',
+    name: 'says',
+    id: `says:${id}`,
+    options: {says: text},
+  });
+
+  function stopping(gates: readonly unknown[]): Engine {
+    const loop = parseLoop(
+      {
+        name: 'strict',
+        phases: [{id: 'check', gates, onFail: {retry: 0, then: 'escalate'}}],
+      },
+      'test'
+    );
+    return new Engine({
+      store,
+      root,
+      loops: new Map<string, Loop>([[loop.name, loop]]),
+      actor: 'test',
+      gates: says,
+    });
+  }
+
+  const held = (engine: Engine, options: readonly string[]) =>
+    engine.recordDecision({
+      question: 'Drop the legacy table?',
+      chosen: 'yes',
+      options: [...options],
+      rationale: 'Unused since v2.',
+      reversibility: 'one-way',
+      confidence: 0.9,
+    });
+
+  it('shows a held decision with its reason, its recommendation, its options and a command for each choice', () => {
+    // Arrange
+    const engine = engineAs('test');
+    engine.startRun('easy');
+    const decision = held(engine, ['yes', 'no']);
+
+    // Act
+    const brief = catchUp(engine);
+
+    // Assert
+    expect(brief.needsYou).toEqual([
+      {
+        what: 'A question the agent will not settle alone: Drop the legacy table? It would choose "yes".',
+        command: `lilcaddie approve ${decision.id}`,
+        why: 'Unused since v2.',
+        recommended: 'yes',
+        options: ['yes', 'no'],
+        moreOptions: 0,
+        checks: [],
+        choices: [
+          {
+            label: 'what it recommends',
+            command: `lilcaddie approve ${decision.id}`,
+          },
+          {
+            label: 'option 2',
+            command: `lilcaddie approve ${decision.id} --option 2`,
+          },
+          {
+            label: 'your own words',
+            command: `lilcaddie approve ${decision.id} --choose "<your words>"`,
+          },
+          {label: 'reject', command: `lilcaddie reject ${decision.id}`},
+        ],
+      },
+    ]);
+  });
+
+  it('shows six options whole, and the first six of seven with one more counted', () => {
+    // Arrange
+    const engine = engineAs('test');
+    engine.startRun('easy');
+    held(engine, ['yes', 'b', 'c', 'd', 'e', 'f']);
+    held(engine, ['yes', 'b', 'c', 'd', 'e', 'f', 'g']);
+
+    // Act
+    const [six, seven] = catchUp(engine).needsYou;
+
+    // Assert
+    expect([six?.options, six?.moreOptions]).toEqual([
+      ['yes', 'b', 'c', 'd', 'e', 'f'],
+      0,
+    ]);
+    expect([seven?.options, seven?.moreOptions]).toEqual([
+      ['yes', 'b', 'c', 'd', 'e', 'f'],
+      1,
+    ]);
+  });
+
+  it('puts no text an agent wrote into a command', () => {
+    // Arrange
+    const engine = engineAs('test');
+    engine.startRun('easy');
+    held(engine, [
+      'yes',
+      '"; touch pwned; echo "',
+      '$(touch pwned)',
+      '`touch pwned`',
+    ]);
+
+    // Act
+    const [item] = catchUp(engine).needsYou;
+
+    // Assert
+    expect(
+      item?.choices?.map(choice => choice.command).join('\n')
+    ).not.toContain('pwned');
+    expect(item?.choices).toHaveLength(6);
+  });
+
+  it('shows a stopped run with the checks that failed, what each said, and the commands that continue or end it', async () => {
+    // Arrange
+    const engine = stopping([
+      saying('lint', 'Two files are not formatted.'),
+      saying('tests', 'Three tests fail.'),
+    ]);
+    const run = engine.startRun('strict');
+    await engine.advance();
+
+    // Act
+    const brief = catchUp(engine);
+
+    // Assert
+    expect(brief.needsYou).toMatchObject([
+      {
+        command: `lilcaddie approve ${run.id}`,
+        checks: [
+          {gate: 'says:lint', message: 'Two files are not formatted.'},
+          {gate: 'says:tests', message: 'Three tests fail.'},
+        ],
+        choices: [
+          {label: 'let it continue', command: `lilcaddie approve ${run.id}`},
+          {label: 'end it', command: 'lilcaddie abort'},
+        ],
+      },
+    ]);
+  });
+
+  it('shows three failing checks whole, and the first three of four', async () => {
+    // Arrange
+    const engine = stopping([
+      saying('a', 'A failed.'),
+      saying('b', 'B failed.'),
+      saying('c', 'C failed.'),
+      saying('d', 'D failed.'),
+    ]);
+    engine.startRun('strict');
+    await engine.advance();
+
+    // Act
+    const [item] = catchUp(engine).needsYou;
+
+    // Assert
+    expect(item?.checks?.map(check => check.gate)).toEqual([
+      'says:a',
+      'says:b',
+      'says:c',
+    ]);
+  });
+
+  it('keeps a check’s message of 300 characters whole, and the first 300 of a longer one', async () => {
+    // Arrange
+    const engine = stopping([
+      saying('exact', 'm'.repeat(300)),
+      saying('long', `${'m'.repeat(300)}x`),
+    ]);
+    engine.startRun('strict');
+    await engine.advance();
+
+    // Act
+    const [item] = catchUp(engine).needsYou;
+
+    // Assert
+    expect(item?.checks?.map(check => check.message)).toEqual([
+      'm'.repeat(300),
+      'm'.repeat(300),
+    ]);
   });
 });

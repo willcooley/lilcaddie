@@ -183,6 +183,11 @@ export const USE: DocSection = {
           'Making a cheaper model follow an instruction file as well as a stronger one',
         ],
         [
+          '`tune`',
+          '`/lilcaddie-tune <the text>`',
+          'Making a loop’s instructions or a skill better, one measured change at a time',
+        ],
+        [
           '`quick`',
           '`/lilcaddie-quick <the change>`',
           'A small change: a one-page plan, the change and its tests, the scanners, approval. A gate measures that it stays small (ten files; no dependency, migration, deployment or secret) and stops the run for you when it does not',
@@ -235,11 +240,11 @@ export const USE: DocSection = {
         ],
         [
           '**Now**',
-          'Does anything need me, what is working now, and how did the latest runs end? At the top, how much of your subscription is used and left, as a burn-down of each 5-hour and weekly limit a harness reports: Claude Code’s once `lilcaddie statusline install` has made lilcaddie its status line, and Codex’s from its session files; then the tokens Claude Code, Codex and Gemini CLI have used over the last 24 hours or 7 days, counted from the session files each keeps on this machine. Only Claude Code’s have been read on a real machine',
+          'Does anything need me, what is working now, what is going in my other checkouts and applications, and how did the latest runs end? At the top, how much of your subscription is used and left, as a burn-down of each 5-hour and weekly limit a harness reports: Claude Code’s once `lilcaddie statusline install` has made lilcaddie its status line, and Codex’s from its session files; then the tokens Claude Code, Codex and Gemini CLI have used over the last 24 hours or 7 days, counted from the session files each keeps on this machine. Only Claude Code’s have been read on a real machine',
         ],
         [
           '**Runs**',
-          'Every run, sortable and searchable. Open one to read it start to finish. Its page draws what the run reached for as a network that lights up: the agent in the middle, its tools around it, and beyond them the files of your code map, gathered by where they are in the repository and joined by their imports. Each call the hooks recorded travels as a pulse from the agent through the tool to what it reached; a working run plays each call as it happens, and “Play it back” replays a finished one from its first call, in half a minute at most. A call that failed travels in red. It shows what the agent asked its tools for, not what a model computed, and a harness with no hooks installed shows only lilcaddie’s own tools',
+          'Every run, sortable and searchable. Open one to read it start to finish. Its page lists the documents the run wrote (the reports lilcaddie rendered and the files in the run’s folder, such as the spec and the plan) and opens each to be read there. Where the run wrote a system design (`design.md`, which the feature flow writes), the page shows it near the top with its diagrams drawn. Its page draws what the run reached for as a network that lights up: the agent in the middle, its tools around it, and beyond them the files of your code map, gathered by where they are in the repository and joined by their imports. Each call the hooks recorded travels as a pulse from the agent through the tool to what it reached; a working run plays each call as it happens, and “Play it back” replays a finished one from its first call, in half a minute at most. A call that failed travels in red. It shows what the agent asked its tools for, not what a model computed, and a harness with no hooks installed shows only lilcaddie’s own tools',
         ],
         [
           '**Runs › Teaching**',
@@ -286,7 +291,7 @@ export const USE: DocSection = {
         ['`Esc`', 'Closes what is open']
       ),
       note(
-        'The dashboard only shows. Wherever a page asks you to do something, it gives the command as a terminal line with a Copy button: approving, rejecting, starting and ending are a person’s decisions, made at the command line. It listens on `127.0.0.1` only and answers nothing but reads.'
+        'Wherever a page asks you to do something, it gives the command as a terminal line with a Copy button. In a dashboard you started yourself at a terminal, four of them also have a button that does the same thing after asking you: approve, reject, end a run, and agree to definitions. Starting a run stays at the command line. The dashboard listens on `127.0.0.1` only. See [Buttons on the dashboard](#security-buttons).'
       )
     ),
     topic(

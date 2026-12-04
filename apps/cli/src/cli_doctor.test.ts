@@ -244,3 +244,42 @@ describe('help', () => {
     expect(out).not.toMatch(/^ {2}hook /m);
   });
 });
+
+describe('doctor and the guard mode', () => {
+  it('says the guard refuses nothing in monitor mode, and how to have it refuse again', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/loops/work.json', {
+      name: 'work',
+      phases: [{id: 'do'}],
+    });
+    writeFixture(root, '.lilcaddie/config.json', {guard: {mode: 'monitor'}});
+
+    // Act
+    const result = await lilcaddie('doctor');
+
+    // Assert
+    expect(result.out).toContain(
+      '· The guard refuses nothing: guard.mode is "monitor", so an agent’s write to a protected or reserved file goes through and is only recorded.'
+    );
+    expect(result.out).toContain(
+      '→ lilcaddie guard  (lists what would have been refused; set "guard": {"mode": "enforce"} in .lilcaddie/config.json to refuse again)'
+    );
+    expect(result.code).toBe(EXIT_OK);
+  });
+
+  it('says nothing of the guard in enforce mode, and gives a script the mode', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/loops/work.json', {
+      name: 'work',
+      phases: [{id: 'do'}],
+    });
+
+    // Act
+    const result = await lilcaddie('doctor');
+    const json: unknown = JSON.parse((await lilcaddie('doctor', '--json')).out);
+
+    // Assert
+    expect(result.out).not.toContain('guard');
+    expect(json).toMatchObject({guardMode: 'enforce'});
+  });
+});

@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/artifact.schema.json",
+  "output": "docs/tune/{{outputs.slug}}/report.md",
+  "template": "tune-report.md",
+  "description": "What a tune run did: the score with the text as it stood, each candidate’s, and the change that won, rendered from the ledger."
+}

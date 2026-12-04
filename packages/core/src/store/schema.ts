@@ -282,6 +282,23 @@ export const fileReservations = sqliteTable(
   t => [index('file_reservations_agent').on(t.agent, t.id)]
 );
 
+export const wouldBeRefusals = sqliteTable(
+  'would_be_refusals',
+  {
+    id: integer('id').primaryKey(),
+    reason: text('reason').notNull(),
+    cut: integer('cut', {mode: 'boolean'}).notNull(),
+    tool: text('tool'),
+    session: text('session'),
+    harness: text('harness').notNull(),
+    runId: text('run_id').$type<RunId>(),
+    phase: text('phase'),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('would_be_refusals_created').on(t.createdAt, t.id)]
+);
+
 export const ACTIVITY_SOURCES = ['mcp', 'cli', 'harness'] as const;
 export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
 
@@ -423,6 +440,7 @@ export type MemoryRow = typeof memories.$inferSelect;
 export type WorkItemRow = typeof workItems.$inferSelect;
 export type CheckoutClaimRow = typeof checkoutClaims.$inferSelect;
 export type FileReservationRow = typeof fileReservations.$inferSelect;
+export type WouldBeRefusalRow = typeof wouldBeRefusals.$inferSelect;
 export type EvidenceRow = typeof evidence.$inferSelect;
 export type BreakGlassRow = typeof breakGlass.$inferSelect;
 export type ArtifactRow = typeof artifacts.$inferSelect;

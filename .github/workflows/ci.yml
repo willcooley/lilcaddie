@@ -29,12 +29,60 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The tests make their stores and repositories in the temporary folder.
+      # On the Windows runner that is on C:, where writes were seen to stall
+      # for a minute or two in a run; the runner's own temporary folder is on
+      # the drive the checkout is on.
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # What `pnpm verify` runs, with one test file at a time: the suites
       # fill real SQLite stores, and run side by side on a hosted runner they
       # outlast the five seconds a test gets.
       - run: pnpm exec turbo run build typecheck lint
       - run: pnpm exec turbo run test --concurrency=1 -- --maxWorkers=1
       - run: pnpm exec prettier --check .
+
+  trial:
+    # The bundled `lilcaddie ci`, started as a process of its own on four
+    # pull requests made in a throwaway repository. Its own job, so that a
+    # fault in the trial is told apart from a broken build.
+    name: lilcaddie ci trial (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build
+      - run: node apps/cli/scripts/ci-trial.mjs
+
+  setup:
+    # What the README tells someone with a new clone to type. Nothing is
+    # installed for it beforehand except mise: the task installs pnpm and its
+    # Node itself, builds, and runs the demo.
+    name: mise run setup (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: false
+      - run: mise run setup
 
   audit:
     # Known advisories against what is installed, production and development

@@ -19,6 +19,8 @@ import type {Tone} from '@lilcaddie/shared';
 
 import type {RunView} from '../api.js';
 
+import {ActButton, useActing} from './acting.js';
+import {actionOf} from './actions.js';
 import {StateIcon, type StateIconName} from './icons.js';
 import {Badge, BadgeWithDot, cx, type BadgeColor} from './ui/index.js';
 
@@ -575,6 +577,8 @@ export function CommandLine({
   readonly className?: string;
 }): ReactElement {
   const [copied, setCopied] = useState(false);
+  const acting = useActing();
+  const shown = acting === null ? null : actionOf(text);
   useEffect(() => {
     if (!copied) return;
     const reset = window.setTimeout(() => {
@@ -584,11 +588,11 @@ export function CommandLine({
       window.clearTimeout(reset);
     };
   }, [copied]);
-  return (
+  const line = (
     <span
       className={cx(
         'inline-flex max-w-full min-w-0 items-center gap-2 rounded-lg bg-[var(--board)] py-1 pr-1 pl-3 align-middle text-[var(--board-ink)] ring-1 ring-black/10 ring-inset',
-        className
+        shown === null && className
       )}
       title="Copy this, then run it in a terminal"
     >
@@ -619,6 +623,19 @@ export function CommandLine({
         )}
         {copied ? 'Copied' : 'Copy'}
       </button>
+    </span>
+  );
+  if (shown === null) return line;
+  return (
+    <span
+      className={cx(
+        'inline-flex max-w-full min-w-0 flex-wrap items-center gap-2 align-middle',
+        className
+      )}
+    >
+      <ActButton shown={shown} command={text} />
+      <span className="text-xs text-tertiary">or</span>
+      {line}
     </span>
   );
 }

@@ -13,8 +13,9 @@ import {
 } from './worktree.js';
 
 const COPY_TIMEOUT_MS = 10 * 60 * 1000;
-const GIT_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
+export const GIT_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
 const MAX_FILES_NAMED = 500;
+const REMOVE_RETRIES = 5;
 
 const FETCH_OPTIONS: readonly string[] = [
   '-c',
@@ -25,7 +26,7 @@ const FETCH_OPTIONS: readonly string[] = [
   'fetch.fsckObjects=true',
 ];
 
-const COMMIT_NAME = /^[0-9a-f]{40,64}$/;
+export const COMMIT_NAME = /^[0-9a-f]{40,64}$/;
 const BRANCH_NAME =
   /^(?![-./])(?!.*(?:\.\.|\/[-.]|\/\/|@\{|\.lock(?:\/|$)))[A-Za-z0-9._/-]{1,100}(?<![./])$/;
 
@@ -42,6 +43,7 @@ export interface RepositoryCopy {
 export interface CopyOptions {
   readonly changes?: boolean | undefined;
   readonly include?: readonly string[] | undefined;
+  readonly at?: string | undefined;
 }
 
 export interface TakenBranch {
@@ -52,7 +54,7 @@ export interface TakenBranch {
   readonly more: boolean;
 }
 
-function failed(
+export function gitRefusal(
   message: string,
   hint: string,
   cause?: unknown
@@ -60,23 +62,32 @@ function failed(
   return new LilCaddieError(message, {code: 'E_INVALID_INPUT', hint, cause});
 }
 
-function git(
+export interface GitInput {
+  readonly input?: string | undefined;
+  readonly maxBuffer?: number | undefined;
+}
+
+export function runGit(
   cwd: string,
   args: readonly string[],
   extra: readonly string[] = [],
-  environment: Readonly<Record<string, string>> = {}
+  environment: Readonly<Record<string, string>> = {},
+  given: GitInput = {}
 ): {readonly ok: boolean; readonly out: string; readonly err: string} {
   const program = resolveProgram('git', cwd);
   if (program === null) {
     return {ok: false, out: '', err: 'git was not found on the PATH.'};
   }
+  // git by a fixed name, its arguments a list, no shell.
+  // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
   const result = spawnSync(program, [...SAFE_GIT_OPTIONS, ...extra, ...args], {
     cwd,
     encoding: 'utf8',
     timeout: COPY_TIMEOUT_MS,
-    maxBuffer: GIT_MAX_BUFFER_BYTES,
+    maxBuffer: given.maxBuffer ?? GIT_MAX_BUFFER_BYTES,
     windowsHide: true,
     env: {...gitEnv(), ...environment},
+    ...(given.input === undefined ? {} : {input: given.input}),
   });
   const out: unknown = result.stdout;
   const err: unknown = result.stderr;
@@ -104,7 +115,7 @@ const MAX_IDENTITY_LENGTH = 200;
 
 function identityOptions(root: string): readonly string[] {
   const values = ['user.name', 'user.email'].map(key => {
-    const asked = git(root, ['config', '--get', key]);
+    const asked = runGit(root, ['config', '--get', key]);
     return asked.ok ? asked.out.trim() : '';
   });
   const plain = values.every(
@@ -131,9 +142,9 @@ function commitOfWorkingTree(root: string, base: string): string | null {
         // No index yet, or not readable: git builds one from the files.
       }
     }
-    const added = git(root, ['add', '--all', '--', '.'], [], own);
+    const added = runGit(root, ['add', '--all', '--', '.'], [], own);
     const cleared = added.ok
-      ? git(
+      ? runGit(
           root,
           [
             'rm',
@@ -148,17 +159,17 @@ function commitOfWorkingTree(root: string, base: string): string | null {
           own
         )
       : added;
-    const tree = cleared.ok ? git(root, ['write-tree'], [], own) : cleared;
+    const tree = cleared.ok ? runGit(root, ['write-tree'], [], own) : cleared;
     const name = tree.out.trim();
     if (!tree.ok || !COMMIT_NAME.test(name)) {
-      throw failed(
+      throw gitRefusal(
         `git could not take the uncommitted work in ${root}: ${tree.err || 'it did not say why.'}`,
         'Commit or stash the work yourself, or leave it behind with --committed-only.'
       );
     }
-    const baseTree = git(root, ['rev-parse', '--verify', `${base}^{tree}`]);
+    const baseTree = runGit(root, ['rev-parse', '--verify', `${base}^{tree}`]);
     if (baseTree.ok && baseTree.out.trim() === name) return null;
-    const made = git(
+    const made = runGit(
       root,
       [
         'commit-tree',
@@ -172,7 +183,7 @@ function commitOfWorkingTree(root: string, base: string): string | null {
     );
     const commit = made.out.trim();
     if (!made.ok || !COMMIT_NAME.test(commit)) {
-      throw failed(
+      throw gitRefusal(
         `git could not record the uncommitted work in ${root}: ${made.err || 'it did not say why.'}`,
         'Commit or stash the work yourself, or leave it behind with --committed-only.'
       );
@@ -185,10 +196,10 @@ function commitOfWorkingTree(root: string, base: string): string | null {
 
 function carryInto(root: string, directory: string, commit: string): void {
   const ref = `refs/lilcaddie/carry/${commit}`;
-  const named = git(root, ['update-ref', ref, commit]);
+  const named = runGit(root, ['update-ref', ref, commit]);
   try {
     const fetched = named.ok
-      ? git(
+      ? runGit(
           directory,
           [
             'fetch',
@@ -203,22 +214,22 @@ function carryInto(root: string, directory: string, commit: string): void {
         )
       : named;
     const moved = fetched.ok
-      ? git(directory, ['merge', '--quiet', '--ff-only', 'FETCH_HEAD'])
+      ? runGit(directory, ['merge', '--quiet', '--ff-only', 'FETCH_HEAD'])
       : fetched;
     if (!moved.ok) {
-      throw failed(
+      throw gitRefusal(
         `git could not bring the uncommitted work into the copy: ${moved.err || 'it did not say why.'}`,
         'Commit or stash the work yourself, or leave it behind with --committed-only.'
       );
     }
   } finally {
-    git(root, ['update-ref', '-d', ref]);
+    runGit(root, ['update-ref', '-d', ref]);
   }
 }
 
 function includedPaths(root: string, include: readonly string[]): string[] {
   if (include.length > MAX_INCLUDED) {
-    throw failed(
+    throw gitRefusal(
       `${include.length} paths were named to copy in, and at most ${MAX_INCLUDED} are taken.`,
       'Name a folder in place of the files in it.'
     );
@@ -233,13 +244,13 @@ function includedPaths(root: string, include: readonly string[]): string[] {
       relative === '.git' ||
       relative.startsWith('.git/')
     ) {
-      throw failed(
+      throw gitRefusal(
         `"${given}" is not a file or folder of this repository that can be copied in.`,
         'Name a path inside the repository, from its root, such as .env or node_modules. Its .git is never copied.'
       );
     }
     if (!fs.existsSync(absolute) || !isInside(root, absolute)) {
-      throw failed(
+      throw gitRefusal(
         `"${given}" is not there, or is a link that leads out of the repository.`,
         'Name a file or folder that exists in the repository itself.'
       );
@@ -259,15 +270,22 @@ export function copyRepository(
     'HEAD^{commit}',
   ])?.trim();
   if (base === undefined || !COMMIT_NAME.test(base)) {
-    throw failed(
+    throw gitRefusal(
       `${root} is not a git repository with a commit, so there is nothing to copy.`,
       'Commit the work you want the copy to have, then run this again.'
     );
   }
   if (fs.existsSync(directory)) {
-    throw failed(
+    throw gitRefusal(
       `${directory} is already there.`,
       'Give a directory that does not exist yet.'
+    );
+  }
+  const {at} = options;
+  if (at !== undefined && (!COMMIT_NAME.test(at) || options.changes === true)) {
+    throw gitRefusal(
+      `"${at}" is not the full name of a commit, or the copy was also asked to carry work not yet committed, which belongs to another commit.`,
+      'Name the commit by all of its hexadecimal digits, as `git rev-parse HEAD` prints it.'
     );
   }
   const included = includedPaths(root, options.include ?? []);
@@ -275,7 +293,7 @@ export function copyRepository(
   const identity = identityOptions(root);
   const parent = path.dirname(directory);
   fs.mkdirSync(parent, {recursive: true});
-  const cloned = git(parent, [
+  const cloned = runGit(parent, [
     'clone',
     '--quiet',
     '--no-hardlinks',
@@ -289,12 +307,21 @@ export function copyRepository(
   ]);
   if (!cloned.ok) {
     fs.rmSync(directory, {recursive: true, force: true});
-    throw failed(
+    throw gitRefusal(
       `git could not copy ${root}: ${cloned.err || 'it did not say why.'}`,
       'Check that git works in the repository, then run this again.'
     );
   }
   try {
+    if (at !== undefined) {
+      const moved = runGit(directory, ['checkout', '--quiet', '--detach', at]);
+      if (!moved.ok) {
+        throw gitRefusal(
+          `The copy could not be put at commit ${at}: ${moved.err || 'git did not say why.'}`,
+          'The commit must be one this repository still has: `git cat-file -t <commit>` says whether it does.'
+        );
+      }
+    }
     const work =
       options.changes === true && uncommitted > 0
         ? commitOfWorkingTree(root, base)
@@ -308,8 +335,8 @@ export function copyRepository(
     }
     return {
       directory,
-      base,
-      start: work ?? base,
+      base: at ?? base,
+      start: work ?? at ?? base,
       uncommitted,
       carried: work !== null,
       included,
@@ -321,34 +348,81 @@ export function copyRepository(
   }
 }
 
+const NO_SIGNING: readonly string[] = ['-c', 'commit.gpgsign=false'];
+
+// Leaves the copy a repository of one commit: nothing of the history it was cloned with can be read back.
+export function restartHistory(directory: string, message: string): void {
+  const [name, email] = ['user.name', 'user.email'].map(key => {
+    const asked = runGit(directory, ['config', '--get', key]);
+    return asked.ok ? asked.out.trim() : '';
+  });
+  fs.rmSync(path.join(directory, '.git'), {
+    recursive: true,
+    force: true,
+    maxRetries: REMOVE_RETRIES,
+  });
+  const steps: ReadonlyArray<readonly string[]> = [
+    ['init', '--quiet'],
+    ['config', 'core.autocrlf', 'false'],
+    ['config', 'commit.gpgsign', 'false'],
+    ...(name !== undefined && name !== '' && email !== undefined && email !== ''
+      ? [
+          ['config', 'user.name', name],
+          ['config', 'user.email', email],
+        ]
+      : []),
+    ['add', '--all', '--', '.'],
+  ];
+  let refused: ReturnType<typeof runGit> | null = null;
+  for (const step of steps) {
+    const ran = runGit(directory, step);
+    if (ran.ok) continue;
+    refused = ran;
+    break;
+  }
+  const made =
+    refused ??
+    runGit(
+      directory,
+      ['commit', '--quiet', '--allow-empty', '-m', message],
+      [...CARRY_IDENTITY, ...NO_SIGNING]
+    );
+  if (!made.ok) {
+    throw gitRefusal(
+      `git could not make the copy at ${directory} a repository of its own: ${made.err || 'it did not say why.'}`,
+      'Check that git works in the repository, then run this again.'
+    );
+  }
+}
+
 export function takeBranch(
   root: string,
   copy: RepositoryCopy,
   branch: string
 ): TakenBranch | null {
   if (!isBranchName(branch)) {
-    throw failed(
+    throw gitRefusal(
       `"${branch}" is not a name lilcaddie will give a branch.`,
       'Use letters, digits and . _ / - , such as sandbox/review-fix.'
     );
   }
   const ref = `refs/heads/${branch}`;
   if (gitHere(root, ['rev-parse', '--verify', '--quiet', ref]) !== null) {
-    throw failed(
+    throw gitRefusal(
       `There is already a branch called ${branch}.`,
       'Name another with --branch, or delete that one first.'
     );
   }
-  const listed = git(root, ['ls-remote', '--', copy.directory, 'HEAD']);
+  const listed = runGit(root, ['ls-remote', '--', copy.directory, 'HEAD']);
   const head = /^([0-9a-f]{40,64})\s+HEAD$/m.exec(listed.out)?.[1];
   if (!listed.ok || head === undefined) {
-    throw failed(
+    throw gitRefusal(
       `git could not read the copy at ${copy.directory}: ${listed.err || 'it has no commit to bring back.'}`,
       'The copy is still there. Look at it in an editor; do not run git in it.'
     );
   }
   if (head === copy.start) return null;
-  const fetched = git(
+  const fetched = runGit(
     root,
     [
       'fetch',
@@ -363,12 +437,16 @@ export function takeBranch(
     FETCH_OPTIONS
   );
   if (!fetched.ok) {
-    throw failed(
+    throw gitRefusal(
       `git could not bring the copy’s commits back: ${fetched.err || 'it did not say why.'}`,
       'The copy is still there. Look at it in an editor; do not run git in it.'
     );
   }
-  const counted = git(root, ['rev-list', '--count', `${copy.start}..${head}`]);
+  const counted = runGit(root, [
+    'rev-list',
+    '--count',
+    `${copy.start}..${head}`,
+  ]);
   const named = gitHere(root, [
     'diff',
     '--name-only',

@@ -47,6 +47,7 @@ export function isGitQuestion(args: readonly string[]): boolean {
 }
 
 const COMMIT_NAME = /^[0-9a-f]{40,64}$/;
+const MAX_PARENT_DIRECTORIES = 64;
 
 export function gitEnv(): NodeJS.ProcessEnv {
   return Object.fromEntries(
@@ -61,17 +62,29 @@ function git(root: string, args: readonly string[]): string | null {
   return runner === undefined ? gitHere(root, args) : gitOnRunner(runner, args);
 }
 
-export function gitHere(root: string, args: readonly string[]): string | null {
-  if (!isGitQuestion(args)) return null;
-  const program = resolveProgram('git', root);
+interface GitRan {
+  readonly ok: boolean;
+  readonly out: string | null;
+  readonly said: string | null;
+}
+
+/**
+ * Runs git under the rules every call here keeps: a fixed program, safe
+ * options, filters overridden, no inherited `GIT_*`, a timeout, no shell.
+ * Null when git cannot be run safely in `cwd`.
+ */
+function runGit(cwd: string, args: readonly string[]): GitRan | null {
+  const program = resolveProgram('git', cwd);
   if (program === null) return null;
-  const filters = filterOverrides(root);
+  const filters = filterOverrides(cwd);
   if (filters === null) return null;
   const result = spawnSync(
+    // git by a fixed name, its arguments a list, no shell.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     program,
     [...SAFE_GIT_OPTIONS, ...filters, ...args],
     {
-      cwd: root,
+      cwd,
       encoding: 'utf8',
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: GIT_MAX_BUFFER_BYTES,
@@ -79,8 +92,19 @@ export function gitHere(root: string, args: readonly string[]): string | null {
       env: gitEnv(),
     }
   );
-  const stdout: unknown = result.stdout;
-  return result.status === 0 && typeof stdout === 'string' ? stdout : null;
+  const out: unknown = result.stdout;
+  const said: unknown = result.stderr;
+  return {
+    ok: result.status === 0,
+    out: typeof out === 'string' ? out : null,
+    said: typeof said === 'string' ? said : null,
+  };
+}
+
+export function gitHere(root: string, args: readonly string[]): string | null {
+  if (!isGitQuestion(args)) return null;
+  const ran = runGit(root, args);
+  return ran?.ok === true ? ran.out : null;
 }
 
 export function worktreeFingerprint(
@@ -135,6 +159,24 @@ function contentHash(root: string, file: string): string {
 export interface WorktreeState {
   readonly head: string | null;
   readonly dirty: Readonly<Record<string, string>>;
+}
+
+function insideGitTree(root: string): boolean {
+  let directory = path.resolve(root);
+  for (let depth = 0; depth < MAX_PARENT_DIRECTORIES; depth++) {
+    if (fs.existsSync(path.join(directory, '.git'))) return true;
+    const parent = path.dirname(directory);
+    if (parent === directory) return false;
+    directory = parent;
+  }
+  return false;
+}
+
+export function headCommit(root: string): string | null {
+  // Asked of git only where there is a repository to ask: a run starts in many places that have none.
+  if (commandRunner() === undefined && !insideGitTree(root)) return null;
+  const head = git(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])?.trim();
+  return head !== undefined && COMMIT_NAME.test(head) ? head : null;
 }
 
 export function worktreeState(root: string): WorktreeState | null {
@@ -307,7 +349,26 @@ export function changedFromRef(
   ].sort();
 }
 
+const MAX_GIT_SAID_CHARS = 300;
+
+interface GitWritten {
+  readonly ok: boolean;
+  readonly said: string;
+}
+
+/** Runs a git command that changes the repository. Null when git cannot be run safely in `cwd`. */
+function gitWrite(cwd: string, args: readonly string[]): GitWritten | null {
+  const ran = runGit(cwd, args);
+  if (ran === null) return null;
+  const said = ran.said?.trim() ?? '';
+  return {
+    ok: ran.ok,
+    said: said === '' ? 'it gave no reason' : said.slice(0, MAX_GIT_SAID_CHARS),
+  };
+}
+
 const WORK_BRANCH = /^work\/w_[a-z0-9]{8,32}$/;
+const RUN_BRANCH = /^run\/[a-z][a-z0-9-]{0,62}$/;
 
 export type AddedWorktree =
   | {readonly ok: true; readonly path: string; readonly branch: string}
@@ -325,8 +386,11 @@ export function addWorktree(
         'A worktree is made on the machine the repository is on, not from the sandbox.',
     };
   }
-  if (!WORK_BRANCH.test(branch)) {
-    return {ok: false, problem: `"${branch}" is not a work branch.`};
+  if (!WORK_BRANCH.test(branch) && !RUN_BRANCH.test(branch)) {
+    return {
+      ok: false,
+      problem: `"${branch}" is not a branch lilcaddie makes a worktree on.`,
+    };
   }
   const target = path.resolve(path.dirname(root), folder);
   if (
@@ -338,38 +402,202 @@ export function addWorktree(
       problem: `${target} already exists, or is not beside the repository.`,
     };
   }
-  const program = resolveProgram('git', root);
-  const filters = filterOverrides(root);
-  if (program === null || filters === null) {
+  const made = gitWrite(root, ['worktree', 'add', '-q', '-b', branch, target]);
+  if (made === null) {
     return {ok: false, problem: 'git could not be run safely here.'};
   }
-  const result = spawnSync(
-    program,
-    [
-      ...SAFE_GIT_OPTIONS,
-      ...filters,
-      'worktree',
-      'add',
-      '-q',
-      '-b',
-      branch,
-      target,
-    ],
-    {
+  if (!made.ok) {
+    return {
+      ok: false,
+      problem: `git could not make the worktree: ${made.said}`,
+    };
+  }
+  return {ok: true, path: target, branch};
+}
+
+/** The commit a local branch points at, or null when there is no such branch. */
+export function branchCommit(root: string, name: string): string | null {
+  if (!REF_NAME.test(name) || name.includes('..')) return null;
+  const commit = gitHere(root, [
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    `refs/heads/${name}^{commit}`,
+  ])?.trim();
+  return commit !== undefined && COMMIT_NAME.test(commit) ? commit : null;
+}
+
+/**
+ * The files under `paths` that `commit` changed since it left `base`, or null
+ * when git could not say.
+ */
+export function changedOnBranch(
+  root: string,
+  base: string,
+  commit: string,
+  paths: readonly string[]
+): string[] | null {
+  if (!COMMIT_NAME.test(base) || !COMMIT_NAME.test(commit)) return null;
+  const differing = gitHere(root, [
+    'diff',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--name-only',
+    '-z',
+    `${base}...${commit}`,
+    '--',
+    ...paths,
+  ]);
+  return differing === null
+    ? null
+    : differing.split('\0').filter(file => file !== '');
+}
+
+export type ScratchWorktree =
+  | {readonly ok: true; readonly path: string}
+  | {readonly ok: false; readonly problem: string};
+
+/**
+ * Makes a worktree of one commit, on no branch, in a new folder under the
+ * system's temporary folder. The caller removes it with
+ * `removeScratchWorktree`, on every path.
+ */
+export function addScratchWorktree(
+  root: string,
+  commit: string
+): ScratchWorktree {
+  if (!COMMIT_NAME.test(commit)) {
+    return {ok: false, problem: `"${commit}" is not a commit.`};
+  }
+  const folder = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-landing-'))
+  );
+  const made = gitWrite(root, [
+    'worktree',
+    'add',
+    '-q',
+    '--detach',
+    folder,
+    commit,
+  ]);
+  if (made?.ok !== true) {
+    removeScratchWorktree(root, folder);
+    return {
+      ok: false,
+      problem:
+        made === null
+          ? 'git could not be run safely here.'
+          : `git could not make a place to work in: ${made.said}`,
+    };
+  }
+  return {ok: true, path: folder};
+}
+
+const REMOVE_RETRIES = 5;
+
+/**
+ * Removes a scratch worktree and its folder. Answers whether the folder is
+ * gone; it does not throw, since it runs where a result is already on its way.
+ */
+export function removeScratchWorktree(root: string, folder: string): boolean {
+  gitWrite(root, ['worktree', 'remove', '--force', folder]);
+  try {
+    fs.rmSync(folder, {
+      recursive: true,
+      force: true,
+      maxRetries: REMOVE_RETRIES,
+    });
+  } catch {
+    // The folder stays; the answer below says so, and the caller reports it.
+  }
+  gitWrite(root, ['worktree', 'prune']);
+  return !fs.existsSync(folder);
+}
+
+export type Merged =
+  | {readonly outcome: 'merged' | 'conflicts'}
+  | {readonly outcome: 'failed'; readonly problem: string};
+
+/**
+ * Merges one commit into a scratch worktree with a merge commit of its own.
+ * A merge that conflicts is aborted, leaving the worktree as it was.
+ */
+export function mergeInto(
+  folder: string,
+  commit: string,
+  message: string
+): Merged {
+  if (!COMMIT_NAME.test(commit)) {
+    return {outcome: 'failed', problem: `"${commit}" is not a commit.`};
+  }
+  const merged = gitWrite(folder, [
+    'merge',
+    '-q',
+    '--no-ff',
+    '--no-edit',
+    '--no-gpg-sign',
+    '-m',
+    message,
+    commit,
+  ]);
+  if (merged === null) {
+    return {outcome: 'failed', problem: 'git could not be run safely here.'};
+  }
+  if (merged.ok) return {outcome: 'merged'};
+  const unmerged = gitHere(folder, ['ls-files', '--unmerged']);
+  gitWrite(folder, ['merge', '--abort']);
+  return unmerged !== null && unmerged.trim() !== ''
+    ? {outcome: 'conflicts'}
+    : {outcome: 'failed', problem: `git could not merge: ${merged.said}`};
+}
+
+/** Puts a scratch worktree back on one commit. Files git does not track stay. */
+export function resetScratch(folder: string, commit: string): boolean {
+  return (
+    COMMIT_NAME.test(commit) &&
+    gitWrite(folder, ['reset', '-q', '--hard', commit])?.ok === true
+  );
+}
+
+/** Makes a new branch at a commit. False when it exists or git refuses. */
+export function createBranch(
+  root: string,
+  name: string,
+  commit: string
+): boolean {
+  return (
+    REF_NAME.test(name) &&
+    !name.includes('..') &&
+    COMMIT_NAME.test(commit) &&
+    gitWrite(root, ['branch', '--no-track', name, commit])?.ok === true
+  );
+}
+
+// Undoes addWorktree: for a checkout that was made and then could not be used.
+export function removeWorktree(
+  root: string,
+  folder: string,
+  branch: string
+): void {
+  const program = resolveProgram('git', root);
+  const filters = filterOverrides(root);
+  const ask = (args: readonly string[]): void => {
+    if (program === null || filters === null) return;
+    // git by a fixed name, its arguments a list, no shell.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
+    spawnSync(program, [...SAFE_GIT_OPTIONS, ...filters, ...args], {
       cwd: root,
       encoding: 'utf8',
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: GIT_MAX_BUFFER_BYTES,
       windowsHide: true,
       env: gitEnv(),
-    }
-  );
-  if (result.status !== 0) {
-    const said: unknown = result.stderr;
-    return {
-      ok: false,
-      problem: `git could not make the worktree: ${typeof said === 'string' && said.trim() !== '' ? said.trim().slice(0, 300) : 'it gave no reason'}`,
-    };
+    });
+  };
+  ask(['worktree', 'remove', '--force', folder]);
+  fs.rmSync(folder, {recursive: true, force: true});
+  ask(['worktree', 'prune']);
+  if (WORK_BRANCH.test(branch) || RUN_BRANCH.test(branch)) {
+    ask(['branch', '-D', branch]);
   }
-  return {ok: true, path: target, branch};
 }

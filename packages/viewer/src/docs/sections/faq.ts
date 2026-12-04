@@ -16,7 +16,7 @@ export const FAQ: DocSection = {
       'faq-harness',
       'Does it replace my harness, or run the model?',
       text(
-        'No. Claude Code, Codex CLI, Gemini CLI or OpenCode still runs the model and its tools. lilcaddie plugs into the harness through MCP tools, hooks, skills and commands, and decides what happens around the agent’s own loop. lilcaddie makes no model calls of its own; the one exception is the `teach` flow, which runs the model commands you give it.'
+        'No. Claude Code, Codex CLI, Gemini CLI or OpenCode still runs the model and its tools. lilcaddie plugs into the harness through MCP tools, hooks, skills and commands, and decides what happens around the agent’s own loop. lilcaddie makes no model calls of its own; the exceptions are the `teach` flow, which runs the model commands you give it, and the `tune` flow, which starts the agent command you give it.'
       )
     ),
     topic(
@@ -68,7 +68,7 @@ export const FAQ: DocSection = {
         ['Windows 11', 'Where everything has been tested'],
         [
           'macOS, Linux',
-          'Written to work the same; **not tested**. CI for Linux is written and has never run',
+          'The test suite runs on Linux in CI. **Nobody has used it there**: no harness, no sandbox, and macOS not at all',
         ],
         [
           'The sandbox',
@@ -162,7 +162,7 @@ export const FAQ: DocSection = {
       'faq-dashboard-act',
       'Can I approve or start things from the dashboard?',
       text(
-        'No, on purpose. The dashboard is read-only: it answers reads and nothing else. Wherever a page asks you to do something it shows the command, with a Copy button, and you run it in a terminal.'
+        'Four things, when you started the dashboard yourself at a terminal: approve a run or a decision, reject a decision, end a run, and agree to run a repository’s definitions. Each has a button beside its command, and asks before it acts. Everything else, starting a run included, is a command the page shows with a Copy button, for you to run in a terminal. See [Buttons on the dashboard](#security-buttons) for what a button proves and when there are none.'
       )
     ),
     topic(
@@ -269,7 +269,7 @@ export const FAQ: DocSection = {
       'faq-licence',
       'What does it cost, and what is the licence?',
       text(
-        'lilcaddie costs nothing. It is released under the PolyForm Shield License 1.0.0. Anyone may use it, change it and share it, at work included; nobody may use it to provide a product that competes with lilcaddie without a separate written licence. It is not open source.'
+        'lilcaddie costs nothing. It is open source, released under the MIT License. Anyone may use it, change it, share it and sell it, at work included, as long as the licence terms and the copyright notice go with any copy.'
       )
     ),
     topic(

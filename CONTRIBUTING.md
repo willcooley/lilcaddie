@@ -4,12 +4,52 @@ This applies to people and to agents alike.
 
 ## Setup
 
-Node 22.18 or newer and pnpm 10. No C++ toolchain is needed.
+One command, with [mise](https://mise.jdx.dev) installed:
+
+```sh
+mise run setup   # pnpm, a Node for the build, the dependencies, the build, and `lilcaddie demo` as a check
+```
+
+[`mise.toml`](mise.toml) names the two tools and three tasks (`setup`,
+`update`, `verify`), and nothing else. mise runs them without asking first,
+as `pnpm install` would. An agent asked to set the repository up does what
+[`AGENTS.md`](AGENTS.md) says, and leaves installing mise to you.
+
+Without mise, you need Node 22.18 or newer and pnpm 10. No C++ toolchain is
+needed.
 
 ```sh
 pnpm install
+pnpm build
+```
+
+Either way, Node 22.18 or newer has to be on your `PATH` afterwards: the Node
+mise installs is for this folder only, and lilcaddie's launchers, hooks and
+MCP server start `node` from whichever repository they are used in.
+
+Later, `mise run update` takes the newest version: it pulls, installs what
+changed and builds again (without mise: `git pull`, `pnpm install`,
+`pnpm build`). Close harness sessions and the viewer first: they run from
+this clone.
+Then:
+
+```sh
 pnpm verify      # build, typecheck, lint, test, format check
 ```
+
+mise puts pnpm on your `PATH` only inside `mise run` and `mise exec`, unless
+you have activated it in your shell: without that, `mise run verify`, or
+`mise exec -- pnpm <command>`.
+
+If mise itself fails, the pnpm commands above still work. One failure is
+known: on Windows, where your profile folder is encrypted, mise stops with
+"cannot move the file to a different disk drive". Point `MISE_DATA_DIR`,
+`MISE_CACHE_DIR` and `MISE_STATE_DIR` at a folder that is not encrypted.
+
+This path has been run on one Windows 11 machine. CI runs `mise run setup` on
+Linux and Windows. `mise run update` has been run once, on Windows, against a
+pull that changed `mise.toml`: it built with the Node and the steps the pulled
+file named. It has not been run on Linux or macOS.
 
 `pnpm verify` must exit 0 before a change is called done.
 
@@ -54,7 +94,8 @@ taken from the `catalog` in `pnpm-workspace.yaml`.
 
 ## Who owns a contribution
 
-lilcaddie is not open source ([`LICENSE`](LICENSE)); Chris Cooley owns it. A
+lilcaddie is released under the MIT License ([`LICENSE`](LICENSE)); Chris
+Cooley holds its copyright. A
 change is accepted only on these terms, and offering one means you agree to
 them:
 

@@ -4,7 +4,7 @@
   "private": true,
   "description": "lilcaddie MCP server: loop state, gates, routing and memory exposed to any MCP-capable agent harness over stdio.",
   "type": "module",
-  "license": "PolyForm-Shield-1.0.0",
+  "license": "MIT",
   "bin": {
     "lilcaddie-mcp": "dist/bin.js"
   },

@@ -14,6 +14,7 @@ import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 import {AgentsPage} from './agents_page.js';
 import {AppsPage} from './apps_page.js';
 import {FleetPage} from './fleet_page.js';
+import {ActingProvider} from './acting.js';
 import {addressOf, checkoutScope, useWatched} from './client.js';
 import {DocsPage} from './docs_page.js';
 import {Glossary} from './glossary.js';
@@ -264,13 +265,19 @@ export function App(): ReactElement {
     agents,
     work,
     applications,
+    live: liveRuns,
     usage,
     fleet,
     report,
     detail,
     problem,
     connected,
+    reread,
   } = useWatched(selectedRun);
+  const acting = useMemo(
+    () => (state === null ? null : {view: state.acting, done: reread}),
+    [state, reread]
+  );
 
   const entries = useMemo(
     () => (state === null ? [] : workflowEntries(state)),
@@ -434,7 +441,13 @@ export function App(): ReactElement {
     ) : route.page === 'inbox' ? (
       <InboxPage state={state} entries={entries} go={go} />
     ) : route.page === 'overview' ? (
-      <Overview state={state} usage={usage} entries={entries} go={go} />
+      <Overview
+        state={state}
+        usage={usage}
+        live={liveRuns}
+        entries={entries}
+        go={go}
+      />
     ) : route.page === 'apps' ? (
       applications === null ? (
         <Loading text="Reading your applications…" />
@@ -504,328 +517,345 @@ export function App(): ReactElement {
     );
 
   return (
-    <div className="flex h-full flex-col bg-secondary text-primary lg:flex-row">
-      {}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-secondary lg:flex">
-        <div className="flex flex-col gap-3 px-3 pt-4 pb-3">
-          <a
-            href={formatRoute({page: 'overview'})}
-            className="flex min-w-0 items-center gap-2.5 rounded-md px-1 outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <span className="shrink-0 text-accent">
-              <Logo />
-            </span>
-            <span className="min-w-0 leading-tight">
-              <span className="block truncate text-sm font-semibold text-primary">
-                {state?.project ?? 'LilCaddie'}
+    <ActingProvider value={acting}>
+      <div className="flex h-full flex-col bg-secondary text-primary lg:flex-row">
+        {}
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-secondary lg:flex">
+          <div className="flex flex-col gap-3 px-3 pt-4 pb-3">
+            <a
+              href={formatRoute({page: 'overview'})}
+              className="flex min-w-0 items-center gap-2.5 rounded-md px-1 outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              <span className="shrink-0 text-accent">
+                <Logo />
               </span>
-              <span className="flex items-center gap-1 text-xs text-tertiary">
-                <GitBranch01 aria-hidden className="size-3 shrink-0" />
-                <span className="truncate">{here?.branch ?? 'no branch'}</span>
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-sm font-semibold text-primary">
+                  LilCaddie
+                </span>
+                <span className="flex items-center gap-1 text-xs text-tertiary">
+                  {state?.project !== undefined && (
+                    <>
+                      <span className="truncate font-medium text-secondary">
+                        {state.project}
+                      </span>
+                      <span aria-hidden className="text-fg-quaternary">
+                        ·
+                      </span>
+                    </>
+                  )}
+                  <GitBranch01 aria-hidden className="size-3 shrink-0" />
+                  <span className="truncate">
+                    {here?.branch ?? 'no branch'}
+                  </span>
+                </span>
               </span>
-            </span>
-          </a>
-          <button
-            type="button"
-            aria-label="Go to a workflow, a run or a topic of the guide"
-            onClick={() => {
-              setPaletteOpen(true);
-            }}
-            className="flex h-8 w-full items-center gap-2 rounded-md bg-primary px-2.5 text-sm text-placeholder shadow-xs ring-1 ring-secondary outline-focus-ring transition-colors duration-100 hover:text-tertiary hover:ring-primary focus-visible:outline-2"
-          >
-            <SearchLg
-              className="size-4 shrink-0 text-fg-quaternary"
-              aria-hidden
+            </a>
+            <button
+              type="button"
+              title="Go to a workflow, a run or a topic of the guide"
+              aria-keyshortcuts="Control+K"
+              onClick={() => {
+                setPaletteOpen(true);
+              }}
+              className="flex h-8 w-full items-center gap-2 rounded-md bg-primary px-2.5 text-sm text-placeholder shadow-xs ring-1 ring-secondary outline-focus-ring transition-colors duration-100 hover:text-tertiary hover:ring-primary focus-visible:outline-2"
+            >
+              <SearchLg
+                className="size-4 shrink-0 text-fg-quaternary"
+                aria-hidden
+              />
+              <span className="flex-1 truncate text-left">Go to…</span>
+              <kbd className="font-mono text-xs text-quaternary">Ctrl K</kbd>
+            </button>
+          </div>
+
+          <nav aria-label="Areas" className="grid gap-0.5 px-2">
+            {AREAS.map(item => {
+              const first = item.pages[0];
+              return first === undefined ? null : (
+                <SideLink
+                  key={item.id}
+                  href={formatRoute(routeTo(first.page))}
+                  name={item.name}
+                  holds={item.holds}
+                  icon={item.icon}
+                  on={area === item}
+                  keys={`G ${first.key.toUpperCase()}`}
+                  {...(item.id === 'now' ? {count: waiting} : {})}
+                />
+              );
+            })}
+          </nav>
+
+          {}
+          <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-2">
+            <h2 className="px-2 pb-1 text-xs font-medium text-quaternary">
+              Running now
+            </h2>
+            {live.length === 0 ? (
+              <p className="px-2 py-1 text-sm text-quaternary">
+                Nothing is running.
+              </p>
+            ) : (
+              <ul className="grid gap-0.5">
+                {live.map(run => {
+                  const on = toldRun === run.id;
+                  return (
+                    <li key={run.id}>
+                      <a
+                        href={formatRoute({page: 'runs', run: run.id})}
+                        aria-current={on ? 'page' : undefined}
+                        title={run.goal ?? run.loop}
+                        className={cx(
+                          SIDE_ROW,
+                          'items-start',
+                          on
+                            ? 'bg-primary shadow-xs ring-1 ring-secondary'
+                            : 'hover:bg-secondary_hover'
+                        )}
+                      >
+                        <span
+                          aria-hidden
+                          className={cx(
+                            'mt-1.5 size-2 shrink-0 rounded-full',
+                            run.status === 'active'
+                              ? 'animate-pulse bg-proceed'
+                              : 'bg-caution'
+                          )}
+                        />
+                        <span className="min-w-0 flex-1 leading-snug">
+                          <span className="block truncate font-medium text-primary">
+                            {runTitle(run.goal, run.loop)}
+                          </span>
+                          <span className="block truncate text-xs text-tertiary">
+                            {run.status === 'active'
+                              ? `${run.loop}, in ${run.phase}`
+                              : `${run.loop}, ${run.status}: waiting on you`}
+                          </span>
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="grid gap-0.5 border-t border-secondary px-2 py-2">
+            <SideLink
+              href={formatRoute(routeTo('docs'))}
+              name="Docs"
+              holds="The guide: setup, commands, how-to, security"
+              icon={BookOpen01}
+              on={route.page === 'docs'}
+              keys={`G ${DOCS_KEY.toUpperCase()}`}
             />
-            <span className="flex-1 truncate text-left">Go to…</span>
-            <kbd className="font-mono text-xs text-quaternary">Ctrl K</kbd>
-          </button>
+            <div className="flex items-center gap-1 px-2 pt-1 text-xs text-tertiary">
+              <span
+                role="status"
+                title={
+                  connected
+                    ? 'This page updates by itself as things happen'
+                    : 'The viewer has stopped answering. Start `lilcaddie view` again.'
+                }
+                className={cx(
+                  'flex min-w-0 flex-1 items-center gap-1.5',
+                  !connected && 'font-medium text-danger'
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cx(
+                    'size-1.5 shrink-0 rounded-full',
+                    connected ? 'bg-proceed' : 'bg-danger'
+                  )}
+                />
+                {connected ? 'Live' : 'Disconnected'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setGlossaryOpen(true);
+                }}
+                className="rounded-md px-1.5 py-1 outline-focus-ring hover:bg-secondary_hover hover:text-primary focus-visible:outline-2"
+              >
+                Glossary
+              </button>
+              <button
+                type="button"
+                onClick={onTheme}
+                aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}
+                title={dark ? 'Use the light theme' : 'Use the dark theme'}
+                className="rounded-md p-1.5 outline-focus-ring hover:bg-secondary_hover hover:text-primary focus-visible:outline-2"
+              >
+                {dark ? (
+                  <Sun className="size-4" aria-hidden />
+                ) : (
+                  <Moon01 className="size-4" aria-hidden />
+                )}
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {}
+          <header className="flex h-12 shrink-0 items-center gap-3 border-b border-secondary px-4 sm:px-6 lg:px-10">
+            <a
+              href={formatRoute({page: 'overview'})}
+              className="text-accent lg:hidden"
+              aria-label="LilCaddie: Now"
+            >
+              <Logo />
+            </a>
+            <ol
+              aria-label="You are here"
+              className="flex min-w-0 flex-1 items-center gap-2 text-sm"
+            >
+              {crumbs.map((crumb, index) => (
+                <li
+                  key={crumb.name}
+                  className="flex min-w-0 items-center gap-2"
+                  aria-current={
+                    index === crumbs.length - 1 ? 'page' : undefined
+                  }
+                >
+                  {index > 0 && (
+                    <span aria-hidden className="text-fg-quaternary">
+                      /
+                    </span>
+                  )}
+                  {crumb.href === undefined ? (
+                    <span className="truncate font-medium text-primary">
+                      {crumb.name}
+                    </span>
+                  ) : (
+                    <a
+                      href={crumb.href}
+                      className="truncate text-tertiary hover:text-primary"
+                    >
+                      {crumb.name}
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <button
+              type="button"
+              aria-label="Go to a workflow, a run or a topic of the guide"
+              onClick={() => {
+                setPaletteOpen(true);
+              }}
+              className="inline-flex size-9 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring hover:bg-secondary_hover focus-visible:outline-2 lg:hidden"
+            >
+              <SearchLg className="size-5" aria-hidden />
+            </button>
+          </header>
+
+          {}
+          {tabs.length > 1 && (
+            <nav
+              aria-label={`${area?.name ?? 'This area'}: pages`}
+              className="flex h-10 shrink-0 items-stretch gap-6 overflow-x-auto border-b border-secondary px-4 scrollbar-hide sm:px-6 lg:px-10"
+            >
+              {tabs.map(item => {
+                const on = item.page === route.page;
+                return (
+                  <a
+                    key={item.page}
+                    href={formatRoute(routeTo(item.page))}
+                    aria-current={on ? 'page' : undefined}
+                    title={`${item.name} (G then ${item.key.toUpperCase()})`}
+                    className={cx(
+                      '-mb-px flex shrink-0 items-center border-b-2 text-sm font-medium outline-focus-ring transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2',
+                      on
+                        ? 'border-brand text-primary'
+                        : 'border-transparent text-tertiary hover:text-primary'
+                    )}
+                  >
+                    {item.name}
+                  </a>
+                );
+              })}
+            </nav>
+          )}
+
+          {viewed !== undefined && !viewed.here && (
+            <p
+              role="status"
+              className="flex flex-col gap-2 border-b border-secondary bg-warning-primary px-4 py-2 text-sm text-secondary sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-10"
+            >
+              <span className="min-w-0">
+                You are looking at another checkout of this repository:{' '}
+                <strong className="font-semibold text-primary">
+                  {viewed.branch ?? 'no branch'}
+                </strong>{' '}
+                in <code className="break-all">{viewed.path}</code>
+              </span>
+              <a
+                href={addressOf(null, '#/work')}
+                className="shrink-0 font-semibold text-brand-secondary hover:underline"
+              >
+                Back to the checkout this viewer was started in
+              </a>
+            </p>
+          )}
+          {problem !== null && (
+            <p
+              role="alert"
+              className="border-b border-error_subtle bg-error-primary px-4 py-2 text-sm font-medium text-error-primary sm:px-6 lg:px-10"
+            >
+              {problem}
+            </p>
+          )}
+
+          <div className="min-h-0 flex-1 overflow-hidden">{page}</div>
         </div>
 
-        <nav aria-label="Areas" className="grid gap-0.5 px-2">
+        {}
+        <nav
+          aria-label="Areas"
+          className="flex shrink-0 items-stretch border-t border-secondary bg-primary lg:hidden"
+        >
           {AREAS.map(item => {
             const first = item.pages[0];
             return first === undefined ? null : (
-              <SideLink
+              <BottomLink
                 key={item.id}
                 href={formatRoute(routeTo(first.page))}
                 name={item.name}
-                holds={item.holds}
                 icon={item.icon}
                 on={area === item}
-                keys={`G ${first.key.toUpperCase()}`}
                 {...(item.id === 'now' ? {count: waiting} : {})}
               />
             );
           })}
-        </nav>
-
-        {}
-        <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-2">
-          <h2 className="px-2 pb-1 text-xs font-medium text-quaternary">
-            Running now
-          </h2>
-          {live.length === 0 ? (
-            <p className="px-2 py-1 text-sm text-quaternary">
-              Nothing is running.
-            </p>
-          ) : (
-            <ul className="grid gap-0.5">
-              {live.map(run => {
-                const on = toldRun === run.id;
-                return (
-                  <li key={run.id}>
-                    <a
-                      href={formatRoute({page: 'runs', run: run.id})}
-                      aria-current={on ? 'page' : undefined}
-                      title={run.goal ?? run.loop}
-                      className={cx(
-                        SIDE_ROW,
-                        'items-start',
-                        on
-                          ? 'bg-primary shadow-xs ring-1 ring-secondary'
-                          : 'hover:bg-secondary_hover'
-                      )}
-                    >
-                      <span
-                        aria-hidden
-                        className={cx(
-                          'mt-1.5 size-2 shrink-0 rounded-full',
-                          run.status === 'active'
-                            ? 'animate-pulse bg-proceed'
-                            : 'bg-caution'
-                        )}
-                      />
-                      <span className="min-w-0 flex-1 leading-snug">
-                        <span className="block truncate font-medium text-primary">
-                          {runTitle(run.goal, run.loop)}
-                        </span>
-                        <span className="block truncate text-xs text-tertiary">
-                          {run.status === 'active'
-                            ? `${run.loop}, in ${run.phase}`
-                            : `${run.loop}, ${run.status}: waiting on you`}
-                        </span>
-                      </span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        <div className="grid gap-0.5 border-t border-secondary px-2 py-2">
-          <SideLink
+          <BottomLink
             href={formatRoute(routeTo('docs'))}
             name="Docs"
-            holds="The guide: setup, commands, how-to, security"
             icon={BookOpen01}
             on={route.page === 'docs'}
-            keys={`G ${DOCS_KEY.toUpperCase()}`}
           />
-          <div className="flex items-center gap-1 px-2 pt-1 text-xs text-tertiary">
-            <span
-              role="status"
-              title={
-                connected
-                  ? 'This page updates by itself as things happen'
-                  : 'The viewer has stopped answering. Start `lilcaddie view` again.'
-              }
-              className={cx(
-                'flex min-w-0 flex-1 items-center gap-1.5',
-                !connected && 'font-medium text-danger'
-              )}
-            >
-              <span
-                aria-hidden
-                className={cx(
-                  'size-1.5 shrink-0 rounded-full',
-                  connected ? 'bg-proceed' : 'bg-danger'
-                )}
-              />
-              {connected ? 'Live' : 'Disconnected'}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setGlossaryOpen(true);
-              }}
-              className="rounded-md px-1.5 py-1 outline-focus-ring hover:bg-secondary_hover hover:text-primary focus-visible:outline-2"
-            >
-              Glossary
-            </button>
-            <button
-              type="button"
-              onClick={onTheme}
-              aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}
-              title={dark ? 'Use the light theme' : 'Use the dark theme'}
-              className="rounded-md p-1.5 outline-focus-ring hover:bg-secondary_hover hover:text-primary focus-visible:outline-2"
-            >
-              {dark ? (
-                <Sun className="size-4" aria-hidden />
-              ) : (
-                <Moon01 className="size-4" aria-hidden />
-              )}
-            </button>
-          </div>
-        </div>
-      </aside>
+        </nav>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {}
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-secondary px-4 sm:px-6 lg:px-10">
-          <a
-            href={formatRoute({page: 'overview'})}
-            className="text-accent lg:hidden"
-            aria-label="lilcaddie: Now"
-          >
-            <Logo />
-          </a>
-          <ol
-            aria-label="You are here"
-            className="flex min-w-0 flex-1 items-center gap-2 text-sm"
-          >
-            {crumbs.map((crumb, index) => (
-              <li
-                key={crumb.name}
-                className="flex min-w-0 items-center gap-2"
-                aria-current={index === crumbs.length - 1 ? 'page' : undefined}
-              >
-                {index > 0 && (
-                  <span aria-hidden className="text-fg-quaternary">
-                    /
-                  </span>
-                )}
-                {crumb.href === undefined ? (
-                  <span className="truncate font-medium text-primary">
-                    {crumb.name}
-                  </span>
-                ) : (
-                  <a
-                    href={crumb.href}
-                    className="truncate text-tertiary hover:text-primary"
-                  >
-                    {crumb.name}
-                  </a>
-                )}
-              </li>
-            ))}
-          </ol>
-          <button
-            type="button"
-            aria-label="Go to a workflow, a run or a topic of the guide"
-            onClick={() => {
-              setPaletteOpen(true);
+        {glossaryOpen && (
+          <Glossary
+            onClose={() => {
+              setGlossaryOpen(false);
             }}
-            className="inline-flex size-9 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring hover:bg-secondary_hover focus-visible:outline-2 lg:hidden"
-          >
-            <SearchLg className="size-5" aria-hidden />
-          </button>
-        </header>
-
-        {}
-        {tabs.length > 1 && (
-          <nav
-            aria-label={`${area?.name ?? 'This area'}: pages`}
-            className="flex h-10 shrink-0 items-stretch gap-6 overflow-x-auto border-b border-secondary px-4 scrollbar-hide sm:px-6 lg:px-10"
-          >
-            {tabs.map(item => {
-              const on = item.page === route.page;
-              return (
-                <a
-                  key={item.page}
-                  href={formatRoute(routeTo(item.page))}
-                  aria-current={on ? 'page' : undefined}
-                  title={`${item.name} (G then ${item.key.toUpperCase()})`}
-                  className={cx(
-                    '-mb-px flex shrink-0 items-center border-b-2 text-sm font-medium outline-focus-ring transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2',
-                    on
-                      ? 'border-brand text-primary'
-                      : 'border-transparent text-tertiary hover:text-primary'
-                  )}
-                >
-                  {item.name}
-                </a>
-              );
-            })}
-          </nav>
+          />
         )}
-
-        {viewed !== undefined && !viewed.here && (
-          <p
-            role="status"
-            className="flex flex-col gap-2 border-b border-secondary bg-warning-primary px-4 py-2 text-sm text-secondary sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-10"
-          >
-            <span className="min-w-0">
-              You are looking at another checkout of this repository:{' '}
-              <strong className="font-semibold text-primary">
-                {viewed.branch ?? 'no branch'}
-              </strong>{' '}
-              in <code className="break-all">{viewed.path}</code>
-            </span>
-            <a
-              href={addressOf(null, '#/work')}
-              className="shrink-0 font-semibold text-brand-secondary hover:underline"
-            >
-              Back to the checkout this viewer was started in
-            </a>
-          </p>
+        {paletteOpen && (
+          <Palette
+            entries={entries}
+            onGo={go}
+            onClose={() => {
+              setPaletteOpen(false);
+            }}
+          />
         )}
-        {problem !== null && (
-          <p
-            role="alert"
-            className="border-b border-error_subtle bg-error-primary px-4 py-2 text-sm font-medium text-error-primary sm:px-6 lg:px-10"
-          >
-            {problem}
-          </p>
-        )}
-
-        <div className="min-h-0 flex-1 overflow-hidden">{page}</div>
       </div>
-
-      {}
-      <nav
-        aria-label="Areas"
-        className="flex shrink-0 items-stretch border-t border-secondary bg-primary lg:hidden"
-      >
-        {AREAS.map(item => {
-          const first = item.pages[0];
-          return first === undefined ? null : (
-            <BottomLink
-              key={item.id}
-              href={formatRoute(routeTo(first.page))}
-              name={item.name}
-              icon={item.icon}
-              on={area === item}
-              {...(item.id === 'now' ? {count: waiting} : {})}
-            />
-          );
-        })}
-        <BottomLink
-          href={formatRoute(routeTo('docs'))}
-          name="Docs"
-          icon={BookOpen01}
-          on={route.page === 'docs'}
-        />
-      </nav>
-
-      {glossaryOpen && (
-        <Glossary
-          onClose={() => {
-            setGlossaryOpen(false);
-          }}
-        />
-      )}
-      {paletteOpen && (
-        <Palette
-          entries={entries}
-          onGo={go}
-          onClose={() => {
-            setPaletteOpen(false);
-          }}
-        />
-      )}
-    </div>
+    </ActingProvider>
   );
 }
 

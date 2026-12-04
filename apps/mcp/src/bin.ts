@@ -37,7 +37,17 @@ const server = createMcpServer(
   (input, actor) => {
     build.assertCurrent();
     return sendMessage(cwd, input, actor);
-  }
+  },
+  inSandbox()
+    ? undefined
+    : {
+        cwd,
+        requireTrust,
+        openAt: (root, actor) => {
+          build.assertCurrent();
+          return openProject(root, {actor, requireTrust});
+        },
+      }
 );
 await connectRecorded(server, new StdioServerTransport(), {
   cwd,

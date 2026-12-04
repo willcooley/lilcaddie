@@ -1,11 +1,13 @@
 import {LilCaddieError, parseId} from '@lilcaddie/shared';
-import {gatesPass} from '@lilcaddie/core';
+import {gatesPass, startBeside} from '@lilcaddie/core';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
+  UsageError,
   nonEmpty,
   printStatus,
   required,
+  requiresTrust,
   resultLine,
   text,
   type Command,
@@ -14,9 +16,15 @@ import {evaluatedGateJson, printJson, wantsJson} from '../json.js';
 
 export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   start: {
-    usage: 'lilcaddie start <loop> [--goal <text>] [--force]',
-    summary: 'Start a loop. --force aborts a live run first.',
-    options: {goal: {type: 'string'}, force: {type: 'boolean'}},
+    usage:
+      'lilcaddie start <loop> [--goal <text>] [--force] [--worktree <name>]',
+    summary:
+      'Start a loop. --force aborts a live run first. --worktree <name> starts it in a new checkout beside this one instead; only a person may.',
+    options: {
+      goal: {type: 'string'},
+      force: {type: 'boolean'},
+      worktree: {type: 'string'},
+    },
     needs: 'project',
     run: async ({io, args, engine}) => {
       const force = args.values['force'] === true;
@@ -28,6 +36,34 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
             hint: 'If you are an agent: say why the run should end and stop; the person decides. If you are the person: run it in your own terminal.',
           }
         );
+      }
+      const beside = nonEmpty(args, 'worktree');
+      if (beside !== undefined) {
+        if (force) {
+          throw new UsageError(
+            '--force ends the run that is live here, and --worktree starts one somewhere else. Give one of the two.'
+          );
+        }
+        if (io.attended !== true) {
+          throw new LilCaddieError(
+            '`lilcaddie start --worktree` is for a person: it makes a folder and a branch beside this repository. Nobody is at a terminal here.',
+            {
+              code: 'E_HUMAN_ONLY',
+              hint: 'If you are an agent: say what should be started and stop; the person runs it in their own terminal.',
+            }
+          );
+        }
+        const started = startBeside(io.cwd, {
+          loop: required(args, 0, 'the loop name'),
+          goal: nonEmpty(args, 'goal'),
+          name: beside,
+          requireTrust: requiresTrust(io),
+        });
+        io.out(`Made ${started.path} on branch ${started.branch}.`);
+        io.out(
+          `Started ${started.runId} there. It runs beside whatever is going here; work on it in that folder: lilcaddie status`
+        );
+        return EXIT_OK;
       }
       const run = engine.startRun(required(args, 0, 'the loop name'), {
         goal: nonEmpty(args, 'goal'),

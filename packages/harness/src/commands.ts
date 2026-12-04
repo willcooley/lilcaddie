@@ -152,7 +152,7 @@ interface Repository {
   readonly files: ReadonlySet<string>;
 }
 
-function git(
+export function gitIn(
   directory: string,
   args: readonly string[]
 ): {ok: boolean; stdout: string; stderr: string} {
@@ -161,6 +161,8 @@ function git(
     return {ok: false, stdout: '', stderr: 'git is not installed'};
   }
   const result = spawnSync(
+    // git by a fixed name, its arguments a list, no shell.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     program,
     ['-c', 'protocol.ext.allow=never', '-C', directory, ...args],
     {
@@ -190,7 +192,7 @@ function fetchRepository(
   what: string
 ): Repository {
   const run = (args: readonly string[], doing: string): string => {
-    const result = git(directory, args);
+    const result = gitIn(directory, args);
     if (!result.ok) {
       fetchError(
         `Could not ${doing} for ${what}: ${tailLines(result.stderr.trim(), 6) || 'git failed without a message'}`,
@@ -226,7 +228,7 @@ function readFromRepository(
   const candidates = candidatePaths(declaration);
   const found = candidates.find(candidate => repository.files.has(candidate));
   if (found === undefined) return notFound(declaration, candidates);
-  const shown = git(repository.directory, ['show', `FETCH_HEAD:${found}`]);
+  const shown = gitIn(repository.directory, ['show', `FETCH_HEAD:${found}`]);
   if (!shown.ok) {
     fetchError(
       `Could not read ${found} from ${declaration.source}: ${shown.stderr.trim()}`,

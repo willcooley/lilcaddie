@@ -245,6 +245,23 @@ describe('lilcaddie sandbox run', () => {
     expect(activity.out).toMatch(/ERROR cli:sandbox run/);
   });
 
+  it('takes --network allow as far as asking for the container program', async () => {
+    const result = await lilcaddie(
+      'sandbox',
+      'run',
+      '--in-place',
+      '--network',
+      'allow',
+      '--docker',
+      'lilcaddie-no-such-container-program',
+      '--',
+      'true'
+    );
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/Could not find/);
+    expect(result.err).not.toMatch(/fault in lilcaddie/);
+  });
+
   it.each([
     [['sandbox', 'run'], /no command to run/],
     [['sandbox', 'run', '--docker', '', '--', 'sh'], /--docker must name/],

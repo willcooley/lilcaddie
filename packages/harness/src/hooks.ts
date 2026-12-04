@@ -11,6 +11,7 @@ import {
   describeStatus,
   describeSymbols,
   findProjectRoot,
+  PROJECT_DIR,
   PROMPT_ACTIVITY,
   TOKENS_ACTIVITY,
   loadProject,
@@ -25,13 +26,14 @@ import {
   promptBriefing,
   type TokenReading,
   recordExposure,
-  relevantMemories,
+  shownMemories,
   wantedRunIn,
   type Engine,
   type GateRegistry,
 } from '@lilcaddie/core';
 import {
   ENV,
+  assertNever,
   envFlag,
   errorChain,
   firstLine,
@@ -237,14 +239,20 @@ function newMessages(
 
 async function statusText(engine: Engine): Promise<string> {
   const view = engine.status();
-  const memories = relevantMemories(engine, view);
+  const {memories, faded} = shownMemories(engine, view);
   recordExposure(engine, view, memories, 'harness');
-  return describeStatus(view, memories, await codeMapBriefing(engine, view));
+  return describeStatus(
+    view,
+    memories,
+    await codeMapBriefing(engine, view),
+    [],
+    faded
+  );
 }
 
 async function sessionStart(engine: Engine): Promise<string | null> {
   const view = engine.status();
-  const memories = relevantMemories(engine, view);
+  const {memories, faded} = shownMemories(engine, view);
   const application = describeAppBrief(
     engine.appContext(),
     isOnboarding(view.run)
@@ -257,7 +265,8 @@ async function sessionStart(engine: Engine): Promise<string | null> {
     view,
     memories,
     await codeMapBriefing(engine, view),
-    application
+    application,
+    faded
   );
 }
 
@@ -386,15 +395,12 @@ function routeToObserve(
   phase: Parameters<typeof wantedRunIn>[0] & {readonly id: string},
   payload: Payload,
   root: string
-): HookReply | null {
+): string | null {
   const line = shellLine(payload);
   if (line === null) return null;
   const wanted = wantedRunIn(phase, line);
   if (wanted === null) return null;
-  return denyTool(
-    harness,
-    `lilcaddie: phase "${phase.id}" counts a run of \`${wanted.command}\` only when lilcaddie runs it and sees the exit code itself; a run in your own shell proves nothing to its gate. Run exactly this instead: ${lilcaddieRunner(root, harness)} observe --kind ${wanted.kind} -- ${wanted.command} (or the evidence_observe tool with kind "${wanted.kind}" and that command). You get the same output.`
-  );
+  return `lilcaddie: phase "${phase.id}" counts a run of \`${wanted.command}\` only when lilcaddie runs it and sees the exit code itself; a run in your own shell proves nothing to its gate. Run exactly this instead: ${lilcaddieRunner(root, harness)} observe --kind ${wanted.kind} -- ${wanted.command} (or the evidence_observe tool with kind "${wanted.kind}" and that command). You get the same output.`;
 }
 
 const READ_TOOLS: ReadonlySet<string> = new Set([
@@ -417,7 +423,7 @@ function secondWriter(
   payload: Payload,
   root: string,
   cwd: string
-): HookReply | null {
+): string | null {
   const session = payload.session_id?.trim() ?? '';
   if (session === '') return null;
   if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
@@ -427,10 +433,7 @@ function secondWriter(
   if (target === undefined) return null;
   const answer = engine.claimCheckout(session, harness);
   if (answer.yours) return null;
-  return denyTool(
-    harness,
-    `lilcaddie: "${target}" was not written. Another session holds this checkout (${answer.holder.harness}, writing since ${answer.holder.claimedAt}), and this project lets one session at a time write here. Do not write these files another way. Do this work in a checkout of its own: \`${lilcaddieRunner(root, harness)} work list --ready\` shows work a person can start in one with \`lilcaddie work start <work-id>\`. If that session is over, its claim runs out at ${answer.holder.expires} unless it writes again, or a person ends it now with \`lilcaddie checkout release\`. Tell the user which it is and end your turn.`
-  );
+  return `lilcaddie: "${target}" was not written. Another session holds this checkout (${answer.holder.harness}, writing since ${answer.holder.claimedAt}), and this project lets one session at a time write here. Do not write these files another way. Do this work in a checkout of its own: \`${lilcaddieRunner(root, harness)} work list --ready\` shows work a person can start in one with \`lilcaddie work start <work-id>\`. If that session is over, its claim runs out at ${answer.holder.expires} unless it writes again, or a person ends it now with \`lilcaddie checkout release\`. Tell the user which it is and end your turn.`;
 }
 
 function reservedFile(
@@ -439,7 +442,7 @@ function reservedFile(
   payload: Payload,
   root: string,
   cwd: string
-): HookReply | null {
+): string | null {
   if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
     return null;
   }
@@ -449,10 +452,7 @@ function reservedFile(
   for (const target of targets) {
     const held = engine.reservedByOther(target, agent);
     if (held === null) continue;
-    return denyTool(
-      harness,
-      `lilcaddie: "${target}" was not written. ${oneLine(held.agent)} reserved "${oneLine(held.glob)}" until ${held.expires}${held.note === null ? '' : ` (${oneLine(held.note)})`}, and this session is "${agent}". Do not write it another way. Work on other files, or ask that agent with agent_send; if it is no longer working, tell the user, who can end the reservation with \`lilcaddie files release\`.`
-    );
+    return `lilcaddie: "${target}" was not written. ${oneLine(held.agent)} reserved "${oneLine(held.glob)}" until ${held.expires}${held.note === null ? '' : ` (${oneLine(held.note)})`}, and this session is "${agent}". Do not write it another way. Work on other files, or ask that agent with agent_send; if it is no longer working, tell the user, who can end the reservation with \`lilcaddie files release\`.`;
   }
   return null;
 }
@@ -463,14 +463,14 @@ function preTool(
   payload: Payload,
   root: string,
   cwd: string
-): HookReply {
+): string | null {
   const view = engine.status();
-  if (view.run?.status !== 'active' || view.phase === null) return NOTHING;
+  if (view.run?.status !== 'active' || view.phase === null) return null;
   const routed = routeToObserve(harness, view.phase, payload, root);
   if (routed !== null) return routed;
   const {protect, id: phaseId} = view.phase;
   const {protect: invariants, excused} = view.invariants;
-  if (protect.length === 0 && invariants.length === 0) return NOTHING;
+  if (protect.length === 0 && invariants.length === 0) return null;
   const ignoreCase =
     process.platform === 'win32' || process.platform === 'darwin';
   const matcher = (globs: readonly string[]) => {
@@ -484,17 +484,32 @@ function preTool(
     .filter(matcher(invariants))
     .find(target => !isExcused(target));
   if (invariantHit !== undefined) {
-    return denyTool(
-      harness,
-      `lilcaddie: "${invariantHit}" is protected by this project's invariants, in every phase of every loop. Solve the task without modifying it. If the change is truly needed, stop and tell the user why: only a person can allow it, with \`lilcaddie break-glass\`.`
-    );
+    return `lilcaddie: "${invariantHit}" is protected by this project's invariants, in every phase of every loop. Solve the task without modifying it. If the change is truly needed, stop and tell the user why: only a person can allow it, with \`lilcaddie break-glass\`.`;
   }
   const hit = targets.find(matcher(protect));
-  if (hit === undefined) return NOTHING;
-  return denyTool(
-    harness,
-    `lilcaddie: "${hit}" is protected during phase "${phaseId}" of loop "${view.run.loop}". Solve the task without modifying it.`
+  if (hit === undefined) return null;
+  return `lilcaddie: "${hit}" is protected during phase "${phaseId}" of loop "${view.run.loop}". Solve the task without modifying it.`;
+}
+
+const SETTINGS_FILE = `${PROJECT_DIR}/config.json`;
+
+function settingsWrite(
+  payload: Payload,
+  root: string,
+  cwd: string
+): string | null {
+  if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
+    return null;
+  }
+  const ignoreCase =
+    process.platform === 'win32' || process.platform === 'darwin';
+  const settings = ignoreCase ? SETTINGS_FILE.toLowerCase() : SETTINGS_FILE;
+  const written = targetPaths(payload.tool_input, root, cwd).some(
+    target => (ignoreCase ? target.toLowerCase() : target) === settings
   );
+  return written
+    ? `lilcaddie: "${SETTINGS_FILE}" was not written. It holds this repository’s settings, the guard mode among them, and only a person changes it. Tell the user what you would change and why.`
+    : null;
 }
 
 function searchedFor(toolInput: unknown): string | null {
@@ -811,31 +826,35 @@ export async function handleHook(
           stopped = await stop(harness, session.engine);
           break;
         case 'pre-tool': {
-          const refused = session.project.oneWriter
-            ? secondWriter(
+          const {engine, project} = session;
+          const settings = settingsWrite(payload, project.root, calledFrom);
+          if (settings !== null) return denyTool(harness, settings);
+          const reason =
+            (project.oneWriter
+              ? secondWriter(harness, engine, payload, project.root, calledFrom)
+              : null) ??
+            reservedFile(harness, engine, payload, project.root, calledFrom) ??
+            preTool(harness, engine, payload, project.root, calledFrom);
+          if (reason === null) return NOTHING;
+          switch (project.guardMode) {
+            case 'enforce':
+              return denyTool(harness, reason);
+            case 'monitor': {
+              const sessionId = payload.session_id?.trim() ?? '';
+              engine.recordWouldRefuse({
+                reason,
+                tool: payload.tool_name ?? null,
+                session: sessionId === '' ? null : sessionId,
                 harness,
-                session.engine,
-                payload,
-                session.project.root,
-                calledFrom
-              )
-            : null;
-          if (refused !== null) return refused;
-          const reserved = reservedFile(
-            harness,
-            session.engine,
-            payload,
-            session.project.root,
-            calledFrom
-          );
-          if (reserved !== null) return reserved;
-          return preTool(
-            harness,
-            session.engine,
-            payload,
-            session.project.root,
-            calledFrom
-          );
+              });
+              return adviseTool(
+                harness,
+                `lilcaddie (monitor mode): this call was let through. It would have been refused: ${reason}`
+              );
+            }
+            default:
+              return assertNever(project.guardMode, 'guard mode');
+          }
         }
       }
     } finally {

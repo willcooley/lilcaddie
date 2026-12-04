@@ -354,6 +354,8 @@ export function renderSiteDocs(sections: readonly DocSection[]): string {
 <meta name="color-scheme" content="light dark" />
 <link rel="preload" href="fonts/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/overpass-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
+<!-- The icon is in the page itself: there is no file to check. -->
+<!-- nosemgrep: html.security.audit.missing-integrity.missing-integrity -->
 <link rel="icon" href="${ICON}" />
 <style>
 ${FONT_FACES}
@@ -405,7 +407,7 @@ ${sections.map(sectionHtml).join('\n')}
 </main>
 <footer>
 <div class="wrap">
-<p>lilcaddie is the control plane for coding agents, released under the PolyForm Shield License 1.0.0: free to use, change and share, but not to provide a product that competes with it. It is not open source. Early; run from a clone.</p>
+<p>lilcaddie is the control plane for coding agents, released under the MIT License: open source, and free to use, change, share and sell. Early; run from a clone.</p>
 </div>
 </footer>
 <script>

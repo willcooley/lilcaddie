@@ -1,7 +1,7 @@
 import {and, desc, eq, inArray, isNull, like, sql} from 'drizzle-orm';
 import {z} from 'zod';
 
-import type {RunId} from '@lilcaddie/shared';
+import {canonicalJson, type RunId} from '@lilcaddie/shared';
 
 import {
   BRIEFING_ACTIVITY,
@@ -11,7 +11,13 @@ import {
   readRecord,
   type ExposureRecord,
 } from '../activity/session_records.js';
-import {activity, gateResults, memories, runs} from '../store/schema.js';
+import {
+  activity,
+  gateResults,
+  memories,
+  outputs,
+  runs,
+} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 import {
   LEARNING_AFTER_FAILURES,
@@ -392,4 +398,51 @@ export function tuneReport(conn: Conn): TuneReport {
     briefings,
     unread,
   };
+}
+
+const TUNE_WON_GATE = 'custom:tune-won';
+const SLUG_OUTPUT = 'slug';
+const MAX_TUNINGS = 50;
+
+const wonEvidenceSchema = z.looseObject({candidateDigest: z.string()});
+
+export function tuningWon(conn: Conn, slug: string, digest: string): boolean {
+  const named = conn
+    .select({runId: outputs.runId})
+    .from(outputs)
+    .innerJoin(runs, eq(runs.id, outputs.runId))
+    .where(
+      and(
+        eq(outputs.key, SLUG_OUTPUT),
+        eq(outputs.value, canonicalJson(slug)),
+        eq(runs.status, 'completed')
+      )
+    )
+    .orderBy(desc(outputs.id))
+    .limit(MAX_TUNINGS)
+    .all();
+  for (const {runId} of named) {
+    const last = conn
+      .select({pass: gateResults.pass, evidence: gateResults.evidence})
+      .from(gateResults)
+      .where(
+        and(eq(gateResults.runId, runId), eq(gateResults.gate, TUNE_WON_GATE))
+      )
+      .orderBy(desc(gateResults.id))
+      .limit(1)
+      .get();
+    if (last?.pass !== true) continue;
+    let json: unknown;
+    try {
+      json = JSON.parse(last.evidence);
+    } catch {
+      // Evidence too long to have been kept whole: it names no candidate.
+      continue;
+    }
+    const evidence = wonEvidenceSchema.safeParse(json);
+    if (evidence.success && evidence.data.candidateDigest === digest) {
+      return true;
+    }
+  }
+  return false;
 }

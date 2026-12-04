@@ -98,6 +98,28 @@ describe('replayCase', () => {
     expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
   });
 
+  it('replays in a project whose other loops render a report', async () => {
+    writeFixture(root, '.lilcaddie/artifacts/summary.json', {
+      output: 'summary.md',
+      template: 'summary.md',
+    });
+    writeFixture(root, '.lilcaddie/artifacts/summary.md', 'Run {{run.id}}.');
+    writeFixture(root, '.lilcaddie/loops/reported.json', {
+      name: 'reported',
+      phases: [
+        {
+          id: 'report',
+          artifacts: ['summary'],
+          gates: [{type: 'artifact', name: 'summary'}],
+        },
+      ],
+    });
+
+    const result = await replay(writeToFile('notes.txt', 'done'));
+
+    expect(result.status).toBe('completed');
+  });
+
   it('stops when its rounds are spent, and says how far the run got', async () => {
     const result = await replay(exitWith(0), {rounds: 2});
 

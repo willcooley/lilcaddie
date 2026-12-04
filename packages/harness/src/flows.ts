@@ -350,6 +350,9 @@ export const SCANNER_VARIABLES: readonly string[] = [
   'dast_command',
 ];
 
+// A command that begins with a placeholder is started by whatever fills it in.
+const PLACEHOLDER = /^\{[a-z]+\}$/;
+
 export function missingPrograms(
   variables: Readonly<Record<string, string>>,
   searchPath?: string,
@@ -360,6 +363,7 @@ export function missingPrograms(
     const first = /^\s*(?:"([^"]+)"|(\S+))/.exec(command);
     const program = first?.[1] ?? first?.[2];
     if (program === undefined || SHELL_BUILT_INS.has(program)) return [];
+    if (PLACEHOLDER.test(program)) return [];
     if (/[\\/]/.test(program)) {
       return fs.existsSync(path.resolve(root, program))
         ? []

@@ -1,0 +1,314 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {
+  createSigningKey,
+  openProject,
+  recordTrust,
+  type LedgerEvent,
+} from '@lilcaddie/core';
+import {ENV} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  stubHome,
+  writeFixture,
+} from '@lilcaddie/testing';
+
+import {
+  API,
+  actedSchema,
+  problemSchema,
+  stateSchema,
+  type ActRequest,
+  type StateView,
+} from './api.js';
+import {startViewer, type Viewer, type ViewerOptions} from './server.js';
+
+allowLongTests();
+
+const PASSPHRASE = 'a long passphrase for a test key';
+
+let root: string;
+let home: string;
+let viewer: Viewer | undefined;
+
+beforeEach(() => {
+  clearLilCaddieEnv();
+  home = stubHome();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-act-'));
+  writeFixture(root, 'page/index.html', '<!doctype html><title>page</title>');
+  writeFixture(root, '.lilcaddie/loops/release.json', {
+    name: 'release',
+    phases: [
+      {id: 'plan', gates: [{type: 'approval'}]},
+      {id: 'ship', gates: [{type: 'command', run: 'node --version'}]},
+    ],
+  });
+});
+
+afterEach(async () => {
+  await viewer?.close();
+  viewer = undefined;
+  vi.unstubAllEnvs();
+  fs.rmSync(root, {recursive: true, force: true});
+  fs.rmSync(home, {recursive: true, force: true});
+});
+
+async function start(options: Partial<ViewerOptions> = {}): Promise<Viewer> {
+  viewer = await startViewer({
+    cwd: root,
+    port: 0,
+    assetsDir: path.join(root, 'page'),
+    actions: {by: 'pat'},
+    ...options,
+  });
+  return viewer;
+}
+
+function own(started: Viewer): Record<string, string> {
+  return {
+    authorization: `Bearer ${started.key}`,
+    origin: started.url.slice(0, -1),
+    'content-type': 'application/json',
+  };
+}
+
+async function post(
+  started: Viewer,
+  body: ActRequest | string,
+  headers: Record<string, string> = own(started)
+): Promise<{status: number; body: unknown}> {
+  const response = await fetch(`${started.url}${API.act.slice(1)}`, {
+    method: 'POST',
+    headers,
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  return {status: response.status, body: await response.json()};
+}
+
+async function stateOf(started: Viewer): Promise<StateView> {
+  const response = await fetch(`${started.url}${API.state.slice(1)}`, {
+    headers: {authorization: `Bearer ${started.key}`},
+  });
+  return stateSchema.parse(await response.json());
+}
+
+async function waitingRun(): Promise<string> {
+  const session = openProject(root, {actor: 'test'});
+  try {
+    const run = session.engine.startRun('release', {goal: 'Ship it'});
+    expect((await session.engine.advance()).outcome).toBe('escalated');
+    return run.id;
+  } finally {
+    session.close();
+  }
+}
+
+function events(): readonly LedgerEvent[] {
+  const session = openProject(root, {actor: 'test'});
+  try {
+    return session.engine.queryLedger({after: 0, limit: 200}).events;
+  } finally {
+    session.close();
+  }
+}
+
+function saidBy(answer: {status: number; body: unknown}): string {
+  expect(answer.status).toBe(200);
+  return actedSchema.parse(answer.body).said;
+}
+
+function refusedWith(answer: {status: number; body: unknown}): string {
+  expect(answer.status).not.toBe(200);
+  return problemSchema.parse(answer.body).error;
+}
+
+describe('a viewer nobody gave actions to', () => {
+  it('says its buttons are off, and refuses to act', async () => {
+    const started = await start({actions: undefined});
+    recordTrust(root);
+    const run = await waitingRun();
+
+    expect(started.acting).toBe(false);
+    expect((await stateOf(started)).acting.enabled).toBe(false);
+    const answer = await post(started, {action: 'approve', target: run});
+
+    expect(answer.status).toBe(403);
+    expect(refusedWith(answer)).toContain('buttons are off');
+    expect(events().some(event => event.kind === 'approval.granted')).toBe(
+      false
+    );
+  });
+
+  it('stays off inside an agent’s process, whatever it was given', async () => {
+    vi.stubEnv('CLAUDECODE', '1');
+
+    const started = await start();
+
+    expect(started.acting).toBe(false);
+    expect((await post(started, {action: 'trust'})).status).toBe(403);
+  });
+});
+
+describe('a viewer a person started', () => {
+  it('approves a waiting run as that person', async () => {
+    const started = await start();
+    recordTrust(root);
+    const run = await waitingRun();
+
+    expect((await stateOf(started)).acting).toEqual({
+      enabled: true,
+      passphrase: false,
+      trust: null,
+    });
+    const said = saidBy(
+      await post(started, {action: 'approve', target: run, note: 'Read it.'})
+    );
+
+    expect(said).toBe(`Approved run ${run}; it is active.`);
+    const granted = events().find(event => event.kind === 'approval.granted');
+    expect(granted).toMatchObject({actor: 'viewer:pat', runId: run});
+    expect(granted?.payload).toMatchObject({by: 'pat', note: 'Read it.'});
+  });
+
+  it('ends a run, and says why', async () => {
+    const started = await start();
+    recordTrust(root);
+    const run = await waitingRun();
+
+    const said = saidBy(
+      await post(started, {action: 'abort', target: run, note: 'Superseded'})
+    );
+
+    expect(said).toBe(`Aborted run ${run}.`);
+    const state = await stateOf(started);
+    expect(state.runs.find(found => found.id === run)).toMatchObject({
+      live: false,
+      reason: 'Superseded',
+    });
+  });
+
+  it('refuses what the engine refuses, with the engine’s words', async () => {
+    const started = await start();
+    recordTrust(root);
+    const run = await waitingRun();
+    saidBy(await post(started, {action: 'abort', target: run}));
+
+    const ended = await post(started, {action: 'approve', target: run});
+    const unnamed = await post(started, {action: 'reject'});
+
+    expect(ended.status).toBe(409);
+    expect(refusedWith(ended)).toContain(run);
+    expect(unnamed.status).toBe(400);
+    expect(refusedWith(unnamed)).toContain('Nothing was named to reject');
+  });
+
+  it('acts only for its own page: the key, the origin and the shape are all checked', async () => {
+    const started = await start();
+    recordTrust(root);
+    const run = await waitingRun();
+    const asked: ActRequest = {action: 'approve', target: run};
+    const {authorization: _key, ...keyless} = own(started);
+
+    const answers = [
+      await post(started, asked, keyless),
+      await post(started, asked, {
+        ...own(started),
+        origin: 'http://elsewhere.example',
+      }),
+      await post(started, asked, {
+        ...own(started),
+        'content-type': 'text/plain',
+      }),
+      await post(started, '{not json'),
+      await post(started, JSON.stringify({...asked, extra: true})),
+      await post(started, JSON.stringify({action: 'reset'})),
+      await post(started, JSON.stringify({...asked, note: 'x'.repeat(40_000)})),
+    ];
+
+    expect(answers.map(answer => answer.status)).toEqual([
+      401, 403, 415, 400, 400, 400, 413,
+    ]);
+    expect(events().some(event => event.kind === 'approval.granted')).toBe(
+      false
+    );
+  });
+
+  it('does not act for a page reached under another name', async () => {
+    const started = await start({hosts: ['box.example']});
+    recordTrust(root);
+    const run = await waitingRun();
+
+    const answer = await post(
+      started,
+      {action: 'approve', target: run},
+      {...own(started), host: 'box.example', origin: 'https://box.example'}
+    );
+
+    expect(answer.status).toBe(403);
+  });
+});
+
+describe('agreeing to definitions from the page', () => {
+  it('shows what would run, before anyone has agreed', async () => {
+    const started = await start();
+
+    const {trust} = (await stateOf(started)).acting;
+
+    expect(trust?.problem).toContain('Nobody has yet agreed');
+    expect(trust?.files).toBe(1);
+    expect(trust?.wouldRun).toEqual(['release / ship: runs `node --version`']);
+  });
+
+  it('agrees to exactly what the page showed', async () => {
+    const started = await start();
+    const shown = (await stateOf(started)).acting.trust?.digest;
+    writeFixture(root, '.lilcaddie/loops/release.json', {
+      name: 'release',
+      phases: [{id: 'ship', gates: [{type: 'command', run: 'node -e 1'}]}],
+    });
+
+    const stale = await post(started, {action: 'trust', digest: shown});
+    const now = (await stateOf(started)).acting.trust;
+    const agreed = await post(started, {action: 'trust', digest: now?.digest});
+
+    expect(stale.status).toBe(409);
+    expect(refusedWith(stale)).toContain('has changed since the page showed');
+    expect(now?.wouldRun).toEqual(['release / ship: runs `node -e 1`']);
+    expect(saidBy(agreed)).toContain('Agreed to run what');
+    expect((await stateOf(started)).acting.trust).toBeNull();
+  });
+});
+
+describe('a signing key with a passphrase', () => {
+  beforeEach(() => {
+    vi.stubEnv(ENV.keys, path.join(home, 'keys'));
+    createSigningKey({passphrase: PASSPHRASE});
+  });
+
+  it('is asked for by the page, and signs only with the right one', async () => {
+    const started = await start();
+    recordTrust(root);
+    const run = await waitingRun();
+    const asked: ActRequest = {action: 'approve', target: run};
+
+    const acting = (await stateOf(started)).acting;
+    const without = await post(started, asked);
+    const wrong = await post(started, {...asked, passphrase: 'not this one'});
+
+    expect(acting.passphrase).toBe(true);
+    expect(without.status).toBe(400);
+    expect(refusedWith(without)).toContain('protected by a passphrase');
+    expect(refusedWith(wrong)).not.toContain(PASSPHRASE);
+    expect(events().some(event => event.kind === 'approval.granted')).toBe(
+      false
+    );
+
+    saidBy(await post(started, {...asked, passphrase: PASSPHRASE}));
+    const granted = events().find(event => event.kind === 'approval.granted');
+    expect(granted?.payload).toHaveProperty('signature');
+  });
+});

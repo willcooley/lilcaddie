@@ -64,6 +64,7 @@ const FLOWS = [
   'security',
   'teach',
   'tech-debt',
+  'tune',
 ];
 
 const TESTS = printFile('GREEN');
@@ -345,15 +346,21 @@ describe('the flows lilcaddie ships', () => {
       'ids-traced',
       'mutation-score',
       'output-equals',
+      'pr-ready',
       'security-scan',
+      'slop-score',
       'tasks-done',
       'tests-run',
+      'tune-baseline',
+      'tune-defined',
+      'tune-kept',
+      'tune-won',
       'units-isolated',
       'visual-check',
     ]);
     const synced = syncHarnesses(root);
     expect(synced.skills).toHaveLength(
-      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2
+      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2 + 4
     );
     expect(synced.commands).toEqual([
       'lilcaddie-audit',
@@ -371,6 +378,7 @@ describe('the flows lilcaddie ships', () => {
       'lilcaddie-status',
       'lilcaddie-teach',
       'lilcaddie-tech-debt',
+      'lilcaddie-tune',
       'lilcaddie-visual',
     ]);
     expect(
@@ -388,7 +396,7 @@ describe('the flows lilcaddie ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.lilcaddie', 'commands'));
 
-    expect(commands).toHaveLength(16);
+    expect(commands).toHaveLength(17);
     for (const command of commands) {
       expect(read(`.lilcaddie/commands/${command}`), command).toContain(
         'Call `app_context`.'
@@ -770,6 +778,12 @@ const architecture = (extra: string): string =>
     '- `src/export.js` and `src/route.js`: source, in `src/` like the rest.'
   );
 
+const DESIGN = ['What it does', 'The parts', 'How it flows'];
+const DIAGRAM =
+  '```mermaid\nflowchart LR\n  route[Orders route] --> export[Export builder]\n```\n';
+const design = (names: readonly string[] = [...DESIGN, 'What was built']) =>
+  sections(names, DIAGRAM);
+
 async function featureToPlan(run: Engine): Promise<void> {
   run.startRun('feature', {goal: 'Let users export their orders'});
   run.setOutput('slug', SLUG);
@@ -812,6 +826,7 @@ async function featureToTests(run: Engine): Promise<void> {
     'architecture',
     architecture('Chose OPT-2; rejected OPT-1 and OPT-3.')
   );
+  doc(F, 'design', design());
   await advanceTo(run, 'plan-audit');
   doc(
     F,
@@ -871,6 +886,11 @@ describe('the feature flow, run', () => {
       sections(['Traceability', 'Deviations', 'Verdict'], 'AC-1 met. AC-2 met.')
     );
     run.setOutput('audit_verdict', 'pass');
+    doc(F, 'design', design(DESIGN));
+    expect(await refusal(run)).toMatch(
+      /design\.md is not finished: add a "## What was built" section/
+    );
+    doc(F, 'design', design());
     await advanceTo(run, 'ship');
 
     const report = await approveAndFinish(run, `docs/${F}/${SLUG}/report.md`);
@@ -966,6 +986,32 @@ describe('the feature flow, run', () => {
     );
   });
 
+  it('the architecture phase needs a system design with a diagram drawn in it', async () => {
+    install('feature');
+    const run = engine();
+    await featureToPlan(run);
+    doc(F, 'plan', plan('AC', false));
+    await advanceTo(run, 'architecture');
+    doc(
+      F,
+      'architecture',
+      architecture('Chose OPT-2; rejected OPT-1 and OPT-3.')
+    );
+    expect(await refusal(run)).toMatch(/design\.md does not exist/);
+
+    doc(
+      F,
+      'design',
+      sections(DESIGN, '```mermaid\n\n```\n```text\nA --> B\n```')
+    );
+    expect(await refusal(run)).toMatch(
+      /design\.md is not finished: it has 0 diagram\(s\) and needs at least 1/
+    );
+
+    doc(F, 'design', design(DESIGN));
+    await advanceTo(run, 'plan-audit');
+  });
+
   it('a plan that leaves a criterion without a task does not pass', async () => {
     install('feature');
     const run = engine();
@@ -1030,6 +1076,7 @@ describe('the feature flow, run', () => {
     doc(F, 'plan', plan('AC', false));
     await advanceTo(run, 'architecture');
     doc(F, 'architecture', architecture('OPT-1 OPT-2 OPT-3'));
+    doc(F, 'design', design());
     await advanceTo(run, 'plan-audit');
     doc(
       F,
@@ -2736,10 +2783,15 @@ describe('missingPrograms', () => {
     ]);
   });
 
-  it('has nothing to say about a cleared command or a shell built-in', () => {
+  it('has nothing to say about a cleared command, a shell built-in, or one a placeholder starts', () => {
     expect(
       missingPrograms(
-        {sast_command: '', dast_command: '   ', test_command: 'echo ok'},
+        {
+          sast_command: '',
+          dast_command: '   ',
+          test_command: 'echo ok',
+          agent_command: '{lilcaddie} sandbox run -- lilcaddie drive',
+        },
         pathWith()
       )
     ).toEqual([]);

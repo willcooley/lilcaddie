@@ -4,7 +4,7 @@
   "private": true,
   "description": "The one Oxlint configuration every lilcaddie package extends. Enforces docs/ENGINEERING.md.",
   "type": "module",
-  "license": "PolyForm-Shield-1.0.0",
+  "license": "MIT",
   "exports": {
     ".": "./index.js",
     "./plugin": "./plugin.js"

@@ -44,6 +44,8 @@ import {
   type FrozenCase,
   type GateCounts,
 } from './cases.js';
+import {attachRun, type AttachedRun} from './attach.js';
+import {verifyClaims, type ClaimsReport} from './claims.js';
 import {
   exportBundle,
   verifyBundle,
@@ -70,6 +72,14 @@ import {
   type RecallOptions,
   writeMemory,
 } from '../memory/memory.js';
+import {
+  ALWAYS_SHOWN,
+  DECISION_RUNS,
+  isFromAnotherRun,
+  newestRuns,
+  stillShown,
+  type Shown,
+} from '../memory/decay.js';
 import {addWorktree, changedWorktreeFiles} from '../orchestrator/worktree.js';
 import {
   MAX_CLAIMED,
@@ -93,6 +103,13 @@ import {
   type FileReservation,
   type ReserveInput,
 } from '../work/reservations.js';
+import {
+  countWouldRefusalsSince,
+  listWouldRefusals,
+  recordWouldRefuse,
+  type WouldRefusalList,
+  type WouldRefuseInput,
+} from '../guard/would_refuse.js';
 import {insightsReport, type InsightsReport} from './report.js';
 import {callerAgent, passedBy} from './roles.js';
 import {
@@ -114,6 +131,7 @@ import {
 } from '../store/ledger.js';
 import {
   type ActivityRow,
+  type WouldBeRefusalRow,
   type CodeRefRow,
   type CodeSymbolRow,
   type DecisionRow,
@@ -151,6 +169,7 @@ import {
   NO_TRACK_RECORD,
   trackRecord,
   tuneReport,
+  tuningWon,
   type TrackRecord,
   type TuneReport,
 } from './tuning.js';
@@ -271,6 +290,7 @@ export class Engine {
       untrusted: options.untrusted ?? (() => null),
       notify: options.notify ?? (() => Promise.resolve(false)),
       maxClaimed: options.maxClaimed ?? MAX_CLAIMED,
+      decisionRuns: options.decisionRuns ?? DECISION_RUNS,
     };
   }
 
@@ -392,6 +412,14 @@ export class Engine {
 
   verifyBundle(bundle: RunBundle): BundleVerdict {
     return verifyBundle(bundle, this.ctx.approvers);
+  }
+
+  attachRun(runId: RunId): AttachedRun {
+    return attachRun(this.ctx, runId);
+  }
+
+  verifyClaims(range: string): ClaimsReport {
+    return verifyClaims(this.ctx, range);
   }
 
   importBundle(bundle: RunBundle): BundleVerdict {
@@ -564,6 +592,22 @@ export class Engine {
     return reservedByOther(this.ctx.store.db, file, agent);
   }
 
+  recordWouldRefuse(input: WouldRefuseInput): WouldBeRefusalRow {
+    return this.ctx.store.write(tx =>
+      recordWouldRefuse(tx, input, this.ctx.actor)
+    );
+  }
+
+  wouldRefusals(
+    options: {readonly hours?: number | undefined} = {}
+  ): WouldRefusalList {
+    return listWouldRefusals(this.ctx.store.db, options);
+  }
+
+  wouldRefusalsSince(since: string | null): number {
+    return countWouldRefusalsSince(this.ctx.store.db, since);
+  }
+
   releaseWork(id: WorkId, note?: string): WorkItem {
     return this.ctx.store.write(tx => {
       releaseWork(tx, id, {actor: this.ctx.actor, note});
@@ -622,6 +666,19 @@ export class Engine {
 
   recall(options: RecallOptions = {}): Memory[] {
     return recallMemories(this.ctx.store.db, options);
+  }
+
+  stillShown(memories: readonly Memory[], runId: RunId | null): Shown {
+    const {decisionRuns} = this.ctx;
+    const counted =
+      decisionRuns !== ALWAYS_SHOWN &&
+      memories.some(memory => isFromAnotherRun(memory, runId));
+    return stillShown(
+      memories,
+      counted ? newestRuns(this.ctx.store.db) : [],
+      runId,
+      decisionRuns
+    );
   }
 
   recallForPaths(files: readonly string[], limit?: number): Memory[] {
@@ -741,6 +798,10 @@ export class Engine {
 
   tuneReport(): TuneReport {
     return tuneReport(this.ctx.store.db);
+  }
+
+  tuningWon(slug: string, digest: string): boolean {
+    return tuningWon(this.ctx.store.db, slug, digest);
   }
 
   trackRecord(except?: RunId): TrackRecord {

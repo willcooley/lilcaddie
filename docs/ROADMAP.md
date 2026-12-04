@@ -3,7 +3,7 @@
 Requirements that are agreed but not built, in the order they should be done.
 Status of what exists is in `GUIDE.md`; the design is in `ARCHITECTURE.md`.
 
-## 1. Restructure to monorepo best practice — done, one item open
+## 1. Restructure to monorepo best practice — done
 
 Requested: restructure in line with monorepo best practice, judged from the
 code and config, never from comments.
@@ -18,8 +18,8 @@ code and config, never from comments.
 | `core` consumes `shared` through built `dist/`.                                       | **Decided: keep built outputs.** It is what gets published and what `^build` already orders. A `dev` task (`pnpm dev`) runs the compilers in watch mode.                                                                                                                                       |
 | One flat `packages/` directory.                                                       | **Fixed in the workspace definition.** `apps/*` is registered for things that run. It now holds `apps/cli` and `apps/mcp`.                                                                                                                                                                     |
 | `scripts` blocks are near-identical across packages.                                  | **Left as is.** Turborepo runs a task only where a package defines the script, so each package must name its own. The scripts carry no knowledge beyond the tool name.                                                                                                                         |
-| No CI.                                                                                | **Written, never run.** `.github/workflows/ci.yml` runs `pnpm verify` on Windows and Linux. There is no remote to run it on yet.                                                                                                                                                               |
-| Not a git repository.                                                                 | **Done.** A git repository on `main`; there is no remote yet.                                                                                                                                                                                                                                  |
+| No CI.                                                                                | **Done.** `.github/workflows/ci.yml` runs `pnpm verify` on Windows and Linux, on GitHub, for every push and pull request (first seen passing 2026-12-01).                                                                                                                                      |
+| Not a git repository.                                                                 | **Done.** A git repository, with its remote on GitHub; work is merged to `main` from `develop`.                                                                                                                                                                                                |
 
 ## 2. Port the engine
 
@@ -163,6 +163,14 @@ Known rough edges:
   user's settings instead are not looked at, and the message then says
   `lilcaddie`; where that is not on the agent's PATH, the agent has to work
   out the command or use the `evidence_observe` tool.
+- What the sandbox takes on disk can be seen (`lilcaddie sandbox usage`) and
+  what old runs left can be removed by a person (`lilcaddie sandbox clear`,
+  2026-12-03). `usage` was run against Docker Desktop on Windows.
+  **`clear` has not removed anything from a real Docker**: it refuses where
+  nobody is at a terminal, so only its tests have run it. Not built: a run
+  cleaning up after a `lilcaddie` that died (the cause of the leftover
+  containers), `--json`, the sizes in the viewer, a limit on the build cache
+  set at build time, and sizes for `sandbox/…` branches.
 - The sandbox (`lilcaddie sandbox build`, `lilcaddie sandbox run`) was built and
   run once, on Docker Desktop on Windows (2026-11-29; `ARCHITECTURE.md` §9
   lists what was checked). Claude Code has since worked inside it (above);
@@ -274,11 +282,12 @@ opencode` prints one (`packages/harness/src/opencode_plugin.ts`): a file
 
 ## 3. Firestarter — the default flow: built as `flows`
 
-Built, with a broader scope than first written: eight flows ship in
+Built, with a broader scope than first written: ten flows ship in
 `packages/harness/flows/` (feature, bug, migration, tech-debt,
-product-idea, security, onboard, teach), installed with `lilcaddie flow install`, and
+product-idea, security, onboard, teach, quick, tune), installed with `lilcaddie flow install`, and
 `feature` and `onboard` are installed by `lilcaddie init`. Each is driven from its first
-phase to human approval in `packages/harness/src/flows.test.ts` (`teach` in
+phase to human approval in `packages/harness/src/flows.test.ts` (`tune` in
+`flows_tune.test.ts`, with a printed file standing in for each replay; `teach` in
 `flows_teach.test.ts`, with shell commands standing in for its teacher,
 student and judge models; no teach run has been made with real models), with
 stand-in commands for the tests and scanners. The shipped `security-scan`
@@ -340,7 +349,7 @@ should be refreshed, not redone, when this starts. Its conclusion still bears
 on scope: spec-kit owns greenfield specification, so Firestarter should compose
 with it where present rather than compete.
 
-## 4. Tuning what an agent is shown — steps 1 and 2 built
+## 4. Tuning what an agent is shown — built; run once start to finish with a real agent and a person
 
 Requested: research how teams tune prompts and loops, then propose how
 lilcaddie should tune its own context and prompts.
@@ -365,11 +374,11 @@ lilcaddie already records how an attempt came out: gate results, attempts,
 refused calls, tokens, a person's rejection. It did not record what the
 agent had been told when it made the attempt.
 
-| Step                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Status                                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| **1. Exposure records.** A status served to an agent records the hash of the phase's instructions, the skill it named and the ids of the memories shown (`packages/core/src/engine/exposure.ts`). `lilcaddie tune report` sets how phases came out beside each version of the instructions and each memory (`tuning.ts`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | **Built.** Covered by tests; not yet used on real runs |
-| **2. Auto-context.** The memories a status and a prompt briefing choose are moved a few places by how the phases they were shown in came out (`track_record.ts`): at most three places, only on three judged phases or more, against how phases come out in general, and a warning or a correction is never moved down. A check that fails twice or more in a phase and then passes drafts a `learning` memory from its own results, held as a decision that belongs to no run (`learning.ts`); a person keeps it with `lilcaddie approve` or turns it down. Each lesson has a key of its own, so a later one replaces only that memory. `lilcaddie tune report` lists the drafts, the memories shown in five phases of three runs or more (candidates for a line in a skill), and the kept lessons whose check went on failing repeatedly where they were shown (candidates for a gate). | **Built.** Covered by tests; not yet used on real runs |
-| **3. Auto-prompt.** A shipped `tune` flow: freeze cases from past runs (commit, goal, that run's gates as the grader) with a held-out split; a different model proposes one change to `.lilcaddie/` text; baseline and candidate are replayed in the sandbox several times; the candidate must win on held-out cases without raising tokens past a limit; a person signs the change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Not built; needs an agent in the sandbox and a driver  |
+| Step                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Status                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **1. Exposure records.** A status served to an agent records the hash of the phase's instructions, the skill it named and the ids of the memories shown (`packages/core/src/engine/exposure.ts`). `lilcaddie tune report` sets how phases came out beside each version of the instructions and each memory (`tuning.ts`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | **Built.** Used on four real runs (below)                                            |
+| **2. Auto-context.** The memories a status and a prompt briefing choose are moved a few places by how the phases they were shown in came out (`track_record.ts`): at most three places, only on three judged phases or more, against how phases come out in general, and a warning or a correction is never moved down. A check that fails twice or more in a phase and then passes drafts a `learning` memory from its own results, held as a decision that belongs to no run (`learning.ts`); a person keeps it with `lilcaddie approve` or turns it down. Each lesson has a key of its own, so a later one replaces only that memory. `lilcaddie tune report` lists the drafts, the memories shown in five phases of three runs or more (candidates for a line in a skill), and the kept lessons whose check went on failing repeatedly where they were shown (candidates for a gate). | **Built.** On four real runs it had nothing to act on                                |
+| **3. Auto-prompt.** A shipped `tune` flow: freeze cases from past runs (commit, goal, that run's gates as the grader) with a held-out split; a different model proposes one change to `.lilcaddie/` text; baseline and candidate are replayed in the sandbox several times; the candidate must win on held-out cases without raising tokens past a limit; a person signs the change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **Built** (2026-12-03), as below. Run with a real agent once: no candidate could win |
 
 Known limits of step 1:
 
@@ -402,8 +411,206 @@ Known limits of step 2:
   not in a status, which an agent reads.
 - The `memory_recall` tool and `lilcaddie memory recall` rank by text alone.
 
-Step 3 should borrow GEPA's loop and not its code: it is a Python package,
-and a one-change hill-climb fits the handful of cases one repository yields.
+Step 3 borrows GEPA's loop and not its code: it is a Python package, and a
+one-change hill-climb fits the handful of cases one repository yields.
+
+**Step 3 as built** (2026-12-03). The `tune` flow
+(`packages/harness/flows/tune`, generated from `scripts/flows/tune.cjs`):
+cases a person approves → a baseline → one candidate at a time → approval.
+`lilcaddie tune replay` does one case again on a clone at the case's commit
+(`packages/core/src/project/tune.ts`), and `lilcaddie tune apply`
+(human-only) puts a candidate that won in place. What differs from the row
+above:
+
+- The copy is a folder in the temporary directory with one commit, not a
+  sandbox. The sandbox is
+  where the default agent command runs (`sandbox run --in-place` on the
+  clone, with `lilcaddie drive` in it); a person may name a command that
+  runs the agent on the machine itself.
+- "A different model proposes" is not enforced. The measured agent is the
+  command in the loop file; whoever runs the `tune` loop proposes. The
+  guide says to use another model.
+- There is no separate confirming measurement. Every case is done three
+  times under each text, and the held-out cases decide.
+- A candidate may reword a loop's `instructions` or a skill. A gate's
+  message, the context-file block and a command's text are not tunable.
+
+**Steps 1 and 2 on real runs** (2026-12-03, after the owner logged Claude
+Code in to the rebuilt sandbox). Four runs of a one-phase loop in a
+throwaway repository, each driven with `lilcaddie drive` on a copy: a small
+function to add, a test gate, and a second gate for three house rules the
+instructions do not state. What the record showed:
+
+- One exposure record a run, each naming the instructions' hash and the
+  memories shown. `tune report` counted them: shown 4, passed 4, first try 4.
+- **Claude Code never failed a gate.** A status lists the commands its gates
+  run, and the agent ran them itself before it stopped. So no check failed
+  twice and then passed, no lesson was drafted, and the order of memories
+  had nothing to move on: every phase came out the same. Steps 1 and 2
+  recorded correctly and had nothing to say. A repository where agents do
+  fail gates is still needed to see either do its work.
+- **A run's decisions are shown to later runs.** Each `lilcaddie decide`
+  becomes a memory in the loop's scope, so by the fourth run six of the
+  eight memories shown were earlier runs' answers to their own questions
+  (what `titleCase` does with whitespace). One carried a house rule forward
+  usefully; the rest were about other work. Since 2026-12-04 a run's
+  decision is shown to three later runs of its loop and then left out
+  (`memory.decisionRuns`, `packages/core/src/memory/decay.ts`); searching
+  still finds it.
+- **No token reading was recorded.** A copy has no hooks, and the driver
+  reads none. So in the sandbox the token limit of step 3 has nothing to
+  compare, and says so.
+- In two of the four runs the agent ran `lilcaddie advance` itself.
+
+**A tuning with a real agent** (the same day). The four runs were frozen
+as cases, one held out. The gates were run with `lilcaddie gate test`
+inside one sandbox container, each starting the real `lilcaddie tune
+replay` on clones, with `claude --print --model claude-haiku-5-5` and the
+driver's prompt as the agent command. 24 sessions in all (8, then 8
+for a baseline and 8 for a candidate):
+
+- The baseline scored 1.00 on every replay, and `tune-baseline` answered
+  that there is nothing to tune. That is the true result here, for the
+  reason above.
+- With that limit lifted for the trial (`maxBaseline`), a candidate adding
+  "run the house rules before you stop" to the instructions was measured:
+  1.00 against 1.00, and `tune-won` answered that it does not win, naming
+  each open case and withholding the held-out one. No clone was left
+  behind.
+
+What that found, each fixed with a test:
+
+- The gate handed the agent command to `tune replay` as loose words, so a
+  quoted prompt lost its quoting. It now writes the command to a file and
+  names it with `--command-file`.
+- A baseline that was not judged left the held-out replays readable. They
+  are removed as soon as they are scored.
+
+**A review of the whole change found nine faults before anything was
+committed** (2026-12-03), each fixed with a test. The two that mattered
+most would have made the flow useless on every loop lilcaddie ships, and
+the trial could not show them: its loop had one phase and no approval.
+
+- Every shipped loop ends in a person's approval, which nobody gives in a
+  copy, so every replay scored 0. Approval gates are now left out of the
+  copy's loops.
+- The judge's look ahead at the next phase's gates was counted as a failed
+  evaluation, so a flawless run of three phases scored 0.33. Only an
+  evaluation an advance made counts now, and only a gate that blocks.
+- A replay whose command failed (a usage limit, a lost login) was scored 0
+  and averaged in. It now measures nothing and the gate stops.
+- `tune apply` took `results.json`, which an agent can write, as proof. It
+  now asks the record for a completed tune run in which that candidate won.
+- The copy was a full clone, with the commits that did the work the first
+  time one `git log --all` away. It now has one commit and no history.
+- The copy had nothing git ignores and no way to bring it: `--include`,
+  and `include` on the measuring gates.
+- The copy's commit was signed where the person signs commits, which
+  fails with no terminal. Signing is off in the copy.
+- A `--candidate` folder that was not there was measured as no change. It
+  is refused.
+
+Four smaller ones from the same review, fixed after those: one replay
+with no token reading no longer switches the cost limit off, and readings
+for one text only stop the gate; a replay's time limit follows its rounds,
+and settings that cannot fit in an hour are refused; the gate finds a
+replay's result by its schema name, whatever else was printed around it;
+and `lilcaddie update` fills in how lilcaddie is run as `flow install`
+does, so it no longer takes the tune flow for one a person changed.
+
+**A candidate won with a real agent** (2026-12-03, a second throwaway
+repository). Its three house rules are in a custom gate that names one
+broken rule at a time, so no agent can run the check beforehand.
+
+- Claude Code on its default model still passed four driven runs at the
+  first try: it took the rules from the one function already there, and
+  ran `lilcaddie check` itself before stopping. Nothing to tune for it.
+- Haiku, measured on those four runs as cases (two replays each, in one
+  container): 0.75 over all four and 0.50 on the held-out one. Every
+  failure was the same rule, a missing changelog line.
+- A candidate adding one sentence to the phase's instructions, to add
+  that line, scored 1.00 over all four and 1.00 on the held-out case.
+  `tune-won` recorded the win and `tune-kept` held.
+- Two replays a case is few: one more first-try pass by chance would have
+  put the baseline at 0.81. The size of the gain is not established; that
+  the gates carry a real win through is.
+- The default agent command was started by hand from the machine itself,
+  on a clone with a run another process had started and the driver's mark
+  set as a replay sets it: Claude Code in the sandbox completed the run,
+  and the machine read it as completed.
+
+**The whole flow, from the machine, with a person** (the same day, the
+same repository, after the owner's `lilcaddie trust`). A run of the `tune`
+flow, the proposing done by a session on a stronger model and the
+measured agent Haiku, driven in the sandbox by the agent command the loop
+file names (`sandbox run --in-place` on each copy, with `lilcaddie drive`
+in it), started by the gates themselves:
+
+- The owner approved the four cases. The baseline gate did eight replays:
+  0.69 over all four, 0.75 on the held-out one, every failure the missing
+  changelog line. Each copy was removed.
+- One candidate, the sentence above, was measured: 1.00 over all four and
+  1.00 held out, needing 0.80. `tune-won` passed at the first candidate.
+- The owner approved the ship phase and the run completed, its report
+  rendered and its protected files unchanged.
+- The owner's first approval of the ship phase went to another run: typed
+  in another repository's folder, it approved the run waiting there.
+  `lilcaddie approve` names the run it approved; it does not ask.
+
+Still not established:
+
+- No token reading has been compared: a copy has no hooks. (The owner
+  then ran `lilcaddie tune apply`: it changed the one line of the loop
+  file, and the definitions still load.)
+- Copies left in the temporary folder. Ten were found there, none from
+  these replays: all date from runs of the whole test suite on a busy
+  machine, and neither test file leaves one when run alone. Not explained.
+- On the machine itself, a clone is not a repository anyone has agreed to
+  run, so an agent's own `lilcaddie advance` there is refused; lilcaddie's
+  judging is not. Whether a harness then stops cleanly has not been seen.
+- The token limit is skipped where no reading was recorded, and the gate
+  says so. `requireTokens` refuses instead.
+- A skill reworded by a candidate reaches the agent because `tune replay`
+  runs `sync` in the clone, for every harness. Seen in a test for the loop
+  file only.
+- **A run's starting commit** was recorded only where the run entered a
+  phase with an `allow` list, so a run of a loop with no such phase froze
+  to a case that could not be measured on. Found by the trial above.
+  **Fixed** (2026-12-03, the owner's yes): every run records the commit it
+  starts at in its `run.started` event (`headCommit`), where it starts in
+  a git repository, and `case freeze` reads that. A run started before
+  this has a commit only by the old rule. Work not yet committed when a
+  run starts is still not part of the case.
+
+**Tried for real, with a stand-in agent** (2026-12-03, Docker Desktop on
+Windows, a throwaway repository, everything inside one sandbox container
+so that no definition needed a person's `lilcaddie trust`). A shell script
+stood in for the agent: it makes the change, and writes the changelog line
+a check asks for only where the status it reads names the changelog. Three
+runs of a one-phase loop were done by it and frozen. Then the four gates
+were run in order with `lilcaddie gate test`, each starting the real
+`lilcaddie tune replay`: the baseline scored 0.50 on every case (one failed
+evaluation each), a candidate that adds the changelog to the phase's
+instructions scored 1.00, it won on the held-out case, `tune-kept` held,
+and no clone was left in the temporary folder. Not covered by that: a
+person's two approvals and `tune apply`, which `gate test` does not reach.
+
+What trying it found, each fixed with a test that fails on the old code:
+
+- `sandbox run --network allow` had failed for every run since options
+  were first checked before Docker is asked, as "a fault in lilcaddie".
+  The check did not give the run the stand-in proxy the copy's check did
+  (`apps/cli/src/cli_sandbox.test.ts`).
+- `lilcaddie case replay` failed in any project with a loop that renders a
+  report, which is every project `lilcaddie init` makes: the engine a
+  replay judges with was never given the report templates
+  (`scratchEngine`; `packages/core/src/project/replay.test.ts`).
+
+And one thing about the rig, not fixed: cloning a repository mounted into
+the container from Windows is refused by git as owned by someone else,
+until the container's own git settings name it safe. `tune replay` is
+meant to run on the machine, where the default agent command starts the
+sandbox on the clone; inside a container it needs that setting.
 
 ## 5. Developer-first gaps — built
 
@@ -540,3 +747,155 @@ Known limits:
   (`lilcaddie statusline install`); no other harness says what it has used.
 - The count sent after quiet hours is of notices, not of runs: a run that
   stalled twice in the night is counted twice.
+
+## 9. Ideas from similar projects — built
+
+Requested (2026-12-03): survey open-source projects near lilcaddie and bring
+in what is worth having. Eight ideas were chosen, each to be built with
+lilcaddie's own `feature` loop on this repository.
+
+| Idea                                              | Borrowed from         | Outcome                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A monitor mode for the guard.                     | Turnstile, Gatekeeper | **Built** (2026-12-03): `"guard": {"mode": "monitor"}` in `config.json`; the pre-tool hook lets through what it would have refused, tells the agent, and keeps a would-be refusal (`packages/core/src/guard/would_refuse.ts`, table `would_be_refusals`, event `guard.would-refuse`); `lilcaddie guard` lists them, and `doctor` and `brief` say the mode is on. The hook now refuses a file-tool write to `.lilcaddie/config.json` in both modes. Documents of the run: `docs/features/hook-monitor-mode/`. Tried with hook payloads in tests, and in a sandbox container on a throwaway repository with the hook called as a harness calls it (`docs/features/hook-monitor-mode/verification.md`); not in a live session of any harness.                                                                                                                                                                                                                                                                    |
+| Carry the run record with the commit.             | Entire CLI            | **Built** (2026-12-04): `lilcaddie claim on` has each commit made while a run is live name it (`LilCaddie-Run: <run-id>`, through git's `prepare-commit-msg` step, `packages/harness/src/git_claim.ts`); `lilcaddie bundle attach <run-id>` keeps a completed run's record under `refs/lilcaddie/runs/<run-id>` with the commits it names (`run.attached`); `lilcaddie bundle check <range>` gives each claiming commit `verified`, `missing`, `invalid` or `unnamed`. `lilcaddie ci` is unchanged; a CI job calls both. Documents of the run: `docs/features/run-record-in-git/`. Tried with real repositories and real commits on Windows. **Untried: a push to or fetch from a real remote, a code host's squash or rebase, a CI job, and macOS or Linux**; attaching from the sandbox is refused.                                                                                                                                                                                                         |
+| Stall recovery and failure classes in the driver. | Symphony, Archon      | **Built** (2026-12-03): see "The driver recovers from a stalled or failed round" below, with what is not established.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Memory decay for a run's decisions.               | Beads                 | **Built** (2026-12-04), on unless changed: a decision memory that came from a run is shown to that run and to the next three runs of its loop, then left out of a status and of a prompt's briefing (`packages/core/src/memory/decay.ts`); the status says how many were left out, and searching and listing still find them. `"memory": {"decisionRuns": n}` in `config.json` sets the number, 0 to 50, or `"always"`. Nothing is written or deleted. The count reads the newest 200 runs of every loop together, so a loop that runs rarely beside a busy one can have a decision shown for longer. Three rests on one trial of four runs; how often an old decision helps has not been measured. Documents of the run: `docs/features/decision-memory-decay/`. Tried in tests, the command line's among them. With the built command line on a throwaway repository only a decision's own run was seen: ending a run there needs a person's `lilcaddie trust`. Not tried in a live session of any harness. |
+| One attention item per stop.                      | Archon                | **Built** (2026-12-03): see "One attention item when a run stops for a person" below, with what is not established.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| A gate on the pull request.                       | Agent Orchestrator    | **Built** (2026-12-03): see "A gate that judges the pull request" below, with what is not established.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| A harness conformance suite.                      | Symphony              | **Built** (2026-12-04) as a trial, not a suite: `lilcaddie harness try <harness>` (human only) makes a throwaway repository, starts the harness in it once on a fixed instruction, and reports seven checks from lilcaddie's own record of the session (`packages/harness/src/trial.ts`, `trial_checks.ts`; the start lines are `HARNESS_TRIALS` in `driver.ts`). Documents of the run: `docs/features/harness-trial/`. Tested with stand-ins only: **no trial has been run with any harness**, and none of the four start lines has been run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| A landing queue for returned branches.            | Gas Town              | **Built** (2026-12-03): `lilcaddie land <branch>... --onto <base> --loop <loop>` combines finished branches in a scratch worktree, judges them together with a loop's gates, bisects a failing combination, and leaves a branch `landing/<time>` of those that hold. Documents in `docs/features/landing-queue/`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+Known limits of the landing queue:
+
+- It has landed branches of test repositories, on Windows. It has not
+  landed real work brought back by `lilcaddie run --from-queue`.
+- It moves no branch: the person fast-forwards the base to the landing
+  branch. Nothing sends a left-out branch back to an agent.
+- A scratch worktree has no installed dependencies; `--prepare` names the
+  command that installs them, and a base whose gates need them fails
+  without it.
+- A landing is not recorded in the ledger.
+- A candidate is left out when the failure follows it in the order given;
+  candidates are not re-ordered and conflicts are not resolved.
+
+Known limits of monitor mode:
+
+- A would-be refusal is a refusal by the pre-tool hook. It is not a case of
+  the false-block corpus (`packages/harness/fixtures/false-blocks/`), which
+  holds gates that failed wrongly; nothing turns one into the other.
+- A refusal that is enforced is still recorded nowhere.
+- Only Claude Code has been seen to show a pre-tool hook's advice to its
+  model. In Codex, Gemini CLI and OpenCode the would-be refusal is kept and
+  the agent may not be told.
+- A shell command that writes a file is not seen by the hook, in either
+  mode, the settings file included.
+- Would-be refusals are not on the viewer's pages.
+- `store.test.ts` does not name the new table `would_be_refusals` among
+  those a migrated store must hold; `would_refuse.test.ts` proves it exists.
+
+### A gate that judges the pull request — built
+
+Borrowed from Agent Orchestrator (a failed check or a review goes back to
+the agent that owns the branch) and Archon (a merge gate on the review
+verdict and CI). `pr-ready`, a shipped gate
+(`packages/harness/flows/shared/gates/pr-ready.mjs`; documents of the run in
+`docs/features/pr-ready-gate/`): a phase with it passes only when the
+branch's pull request has every check passed, no reviewer asking for
+changes and no conflict. It runs GitHub's `gh` through two read-only
+commands in the loop file and holds no credential.
+
+Not established:
+
+- It has asked GitHub about one public pull request, in the verification of
+  its run. It has never judged a pull request of a real run, one with a
+  failing check, or one a reviewer asked changes on: those were tested with
+  recorded answers.
+- The words `gh` prints when a branch has no pull request, and when it is
+  not signed in, were matched from its documentation and not seen.
+- No flow that ships has the phase, and nothing opens the pull request.
+- Hosts other than GitHub.
+- **The gate does not compare the pull request's head commit with the
+  checkout's.** Work committed and not pushed, or pushed after the checks
+  ran, can pass on an earlier commit's checks. The head commit is kept as
+  evidence; a comparison is a follow-up.
+
+### The driver recovers from a stalled or failed round — built
+
+Borrowed from Symphony (retry with a growing wait, stall detection) and
+Archon (a fixed list of ways to fail). `lilcaddie run --retries <n>
+--stall-minutes <n>`, both off unless given
+(`packages/core/src/project/drive.ts`; documents of the run in
+`docs/features/driver-stall-recovery/`). Every round ends as `worked`,
+`not-started`, `error`, `timed-out` or `stalled`; a failed round is tried
+again with the same harness after 10 seconds doubling to 300; a round that
+has recorded nothing for the stall time is stopped.
+
+Not established:
+
+- No harness has been retried or stopped for quiet. The tests use stand-in
+  agents, and one real shell command for the stop.
+- What Codex, Gemini CLI and OpenCode record under the driver, and so
+  whether a stall time can be used with them.
+- A failed round is still not judged: work a harness finished before it
+  hung is found by the next round, not counted.
+- Why a round failed is not read from what it printed: a usage limit and a
+  lost login both end as `error`.
+- A command sent to the person's machine through the sandbox's runner is
+  not stopped by the signal; a driving is refused there already.
+- A retry and a stop for quiet are printed by the driving and not written
+  to the record, so `lilcaddie report` does not show them.
+
+### One attention item when a run stops for a person — built
+
+Borrowed from Archon (an item with what, why, a recommendation and the
+choices; the answer becomes what the agent works from). `lilcaddie brief`
+shows a held decision with its reason and numbered options and a command
+for each choice, and a stopped run with the checks that failed;
+`lilcaddie approve <decision-id> --option <n>` or `--choose <text>` approves
+with a choice of the person's own (`packages/core/src/engine/catch_up.ts`,
+`records.ts`; documents of the run in `docs/features/attention-item/`).
+
+Not built, and not established:
+
+- The web viewer's Inbox does not show the new parts: it does not use the
+  catch-up, and was left alone.
+- An answer with a choice from a phone: `lilcaddie device approve` signs a
+  run's approval and carries no choice.
+- A signed approval with a choice has been tested with a stand-in signer
+  that records what it was asked to sign, not with a real key.
+- A run stopped by failing checks has no recommendation: the agent is not
+  asked for one.
+
+## The run's documents and its system design, on the run's page
+
+Requested (2026-12-04): a person should see and read, in the dashboard, the
+documents a run creates; and a run should leave a system design, with
+diagrams, saying from a distance what was done.
+
+**Built** (2026-12-04): the run's page lists the reports lilcaddie rendered
+and the text files in the run's folder, and opens each to read
+(`packages/viewer/src/documents.ts`). The `feature` flow's architecture
+phase writes `design.md` with at least one Mermaid diagram, its final audit
+brings it up to what was built, and the run's page shows it as **System
+design** with the diagrams drawn (`packages/viewer/src/web/diagram.tsx`;
+`mermaid` 12.3.0 was added to the viewer for this, agreed by the owner).
+
+Not built, and known limits:
+
+- Only the `feature` flow writes a design. The bug, migration, tech-debt and
+  other flows do not.
+- No real run has written a `design.md`: the gates ran in tests, and the page
+  drew diagrams written by hand.
+- A repository set up before this has the new gates and skills only after
+  its flows are updated; a run already past architecture there has no
+  `design.md` and its audit will ask for one.
+- The run's folder is found from the `area` option of the workflow's custom
+  gates and the run's `slug` output. A workflow that names no area shows
+  only rendered reports.
+- A document is shown as it is in the checkout now, not as it was when the
+  run wrote it. A run done in a worktree of its own is read from that
+  worktree's record, not from the main checkout's page.
+- The Markdown reader is lilcaddie's own and small: no images, no nested
+  quotes, no HTML. Mermaid's script is 5 MB and is fetched the first time a
+  document holds a diagram.
+- A wide flowchart is drawn small at phone width; it does not zoom.

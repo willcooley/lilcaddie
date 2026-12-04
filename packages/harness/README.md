@@ -3,26 +3,30 @@
 Translates one hook lifecycle for each agent harness. Depends on
 `@lilcaddie/core` and `@lilcaddie/shared`.
 
-| Module            | Holds                                                                                                                                                                                                      |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hooks.ts`        | `handleHook`: session-start, prompt, stop, pre-tool, pre-search, post-tool, post-tool-failure                                                                                                              |
-| `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript                                                                                                                                          |
-| `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs                                                                                                                                                 |
-| `scope.ts`        | `INSTALL_SCOPES`: `user` (the home directory, every repository) or `project` (one repository's files)                                                                                                      |
-| `user_install.ts` | `installSharedFiles`, `writeLaunchers` and their removal: what lilcaddie keeps in `~/.lilcaddie`                                                                                                           |
-| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file; `hasLilCaddieHooks`, `installedHookCommand`; `installStatusLine`                                                                       |
-| `sync.ts`         | `syncHarnesses`: skills and commands written out per harness                                                                                                                                               |
-| `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust                                                                                                                                              |
-| `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares                                                                                                                                                    |
-| `install_mcp.ts`  | `installMcp`, `uninstallMcp`, `hasMcpEntry`: the MCP entry in a harness's config                                                                                                                           |
-| `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use                                                                                                                                            |
-| `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows                                                                                                                                              |
-| `context_file.ts` | `writeContextFiles`: lilcaddie's block in `CLAUDE.md` and the like                                                                                                                                         |
-| `sandbox.ts`      | The sandbox image's files and the `docker` arguments; starts nothing                                                                                                                                       |
-| `driver.ts`       | `HARNESS_DRIVERS`, `driverCommand`: how each harness is started with nobody there, for the sandbox only. `HARNESS_ACP`: how each is started as an Agent Client Protocol agent                              |
-| `acp.ts`          | The package's `./acp` entry: one round of a driven harness over the Agent Client Protocol (`acpRound`, `acpAgent`), on `@agentclientprotocol/sdk`. Loaded only by the command that drives, never by a hook |
-| `hook_server.ts`  | `startHookServer`, `askHookServer`: answers hooks from a process that stays up, in the sandbox's helper container                                                                                          |
-| `index.ts`        | The package's exports                                                                                                                                                                                      |
+| Module            | Holds                                                                                                                                                                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hooks.ts`        | `handleHook`: session-start, prompt, stop, pre-tool, pre-search, post-tool, post-tool-failure                                                                                                                                                                                                                                   |
+| `tokens.ts`       | `readTranscriptUsage`: tokens used, from the harness's transcript                                                                                                                                                                                                                                                               |
+| `config.ts`       | `hookConfig`, `mcpConfig`: the settings each harness needs                                                                                                                                                                                                                                                                      |
+| `scope.ts`        | `INSTALL_SCOPES`: `user` (the home directory, every repository) or `project` (one repository's files)                                                                                                                                                                                                                           |
+| `user_install.ts` | `installSharedFiles`, `writeLaunchers` and their removal: what lilcaddie keeps in `~/.lilcaddie`                                                                                                                                                                                                                                |
+| `install.ts`      | `installHooks`, `uninstallHooks`: merge those settings into a file; `hasLilCaddieHooks`, `installedHookCommand`; `installStatusLine`                                                                                                                                                                                            |
+| `git_claim.ts`    | `installClaimStep`, `uninstallClaimStep`: lilcaddie's step in git's `prepare-commit-msg` hook, a step already there kept and run first. `addClaim`: the line naming a run, added to a commit's message                                                                                                                          |
+| `sync.ts`         | `syncHarnesses`: skills and commands written out per harness                                                                                                                                                                                                                                                                    |
+| `agents_toml.ts`  | Reads `agents.toml`, shared with dotagents; sources and trust                                                                                                                                                                                                                                                                   |
+| `commands.ts`     | `installCommands`: fetches what `[[commands]]` declares                                                                                                                                                                                                                                                                         |
+| `install_mcp.ts`  | `installMcp`, `uninstallMcp`, `hasMcpEntry`: the MCP entry in a harness's config                                                                                                                                                                                                                                                |
+| `detect.ts`       | `detectHarnesses`: which harnesses a repository and machine use                                                                                                                                                                                                                                                                 |
+| `flows.ts`        | `listFlows`, `findFlow`, `installFlow`, `scaffoldFlow`: flows                                                                                                                                                                                                                                                                   |
+| `context_file.ts` | `writeContextFiles`: lilcaddie's block in `CLAUDE.md` and the like                                                                                                                                                                                                                                                              |
+| `sandbox.ts`      | The sandbox image's files and the `docker` arguments; starts nothing                                                                                                                                                                                                                                                            |
+| `sandbox_disk.ts` | What the sandbox takes on disk, read from `docker system df` and the person's own directory; `sandboxClearPlan`, `runClearPlan`: what old runs left, as steps a person agrees to                                                                                                                                                |
+| `driver.ts`       | `HARNESS_DRIVERS`, `driverCommand`: how each harness is started with nobody there, for the sandbox only. `HARNESS_ACP`: how each is started as an Agent Client Protocol agent. `HARNESS_TRIALS`, `trialCommand`: how each is started for a trial, on the person's own machine and with no flag that skips its permission checks |
+| `trial.ts`        | `makeTrialRepository`, `runTrial`: a throwaway repository with a one-phase loop and one harness's hooks and MCP entry, the harness started in it once, and trust in it taken back whatever happens. Starts a real program: only `lilcaddie harness try` calls it, and the tests give it a command that is not a harness         |
+| `trial_checks.ts` | `TRIAL_CHECKS`, `judgeTrial`, `trialPassed`: what a trial looks for in lilcaddie's record of the session, and the sentence said for each outcome. Starts nothing                                                                                                                                                                |
+| `acp.ts`          | The package's `./acp` entry: one round of a driven harness over the Agent Client Protocol (`acpRound`, `acpAgent`), on `@agentclientprotocol/sdk`. Loaded only by the command that drives, never by a hook                                                                                                                      |
+| `hook_server.ts`  | `startHookServer`, `askHookServer`: answers hooks from a process that stays up, in the sandbox's helper container                                                                                                                                                                                                               |
+| `index.ts`        | The package's exports                                                                                                                                                                                                                                                                                                           |
 
 ## Two places to install
 
@@ -52,7 +56,7 @@ Tests never touch the real home directory: `clearLilCaddieEnv()` points
 `LILCADDIE_USER_HOME` where nothing can be written, and a test that installs for
 the user calls `stubHome()` from `@lilcaddie/testing`.
 
-`flows/` holds the nine built-in flows, and `flows/shared/` the gates and
+`flows/` holds the ten built-in flows, and `flows/shared/` the gates and
 the commands they share. Two phases are written once and placed in each code
 flow: the security review (`scripts/flows/security-phase.cjs`) and the
 accessibility check (`scripts/flows/accessibility-phase.cjs`), whose gates
@@ -174,6 +178,17 @@ yields an empty reply. Gates still fail closed: the stop hook only sends the
 agent back when a gate has positively failed.
 
 ## The false-block corpus
+
+One shared gate looks outside the machine. `pr-ready.mjs` runs two
+read-only commands from its options, GitHub's `gh pr view` and `gh pr
+checks` unless told, and decides from the JSON they print, never from an
+exit code. `lib/answers.mjs` finds that JSON among the other lines a tool
+prints (`jsonAnswer`) and puts outside text on one bounded line (`shown`).
+Whatever it cannot read is reported as not judged (`evaluated: false`), so
+a missing tool never fails correct work. No flow uses it; a person adds the
+phase. Its tests (`src/gate_pr_ready.test.ts`) call it with recorded
+answers, and set the pause between looks with an `intervalMs` option that
+exists for them: a loop file has no reason to set it.
 
 A gate that blocks correct work is worse than one that misses a fault: it
 sends the agent to fix what is right, and people stop trusting it.

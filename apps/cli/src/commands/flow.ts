@@ -6,6 +6,7 @@ import {
   listFlows,
   missingPrograms,
   scaffoldFlow,
+  type Flow,
 } from '@lilcaddie/harness';
 import {LilCaddieError} from '@lilcaddie/shared';
 
@@ -17,6 +18,19 @@ import {
   type Command,
   type Parsed,
 } from '../command.js';
+import {selfCommands} from '../self.js';
+
+const SELF_VARIABLE = 'lilcaddie_command';
+
+// What lilcaddie fills in for a flow by itself, wherever the flow is installed from.
+export function selfVariables(
+  flow: Flow,
+  self: string = selfCommands().cli
+): Record<string, string> {
+  return Object.hasOwn(flow.manifest.variables, SELF_VARIABLE)
+    ? {[SELF_VARIABLE]: self}
+    : {};
+}
 
 export function reportMissingPrograms(
   io: CliIo,
@@ -118,7 +132,7 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
             )
           : {};
       const result = installFlow(root, flow, {
-        variables: {...cleared, ...given},
+        variables: {...selfVariables(flow), ...cleared, ...given},
         force: args.values['force'] === true,
       });
       io.out(

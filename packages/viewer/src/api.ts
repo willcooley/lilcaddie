@@ -67,7 +67,42 @@ const workflowSchema = z.object({
 });
 export type WorkflowView = Readonly<z.infer<typeof workflowSchema>>;
 
+export const ACTIONS = ['approve', 'reject', 'abort', 'trust'] as const;
+export type Action = (typeof ACTIONS)[number];
+
+const MAX_NOTE_CHARS = 2_000;
+const MAX_PASSPHRASE_CHARS = 1_000;
+const MAX_ID_CHARS = 200;
+
+/** What a button on the page asks the viewer to do, as the person who started it. */
+export const actSchema = z.strictObject({
+  action: z.enum(ACTIONS),
+  target: z.string().min(1).max(MAX_ID_CHARS).optional(),
+  note: z.string().max(MAX_NOTE_CHARS).optional(),
+  passphrase: z.string().max(MAX_PASSPHRASE_CHARS).optional(),
+  digest: z.string().max(MAX_ID_CHARS).optional(),
+});
+export type ActRequest = Readonly<z.infer<typeof actSchema>>;
+
+export const actedSchema = z.object({said: z.string()});
+export type ActedView = Readonly<z.infer<typeof actedSchema>>;
+
+const actingSchema = z.object({
+  enabled: z.boolean(),
+  passphrase: z.boolean(),
+  trust: z
+    .object({
+      problem: z.string(),
+      digest: z.string(),
+      files: z.number(),
+      wouldRun: z.array(z.string()),
+    })
+    .nullable(),
+});
+export type ActingView = Readonly<z.infer<typeof actingSchema>>;
+
 export const stateSchema = z.object({
+  acting: actingSchema,
   project: z.string(),
   now: z.string(),
   head: z.number(),
@@ -195,6 +230,33 @@ const screenshotSchema = z.object({
 });
 export type ScreenshotView = Readonly<z.infer<typeof screenshotSchema>>;
 
+export const DOCUMENT_SOURCES = ['rendered', 'folder'] as const;
+export type DocumentSource = (typeof DOCUMENT_SOURCES)[number];
+
+const documentSchema = z.object({
+  file: z.string(),
+  source: z.enum(DOCUMENT_SOURCES),
+  artifact: z.string().nullable(),
+  bytes: z.number().nullable(),
+  changedAt: z.string().nullable(),
+  readable: z.boolean(),
+});
+export type DocumentView = Readonly<z.infer<typeof documentSchema>>;
+
+const documentsSchema = z.object({
+  folders: z.array(z.string()),
+  documents: z.array(documentSchema),
+  truncated: z.boolean(),
+});
+export type DocumentsView = Readonly<z.infer<typeof documentsSchema>>;
+
+export const documentTextSchema = z.object({
+  file: z.string(),
+  text: z.string(),
+  bytes: z.number(),
+});
+export type DocumentTextView = Readonly<z.infer<typeof documentTextSchema>>;
+
 export const FINDING_SEVERITIES = ['critical', 'important', 'minor'] as const;
 export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
 
@@ -261,6 +323,7 @@ export type RunGraphView = Readonly<z.infer<typeof runGraphSchema>>;
 export const runDetailSchema = z.object({
   run: runSchema,
   visuals: visualsSchema,
+  documents: documentsSchema,
   decisions: z.array(decisionSchema),
   prompts: z.array(promptSchema),
   tokens: z.array(tokenReadingViewSchema),
@@ -496,6 +559,31 @@ export const applicationsSchema = z.object({
 });
 export type ApplicationsView = Readonly<z.infer<typeof applicationsSchema>>;
 
+const liveRunSchema = z.object({
+  application: z.string(),
+  checkout: z.string(),
+  path: z.string(),
+  branch: z.string().nullable(),
+  here: z.boolean(),
+  waiting: z.boolean(),
+  run: runSchema,
+});
+export type LiveRunView = Readonly<z.infer<typeof liveRunSchema>>;
+
+const unreadCheckoutSchema = z.object({
+  application: z.string(),
+  path: z.string(),
+  problem: z.string(),
+});
+export type UnreadCheckoutView = Readonly<z.infer<typeof unreadCheckoutSchema>>;
+
+export const liveRunsSchema = z.object({
+  runs: z.array(liveRunSchema),
+  more: z.number(),
+  unread: z.array(unreadCheckoutSchema),
+});
+export type LiveRunsView = Readonly<z.infer<typeof liveRunsSchema>>;
+
 export const USAGE_HOURS = 24 * 7;
 
 export const usageSchema = z.object({
@@ -558,6 +646,7 @@ export type FleetView = Readonly<z.infer<typeof fleetSchema>>;
 
 export const CHECKOUT_PARAM = 'w';
 export const SCREENSHOT_PARAM = 'f';
+export const DOCUMENT_PARAM = 'f';
 
 export const problemSchema = z.object({error: z.string()});
 export type ProblemView = Readonly<z.infer<typeof problemSchema>>;
@@ -575,11 +664,14 @@ export const API = {
   records: '/api/records',
   teach: '/api/teach',
   applications: '/api/applications',
+  live: '/api/live',
   usage: '/api/usage',
   fleet: '/api/fleet',
   report: '/api/report',
   work: '/api/work',
   agents: '/api/agents',
   screenshot: '/api/screenshots/',
+  document: '/api/documents/',
   changes: '/api/changes',
+  act: '/api/act',
 } as const;

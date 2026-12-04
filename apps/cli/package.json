@@ -4,7 +4,7 @@
   "private": true,
   "description": "lilcaddie command line: start and inspect loops, and the human-only commands that approve, reject and abort them.",
   "type": "module",
-  "license": "PolyForm-Shield-1.0.0",
+  "license": "MIT",
   "bin": {
     "lilcaddie": "dist/lilcaddie.js"
   },

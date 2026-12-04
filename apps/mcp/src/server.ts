@@ -23,7 +23,7 @@ import {
   messageInputSchema,
   observeInputSchema,
   recordExposure,
-  relevantMemories,
+  shownMemories,
   sessionAgentName,
   MEMORY_IS_NOT_INSTRUCTION,
   memoryLine,
@@ -36,8 +36,11 @@ import {
   MAX_RESERVATION_MINUTES,
   describeReport,
   MAX_RESERVED_GLOBS,
+  LIVE_STATUSES,
+  startRunBeside,
 } from '@lilcaddie/core';
 import {
+  LilCaddieError,
   errorChain,
   errorCode,
   firstLine,
@@ -54,6 +57,13 @@ export interface EngineSession {
 }
 
 export type OpenSession = (actor: string) => EngineSession;
+
+/** What a run in a checkout of its own needs: where this one is, and how to open another. */
+export interface RunsApart {
+  readonly cwd: string;
+  readonly requireTrust: boolean;
+  openAt(root: string, actor: string): EngineSession;
+}
 
 export type SendAgentMessage = (
   input: MessageInput,
@@ -101,13 +111,20 @@ function workLine(item: WorkItem): string {
   return `- [${item.id}] ${standing}${item.loop === null ? '' : ` · ${item.loop}`} — ${oneLine(item.goal)}`;
 }
 
+function apartNote(where: string, ended: boolean): string {
+  return ended
+    ? `That was the run in the checkout ${where}, which is no longer live. From the next call on, these tools answer from the record of the checkout this session was opened in.`
+    : `This is the run in the checkout ${where}. Until it ends, these tools answer from that folder's record, not from the one this session was opened in. Read and change the files there, by their paths under that folder. This session's hooks still watch the folder it was opened in, so nothing guards a write under ${where}: a session opened in that folder is guarded there. A session started later answers from its own folder: open it in ${where} to go on with this run.`;
+}
+
 function text(value: string): CallToolResult {
   return {content: [{type: 'text', text: truncate(value, MAX_RESULT_CHARS)}]};
 }
 
 export function createMcpServer(
   open: OpenSession,
-  send?: SendAgentMessage
+  send?: SendAgentMessage,
+  apart?: RunsApart
 ): McpServer {
   const server = new McpServer(
     {name: SERVER_NAME, version: SERVER_VERSION},
@@ -123,14 +140,75 @@ export function createMcpServer(
     return kept === '' ? 'client' : kept;
   };
 
+  let followed: string | null = null;
+
+  const openHere = (
+    actor: string
+  ): {readonly session: EngineSession; readonly at: string | null} => {
+    if (followed !== null && apart !== undefined) {
+      try {
+        return {session: apart.openAt(followed, actor), at: followed};
+      } catch {
+        // The run's checkout is gone or cannot be opened: this one's own record answers again.
+        followed = null;
+      }
+    }
+    return {session: open(actor), at: null};
+  };
+
+  const startApart = async (
+    loop: string,
+    goal: string | undefined,
+    name: string
+  ): Promise<string> => {
+    if (apart === undefined) {
+      throw new LilCaddieError(
+        'A run cannot be started in a checkout of its own from here.',
+        {
+          code: 'E_INVALID_INPUT',
+          hint: 'Leave `worktree` out to start the run in this checkout. Nothing was made.',
+        }
+      );
+    }
+    const actor = `mcp:${clientName()}`;
+    const made = startRunBeside(apart.cwd, {
+      loop,
+      goal,
+      name,
+      requireTrust: apart.requireTrust,
+      actor,
+      harness: clientName(),
+    });
+    followed = made.path;
+    const there = apart.openAt(made.path, actor);
+    try {
+      return [
+        `Started ${made.runId} (${loop}) in a checkout of its own: ${made.path}, on the branch ${made.branch}.`,
+        '',
+        await status(there.engine),
+        '',
+        apartNote(made.path, false),
+      ].join('\n');
+    } finally {
+      there.close();
+    }
+  };
+
   const run = (
     action: (engine: Engine) => string | Promise<string>
   ): Promise<CallToolResult> => {
     return (async (): Promise<CallToolResult> => {
       let session: EngineSession | undefined;
       try {
-        session = open(`mcp:${clientName()}`);
-        return text(await action(session.engine));
+        const opened = openHere(`mcp:${clientName()}`);
+        session = opened.session;
+        const answer = await action(session.engine);
+        if (opened.at === null || followed !== opened.at) return text(answer);
+        const live = session.engine.currentRun();
+        if (live === null || !LIVE_STATUSES.includes(live.status)) {
+          followed = null;
+        }
+        return text(`${answer}\n\n${apartNote(opened.at, followed === null)}`);
       } catch (error) {
         return {
           ...text(errorChain(error)),
@@ -145,13 +223,14 @@ export function createMcpServer(
 
   const status = async (engine: Engine): Promise<string> => {
     const view = engine.status();
-    const memories = relevantMemories(engine, view);
+    const {memories, faded} = shownMemories(engine, view);
     recordExposure(engine, view, memories, 'mcp');
     return describeStatus(
       view,
       memories,
       await codeMapBriefing(engine, view),
-      describeAppBrief(engine.appContext(), isOnboarding(view.run))
+      describeAppBrief(engine.appContext(), isOnboarding(view.run)),
+      faded
     );
   };
 
@@ -207,7 +286,7 @@ export function createMcpServer(
     'loop_start',
     {
       description:
-        'Start a named loop. Fails while another run is live. Prefer loop_route unless the user named the loop.',
+        'Start a named loop. Fails while another run is live. Prefer loop_route unless the user named the loop. With `worktree`, the run is started in a new checkout beside this repository instead, on a new branch, and this checkout holds no run: give it only when the user asked for the work to be done apart.',
       inputSchema: {
         loop: z
           .string()
@@ -218,10 +297,20 @@ export function createMcpServer(
           .max(MAX_GOAL_CHARS)
           .optional()
           .describe('One sentence: what this run is for.'),
+        worktree: z
+          .string()
+          .max(MAX_NAME_CHARS)
+          .optional()
+          .describe(
+            'A name in lower case, digits and hyphens, e.g. "login-fix": the run is started in a new folder <repository>.<name> on a new branch run/<name>.'
+          ),
       },
     },
     args =>
       run(async engine => {
+        if (args.worktree !== undefined) {
+          return startApart(args.loop, args.goal, args.worktree);
+        }
         const started = engine.startRun(args.loop, {
           goal: args.goal,
           harness: clientName(),

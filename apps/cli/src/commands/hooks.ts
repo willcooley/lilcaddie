@@ -38,7 +38,7 @@ const SESSION_ROOT_VARIABLES: readonly string[] = [
   'GEMINI_PROJECT_DIR',
 ];
 
-function harnessArgument(args: Parsed): HarnessId {
+export function harnessArgument(args: Parsed): HarnessId {
   const harness = required(args, 0, 'the harness');
   if (!isHarnessId(harness)) {
     throw new UsageError(

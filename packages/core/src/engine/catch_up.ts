@@ -1,6 +1,9 @@
+import {z} from 'zod';
+
 import {parseId, type RunId} from '@lilcaddie/shared';
 
-import type {RunRow} from '../store/schema.js';
+import {blocks} from '../loop/gates.js';
+import type {DecisionRow, RunRow} from '../store/schema.js';
 import type {Engine} from './engine.js';
 
 export const BRIEF_ACTIVITY = 'brief';
@@ -11,9 +14,86 @@ const STILL_GOING = ['active', 'paused', 'escalated'] as const;
 
 const ENDINGS = ['run.completed', 'run.failed', 'run.aborted'] as const;
 
+export interface NeedsYouChoice {
+  readonly label: string;
+  readonly command: string;
+}
+
+export interface NeedsYouCheck {
+  readonly gate: string;
+  readonly message: string;
+}
+
 export interface NeedsYou {
   readonly what: string;
   readonly command: string;
+  readonly why?: string | undefined;
+  readonly recommended?: string | undefined;
+  readonly options?: readonly string[] | undefined;
+  readonly moreOptions?: number | undefined;
+  readonly checks?: readonly NeedsYouCheck[] | undefined;
+  readonly choices?: readonly NeedsYouChoice[] | undefined;
+}
+
+export const NEEDS_YOU_LABELS = {
+  recommended: 'what it recommends',
+  ownWords: 'your own words',
+  reject: 'reject',
+  goOn: 'let it continue',
+  end: 'end it',
+} as const;
+
+const MAX_OPTIONS_SHOWN = 6;
+const MAX_CHECKS_SHOWN = 3;
+const MAX_CHECK_MESSAGE_CHARS = 300;
+const optionsSchema = z.array(z.string());
+
+export function decisionOptions(stored: string): string[] {
+  let json: unknown;
+  try {
+    json = JSON.parse(stored);
+  } catch {
+    // Options that do not read back as a list are shown as none.
+    return [];
+  }
+  const parsed = optionsSchema.safeParse(json);
+  return parsed.success ? parsed.data : [];
+}
+
+function decisionItem(decision: DecisionRow): NeedsYou {
+  const named = decisionOptions(decision.options);
+  const options = named.slice(0, MAX_OPTIONS_SHOWN);
+  const approve = `lilcaddie approve ${decision.id}`;
+  return {
+    what: `A question the agent will not settle alone: ${decision.question} It would choose "${decision.chosen}".`,
+    command: approve,
+    why: decision.rationale,
+    recommended: decision.chosen,
+    options,
+    moreOptions: named.length - options.length,
+    checks: [],
+    choices: [
+      {label: NEEDS_YOU_LABELS.recommended, command: approve},
+      ...options.flatMap((option, index) =>
+        option === decision.chosen
+          ? []
+          : [
+              {
+                label: `option ${index + 1}`,
+                command: `${approve} --option ${index + 1}`,
+              },
+            ]
+      ),
+      {
+        label: NEEDS_YOU_LABELS.ownWords,
+        command: `${approve} --choose "<your words>"`,
+      },
+      {
+        label: NEEDS_YOU_LABELS.reject,
+        command: `lilcaddie reject ${decision.id}`,
+      },
+    ],
+  };
 }
 
 export interface BriefRun {
@@ -48,15 +128,27 @@ export function catchUp(engine: Engine): Brief {
   const [last] = engine.activity({name: BRIEF_ACTIVITY, limit: 1});
   const needsYou: NeedsYou[] = [];
   for (const decision of view.pendingDecisions) {
-    needsYou.push({
-      what: `A question the agent will not settle alone: ${decision.question} It would choose "${decision.chosen}".`,
-      command: `lilcaddie approve ${decision.id}`,
-    });
+    needsYou.push(decisionItem(decision));
   }
   if (view.run?.status === 'escalated') {
+    const approve = `lilcaddie approve ${view.run.id}`;
     needsYou.push({
       what: `The run of ${view.run.loop} has stopped and is waiting for you${view.run.reason === null ? '' : `: ${view.run.reason}`}`,
-      command: `lilcaddie approve ${view.run.id}`,
+      command: approve,
+      checks:
+        view.pendingDecisions.length > 0
+          ? []
+          : view.lastResults
+              .filter(blocks)
+              .slice(0, MAX_CHECKS_SHOWN)
+              .map(result => ({
+                gate: result.gate,
+                message: result.message.slice(0, MAX_CHECK_MESSAGE_CHARS),
+              })),
+      choices: [
+        {label: NEEDS_YOU_LABELS.goOn, command: approve},
+        {label: NEEDS_YOU_LABELS.end, command: 'lilcaddie abort'},
+      ],
     });
   }
   if (view.run?.status === 'paused') {

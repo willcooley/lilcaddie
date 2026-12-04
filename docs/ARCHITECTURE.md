@@ -129,6 +129,50 @@ that they happened: that is why work is closed on one by an agent only
 where an enrolled person's signature is in it. BUILT; no bundle has crossed
 machines.
 
+**A run's record can travel in git** (`orchestrator/git_record.ts`,
+`engine/attach.ts`, `engine/claims.ts`). Three parts, each behind a command
+a person runs:
+
+- _The claim._ A commit names its run with one line in its message,
+  `LilCaddie-Run: <run-id>`. It is added by a step in git's own
+  `prepare-commit-msg` hook (`packages/harness/src/git_claim.ts`), written
+  only by `lilcaddie claim on`, which is human-only. The step runs a hook
+  that was there first, then `lilcaddie claim add "$1"` by this
+  lilcaddie's full path, and exits 0 whatever happens: a hook of lilcaddie's
+  fails open. `claim add` takes the file's name as outside data and touches
+  only a file inside the repository's git folder, of at most a megabyte.
+  The line itself is added by `git interpret-trailers`. A hooks folder
+  outside the git folder (`core.hooksPath` at a tracked folder) is refused.
+  This is the one place lilcaddie writes inside `.git`, and its own git
+  calls still run with hooks switched off.
+- _The record._ `attachRun` takes a completed run, appends one event,
+  `run.attached`, naming the commits from the run's starting commit to
+  `HEAD` (at most 500), exports the bundle in the format it already has,
+  and stores its canonical JSON with `git hash-object -w --stdin`, pointing
+  `refs/lilcaddie/runs/<run-id>` at the blob with `git update-ref`. These
+  are the second and third git writes lilcaddie makes; like the first
+  (`git worktree add`) they are refused behind the sandbox's runner, and
+  the ref's name is built only from a parsed run id. No branch moves and
+  no file is added to one. If the git write fails after the event was
+  appended, the store is whole and the attach is run again; a second
+  attach appends a second event and the last one is the one read.
+- _The check._ `verifyClaims` reads the commits of a range (refused past
+  1,000, and where git cannot resolve it; the range is passed after
+  `--end-of-options` and never reaches a shell), takes the run ids each
+  message claims, and judges each claimed run's record once: `missing`
+  with no ref; `invalid` where the blob is over 32 megabytes (asked of git
+  before it is read), is not a bundle, is of another run, does not pass
+  `verifyBundle`, is of a run that is not completed, or holds a person's
+  action no enrolled approver signed; otherwise `verified` for a commit the
+  last `run.attached` names and `unnamed` for one it does not. It writes
+  nothing, and `bundle check` leaves no line in the activity record.
+
+A claim is the commit's own word; the record naming the commit is what
+binds the two. `unnamed` fails only with `--strict`, because a rebase or a
+squash changes a commit's id. `lilcaddie ci` is unchanged: it judges a
+change with gates and reads no record, and a CI job calls both. BUILT;
+tried with real repositories on one machine, never pushed to a remote.
+
 ## 2a. The activity record — BUILT
 
 The ledger above records what **changed**. The activity record is what was
@@ -349,6 +393,19 @@ is the chain intact, did anything advance past a failing gate, did an agent
 record what only a person may, do the tables agree with the ledger, is each
 human action signed by an enrolled approver — and answers each pass or fail. It reads; it never repairs.
 
+### A person's choice in an approval
+
+A held decision may be approved with a choice of the person's own: one of
+the options the agent named, by number, or other words. The choice travels
+in the same signed event as any approval, `decision.approved`, whose payload
+then also holds `chosen` and `recommended`; the row's `chosen` becomes the
+person's, and the memory the decision turns into says a person chose it. No
+new record or event kind exists for this. A choice answers one decision an
+agent recorded: it is refused when a whole run is approved, with a
+rejection, and for a lesson or a retirement, which are yes or no. What a
+person is shown to decide from is built by `catchUp`, and its commands never
+contain an agent's words.
+
 ## 6. The orchestrator and the cursor — BUILT
 
 `packages/core/src/orchestrator` holds the routing rules; `Engine.route` applies
@@ -414,6 +471,20 @@ the fingerprint then covers outputs and artifacts only. That errs toward
 halting: a loop that changes files but records no output will look like no
 progress. Use git, or have phases record an output.
 
+**Finished branches are landed together, by a person.** `lilcaddie land`
+(`packages/core/src/project/landing.ts`) combines branches that finished
+work came back on in a detached scratch worktree of the base, judges the
+combination with one loop's repository-only gates (`judgeFolder`, the
+evaluation `lilcaddie ci` uses, with the gates of the person's own trusted
+checkout, refused unless they are the base's and no candidate changes
+them), and splits a combination that fails in halves to find which
+candidate the failure follows (`holdingCandidates`, at most `2N - 1`
+judgements for `N` candidates, 12 at most). The only ref it writes is a new
+branch `landing/<time>` at the commit whose judgement passed; the base and
+the candidates are never moved, and the scratch worktree is removed on
+every path the process survives. BUILT; it has landed test repositories
+only, and a landing is not kept in the ledger.
+
 **A stale decision is refused.** Choosing a route takes time — a condition may
 run a command. If the cursor moves in the meantime, the decision is discarded
 with `E_CURSOR_CONFLICT` instead of starting a loop on facts that no longer
@@ -470,7 +541,35 @@ that fails repeatedly in a phase and then passes drafts a lesson from its
 own results; the draft is a decision waiting for a person, belongs to no
 run, and is shown to no session until it is approved. Nothing here edits a
 skill, a loop or a gate: `lilcaddie tune report` names what the counts put
-forward and a person decides. BUILT; not yet used on real runs.
+forward and a person decides. BUILT; on the four real runs it has seen,
+no gate failed, so it had nothing to move or draft (ROADMAP.md §4).
+
+**A change to that text is measured before it is kept**
+(`project/tune.ts`, the `tune` flow). `measureCase` does the work of a
+frozen case again on a copy of the repository in a temporary folder: at
+the commit the case began at, with the definitions as they are now laid
+over it, a candidate's one file over those, and approval gates taken out
+of the copy's loops, since nobody is there to approve. That tree becomes
+the copy's one commit (`restartHistory`): the clone's `.git` is thrown
+away, so the commits that did the work the first time are not there to
+read. It starts the case's run in the copy's own record, starts the agent
+command in the copy as a driver would, and judges the gates itself after
+each round. A replay scores 1/(1 + failed evaluations) when the run
+completes and 0 when it does not; an evaluation counts where an advance
+made it (its decision is the next event) and a gate where it blocks. A
+round whose command exits with neither 0 nor 2, or runs out of time, in a
+run that does not complete, marks the replay as measuring nothing. `readCandidate` is the rule for what a candidate
+may be: one file under `skills/` or `loops/` that is already there, at
+most 40 lines changed, and in a loop nothing but the `instructions` of its
+phases, which is checked by comparing the two files with those blanked.
+So the gates that grade a candidate are never the candidate's own. The
+clone is not trusted on this machine, and need not be: lilcaddie judges
+with an engine of its own, and an agent's `lilcaddie advance` there is
+refused outside the sandbox. `applyCandidate` is human-only, and
+`tune apply` first asks the record (`tuningWon`) for a completed run of
+that slug whose last `tune-won` result passed with that candidate's
+digest: `results.json` is a file an agent can write. BUILT; run
+with a real agent once, where nothing could win (ROADMAP.md §4).
 
 **The code map** (`packages/core/src/codemap`) indexes the source tree so an
 agent can ask where something is defined and what depends on a file without
@@ -615,14 +714,14 @@ against a real CLI. Three points are known to be uncertain:
 `packages/harness` handles seven events; a harness runs
 `lilcaddie hook <harness> <event>` with its payload on stdin.
 
-| Event                            | What lilcaddie does                                                                                                                                                                                                          |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `session-start`                  | Injects the current phase, its gates and relevant memory as context.                                                                                                                                                         |
-| `prompt`                         | Records what the person typed, and how many tokens the session has used so far. Says nothing back; the prompt goes ahead.                                                                                                    |
-| `stop`                           | Evaluates the gates. Not done: sends the agent back with the reason. Phase passed: sends it on to the next. Run ended: lets the orchestrator route, and keeps the agent working only if a loop started.                      |
-| `pre-search`                     | Before a search tool runs, adds what the code map knows: where a searched-for name is defined and used, or that the map exists. Never refuses the search. Claude Code and Gemini CLI only: Codex searches through its shell. |
-| `pre-tool`                       | Refuses an edit to a path under a project invariant (unless a break-glass covers it), or one the current phase protects.                                                                                                     |
-| `post-tool`, `post-tool-failure` | Records the harness's own tool call in the activity record.                                                                                                                                                                  |
+| Event                            | What lilcaddie does                                                                                                                                                                                                              |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session-start`                  | Injects the current phase, its gates and relevant memory as context.                                                                                                                                                             |
+| `prompt`                         | Records what the person typed, and how many tokens the session has used so far. Says nothing back; the prompt goes ahead.                                                                                                        |
+| `stop`                           | Evaluates the gates. Not done: sends the agent back with the reason. Phase passed: sends it on to the next. Run ended: lets the orchestrator route, and keeps the agent working only if a loop started.                          |
+| `pre-search`                     | Before a search tool runs, adds what the code map knows: where a searched-for name is defined and used, or that the map exists. Never refuses the search. Claude Code and Gemini CLI only: Codex searches through its shell.     |
+| `pre-tool`                       | Refuses an edit to a path under a project invariant (unless a break-glass covers it), or one the current phase protects. In monitor mode (`guard.mode`) it lets the call through, tells the agent, and keeps a would-be refusal. |
+| `post-tool`, `post-tool-failure` | Records the harness's own tool call in the activity record.                                                                                                                                                                      |
 
 - **A hook always exits 0 and fails open.** No project, a broken definition, a
   payload it cannot read, an unknown harness or event: the hook does nothing,
@@ -654,6 +753,30 @@ false` in `config.json` keeps a prompt's length and none of its text. Token coun
 - **The pre-tool guard reads only tool inputs that name files.** A shell
   command that edits a protected file is not parsed; the phase's
   `unchanged` gate catches it when the agent stops.
+- **A run's decisions fade from later runs** (`memory.decisionRuns` in
+  `.lilcaddie/config.json`, `packages/core/src/memory/decay.ts`). Where
+  memories are chosen for a status (`shownMemories`) and for a prompt's
+  briefing, the candidates pass through `Engine.stillShown` before they are
+  ranked: a memory of kind `decision` that came from another run is set
+  aside once more runs of the loop its scope names have started after it
+  than the setting allows (3 unless set; `"always"` sets none aside). One
+  query reads the loop and start time of the newest 200 runs. Nothing is
+  written: recall and the list are separate paths and return it as before,
+  and the exposure record names only what was shown. The status carries the
+  number set aside in one line.
+- **The guard has two modes** (`guard.mode` in `.lilcaddie/config.json`,
+  `GUARD_MODES` in `packages/core/src/project/project.ts`). `enforce`, the
+  default, refuses. `monitor` refuses nothing: each of the pre-tool hook's
+  refusals (a second writer, a reserved file, a command to observe, an
+  invariant, a protected path) answers with its reason, and one place in
+  `handleHook` turns a reason into a refusal or, in monitor mode, into
+  advice to the agent and a **would-be refusal**: one `guard.would-refuse`
+  event and one row in `would_be_refusals`, written together
+  (`packages/core/src/guard/would_refuse.ts`). A refusal that is enforced
+  is not recorded. In both modes the hook refuses a file-tool write to
+  `.lilcaddie/config.json`, so an agent cannot switch the mode; a shell
+  command that writes it is not seen, and the trust check then stops every
+  later call. Gates are untouched by the mode.
 - `lilcaddie hooks config <harness>` prints the settings to add, and
   `lilcaddie hooks install <harness>` merges them into the harness's settings
   file, keeping everything else in it; `uninstall` removes exactly what was
@@ -701,6 +824,46 @@ prohibitive. The session-start and stop hooks run once per turn.
 **Failure direction.** Lifecycle hooks fail **open**: a broken lilcaddie hook
 must never trap or brick the agent. Gates fail closed (§4). The stop hook is
 where the two meet — it refuses to stop only when a gate has positively failed.
+
+### A trial of a harness — BUILT, NOT RUN WITH A REAL HARNESS
+
+`lilcaddie harness try <harness>` (`packages/harness/src/trial.ts`) answers
+what the tests cannot: whether a harness sends the hooks lilcaddie is
+written for. It is the one place outside the sandbox where lilcaddie starts
+a harness, and it is kept apart from the driver for that reason.
+
+- **Where the harness runs.** On the person's own machine, not in a
+  container, with a throwaway repository under the temporary folder as its
+  working directory. The command is human-only and takes no project: it
+  never opens the repository it was typed in.
+- **In which mode.** `HARNESS_TRIALS` in `driver.ts` holds one start line per
+  harness, separate from `HARNESS_DRIVERS`. The driver's lines skip every
+  permission check because a container holds the agent; a trial's do not,
+  because nothing does. Each allows edits inside the working directory and
+  no more (`--permission-mode acceptEdits` and lilcaddie's own tools for
+  Claude Code, `--sandbox workspace-write` for Codex, `--approval-mode
+auto_edit` for Gemini CLI, `opencode run`). They are taken from each
+  harness's documentation and are marked untried; `-- <command>` replaces
+  one.
+- **What it sets up.** A git repository, a loop of one phase with one gate
+  and one protected file, the harness's hook settings and MCP entry at the
+  repository's scope, and a run. For OpenCode, which takes no settings, the
+  plugin `hooks config opencode` prints is written into the throwaway
+  repository; nowhere else does lilcaddie install that plugin.
+- **What it writes outside the throwaway repository.** One thing: the
+  repository's entry in the person's trust list, without which the hooks
+  would refuse to open it. It is recorded before the harness starts and taken
+  out again (`forgetTrust`) in the same `finally` that deletes the folder,
+  whether or not `--keep` leaves the folder. A process killed between the two
+  leaves the entry and the folder; the entry names a path in the temporary
+  folder with that digest and agrees to nothing else. The harness writes its
+  own session record where it always does.
+- **How it is judged.** `judgeTrial` (`trial_checks.ts`) reads only
+  lilcaddie's own record of the session: the activity rows the hooks and the
+  MCP server wrote, the ledger's `gates.evaluated` events by the stop hook,
+  the run's status and the protected file. It asks the harness nothing. A
+  check a model's choices can fail is therefore not proof against the
+  harness, and the guide says so.
 
 ### sync — BUILT
 
@@ -812,27 +975,32 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Nine ship: `quick`, `feature`, `bug`, `migration`, `tech-debt`, `product-idea`,
-`security`, `onboard` and `teach`. They `include` `flows/shared`, which holds the gates they all
+Ten ship: `quick`, `feature`, `bug`, `migration`, `tech-debt`, `product-idea`,
+`security`, `onboard`, `teach` and `tune`. They `include` `flows/shared`, which holds the gates they all
 use:
 
-| Gate                  | Passes when                                                                                                                                                                                                                                                                 |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doc-complete`        | A run document exists with every required section non-empty, numbered ids, cited URLs, named terms (`A01`…`A10`), and no open markers                                                                                                                                       |
-| `ids-traced`          | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                                              |
-| `units-isolated`      | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones; with `placed`, every file the plan creates is named in the section that says where it goes                                                                         |
-| `tasks-done`          | Every task line in the plan is ticked                                                                                                                                                                                                                                       |
-| `tests-run`           | The test command passes — or, for test-first, fails. With a report (JUnit, CTRF, Jest/Vitest, Playwright) it counts the tests, refuses a crash or an empty suite, and requires each test recorded as failing earlier (`proof/tests.json`) to pass by name                   |
-| `mutation-score`      | The recorded mutation score meets a floor and has not dropped; optionally a mutation command exits 0                                                                                                                                                                        |
-| `security-scan`       | Each scanner the loop file sets ran (`ran`) or found nothing (`clean`); a missing tool fails                                                                                                                                                                                |
-| `visual-check`        | Work with a user interface has real screenshots: each is opened and must be an image of a minimum size that is not one flat colour. With a command, the gate runs it, reads its report, and counts only images written during that run                                      |
-| `accessibility-check` | Work with a user interface is checked by an accessibility tool: with a command in the loop file the gate runs it and requires exit 0, and a missing tool fails; without one it passes, saying the check rests on the agent. Work with no interface passes                   |
-| `output-equals`       | A verdict output has the value that lets the phase pass                                                                                                                                                                                                                     |
-| `context-written`     | Each named note about the application was written to memory during this run and is at least 80 characters (used by `onboard`)                                                                                                                                               |
-| `bench-defined`       | The run's benchmark names an instruction file and enough tasks, each scored by a command or a rubric, some held out. Runs nothing (the four `bench-` gates are used by `teach`)                                                                                             |
-| `bench-baseline`      | lilcaddie ran the teacher model's command on every task and scored each answer; the scores are recorded as the bar                                                                                                                                                          |
-| `bench-met`           | lilcaddie ran the student model's command on every task with the instruction file as it is now, and its score is within a margin of the teacher's, over all tasks and over the held-out ones. When it fails, its message names each task lost and where the two answers are |
-| `bench-kept`          | The instruction file still has the hash it was last measured with, and that measurement passed. Runs nothing                                                                                                                                                                |
+| Gate                  | Passes when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doc-complete`        | A run document exists with every required section non-empty, numbered ids, cited URLs, named terms (`A01`…`A10`), drawn Mermaid diagrams (`diagrams`), and no open markers                                                                                                                                                                                                                                                                                                                                                                |
+| `ids-traced`          | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `units-isolated`      | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones; with `placed`, every file the plan creates is named in the section that says where it goes                                                                                                                                                                                                                                                                                                                                       |
+| `tasks-done`          | Every task line in the plan is ticked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `tests-run`           | The test command passes — or, for test-first, fails. With a report (JUnit, CTRF, Jest/Vitest, Playwright) it counts the tests, refuses a crash or an empty suite, and requires each test recorded as failing earlier (`proof/tests.json`) to pass by name                                                                                                                                                                                                                                                                                 |
+| `mutation-score`      | The recorded mutation score meets a floor and has not dropped; optionally a mutation command exits 0                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `security-scan`       | Each scanner the loop file sets ran (`ran`) or found nothing (`clean`); a missing tool fails                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `slop-score`          | The share of the lines a phase added that are flagged is at most `max`: copies (jscpd) and unused code (knip) where the loop file sets those tools, and by its own rules a catch that does nothing, `as any`, a switched-off check, debug output, an unowned TODO, and a comment that restates the code or narrates the change. With no `max` it measures and passes. In `quick` it is in observe mode with no tools set. It has read the reports of jscpd 5.4.3 (run with `--absolute`) and knip 6.51.1 by hand on Windows, not in a run |
+| `visual-check`        | Work with a user interface has real screenshots: each is opened and must be an image of a minimum size that is not one flat colour. With a command, the gate runs it, reads its report, and counts only images written during that run                                                                                                                                                                                                                                                                                                    |
+| `accessibility-check` | Work with a user interface is checked by an accessibility tool: with a command in the loop file the gate runs it and requires exit 0, and a missing tool fails; without one it passes, saying the check rests on the agent. Work with no interface passes                                                                                                                                                                                                                                                                                 |
+| `output-equals`       | A verdict output has the value that lets the phase pass                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `context-written`     | Each named note about the application was written to memory during this run and is at least 80 characters (used by `onboard`)                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `bench-defined`       | The run's benchmark names an instruction file and enough tasks, each scored by a command or a rubric, some held out. Runs nothing (the four `bench-` gates are used by `teach`)                                                                                                                                                                                                                                                                                                                                                           |
+| `bench-baseline`      | lilcaddie ran the teacher model's command on every task and scored each answer; the scores are recorded as the bar                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `bench-met`           | lilcaddie ran the student model's command on every task with the instruction file as it is now, and its score is within a margin of the teacher's, over all tasks and over the held-out ones. When it fails, its message names each task lost and where the two answers are                                                                                                                                                                                                                                                               |
+| `tune-defined`        | The run's cases name at least three runs kept with `case freeze`, each with a commit, some held out. Runs nothing (the four `tune-` gates are used by `tune`)                                                                                                                                                                                                                                                                                                                                                                             |
+| `tune-baseline`       | lilcaddie did every case again several times with the definitions as they stand (`lilcaddie tune replay`), at least one replay completed, and the held-out score leaves something to gain; the scores are recorded as the bar                                                                                                                                                                                                                                                                                                             |
+| `tune-won`            | lilcaddie did every case again with the candidate's one reworded file over the definitions, and it scores a margin more than the baseline over the held-out cases, no less over all, within the token limit where tokens were recorded. When it fails, its message gives each open case's two scores and what a failing check last said                                                                                                                                                                                                   |
+| `tune-kept`           | The candidate folder still has the hash it was last measured with, and that measurement was a win. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `bench-kept`          | The instruction file still has the hash it was last measured with, and that measurement passed. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 - **A run's documents live in `docs/<area>/<slug>/`**, the slug being the run's
   own output, so a document left by another run never satisfies a gate.
@@ -862,12 +1030,42 @@ use:
 
 **Established:** each flow driven from its first phase to approval in tests,
 with shell built-ins standing in for test runners and scanners; the bundled
-CLI installs, validates and syncs all nine. **Not established** in the test suite: a run with a real model, or with the
+CLI installs, validates and syncs all ten. **Not established** in the test suite: a run with a real model, or with the
 real Semgrep, Trivy and Gitleaks. Those were run by hand only; ROADMAP.md
 says which and when. The `teach` flow has been driven only with shell
 commands standing in for its models (`src/flows_teach.test.ts`). Its default
 student command was run once by hand, the way a gate runs it, on Windows
 (2026-11-29); no teach run has been made with real models.
+
+The `tune` flow's four gates (`tune-defined`, `tune-baseline`, `tune-won`,
+`tune-kept`) follow the `bench-` gates' shape: cases a person approves, a
+baseline lilcaddie measures, a candidate measured against it, and a check
+that what is approved is what was measured. They start
+`lilcaddie tune replay` once for every replay, through the command the loop
+file names for lilcaddie (`flow install` fills it in with the lilcaddie
+doing the installing), with the agent command in a file so that its
+quoting survives the shell, and read the document it prints. A held-out case's
+replays are deleted once scored, so the session proposing changes sees
+their score and never what their checks said. The gates are driven in
+`src/flows_tune.test.ts` with a file printed in place of the replay;
+`tune replay` itself is tested with real git clones and shell commands
+standing in for the agent. The four gates were run once for real, in a
+Linux container, on cases a shell script had made (ROADMAP.md §4).
+They were run again with Claude Code as the agent, where every replay
+passed at the first try, and then as the whole flow from the machine, with
+a cheaper model as the agent and a person approving: a candidate won and
+was applied (ROADMAP.md §4). **Not established:** how large such a gain is,
+on two replays a case, and any comparison of tokens.
+
+### A gate that reads a code host
+
+`pr-ready` is the one shipped gate that asks something outside the machine:
+the state of the branch's pull request. It does so only through two
+commands named in the loop file, which a person trusts, and holds no
+credential: signing in belongs to the code host's own tool. It reads and
+never writes. It decides from fields it asked for by name, and anything it
+cannot read is a gate that could not be judged, which goes to a person
+without spending an attempt.
 
 ## 9. The Docker sandbox — BUILT, ONLY CLAUDE CODE HAS RUN INSIDE IT
 
@@ -970,6 +1168,21 @@ and the host says what waits on a person and how to reach it
 stopped for an approval and nothing on the host said so (2026-11-30). Watched once in a real container
 (2026-11-29): `sleep 900` under `--idle 1` was stopped after its minute,
 and the command exited 143.
+
+**What it takes on disk** is read, not tracked (`sandbox_disk.ts` in the
+harness package): one `docker system df --verbose` as JSON, the
+`lilcaddie-egress-` networks, and the copies and logs folders in the
+person's own directory. What is the sandbox's is told by name and by the
+`lilcaddie.sandbox` label, and a run's age by the time in its names.
+`sandboxClearPlan` turns that into steps and into a list of what is kept and
+why; `runClearPlan` does the steps one at a time, goes on after one that
+fails, and removes a folder only if it is directly under the copies folder.
+The plan never holds the home volume, an image, a helper container, or a
+record volume that was not named. Docker cannot tell a run still in use from
+one whose `lilcaddie` died, so age is the only test, and `sandbox clear` is a
+person's command that lists before it removes. Measured on one machine
+(2026-12-03): 24.4 GB of build cache after about twelve builds, against
+2.3 GB for the image and under 40 MB for every volume together.
 
 **Established,** once, on Docker Desktop 29.9.3 (WSL 2) on Windows 11, in a
 throwaway project (2026-11-29):
@@ -1193,6 +1406,20 @@ for a run already started, and nothing yet asks a person to accept a
 change to these files between runs. A git filter still runs when a person
 runs git. Only Claude Code's updater is known to honour the switch.
 
+### How a driven round ends
+
+The driver (`packages/core/src/project/drive.ts`) names how each round
+ended, from how it finished and never from what it printed: `worked`,
+`not-started`, `error`, `timed-out`, `stalled`. Only `worked` is judged.
+Asked to (`--retries`), it starts the same agent again after `error`,
+`timed-out` or `stalled`, waiting 10 seconds doubling to 300, until the
+agent has failed more times in a row than the retries; every retry is a
+round against the limit on rounds. Asked to (`--stall-minutes`), it watches
+the activity record while a round runs and stops the round through an
+`AbortSignal` once nothing has been recorded for that long. Both are off
+unless given, per driving. The existing wait-and-start-all-again (`--waits`)
+is untouched and applies once every agent has been put aside.
+
 ## 10. Decisions
 
 | Decision      | Choice                                  | Why                                                                                                                                                                                                                                    |
@@ -1260,7 +1487,7 @@ the measured problem.
 | `sync` (in `@lilcaddie/harness`)                 | skills and commands written out per harness, with a lockfile                                                                                                                                                                                                                                                                                                                    | BUILT    |
 | `@lilcaddie/mcp` (`apps/mcp`)                    | MCP server over stdio                                                                                                                                                                                                                                                                                                                                                           | BUILT    |
 | `lilcaddie` (`apps/cli`)                         | commands, including human-only approval                                                                                                                                                                                                                                                                                                                                         | BUILT    |
-| `@lilcaddie/viewer`                              | `lilcaddie view`: a local, read-only web page of runs, decisions, prompts, activity and token use                                                                                                                                                                                                                                                                               | BUILT    |
+| `@lilcaddie/viewer`                              | `lilcaddie view`: a local web page of runs, decisions, prompts, activity and token use; started by a person at a terminal, its buttons approve, reject, end a run and agree to definitions                                                                                                                                                                                      | BUILT    |
 | `@lilcaddie/testing`                             | mechanical helpers shared by the test suites (private)                                                                                                                                                                                                                                                                                                                          | BUILT    |
 | hub (in `@lilcaddie/core`)                       | `lilcaddie hub`: records agents' messages in the ledger and hands each at once to its subscribers, over a named pipe or Unix socket. A harness session is handed its messages by its hooks, which read the ledger, not the hub; that has not been run in a harness                                                                                                              | BUILT    |
 | A2A server (in `@lilcaddie/core`, entry `./a2a`) | `lilcaddie a2a`: each agent reachable over the Agent2Agent protocol (v1.0, JSON-RPC, `@a2a-js/sdk`) on loopback with a token; no outside agent has called it                                                                                                                                                                                                                    | BUILT    |

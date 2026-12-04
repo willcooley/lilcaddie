@@ -4,7 +4,7 @@
   "private": true,
   "description": "Mechanical helpers shared by lilcaddie's test suites. Not shipped.",
   "type": "module",
-  "license": "PolyForm-Shield-1.0.0",
+  "license": "MIT",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

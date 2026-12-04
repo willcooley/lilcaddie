@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {openProject, type ActivityRow} from '@lilcaddie/core';
+import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -294,6 +295,38 @@ describe('the code map, through tools', () => {
 
     expect(status.text).toContain('## This application');
     expect(status.text).toContain('**acme** — one package (npm).');
+  });
+
+  it('a status says a decision from an earlier run is no longer shown, and does not show it', async () => {
+    // Arrange
+    const session = openProject(root, {actor: 'test'});
+    try {
+      session.engine.startRun('triage');
+      vi.stubEnv(ENV.now, '2026-01-02T03:00:00.000Z');
+      session.engine.recordDecision({
+        question: 'Which retry strategy?',
+        chosen: 'exponential backoff',
+        rationale: 'Matches the client default.',
+        reversibility: 'two-way',
+        confidence: 0.9,
+      });
+      for (let later = 1; later <= 4; later++) {
+        vi.stubEnv(ENV.now, `2026-01-02T03:00:0${later}.000Z`);
+        session.engine.abort();
+        session.engine.startRun('triage');
+      }
+    } finally {
+      session.close();
+    }
+
+    // Act
+    const status = await call('loop_status');
+
+    // Assert
+    expect(status.text).toContain(
+      '1 decision from earlier runs is no longer shown here. `memory_recall` still finds it.'
+    );
+    expect(status.text).not.toContain('Which retry strategy?');
   });
 
   it('refuses a path outside the repository as an error the agent can read', async () => {

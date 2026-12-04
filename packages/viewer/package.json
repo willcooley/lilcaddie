@@ -4,7 +4,7 @@
   "private": true,
   "description": "lilcaddie viewer: a local, read-only web page that shows loops in progress, their gates, and each run's ledger and activity, live.",
   "type": "module",
-  "license": "PolyForm-Shield-1.0.0",
+  "license": "MIT",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -41,7 +41,9 @@
     "@types/react-dom": "19.3.0",
     "@untitledui/icons": "0.0.23",
     "@xyflow/react": "13.0.3",
+    "axe-core": "4.14.1",
     "esbuild": "catalog:",
+    "mermaid": "12.3.0",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "react": "19.3.1",

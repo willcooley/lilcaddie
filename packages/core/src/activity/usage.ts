@@ -1,7 +1,7 @@
 import {and, asc, desc, eq, gt, inArray, lt} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {LilCaddieError, type RunId} from '@lilcaddie/shared';
+import {HOUR_MS, LilCaddieError, type RunId} from '@lilcaddie/shared';
 
 import {activity, events, runs} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
@@ -63,7 +63,6 @@ export function tokensUsed(conn: Conn, runId: RunId, since = 0): number {
 }
 
 export const MAX_USAGE_HOURS = 24 * 28;
-const HOUR_MS = 3_600_000;
 const HOOK_ACTOR = /^hook:(.+)$/;
 
 export interface HarnessHours {

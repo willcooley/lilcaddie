@@ -6,10 +6,11 @@ import {
   changedWorktreeFiles,
   listGitWorktrees,
   openProject,
+  openRecord,
   resolveStoreFile,
   type GitWorktree,
 } from '@lilcaddie/core';
-import {LilCaddieError, errorChain, sha256} from '@lilcaddie/shared';
+import {LilCaddieError, errorChain, nowIso, sha256} from '@lilcaddie/shared';
 
 import type {QueueItemView, WorkItemView, WorkState, WorkView} from './api.js';
 import {canonical} from './applications.js';
@@ -64,30 +65,76 @@ export function resolveCheckout(roots: readonly string[], id: string): string {
   return tree.path;
 }
 
-function itemView(
-  tree: GitWorktree,
-  root: string,
-  viewing: string,
-  forge: Forge | undefined
-): WorkItemView {
-  const project = projectState(tree);
-  const item = {
-    id: checkoutId(tree.path),
-    path: tree.path,
-    branch: tree.branch,
-    main: tree.main,
-    here: canonical(tree.path) === canonical(root),
-    viewing: canonical(tree.path) === canonical(viewing),
-    locked: tree.locked,
-    missing: tree.prunable,
-    changes: tree.prunable
-      ? null
-      : (changedWorktreeFiles(tree.path)?.length ?? null),
-    forge: forge ?? null,
+const RECORD_KEPT_MS = 60_000;
+const CHANGES_KEPT_MS = 8_000;
+const MAX_KEPT_CHECKOUTS = 200;
+
+type RecordPart = Pick<
+  WorkItemView,
+  'project' | 'problem' | 'run' | 'runs' | 'waiting'
+>;
+
+// What was read of each checkout, kept so that a change in one does not have every other opened again.
+// A record's part is kept while its newest ledger entry is the same, and for a minute at most: what the
+// ledger does not carry, such as tokens used, is then never older than that.
+export interface KeptCheckouts {
+  readonly records: Map<
+    string,
+    {readonly head: number; readonly at: number; readonly part: RecordPart}
+  >;
+  readonly changes: Map<
+    string,
+    {readonly at: number; readonly count: number | null}
+  >;
+  // How long a count of changed files is used before git is asked again: asking costs a process for each checkout.
+  readonly changesKeptMs: number;
+}
+
+export function keptCheckouts(): KeptCheckouts {
+  return {
+    records: new Map(),
+    changes: new Map(),
+    changesKeptMs: CHANGES_KEPT_MS,
   };
-  if (project !== 'ready') {
-    return {...item, project, problem: null, run: null, runs: 0, waiting: 0};
+}
+
+function headOf(checkout: string): number | null {
+  try {
+    const record = openRecord(checkout, {createStore: false});
+    try {
+      return record.ledgerHead();
+    } finally {
+      record.close();
+    }
+  } catch {
+    return null;
   }
+}
+
+function changesOf(
+  tree: GitWorktree,
+  kept: KeptCheckouts | undefined,
+  now: number
+): number | null {
+  if (tree.prunable) return null;
+  const key = canonical(tree.path);
+  const found = kept?.changes.get(key);
+  if (
+    kept !== undefined &&
+    found !== undefined &&
+    now - found.at < kept.changesKeptMs
+  ) {
+    return found.count;
+  }
+  const count = changedWorktreeFiles(tree.path)?.length ?? null;
+  if (kept !== undefined) {
+    if (kept.changes.size >= MAX_KEPT_CHECKOUTS) kept.changes.clear();
+    kept.changes.set(key, {at: now, count});
+  }
+  return count;
+}
+
+function readRecord(tree: GitWorktree): RecordPart {
   try {
     const session = openProject(tree.path, {
       actor: 'viewer',
@@ -99,8 +146,7 @@ function itemView(
         run => run.live && run.status !== 'active'
       ).length;
       return {
-        ...item,
-        project,
+        project: 'ready',
         problem: null,
         run: state.runs.find(run => run.live) ?? state.runs[0] ?? null,
         runs: state.runs.length,
@@ -111,7 +157,6 @@ function itemView(
     }
   } catch (error) {
     return {
-      ...item,
       project: 'unreadable',
       problem: errorChain(error),
       run: null,
@@ -119,6 +164,58 @@ function itemView(
       waiting: 0,
     };
   }
+}
+
+function recordOf(
+  tree: GitWorktree,
+  kept: KeptCheckouts | undefined,
+  now: number
+): RecordPart {
+  if (kept === undefined) return readRecord(tree);
+  const key = canonical(tree.path);
+  // The head is read before the record: a change in between is then seen as one the next time, never missed.
+  const head = headOf(tree.path);
+  const found = kept.records.get(key);
+  if (
+    head !== null &&
+    found?.head === head &&
+    now - found.at < RECORD_KEPT_MS
+  ) {
+    return found.part;
+  }
+  const part = readRecord(tree);
+  if (head !== null && part.project === 'ready') {
+    if (kept.records.size >= MAX_KEPT_CHECKOUTS) kept.records.clear();
+    kept.records.set(key, {head, at: now, part});
+  }
+  return part;
+}
+
+function itemView(
+  tree: GitWorktree,
+  root: string,
+  viewing: string,
+  forge: Forge | undefined,
+  kept: KeptCheckouts | undefined,
+  now: number
+): WorkItemView {
+  const project = projectState(tree);
+  const item = {
+    id: checkoutId(tree.path),
+    path: tree.path,
+    branch: tree.branch,
+    main: tree.main,
+    here: canonical(tree.path) === canonical(root),
+    viewing: canonical(tree.path) === canonical(viewing),
+    locked: tree.locked,
+    missing: tree.prunable,
+    changes: changesOf(tree, kept, now),
+    forge: forge ?? null,
+  };
+  if (project !== 'ready') {
+    return {...item, project, problem: null, run: null, runs: 0, waiting: 0};
+  }
+  return {...item, ...recordOf(tree, kept, now)};
 }
 
 const MAX_QUEUE_SHOWN = 100;
@@ -159,8 +256,10 @@ export function workView(
   root: string,
   viewing: string,
   forges: ReadonlyMap<string, Forge> | null,
-  started: string = root
+  started: string = root,
+  kept?: KeptCheckouts
 ): WorkView {
+  const now = Date.parse(nowIso());
   const {trees, git} = checkouts(root);
   const main = trees.find(tree => tree.main) ?? trees[0];
   return {
@@ -173,7 +272,9 @@ export function workView(
         tree,
         started,
         viewing,
-        tree.branch === null ? undefined : forges?.get(tree.branch)
+        tree.branch === null ? undefined : forges?.get(tree.branch),
+        kept,
+        now
       )
     ),
   };

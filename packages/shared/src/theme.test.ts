@@ -79,6 +79,8 @@ describe("the web page's colours", () => {
   const page = fs.readFileSync(new URL('index.html', site), 'utf8');
 
   function declared(opening: RegExp): ReadonlyMap<string, string> {
+    // The pattern is built from another pattern's own source.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     const block = new RegExp(`${opening.source}([^}]*)[}]`).exec(page)?.[1];
     if (block === undefined) throw new Error(`No block ${opening.source}`);
     return new Map(

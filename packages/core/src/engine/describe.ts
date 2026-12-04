@@ -141,10 +141,22 @@ export async function codeMapBriefing(
 const MAX_CONTEXT_CANDIDATES = MAX_CONTEXT_MEMORIES * 3;
 const MAX_CONTEXT_PATH_MEMORIES = 4;
 
+export interface ShownMemories {
+  readonly memories: Memory[];
+  readonly faded: number;
+}
+
 export function relevantMemories(
   engine: Engine,
   view: RunStatusView
 ): Memory[] {
+  return shownMemories(engine, view).memories;
+}
+
+export function shownMemories(
+  engine: Engine,
+  view: RunStatusView
+): ShownMemories {
   const scopes =
     view.run === null ? ['repo'] : ['repo', `loop:${view.run.loop}`];
   const query = [view.run?.goal, view.phase?.instructions]
@@ -152,25 +164,40 @@ export function relevantMemories(
     .join(' ');
   const chosen = new Map<string, Memory>();
   const record = engine.trackRecord(view.run?.id);
+  const changed = engine.recallForChangedFiles(MAX_CONTEXT_PATH_MEMORIES);
+  const asked =
+    query === ''
+      ? []
+      : engine.recall({query, scopes, limit: MAX_CONTEXT_CANDIDATES});
+  const newest = engine.recall({scopes, limit: MAX_CONTEXT_CANDIDATES});
+  const faded = new Set(
+    engine
+      .stillShown([...changed, ...asked, ...newest], view.run?.id ?? null)
+      .faded.map(memory => memory.id)
+  );
+  const kept = (memories: readonly Memory[]): Memory[] =>
+    memories.filter(memory => !faded.has(memory.id));
   const candidates = [
-    ...engine.recallForChangedFiles(MAX_CONTEXT_PATH_MEMORIES),
-    ...rankByTrackRecord(
-      query === ''
-        ? []
-        : engine.recall({query, scopes, limit: MAX_CONTEXT_CANDIDATES}),
-      record
-    ),
-    ...rankByTrackRecord(
-      engine.recall({scopes, limit: MAX_CONTEXT_CANDIDATES}),
-      record
-    ),
+    ...kept(changed),
+    ...rankByTrackRecord(kept(asked), record),
+    ...rankByTrackRecord(kept(newest), record),
   ];
   for (const memory of candidates) {
     if (chosen.size >= MAX_CONTEXT_MEMORIES) break;
     if (isAppNote(memory)) continue;
     if (!chosen.has(memory.id)) chosen.set(memory.id, memory);
   }
-  return [...chosen.values()];
+  return {memories: [...chosen.values()], faded: faded.size};
+}
+
+function fadedLines(faded: number): string[] {
+  if (faded <= 0) return [];
+  return [
+    faded === 1
+      ? '1 decision from earlier runs is no longer shown here. `memory_recall` still finds it.'
+      : `${faded} decisions from earlier runs are no longer shown here. \`memory_recall\` still finds them.`,
+    '',
+  ];
 }
 
 function memoryLines(memories: readonly Memory[]): string[] {
@@ -192,7 +219,8 @@ export function describeStatus(
   view: RunStatusView,
   memories: readonly Memory[] = [],
   briefing: readonly string[] = [],
-  application: readonly string[] = []
+  application: readonly string[] = [],
+  faded = 0
 ): string {
   const {cursor, run, loop, phase} = view;
   const lines: string[] = [];
@@ -206,7 +234,7 @@ export function describeStatus(
         : 'No loop is running. Call loop_route to let the orchestrator choose the next loop, or loop_start to start a named one.',
       ''
     );
-    lines.push(...application, ...memoryLines(memories));
+    lines.push(...application, ...memoryLines(memories), ...fadedLines(faded));
     return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
   }
 
@@ -271,7 +299,11 @@ export function describeStatus(
           : 'Call loop_route to let the orchestrator choose what comes next, or loop_start to start a named loop.',
         ''
       );
-      lines.push(...application, ...memoryLines(memories));
+      lines.push(
+        ...application,
+        ...memoryLines(memories),
+        ...fadedLines(faded)
+      );
       return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
   }
 
@@ -386,7 +418,7 @@ export function describeStatus(
   }
 
   if (run.status === 'active') lines.push(...application);
-  lines.push(...memoryLines(memories));
+  lines.push(...memoryLines(memories), ...fadedLines(faded));
   if (run.status === 'active') {
     lines.push(...briefing);
     lines.push(

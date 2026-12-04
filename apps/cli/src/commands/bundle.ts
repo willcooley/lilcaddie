@@ -11,6 +11,9 @@ import {
   replayCase,
   trustProblem,
   type BundleVerdict,
+  type Claim,
+  type ClaimOutcome,
+  type ClaimsReport,
   type FrozenCase,
   type RunBundle,
 } from '@lilcaddie/core';
@@ -27,7 +30,7 @@ import {
   type CliIo,
   type Command,
 } from '../command.js';
-import {printJson, wantsJson} from '../json.js';
+import {agentText, printJson, wantsJson} from '../json.js';
 
 const BUNDLES_DIR = 'bundles';
 const CASES_DIR = 'cases';
@@ -53,7 +56,7 @@ export function readBundleFile(io: CliIo, named: string): RunBundle {
   return parseBundle(fs.readFileSync(file, 'utf8'));
 }
 
-function readCaseFile(io: CliIo, named: string): FrozenCase {
+export function readCaseFile(io: CliIo, named: string): FrozenCase {
   const file = isIdOf('run', named)
     ? path.join(
         findProjectRoot(io.cwd),
@@ -123,7 +126,110 @@ function printVerdict(
   io.out(`  digest: ${verdict.digest}`);
 }
 
+const CLAIM_MARKS: Readonly<Record<ClaimOutcome, string>> = {
+  verified: '✓',
+  missing: '✗',
+  invalid: '✗',
+  unnamed: '·',
+};
+const SHORT_COMMIT = 12;
+const PUSH_RECORDS =
+  "git push <remote> 'refs/lilcaddie/runs/*:refs/lilcaddie/runs/*'";
+
+function claimLine(claim: Claim): string {
+  const reason = claim.reason === null ? '' : `. ${claim.reason}`;
+  return `  ${CLAIM_MARKS[claim.outcome]} ${claim.commit.slice(0, SHORT_COMMIT)} claims ${claim.run}: ${claim.outcome}${reason}`;
+}
+
+function claimsFail(report: ClaimsReport, strict: boolean): boolean {
+  return report.claims.some(
+    claim =>
+      claim.outcome === 'missing' ||
+      claim.outcome === 'invalid' ||
+      (strict && claim.outcome === 'unnamed')
+  );
+}
+
+function claimLines(report: ClaimsReport, strict: boolean): string[] {
+  const unnamed = report.claims.some(claim => claim.outcome === 'unnamed');
+  return [
+    ...(report.claims.length === 0
+      ? ['No commit in the range claims a run.']
+      : report.claims.map(claimLine)),
+    ...(report.unclaimed === 0
+      ? []
+      : [
+          report.unclaimed === 1
+            ? '1 commit in the range claims no run.'
+            : `${report.unclaimed} commits in the range claim no run.`,
+        ]),
+    ...(unnamed
+      ? [
+          strict
+            ? 'unnamed: the run’s record holds and does not name that commit. With --strict that fails.'
+            : 'unnamed: the run’s record holds and does not name that commit, as after a rebase or a squash. --strict makes that fail.',
+        ]
+      : []),
+    ...(report.claims.some(claim => claim.outcome === 'missing')
+      ? [
+          `missing: no record is attached for that run here. Fetch them with: git fetch <remote> 'refs/lilcaddie/runs/*:refs/lilcaddie/runs/*'`,
+        ]
+      : []),
+  ];
+}
+
 export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
+  'bundle attach': {
+    usage: 'lilcaddie bundle attach <run-id>',
+    summary:
+      'Human only. Keep a completed run’s record in this repository’s history, under refs/lilcaddie/runs/<run-id>, naming the commits made since the run started. No branch is changed and nothing is pushed: it prints the command that sends the records to a remote.',
+    needs: 'project',
+    humanOnly: true,
+    run: ({io, args, engine}) => {
+      const runId = parseId('run', required(args, 0, 'the run id'));
+      const attached = engine.attachRun(runId);
+      io.out(
+        `Attached run ${attached.run}: its record is kept under ${attached.ref}, naming ${attached.commits.length} ${attached.commits.length === 1 ? 'commit' : 'commits'}. No branch was changed.`
+      );
+      io.out('Send attached records to a remote with:');
+      io.out(`  ${PUSH_RECORDS}`);
+      return EXIT_OK;
+    },
+  },
+
+  'bundle check': {
+    usage: 'lilcaddie bundle check <range> [--strict] [--json]',
+    summary:
+      'For each commit in a range that claims a run (LilCaddie-Run: <run-id>), say whether that run’s attached record is there, holds, is completed and signed, and names the commit: verified, missing, invalid or unnamed. Exits 2 on missing or invalid, and on unnamed with --strict. Changes nothing.',
+    options: {strict: {type: 'boolean'}},
+    needs: 'project',
+    json: true,
+    unrecorded: true,
+    run: ({io, args, engine}) => {
+      const range = required(args, 0, 'the range of commits');
+      const strict = args.values['strict'] === true;
+      const report = engine.verifyClaims(range);
+      const failed = claimsFail(report, strict);
+      if (wantsJson(args)) {
+        printJson(io, 'bundle-check', {
+          range,
+          strict,
+          ok: !failed,
+          unclaimed: report.unclaimed,
+          claims: report.claims.map(claim => ({
+            commit: claim.commit,
+            run: claim.run,
+            outcome: claim.outcome,
+            reason: claim.reason === null ? null : agentText(claim.reason),
+          })),
+        });
+      } else {
+        for (const line of claimLines(report, strict)) io.out(line);
+      }
+      return failed ? EXIT_NOT_YET : EXIT_OK;
+    },
+  },
+
   'bundle export': {
     usage: 'lilcaddie bundle export <run-id> [--out <file>]',
     summary:

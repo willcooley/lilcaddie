@@ -13,6 +13,7 @@ import {
   printThenExit,
   sleepFor,
   writeFixture,
+  writeToFile,
 } from '@lilcaddie/testing';
 import {parseLoop, type Phase} from './definition.js';
 import {
@@ -544,5 +545,45 @@ describe('evaluateGates', () => {
 
   it('a phase with no gates yields no results', async () => {
     expect(await run({})).toEqual([]);
+  });
+});
+
+describe('a command given a signal', () => {
+  it('is stopped when the signal fires, without being called timed out, and does nothing after', async () => {
+    // Arrange
+    const stop = new AbortController();
+    setTimeout(() => {
+      stop.abort();
+    }, 300);
+
+    // Act
+    const result = await execCommand(
+      root,
+      `${sleepFor(4)} && ${writeToFile('late.txt', 'late')}`,
+      {signal: stop.signal}
+    );
+    await new Promise(resolve => {
+      setTimeout(resolve, 5_000);
+    });
+
+    // Assert
+    expect(result.timedOut).toBe(false);
+    expect(result.code).not.toBe(0);
+    expect(result.output).toContain('[stopped]');
+    expect(fs.existsSync(path.join(root, 'late.txt'))).toBe(false);
+  });
+
+  it('is stopped at once when the signal had already fired', async () => {
+    // Arrange
+    const stop = new AbortController();
+    stop.abort();
+    const started = performance.now();
+
+    // Act
+    const result = await execCommand(root, sleepFor(30), {signal: stop.signal});
+
+    // Assert
+    expect(result.output).toContain('[stopped]');
+    expect(performance.now() - started).toBeLessThan(20_000);
   });
 });

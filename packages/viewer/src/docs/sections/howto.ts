@@ -279,7 +279,33 @@ export const HOWTO: DocSection = {
         [
           'Keep two sessions from overwriting each other in one checkout',
           '`"checkout": {"oneWriter": true}` beside `"policy"`: the first session to write holds the checkout and a second is refused its file writes, until the first has written nothing for 30 minutes or you run `lilcaddie checkout release`. Needs the hooks; a file written by a shell command is not seen',
+        ],
+        [
+          'See what lilcaddie would stop before it stops anything',
+          '`"guard": {"mode": "monitor"}` beside `"policy"`: a call the pre-tool hook would have refused goes through, the agent is told why it would have been refused, and it is kept. `lilcaddie guard` lists what was kept; `lilcaddie doctor` and `lilcaddie brief` say the guard refuses nothing while it is on. Gates are judged as ever. Take the setting out to refuse again',
+        ],
+        [
+          'Show a run’s decisions to more or fewer later runs',
+          '`"memory": {"decisionRuns": 5}` beside `"policy"`: a decision recorded in a run is shown to that run and to this many later runs of its loop, 3 unless you say, 50 at most; 0 shows it to its own run only, and `"always"` never leaves one out. A decision left out is still found by `lilcaddie memory recall` and listed by `lilcaddie memory list`, and a status says how many were left out',
         ]
+      )
+    ),
+    topic(
+      'howto-pull-request',
+      'Keep a run open until its pull request is ready',
+      text(
+        'Add a phase whose gate is `pr-ready`. It asks GitHub’s `gh` about the pull request of the branch being worked on and passes only when every check has passed, no reviewer asks for changes and nothing conflicts:'
+      ),
+      code(
+        'json',
+        '{"id": "pull-request", "gates": [{"type": "custom", "name": "pr-ready", "options": {"waitMinutes": 10}}]}',
+        'A phase'
+      ),
+      text(
+        'When a check fails the agent is told which, with its address, and goes back to work; while checks are still running the gate waits as long as `waitMinutes` says, 30 at most. It only reads: it opens, merges and comments on nothing.'
+      ),
+      note(
+        'Where `gh` is missing or not signed in, the gate says it could not judge and the run comes to you. It has been run against GitHub only.'
       )
     ),
     topic(
@@ -620,6 +646,37 @@ export const HOWTO: DocSection = {
       ),
       text(
         '**Work › All applications** then shows each repository with one sentence on how its work stands. **Work › This repository** shows a repository checkout by checkout: the branch each is on, the run going on there, and how many files are changed and not committed. Opening a checkout shows every page for that checkout, with a strip across the top saying so.'
+      )
+    ),
+    topic(
+      'howto-claims',
+      'Check a pull request’s commits against their runs',
+      text(
+        'Three steps, each a person’s to turn on. First, have commits name the run they were made in:'
+      ),
+      code('sh', 'lilcaddie claim on', 'Once, in the repository'),
+      text(
+        'When a run is completed, keep its record in the repository’s history and send it with the branch:'
+      ),
+      code(
+        'sh',
+        [
+          'lilcaddie bundle attach r_mf3k9x2a1b',
+          "git push origin 'refs/lilcaddie/runs/*:refs/lilcaddie/runs/*'",
+        ].join('\n')
+      ),
+      text(
+        'Then anyone with the history, a CI job included, can check a range:'
+      ),
+      code(
+        'sh',
+        [
+          "git fetch origin 'refs/lilcaddie/runs/*:refs/lilcaddie/runs/*'",
+          'lilcaddie bundle check origin/main..HEAD',
+        ].join('\n')
+      ),
+      text(
+        'A commit whose run’s record is there, holds, is completed and signed, and names the commit is `verified`. `missing` and `invalid` fail the check. A commit that was rebased or squashed after its run is `unnamed`, which fails only with `--strict`. A commit that claims no run is counted and never fails. No push to a remote has been tried with these commands yet.'
       )
     ),
     topic(

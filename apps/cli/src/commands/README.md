@@ -4,36 +4,39 @@ One file per group of commands. Each file exports a record of `Command`
 values; `../cli.ts` spreads them into one table, and `help`, dispatch,
 option parsing and the activity record all work from that table.
 
-| File          | Commands                                                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `project.ts`  | `init`, `validate`, `schema`, `status`, `loops`                                                                                                                     |
-| `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset`                                                                                           |
-| `approval.ts` | `approve`, `reject`, `break-glass`, `repin`, `key init`, `key protect`, `key enroll` (human only), `key show`                                                       |
-| `record.ts`   | `evidence add`, `observe`, `output set`, `decide`, `memory add`, `memory recall`, `memory list`, `memory retire` (human only)                                       |
-| `map.ts`      | `index`, `context`, `map search`, `map file`, `map refs`, `map affected`                                                                                            |
-| `artifact.ts` | `artifact render`, `artifact verify`                                                                                                                                |
-| `ledger.ts`   | `ledger query`, `ledger verify`, `conformance`, `activity`, `activity summary`, `usage`                                                                             |
-| `work.ts`     | `work add`, `work list`, `work accept`, `work start`, `work claim`, `work release`, `work done`, `work drop`: the queue                                             |
-| `checkout.ts` | `checkout`, `checkout release`: which session holds the checkout's files                                                                                            |
-| `demo.ts`     | `demo`: one loop run start to finish in a temporary folder                                                                                                          |
-| `away.ts`     | `away`: check, start the viewer for a phone and keep watch; `notify test`. What `doctor --away` looks at is in `readiness.ts`                                       |
-| `brief.ts`    | `brief`: what needs a person, what is running and what ended since the last brief, in a few lines                                                                   |
-| `gate.ts`     | `gate test`: try a custom gate on its cases, without a run; `rehearse`: judge a phase's gates in a record that is thrown away                                       |
-| `bundle.ts`   | `bundle export`, `bundle verify`, `bundle import`, `case freeze`, `case replay`                                                                                     |
-| `drive.ts`    | `drive`: the driver's rounds, inside the sandbox; what it and `run` both take. `run` itself, which starts the sandbox, is in `sandbox.ts`                           |
-| `ci.ts`       | `ci`: judge a checkout in a CI job, by the base branch's definitions                                                                                                |
-| `tune.ts`     | `tune report`: how phases came out, beside what the agent was shown                                                                                                 |
-| `setup.ts`    | `setup`, `commands install`                                                                                                                                         |
-| `install.ts`  | `install`, `uninstall`: lilcaddie in a person's own harness settings, for every repository                                                                          |
-| `wiring.ts`   | What `install`, `setup`, `update` and `hooks` share: `--user`/`--project`, and connecting a harness in either place                                                 |
-| `flow.ts`     | `flow list`, `flow install`, `flow new`                                                                                                                             |
-| `update.ts`   | `update`: refresh what lilcaddie wrote, after an upgrade                                                                                                            |
-| `view.ts`     | `view`: serve the live viewer until stopped                                                                                                                         |
-| `hub.ts`      | `hub`: run the hub until stopped; `hub status`, `hub send`, `hub listen`                                                                                            |
-| `a2a.ts`      | `a2a`: serve the project's agents over the Agent2Agent protocol until stopped                                                                                       |
-| `sync.ts`     | `sync`                                                                                                                                                              |
-| `hooks.ts`    | `hook`, `statusline`, `statusline install`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`                                                        |
-| `sandbox.ts`  | `sandbox adopt`, `sandbox on`, `sandbox off`, `sandbox serve`, `sandbox stop`, `sandbox build`, `sandbox mcp`, `sandbox run`: the only commands that start `docker` |
+| File          | Commands                                                                                                                                                                                       |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project.ts`  | `init`, `validate`, `schema`, `status`, `loops`                                                                                                                                                |
+| `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset`                                                                                                                      |
+| `approval.ts` | `approve` (with `--option <n>` or `--choose <text>` for one decision), `reject`, `break-glass`, `repin`, `key init`, `key protect`, `key enroll` (human only), `key show`                      |
+| `record.ts`   | `evidence add`, `observe`, `output set`, `decide`, `memory add`, `memory recall`, `memory list`, `memory retire` (human only)                                                                  |
+| `map.ts`      | `index`, `context`, `map search`, `map file`, `map refs`, `map affected`                                                                                                                       |
+| `artifact.ts` | `artifact render`, `artifact verify`                                                                                                                                                           |
+| `ledger.ts`   | `ledger query`, `ledger verify`, `conformance`, `activity`, `activity summary`, `usage`                                                                                                        |
+| `work.ts`     | `work add`, `work list`, `work accept`, `work start`, `work claim`, `work release`, `work done`, `work drop`: the queue                                                                        |
+| `checkout.ts` | `checkout`, `checkout release`: which session holds the checkout's files                                                                                                                       |
+| `guard.ts`    | `guard`: whether the guard on an agent's actions refuses or only records (`guard.mode`), and what it would have refused in monitor mode                                                        |
+| `demo.ts`     | `demo`: one loop run start to finish in a temporary folder                                                                                                                                     |
+| `away.ts`     | `away`: check, start the viewer for a phone and keep watch; `notify test`. What `doctor --away` looks at is in `readiness.ts`                                                                  |
+| `brief.ts`    | `brief`: what needs a person, what is running and what ended since the last brief, in a few lines                                                                                              |
+| `gate.ts`     | `gate test`: try a custom gate on its cases, without a run; `rehearse`: judge a phase's gates in a record that is thrown away                                                                  |
+| `drive.ts`    | `drive`: the driver's rounds, inside the sandbox; what it and `run` both take, `--retries` and `--stall-minutes` among them. `run` itself, which starts the sandbox, is in `sandbox.ts`        |
+| `bundle.ts`   | `bundle export`, `bundle verify`, `bundle import`, `bundle attach`, `bundle check`, `case freeze`, `case replay`                                                                               |
+| `claim.ts`    | `claim on`, `claim off`: git's own step that names the live run in each commit's message. `claim add`, which that step runs                                                                    |
+| `ci.ts`       | `ci`: judge a checkout in a CI job, by the base branch's definitions                                                                                                                           |
+| `tune.ts`     | `tune report`: how phases came out, beside what the agent was shown; `tune replay`: a frozen case done again on a throwaway copy; `tune apply`: a candidate that won, put in place by a person |
+| `setup.ts`    | `setup`, `commands install`                                                                                                                                                                    |
+| `install.ts`  | `install`, `uninstall`: lilcaddie in a person's own harness settings, for every repository                                                                                                     |
+| `wiring.ts`   | What `install`, `setup`, `update` and `hooks` share: `--user`/`--project`, and connecting a harness in either place                                                                            |
+| `flow.ts`     | `flow list`, `flow install`, `flow new`                                                                                                                                                        |
+| `update.ts`   | `update`: refresh what lilcaddie wrote, after an upgrade                                                                                                                                       |
+| `view.ts`     | `view`: serve the live viewer until stopped                                                                                                                                                    |
+| `hub.ts`      | `hub`: run the hub until stopped; `hub status`, `hub send`, `hub listen`                                                                                                                       |
+| `a2a.ts`      | `a2a`: serve the project's agents over the Agent2Agent protocol until stopped                                                                                                                  |
+| `sync.ts`     | `sync`                                                                                                                                                                                         |
+| `hooks.ts`    | `hook`, `statusline`, `statusline install`, `hooks config`, `hooks install`, `hooks uninstall`, `mcp config`                                                                                   |
+| `trial.ts`    | `harness try`: one real session of a harness in a throwaway repository, and what it honoured. Human only; the trial itself is `runTrial` in `@lilcaddie/harness`                               |
+| `sandbox.ts`  | `sandbox adopt`, `sandbox on`, `sandbox off`, `sandbox serve`, `sandbox stop`, `sandbox build`, `sandbox mcp`, `sandbox run`: the only commands that start `docker`                            |
 
 ## How a command line runs
 

@@ -25,6 +25,7 @@ import {
 import {ledgerTip, type EventPayload} from '../store/ledger.js';
 import {type Tx} from '../store/store.js';
 import {
+  MAX_CHOICE_CHARS,
   MAX_DECISION_MEMORY_CHARS,
   MAX_EVIDENCE_DATA_CHARS,
   MAX_SUMMARY_CHARS,
@@ -279,6 +280,15 @@ export function approveRun(
       hint: 'Only a live run can be approved.',
     });
   }
+  if (action.chosen !== undefined) {
+    throw new LilCaddieError(
+      'A choice answers one decision, and approving a run answers all of its held decisions.',
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Approve the decision by its id with the choice, then the run: `lilcaddie brief` lists what waits.',
+      }
+    );
+  }
   const by = action.by ?? 'human';
   const note = action.note ?? null;
   const payload = approvalPayload(ctx, run, by, note);
@@ -315,6 +325,7 @@ export function resolveDecision(
   action: HumanAction
 ): void {
   assertHuman(`mark a decision ${status}`);
+  const chosen = checkedChoice(action.chosen, status);
   ctx.store.write(tx => {
     const decision = tx
       .select()
@@ -333,15 +344,49 @@ export function resolveDecision(
         }
       );
     }
+    if (chosen !== null && decision.source !== 'agent') {
+      throw new LilCaddieError(
+        `Decision ${id} is a yes or a no, and takes no choice.`,
+        {
+          code: 'E_INVALID_INPUT',
+          hint: 'Approve or reject it as it stands. A choice answers a question an agent recorded with `lilcaddie decide`.',
+        }
+      );
+    }
     settleDecision(
       ctx,
       tx,
       decision,
       status,
       action.note ?? null,
-      action.by ?? 'human'
+      action.by ?? 'human',
+      chosen
     );
   });
+}
+
+function checkedChoice(
+  given: string | undefined,
+  status: 'approved' | 'rejected'
+): string | null {
+  if (given === undefined) return null;
+  if (status === 'rejected') {
+    throw new LilCaddieError('A rejection takes no choice.', {
+      code: 'E_INVALID_INPUT',
+      hint: 'To have something else done, approve the decision with that choice. To refuse it, reject it with a note.',
+    });
+  }
+  const chosen = given.trim();
+  if (chosen === '' || chosen.length > MAX_CHOICE_CHARS) {
+    throw new LilCaddieError(
+      `A choice of ${chosen.length} character(s) cannot be recorded.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: `A choice is from 1 to ${MAX_CHOICE_CHARS.toLocaleString('en-US')} characters: what is to be done, in your own words or one of the options.`,
+      }
+    );
+  }
+  return chosen;
 }
 
 export function settleDecision(
@@ -350,17 +395,29 @@ export function settleDecision(
   decision: DecisionRow,
   status: 'approved' | 'rejected',
   note: string | null,
-  by: string
+  by: string,
+  chosen: string | null = null
 ): void {
   const event = emitHuman(
     ctx,
     tx,
     status === 'approved' ? 'decision.approved' : 'decision.rejected',
-    {id: decision.id, note, by},
+    {
+      id: decision.id,
+      note,
+      by,
+      ...(chosen === null ? {} : {chosen, recommended: decision.chosen}),
+    },
     decision.runId
   );
   tx.update(decisions)
-    .set({status, note, resolvedBy: by, resolvedAt: event.createdAt})
+    .set({
+      status,
+      note,
+      resolvedBy: by,
+      resolvedAt: event.createdAt,
+      ...(chosen === null ? {} : {chosen}),
+    })
     .where(eq(decisions.id, decision.id))
     .run();
   if (status !== 'approved') return;
@@ -373,7 +430,18 @@ export function settleDecision(
     return;
   }
   const run = decision.runId === null ? undefined : findRun(tx, decision.runId);
-  rememberDecision(ctx, tx, decision, run ?? null);
+  rememberDecision(
+    ctx,
+    tx,
+    chosen === null
+      ? decision
+      : {
+          question: decision.question,
+          chosen,
+          rationale: `a person chose this; the agent recommended "${decision.chosen}": ${decision.rationale}`,
+        },
+    run ?? null
+  );
 }
 
 export function rememberDecision(

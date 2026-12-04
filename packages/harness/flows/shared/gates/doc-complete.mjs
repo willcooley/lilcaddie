@@ -37,6 +37,18 @@ export default (context, gate) => {
       );
     }
   }
+  if (options.diagrams !== undefined) {
+    const drawn = [
+      ...doc.text.matchAll(
+        /^ {0,3}```mermaid[ \t]*\r?\n([\s\S]*?)^ {0,3}```/gm
+      ),
+    ].filter(match => match[1].trim() !== '');
+    if (drawn.length < Number(options.diagrams)) {
+      problems.push(
+        `it has ${drawn.length} diagram(s) and needs at least ${options.diagrams}: draw each as a fenced block that opens with \`\`\`mermaid`
+      );
+    }
+  }
   if (options.links !== undefined) {
     const links = new Set(doc.text.match(/https?:\/\/[^\s)>\]]+/g) ?? []);
     if (links.size < Number(options.links)) {

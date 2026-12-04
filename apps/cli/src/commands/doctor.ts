@@ -7,6 +7,7 @@ import {
   loadProject,
   openRecord,
   resolveStoreFile,
+  type GuardMode,
   type Project,
 } from '@lilcaddie/core';
 import {
@@ -17,6 +18,9 @@ import {
   hookConfig,
   installedHookCommand,
   mcpEntry,
+  readSandboxCopies,
+  sandboxCopiesDirectory,
+  shownBytes,
   shownPath,
   type InstallScope,
 } from '@lilcaddie/harness';
@@ -257,25 +261,56 @@ function harnessFindings(root: string): Finding[] {
   });
 }
 
-function examine(io: CliIo, away: boolean): Finding[] {
+function sandboxDiskFindings(): Finding[] {
+  const copies = readSandboxCopies();
+  if (copies.length === 0) return [];
+  const bytes = copies.reduce((sum, copy) => sum + copy.bytes, 0);
+  return [
+    {
+      verdict: 'note',
+      text: `${copies.length} copy(ies) of sandbox runs are kept in ${sandboxCopiesDirectory()} (${shownBytes(bytes)}): each is a run whose work was not brought back, or that did not end.`,
+      fix: 'lilcaddie sandbox usage  (what the sandbox takes on this disk; `lilcaddie sandbox clear` lists what a person can remove)',
+    },
+  ];
+}
+
+interface Examination {
+  readonly findings: readonly Finding[];
+  readonly guardMode: GuardMode | null;
+}
+
+function examine(io: CliIo, away: boolean): Examination {
   const findings: Finding[] = [nodeFinding(), launcherFinding()];
   let root: string;
   try {
     root = findProjectRoot(io.cwd);
   } catch {
-    return [
-      ...findings,
-      {
-        verdict: 'problem',
-        text: 'There is no lilcaddie project here, or in any folder above.',
-        fix: 'lilcaddie setup',
-      },
-      ...(away ? awayFindings(null) : []),
-    ];
+    return {
+      findings: [
+        ...findings,
+        {
+          verdict: 'problem',
+          text: 'There is no lilcaddie project here, or in any folder above.',
+          fix: 'lilcaddie setup',
+        },
+        ...(away ? awayFindings(null) : []),
+      ],
+      guardMode: null,
+    };
   }
   findings.push({verdict: 'ok', text: `Project at ${root}.`});
+  let guardMode: GuardMode | null = null;
   try {
-    findings.push(...definitionFindings(loadProject(root)));
+    const project = loadProject(root);
+    guardMode = project.guardMode;
+    findings.push(...definitionFindings(project));
+    if (guardMode === 'monitor') {
+      findings.push({
+        verdict: 'note',
+        text: 'The guard refuses nothing: guard.mode is "monitor", so an agent’s write to a protected or reserved file goes through and is only recorded.',
+        fix: 'lilcaddie guard  (lists what would have been refused; set "guard": {"mode": "enforce"} in .lilcaddie/config.json to refuse again)',
+      });
+    }
   } catch (error) {
     findings.push({
       verdict: 'problem',
@@ -292,8 +327,9 @@ function examine(io: CliIo, away: boolean): Finding[] {
     });
   }
   findings.push(...harnessFindings(root));
+  findings.push(...sandboxDiskFindings());
   if (away) findings.push(...awayFindings(root));
-  return findings;
+  return {findings, guardMode};
 }
 
 export const DOCTOR_COMMANDS: Readonly<Record<string, Command>> = {
@@ -306,11 +342,12 @@ export const DOCTOR_COMMANDS: Readonly<Record<string, Command>> = {
     unrecorded: true,
     json: true,
     run: ({io, args}) => {
-      const findings = examine(io, args.values['away'] === true);
+      const {findings, guardMode} = examine(io, args.values['away'] === true);
       if (wantsJson(args)) {
         const ok = findings.every(finding => finding.verdict !== 'problem');
         printJson(io, 'doctor', {
           ok,
+          guardMode,
           findings: findings.map(finding => ({
             verdict: finding.verdict,
             text: finding.text,

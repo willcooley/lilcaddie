@@ -1,0 +1,209 @@
+import * as path from 'node:path';
+
+import {findProjectRoot} from '@lilcaddie/core';
+import {
+  DEFAULT_CLEAR_HOURS,
+  DOCKER_NETWORKS_ARGS,
+  DOCKER_USAGE_ARGS,
+  SANDBOX_USAGE_WARN_BYTES,
+  parseDockerUsage,
+  readSandboxCopies,
+  readSandboxLogs,
+  runClearPlan,
+  sandboxClearPlan,
+  sandboxUsage,
+  sandboxUsageTotal,
+  shownBytes,
+  type ClearStep,
+  type DockerUsage,
+  type SandboxUsageItem,
+} from '@lilcaddie/harness';
+import {LilCaddieError, nowIso} from '@lilcaddie/shared';
+
+import {
+  EXIT_ERROR,
+  EXIT_OK,
+  text,
+  whole,
+  type CliIo,
+  type Command,
+  type Parsed,
+} from '../command.js';
+import {dockerProgram, dockerQuietly} from './sandbox.js';
+
+const HOUR_MS = 3_600_000;
+
+interface Measured {
+  readonly docker: DockerUsage;
+  readonly items: readonly SandboxUsageItem[];
+}
+
+function projectRootOrNull(cwd: string): string | null {
+  try {
+    return findProjectRoot(cwd);
+  } catch {
+    // Not in a repository lilcaddie is set up in: no record is called this repository's.
+    return null;
+  }
+}
+
+async function measure(io: CliIo, program: string): Promise<Measured> {
+  const ask = async (args: readonly string[]): Promise<string> => {
+    const ended = await dockerQuietly(args, 'collect', '', undefined, program);
+    if (ended.code !== EXIT_OK) {
+      throw new LilCaddieError(
+        `Docker would not say what it holds: ${ended.err.trim() || `it exited ${ended.code}`}`,
+        {
+          code: 'E_NOT_FOUND',
+          hint: 'Start Docker and run this again. --docker <program> names another program, such as podman.',
+        }
+      );
+    }
+    return ended.out;
+  };
+  const docker = parseDockerUsage(await ask(DOCKER_USAGE_ARGS));
+  const networks = (await ask(DOCKER_NETWORKS_ARGS))
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => line !== '');
+  return {
+    docker,
+    items: sandboxUsage({
+      docker,
+      networks,
+      copies: readSandboxCopies(),
+      logs: readSandboxLogs(),
+      root: projectRootOrNull(io.cwd),
+    }),
+  };
+}
+
+function itemLine(item: SandboxUsageItem): string {
+  const size = `${item.complete ? '' : 'about '}${shownBytes(item.bytes)}`;
+  return `  ${size.padStart(14)}  ${item.name}: ${item.note}${item.at === null ? '' : `, since ${item.at}`}`;
+}
+
+function stepLine(step: ClearStep): string {
+  return `  - ${step.what}. Frees ${step.bytes === null ? 'an amount Docker did not give' : `about ${shownBytes(step.bytes)}`}.`;
+}
+
+function clearOptions(args: Parsed): string[] {
+  return [
+    ...(text(args, 'older-than') === undefined
+      ? []
+      : ['--older-than', text(args, 'older-than') ?? '']),
+    ...(args.values['copies'] === true ? ['--copies'] : []),
+    ...(args.values['build-cache'] === true ? ['--build-cache'] : []),
+    ...(text(args, 'state-of') === undefined
+      ? []
+      : ['--state-of', `"${text(args, 'state-of') ?? ''}"`]),
+  ];
+}
+
+export const SANDBOX_DISK_COMMANDS: Readonly<Record<string, Command>> = {
+  'sandbox usage': {
+    usage: 'lilcaddie sandbox usage [--docker <program>]',
+    summary:
+      'Show what the sandbox takes on this machine’s disk, largest first: its images, Docker’s build cache, the login and record volumes, containers and networks runs left behind, the copies kept in your own directory, and the kept logs. Reads only; changes nothing.',
+    options: {docker: {type: 'string'}},
+    needs: 'nothing',
+    unrecorded: true,
+    run: async ({io, args}) => {
+      const {items} = await measure(io, dockerProgram(args));
+      const total = sandboxUsageTotal(items);
+      if (items.length === 0) {
+        io.out('The sandbox holds nothing on this machine.');
+        return EXIT_OK;
+      }
+      io.out(`The sandbox takes about ${shownBytes(total)} on this machine.`);
+      io.out('');
+      for (const item of [...items].sort(
+        (a, b) => (b.bytes ?? 0) - (a.bytes ?? 0)
+      )) {
+        io.out(itemLine(item));
+      }
+      const cutoff = Date.parse(nowIso()) - DEFAULT_CLEAR_HOURS * HOUR_MS;
+      const leftover = items.filter(
+        item =>
+          (item.kind === 'run' || item.kind === 'copy') &&
+          item.at !== null &&
+          Date.parse(item.at) < cutoff
+      ).length;
+      if (leftover > 0 || total > SANDBOX_USAGE_WARN_BYTES) {
+        io.out('');
+        io.out(
+          `${leftover > 0 ? `${leftover} run(s) or copies are more than ${DEFAULT_CLEAR_HOURS} hours old. ` : ''}${total > SANDBOX_USAGE_WARN_BYTES ? `That is more than ${shownBytes(SANDBOX_USAGE_WARN_BYTES)}. ` : ''}\`lilcaddie sandbox clear\`, in your own terminal, lists what it would remove and removes nothing until told.`
+        );
+      }
+      return EXIT_OK;
+    },
+  },
+
+  'sandbox clear': {
+    usage:
+      'lilcaddie sandbox clear [--older-than <hours>] [--copies] [--build-cache] [--state-of <repository>] [--remove] [--docker <program>]',
+    summary: `Human only. List what old sandbox runs left behind and how much removing it frees: run containers, their proxies and networks older than --older-than hours (${DEFAULT_CLEAR_HOURS} unless told). --copies adds the kept copies of runs, which may hold work that was not brought back; --build-cache adds Docker’s build cache last used before then, which belongs to every image built on this machine; --state-of adds the record one repository keeps in the sandbox. Nothing is removed without --remove. The login, the images, helper containers and every record not named are never removed.`,
+    options: {
+      'older-than': {type: 'string'},
+      copies: {type: 'boolean'},
+      'build-cache': {type: 'boolean'},
+      'state-of': {type: 'string'},
+      remove: {type: 'boolean'},
+      docker: {type: 'string'},
+    },
+    needs: 'nothing',
+    humanOnly: true,
+    run: async ({io, args}) => {
+      const program = dockerProgram(args);
+      const named = text(args, 'state-of');
+      const options = {
+        olderThanHours: whole(args, 'older-than') ?? DEFAULT_CLEAR_HOURS,
+        copies: args.values['copies'] === true,
+        buildCache: args.values['build-cache'] === true,
+        stateOf: named === undefined ? null : path.resolve(io.cwd, named),
+        now: nowIso(),
+      };
+      const {docker, items} = await measure(io, program);
+      const plan = sandboxClearPlan(items, docker, options);
+      const remove = args.values['remove'] === true;
+      if (plan.steps.length === 0) {
+        io.out('There is nothing to remove.');
+      } else {
+        const frees = plan.steps.reduce(
+          (sum, step) => sum + (step.bytes ?? 0),
+          0
+        );
+        io.out(
+          `${remove ? 'Removing' : 'Would remove'} ${plan.steps.length} thing(s), freeing about ${shownBytes(frees)}:`
+        );
+        for (const step of plan.steps) io.out(stepLine(step));
+      }
+      if (plan.kept.length > 0) {
+        io.out('');
+        io.out('Kept:');
+        for (const line of plan.kept) io.out(`  - ${line}`);
+      }
+      if (plan.steps.length === 0) return EXIT_OK;
+      io.out('');
+      if (!remove) {
+        io.out(
+          `Nothing was removed. To remove what is listed: lilcaddie sandbox clear ${[...clearOptions(args), '--remove'].join(' ')}`
+        );
+        return EXIT_OK;
+      }
+      const outcomes = await runClearPlan(plan, dockerArgs =>
+        dockerQuietly(dockerArgs, 'collect', '', undefined, program)
+      );
+      const failed = outcomes.filter(outcome => outcome.problem !== null);
+      for (const outcome of failed) {
+        io.err(
+          `lilcaddie: not removed: ${outcome.step.what}: ${outcome.problem ?? ''}`
+        );
+      }
+      io.out(
+        `Removed ${outcomes.length - failed.length} of ${outcomes.length}. Docker Desktop’s own disk file does not shrink by itself when space is freed inside it.`
+      );
+      return failed.length === 0 ? EXIT_OK : EXIT_ERROR;
+    },
+  },
+};

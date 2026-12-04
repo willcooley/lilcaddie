@@ -2,7 +2,14 @@ import * as path from 'node:path';
 
 import {and, desc, eq, gt, inArray, or} from 'drizzle-orm';
 
-import {LilCaddieError, nowIso, oneLine, type RunId} from '@lilcaddie/shared';
+import {
+  HOUR_MS,
+  MINUTE_MS,
+  LilCaddieError,
+  nowIso,
+  oneLine,
+  type RunId,
+} from '@lilcaddie/shared';
 
 import {fleetSessions} from '../activity/fleet.js';
 import {LIVE_STATUSES, activity, gateResults, runs} from '../store/schema.js';
@@ -17,8 +24,6 @@ const MAX_RUNS_LISTED = 15;
 const MAX_ROWS = 5_000;
 const MAX_LISTED = 5;
 const MAX_TEXT_CHARS = 160;
-const HOUR_MS = 3_600_000;
-const MINUTE_MS = 60_000;
 
 const REPEATED_FAILURES = 3;
 const REPEATED_IN_RUNS = 2;
@@ -94,20 +99,24 @@ function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+export function checkedHours(hours: number, purpose: string): number {
+  if (!Number.isInteger(hours) || hours < 1 || hours > MAX_REPORT_HOURS) {
+    throw new LilCaddieError(`${hours} is not a number of hours ${purpose}.`, {
+      code: 'E_INVALID_INPUT',
+      hint: `Give a whole number from 1 to ${MAX_REPORT_HOURS}.`,
+    });
+  }
+  return hours;
+}
+
 export function insightsReport(
   ctx: EngineContext,
   options: {readonly hours?: number | undefined} = {}
 ): InsightsReport {
-  const hours = options.hours ?? DEFAULT_REPORT_HOURS;
-  if (!Number.isInteger(hours) || hours < 1 || hours > MAX_REPORT_HOURS) {
-    throw new LilCaddieError(
-      `${hours} is not a number of hours to report on.`,
-      {
-        code: 'E_INVALID_INPUT',
-        hint: `Give a whole number from 1 to ${MAX_REPORT_HOURS}.`,
-      }
-    );
-  }
+  const hours = checkedHours(
+    options.hours ?? DEFAULT_REPORT_HOURS,
+    'to report on'
+  );
   const {db} = ctx.store;
   const generatedAt = nowIso();
   const now = Date.parse(generatedAt);

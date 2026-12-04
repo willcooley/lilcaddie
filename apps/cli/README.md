@@ -52,6 +52,15 @@ this package declares it as a dependency although no source file here imports
 it. Tests run against `src/`, never the bundle; after changing how the bundle
 is built, run a command through `dist/lilcaddie.js` by hand.
 
+One script does run the bundle: `scripts/ci-trial.mjs`, which the `trial` job
+of `.github/workflows/ci.yml` runs after a build. It makes a throwaway
+repository and four pull requests against it, runs `lilcaddie ci` on each as a
+process of its own, and checks the exit code, the verdict line and what was
+written to the job's summary. It matches the verdict lines `commands/ci.ts`
+prints, so a change to their wording is a change to the script. Inside an
+agent's process `lilcaddie ci` refuses, and every case is reported as failed
+for that reason.
+
 **To add a command:** add an entry to the group it belongs to in `commands/`.
 It is listed in `help` and dispatched automatically. A new group is a new file
 plus one line in `cli.ts`.

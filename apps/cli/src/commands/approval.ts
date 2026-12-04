@@ -1,10 +1,19 @@
-import {isIdOf, oneLine, parseId, type RunId} from '@lilcaddie/shared';
+import {
+  LilCaddieError,
+  isIdOf,
+  oneLine,
+  parseId,
+  type DecisionId,
+  type RunId,
+} from '@lilcaddie/shared';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   APPROVERS_FILE,
   MIN_PASSPHRASE_CHARS,
   PROJECT_DIR,
   createSigningKey,
+  decisionOptions,
   enrollApprover,
   findProjectRoot,
   loadProject,
@@ -13,8 +22,9 @@ import {
   readPublicKey,
   recordTrust,
   signingKeyLocked,
+  whatWouldRun,
+  type DecisionRow,
   type Engine,
-  type Project,
 } from '@lilcaddie/core';
 import {
   EXIT_OK,
@@ -37,7 +47,68 @@ function sayIfStillEscalated(io: CliIo, engine: Engine): void {
   );
 }
 
+// Said before anything is approved or a passphrase is asked for: the run that waits is whichever one this folder holds.
+function sayWhatIsApproved(
+  io: CliIo,
+  engine: Engine,
+  runId: RunId | undefined
+): void {
+  const {run, phase} = engine.status();
+  let named = run;
+  if (runId !== undefined && run?.id !== runId) {
+    try {
+      named = engine.getRun(runId);
+    } catch {
+      // No such run: approving it says so.
+      return;
+    }
+  }
+  if (named === null) return;
+  const held =
+    named.id === run?.id && phase !== null ? `, at phase "${phase.id}"` : '';
+  io.out(
+    `Approving run ${named.id} of "${named.loop}"${held}, in ${folderAsNamed(findProjectRoot(io.cwd))}${named.goal === null ? '' : `: ${oneLine(named.goal)}`}`
+  );
+}
+
+// The folder by its full name: Windows may hand over a short one (RUNNER~1), which is not what a person typed.
+function folderAsNamed(where: string): string {
+  try {
+    return fs.realpathSync.native(where);
+  } catch {
+    // Not there to be asked: shown as it was given.
+    return where;
+  }
+}
+
 const MAX_DECISIONS_SHOWN = 10;
+
+function heldDecision(engine: Engine, id: DecisionId): DecisionRow {
+  const {pendingDecisions} = engine.status();
+  const held = pendingDecisions.find(decision => decision.id === id);
+  if (held === undefined) {
+    throw new LilCaddieError(`Decision ${id} is not waiting for an answer.`, {
+      code: 'E_INVALID_INPUT',
+      hint: '`lilcaddie brief` lists what waits, with the options of each.',
+    });
+  }
+  return held;
+}
+
+function optionOf(held: DecisionRow, option: number): string {
+  const options = decisionOptions(held.options);
+  const chosen = options[option - 1];
+  if (option < 1 || chosen === undefined) {
+    throw new LilCaddieError(
+      `Decision ${held.id} names ${options.length} option(s), and ${option} is not one of them.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: '`lilcaddie brief` lists them with their numbers. For a choice of your own: --choose "<your words>".',
+      }
+    );
+  }
+  return chosen;
+}
 
 function sayAppliedDecisions(io: CliIo, engine: Engine, runId: RunId): void {
   const applied = engine
@@ -89,29 +160,6 @@ async function choosePassphrase(
   return first;
 }
 
-function whatWouldRun(project: Project): string[] {
-  const lines: string[] = [];
-  for (const loop of project.loops.values()) {
-    for (const phase of loop.phases) {
-      for (const gate of phase.gates) {
-        const where = `${loop.name} / ${phase.id}`;
-        if (gate.type === 'command') {
-          lines.push(`  ${where}: runs \`${gate.run}\``);
-        } else if (gate.type === 'evidence' && gate.observed === true) {
-          for (const command of gate.commands ?? []) {
-            lines.push(`  ${where}: runs \`${command}\` when asked to observe`);
-          }
-        } else if (gate.type === 'custom') {
-          lines.push(
-            `  ${where}: runs the code in ${PROJECT_DIR}/gates/${gate.name}.mjs`
-          );
-        }
-      }
-    }
-  }
-  return lines;
-}
-
 export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   trust: {
     usage: 'lilcaddie trust',
@@ -130,26 +178,8 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
         return EXIT_OK;
       }
       io.out(`${root} defines, in ${definitions.files.length} file(s):`);
-      const lines = whatWouldRun(project);
-      io.out(
-        lines.length === 0
-          ? '  no command and no custom gate. Its loops check files, evidence and approvals only.'
-          : lines.join('\n')
-      );
-      if (project.orchestrator !== null) {
-        io.out(
-          `  ${PROJECT_DIR}/orchestrator.json: routes, which may run commands of their own to choose a loop`
-        );
-      }
-      const told = definitions.files.filter(
-        file =>
-          file.startsWith(`${PROJECT_DIR}/skills/`) ||
-          file.startsWith(`${PROJECT_DIR}/commands/`)
-      );
-      if (told.length > 0) {
-        io.out(
-          `  ${told.length} skill and command file(s), which \`lilcaddie sync\` copies into each harness: they become what every session there is told, and a command may carry lines a harness runs`
-        );
+      for (const line of whatWouldRun(project, definitions)) {
+        io.out(`  ${line}`);
       }
       recordTrust(root);
       io.out('');
@@ -164,10 +194,15 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   approve: {
     signs: true,
     usage:
-      'lilcaddie approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]',
+      'lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]',
     summary:
-      'Human only. Approve a decision, or a run (and its pending decisions).',
-    options: {note: {type: 'string'}, by: {type: 'string'}},
+      'Human only. Approve a decision, or a run (and its pending decisions). For one decision, --option <n> approves it with the nth option the agent named and --choose <text> with your own words, in place of what it recommended.',
+    options: {
+      note: {type: 'string'},
+      by: {type: 'string'},
+      option: {type: 'string'},
+      choose: {type: 'string'},
+    },
     needs: 'project',
     run: ({io, args, engine}) => {
       const action = {
@@ -175,17 +210,39 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
         by: text(args, 'by') ?? whoami(),
       };
       const target = args.positionals[0];
+      const option = whole(args, 'option', 0);
+      const words = text(args, 'choose');
+      if (option !== undefined && words !== undefined) {
+        throw new UsageError(
+          '--option picks one the agent named and --choose gives your own words: give one of them.'
+        );
+      }
+      const choosing = option !== undefined || words !== undefined;
+      if (choosing && (target === undefined || !isIdOf('decision', target))) {
+        throw new UsageError(
+          'A choice answers one decision: give the decision’s id. `lilcaddie brief` lists what waits.'
+        );
+      }
       if (target !== undefined && isIdOf('decision', target)) {
-        engine.approveDecision(parseId('decision', target), action);
-        io.out(`Approved decision ${target}.`);
+        const id = parseId('decision', target);
+        const held = choosing ? heldDecision(engine, id) : undefined;
+        const chosen =
+          held === undefined
+            ? undefined
+            : (words ?? optionOf(held, option ?? 0));
+        engine.approveDecision(id, {...action, chosen});
+        io.out(
+          held === undefined || chosen === undefined
+            ? `Approved decision ${target}.`
+            : `Approved decision ${target}: chosen "${oneLine(chosen.trim())}". The agent had recommended "${oneLine(held.chosen)}".`
+        );
         sayIfStillEscalated(io, engine);
         sayLedgerHead(io, engine);
         return EXIT_OK;
       }
-      const run = engine.approveRun(
-        target === undefined ? undefined : parseId('run', target),
-        action
-      );
+      const runId = target === undefined ? undefined : parseId('run', target);
+      sayWhatIsApproved(io, engine, runId);
+      const run = engine.approveRun(runId, action);
       io.out(`Approved run ${run.id}; it is ${run.status}.`);
       sayAppliedDecisions(io, engine, run.id);
       sayLedgerHead(io, engine);
@@ -385,7 +442,12 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   reject: {
     usage: 'lilcaddie reject <decision-id> [--note <text>] [--by <name>]',
     summary: 'Human only. Reject a pending decision.',
-    options: {note: {type: 'string'}, by: {type: 'string'}},
+    options: {
+      note: {type: 'string'},
+      by: {type: 'string'},
+      choose: {type: 'string'},
+      option: {type: 'string'},
+    },
     needs: 'project',
     signs: true,
     run: ({io, args, engine}) => {
@@ -393,6 +455,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       engine.rejectDecision(id, {
         note: text(args, 'note'),
         by: text(args, 'by') ?? whoami(),
+        chosen: text(args, 'choose') ?? text(args, 'option'),
       });
       io.out(`Rejected decision ${id}.`);
       sayIfStillEscalated(io, engine);

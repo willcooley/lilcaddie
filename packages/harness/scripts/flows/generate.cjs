@@ -36,6 +36,7 @@ async function main(check, quiet = false) {
     require('./security.cjs');
     require('./onboard.cjs');
     require('./teach.cjs');
+    require('./tune.cjs');
     require('./visual.cjs');
     require('./quick.cjs');
 

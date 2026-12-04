@@ -113,6 +113,8 @@ function valueAt(input: unknown, path: Path): unknown {
   let current = input;
   for (const part of path) {
     if (typeof current !== 'object' || current === null) return undefined;
+    // Reads a value and writes nothing.
+    // nosemgrep: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop
     current = (current as Readonly<Record<string | number, unknown>>)[part];
   }
   return current;

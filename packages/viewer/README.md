@@ -9,8 +9,35 @@ lilcaddie view --port 0   # any free port
 lilcaddie view --no-open  # print the address only
 ```
 
-It is for watching. Nothing can be changed through it: approving, rejecting
-and aborting stay with the commands a person types.
+It is for watching, and for four decisions. A viewer that a person started
+at a terminal puts a button beside the commands `lilcaddie approve <id>`,
+`lilcaddie reject <id>`, `lilcaddie abort <id>` and `lilcaddie trust`
+wherever a page shows one. The button asks first, then does what the
+command does. Everything else stays a command to copy.
+
+**What a button is, and when there is none** (`src/act.ts`,
+`src/web/acting.tsx`):
+
+- The button calls the engine operation the command calls
+  (`approveRun`, `approveDecision`, `rejectDecision`, `abort`,
+  `recordTrust`), in the viewer's own process, recorded with the actor
+  `viewer:<who started it>`. No command is spawned.
+- `lilcaddie view` gives the viewer its buttons only where a terminal is
+  attached, outside the sandbox, and without `--host`, `--listen`,
+  `--keep-key` or `--read-only`. The server leaves them off inside an
+  agent's process whatever it was given, and the engine refuses there too.
+- A request to act is one `POST` to `/api/act`: it needs the viewer's key,
+  the loopback name the viewer listens under, an `Origin` that is the
+  viewer's own, a JSON body of one known shape, and at most 16 KB.
+- Agreeing to definitions sends the digest of what the page listed; if the
+  files changed since, nothing is agreed to.
+- A signing key with a passphrase: the dialog asks for it, the server uses
+  it for that one signature and keeps nothing.
+- **What it does not prove.** A press shows that someone holding the
+  viewer's address pressed it, not that a person did: an agent that can
+  read the address, or drive the browser the page is open in, can press
+  too. A signing key with a passphrase is what makes a press yours.
+  `--read-only` turns the buttons off.
 
 **The address it prints carries a key, and the record is shown only to a
 page opened from it.** The key is made anew each time the viewer starts.
@@ -31,7 +58,7 @@ a key kept in `~/.lilcaddie/viewer.key` in place of a new one, so a saved
 address goes on working, and gives its cookie thirty days. Neither is a
 way in by itself: the name is checked and the key is still asked for.
 Because the page a phone shows is served by this machine, it is for
-looking; nothing is approved through it.
+looking: a viewer given `--host` or `--keep-key` has no buttons.
 
 | Module                | Holds                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -42,10 +69,13 @@ looking; nothing is approved through it.
 | `src/agents.ts`       | Building what the Agents page shows, from the messages agents sent each other                          |
 | `src/applications.ts` | The person's list of applications, and the work in each                                                |
 | `src/fleet.ts`        | Who is working: the sessions each checkout's hooks recorded, across the applications                   |
+| `src/live_runs.ts`    | The runs going now across every checkout and application: what the first page lists                    |
+| `src/act.ts`          | What a button does: the engine operation of the command it stands beside                               |
 | `src/key.ts`          | A viewer key kept between starts, for a page opened from another device                                |
 | `src/work.ts`         | Work in progress across a repository's checkouts                                                       |
 | `src/worktrunk.ts`    | What Worktrunk knows about those checkouts, when it is installed                                       |
-| `src/visuals.ts`      | A run's screenshots and what reviewing them found; the one place a file of the repository's is read    |
+| `src/visuals.ts`      | A run's screenshots and what reviewing them found; the one place a picture of the repository's is read |
+| `src/documents.ts`    | A run's documents: the reports lilcaddie rendered and the files in the run's folder, and one's text    |
 | `src/server.ts`       | `startViewer`: the HTTP server                                                                         |
 | `src/index.ts`        | The package's exports                                                                                  |
 | `src/docs/`           | lilcaddie's guide, as data: drawn by the Docs page and written out as `site/docs.html`                 |
@@ -65,22 +95,22 @@ tabs above the page. On a narrow screen the areas are a row along the
 bottom. Every page has its own address, so it can be linked to, reloaded,
 and left with Back.
 
-| Area      | Page             | Address       | Shows                                                                                                                                                                                                    |
-| --------- | ---------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Now       | Now              | `#/`          | One sentence on how things stand, then the tokens each harness has used, what is waiting on a person, the runs working now, and how the latest runs ended                                                |
-| Work      | This repository  | `#/work`      | This repository checkout by checkout: the branch each is on and the run going on in it                                                                                                                   |
-|           | All applications | `#/apps`      | Every repository on your list, each with one sentence on how its work stands and the items under way in it                                                                                               |
-|           | Who is working   | `#/fleet`     | Every session heard from in the last day, across every repository on your list: its harness, the run it was on, when it was last heard from, what it used. A tab only once a session has been heard from |
-| Runs      | Runs             | `#/runs`      | Every run, sortable, narrowed by state, workflow and search                                                                                                                                              |
-|           | A run            | `#/runs/<id>` | One run told from start to finish: see below                                                                                                                                                             |
-|           | Teaching         | `#/teach`     | A run that teaches a student model. A tab only once a run has taught                                                                                                                                     |
-|           | Agents           | `#/agents`    | What agents said to each other. A tab only once one has spoken, or a hub is listening                                                                                                                    |
-| Workflows | Workflows        | `#/workflows` | Every workflow the project defines, and one of them in full                                                                                                                                              |
-| Record    | Decisions        | `#/decisions` | Every question an agent raised, narrowed by how it was answered                                                                                                                                          |
-|           | Prompts          | `#/prompts`   | Everything typed into a harness                                                                                                                                                                          |
-|           | Activity         | `#/activity`  | What happened, as sentences, each opening to the fields recorded. Tool calls, narrowed by where they came from, or to the failures                                                                       |
-|           | Token use        | `#/usage`     | Tokens: in total, by workflow, by run, and reading by reading. A tab only once there is a reading                                                                                                        |
-| (column)  | Docs             | `#/docs`      | The guide: setup, how to use it, terminology, every command, how-to guides, custom loop examples, security and sandboxes, common questions                                                               |
+| Area      | Page             | Address       | Shows                                                                                                                                                                                                                                                                                                                                              |
+| --------- | ---------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Now       | Now              | `#/`          | One sentence on how things stand, then the tokens each harness has used, what is waiting on a person, the runs working now, every run going now in every checkout of this repository and of each application on the list (where it is, how far it has got, whether it waits on a person and in which folder to act), and how the latest runs ended |
+| Work      | This repository  | `#/work`      | This repository checkout by checkout: the branch each is on and the run going on in it                                                                                                                                                                                                                                                             |
+|           | All applications | `#/apps`      | Every repository on your list, each with one sentence on how its work stands and the items under way in it                                                                                                                                                                                                                                         |
+|           | Who is working   | `#/fleet`     | Every session heard from in the last day, across every repository on your list: its harness, the run it was on, when it was last heard from, what it used. A tab only once a session has been heard from                                                                                                                                           |
+| Runs      | Runs             | `#/runs`      | Every run, sortable, narrowed by state, workflow and search                                                                                                                                                                                                                                                                                        |
+|           | A run            | `#/runs/<id>` | One run told from start to finish: see below                                                                                                                                                                                                                                                                                                       |
+|           | Teaching         | `#/teach`     | A run that teaches a student model. A tab only once a run has taught                                                                                                                                                                                                                                                                               |
+|           | Agents           | `#/agents`    | What agents said to each other. A tab only once one has spoken, or a hub is listening                                                                                                                                                                                                                                                              |
+| Workflows | Workflows        | `#/workflows` | Every workflow the project defines, and one of them in full                                                                                                                                                                                                                                                                                        |
+| Record    | Decisions        | `#/decisions` | Every question an agent raised, narrowed by how it was answered                                                                                                                                                                                                                                                                                    |
+|           | Prompts          | `#/prompts`   | Everything typed into a harness                                                                                                                                                                                                                                                                                                                    |
+|           | Activity         | `#/activity`  | What happened, as sentences, each opening to the fields recorded. Tool calls, narrowed by where they came from, or to the failures                                                                                                                                                                                                                 |
+|           | Token use        | `#/usage`     | Tokens: in total, by workflow, by run, and reading by reading. A tab only once there is a reading                                                                                                                                                                                                                                                  |
+| (column)  | Docs             | `#/docs`      | The guide: setup, how to use it, terminology, every command, how-to guides, custom loop examples, security and sandboxes, common questions                                                                                                                                                                                                         |
 
 A page with nothing on it yet has no tab: nothing is in the navigation only
 to be there. The page a person is on always has its tab.
@@ -157,15 +187,17 @@ Five things and nothing else, under a sentence that says how things stand
 
 The one place a run's story is told, top to bottom:
 
-| Part                | Shows                                                                                                                                                                                                                                                                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Heading             | A short title, one sentence on how it stands, and, when it waits on a person, the commands that continue or end it. The goal in full opens beneath                                                                                                                                                                                                           |
-| What it produced    | The outputs the run wrote down and the report it rendered, read from the checks that asked for them                                                                                                                                                                                                                                                          |
-| What it looked like | Shown when the run recorded screenshots or a visual review: each picture with what it shows and who vouches for it (lilcaddie opened it when a check ran, or the agent listed it), opening at full size; then the latest review's verdict and findings, most serious marked, with earlier reviews closed beneath. A picture deleted since is said to be gone |
-| Step by step        | Each phase in order as a stop on one line: how it stands and how long it took, what the agent was asked to do, what had to be true to finish it and what each check found, what lilcaddie did each time the checks ran, the questions the agent raised there, and what a person typed during it                                                              |
-| What it reached for | Shown when the run recorded a call: the agent, its tools, and the files, documents and scripts they were used on, as a network. See below                                                                                                                                                                                                                    |
-| The record          | Closed until opened: every ledger event and tool call of the run, as recorded                                                                                                                                                                                                                                                                                |
-| Other runs          | The run before this one and the run after                                                                                                                                                                                                                                                                                                                    |
+| Part                   | Shows                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Heading                | A short title, one sentence on how it stands, and, when it waits on a person, the commands that continue or end it. The goal in full opens beneath                                                                                                                                                                                                                                                                         |
+| What it produced       | The outputs the run wrote down and the report it rendered, read from the checks that asked for them                                                                                                                                                                                                                                                                                                                        |
+| System design          | Shown when the run's folder holds a `design.md`, which the `feature` flow writes in its architecture phase and brings up to what was built in its final audit: the document laid out, with each Mermaid block drawn as a diagram in the page's own colours (`src/web/diagram.tsx`). A diagram that cannot be drawn is shown as written, with what Mermaid said                                                             |
+| The documents it wrote | Shown when the run has any: the reports lilcaddie rendered from the record, then the text files in the run's folder (`docs/<area>/<slug>/`, where a custom gate of the workflow names the area and the run's `slug` output names the folder). Each says who wrote it, its size and when it last changed. Picking one opens it in a reader: Markdown laid out (`src/web/markdown.ts`), or as written; other text as written |
+| What it looked like    | Shown when the run recorded screenshots or a visual review: each picture with what it shows and who vouches for it (lilcaddie opened it when a check ran, or the agent listed it), opening at full size; then the latest review's verdict and findings, most serious marked, with earlier reviews closed beneath. A picture deleted since is said to be gone                                                               |
+| Step by step           | Each phase in order as a stop on one line: how it stands and how long it took, what the agent was asked to do, what had to be true to finish it and what each check found, what lilcaddie did each time the checks ran, the questions the agent raised there, and what a person typed during it                                                                                                                            |
+| What it reached for    | Shown when the run recorded a call: the agent, its tools, and the files, documents and scripts they were used on, as a network. See below                                                                                                                                                                                                                                                                                  |
+| The record             | Closed until opened: every ledger event and tool call of the run, as recorded                                                                                                                                                                                                                                                                                                                                              |
+| Other runs             | The run before this one and the run after                                                                                                                                                                                                                                                                                                                                                                                  |
 
 The words for an event are in `src/web/events.ts`, and what is worked out
 for a run's story in `src/web/story.ts`; add a new event kind's sentence in
@@ -346,11 +378,22 @@ it never holds the store between requests.
   which is what stops a web page elsewhere from reading it by pointing a name
   of its own at your machine.
 - Whatever path is asked for, it serves only the page's own files: the
-  page, its script, its stylesheet and its typefaces.
+  page, its script, its stylesheet, its typefaces, and the script that
+  draws diagrams (`/diagrams.js`: Mermaid, bundled apart because it is
+  several megabytes, and asked for only when a document holds a diagram).
+  Mermaid is run at its `strict` security level, and its drawing is put on
+  the page as SVG, never as HTML.
 - For a run's page it also sends the screenshots that run recorded
   (`src/visuals.ts`): an image is sent only when the run's record names it,
   it has an image's extension and an image's first bytes, it is inside the
   repository as the file system has it, and it is no larger than 15 MB.
+- For a run's page it also sends the text of that run's documents
+  (`src/documents.ts`): a document is sent only when lilcaddie's record says
+  the run rendered it, or it is a text file by its extension, not hidden,
+  at most three folders deep in the run's own folder; and then only when it
+  is inside the repository as the file system has it, holds no zero byte,
+  and is no larger than 512 kB. A link in a document opens only when it is
+  a web address.
 - For the Teach page it also reads a teach run's records, and the
   instruction file that run's benchmark names, to show what changed in it.
   Both paths come from what a run recorded, so each is checked to be

@@ -35,6 +35,7 @@ export function scratchEngine(
     approvers: project.approvers,
     gateFiles: () => hashGateFiles(path.join(project.root, PROJECT_DIR)),
     actor,
+    artifacts: project.artifacts,
   });
 }
 

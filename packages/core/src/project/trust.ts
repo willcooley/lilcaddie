@@ -88,6 +88,14 @@ function readTrust(): Record<string, {digest: string; at: string}> {
   }
 }
 
+function writeTrust(
+  repositories: Readonly<Record<string, {digest: string; at: string}>>
+): void {
+  const file = trustPath();
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  fs.writeFileSync(file, `${JSON.stringify({repositories}, null, 2)}\n`);
+}
+
 const MAX_VOUCHERS = 20;
 
 function vouchedFor(
@@ -135,12 +143,21 @@ export function trustProblem(root: string): string | null {
 
 export function recordTrust(root: string): Definitions {
   const definitions = readDefinitions(root);
-  const repositories = {
+  writeTrust({
     ...readTrust(),
     [rootKey(root)]: {digest: definitions.digest, at: nowIso()},
-  };
-  const file = trustPath();
-  fs.mkdirSync(path.dirname(file), {recursive: true});
-  fs.writeFileSync(file, `${JSON.stringify({repositories}, null, 2)}\n`);
+  });
   return definitions;
+}
+
+export function forgetTrust(root: string): boolean {
+  const key = rootKey(root);
+  const trusted = readTrust();
+  if (!Object.hasOwn(trusted, key)) return false;
+  writeTrust(
+    Object.fromEntries(
+      Object.entries(trusted).filter(([repository]) => repository !== key)
+    )
+  );
+  return true;
 }

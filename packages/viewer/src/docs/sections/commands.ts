@@ -112,8 +112,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie start <loop> [--goal <text>] [--force]`',
-          'Starts a loop. `--force` aborts a live run first',
+          '`lilcaddie start <loop> [--goal <text>] [--force] [--worktree <name>]`',
+          'Starts a loop. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions. Only a person may make one',
         ],
         [
           '`lilcaddie check`',
@@ -152,8 +152,8 @@ export const COMMANDS: DocSection = {
           'Lists what this repository’s loops and gates would run, and records that you agree to run them. Asked again whenever those files change',
         ],
         [
-          '`lilcaddie approve [<run-id>|<decision-id>] [--note <text>] [--by <name>]`',
-          'Approves a decision, or a run and its pending decisions',
+          '`lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]`',
+          'Approves a decision, or a run and its pending decisions. With no id it approves the run waiting in the folder you are in, and says which first: its id, loop, phase, folder and goal. For one decision, `--option <n>` approves it with the nth option the agent named and `--choose <text>` with your own words, in place of what the agent recommended; `lilcaddie brief` lists the options with their numbers',
         ],
         [
           '`lilcaddie device add <name> [--host <name>]... [--port <n>]`',
@@ -251,6 +251,22 @@ export const COMMANDS: DocSection = {
           'Records here, as one event, that a bundle that holds was shown. `lilcaddie work done <work-id> --bundle <file>` closes work on one whose run completed',
         ],
         [
+          '`lilcaddie claim on [--command <command>]` / `lilcaddie claim off`',
+          '**Human only.** Makes each commit made while a run is live name that run, with the line `LilCaddie-Run: <run-id>` in its message, through git’s own `prepare-commit-msg` step; `off` takes it out. A step already there is kept and still runs first',
+        ],
+        [
+          '`lilcaddie claim add <message-file>`',
+          'What git’s step runs for each commit. Adds the line for the live run, does nothing without one, and always exits 0',
+        ],
+        [
+          '`lilcaddie bundle attach <run-id>`',
+          '**Human only.** Keeps a completed run’s record in the repository’s history under `refs/lilcaddie/runs/<run-id>`, naming the commits made since the run started. No branch is changed and nothing is pushed',
+        ],
+        [
+          '`lilcaddie bundle check <range> [--strict]`',
+          'For each commit in the range that claims a run: `verified`, `missing`, `invalid` or `unnamed`. Exit `2` on missing or invalid, and on unnamed with `--strict`. Changes nothing',
+        ],
+        [
           '`lilcaddie case freeze <run-id>`',
           'Keeps a completed run as a case in `.lilcaddie/cases/`: its goal, the loop that judged it, and how each gate came out',
         ],
@@ -265,6 +281,10 @@ export const COMMANDS: DocSection = {
         [
           '`lilcaddie checkout release [--note <text>]`',
           '**Human only.** Ends the claim a session has on this checkout, so that the next session to write takes it',
+        ],
+        [
+          '`lilcaddie guard [--hours <n>]`',
+          'Says whether the guard on an agent’s actions refuses or only records (`"guard": {"mode": "monitor"}` in `.lilcaddie/config.json`), and lists what it would have refused in monitor mode, newest first: 24 hours unless told, 672 at most',
         ],
         [
           '`lilcaddie files`',
@@ -339,6 +359,10 @@ export const COMMANDS: DocSection = {
           'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `lilcaddie trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`',
         ],
         [
+          '`lilcaddie land (<branch>... | --from-queue) --onto <base> --loop <loop> [--prepare <command>]`',
+          'Human only. Combines finished branches (`sandbox/<work id>`, `work/<work id>`) on a base in a scratch worktree, judges the combination with a loop’s `command`, `file` and `grep` gates, judges halves of a combination that fails to find which branch breaks it, and leaves one new branch `landing/<time>` of the ones that pass together. Moves no branch: you take it with `git merge --ff-only`. `--prepare` runs a command once in the scratch worktree first, such as the one that installs dependencies; `--from-queue` takes the finished work in the queue, 12 at most. Exits `1` when a branch is left out',
+        ],
+        [
           '`lilcaddie memory list [--all] [--stale] [--limit <n>]`',
           'Lists every memory later sessions are shown, newest first. `--all` adds those replaced or retired; `--stale` keeps those whose files have changed since',
         ],
@@ -389,8 +413,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie view [--port <n>] [--no-open] [--add <repository>] [--forget <repository>]`',
-          'Opens the dashboard: a live, read-only page of the work, across the repositories on your list',
+          '`lilcaddie view [--port <n>] [--no-open] [--read-only] [--add <repository>] [--forget <repository>]`',
+          'Opens the dashboard: a live page of the work, across the repositories on your list. Started by you at a terminal, its buttons approve, reject, end a run and agree to definitions; `--read-only` leaves them off',
         ],
         [
           '`lilcaddie hub`',
@@ -447,6 +471,14 @@ export const COMMANDS: DocSection = {
         [
           '`lilcaddie tune report`',
           'How phases came out, beside the instructions and memories an agent was shown. Also lists the lessons lilcaddie drafted from checks that failed repeatedly and then passed, for you to keep with `lilcaddie approve <decision-id>` or turn down with `lilcaddie reject <decision-id>`, and the memories and lessons the counts put forward for a skill or a gate',
+        ],
+        [
+          '`lilcaddie tune replay <case-file|run-id> [--candidate <folder>] [--include <path>]... [--rounds <n>] [--timeout-ms <n>] (--command-file <file> | -- <command>)`',
+          'Does the work of a frozen case again on a throwaway copy of the repository: from the commit the case began at, under the definitions as they are now, with a candidate’s one reworded file over them if `--candidate` names its folder. The copy has that one commit and none of the history; `--include` copies in what git ignores, such as installed dependencies; a person’s approval is left out of its loops. Starts your command in the copy round after round and judges the gates itself (`--command-file` names a file holding it on one line, which keeps its quoting); says the score, each check’s failures and the tokens recorded. Changes nothing here. The `tune` flow’s gates run it',
+        ],
+        [
+          '`lilcaddie tune apply <slug>`',
+          '**Human only.** Puts the candidate of a tuning that won into `.lilcaddie/`: the one file under `docs/tune/<slug>/candidate/`, exactly as it was measured. Refuses unless the record shows a completed run of the tune flow with that slug in which the candidate won; refuses a candidate edited since, and definitions that changed since. Then `lilcaddie trust`',
         ]
       )
     ),
@@ -479,6 +511,10 @@ export const COMMANDS: DocSection = {
           '**Human only.** Removes exactly what `hooks install` added',
         ],
         [
+          '`lilcaddie harness try <harness> [--keep] [-- <command>]`',
+          '**Human only.** Starts one real session of a harness in a throwaway repository and reports, check by check, which of lilcaddie’s hooks and tools it honoured. It uses your own subscription or key, and no trial has been run with a real harness yet',
+        ],
+        [
           '`lilcaddie statusline install`',
           '**Human only.** Makes `lilcaddie statusline` Claude Code’s status line, in your own settings (`--project`: this repository’s). It is the only thing Claude Code tells how much of a subscription’s 5-hour and weekly limits is used; Claude Code then runs it with its status on stdin, and it keeps the limits in `~/.lilcaddie/limits.jsonl` for the dashboard to draw. A status line of your own is left alone',
         ]
@@ -503,15 +539,23 @@ export const COMMANDS: DocSection = {
           'Stops this repository’s helper container; the next command starts it again',
         ],
         [
+          '`lilcaddie sandbox usage`',
+          'Shows what the sandbox takes on this machine’s disk, largest first. Changes nothing',
+        ],
+        [
+          '`lilcaddie sandbox clear [--older-than <hours>] [--copies] [--build-cache] [--state-of <repository>] [--remove]`',
+          '**Human only.** Lists what old runs left behind and what removing it frees; removes it only with `--remove`. Never the login, an image, or a record that is not named',
+        ],
+        [
           '`lilcaddie sandbox run [--branch <name>] [--committed-only] [--include <path>] [--network allow [--allow-host <host>]] [--idle <minutes>] -- <command>`',
           'Runs a command in the sandbox: a container that holds a copy of this repository and nothing else of yours. What the run commits comes back as a new branch. `--network allow` lets it reach only the hosts its harness calls',
         ],
         [
-          '`lilcaddie run [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [-- <command>]`',
-          '**Human only.** Drives a run with nobody there. In the sandbox, on a copy of this repository, a harness (Claude Code unless told) is started round after round in its own ask-nothing mode, and lilcaddie judges the run’s gates after each round. It ends when the run completes, stops for you, the rounds are spent (10 unless told, 50 at most), or a round ends with an error. It approves nothing. The work comes back as a branch. Takes the options of `sandbox run` for the copy, the network and the limits. Log the harness in once first: `lilcaddie sandbox run -- claude`. It has driven Claude Code, on Windows; no other harness yet',
+          '`lilcaddie run [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [--retries <n>] [--stall-minutes <n>] [-- <command>]`',
+          '**Human only.** Drives a run with nobody there. In the sandbox, on a copy of this repository, a harness (Claude Code unless told) is started round after round in its own ask-nothing mode, and lilcaddie judges the run’s gates after each round. It ends when the run completes, stops for you, the rounds are spent (10 unless told, 50 at most), or a round ends with an error. `--retries <n>` starts the same harness again after a round that ended with an error, ran out of time or went quiet, waiting 10 seconds and then twice as long each time, 300 at most; `--stall-minutes <n>` stops a round once nothing has been recorded for that long. Both are off unless given. It approves nothing. The work comes back as a branch. Takes the options of `sandbox run` for the copy, the network and the limits. Log the harness in once first: `lilcaddie sandbox run -- claude`. It has driven Claude Code, on Windows; no other harness yet',
         ],
         [
-          '`lilcaddie drive [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [-- <command>]`',
+          '`lilcaddie drive [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [--retries <n>] [--stall-minutes <n>] [-- <command>]`',
           'What `lilcaddie run` starts in the sandbox: the rounds themselves. It refuses to run anywhere else, so you do not type it. Several harnesses are tried in the order given: a round goes to the first that may do the phase, and one whose round fails hands on to the next. `--via acp` starts them over the Agent Client Protocol',
         ],
         [
@@ -552,6 +596,10 @@ export const COMMANDS: DocSection = {
         [
           '`/lilcaddie-teach <file>`',
           'Starts the `teach` flow for an instruction file',
+        ],
+        [
+          '`/lilcaddie-tune <the text>`',
+          'Starts the `tune` flow for a phase’s instructions or a skill',
         ],
         [
           '`/lilcaddie-quick <the change>`',
@@ -596,7 +644,10 @@ export const COMMANDS: DocSection = {
           '`loop_status`',
           'Where the work stands and what to do now. Called first, every session',
         ],
-        ['`loop_start`', 'Starts a named loop'],
+        [
+          '`loop_start`',
+          'Starts a named loop; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
+        ],
         [
           '`loop_advance`',
           'Declares the phase finished; lilcaddie judges and decides',

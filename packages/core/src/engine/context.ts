@@ -27,6 +27,7 @@ import {
   type KeyedMemory,
 } from '../loop/gates.js';
 import {type GateDecision, type Policy} from '../loop/policy.js';
+import type {DecisionRuns} from '../memory/decay.js';
 import {recallByKeyPrefix} from '../memory/memory.js';
 import {type WorktreeState} from '../orchestrator/worktree.js';
 import type {Approver, Signer} from './signing.js';
@@ -74,6 +75,7 @@ export interface EngineContext {
   readonly untrusted: () => string | null;
   readonly notify: (notice: Notice) => Promise<boolean>;
   readonly maxClaimed: number;
+  readonly decisionRuns: DecisionRuns;
 }
 
 export function assertTrusted(ctx: EngineContext): void {
@@ -127,7 +129,10 @@ export const decisionInputSchema = z.strictObject({
   reversibility: z.enum(REVERSIBILITY),
   confidence: z.number().min(0).max(1),
 });
-export type DecisionInput = z.input<typeof decisionInputSchema>;
+export type DecisionInput = Omit<
+  z.input<typeof decisionInputSchema>,
+  'options'
+> & {readonly options?: readonly string[] | undefined};
 
 const worktreeStateSchema = z.object({
   head: z.string().nullable(),
@@ -196,6 +201,7 @@ export interface EngineOptions {
   readonly untrusted?: (() => string | null) | undefined;
   readonly notify?: ((notice: Notice) => Promise<boolean>) | undefined;
   readonly maxClaimed?: number | undefined;
+  readonly decisionRuns?: DecisionRuns | undefined;
 }
 
 export interface ArtifactCheck {
@@ -233,9 +239,12 @@ export interface StartRunOptions {
   readonly cursorId?: string | undefined;
 }
 
+export const MAX_CHOICE_CHARS = 2_000;
+
 export interface HumanAction {
   readonly note?: string | undefined;
   readonly by?: string | undefined;
+  readonly chosen?: string | undefined;
 }
 
 export type AdvanceResult =

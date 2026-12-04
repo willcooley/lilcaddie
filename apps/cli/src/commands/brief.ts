@@ -1,9 +1,12 @@
 import {
+  NEEDS_YOU_LABELS,
   PROMPT_ACTIVITY,
   catchUp,
   findProjectRoot,
+  loadProject,
   promptRecordSchema,
   type Engine,
+  type NeedsYou,
 } from '@lilcaddie/core';
 import {
   detectHarnesses,
@@ -57,6 +60,36 @@ function sessionsAtWork(engine: Engine): number {
   return sessions.size;
 }
 
+const CHOICE_PHRASES: Readonly<Record<string, string>> = {
+  [NEEDS_YOU_LABELS.ownWords]: 'in your own words',
+  [NEEDS_YOU_LABELS.reject]: 'to reject',
+  [NEEDS_YOU_LABELS.goOn]: 'to let it continue',
+  [NEEDS_YOU_LABELS.end]: 'to end it',
+};
+
+function itemLines(item: NeedsYou): string[] {
+  const lines: string[] = [];
+  if (item.why !== undefined) lines.push(`why: ${oneLine(item.why)}`);
+  (item.options ?? []).forEach((option, index) => {
+    lines.push(
+      `${index + 1}. ${oneLine(option)}${option === item.recommended ? ' (what it recommends)' : ''}`
+    );
+  });
+  if ((item.moreOptions ?? 0) > 0) {
+    lines.push(`and ${item.moreOptions} more option(s).`);
+  }
+  for (const check of item.checks ?? []) {
+    lines.push(`failed: ${check.gate} — ${oneLine(check.message)}`);
+  }
+  for (const choice of item.choices ?? []) {
+    if (choice.command === item.command && item.why !== undefined) continue;
+    lines.push(
+      `${CHOICE_PHRASES[choice.label] ?? `to choose ${choice.label}`}: ${choice.command}`
+    );
+  }
+  return lines;
+}
+
 export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
   brief: {
     usage: 'lilcaddie brief',
@@ -68,12 +101,26 @@ export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
       const brief = catchUp(engine);
       const unhooked = withoutHooks(findProjectRoot(io.cwd));
       const sessions = sessionsAtWork(engine);
+      const guardMode = loadProject(io.cwd).guardMode;
+      const wouldRefuse = engine.wouldRefusalsSince(brief.since);
       if (wantsJson(args)) {
         printJson(io, 'brief', {
           since: brief.since,
           needsYou: brief.needsYou.map(item => ({
             what: agentText(item.what),
             command: item.command,
+            why: item.why === undefined ? null : agentText(item.why),
+            recommended:
+              item.recommended === undefined
+                ? null
+                : agentText(item.recommended),
+            options: (item.options ?? []).map(agentText),
+            moreOptions: item.moreOptions ?? 0,
+            checks: (item.checks ?? []).map(check => ({
+              gate: check.gate,
+              message: agentText(check.message),
+            })),
+            choices: item.choices ?? [],
           })),
           running:
             brief.running === null
@@ -93,6 +140,7 @@ export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
           ready: brief.ready,
           harnessesWithoutHooks: unhooked,
           sessionsAtWork: sessions,
+          guard: {mode: guardMode, wouldRefuse},
         });
         return EXIT_OK;
       }
@@ -104,6 +152,7 @@ export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
         for (const item of brief.needsYou) {
           io.out(`  ${oneLine(item.what)}`);
           io.out(`    at a terminal on the machine: ${item.command}`);
+          for (const line of itemLines(item)) io.out(`    ${line}`);
         }
       }
       io.out(
@@ -132,6 +181,11 @@ export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
       if (unhooked.length > 0) {
         io.out(
           `Not held to its gates: lilcaddie's hooks are not installed for ${unhooked.join(', ')}, so nothing sends an agent back when it stops early. A person installs them: lilcaddie hooks install ${unhooked[0] ?? '<harness>'}`
+        );
+      }
+      if (guardMode === 'monitor') {
+        io.out(
+          `The guard refuses nothing: guard.mode is "monitor". ${wouldRefuse} would-be refusal(s) ${brief.since === null ? 'so far' : 'since the last brief'}. See them with: lilcaddie guard`
         );
       }
       if (sessions > 1) {

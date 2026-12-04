@@ -47,6 +47,8 @@
       type="font/woff2"
       crossorigin
     />
+    <!-- The icon is in the page itself: there is no file to check. -->
+    <!-- nosemgrep: html.security.audit.missing-integrity.missing-integrity -->
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236d3fc0'/%3E%3Cpath d='M16 17c-2.3-3.7-4.6-5.5-7.4-5.5a5.5 5.5 0 0 0 0 11c2.8 0 5.1-1.8 7.4-5.5s4.6-5.5 7.4-5.5a5.5 5.5 0 0 1 0 11c-2.8 0-5.1-1.8-7.4-5.5z' stroke='%23fff' stroke-width='3' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M25.5 3.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z' fill='%232fd6c8'/%3E%3C/svg%3E"
@@ -2982,6 +2984,13 @@ Recorded "done" evidence #1.
                     a stronger one
                   </td>
                 </tr>
+                <tr>
+                  <td><code>tune</code></td>
+                  <td>
+                    Making a loop's instructions or a skill better, one measured
+                    change at a time
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -3150,9 +3159,9 @@ lilcaddie a2a --caller reviewer            # the same agents, over Agent2Agent</
 
           <h3>Every repository and worktree on one page</h3>
           <p>
-            <code>lilcaddie view</code> opens a local, read-only page you can
-            read at three widths. <strong>Applications</strong> lists every
-            repository you have added, with the work under way in each.
+            <code>lilcaddie view</code> opens a local page you can read at three
+            widths. <strong>Applications</strong> lists every repository you
+            have added, with the work under way in each.
             <strong>Work</strong> shows one repository checkout by checkout: the
             branch each git worktree is on, the bug or feature running in it,
             and how many files are changed and not committed. A click on any
@@ -3531,8 +3540,10 @@ lilcaddie run --loop change --goal "Fix the flaky retry test" --network allow</c
         <div class="wrap">
           <h2>Setup</h2>
           <p class="intro">
-            You need Node 22.18 or newer and pnpm 10. No C++ toolchain is
-            needed: the SQLite driver ships prebuilt binaries.
+            You need Node 22.18 or newer on your <code>PATH</code>, and either
+            pnpm 10 or <a href="https://mise.jdx.dev">mise</a>, which installs
+            pnpm and builds with one command. No C++ toolchain is needed: the
+            SQLite driver ships prebuilt binaries.
           </p>
 
           <ol class="steps">
@@ -3541,9 +3552,12 @@ lilcaddie run --loop change --goal "Fix the flaky retry test" --network allow</c
               <div class="code">
                 <pre><code>git clone <span data-repo-clone>&lt;this repository&gt;</span> lilcaddie
 cd lilcaddie
-pnpm install
-pnpm build</code></pre>
+mise run setup</code></pre>
               </div>
+              <p>
+                Without mise, <code>pnpm install</code> then
+                <code>pnpm build</code> does the same.
+              </p>
               <p>
                 That produces two programs: the CLI at
                 <code>apps/cli/dist/lilcaddie.js</code>, for you, and the MCP
@@ -3603,10 +3617,10 @@ pnpm build</code></pre>
                 <pre><code>lilcaddie view</code></pre>
               </div>
               <p>
-                A local, read-only page of the project: an inbox of what is
-                waiting on you, an overview, every run, token use, each workflow
-                as a live diagram, and the decisions, prompts and activity
-                recorded across runs. Its Docs page is the
+                A local page of the project: an inbox of what is waiting on you,
+                an overview, every run, token use, each workflow as a live
+                diagram, and the decisions, prompts and activity recorded across
+                runs. Its Docs page is the
                 <a href="docs.html">guide</a>: setup, every command, how-to
                 guides, custom loop examples, security and the sandbox.
               </p>
@@ -4345,6 +4359,21 @@ lilcaddie route             # take it</code></pre>
                     tests with stand-in models. No run with real models yet
                   </td>
                 </tr>
+                <tr data-tone="caution">
+                  <td>
+                    <code>tune</code> flow: one change to a loop's instructions
+                    or a skill, measured on past runs
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; run once start
+                    to finish with a real agent and a person, where one added
+                    sentence won and was applied;
+                    <span class="state-no"
+                      >on four cases, twice each: the size of the gain is not
+                      shown</span
+                    >
+                  </td>
+                </tr>
                 <tr data-tone="proceed">
                   <td>
                     Security phase in every flow; Semgrep, Trivy, Gitleaks
@@ -4486,7 +4515,10 @@ lilcaddie route             # take it</code></pre>
                 </tr>
                 <tr>
                   <td>Tested on</td>
-                  <td>Windows 11 only. CI for Linux is written, never run</td>
+                  <td>
+                    Windows 11 on the machine it is written on; CI runs the
+                    suite on Linux and Windows
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -4537,9 +4569,8 @@ lilcaddie route             # take it</code></pre>
           <path class="lamp" d="M25.5 3.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z" />
         </svg>
         <p>
-          lilcaddie is released under the PolyForm Shield License 1.0.0: free to
-          use, change and share, but not to provide a product that competes with
-          it. It is not open source.
+          lilcaddie is released under the MIT License: open source, and free to
+          use, change, share and sell.
         </p>
         <dl class="title-block">
           <div>
@@ -4548,7 +4579,7 @@ lilcaddie route             # take it</code></pre>
           </div>
           <div>
             <dt>License</dt>
-            <dd>PolyForm Shield 1.0.0</dd>
+            <dd>MIT</dd>
           </div>
           <div>
             <dt>State</dt>

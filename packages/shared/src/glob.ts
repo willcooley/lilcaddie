@@ -179,7 +179,10 @@ export function walkFiles(root: string): string[] {
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name) || relPath === '.lilcaddie/state')
           continue;
-        visit(path.join(dir, entry.name), relPath);
+        const inside = path.join(dir, entry.name);
+        // Another checkout kept inside this one (a git worktree, a submodule) is not this repository's files.
+        if (fs.existsSync(path.join(inside, '.git'))) continue;
+        visit(inside, relPath);
       } else if (entry.isFile()) {
         out.push(relPath);
       }
