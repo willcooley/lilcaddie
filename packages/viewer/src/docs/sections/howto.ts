@@ -283,6 +283,10 @@ export const HOWTO: DocSection = {
         [
           'See what lilcaddie would stop before it stops anything',
           '`"guard": {"mode": "monitor"}` beside `"policy"`: a call the pre-tool hook would have refused goes through, the agent is told why it would have been refused, and it is kept. `lilcaddie guard` lists what was kept; `lilcaddie doctor` and `lilcaddie brief` say the guard refuses nothing while it is on. Gates are judged as ever. Take the setting out to refuse again',
+        ],
+        [
+          'Show a run’s decisions to more or fewer later runs',
+          '`"memory": {"decisionRuns": 5}` beside `"policy"`: a decision recorded in a run is shown to that run and to this many later runs of its loop, 3 unless you say, 50 at most; 0 shows it to its own run only, and `"always"` never leaves one out. A decision left out is still found by `lilcaddie memory recall` and listed by `lilcaddie memory list`, and a status says how many were left out',
         ]
       )
     ),

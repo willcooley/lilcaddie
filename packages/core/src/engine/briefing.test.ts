@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -45,6 +46,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const session of sessions.splice(0)) session.close();
   fs.rmSync(root, {recursive: true, force: true});
 });
@@ -156,6 +158,32 @@ describe('promptBriefing', () => {
       },
     ]);
     expect(report).toMatchObject({exposures: 0, briefings: 2, unread: 0});
+  });
+
+  it('leaves out a decision memory the status of the run leaves out', async () => {
+    // Arrange
+    const engine = project();
+    await engine.refreshCodeMap();
+    engine.startRun('notes');
+    vi.stubEnv(ENV.now, '2026-01-02T03:00:00.000Z');
+    engine.recordDecision({
+      question: 'Should openStore retry?',
+      chosen: 'no',
+      rationale: 'The caller decides.',
+      reversibility: 'two-way',
+      confidence: 0.9,
+    });
+    for (let later = 1; later <= 4; later++) {
+      vi.stubEnv(ENV.now, `2026-01-02T03:00:0${later}.000Z`);
+      engine.abort();
+      engine.startRun('notes');
+    }
+
+    // Act
+    const text = await promptBriefing(engine, ASKED, 's1', 'harness');
+
+    // Assert
+    expect(text ?? '').not.toContain('Should openStore retry?');
   });
 
   it('lets the prompt go ahead when nothing can be looked up', async () => {

@@ -23,7 +23,7 @@ import {
   messageInputSchema,
   observeInputSchema,
   recordExposure,
-  relevantMemories,
+  shownMemories,
   sessionAgentName,
   MEMORY_IS_NOT_INSTRUCTION,
   memoryLine,
@@ -145,13 +145,14 @@ export function createMcpServer(
 
   const status = async (engine: Engine): Promise<string> => {
     const view = engine.status();
-    const memories = relevantMemories(engine, view);
+    const {memories, faded} = shownMemories(engine, view);
     recordExposure(engine, view, memories, 'mcp');
     return describeStatus(
       view,
       memories,
       await codeMapBriefing(engine, view),
-      describeAppBrief(engine.appContext(), isOnboarding(view.run))
+      describeAppBrief(engine.appContext(), isOnboarding(view.run)),
+      faded
     );
   };
 

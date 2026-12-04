@@ -1532,7 +1532,8 @@ in total. Change the defaults for a project in `.lilcaddie/config.json`:
   },
   "work": {"maxClaimed": 8},
   "checkout": {"oneWriter": false},
-  "guard": {"mode": "enforce"}
+  "guard": {"mode": "enforce"},
+  "memory": {"decisionRuns": 3}
 }
 ```
 
@@ -1604,6 +1605,24 @@ model, so in Codex, Gemini CLI and OpenCode the would-be refusal is kept but
 the agent may not be told. And where `checkout.oneWriter` holds a session
 back, monitor mode keeps one would-be refusal for every write that session
 makes: the list can grow quickly.
+
+`memory.decisionRuns` says for how many later runs a run's decisions are
+shown. Each `lilcaddie decide` becomes a memory in its loop's scope, and
+without a limit a status fills with earlier runs' answers to their own
+questions. A decision is shown to the run that made it, and to the next
+three runs of that loop that start after it; from the fourth it is left out
+of a status and of a prompt's briefing, and the status says how many were
+left out. Nothing is deleted: `memory_recall` and `lilcaddie memory recall`
+still find it, and `lilcaddie memory list` still lists it. Set a whole
+number from 0 to 50 (0 shows a decision only to its own run), or `"always"`
+to show decisions as before. Only decisions that came from a run fade; a
+fact, a lesson, a warning or a decision written by hand does not. To keep
+what a decision settled for good, write it as a fact with
+`lilcaddie memory add`. The count reads the newest 200 runs of every loop
+together, so where one loop runs far more often than another, a decision of
+the rarer loop can be shown for longer than its number says. Three rests on
+one trial of four runs; how often an old decision helps a later run has not
+been measured.
 
 **Reserving files** is the finer tool, for agents meant to work side by
 side in one checkout. An agent says which files it is about to change

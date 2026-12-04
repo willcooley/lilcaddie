@@ -39,6 +39,7 @@ export * from './loop/remote_exec.js';
 export * from './loop/runner.js';
 export * from './loop/policy.js';
 export * from './memory/memory.js';
+export * from './memory/decay.js';
 export * from './orchestrator/routes.js';
 export * from './orchestrator/git_copy.js';
 export * from './orchestrator/worktree.js';
