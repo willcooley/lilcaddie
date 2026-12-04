@@ -29,6 +29,15 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The tests make their stores and repositories in the temporary folder.
+      # On the Windows runner that is on C:, where writes were seen to stall
+      # for a minute or two in a run; the runner's own temporary folder is on
+      # the drive the checkout is on.
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # What `pnpm verify` runs, with one test file at a time: the suites
       # fill real SQLite stores, and run side by side on a hosted runner they
       # outlast the five seconds a test gets.
