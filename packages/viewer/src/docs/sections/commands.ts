@@ -343,6 +343,10 @@ export const COMMANDS: DocSection = {
           'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `lilcaddie trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`',
         ],
         [
+          '`lilcaddie land (<branch>... | --from-queue) --onto <base> --loop <loop> [--prepare <command>]`',
+          'Human only. Combines finished branches (`sandbox/<work id>`, `work/<work id>`) on a base in a scratch worktree, judges the combination with a loop’s `command`, `file` and `grep` gates, judges halves of a combination that fails to find which branch breaks it, and leaves one new branch `landing/<time>` of the ones that pass together. Moves no branch: you take it with `git merge --ff-only`. `--prepare` runs a command once in the scratch worktree first, such as the one that installs dependencies; `--from-queue` takes the finished work in the queue, 12 at most. Exits `1` when a branch is left out',
+        ],
+        [
           '`lilcaddie memory list [--all] [--stale] [--limit <n>]`',
           'Lists every memory later sessions are shown, newest first. `--all` adds those replaced or retired; `--stale` keeps those whose files have changed since',
         ],

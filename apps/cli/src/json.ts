@@ -36,6 +36,7 @@ export const JSON_KINDS = [
   'bundle',
   'usage',
   'ci',
+  'landing',
   'gate-test',
   'rehearsal',
   'replay',

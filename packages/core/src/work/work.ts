@@ -28,7 +28,8 @@ const MAX_GOAL_CHARS = 2_000;
 const MAX_NOTE_CHARS = 500;
 const MAX_CLAIMANT_CHARS = 120;
 const MAX_DEPENDENCIES = 20;
-const MAX_LISTED = 500;
+/** The most pieces of work one listing gives. */
+export const MAX_WORK_LISTED = 500;
 export const MAX_CLAIMED = 8;
 export const MAX_CLAIMED_CEILING = 64;
 export const DEFAULT_CLAIM_MINUTES = 240;
@@ -425,7 +426,7 @@ export function listWork(
         : inArray(workItems.status, ['proposed', 'open', 'claimed'])
     )
     .orderBy(asc(workItems.eventSeq))
-    .limit(pageLimit(options.limit, 100, MAX_LISTED))
+    .limit(pageLimit(options.limit, 100, MAX_WORK_LISTED))
     .all();
   const items = rows.map(row => toItem(conn, row, now));
   return show === 'ready' ? items.filter(item => item.ready) : items;

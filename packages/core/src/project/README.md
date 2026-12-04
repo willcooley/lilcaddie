@@ -11,6 +11,9 @@ knows where files live; everything below it is handed parsed values.
 | `record.ts`       | `openRecord`: the store alone, for reading history                                                                                                                                                        |
 | `log_activity.ts` | `logActivity`: record one call, never throwing                                                                                                                                                            |
 | `tune.ts`         | `measureCase`: a frozen case's work done again on a clone at its commit, under the definitions as they are now and a candidate's one file; `readCandidate`, `applyCandidate`: what a candidate may change |
+| `ci.ts`           | `judgeChange`: a checkout judged by a loop's repository-only gates, for a CI job; `judgeFolder`: those gates run in any folder                                                                            |
+| `landing.ts`      | `landBranches`: finished branches combined on a base in a scratch worktree, judged together, and left as one new branch; `finishedWorkBranches`                                                           |
+| `landing_plan.ts` | `holdingCandidates`: which candidates hold, by judging a list and then halves of one that fails                                                                                                           |
 | `message_log.ts`  | `postMessage`, `readMessages`, `recentMessages`, `takeMessages`: agents' messages, the store alone                                                                                                        |
 
 ## What a project is
