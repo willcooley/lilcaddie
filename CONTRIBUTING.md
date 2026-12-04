@@ -47,8 +47,9 @@ known: on Windows, where your profile folder is encrypted, mise stops with
 `MISE_CACHE_DIR` and `MISE_STATE_DIR` at a folder that is not encrypted.
 
 This path has been run on one Windows 11 machine. CI runs `mise run setup` on
-Linux and Windows; `mise run update` has not been run against a real
-pull.
+Linux and Windows. `mise run update` has been run once, on Windows, against a
+pull that changed `mise.toml`: it built with the Node and the steps the pulled
+file named. It has not been run on Linux or macOS.
 
 `pnpm verify` must exit 0 before a change is called done.
 
