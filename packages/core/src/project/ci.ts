@@ -78,6 +78,61 @@ function plan(loop: Loop): {
   return {toJudge: [...toJudge.values()], unjudged};
 }
 
+export interface FolderVerdict {
+  readonly pass: boolean;
+  readonly judged: readonly JudgedGate[];
+  readonly unjudged: readonly UnjudgedGate[];
+}
+
+/**
+ * Judges a folder with the gates of `loop` that need no run. The loop is the
+ * caller's to have trusted; the folder is where the gates run and what they
+ * read, and need not be where the loop was loaded from.
+ */
+export async function judgeFolder(
+  loop: Loop,
+  folder: string
+): Promise<FolderVerdict> {
+  const {toJudge, unjudged} = plan(loop);
+  if (toJudge.length === 0) {
+    throw new LilCaddieError(
+      `The loop "${loop.name}" has no gate that can be judged from the repository alone.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'A CI job judges `command`, `file` and `grep` gates. Name a loop that has one, or add the command that proves the work (its tests) as a `command` gate.',
+      }
+    );
+  }
+  const judged: JudgedGate[] = [];
+  for (const {gate, phases} of toJudge) {
+    const phase = loop.phases.find(candidate => candidate.id === phases[0]);
+    if (phase === undefined) continue;
+    const context: GateContext = {
+      root: folder,
+      phase,
+      exec: (command, execOptions) => execCommand(folder, command, execOptions),
+      evidence: () => [],
+      outputs: () => ({}),
+      approvals: () => [],
+      approvalProblems: () => [],
+      artifact: () => null,
+      phaseSnapshot: () => ({}),
+      fingerprint: () => worktreeFingerprint(folder),
+      changes: () => null,
+      memories: () => [],
+    };
+    const [result] = await evaluateGates(context, [gate]);
+    if (result !== undefined) judged.push({phases, result});
+  }
+  return {
+    pass:
+      judged.length === toJudge.length &&
+      gatesPass(judged.map(entry => entry.result)),
+    judged,
+    unjudged,
+  };
+}
+
 export async function judgeChange(
   start: string,
   options: {
@@ -131,46 +186,10 @@ export async function judgeChange(
       changed,
     };
   }
-  const {toJudge, unjudged} = plan(loop);
-  if (toJudge.length === 0) {
-    throw new LilCaddieError(
-      `The loop "${loop.name}" has no gate that can be judged from the repository alone.`,
-      {
-        code: 'E_INVALID_INPUT',
-        hint: 'A CI job judges `command`, `file` and `grep` gates. Name a loop that has one, or add the command that proves the work (its tests) as a `command` gate.',
-      }
-    );
-  }
-  const judged: JudgedGate[] = [];
-  for (const {gate, phases} of toJudge) {
-    const phase = loop.phases.find(candidate => candidate.id === phases[0]);
-    if (phase === undefined) continue;
-    const context: GateContext = {
-      root: project.root,
-      phase,
-      exec: (command, execOptions) =>
-        execCommand(project.root, command, execOptions),
-      evidence: () => [],
-      outputs: () => ({}),
-      approvals: () => [],
-      approvalProblems: () => [],
-      artifact: () => null,
-      phaseSnapshot: () => ({}),
-      fingerprint: () => worktreeFingerprint(project.root),
-      changes: () => null,
-      memories: () => [],
-    };
-    const [result] = await evaluateGates(context, [gate]);
-    if (result !== undefined) judged.push({phases, result});
-  }
   return {
     outcome: 'judged',
     loop: loop.name,
     base: options.base,
-    pass:
-      judged.length === toJudge.length &&
-      gatesPass(judged.map(entry => entry.result)),
-    judged,
-    unjudged,
+    ...(await judgeFolder(loop, project.root)),
   };
 }

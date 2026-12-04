@@ -1,0 +1,65 @@
+# Land the branches finished work came back on — code review
+
+## Scope
+
+The working-tree changes of this run, read as a diff against the tree the
+run started on: `packages/core/src/project/landing_plan.ts`,
+`packages/core/src/project/landing.ts`, the additions to
+`packages/core/src/orchestrator/worktree.ts`, `judgeFolder` in
+`packages/core/src/project/ci.ts`, `packages/core/src/index.ts`,
+`apps/cli/src/commands/land.ts`, `apps/cli/src/cli.ts`,
+`apps/cli/src/json.ts`, the three test files, and the documents
+(`docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`,
+`packages/core/src/project/README.md`, the viewer's command list and the
+generated `site/docs.html`). Reviewed against `spec.md`, `architecture.md`,
+`plan.md`, `plan-audit.md` and `docs/ENGINEERING.md`. `pnpm verify` exits 0
+with 2,480 tests.
+
+Not in scope: the scanner directives and other uncommitted changes this
+worktree carries from the main checkout, which belong to an earlier run.
+
+Pass 1: each criterion AC-1 to AC-21 was followed to its code and delivers
+it, with the exceptions in the table. The claims of the guide's new section
+were each checked against the code and hold.
+
+This is the second visit. The first found eight Important findings (R-1 to
+R-8) and returned the work. Eleven tests were added and the code changed;
+the whole diff was read again, with what changed since:
+`packages/core/src/orchestrator/worktree.ts` (`runGit`, `gitWrite`,
+`removeScratchWorktree`, the NUL escape), `packages/core/src/work/work.ts`
+(`MAX_WORK_LISTED`), `packages/core/src/project/landing.ts` and
+`apps/cli/src/commands/land.ts`. `pnpm verify` exits 0 with 2,491 tests.
+
+This is now the third visit. The second found one Important finding
+(R-15). Three tests were added and one function exported; the diff since the
+second visit was read (`apps/cli/src/commands/land.ts`, one word; the two
+test files), and the whole of `landing.ts` and `land.ts` once more.
+`pnpm verify` exits 0 with 2,494 tests.
+
+## Findings
+
+R-1 to R-8 were raised on the first visit and are closed; each row says what
+was checked on this one.
+
+| ID   | Severity                      | Where                                                                                                            | Problem                                                                                                                                                                                                                                                                                                                                                   | Recommendation                                                                                 |
+| ---- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| R-1  | Minor (was Important; closed) | `packages/core/src/project/landing.ts:307`                                                                       | A judgement that passed whose commit cannot be read now throws; no result says `landed` without a branch.                                                                                                                                                                                                                                                 | None.                                                                                          |
+| R-2  | Minor (was Important; closed) | `packages/core/src/orchestrator/worktree.ts:498`                                                                 | `removeScratchWorktree` catches the failure of the delete, answers whether the folder is gone, and no longer throws; the landing returns `leftover` beside its result and the command prints it. See R-15 for its test.                                                                                                                                   | None.                                                                                          |
+| R-3  | Minor (was Important; closed) | `packages/core/src/orchestrator/worktree.ts:76`                                                                  | One `runGit` holds the rules; `gitHere` and `gitWrite` call it. The safety tests of `worktree_safety.test.ts` pass unchanged.                                                                                                                                                                                                                             | None.                                                                                          |
+| R-4  | Minor (was Important; closed) | `apps/cli/src/commands/land.ts:106`                                                                              | The command reads the queue with `MAX_WORK_LISTED`, exported from `work.ts`; no second 500.                                                                                                                                                                                                                                                               | None.                                                                                          |
+| R-5  | Minor (was Important; closed) | `packages/core/src/project/landing.ts:43`, `:57`                                                                 | The two tuples are no longer exported.                                                                                                                                                                                                                                                                                                                    | None.                                                                                          |
+| R-6  | Minor (was Important; closed) | `packages/core/src/project/landing.ts:86`                                                                        | `INSTANT_TO_SECONDS_CHARS` and `MAX_NAMED_FILES` name the two numbers.                                                                                                                                                                                                                                                                                    | None.                                                                                          |
+| R-7  | Minor (was Important; closed) | `packages/core/src/project/landing.test.ts`, `apps/cli/src/cli_land.test.ts`                                     | Eleven tests were added, one for each behaviour listed. For each, a change that fails it was named: dropping the `commandRunner()` check, the `changedFromRef` refusal, the throw on a failed merge, either usage check, the `onJudged` line, the `· ` mark, or the queue's branches.                                                                     | None.                                                                                          |
+| R-8  | Minor (was Important; closed) | `packages/core/src/orchestrator/worktree.ts:449`                                                                 | The escape is written; the file holds no NUL byte.                                                                                                                                                                                                                                                                                                        | None.                                                                                          |
+| R-9  | Minor                         | `packages/core/src/project/landing.ts:265`                                                                       | When the preparing command fails, what it printed is dropped.                                                                                                                                                                                                                                                                                             | Left; the guide now says to run it by hand.                                                    |
+| R-10 | Minor                         | `packages/core/src/project/landing.ts:272`                                                                       | The candidates are merged once to find conflicts and again for the first judgement.                                                                                                                                                                                                                                                                       | Leave.                                                                                         |
+| R-11 | Minor                         | `apps/cli/src/commands/land.ts:131`                                                                              | Exit code 1 for a candidate left out is also the code of an error.                                                                                                                                                                                                                                                                                        | Leave; the guide says so.                                                                      |
+| R-12 | Minor                         | `packages/core/src/project/landing.ts:135`                                                                       | A candidate with no shared history is refused with words that say it changes the gates.                                                                                                                                                                                                                                                                   | Leave.                                                                                         |
+| R-13 | Minor                         | `packages/core/src/project/landing_plan.ts:9`                                                                    | The limit on judgements is reported, not enforced, since the search cannot reach it.                                                                                                                                                                                                                                                                      | Leave.                                                                                         |
+| R-14 | Minor                         | `packages/core/src/project/landing.test.ts`                                                                      | The tests' own git prints line-ending warnings on Windows.                                                                                                                                                                                                                                                                                                | Leave.                                                                                         |
+| R-15 | Minor (was Important; closed) | `apps/cli/src/commands/land.ts:51`, `apps/cli/src/cli_land.test.ts`, `packages/core/src/project/landing.test.ts` | `landingLines` is exported, as `ciSummary` is beside it, and two tests hold what it writes with and without a folder left behind; a third holds what `removeScratchWorktree` answers for a folder already gone. Removing the line fails the first. What stays untested is said in `tests.md`: the delete itself failing, and so the landing's `leftover`. | None.                                                                                          |
+| R-16 | Minor                         | `packages/core/src/project/landing.ts:331`                                                                       | `removeScratchWorktree` is called in two places, once where the landing throws and once where it returns.                                                                                                                                                                                                                                                 | Leave: a `finally` cannot hand its answer to the result without a variable the linter rejects. |
+
+## Verdict
+
+approve: no Critical or Important finding is open; the nine Important findings of the first two visits are fixed and were checked in the code, and seven Minor ones are noted.

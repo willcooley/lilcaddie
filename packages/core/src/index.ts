@@ -50,6 +50,7 @@ export * from './profile/app_context.js';
 export * from './profile/describe.js';
 export * from './profile/profile.js';
 export * from './project/ci.js';
+export * from './project/landing.js';
 export * from './project/custom_gates.js';
 export * from './project/gate_test.js';
 export * from './project/locate.js';

@@ -471,6 +471,20 @@ the fingerprint then covers outputs and artifacts only. That errs toward
 halting: a loop that changes files but records no output will look like no
 progress. Use git, or have phases record an output.
 
+**Finished branches are landed together, by a person.** `lilcaddie land`
+(`packages/core/src/project/landing.ts`) combines branches that finished
+work came back on in a detached scratch worktree of the base, judges the
+combination with one loop's repository-only gates (`judgeFolder`, the
+evaluation `lilcaddie ci` uses, with the gates of the person's own trusted
+checkout, refused unless they are the base's and no candidate changes
+them), and splits a combination that fails in halves to find which
+candidate the failure follows (`holdingCandidates`, at most `2N - 1`
+judgements for `N` candidates, 12 at most). The only ref it writes is a new
+branch `landing/<time>` at the commit whose judgement passed; the base and
+the candidates are never moved, and the scratch worktree is removed on
+every path the process survives. BUILT; it has landed test repositories
+only, and a landing is not kept in the ledger.
+
 **A stale decision is refused.** Choosing a route takes time — a condition may
 run a command. If the cursor moves in the meantime, the decision is discarded
 with `E_CURSOR_CONFLICT` instead of starting a loop on facts that no longer
