@@ -206,6 +206,18 @@ describe('what a run that had a record of its own leaves when it ends', () => {
     expect(docker.said).toEqual([]);
   });
 
+  it('removes a record that has a database and no run, and says its notes go with it', async () => {
+    const docker = sandbox({
+      status: {out: JSON.stringify({run: null, pendingDecisions: []})},
+    });
+
+    const left = await take(docker);
+
+    expect(left).toMatchObject({bundle: null, waits: null, removed: true});
+    expect(removals(docker)).toHaveLength(1);
+    expect(docker.said.join(' ')).toMatch(/no run was started/);
+  });
+
   it('keeps the record, and says why, when the sandbox could not write the bundle', async () => {
     const run = await aRun('completed');
     const docker = sandbox({

@@ -819,6 +819,19 @@ export function sandboxRunOf(printed: string): SandboxRun | null {
   };
 }
 
+/** Whether what `lilcaddie status --json` printed there says the record has no run on it. */
+export function sandboxHasNoRun(printed: string): boolean {
+  let json: unknown;
+  try {
+    json = JSON.parse(printed);
+  } catch {
+    // Not a status: it says nothing about the record.
+    return false;
+  }
+  const parsed = waitingSchema.safeParse(json);
+  return parsed.success && parsed.data.run === null;
+}
+
 export function sandboxWaiting(printed: string): string[] {
   let json: unknown;
   try {

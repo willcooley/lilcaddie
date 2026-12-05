@@ -15,6 +15,7 @@ export const MAX_QUEUE_PIECES = 12;
 export const DEFAULT_QUEUE_AT_ONCE = 1;
 export const MAX_QUEUE_AT_ONCE = 4;
 const MAX_LOOKED_AT = 100;
+const MAX_QUEUE_BRANCHES = 9;
 const MAX_PROBLEM_CHARS = 300;
 
 export interface QueuePiece {
@@ -28,6 +29,7 @@ export const QUEUE_OUTCOMES = [
   'done',
   'given-back',
   'no-loop',
+  'no-room',
   'taken',
   'waits',
 ] as const;
@@ -57,6 +59,8 @@ export interface QueueDriveOptions {
   readonly drive: (piece: QueuePiece) => Promise<QueueDriven>;
   /** The run of a piece that stopped on a record of its own and still waits for a person: such a piece is not taken again. */
   readonly waitsOn?: ((id: WorkId) => RunId | null) | undefined;
+  /** Whether the repository already has a branch of this name: a piece driven again is given a branch beside its first. */
+  readonly hasBranch?: ((branch: string) => boolean) | undefined;
   readonly onTake?: ((piece: QueuePiece) => void) | undefined;
   readonly onResult?: ((result: QueueResult) => void) | undefined;
 }
@@ -91,8 +95,17 @@ export function queueAtOnce(atOnce: number | undefined): number {
   return count;
 }
 
-export function queueBranch(id: WorkId): string {
-  return `sandbox/${id}`;
+export function queueBranch(
+  id: WorkId,
+  taken: (branch: string) => boolean = () => false
+): string {
+  const first = `sandbox/${id}`;
+  if (!taken(first)) return first;
+  for (let beside = 2; beside <= MAX_QUEUE_BRANCHES; beside++) {
+    const name = `${first}-${beside}`;
+    if (!taken(name)) return name;
+  }
+  return first;
 }
 
 export async function driveQueue(
@@ -116,12 +129,18 @@ export async function driveQueue(
 
   let driven = 0;
   let looked = 0;
-  const take = (): QueuePiece | null => {
+  const take = (others: boolean): QueuePiece | null => {
     while (looked < MAX_LOOKED_AT && driven < pieces) {
-      looked += 1;
       const item = ready()[0];
       if (item === undefined) return null;
+      const room = withEngine(engine => engine.claimRoom());
+      if (room === 0 && others) return null;
+      looked += 1;
       seen.add(item.id);
+      if (room === 0) {
+        tell({id: item.id, goal: item.goal, outcome: 'no-room', branch: null});
+        return null;
+      }
       if ((options.waitsOn?.(item.id) ?? null) !== null) {
         tell({id: item.id, goal: item.goal, outcome: 'waits', branch: null});
         continue;
@@ -144,7 +163,7 @@ export async function driveQueue(
         id: item.id,
         goal: item.goal,
         loop,
-        branch: queueBranch(item.id),
+        branch: queueBranch(item.id, options.hasBranch),
       };
       options.onTake?.(piece);
       return piece;
@@ -210,7 +229,7 @@ export async function driveQueue(
   try {
     for (;;) {
       while (flying.size < atOnce) {
-        const piece = take();
+        const piece = take(flying.size > 0);
         if (piece === null) break;
         const flight = driveOne(piece).finally(() => {
           flying.delete(flight);

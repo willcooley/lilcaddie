@@ -85,6 +85,7 @@ import {
   MAX_CLAIMED,
   acceptWork,
   addWork,
+  claimRoom,
   claimWork,
   closeWork,
   getWork,
@@ -536,6 +537,10 @@ export class Engine {
       });
       return getWork(tx, id);
     });
+  }
+
+  claimRoom(): number {
+    return claimRoom(this.ctx.store.db, this.ctx.maxClaimed);
   }
 
   checkoutHolder(): CheckoutClaim | null {

@@ -11,6 +11,7 @@ import {
   keepSandboxBundle,
   sandboxBundleArgs,
   sandboxBundleDirectory,
+  sandboxHasNoRun,
   sandboxRunArgs,
   sandboxRunOf,
   sandboxRunStateVolume,
@@ -185,6 +186,22 @@ describe('sandboxRunOf', () => {
     expect(sandboxRunOf(forged)).toBeNull();
     expect(sandboxRunOf('not json')).toBeNull();
     expect(sandboxRunOf('{}')).toBeNull();
+  });
+});
+
+describe('sandboxHasNoRun', () => {
+  it('is true only of a status that says the record has no run', () => {
+    const none = JSON.stringify({run: null, pendingDecisions: []});
+    const one = JSON.stringify({
+      run: {id: newId('run'), loop: 'quick', status: 'active', reason: null},
+      pendingDecisions: [],
+    });
+
+    expect(sandboxHasNoRun(none)).toBe(true);
+    expect(sandboxHasNoRun(one)).toBe(false);
+    expect(sandboxHasNoRun('not json')).toBe(false);
+    expect(sandboxHasNoRun('{}')).toBe(false);
+    expect(sandboxHasNoRun('')).toBe(false);
   });
 });
 

@@ -29,6 +29,7 @@ import {
   type QueueDriven,
   type QueuePiece,
   type QueueOutcome,
+  type QueueResult,
   type RepositoryCopy,
   type RunBundle,
   type TakenBranch,
@@ -75,6 +76,7 @@ import {
   sandboxCopyDirectory,
   sandboxSnapshotCommand,
   sandboxBundleArgs,
+  sandboxHasNoRun,
   sandboxRunOf,
   sandboxRunStateVolume,
   sandboxWaiting,
@@ -580,10 +582,15 @@ async function runSupervised(
   return withEgress(program, options.image, supervision.allowHosts, tag, run);
 }
 
-function sayTaken(io: CliIo, copy: RepositoryCopy, taken: TakenBranch): void {
+function sayTaken(
+  io: CliIo,
+  copy: RepositoryCopy,
+  taken: TakenBranch,
+  advanced = false
+): void {
   const base = copy.start.slice(0, 12);
   io.err(
-    `lilcaddie: the run’s work is on the new branch ${taken.branch}: ${taken.commits} commit(s), ${taken.files.length}${taken.more ? ' or more' : ''} file(s) changed. Nothing else here was changed: not your files, your branch or your git settings.`
+    `lilcaddie: the run’s work is on ${advanced ? `the branch ${taken.branch}, which it went on from` : `the new branch ${taken.branch}`}: ${taken.commits} ${advanced ? 'more ' : ''}commit(s), ${taken.files.length}${taken.more ? ' or more' : ''} file(s) changed. Nothing else here was changed: not your files, your branch or your git settings.`
   );
   io.err(`  Read it:  git log -p ${base}..${taken.branch}`);
   io.err(`  Take it:  git merge ${taken.branch}`);
@@ -625,7 +632,7 @@ interface CopyRecord {
   readonly kept?: {readonly run: KeptRun; readonly head: string} | undefined;
 }
 
-interface CopyRun {
+export interface CopyRun {
   readonly code: number;
   /** The run's record, where it had one of its own and it was brought back. */
   readonly bundle: RunBundle | null;
@@ -657,7 +664,14 @@ export async function takeOwnRecord(
   try {
     const asked = await quietly(sandboxWaitingArgs(onCopy));
     run = asked.code === EXIT_OK ? sandboxRunOf(asked.out) : null;
-    empty = asked.code === EXIT_OK && asked.out.trim() === '';
+    empty =
+      asked.code === EXIT_OK &&
+      (asked.out.trim() === '' || sandboxHasNoRun(asked.out));
+    if (empty && asked.out.trim() !== '') {
+      io.err(
+        'lilcaddie: no run was started on this run’s own record, so the record is removed, with any note written to it.'
+      );
+    }
     if (asked.code !== EXIT_OK) {
       io.err(
         `lilcaddie: the run’s own record could not be asked where its run stands: ${firstLine(asked.err.trim() || `exit ${asked.code}`, 300)}`
@@ -750,7 +764,7 @@ function keepRun(
 }
 
 /** Records on this machine that a run done on a record of its own was shown, where the record is kept here. */
-function importOwnRecord(
+export function importOwnRecord(
   io: Pick<CliIo, 'err' | 'trustsDefinitions'>,
   root: string,
   bundle: RunBundle,
@@ -793,9 +807,49 @@ function importOwnRecord(
   }
 }
 
+function warnOfOpenNetwork(
+  io: Pick<CliIo, 'err'>,
+  options: Pick<SandboxRunOptions, 'network'>
+): void {
+  if (options.network === undefined || options.network === 'bridge') {
+    io.err(
+      'lilcaddie: this run’s network is open. With nobody watching, the agent can reach the internet, your local network and this machine’s own services, and can send what is in the copy, and any key passed in, anywhere. `--network allow` lets it reach only the hosts its harness calls.'
+    );
+  }
+}
+
+/** Notes a kept run that was driven on and has ended. Its piece of work is marked done only where the run's work came back too. */
+export function settleDrivenOn(
+  io: Pick<CliIo, 'err' | 'trustsDefinitions'>,
+  root: string,
+  went: CopyRun,
+  work: WorkId | null
+): void {
+  if (went.bundle === null || went.kept !== null) return;
+  const back = went.code === EXIT_OK;
+  importOwnRecord(io, root, went.bundle, back ? work : null);
+  if (!back && work !== null && went.bundle.run.status === 'completed') {
+    io.err(
+      `lilcaddie: ${work} is not marked done: the run completed, and its driving did not end well or its work was not brought back. Once its work is on a branch, close it yourself: lilcaddie work done ${work}`
+    );
+  }
+}
+
+/** Refuses, before anything is started, a branch name the repository already has: a run's work comes back as a new branch. */
+export function assertBranchFree(root: string, branch: string): void {
+  if (branchHead(root, branch) === null) return;
+  throw new LilCaddieError(
+    `Nothing was started: there is already a branch called ${branch}, and the run’s work comes back as a new one.`,
+    {
+      code: 'E_INVALID_INPUT',
+      hint: 'Name another with --branch, or delete that one first.',
+    }
+  );
+}
+
 const MAX_BRANCHES_BESIDE = 9;
 
-function bringBack(
+export function bringBack(
   root: string,
   copy: RepositoryCopy,
   branch: string,
@@ -814,7 +868,7 @@ function bringBack(
 }
 
 // A kept run always has a branch, so that there is a commit to approve and to go on from: one is made at the commit it started from where it committed nothing.
-function branchKeptWith(
+export function branchKeptWith(
   root: string,
   copy: RepositoryCopy,
   branch: string,
@@ -827,6 +881,7 @@ function branchKeptWith(
   if (made === null) {
     throw new LilCaddieError('there is no branch to keep it with.', {
       code: 'E_INVARIANT',
+      hint: `This is a fault in lilcaddie, not in what you typed. Make the branch yourself, at the commit the run started from: git branch ${branch} ${copy.start}`,
     });
   }
   return made.branch;
@@ -865,6 +920,7 @@ async function runOnCopy(
     root,
     egress: checkedEgress(options),
   });
+  if (kept === undefined) assertBranchFree(root, branch);
   const copy = copyRepository(
     root,
     directory,
@@ -939,7 +995,12 @@ async function runOnCopy(
             : `lilcaddie: the run committed nothing more, so the branch ${branch} is where it was.`
         );
       } else {
-        sayTaken(io, copy, taken);
+        sayTaken(
+          io,
+          copy,
+          taken,
+          kept !== undefined && taken.branch === branch
+        );
       }
     } catch (error) {
       held = true;
@@ -1072,10 +1133,20 @@ const QUEUE_SAID: Readonly<Record<QueueOutcome, string>> = {
     'its driving did not end in a completed run, and it is back in the queue',
   'no-loop':
     'it names no loop and none was given with --loop, so it was not taken',
+  'no-room':
+    'as many pieces of work are claimed as may be at once (work.maxClaimed in .lilcaddie/config.json), so it was not taken',
   taken: 'someone else holds it, so it was not taken',
   waits:
     'a run of it has stopped on a record of its own and waits for you (lilcaddie sandbox kept), so it was not taken again',
 };
+
+export function queueResultLine(result: QueueResult): string {
+  const mark = result.outcome === 'done' ? MARKS.pass : MARKS.none;
+  if (result.outcome === 'waits' && result.branch !== null) {
+    return `${mark} ${result.id}: its run stopped on a record of its own and waits for you (lilcaddie sandbox kept). Its work is on the branch ${result.branch}.`;
+  }
+  return `${mark} ${result.id}: ${QUEUE_SAID[result.outcome]}.${result.branch === null || result.outcome === 'taken' ? '' : ` Its branch, if it committed anything: ${result.branch}.`}`;
+}
 
 function queueSettings(
   args: Parsed,
@@ -1151,15 +1222,14 @@ async function runFromQueue(
     },
     drive: drivePiece,
     waitsOn: id => keptRuns(root).find(kept => kept.work === id)?.run ?? null,
+    hasBranch: name => branchHead(root, name) !== null,
     onTake: piece => {
       io.err(
         `lilcaddie: took ${piece.id} from the queue (${piece.loop}): ${firstLine(piece.goal, 200)}`
       );
     },
     onResult: result => {
-      io.out(
-        `${result.outcome === 'done' ? MARKS.pass : MARKS.none} ${result.id}: ${QUEUE_SAID[result.outcome]}.${result.branch === null || result.outcome === 'taken' || result.outcome === 'waits' ? '' : ` Its branch, if it committed anything: ${result.branch}.`}`
-      );
+      io.out(queueResultLine(result));
     },
   });
   const done = queue.results.filter(one => one.outcome === 'done').length;
@@ -1360,29 +1430,51 @@ async function stopHelpersIfAny(root: string | null): Promise<number> {
   }
 }
 
-/** A kept run that can be answered or driven on now: its record is there, nothing has it open, and its branch is there. */
-async function keptToAnswer(
-  root: string,
-  run: RunId,
-  program: string
-): Promise<{readonly kept: KeptRun; readonly head: string}> {
-  const kept = keptRun(root, run);
-  const quietly = (dockerArgs: readonly string[]): Promise<DockerEnded> =>
-    dockerQuietly(dockerArgs, 'collect', '', undefined, program);
-  const there = await quietly([
+export type AskDockerQuietly = (
+  dockerArgs: readonly string[]
+) => Promise<DockerEnded>;
+
+export type RecordThere =
+  | {readonly there: true}
+  | {readonly there: false; readonly gone: boolean; readonly said: string};
+
+const NO_SUCH_VOLUME = /no such volume/i;
+
+/** Whether Docker has this record, asked of the volume itself: `gone` only where Docker says there is no such volume. */
+export async function recordThere(
+  quietly: AskDockerQuietly,
+  volume: string
+): Promise<RecordThere> {
+  const asked = await quietly([
     'volume',
     'inspect',
     '--format',
     '{{.Name}}',
-    kept.volume,
+    volume,
   ]);
-  if (there.code !== EXIT_OK) {
-    const gone = /no such volume/i.test(there.err);
+  if (asked.code === EXIT_OK) return {there: true};
+  return {
+    there: false,
+    gone: NO_SUCH_VOLUME.test(asked.err),
+    said: firstLine(asked.err.trim() || `exit ${asked.code}`, 300),
+  };
+}
+
+/** A kept run that can be answered or driven on now: its record is there, nothing has it open, and its branch is there. */
+export async function keptToAnswer(
+  root: string,
+  run: RunId,
+  quietly: AskDockerQuietly
+): Promise<{readonly kept: KeptRun; readonly head: string}> {
+  const kept = keptRun(root, run);
+  const there = await recordThere(quietly, kept.volume);
+  if (!there.there) {
+    const {gone} = there;
     if (gone) forgetKeptRun(root, run);
     throw new LilCaddieError(
       gone
         ? `The record of run ${run} is gone: the Docker volume ${kept.volume} was removed. It is no longer listed as kept.`
-        : `Docker could not be asked for the record of run ${run}: ${firstLine(there.err.trim() || `exit ${there.code}`, 300)}`,
+        : `Docker could not be asked for the record of run ${run}: ${there.said}`,
       {
         code: 'E_NOT_FOUND',
         hint: gone
@@ -1430,7 +1522,9 @@ async function answerKeptRun(
     },
   };
   const {root} = request;
-  const {kept, head} = await keptToAnswer(root, asked.run, 'docker');
+  const {kept, head} = await keptToAnswer(root, asked.run, dockerArgs =>
+    dockerQuietly(dockerArgs, 'collect')
+  );
   const image = await builtImage('docker', request.image);
   const directory = sandboxCopyDirectory(root, `kept-${stamp()}`);
   copyRepository(root, directory, {at: head});
@@ -2051,8 +2145,10 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         const target = await keptToAnswer(
           options.root,
           parseId('run', keptId),
-          program
+          dockerArgs =>
+            dockerQuietly(dockerArgs, 'collect', '', undefined, program)
         );
+        warnOfOpenNetwork(io, options);
         io.err(
           `lilcaddie: driving run ${target.kept.run} of "${target.kept.loop}" on with ${drivenBy(settings)}, for ${settings.rounds} round(s) at most.`
         );
@@ -2065,9 +2161,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
           {changes: false, include: each(args, 'include')},
           {own: true, kept: {run: target.kept, head: target.head}}
         );
-        if (went.bundle !== null && went.kept === null) {
-          importOwnRecord(io, options.root, went.bundle, target.kept.work);
-        }
+        settleDrivenOn(io, options.root, went, target.kept.work);
         return went.code;
       }
       if (askedOwnRecord && !queue.fromQueue && settings.loop === undefined) {
@@ -2086,11 +2180,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
           ? `lilcaddie: driving up to ${queue.pieces} piece(s) of accepted work from the queue with ${drivenBy(settings)}, each for ${settings.rounds} round(s) at most${queue.atOnce > 1 ? `, ${queue.atOnce} at once, each in a container of its own with the memory, processes and processors one run may use` : ''}.`
           : `lilcaddie: driving ${settings.loop === undefined ? 'the active run' : `a new run of "${settings.loop}"`} with ${drivenBy(settings)}, for ${settings.rounds} round(s) at most.`
       );
-      if (options.network === undefined || options.network === 'bridge') {
-        io.err(
-          'lilcaddie: this run’s network is open. With nobody watching, the agent can reach the internet, your local network and this machine’s own services, and can send what is in the copy, and any key passed in, anywhere. `--network allow` lets it reach only the hosts its harness calls.'
-        );
-      }
+      warnOfOpenNetwork(io, options);
       const bring = {
         changes: args.values['committed-only'] !== true,
         include: each(args, 'include'),

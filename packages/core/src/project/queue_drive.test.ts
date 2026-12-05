@@ -393,3 +393,49 @@ describe('a piece whose run waits on a record of its own', () => {
     expect(statusOf(waiting)).toMatchObject({status: 'open', claimedBy: null});
   });
 });
+
+describe('the limit on work claimed at once', () => {
+  it('has a piece wait for room while others are driven, and takes it once one ends', async () => {
+    writeFixture(root, '.lilcaddie/config.json', {work: {maxClaimed: 1}});
+    add('Fix the retry test', {loop: 'quick'});
+    add('Rename the helper', {loop: 'quick'});
+
+    const {told} = await drive(() => true, {atOnce: 2});
+
+    expect(told.map(one => one.outcome)).toEqual(['done', 'done']);
+  });
+
+  it('says there is no room, and takes nothing, where others hold as many as may be', async () => {
+    writeFixture(root, '.lilcaddie/config.json', {work: {maxClaimed: 1}});
+    const held = add('Held by someone', {loop: 'quick'});
+    withEngine(engine => engine.claimWork(held, 'someone else', 30));
+    const id = add('Fix the retry test', {loop: 'quick'});
+
+    const {taken, told} = await drive(() => true);
+
+    expect(taken).toEqual([]);
+    expect(told).toEqual([
+      {id, goal: 'Fix the retry test', outcome: 'no-room', branch: null},
+    ]);
+  });
+});
+
+describe('the branch of a piece driven again', () => {
+  it('is one beside its first, where the repository still has the first', async () => {
+    const id = add('Fix the retry test', {loop: 'quick'});
+    const taken: QueuePiece[] = [];
+
+    await driveQueue({
+      by: 'the driver',
+      withEngine,
+      hasBranch: name => name === `sandbox/${id}`,
+      drive: piece => {
+        taken.push(piece);
+        return Promise.resolve({completed: true, bundle: null});
+      },
+    });
+
+    expect(taken.map(piece => piece.branch)).toEqual([`sandbox/${id}-2`]);
+    expect(statusOf(id)?.note).toContain(`sandbox/${id}-2`);
+  });
+});

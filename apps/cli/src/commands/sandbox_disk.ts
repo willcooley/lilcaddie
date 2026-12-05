@@ -6,6 +6,7 @@ import {
   DOCKER_NETWORKS_ARGS,
   DOCKER_USAGE_ARGS,
   forgetKeptRun,
+  forgetKeptVolume,
   keptRuns,
   keptVolumes,
   SANDBOX_USAGE_WARN_BYTES,
@@ -18,7 +19,9 @@ import {
   sandboxUsageTotal,
   shownBytes,
   type ClearStep,
+  type ClearOutcome,
   type DockerUsage,
+  type KeptRun,
   type SandboxUsageItem,
 } from '@lilcaddie/harness';
 import {LilCaddieError, nowIso, oneLine} from '@lilcaddie/shared';
@@ -33,7 +36,12 @@ import {
   type Parsed,
 } from '../command.js';
 import {printJson, wantsJson} from '../json.js';
-import {dockerProgram, dockerQuietly, type DockerEnded} from './sandbox.js';
+import {
+  dockerProgram,
+  dockerQuietly,
+  recordThere,
+  type DockerEnded,
+} from './sandbox.js';
 
 const HOUR_MS = 3_600_000;
 const KEPT_VOLUMES_ARGS: readonly string[] = [
@@ -138,6 +146,51 @@ function clearOptions(args: Parsed): string[] {
   ];
 }
 
+export interface KeptThere {
+  readonly kept: readonly KeptRun[];
+  /** The record volumes Docker listed, and whether a container has each open. */
+  readonly volumes: ReadonlyMap<string, boolean>;
+}
+
+/** The runs noted as kept whose records Docker still has. One is forgotten only where Docker, asked for its volume by name, says there is none. */
+export async function keptStillThere(
+  root: string,
+  docker: AskDocker
+): Promise<KeptThere> {
+  const noted = keptRuns(root);
+  const listed =
+    noted.length === 0 ? '' : await dockerSays(docker, KEPT_VOLUMES_ARGS);
+  const volumes = new Map(
+    listed
+      .split('\n')
+      .map(line => line.trim().split(/\s+/))
+      .map(([name, links]) => [name ?? '', links !== '0'])
+  );
+  const kept: KeptRun[] = [];
+  for (const one of noted) {
+    if (!volumes.has(one.volume)) {
+      const there = await recordThere(docker, one.volume);
+      if (!there.there && there.gone) {
+        forgetKeptRun(root, one.run);
+        continue;
+      }
+    }
+    kept.push(one);
+  }
+  return {kept, volumes};
+}
+
+/** The Docker volumes a clearing removed: a run noted as waiting on one of them waits no more. */
+export function removedVolumes(outcomes: readonly ClearOutcome[]): string[] {
+  return outcomes.flatMap(({step, problem}) => {
+    if (problem !== null || !('docker' in step.action)) return [];
+    const [what, how, name] = step.action.docker;
+    return what === 'volume' && how === 'rm' && name !== undefined
+      ? [name]
+      : [];
+  });
+}
+
 export const SANDBOX_DISK_COMMANDS: Readonly<Record<string, Command>> = {
   'sandbox usage': {
     usage: 'lilcaddie sandbox usage [--docker <program>]',
@@ -190,26 +243,9 @@ export const SANDBOX_DISK_COMMANDS: Readonly<Record<string, Command>> = {
     run: async ({io, args}) => {
       const root = findProjectRoot(io.cwd);
       const program = dockerProgram(args);
-      const noted = keptRuns(root);
-      const listed =
-        noted.length === 0
-          ? ''
-          : await dockerSays(
-              dockerArgs =>
-                dockerQuietly(dockerArgs, 'collect', '', undefined, program),
-              KEPT_VOLUMES_ARGS
-            );
-      const volumes = new Map(
-        listed
-          .split('\n')
-          .map(line => line.trim().split(/\s+/))
-          .map(([name, links]) => [name ?? '', links !== '0'])
+      const {kept, volumes} = await keptStillThere(root, dockerArgs =>
+        dockerQuietly(dockerArgs, 'collect', '', undefined, program)
       );
-      const kept = noted.filter(one => {
-        if (volumes.has(one.volume)) return true;
-        forgetKeptRun(root, one.run);
-        return false;
-      });
       if (wantsJson(args)) {
         printJson(io, 'sandbox-kept', {
           kept: kept.map(one => ({
@@ -310,6 +346,7 @@ export const SANDBOX_DISK_COMMANDS: Readonly<Record<string, Command>> = {
       const outcomes = await runClearPlan(plan, dockerArgs =>
         dockerQuietly(dockerArgs, 'collect', '', undefined, program)
       );
+      for (const volume of removedVolumes(outcomes)) forgetKeptVolume(volume);
       const failed = outcomes.filter(outcome => outcome.problem !== null);
       for (const outcome of failed) {
         io.err(
