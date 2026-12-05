@@ -231,6 +231,12 @@ describe('lilcaddie run', () => {
     ],
     [['run', '--from-queue', '--branch', 'mine'], /a branch of its own/],
     [['run', '--from-queue', '--pieces', '13'], /not a number of pieces/],
+    [['run', '--at-once', '2', '--loop', 'notes'], /--at-once says how many/],
+    [
+      ['run', '--from-queue', '--at-once', '5'],
+      /not a number of pieces to drive at once/,
+    ],
+    [['run', '--own-record'], /an empty record has no active run to drive/],
     [
       ['run', '--waits', '1', '--wait-minutes', '60', '--loop', 'notes'],
       /the wait would end the run/,

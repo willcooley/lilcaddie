@@ -14,7 +14,6 @@ import {
 export const SANDBOX_RUN_PREFIX = 'lilcaddie-run-';
 export const SANDBOX_PROXY_PREFIX = 'lilcaddie-proxy-';
 export const SANDBOX_EGRESS_PREFIX = 'lilcaddie-egress-';
-const STATE_VOLUME_PREFIX = 'lilcaddie-state-';
 const IMAGE_REPOSITORY = 'lilcaddie-sandbox';
 const SANDBOX_LABEL = /(?:^|,)lilcaddie\.sandbox=(run|egress|helper)(?:,|$)/;
 
@@ -31,6 +30,7 @@ export const SANDBOX_USAGE_KINDS = [
   'build-cache',
   'login',
   'record',
+  'run-record',
   'run',
   'proxy',
   'helper',
@@ -186,6 +186,20 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+const STATE_VOLUME = /^lilcaddie-state-([0-9a-f]{16})(?:-(.+))?$/;
+
+interface StateVolume {
+  readonly repository: string;
+  readonly run: string | null;
+}
+
+/** A record volume's repository, and the run whose own record it is, if it is one run's. */
+function stateVolume(name: string): StateVolume | null {
+  const match = STATE_VOLUME.exec(name);
+  if (match?.[1] === undefined) return null;
+  return {repository: match[1], run: match[2] ?? null};
+}
+
 export interface SandboxCopy {
   readonly name: string;
   readonly directory: string;
@@ -274,7 +288,8 @@ function containerItem(
   const state = text(container['State']);
   const record = text(container['Mounts'])
     .split(',')
-    .find(mount => mount.startsWith(STATE_VOLUME_PREFIX));
+    .map(mount => stateVolume(mount))
+    .find(volume => volume !== null);
   return {
     kind: role === 'run' ? 'run' : role === 'egress' ? 'proxy' : 'helper',
     name,
@@ -286,7 +301,7 @@ function containerItem(
         : role === 'run'
           ? `a sandbox run, ${state}`
           : `a run’s proxy, ${state}`,
-    repository: record?.slice(STATE_VOLUME_PREFIX.length) ?? null,
+    repository: record?.repository ?? null,
     inUse: state === 'running',
     complete: true,
   };
@@ -326,19 +341,23 @@ export function sandboxUsage(input: SandboxUsageInput): SandboxUsageItem[] {
   for (const volume of input.docker.volumes) {
     const name = text(volume['Name']);
     const login = name === SANDBOX_HOME_VOLUME;
-    if (!login && !name.startsWith(STATE_VOLUME_PREFIX)) continue;
+    const record = login ? null : stateVolume(name);
+    if (!login && record === null) continue;
+    const ofRun = record !== null && record.run !== null;
     items.push({
       ...whole,
-      kind: login ? 'login' : 'record',
+      kind: login ? 'login' : ofRun ? 'run-record' : 'record',
       name,
       bytes: parseDockerSize(volume['Size']),
-      at: null,
+      at: ofRun ? parseSandboxStamp(name) : null,
       note: login
         ? 'the sandbox’s home: the harnesses’ logins and caches'
-        : name === here
-          ? 'this repository’s record'
-          : 'a repository’s record',
-      repository: login ? null : name.slice(STATE_VOLUME_PREFIX.length),
+        : ofRun
+          ? 'the record of one run that had a record of its own, kept because the run did not complete or its record was not brought back'
+          : name === here
+            ? 'this repository’s record'
+            : 'a repository’s record',
+      repository: record?.repository ?? null,
       inUse: text(volume['Links']) !== '0',
     });
   }
@@ -393,6 +412,9 @@ export interface ClearOptions {
   readonly buildCache: boolean;
   readonly stateOf: string | null;
   readonly now: string;
+  /** The records on which a run still waits for a person, by volume name, with the run. Kept unless `kept` says otherwise. */
+  readonly waiting?: ReadonlyMap<string, string> | undefined;
+  readonly kept?: boolean | undefined;
 }
 
 export type ClearAction =
@@ -418,6 +440,13 @@ function tagOf(name: string): string | null {
     if (name.startsWith(prefix)) return name.slice(prefix.length);
   }
   return null;
+}
+
+/** The closed network a run or its proxy is on, by the stamp their names share. */
+export function sandboxNetworkOf(container: string): string | null {
+  if (container.startsWith(SANDBOX_EGRESS_PREFIX)) return null;
+  const tag = tagOf(container);
+  return tag === null ? null : `${SANDBOX_EGRESS_PREFIX}${tag}`;
 }
 
 export function sandboxClearPlan(
@@ -498,6 +527,25 @@ export function sandboxClearPlan(
         what: `${item.name}: ${item.note}. Work in it that was not brought back is lost`,
         bytes: item.bytes,
         action: {directory: item.name},
+      });
+    }
+  }
+  for (const item of items) {
+    if (item.kind !== 'run-record') continue;
+    const waits = options.waiting?.get(item.name);
+    if (item.inUse) {
+      kept.push(`${item.name}: a container is using it.`);
+    } else if (waits !== undefined && options.kept !== true) {
+      kept.push(
+        `${item.name}: run ${waits} waits there for a person (lilcaddie status --kept ${waits}, in its repository). --kept removes such records too, once ${age}.`
+      );
+    } else if (!old(item.at)) {
+      kept.push(`${item.name}: ${item.note}, not ${age}.`);
+    } else {
+      steps.push({
+        what: `${item.name}: ${item.note}. What that run recorded is gone for good, but for its bundle if one was kept`,
+        bytes: item.bytes,
+        action: {docker: ['volume', 'rm', item.name]},
       });
     }
   }

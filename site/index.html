@@ -2953,6 +2953,13 @@ Recorded "done" evidence #1.
                   <td>Fixing something broken</td>
                 </tr>
                 <tr>
+                  <td><code>incident</code></td>
+                  <td>
+                    An outage, or a failure nobody can explain yet, from triage
+                    to a postmortem
+                  </td>
+                </tr>
+                <tr>
                   <td><code>migration</code></td>
                   <td>
                     Moving to another library, framework or version, behaviour
@@ -2989,6 +2996,41 @@ Recorded "done" evidence #1.
                   <td>
                     Making a loop's instructions or a skill better, one measured
                     change at a time
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>perf</code></td>
+                  <td>
+                    Making one algorithm faster, verified against a reference
+                    and timed against the original
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>spike</code></td>
+                  <td>
+                    Finding out whether new work can be done, and what it would
+                    cost, before building it
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>testing</code></td>
+                  <td>
+                    Making a test suite worth trusting: flaky tests fixed, the
+                    pyramid, real-world scenarios and an adversarial review
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>pr-sync</code></td>
+                  <td>
+                    A pull request with review comments and conflicts: synced
+                    with its base, each comment investigated and answered
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>quick</code></td>
+                  <td>
+                    A small change: at most ten files, and no dependency,
+                    migration, deployment or secret
                   </td>
                 </tr>
               </tbody>
@@ -3522,6 +3564,18 @@ lilcaddie run --loop change --goal "Fix the flaky retry test" --network allow</c
             each. Only a person starts it, it works only in the sandbox, and a
             driven round approves nothing: a run that needs you waits.
           </p>
+          <p>
+            It can take its work from the queue, one piece after another or
+            several at the same time. Runs that go side by side each get a
+            record of their own, so none waits on another; the record comes back
+            as a bundle and the work as a branch. A run that stops for you there
+            is kept: you read it, answer it and have it driven on by naming it,
+            and what you approve is its branch at one commit.
+          </p>
+          <pre><code>lilcaddie run --from-queue --at-once 3   # three pieces, each in a container of its own
+lilcaddie sandbox kept                   # the runs that wait for you, and the branch each is on
+lilcaddie approve --kept &lt;run-id&gt;       # answer one on its own record
+lilcaddie run --kept &lt;run-id&gt;           # drive it on from where it stopped</code></pre>
           <div class="callout">
             <p>
               Know before you rely on it: lilcaddie's server and record in the
@@ -4374,6 +4428,21 @@ lilcaddie route             # take it</code></pre>
                     >
                   </td>
                 </tr>
+                <tr data-tone="caution">
+                  <td>
+                    <code>incident</code>, <code>quick</code>,
+                    <code>spike</code>, <code>testing</code> and
+                    <code>pr-sync</code> flows, and the gates they add
+                  </td>
+                  <td>
+                    <span class="state-yes">Built</span>; each driven end to end
+                    in tests with stand-ins;
+                    <span class="state-no"
+                      >none run by a model, on a real incident, a real suite or
+                      a real pull request</span
+                    >
+                  </td>
+                </tr>
                 <tr data-tone="proceed">
                   <td>
                     Security phase in every flow; Semgrep, Trivy, Gitleaks
@@ -4458,6 +4527,38 @@ lilcaddie route             # take it</code></pre>
                     Built, tested, in the sandbox only;
                     <span class="state-no"
                       >only Claude Code has been driven by it</span
+                    >
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Runs side by side on records of their own
+                    (<code>--own-record</code>,
+                    <code>run --from-queue --at-once</code>)
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; two runs went
+                    at once in real containers, with a shell script as the
+                    agent;
+                    <span class="state-no"
+                      ><code>--at-once</code> itself has not been typed, and no
+                      harness has been run this way</span
+                    >
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    A run that stopped on a record of its own, read, answered
+                    and driven on (<code>--kept</code>,
+                    <code>sandbox kept</code>)
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; one run was
+                    kept, read, approved, driven on to completion and settled in
+                    real containers, with a shell script as the agent;
+                    <span class="state-no"
+                      ><code>abort --kept</code> has not been tried, nor any
+                      harness</span
                     >
                   </td>
                 </tr>

@@ -17,6 +17,7 @@ import {
   isDirectory,
   isInside,
   matchFiles,
+  readEnv,
   resolveProgram,
   tailLines,
   truncate,
@@ -63,6 +64,52 @@ const NOT_FOUND_EXIT_CODES: ReadonlySet<number> = new Set([127, 9009]);
 
 const WINDOWS_NOT_FOUND =
   'is not recognized as an internal or external command';
+
+const CMD_BUILTINS: ReadonlySet<string> = new Set(
+  'assoc break call cd chdir cls color copy date del dir echo endlocal erase exit for ftype goto if md mkdir mklink move path pause popd prompt pushd rd rem ren rename rmdir set setlocal shift start time title type ver verify vol'.split(
+    ' '
+  )
+);
+const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
+
+export interface ProgramSearch {
+  readonly cwd: string;
+  readonly searchPath: string;
+  readonly pathExt?: string | undefined;
+}
+
+/**
+ * Whether the program a command begins with is nowhere cmd.exe would look.
+ * cmd answers a missing program with exit 1 and a sentence in the system's
+ * language, so the sentence alone cannot tell "not there" from "failed".
+ * False whenever that cannot be told from the command's first word.
+ */
+export function windowsProgramMissing(
+  command: string,
+  search: ProgramSearch
+): boolean {
+  const name = /^\s*([\w.-]+)(?=\s|$)/.exec(command)?.[1];
+  if (name === undefined || CMD_BUILTINS.has(name.toLowerCase())) return false;
+  const suffixes = [
+    '',
+    ...(search.pathExt ?? DEFAULT_PATHEXT)
+      .split(';')
+      .filter(suffix => suffix !== ''),
+  ];
+  const directories = [
+    search.cwd,
+    ...search.searchPath.split(';').filter(directory => directory !== ''),
+  ];
+  return !directories.some(directory =>
+    suffixes.some(suffix => {
+      try {
+        return fs.statSync(path.join(directory, `${name}${suffix}`)).isFile();
+      } catch {
+        return false;
+      }
+    })
+  );
+}
 
 export function didRun(result: ExecResult): boolean {
   return (
@@ -302,6 +349,16 @@ export async function execCommandHere(
         finish(TIMEOUT_EXIT_CODE, timeoutNote);
       } else if (stopped) {
         finish(STOPPED_EXIT_CODE, STOPPED_NOTE);
+      } else if (
+        code === 1 &&
+        process.platform === 'win32' &&
+        windowsProgramMissing(command, {
+          cwd,
+          searchPath: readEnv('PATH') ?? '',
+          pathExt: readEnv('PATHEXT'),
+        })
+      ) {
+        finish(code, undefined, false);
       } else {
         finish(code ?? 1);
       }

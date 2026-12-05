@@ -1,5 +1,10 @@
 import {jsonAnswer, shown} from './lib/answers.mjs';
-import {couldNotStart, tail} from './lib/commands.mjs';
+import {
+  commandOf,
+  notJudged,
+  unreadable,
+  viewPullRequest,
+} from './lib/pull-request.mjs';
 import {notApplicable} from './lib/work.mjs';
 
 const VIEW =
@@ -13,45 +18,10 @@ const MAX_CHECKS_READ = 500;
 const MAX_CHECKS_NAMED = 10;
 const MAX_NAME_CHARS = 200;
 const MAX_LINK_CHARS = 200;
-const UNREADABLE_LINES = 15;
-const NO_PULL_REQUEST = /no pull requests? found/i;
 const NO_CHECKS = /no checks reported/i;
-const NOT_SIGNED_IN = /gh auth login|not logged in|authentication required/i;
 const PASSED = new Set(['pass']);
 const SKIPPED = new Set(['skipping']);
 const FAILED = new Set(['fail', 'cancel']);
-
-function commandOf(option, fallback) {
-  const given =
-    typeof option === 'object' && option !== null ? option.command : undefined;
-  return typeof given === 'string' && given.trim() !== ''
-    ? given.trim()
-    : fallback;
-}
-
-function programOf(command) {
-  return command.split(/\s+/)[0] ?? command;
-}
-
-function notJudged(message, evidence) {
-  return {pass: false, evaluated: false, message, evidence};
-}
-
-function unreadable(command, result) {
-  if (couldNotStart(result)) {
-    return notJudged(
-      `Could not judge the pull request: \`${programOf(command)}\` is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it; lilcaddie does not install tools.`
-    );
-  }
-  if (NOT_SIGNED_IN.test(result.output)) {
-    return notJudged(
-      `Could not judge the pull request: \`${programOf(command)}\` is not signed in to the code host. A person must sign in; tell the user.`
-    );
-  }
-  return notJudged(
-    `Could not judge the pull request: \`${command}\` gave an answer this gate cannot read (exit ${result.code}). Tell the user. It last printed:\n${tail(result.output, UNREADABLE_LINES)}`
-  );
-}
 
 function sleep(ms) {
   return new Promise(resolve => {
@@ -128,32 +98,9 @@ export default async (context, gate) => {
   const viewCommand = commandOf(options.view, VIEW);
   const checksCommand = commandOf(options.checks, CHECKS);
 
-  const viewed = await context.exec(viewCommand);
-  if (NO_PULL_REQUEST.test(viewed.output)) {
-    return {
-      pass: false,
-      message:
-        'This branch has no pull request. Push the branch and open one, if that is yours to do in this loop; otherwise tell the user it is waiting to be opened.',
-    };
-  }
-  const answer = jsonAnswer(viewed.output);
-  const found = answer.found ? answer.value : null;
-  if (
-    typeof found !== 'object' ||
-    found === null ||
-    Array.isArray(found) ||
-    typeof found.number !== 'number' ||
-    typeof found.url !== 'string' ||
-    typeof found.state !== 'string'
-  ) {
-    return unreadable(viewCommand, viewed);
-  }
-  const pullRequest = {
-    number: found.number,
-    url: shown(found.url, MAX_LINK_CHARS),
-    head: typeof found.headRefOid === 'string' ? found.headRefOid : null,
-  };
-  const called = `Pull request #${pullRequest.number} (${pullRequest.url})`;
+  const viewed = await viewPullRequest(context, viewCommand);
+  if (!viewed.ok) return viewed.outcome;
+  const {found, pullRequest, called} = viewed;
   if (found.state === 'MERGED') {
     return {
       pass: true,
@@ -215,7 +162,10 @@ export default async (context, gate) => {
       evidence,
     };
   }
-  if (found.reviewDecision === 'CHANGES_REQUESTED') {
+  if (
+    found.reviewDecision === 'CHANGES_REQUESTED' &&
+    options.changesRequested !== 'allow'
+  ) {
     return {
       pass: false,
       message: `A reviewer asked for changes on pull request #${pullRequest.number}. Read the review with \`gh pr view --comments\`, make the changes or answer each point, push, and advance again.`,
@@ -239,9 +189,13 @@ export default async (context, gate) => {
     read.list.length === 0
       ? 'no checks ran on it'
       : `${checks.counts.passed} check(s) passed${checks.counts.skipped > 0 ? ` and ${checks.counts.skipped} were skipped` : ''}`;
+  const reviewed =
+    found.reviewDecision === 'CHANGES_REQUESTED'
+      ? 'a reviewer who asked for changes has yet to look again'
+      : 'no reviewer asks for changes';
   return {
     pass: true,
-    message: `${called} is ready: ${ran}, no reviewer asks for changes, and it has no conflict.`,
+    message: `${called} is ready: ${ran}, ${reviewed}, and it has no conflict.`,
     evidence,
   };
 };

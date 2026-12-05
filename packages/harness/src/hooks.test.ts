@@ -3,7 +3,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, type ActivityRow, type Engine} from '@lilcaddie/core';
+import {
+  loadProject,
+  openProject,
+  type ActivityRow,
+  type Engine,
+} from '@lilcaddie/core';
 import {ENV, HARNESS_IDS} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -898,5 +903,67 @@ describe('hookConfig', () => {
         harness === 'claude'
       );
     }
+  });
+});
+
+describe('pre-tool, where the guard used to look away', () => {
+  it('lets a read tool read a file the phase protects', async () => {
+    await intoFixPhase();
+
+    const reply = await hook('opencode', 'pre-tool', {
+      tool_name: 'read',
+      tool_input: {filePath: 'test/login.test.ts'},
+    });
+
+    expect(reply.output).toBeNull();
+  });
+
+  it('still guards the session’s repository when the shell has walked out of it', async () => {
+    await intoFixPhase();
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    try {
+      const reply = await handleHook(
+        'claude',
+        'pre-tool',
+        JSON.stringify({
+          cwd: elsewhere,
+          tool_name: 'Write',
+          tool_input: {file_path: path.join(root, 'test', 'login.test.ts')},
+        }),
+        {cwd: root, sessionRoot: root}
+      );
+
+      expect(JSON.stringify(reply.output)).toContain(
+        'is protected during phase'
+      );
+    } finally {
+      fs.rmSync(elsewhere, {recursive: true, force: true});
+    }
+  });
+
+  it('refuses a write it could not check, and still lets a read through', async () => {
+    await intoFixPhase();
+    fs.writeFileSync(loadProject(root).storeFile, 'not a database');
+    const unchecked = (tool: string) =>
+      handleHook(
+        'claude',
+        'pre-tool',
+        JSON.stringify({
+          cwd: root,
+          tool_name: tool,
+          tool_input: {file_path: 'src/login.ts'},
+        }),
+        {cwd: root}
+      );
+
+    const written = await unchecked('Edit');
+    const read = await unchecked('Read');
+
+    expect(JSON.stringify(written.output)).toContain(
+      'could not check this write'
+    );
+    expect(written.note).toContain('refused a write it could not check');
+    expect(read.output).toBeNull();
+    expect(read.note).toContain('did nothing');
   });
 });

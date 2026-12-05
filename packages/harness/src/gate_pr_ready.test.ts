@@ -362,6 +362,19 @@ describe('a pull request that is not ready', () => {
     expect(outcome.message).toContain('gh pr view --comments');
   });
 
+  it('passes over a request for changes where the loop allows it, and says the reviewer has yet to look again', async () => {
+    // Arrange
+    const view = pullRequest({reviewDecision: 'CHANGES_REQUESTED'});
+
+    // Act
+    const outcome = await judge(view, GREEN, {changesRequested: 'allow'});
+
+    // Assert
+    expect(outcome.pass).toBe(true);
+    expect(outcome.message).toContain('has yet to look again');
+    expect(outcome.message).not.toContain('no reviewer asks');
+  });
+
   it('fails where it conflicts with its base', async () => {
     // Arrange
     const view = pullRequest({mergeable: 'CONFLICTING'});

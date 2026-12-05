@@ -1,0 +1,24 @@
+{
+  "name": "incident",
+  "description": "Investigate and resolve an outage or an unexplained failure: triage, containment while it is still happening, evidence, competing hypotheses tested until one is left, a failing test, the root cause, the fix, and a blameless postmortem with follow-ups.",
+  "include": ["../shared"],
+  "variables": {
+    "test_command": {
+      "description": "The command that runs the project's tests. Exit 0 means they pass.",
+      "default": "npm test"
+    },
+    "test_report": {
+      "description": "The report test_command writes, as a path in the repository: JUnit XML, CTRF, Jest or Vitest JSON, or Playwright JSON. With it the gates count the tests that ran, refuse a crash as a \"failing test\", and prove that each test which failed before the work now passes. Empty means the gates have only the exit code.",
+      "default": ""
+    },
+    "integration_command": {
+      "description": "The command that runs integration or end-to-end tests.",
+      "default": "npm test"
+    },
+    "integration_report": {
+      "description": "The report integration_command writes, in the same formats as test_report. Empty means exit code only.",
+      "default": ""
+    }
+  },
+  "next": "Start it with: lilcaddie start incident --goal \"<what is broken>\"  (or /lilcaddie-incident <what is broken> in your harness). The agent changes nothing outside the repository: a rollback, a restart or a deploy is yours to run."
+}

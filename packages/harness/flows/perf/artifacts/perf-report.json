@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/artifact.schema.json",
+  "output": "docs/perf/{{outputs.slug}}/report.md",
+  "template": "perf-report.md",
+  "description": "What a perf run did: the original verified, each candidate’s timing against it, and the one that won, rendered from the ledger."
+}

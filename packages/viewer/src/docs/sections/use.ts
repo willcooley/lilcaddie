@@ -153,6 +153,11 @@ export const USE: DocSection = {
           'Fixing something broken, starting from a failing test',
         ],
         [
+          '`incident`',
+          '`/lilcaddie-incident <what is broken>`',
+          'An outage, or a failure nobody can explain yet: contain it, test more than one explanation, fix the cause, write the postmortem',
+        ],
+        [
           '`migration`',
           '`/lilcaddie-migrate`',
           'Moving to another library, framework or version, behaviour unchanged',
@@ -186,6 +191,26 @@ export const USE: DocSection = {
           '`tune`',
           '`/lilcaddie-tune <the text>`',
           'Making a loop’s instructions or a skill better, one measured change at a time',
+        ],
+        [
+          '`perf`',
+          '`/lilcaddie-perf <the function>`',
+          'Making one algorithm faster: a reference it is checked against, worst cases, and timings lilcaddie runs itself against the original',
+        ],
+        [
+          '`spike`',
+          '`/lilcaddie-spike <the work>`',
+          'Finding out whether new work can be done before building it: questions, experiments with real output, what it would touch, and findings with a verdict. It changes no application code',
+        ],
+        [
+          '`testing`',
+          '`/lilcaddie-testing <the tests>`',
+          'Making a test suite worth trusting: flaky tests found by repeated runs and fixed at the cause, the testing pyramid and Arrange, Act, Assert, tests from real-world scenarios, and an adversarial review that breaks the code on purpose. A defect it finds is handed to you, not fixed',
+        ],
+        [
+          '`pr-sync`',
+          '`/lilcaddie-pr-sync [<number>]`',
+          'A pull request with review comments, conflicts or both: the base merged in and each conflict resolved, each comment investigated and fixed or answered. Nothing is pushed or posted until you approve',
         ],
         [
           '`quick`',

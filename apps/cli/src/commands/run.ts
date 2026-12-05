@@ -189,7 +189,8 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   resume: {
-    usage: 'lilcaddie resume',
+    kept: true,
+    usage: 'lilcaddie resume [--kept <run-id>]',
     summary: 'Human only. Resume a paused run.',
     needs: 'project',
     humanOnly: true,
@@ -200,7 +201,8 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   abort: {
-    usage: 'lilcaddie abort [<run-id>] [--reason <text>]',
+    kept: true,
+    usage: 'lilcaddie abort [<run-id>] [--reason <text>] [--kept <run-id>]',
     summary: 'Human only. End a live run without completing it.',
     options: {reason: {type: 'string'}},
     needs: 'project',

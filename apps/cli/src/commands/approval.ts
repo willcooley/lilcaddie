@@ -192,9 +192,10 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   approve: {
+    kept: true,
     signs: true,
     usage:
-      'lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]',
+      'lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>] [--kept <run-id>]',
     summary:
       'Human only. Approve a decision, or a run (and its pending decisions). For one decision, --option <n> approves it with the nth option the agent named and --choose <text> with your own words, in place of what it recommended.',
     options: {
@@ -417,7 +418,9 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   repin: {
-    usage: 'lilcaddie repin [<run-id>] [--note <text>] [--by <name>]',
+    kept: true,
+    usage:
+      'lilcaddie repin [<run-id>] [--note <text>] [--by <name>] [--kept <run-id>]',
     summary:
       'Human only. Accept, for one run, a change to the policy, the invariants or a custom gate.',
     options: {note: {type: 'string'}, by: {type: 'string'}},
@@ -440,7 +443,9 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   reject: {
-    usage: 'lilcaddie reject <decision-id> [--note <text>] [--by <name>]',
+    kept: true,
+    usage:
+      'lilcaddie reject <decision-id> [--note <text>] [--by <name>] [--kept <run-id>]',
     summary: 'Human only. Reject a pending decision.',
     options: {
       note: {type: 'string'},

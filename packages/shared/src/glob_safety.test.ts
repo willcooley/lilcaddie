@@ -52,6 +52,23 @@ describe('walkFiles', () => {
       'src/a.test.ts',
     ]);
   });
+
+  it('hashes a link as where it points, so one that is repointed shows as changed', () => {
+    write('real/one/a.ts');
+    write('real/two/a.ts');
+    fs.mkdirSync(path.join(root, 'locked'));
+    const link = path.join(root, 'locked', 'fixtures');
+    fs.symlinkSync(path.join(root, 'real', 'one'), link, 'junction');
+    const before = hashFiles(root, 'locked/**');
+
+    fs.rmSync(link, {recursive: true, force: true});
+    fs.symlinkSync(path.join(root, 'real', 'two'), link, 'junction');
+    const after = hashFiles(root, 'locked/**');
+
+    expect(Object.keys(before)).toEqual(['locked/fixtures']);
+    expect(after['locked/fixtures']).not.toBe(before['locked/fixtures']);
+    expect(walkFiles(root)).toEqual(['real/one/a.ts', 'real/two/a.ts']);
+  });
 });
 
 describe('compileGlob', () => {

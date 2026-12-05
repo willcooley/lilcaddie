@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -806,5 +807,107 @@ describe('a round that has gone quiet', () => {
 
     // Assert
     expect(seen.map(round => round.ending)).toEqual(['worked']);
+  });
+});
+
+describe('a run driven on where an approval is asked', () => {
+  const git = (...args: string[]): void => {
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=test',
+        '-c',
+        'user.email=test@example.invalid',
+        ...args,
+      ],
+      {cwd: root, stdio: 'ignore'}
+    );
+  };
+
+  beforeEach(() => {
+    writeFixture(root, '.lilcaddie/loops/ship.json', {
+      name: 'ship',
+      phases: [
+        {id: 'ship', gates: [{type: 'approval'}]},
+        {
+          id: 'after',
+          gates: [{type: 'command', run: fileContains('after.txt', 'done')}],
+        },
+      ],
+    });
+    fs.writeFileSync(path.join(root, '.gitignore'), '.lilcaddie/state/\n');
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'first');
+    session.close();
+    session = openProject(root, {actor: 'test'});
+  });
+
+  const writesAfter = (): Promise<Awaited<ReturnType<typeof driveRun>>> =>
+    driveRun(session.engine, root, {
+      command: writeToFile('after.txt', 'done'),
+      rounds: 1,
+    });
+
+  it('is judged before an agent is started, so that what the round writes cannot make an approval already given stale', async () => {
+    session.engine.startRun('ship', {goal: 'Ship it'});
+    await session.engine.advance();
+    vi.stubEnv(ENV.sandboxHuman, '1');
+    session.engine.approveRun();
+    vi.stubEnv(ENV.sandboxHuman, undefined);
+
+    const result = await writesAfter();
+
+    expect(result).toMatchObject({
+      status: 'completed',
+      end: 'completed',
+      rounds: 1,
+    });
+  });
+
+  it('spends no attempt looking ahead where no approval has been given: the agent is started as before', async () => {
+    const run = session.engine.startRun('ship', {goal: 'Ship it'});
+
+    const result = await writesAfter();
+
+    expect(result).toMatchObject({rounds: 1, phase: 'ship'});
+    expect(fs.existsSync(path.join(root, 'after.txt'))).toBe(true);
+    expect(session.engine.getRun(run.id).attempt).toBeLessThanOrEqual(1);
+  });
+
+  it('starts no agent at all where the approval was the last thing the run waited on', async () => {
+    writeFixture(root, '.lilcaddie/loops/last.json', {
+      name: 'last',
+      phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+    });
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a loop that ends on an approval');
+    session.close();
+    session = openProject(root, {actor: 'test'});
+    session.engine.startRun('last', {goal: 'Ship it'});
+    await session.engine.advance();
+    vi.stubEnv(ENV.sandboxHuman, '1');
+    session.engine.approveRun();
+    vi.stubEnv(ENV.sandboxHuman, undefined);
+
+    const result = await writesAfter();
+
+    expect(result).toMatchObject({status: 'completed', rounds: 0});
+    expect(fs.existsSync(path.join(root, 'after.txt'))).toBe(false);
+  });
+
+  it('says of a run that has ended that it has, where it is asked to drive it on again', async () => {
+    const first = await drive(exitWith(0), {rounds: 1});
+    session.engine.abort();
+
+    await expect(drive(exitWith(0), {loop: undefined})).rejects.toThrow(
+      new RegExp(
+        `run ${first.run} \\(.+\\) is aborted, and a run that has ended is not driven on`
+      )
+    );
+    await expect(drive(exitWith(0), {loop: undefined})).rejects.toMatchObject({
+      hint: 'Nothing is left of it to drive. To start another run, name a loop and what it is for: --loop <name> --goal <text>.',
+    });
   });
 });

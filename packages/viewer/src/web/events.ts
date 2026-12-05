@@ -88,6 +88,8 @@ export function eventSentence(kind: string, payload: string): string {
       return phase === undefined
         ? 'A phase was entered.'
         : `Entered phase “${phase}”.`;
+    case 'phase.snapshot-retaken':
+      return 'A person let the run go on, accepting its protected files as they stood.';
     case 'gates.evaluated':
       return gatesSentence(fields);
     case 'decision.made':

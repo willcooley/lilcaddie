@@ -282,11 +282,11 @@ opencode` prints one (`packages/harness/src/opencode_plugin.ts`): a file
 
 ## 3. Firestarter — the default flow: built as `flows`
 
-Built, with a broader scope than first written: ten flows ship in
-`packages/harness/flows/` (feature, bug, migration, tech-debt,
-product-idea, security, onboard, teach, quick, tune), installed with `lilcaddie flow install`, and
+Built, with a broader scope than first written: fifteen flows ship in
+`packages/harness/flows/` (feature, bug, incident, migration, tech-debt,
+product-idea, security, onboard, teach, quick, tune, perf, spike, testing, pr-sync), installed with `lilcaddie flow install`, and
 `feature` and `onboard` are installed by `lilcaddie init`. Each is driven from its first
-phase to human approval in `packages/harness/src/flows.test.ts` (`tune` in
+phase to human approval in `packages/harness/src/flows.test.ts` (`pr-sync` in `flows_pr_sync.test.ts`, in a git repository with a local remote and recorded answers standing in for `gh`; `incident` in `flows_incident.test.ts`; `spike` in `flows_spike.test.ts`, with written documents standing in for the investigation; `perf` in `flows_perf.test.ts`, with scripts that wait standing in for the algorithm; `testing` in `flows_testing.test.ts`, with a script standing in for a test runner, one of whose tests fails on every other run; `tune` in
 `flows_tune.test.ts`, with a printed file standing in for each replay; `teach` in
 `flows_teach.test.ts`, with shell commands standing in for its teacher,
 student and judge models; no teach run has been made with real models), with
@@ -899,3 +899,50 @@ Not built, and known limits:
   quotes, no HTML. Mermaid's script is 5 MB and is fetched the first time a
   document holds a diagram.
 - A wide flowchart is drawn small at phone width; it does not zoom.
+
+## Driven runs beside each other in the sandbox — built in part
+
+Requested (2026-12-05): find out whether several sessions can use one
+container and whether runs can go at once, then build what lets them.
+
+**Found:** several sessions already share a repository's helper container.
+Two driven runs of one repository could not go at once: a record holds
+one live run, and every copy mounted the same record. Seen in real
+containers before anything was changed.
+
+**Built** (2026-12-05, design agreed the same day,
+`docs/design/parallel-runs.md`): `--own-record` on `lilcaddie sandbox run`
+and `lilcaddie run`, which gives a run on a copy a new, empty record in a
+volume of its own and brings its bundle back; and `lilcaddie run
+--from-queue --at-once <n>`, four at most, which drives that many pieces
+at the same time and marks a piece done on its bundle. `sandbox usage` and
+`sandbox clear` know the new volumes.
+
+Tried in real containers, on Docker Desktop on Windows, with a shell
+script as the agent: two `sandbox run --own-record` at once both completed
+and came back as branches with their bundles noted in the repository's
+record; one that did not complete kept its record.
+
+Not built, and not established:
+
+- **A run that stops for a person on a record of its own** is now kept
+  and can be read, answered and driven on (`--kept`, built 2026-12-05,
+  `docs/design/answering-a-kept-record.md`). In real containers a run was
+  kept and read from its own record, and the owner approved it and drove
+  it on to completion, with a shell script as the agent. Its record was
+  not settled afterwards at a real terminal; the cause is fixed, and
+  the record was settled there on a second try. **`abort --kept` and any
+  real harness have not been tried**. Not built:
+  answering from the dashboard or a device, and the same commit-bound
+  approval for a run on the repository's own record.
+- `--at-once` has not been typed: it is a person's command. Its pool is
+  tested with stand-ins for the driving.
+- No harness has been driven on a record of its own, and two harnesses
+  have not used one login in the sandbox at once.
+- A record of a run's own starts empty: no memory, no decisions, no code
+  map. Nothing carries what the run learned back but the bundle's events.
+- How a run that stopped for approval on a copy is finished at all, with
+  or without this, was not traced.
+- `lilcaddie drive -- sh -c "…"` loses the quoting of a stand-in command
+  on its way through `sandbox run`; `tune replay` takes `--command-file`
+  for that, and `drive` does not.

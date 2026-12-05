@@ -405,6 +405,35 @@ describe('protected paths', () => {
     expect((await engine.advance()).outcome).toBe('completed');
   });
 
+  it('takes the snapshot again when a person lets a held run go on', async () => {
+    write('test/login.test.ts', 'v1');
+    const engine = engineFor([guarded], {...DEFAULT_POLICY, retry: 0});
+    const run = engine.startRun('guarded');
+    await engine.advance();
+    open['fixed'] = true;
+    write('test/login.test.ts', 'v2: a merge brought this in');
+    expect((await engine.advance()).outcome).toBe('escalated');
+
+    engine.approveRun(undefined, {by: 'chris'});
+
+    expect(kinds(run.id)).toContain('phase.snapshot-retaken');
+    expect((await engine.advance()).outcome).toBe('completed');
+  });
+
+  it('keeps the first snapshot when a run that is not held is approved', async () => {
+    write('test/login.test.ts', 'v1');
+    const engine = engineFor([guarded]);
+    const run = engine.startRun('guarded');
+    await engine.advance();
+    open['fixed'] = true;
+    write('test/login.test.ts', 'v2: changed by the agent');
+
+    engine.approveRun(undefined, {by: 'chris'});
+
+    expect(kinds(run.id)).not.toContain('phase.snapshot-retaken');
+    expect((await engine.advance()).outcome).toBe('retry');
+  });
+
   it('snapshots at phase entry, so earlier phases may edit the files', async () => {
     write('test/login.test.ts', 'v1');
     const engine = engineFor([guarded]);

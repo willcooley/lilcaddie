@@ -279,6 +279,10 @@ describe('lilcaddie sandbox run', () => {
       ['sandbox', 'run', '--in-place', '--include', '.env', '--', 'sh'],
       /there is no copy/,
     ],
+    [
+      ['sandbox', 'run', '--in-place', '--own-record', '--', 'sh'],
+      /--own-record says what a copy is given.*there is no copy/,
+    ],
     [['sandbox', 'run', '--in-place', '--copy', '--', 'sh'], /one of the two/],
     [
       ['sandbox', 'run', '--state', 'bind', '--', 'sh'],

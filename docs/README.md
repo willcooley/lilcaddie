@@ -1,18 +1,20 @@
 # docs
 
-| Document                                                     | Read it when                                                                                                            |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| [`../README.md`](../README.md)                               | You want to install lilcaddie and run a first loop                                                                      |
-| [`GUIDE.md`](GUIDE.md)                                       | You want the full manual: every feature, the command reference, the status table. `lilcaddie ask` searches it           |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md)                         | You want the design, the reasons behind it, and what is built                                                           |
-| [`ENGINEERING.md`](ENGINEERING.md)                           | You are about to change code here. It is binding                                                                        |
-| [`ROADMAP.md`](ROADMAP.md)                                   | You want to know what is agreed but not built, and in what order                                                        |
-| [`../CONTRIBUTING.md`](../CONTRIBUTING.md)                   | You want setup, where things go, and what to ask first                                                                  |
-| [`../AGENTS.md`](../AGENTS.md)                               | You are an agent working here; `CLAUDE.md` imports it                                                                   |
-| [`design/device-approval.md`](design/device-approval.md)     | You want to know how a run is approved from a phone, and why it is built as it is. Agreed and built                     |
-| [`design/away-queue.md`](design/away-queue.md)               | You want to know how accepted work is driven from the queue while you are away, and what was left out. Agreed and built |
-| [`design/standing-approval.md`](design/standing-approval.md) | You want to know how an approval page stays open while you are away, and what that does not prove. Agreed and built     |
-| `design/reference-js/`                                       | Never, for code: leftover notes from the first draft                                                                    |
+| Document                                                                 | Read it when                                                                                                            |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| [`../README.md`](../README.md)                                           | You want to install lilcaddie and run a first loop                                                                      |
+| [`GUIDE.md`](GUIDE.md)                                                   | You want the full manual: every feature, the command reference, the status table. `lilcaddie ask` searches it           |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md)                                     | You want the design, the reasons behind it, and what is built                                                           |
+| [`ENGINEERING.md`](ENGINEERING.md)                                       | You are about to change code here. It is binding                                                                        |
+| [`ROADMAP.md`](ROADMAP.md)                                               | You want to know what is agreed but not built, and in what order                                                        |
+| [`../CONTRIBUTING.md`](../CONTRIBUTING.md)                               | You want setup, where things go, and what to ask first                                                                  |
+| [`../AGENTS.md`](../AGENTS.md)                                           | You are an agent working here; `CLAUDE.md` imports it                                                                   |
+| [`design/device-approval.md`](design/device-approval.md)                 | You want to know how a run is approved from a phone, and why it is built as it is. Agreed and built                     |
+| [`design/away-queue.md`](design/away-queue.md)                           | You want to know how accepted work is driven from the queue while you are away, and what was left out. Agreed and built |
+| [`design/standing-approval.md`](design/standing-approval.md)             | You want to know how an approval page stays open while you are away, and what that does not prove. Agreed and built     |
+| [`design/parallel-runs.md`](design/parallel-runs.md)                     | You want to know why two driven runs of one repository cannot go at once, and how they now can. Agreed and built        |
+| [`design/answering-a-kept-record.md`](design/answering-a-kept-record.md) | You want to know how a run that stopped on a record of its own is read, answered and driven on. Agreed and built        |
+| `design/reference-js/`                                                   | Never, for code: leftover notes from the first draft                                                                    |
 
 ## Where the code is explained
 

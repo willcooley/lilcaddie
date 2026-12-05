@@ -16,6 +16,8 @@ import {
   recordsSchema,
   reportSchema,
   runDetailSchema,
+  sandboxPlanSchema,
+  sandboxSchema,
   stateSchema,
   teachSchema,
   usageSchema,
@@ -29,6 +31,9 @@ import {
   type RecordsView,
   type ReportView,
   type RunDetailView,
+  type SandboxAsk,
+  type SandboxPlanView,
+  type SandboxView,
   type StateView,
   type TeachView,
   type UsageView,
@@ -108,17 +113,81 @@ export async function readDocument(
 /** Asks the viewer to do what a button stands for; answers what it did. */
 export async function act(request: ActRequest): Promise<string> {
   const acted = await answered(
-    await fetch(scoped(API.act), {
-      method: 'POST',
-      headers: {
-        accept: 'application/json',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(request),
-    }),
+    await posted(scoped(API.act), request),
     actedSchema
   );
   return acted.said;
+}
+
+function posted(url: string, body: unknown): Promise<Response> {
+  return fetch(url, {
+    method: 'POST',
+    headers: {accept: 'application/json', 'content-type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+}
+
+/** What an ask on the Sandbox page would stop or remove; nothing is removed by asking. */
+export async function planSandbox(ask: SandboxAsk): Promise<SandboxPlanView> {
+  return answered(await posted(API.sandboxPlan, ask), sandboxPlanSchema);
+}
+
+/** Carries out the plan the page showed; answers how it went. */
+export async function actOnSandbox(
+  ask: SandboxAsk,
+  digest: string
+): Promise<string> {
+  const acted = await answered(
+    await posted(API.sandboxAct, {ask, digest}),
+    actedSchema
+  );
+  return acted.said;
+}
+
+const SANDBOX_POLL_MS = 5_000;
+
+export interface WatchedSandbox {
+  readonly view: SandboxView | null;
+  readonly problem: string | null;
+  readonly reread: () => void;
+}
+
+/**
+ * The sandbox's containers and what they use. Read once when the page
+ * opens, and again every few seconds while `watching`: memory moves without
+ * anything being recorded, so no change announces it.
+ */
+export function useSandbox(watching: boolean): WatchedSandbox {
+  const [view, setView] = useState<SandboxView | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const asking = useRef(false);
+
+  const reread = useCallback((): void => {
+    if (asking.current) return;
+    asking.current = true;
+    read(API.sandbox, sandboxSchema)
+      .then(next => {
+        setView(next);
+        setProblem(null);
+      })
+      .catch((error: unknown) => {
+        setProblem(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        asking.current = false;
+      });
+  }, []);
+
+  useEffect(() => {
+    reread();
+    if (!watching) return undefined;
+    const poll = window.setInterval(reread, SANDBOX_POLL_MS);
+    return () => {
+      window.clearInterval(poll);
+    };
+  }, [reread, watching]);
+
+  return {view, problem, reread};
 }
 
 export interface Watched {

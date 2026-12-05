@@ -57,13 +57,18 @@ const exists = (relative: string): boolean =>
 const FLOWS = [
   'bug',
   'feature',
+  'incident',
   'migration',
   'onboard',
+  'perf',
+  'pr-sync',
   'product-idea',
   'quick',
   'security',
+  'spike',
   'teach',
   'tech-debt',
+  'testing',
   'tune',
 ];
 
@@ -253,7 +258,7 @@ const RESEARCH = sections(
 );
 
 describe('the flows lilcaddie ships', () => {
-  it('are these nine; the shared gates are not a flow', () => {
+  it('are these fifteen; the shared gates are not a flow', () => {
     expect(listFlows().map(flow => flow.manifest.name)).toEqual(FLOWS);
     expect(listFlows().every(flow => flow.builtIn)).toBe(true);
   });
@@ -330,7 +335,7 @@ describe('the flows lilcaddie ships', () => {
     }
   );
 
-  it('all nine install side by side: they share their gates and commands', () => {
+  it('all fifteen install side by side: they share their gates and commands', () => {
     for (const name of FLOWS) install(name);
     const project = loadProject(root);
     expect([...project.loops.keys()].sort()).toEqual(FLOWS);
@@ -346,10 +351,17 @@ describe('the flows lilcaddie ships', () => {
       'ids-traced',
       'mutation-score',
       'output-equals',
+      'perf-defined',
+      'perf-kept',
+      'perf-verified',
+      'perf-won',
       'pr-ready',
+      'pr-synced',
+      'pr-threads',
       'security-scan',
       'slop-score',
       'tasks-done',
+      'tests-repeat',
       'tests-run',
       'tune-baseline',
       'tune-defined',
@@ -360,7 +372,7 @@ describe('the flows lilcaddie ships', () => {
     ]);
     const synced = syncHarnesses(root);
     expect(synced.skills).toHaveLength(
-      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2 + 4
+      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2 + 4 + 9 + 7 + 7 + 5 + 9
     );
     expect(synced.commands).toEqual([
       'lilcaddie-audit',
@@ -369,15 +381,20 @@ describe('the flows lilcaddie ships', () => {
       'lilcaddie-feature',
       'lilcaddie-feature-clarify',
       'lilcaddie-help',
+      'lilcaddie-incident',
       'lilcaddie-migrate',
       'lilcaddie-next',
       'lilcaddie-onboard',
+      'lilcaddie-perf',
+      'lilcaddie-pr-sync',
       'lilcaddie-product-idea',
       'lilcaddie-quick',
       'lilcaddie-security',
+      'lilcaddie-spike',
       'lilcaddie-status',
       'lilcaddie-teach',
       'lilcaddie-tech-debt',
+      'lilcaddie-testing',
       'lilcaddie-tune',
       'lilcaddie-visual',
     ]);
@@ -396,7 +413,7 @@ describe('the flows lilcaddie ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.lilcaddie', 'commands'));
 
-    expect(commands).toHaveLength(17);
+    expect(commands).toHaveLength(22);
     for (const command of commands) {
       expect(read(`.lilcaddie/commands/${command}`), command).toContain(
         'Call `app_context`.'

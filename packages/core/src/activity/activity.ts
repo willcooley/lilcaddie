@@ -43,6 +43,8 @@ export interface ActivityQuery {
   readonly name?: string | undefined;
   readonly errorsOnly?: boolean | undefined;
   readonly runId?: RunId | undefined;
+  /** Only rows whose recorded arguments name this harness session. */
+  readonly session?: string | undefined;
   readonly before?: number | undefined;
   readonly limit?: number | undefined;
 }
@@ -128,6 +130,11 @@ export function queryActivity(
   if (query.name !== undefined) filters.push(eq(activity.name, query.name));
   if (query.errorsOnly === true) filters.push(eq(activity.ok, false));
   if (query.runId !== undefined) filters.push(eq(activity.runId, query.runId));
+  if (query.session !== undefined) {
+    filters.push(
+      sql`case when json_valid(${activity.args}) then json_extract(${activity.args}, '$.session') end = ${query.session}`
+    );
+  }
   if (query.before !== undefined) {
     filters.push(lt(activity.id, requireWhole(query.before, 'before')));
   }

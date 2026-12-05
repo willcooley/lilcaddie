@@ -21,6 +21,7 @@ Translates one hook lifecycle for each agent harness. Depends on
 | `context_file.ts` | `writeContextFiles`: lilcaddie's block in `CLAUDE.md` and the like                                                                                                                                                                                                                                                              |
 | `sandbox.ts`      | The sandbox image's files and the `docker` arguments; starts nothing                                                                                                                                                                                                                                                            |
 | `sandbox_disk.ts` | What the sandbox takes on disk, read from `docker system df` and the person's own directory; `sandboxClearPlan`, `runClearPlan`: what old runs left, as steps a person agrees to                                                                                                                                                |
+| `sandbox_kept.ts` | The note that a run stopped on a record of its own and has not ended: `noteKeptRun`, `keptRuns`, `keptRun`, `forgetKeptRun`, and `keptVolumes` for `sandbox clear`. A note is parsed and every name in it checked; the volume is named again from the repository and the tag                                                    |
 | `driver.ts`       | `HARNESS_DRIVERS`, `driverCommand`: how each harness is started with nobody there, for the sandbox only. `HARNESS_ACP`: how each is started as an Agent Client Protocol agent. `HARNESS_TRIALS`, `trialCommand`: how each is started for a trial, on the person's own machine and with no flag that skips its permission checks |
 | `trial.ts`        | `makeTrialRepository`, `runTrial`: a throwaway repository with a one-phase loop and one harness's hooks and MCP entry, the harness started in it once, and trust in it taken back whatever happens. Starts a real program: only `lilcaddie harness try` calls it, and the tests give it a command that is not a harness         |
 | `trial_checks.ts` | `TRIAL_CHECKS`, `judgeTrial`, `trialPassed`: what a trial looks for in lilcaddie's record of the session, and the sentence said for each outcome. Starts nothing                                                                                                                                                                |
@@ -56,7 +57,7 @@ Tests never touch the real home directory: `clearLilCaddieEnv()` points
 `LILCADDIE_USER_HOME` where nothing can be written, and a test that installs for
 the user calls `stubHome()` from `@lilcaddie/testing`.
 
-`flows/` holds the ten built-in flows, and `flows/shared/` the gates and
+`flows/` holds the fifteen built-in flows, and `flows/shared/` the gates and
 the commands they share. Two phases are written once and placed in each code
 flow: the security review (`scripts/flows/security-phase.cjs`) and the
 accessibility check (`scripts/flows/accessibility-phase.cjs`), whose gates
@@ -179,14 +180,21 @@ agent back when a gate has positively failed.
 
 ## The false-block corpus
 
-One shared gate looks outside the machine. `pr-ready.mjs` runs two
+Three shared gates look outside the machine, at a pull request, and share
+how they read it (`lib/pull-request.mjs`). `pr-synced.mjs` asks git whether
+the pull request's base is merged into the branch with no conflict left,
+and `pr-threads.mjs` holds a document to the pull request's review threads,
+read with the query in `lib/pr-threads.graphql`; the `pr-sync` flow uses
+both, and they are tested in `src/gate_pr_synced.test.ts`,
+`src/gate_pr_threads.test.ts` and `src/flows_pr_sync.test.ts`.
+`pr-ready.mjs` runs two
 read-only commands from its options, GitHub's `gh pr view` and `gh pr
 checks` unless told, and decides from the JSON they print, never from an
 exit code. `lib/answers.mjs` finds that JSON among the other lines a tool
 prints (`jsonAnswer`) and puts outside text on one bounded line (`shown`).
 Whatever it cannot read is reported as not judged (`evaluated: false`), so
-a missing tool never fails correct work. No flow uses it; a person adds the
-phase. Its tests (`src/gate_pr_ready.test.ts`) call it with recorded
+a missing tool never fails correct work. The `pr-sync` flow ends on it;
+in any other loop a person adds the phase. Its tests (`src/gate_pr_ready.test.ts`) call it with recorded
 answers, and set the pause between looks with an `intervalMs` option that
 exists for them: a loop file has no reason to set it.
 

@@ -23,6 +23,7 @@ import {
   type GateContext,
   type GateRegistry,
   type GateResult,
+  windowsProgramMissing,
 } from './gates.js';
 
 allowLongTests();
@@ -585,5 +586,26 @@ describe('a command given a signal', () => {
     // Assert
     expect(result.output).toContain('[stopped]');
     expect(performance.now() - started).toBeLessThan(20_000);
+  });
+});
+
+describe('windowsProgramMissing', () => {
+  it('says a program is missing only when its first word is found nowhere cmd would look', () => {
+    // Arrange
+    const bin = path.join(root, 'bin');
+    writeFixture(root, 'bin/tool.CMD', '@echo off');
+    const search = {cwd: root, searchPath: `;${bin};`, pathExt: '.EXE;.CMD'};
+
+    // Act
+    const verdicts = [
+      'tool run',
+      'nosuch run',
+      'exit 1',
+      'DIR nowhere',
+      '"C:/some folder/tool" run',
+    ].map(command => windowsProgramMissing(command, search));
+
+    // Assert
+    expect(verdicts).toEqual([false, true, false, false, false]);
   });
 });

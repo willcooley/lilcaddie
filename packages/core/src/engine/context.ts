@@ -564,6 +564,25 @@ export function phaseEntry(
   );
   if (entered === null) return {seq: 0, snapshots: {}, tree: null};
   const parsed = phaseEntryPayloadSchema.safeParse(entered.payload);
+  // A person who lets a held run go on accepts the protected files as they then stand.
+  const retaken = latestEventWhere(
+    ctx.store.db,
+    runId,
+    'phase.snapshot-retaken',
+    '$.phase',
+    phaseId
+  );
+  const accepted =
+    retaken !== null && retaken.seq > entered.seq
+      ? phaseEntryPayloadSchema.safeParse(retaken.payload)
+      : null;
+  if (accepted?.success === true) {
+    return {
+      seq: entered.seq,
+      snapshots: accepted.data.snapshots,
+      tree: parsed.success ? (parsed.data.tree ?? null) : null,
+    };
+  }
   return {
     seq: entered.seq,
     snapshots: parsed.success ? parsed.data.snapshots : {},

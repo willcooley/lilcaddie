@@ -1,0 +1,261 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "perf",
+  "description": "Make one algorithm faster, by measurement: write down its constraints, build a brute-force reference and check the code as it stands against it, prove a reduction and write it as a candidate beside the original, attack it with worst cases, then have lilcaddie time the two in paired trials with the original against itself as the control. The candidate replaces the original only as it was timed. Each run leaves its documents in docs/perf/<slug>/.",
+  "budget": {
+    "maxIterations": 40
+  },
+  "phases": [
+    {
+      "id": "spec",
+      "title": "Spec",
+      "skill": "lilcaddie-perf-spec",
+      "instructions": "Read the algorithm the goal names like a specification. Choose a slug and set it as the `slug` output first, then write docs/perf/<slug>/problem.md with four sections: \"Target\", \"Constraints\", \"Budget\", \"Number range\". Change no code.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for the algorithm being made faster, e.g. glob-match. It names the run's folder."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "perf",
+            "doc": "problem",
+            "sections": ["Target", "Constraints", "Budget", "Number range"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reference",
+      "title": "Reference",
+      "skill": "lilcaddie-perf-reference",
+      "instructions": "Write what every candidate will be checked against, before any candidate exists. Under docs/perf/<slug>/reference/ write a verify script (a brute force over the original definition, compared with an implementation on generated inputs and on every file in docs/perf/<slug>/cases/; it exits 0 only when all agree and prints \"CASES: <distinct inputs>\" last) and a bench script (a fixed workload). Write docs/perf/<slug>/perf.json naming the target, the candidate's path, and the two commands, each with {impl} where the implementation's file goes. lilcaddie runs both on the original itself. Change no application code.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "perf-defined",
+          "options": {
+            "area": "perf"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "perf-verified",
+          "options": {
+            "area": "perf",
+            "impl": "target",
+            "minCases": 100,
+            "record": true,
+            "minBenchMs": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "reduce",
+      "title": "Reduce",
+      "skill": "lilcaddie-perf-reduce",
+      "instructions": "Find the faster algorithm and prove it before coding it. Write docs/perf/<slug>/reduction.md with three sections: \"Exact condition\", \"Why it holds\", \"Candidates\". Write the candidate at the path perf.json names, with the same exports as the target, and leave the target as it is. lilcaddie runs the verify command on the candidate itself.",
+      "protect": [
+        "docs/perf/*/perf.json",
+        "docs/perf/*/reference/**",
+        "docs/perf/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "perf",
+            "doc": "reduction",
+            "sections": ["Exact condition", "Why it holds", "Candidates"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "perf-verified",
+          "options": {
+            "area": "perf",
+            "impl": "candidate",
+            "minCases": 100
+          }
+        }
+      ]
+    },
+    {
+      "id": "worst-case",
+      "title": "Worst case",
+      "skill": "lilcaddie-perf-worst-case",
+      "instructions": "Attack the candidate. Build the known killer inputs by hand, then search for slower ones by mutating inputs and keeping the slowest. Keep each as a file under docs/perf/<slug>/cases/, which the verify script reads. Write docs/perf/<slug>/worst-cases.md with three sections: \"Hand-built\", \"Searched\", \"Slowest found\". lilcaddie runs the verify command on the original and on the candidate, with the new cases.",
+      "protect": [
+        "docs/perf/*/perf.json",
+        "docs/perf/*/reference/**",
+        "docs/perf/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "perf",
+            "doc": "worst-cases",
+            "sections": ["Hand-built", "Searched", "Slowest found"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "perf-verified",
+          "options": {
+            "area": "perf",
+            "impl": ["target", "candidate"],
+            "minCases": 100,
+            "minWorstCases": 1
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "reduce"
+        }
+      }
+    },
+    {
+      "id": "benchmark",
+      "title": "Benchmark",
+      "skill": "lilcaddie-perf-benchmark",
+      "instructions": "lilcaddie times the candidate against the original itself: 30 trials, each a fresh process for the original, the original again as a control, and the candidate, in shuffled order. Call loop_advance and wait. Change no file.",
+      "protect": [
+        "docs/perf/*/perf.json",
+        "docs/perf/*/reference/**",
+        "docs/perf/*/proof/**",
+        "docs/perf/*/cases/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "perf-won",
+          "options": {
+            "area": "perf",
+            "pairs": 30,
+            "margin": 0.05,
+            "minWinRate": 0.65,
+            "minBenchMs": 200
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "reduce"
+        }
+      }
+    },
+    {
+      "id": "port",
+      "title": "Port",
+      "skill": "lilcaddie-perf-port",
+      "instructions": "Put the leader in place. Replace the contents of the target with those of the candidate, byte for byte as it was timed, and remove the candidate file. Change nothing else in it: a change made while moving it has been neither verified nor timed. lilcaddie checks the text, runs the verify command on the target, and runs the tests.",
+      "protect": [
+        "docs/perf/*/perf.json",
+        "docs/perf/*/reference/**",
+        "docs/perf/*/proof/**",
+        "docs/perf/*/cases/**",
+        "docs/perf/*/results.json",
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "perf-kept",
+          "options": {
+            "area": "perf"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "perf-verified",
+          "options": {
+            "area": "perf",
+            "impl": "target",
+            "minCases": 100
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "perf",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "reduce"
+        }
+      }
+    },
+    {
+      "id": "ship",
+      "title": "Ship",
+      "skill": "lilcaddie-perf-ship",
+      "instructions": "Write docs/perf/<slug>/learnings.md with three sections: \"What worked\", \"What failed\", \"Rules\". Set `summary` to one sentence saying what the algorithm now does that it did not before. Show the person the measurement, pointing at report.md, then end your turn. Only a human approves.",
+      "artifacts": ["perf-report"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "perf-kept",
+          "options": {
+            "area": "perf"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "perf",
+            "doc": "learnings",
+            "sections": ["What worked", "What failed", "Rules"]
+          }
+        },
+        {
+          "type": "artifact",
+          "name": "perf-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "protect": [
+        "docs/perf/*/perf.json",
+        "docs/perf/*/reference/**",
+        "docs/perf/*/proof/**",
+        "docs/perf/*/cases/**",
+        "docs/perf/*/results.json"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what the algorithm now does that it did not before, and how much faster it measured."
+        }
+      },
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "port"
+        }
+      }
+    }
+  ]
+}

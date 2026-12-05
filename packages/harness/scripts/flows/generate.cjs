@@ -32,13 +32,18 @@ async function main(check, quiet = false) {
     process.env.LILCADDIE_FLOWS_OUT = target;
     require('./lib.cjs');
     require('./bug-migration-debt.cjs');
+    require('./incident.cjs');
     require('./product-idea.cjs');
     require('./security.cjs');
     require('./onboard.cjs');
     require('./teach.cjs');
     require('./tune.cjs');
+    require('./perf.cjs');
+    require('./spike.cjs');
+    require('./testing.cjs');
     require('./visual.cjs');
     require('./quick.cjs');
+    require('./pr-sync.cjs');
 
     const config = await prettier.resolveConfig(
       path.join(PACKAGE, 'package.json')

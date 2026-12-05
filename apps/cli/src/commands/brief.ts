@@ -92,7 +92,8 @@ function itemLines(item: NeedsYou): string[] {
 
 export const BRIEF_COMMANDS: Readonly<Record<string, Command>> = {
   brief: {
-    usage: 'lilcaddie brief',
+    kept: true,
+    usage: 'lilcaddie brief [--kept <run-id>]',
     summary:
       'Catch up in a few lines: what needs you, what is working, what ended since the last brief. Made to be read on a phone.',
     needs: 'project',

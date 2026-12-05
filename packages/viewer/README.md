@@ -15,6 +15,30 @@ at a terminal puts a button beside the commands `lilcaddie approve <id>`,
 wherever a page shows one. The button asks first, then does what the
 command does. Everything else stays a command to copy.
 
+One page has buttons of its own. **Sandbox** (`#/sandbox`) lists the
+containers the sandbox started, the memory each uses now and what the
+sandbox holds on disk, and in a viewer whose buttons are on it offers three
+things: **Stop** beside a container, **Free memory**, which stops every
+running helper container (each starts again when next needed), and **Clean
+up…**, which removes what `lilcaddie sandbox clear --remove` removes. Each
+lists what would go, as planned at that moment, before anything goes
+(`src/sandbox.ts`, `src/web/sandbox_page.tsx`):
+
+- The viewer still starts no program. `lilcaddie view` hands it a
+  `SandboxDesk` (`apps/cli/src/commands/sandbox_desk.ts`), which asks Docker
+  with the same commands `lilcaddie sandbox usage` and `clear` use, plus
+  `docker stats` for memory. A viewer given none (one inside the sandbox,
+  where there is no Docker to ask) says the page is not available.
+- Reading is `GET /api/sandbox`, and needs the viewer's key like every
+  other read. A plan is `POST /api/sandbox/plan` and carrying it out is
+  `POST /api/sandbox/act`: both are held to everything `/api/act` is, so a
+  read-only viewer does neither.
+- Carrying out sends back the digest of the plan the dialog listed. If what
+  would go has changed since, nothing is removed.
+- Only containers carrying the sandbox's label can be stopped. The login,
+  the images and every repository's record are never removed from the page;
+  a record is removed only by `lilcaddie sandbox clear --state-of`, typed.
+
 **What a button is, and when there is none** (`src/act.ts`,
 `src/web/acting.tsx`):
 
@@ -71,6 +95,7 @@ looking: a viewer given `--host` or `--keep-key` has no buttons.
 | `src/fleet.ts`        | Who is working: the sessions each checkout's hooks recorded, across the applications                   |
 | `src/live_runs.ts`    | The runs going now across every checkout and application: what the first page lists                    |
 | `src/act.ts`          | What a button does: the engine operation of the command it stands beside                               |
+| `src/sandbox.ts`      | The desk the viewer asks about the sandbox's containers through, and what the Sandbox page is sent     |
 | `src/key.ts`          | A viewer key kept between starts, for a page opened from another device                                |
 | `src/work.ts`         | Work in progress across a repository's checkouts                                                       |
 | `src/worktrunk.ts`    | What Worktrunk knows about those checkouts, when it is installed                                       |
@@ -101,6 +126,7 @@ and left with Back.
 | Work      | This repository  | `#/work`      | This repository checkout by checkout: the branch each is on and the run going on in it                                                                                                                                                                                                                                                             |
 |           | All applications | `#/apps`      | Every repository on your list, each with one sentence on how its work stands and the items under way in it                                                                                                                                                                                                                                         |
 |           | Who is working   | `#/fleet`     | Every session heard from in the last day, across every repository on your list: its harness, the run it was on, when it was last heard from, what it used. A tab only once a session has been heard from                                                                                                                                           |
+|           | Sandbox          | `#/sandbox`   | The containers the sandbox started: which are running, the memory and processor each uses now, its size on disk, and what the sandbox keeps on disk. Buttons stop a container, free memory, and clean up old runs. A tab only once the sandbox holds something                                                                                     |
 | Runs      | Runs             | `#/runs`      | Every run, sortable, narrowed by state, workflow and search                                                                                                                                                                                                                                                                                        |
 |           | A run            | `#/runs/<id>` | One run told from start to finish: see below                                                                                                                                                                                                                                                                                                       |
 |           | Teaching         | `#/teach`     | A run that teaches a student model. A tab only once a run has taught                                                                                                                                                                                                                                                                               |
