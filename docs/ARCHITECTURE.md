@@ -1416,7 +1416,9 @@ Asked to (`--retries`), it starts the same agent again after `error`,
 agent has failed more times in a row than the retries; every retry is a
 round against the limit on rounds. Asked to (`--stall-minutes`), it watches
 the activity record while a round runs and stops the round through an
-`AbortSignal` once nothing has been recorded for that long. Both are off
+`AbortSignal` once nothing has been recorded for that long. A tool call is
+recorded when it ends, so a single command that runs longer than the stall
+time reads as quiet: the time given must exceed the longest one. Both are off
 unless given, per driving. The existing wait-and-start-all-again (`--waits`)
 is untouched and applies once every agent has been put aside.
 

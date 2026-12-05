@@ -7,6 +7,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {openProject} from '@lilcaddie/core';
+import {LilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -209,6 +210,40 @@ describe('loop_start with a worktree named', () => {
     // Assert
     expect(status.isError).toBe(false);
     expect(status.text).not.toContain('phase 1/1');
+  });
+
+  it('says so, and keeps to that checkout, when it is there and cannot be opened', async () => {
+    // Arrange
+    let broken = false;
+    await connect({
+      ...apartFromRoot(),
+      openAt: (where, actor) => {
+        if (broken) {
+          throw new LilCaddieError(
+            'What that checkout defines is not trusted.',
+            {
+              code: 'E_UNTRUSTED',
+              hint: 'A person runs `lilcaddie trust` there.',
+            }
+          );
+        }
+        return openProject(where, {actor});
+      },
+    });
+    const beside = path.join(base, 'app.login-fix');
+    await call('loop_start', {loop: 'note', worktree: 'login-fix'});
+
+    // Act
+    broken = true;
+    const refused = await call('loop_status');
+    broken = false;
+    const again = await call('loop_status');
+
+    // Assert
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('is not trusted');
+    expect(again.text).toContain(beside);
+    expect(again.text).toContain('phase 1/1');
   });
 
   it('refuses a name that cannot be a folder and a branch, with nothing made', async () => {

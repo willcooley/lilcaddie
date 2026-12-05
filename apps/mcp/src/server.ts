@@ -1,3 +1,6 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import {z} from 'zod';
@@ -41,6 +44,7 @@ import {
 } from '@lilcaddie/core';
 import {
   LilCaddieError,
+  PROJECT_DIR,
   errorChain,
   errorCode,
   firstLine,
@@ -148,8 +152,12 @@ export function createMcpServer(
     if (followed !== null && apart !== undefined) {
       try {
         return {session: apart.openAt(followed, actor), at: followed};
-      } catch {
-        // The run's checkout is gone or cannot be opened: this one's own record answers again.
+      } catch (error) {
+        // Only a checkout that is gone hands back to this one's own record: any other failure is said, so nothing lands on the wrong run.
+        const gone =
+          errorCode(error) === 'E_NOT_INITIALIZED' ||
+          !fs.existsSync(path.join(followed, PROJECT_DIR));
+        if (!gone) throw error;
         followed = null;
       }
     }
@@ -208,7 +216,15 @@ export function createMcpServer(
         if (live === null || !LIVE_STATUSES.includes(live.status)) {
           followed = null;
         }
-        return text(`${answer}\n\n${apartNote(opened.at, followed === null)}`);
+        const note = apartNote(opened.at, followed === null);
+        return {
+          content: [
+            {
+              type: 'text',
+              text: `${truncate(answer, MAX_RESULT_CHARS)}\n\n${note}`,
+            },
+          ],
+        };
       } catch (error) {
         return {
           ...text(errorChain(error)),
