@@ -385,7 +385,7 @@ context, the phase, the gates, the budget, and the record.
 - [Setting up a repository](#setting-up-a-repository)
 - [Your first loop](#your-first-loop)
 - [How it works](#how-it-works)
-- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune, perf, spike, pr-sync
+- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune, perf, spike, testing, pr-sync
 - [Writing loops](#writing-loops)
 - [Runs beside each other](#runs-beside-each-other): `lilcaddie start --worktree`, and one page for them all
 - [The queue](#the-queue-more-than-one-piece-of-work): `lilcaddie work`
@@ -787,27 +787,28 @@ lilcaddie flow list
 lilcaddie flow install bug --set test_command="pnpm test"
 ```
 
-| Flow           | For                                                                                   | Phases                                                                                                                                                                                                                                                                                                                                        |
-| -------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `feature`      | Building something new, from an idea                                                  | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                    |
-| `bug`          | Fixing something broken                                                               | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                                                       |
-| `incident`     | An outage, or a failure nobody can explain yet                                        | triage → contain (only while it is still happening) → evidence → hypotheses, tested until one is left → reproduce (a failing test) → root cause → fix → verify → postmortem and approval                                                                                                                                                      |
-| `migration`    | Moving to another library, framework or version, behaviour unchanged                  | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → accessibility → parity check → audit → shipping approval                                                                                                                              |
-| `tech-debt`    | Restructuring code, behaviour unchanged                                               | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                                                                                                                                                                          |
-| `product-idea` | Deciding whether an idea is worth building                                            | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                                                                                                                                                                       |
-| `security`     | Assessing a codebase by OWASP standards                                               | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                                                                                                                                                                    |
-| `onboard`      | Recording what the application is, for every later session                            | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                                                                                                                                                                     |
-| `teach`        | Making a cheaper model follow an instruction file as well as a stronger one           | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                                                                                                                                                                |
-| `tune`         | Making a loop's instructions or a skill better, by measurement                        | cases, approved by a person → an agent does them again with the text as it stands → one proposed change at a time, each measured → approval, and you put the change in place                                                                                                                                                                  |
-| `perf`         | Making one algorithm faster, by measurement                                           | constraints written down → a brute-force reference, checked against the code as it stands and then frozen → a proven reduction, written as a candidate beside the original → worst cases → lilcaddie times the two in paired trials, with the original against itself as the control → the candidate put in place exactly as timed → approval |
-| `spike`        | Finding out whether new work can be done, and what it would cost, before building it  | numbered questions → how the code works today → research → experiments with real output → impact analysis → findings with a verdict → you decide. Changes no application code                                                                                                                                                                 |
-| `pr-sync`      | A pull request with review comments, conflicts, or both                               | every comment and conflict listed → the base merged in and each conflict resolved → each comment investigated → fixes, and a reply drafted for each → your approval → push, replies posted, checks seen through                                                                                                                               |
-| `quick`        | A small change: at most ten files, and no dependency, migration, deployment or secret | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                                                                                                                                                    |
+| Flow           | For                                                                                   | Phases                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `feature`      | Building something new, from an idea                                                  | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                                                        |
+| `bug`          | Fixing something broken                                                               | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                                                                                           |
+| `incident`     | An outage, or a failure nobody can explain yet                                        | triage → contain (only while it is still happening) → evidence → hypotheses, tested until one is left → reproduce (a failing test) → root cause → fix → verify → postmortem and approval                                                                                                                                                                                          |
+| `migration`    | Moving to another library, framework or version, behaviour unchanged                  | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → accessibility → parity check → audit → shipping approval                                                                                                                                                                  |
+| `tech-debt`    | Restructuring code, behaviour unchanged                                               | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                                                                                                                                                                                                              |
+| `product-idea` | Deciding whether an idea is worth building                                            | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                                                                                                                                                                                                           |
+| `security`     | Assessing a codebase by OWASP standards                                               | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                                                                                                                                                                                                        |
+| `onboard`      | Recording what the application is, for every later session                            | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                                                                                                                                                                                                         |
+| `teach`        | Making a cheaper model follow an instruction file as well as a stronger one           | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                                                                                                                                                                                                    |
+| `tune`         | Making a loop's instructions or a skill better, by measurement                        | cases, approved by a person → an agent does them again with the text as it stands → one proposed change at a time, each measured → approval, and you put the change in place                                                                                                                                                                                                      |
+| `perf`         | Making one algorithm faster, by measurement                                           | constraints written down → a brute-force reference, checked against the code as it stands and then frozen → a proven reduction, written as a candidate beside the original → worst cases → lilcaddie times the two in paired trials, with the original against itself as the control → the candidate put in place exactly as timed → approval                                     |
+| `spike`        | Finding out whether new work can be done, and what it would cost, before building it  | numbered questions → how the code works today → research → experiments with real output → impact analysis → findings with a verdict → you decide. Changes no application code                                                                                                                                                                                                     |
+| `testing`      | A test suite that is flaky, slow, badly shaped or not trusted                         | counted by level → flaky tests found by repeated runs and diagnosed → each cause fixed, and lilcaddie runs the suite five times → the pyramid and Arrange, Act, Assert → tests from real-world scenarios that look for unknown defects → an adversarial review that breaks the code on purpose → each hole closed → five steady runs → approval. Fixes tests, not the application |
+| `pr-sync`      | A pull request with review comments, conflicts, or both                               | every comment and conflict listed → the base merged in and each conflict resolved → each comment investigated → fixes, and a reply drafted for each → your approval → push, replies posted, checks seen through                                                                                                                                                                   |
+| `quick`        | A small change: at most ten files, and no dependency, migration, deployment or secret | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                                                                                                                                                                                        |
 
 Start one from the terminal, `lilcaddie start bug --goal "<what is wrong>"`, or
 from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
 `/lilcaddie-feature-clarify`, to ask the open questions in its specification), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
-`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-pr-sync`, `/lilcaddie-quick`. `/lilcaddie-next`,
+`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-testing`, `/lilcaddie-pr-sync`, `/lilcaddie-quick`. `/lilcaddie-next`,
 `/lilcaddie-status` and `/lilcaddie-audit` work with any of them, `/lilcaddie-visual`
 reviews a screen from screenshots with or without a run, and `/lilcaddie-create`
 helps you write a loop of your own. Every one of these
@@ -1145,6 +1146,85 @@ What to know:
   and every option is answered, not which way the answer goes.
 - **It installs nothing.** A question that can only be answered with a new
   package stops the run for you to decide.
+
+### Making a test suite worth trusting
+
+The `testing` flow works on tests you already have. It finds the ones that
+fail now and then and fixes their cause, gives the suite the shape of the
+testing pyramid and each test the shape Arrange, Act, Assert, writes new
+tests from what really happens to the software, and then attacks the
+result. It fixes tests, not the application: a defect it finds is handed
+to you.
+
+```sh
+lilcaddie flow install testing --set test_command="pnpm test" --set test_report="reports/junit.xml"
+lilcaddie start testing --goal "The order tests"   # or /lilcaddie-testing …
+```
+
+1. **Survey.** The agent says which tests the run covers and counts them by
+   what they really do: unit, integration, end to end, with the time each
+   level takes. It changes nothing.
+2. **Flaky tests: diagnosis.** It runs the suite repeatedly, each suspect
+   alone and in another order, reproduces each flaky test on purpose and
+   writes down its cause: time, order and shared state, concurrency,
+   randomness, the outside world, or a leak. lilcaddie runs the suite five
+   times itself, and the phase passes only when every test it saw change
+   is named. Still nothing is changed.
+3. **Flaky tests: the fix.** It removes each cause. lilcaddie runs the suite
+   five times again: every run must pass, every test must give the same
+   result each time, and each test that was flaky must pass under its own
+   name, so skipping, renaming or deleting it does not count.
+4. **Structure.** Each check moves to the lowest level that can prove it,
+   and each test is rewritten as Arrange, Act, Assert: one action, expected
+   values written out by hand, nothing a reader needs hidden in a helper.
+   Before a check leaves a higher level, the test that replaces it is shown
+   to fail on broken code. Every test that is gone is accounted for.
+5. **Scenarios.** It gathers situations from the history of fixes, the
+   documentation and the data the software meets, numbered `SC-1`, `SC-2`,
+   …, and decides what should happen in each from what the software
+   promises, before running it. A test that passes is shown able to fail.
+   A test that fails because the application is wrong is a defect, `D-1`,
+   `D-2`, …: the test stays, marked as expected to fail, and the
+   application is not touched.
+6. **Adversarial review.** It breaks the code on purpose, one small change
+   at a time (`P-1`, `P-2`, …, at least five), and notes whether any test
+   noticed. Each break that survives is a weakness, `W-1`, `W-2`, …. lilcaddie
+   checks from git that every break was undone and no test was changed.
+7. **Strengthen.** Each weakness gets its test, and the break that got
+   through is repeated to see it caught.
+8. **Verification.** Nothing changes. lilcaddie runs the suite five times
+   once more; a test that fails or changes sends the run back to the
+   diagnosis. The agent writes what the suite now catches, each defect, and
+   what is not done.
+9. **Approval.** It shows you the defects first, then the rest. You approve.
+
+What to know:
+
+- **Set `test_report`.** With a report lilcaddie compares each test across its
+  runs and names the ones that changed. Without one it has only exit
+  codes: it can tell that the suite is flaky, not which test.
+- **Five runs, three times.** The diagnosis, the fix and the verification
+  each run the whole suite five times. `runs` in
+  `.lilcaddie/loops/testing.json` changes that, from 2 to 50. Five runs
+  find a test that fails often; one that fails once in a hundred needs
+  more, or the agent's own runs.
+- **Keep what the tests write out of git.** Four phases may change nothing
+  outside `docs/testing/`, judged from git: a report, a coverage folder or
+  a snapshot the test command writes must be in `.gitignore`.
+- **A defect is a result, not a task.** Each one is listed with the input
+  that shows it and the test that is waiting. Fix it in a run of its own:
+  `/lilcaddie-bug <what is wrong>`.
+- **What no gate checks.** That the phases which may change tests left the
+  application alone, that a probe was really made, and that a "defect" is
+  the application's fault and not the test's. The skills ask for the proof
+  in each document; you read it.
+- **A second pair of eyes.** The review skill hands the phase to a subagent
+  that saw none of the earlier work, where the harness has them. To make
+  it another agent's by rule, add `"apartFrom": ["scenarios", "structure"]`
+  to the `review` phase ([More than one agent on a
+  run](#more-than-one-agent-on-a-run)).
+- **It has not been run by a model, or on a real suite.** It is driven end
+  to end in tests, with a script standing in for a test runner.
 
 ### Seeing a pull request through
 
@@ -3735,6 +3815,7 @@ understands JSON Schema:
 | Six flows: feature, bug, migration, tech-debt, product-idea, security                                                                                                                                               | Built; each driven end to end in tests with stand-in tools                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `pr-sync` flow, and its `pr-synced` and `pr-threads` gates                                                                                                                                                          | Built; driven end to end in tests, in a real git repository with a local remote and recorded answers standing in for `gh`. **Not run by a model, and not on a real pull request**                                                                                                                                                                                                                                                                                                                                                                       |
 | `quick` flow, and its `change-size` gate                                                                                                                                                                            | Built; driven end to end in tests with stand-in commands, in a real git repository. **Not run by a model**                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `testing` flow, and its `tests-repeat` gate: flaky tests, the pyramid, Arrange-Act-Assert, scenarios and an adversarial review                                                                                      | Built; driven end to end in tests, with a script standing in for a test runner. **Not run by a model, and not on a real suite**                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `spike` flow: an investigation of new work that ends in findings and a verdict                                                                                                                                      | Built; driven end to end in tests with written documents standing in for the investigation, in a real git repository. **Not run by a model**                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `--json` on the read commands                                                                                                                                                                                       | Built, tested. The documents are version 1 and have had no outside reader yet                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Secrets taken out of prompts, recorded calls, memories, goals and evidence                                                                                                                                          | Built, tested. By shape and by your environment's own values only: **a secret of no known shape is kept**                                                                                                                                                                                                                                                                                                                                                                                                                                               |

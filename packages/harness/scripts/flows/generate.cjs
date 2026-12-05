@@ -40,6 +40,7 @@ async function main(check, quiet = false) {
     require('./tune.cjs');
     require('./perf.cjs');
     require('./spike.cjs');
+    require('./testing.cjs');
     require('./visual.cjs');
     require('./quick.cjs');
     require('./pr-sync.cjs');

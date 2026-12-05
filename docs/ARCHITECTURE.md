@@ -975,8 +975,8 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Fourteen ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
-`security`, `onboard`, `teach`, `tune`, `perf`, `spike` and `pr-sync`. They `include` `flows/shared`, which holds the gates they all
+Fifteen ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
+`security`, `onboard`, `teach`, `tune`, `perf`, `spike`, `testing` and `pr-sync`. They `include` `flows/shared`, which holds the gates they all
 use:
 
 | Gate                  | Passes when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1004,6 +1004,7 @@ use:
 | `perf-verified`       | lilcaddie ran the verify command on the target, the candidate or both: it exited 0 and counted enough distinct inputs. With `record`, also times one run of the bench command and records the original                                                                                                                                                                                                                                                                                                                                    |
 | `perf-won`            | Over paired trials in fresh processes, with the original against itself as the control, the candidate is the faster of the pair often enough and faster at the median by the margin and by more than the control drifts                                                                                                                                                                                                                                                                                                                   |
 | `perf-kept`           | The target is byte for byte the candidate that won, and the candidate file is gone. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `tests-repeat`        | lilcaddie ran the test command several times in a row (5 unless told). With `find`: every test whose result changed between the runs, and every test that failed in all of them, is named in the diagnosis, and the names are recorded. With `steady`: no test failed and every test gave the same result in each run; with `kept`, every test recorded as flaky passes in all of them under its recorded name                                                                                                                            |
 | `bench-kept`          | The instruction file still has the hash it was last measured with, and that measurement passed. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 - **A run's documents live in `docs/<area>/<slug>/`**, the slug being the run's
@@ -1052,6 +1053,27 @@ each from start to exit; it refuses to time the same candidate twice. The
 gates are driven in `src/flows_perf.test.ts` with scripts that wait a set
 time standing in for the algorithm. No perf run has been made on a real
 algorithm, and memory is not measured.
+
+The `testing` flow improves a test suite and adds one gate, `tests-repeat`.
+A flaky test cannot be seen in one run, so the gate runs the test command
+several times and compares the result of each test across the runs, from
+the report the command writes (the same formats `tests-run` reads). In the
+diagnosis phase (`find`) it writes what it saw to
+`docs/testing/<slug>/proof/flaky.json` and passes only when the agent's
+diagnosis names every test that changed; in the fix and the verification
+(`steady`) every run must agree and pass, and a test recorded as flaky must
+pass under the name it was recorded with, so that skipping, renaming or
+deleting it is not a fix. With no report it has only the exit codes: it
+can say that a suite is flaky and cannot say which test. The survey, the
+diagnosis, the adversarial review and the verification have
+`allow: docs/testing/**`, which is what holds the review to undoing every
+break it makes in the code. **Not enforced by any gate:** that the other
+phases change tests and not the application, that a probe in the review
+was really made, and that a test found a defect and was not simply wrong;
+the skills say so and a person reads the result. The flow is driven in
+`src/flows_testing.test.ts` with a script standing in for a test runner,
+one of whose tests fails on every other run. No testing run has been made
+by a model, or on a real suite.
 
 The `tune` flow's four gates (`tune-defined`, `tune-baseline`, `tune-won`,
 `tune-kept`) follow the `bench-` gates' shape: cases a person approves, a

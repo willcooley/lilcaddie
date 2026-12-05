@@ -1,0 +1,438 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "testing",
+  "description": "Make a test suite worth trusting: flaky tests found by repeated runs, diagnosed and fixed at the cause; each check moved to the lowest level of the testing pyramid that can prove it, each test written as Arrange, Act, Assert; new tests from real-world scenarios that look for defects nobody knows about; and an adversarial review that breaks the code on purpose to see whether a test notices. It fixes tests, not the application: a defect it finds is kept as a test expected to fail, for a person to act on. Each run leaves its documents in docs/testing/<slug>/.",
+  "budget": {
+    "maxIterations": 80
+  },
+  "phases": [
+    {
+      "id": "survey",
+      "title": "Survey",
+      "skill": "lilcaddie-testing-survey",
+      "instructions": "Say which tests this run improves and count what is there. Choose a slug and set it as the `slug` output first, then write docs/testing/<slug>/survey.md with five sections: \"Scope\", \"Commands\", \"Inventory\", \"Shape today\", \"Known trouble\". Record the counts as evidence of kind `inventory`. Change no test and no code.",
+      "allow": ["docs/testing/**"],
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for the part of the suite being improved, e.g. orders-tests. It names the run's folder."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "testing",
+            "doc": "survey",
+            "sections": [
+              "Scope",
+              "Commands",
+              "Inventory",
+              "Shape today",
+              "Known trouble"
+            ]
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "flaky",
+      "title": "Flaky tests: diagnosis",
+      "skill": "lilcaddie-testing-flaky",
+      "instructions": "Find the flaky tests and diagnose each one. Run the suite repeatedly, and each suspect alone and in another order. Write flaky.md with four sections: \"Runs\", \"Flaky tests\", \"Failing every time\", \"Not reproduced\". Number each flaky test F-1, F-2, … with the exact name the test report gives it, how to reproduce it, and its cause. Record the repeated runs as evidence of kind `flaky-run`. Change no test and no code: lilcaddie runs the suite 5 times itself and every test it sees change must be named.",
+      "allow": ["docs/testing/**"],
+      "protect": ["docs/testing/*/survey.md"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "testing",
+            "doc": "flaky",
+            "sections": [
+              "Runs",
+              "Flaky tests",
+              "Failing every time",
+              "Not reproduced"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-repeat",
+          "options": {
+            "area": "testing",
+            "command": "__TEST_COMMAND__",
+            "report": "__TEST_REPORT__",
+            "expect": "find",
+            "runs": 5,
+            "doc": "flaky"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "flaky-run"
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "stabilize",
+      "title": "Flaky tests: the fix",
+      "skill": "lilcaddie-testing-stabilize",
+      "instructions": "Fix each flaky test by removing the cause flaky.md gives for it. No retry, no skip, no longer wait, no renamed test. Write stabilized.md with three sections: \"Fixes\", \"Application changes\", \"Left unfixed\", answering every F id. lilcaddie then runs the suite 5 times: every run must pass, every test must give the same result each time, and every test it recorded as flaky must pass in all of them.",
+      "protect": [
+        "docs/testing/*/survey.md",
+        "docs/testing/*/flaky.md",
+        "docs/testing/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "testing",
+            "doc": "stabilized",
+            "sections": ["Fixes", "Application changes", "Left unfixed"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "testing",
+            "from": "flaky",
+            "ids": "F",
+            "in": ["stabilized"],
+            "allowNone": true
+          },
+          "id": "trace:F:flaky>stabilized"
+        },
+        {
+          "type": "custom",
+          "name": "tests-repeat",
+          "options": {
+            "area": "testing",
+            "command": "__TEST_COMMAND__",
+            "report": "__TEST_REPORT__",
+            "expect": "steady",
+            "runs": 5,
+            "kept": true
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": {
+          "goto": "flaky"
+        }
+      }
+    },
+    {
+      "id": "structure",
+      "title": "Structure: the pyramid, and Arrange, Act, Assert",
+      "skill": "lilcaddie-testing-structure",
+      "instructions": "Reshape the tests in scope. Pyramid: move each check to the lowest level that can prove it, so there are more unit tests than integration tests and more of those than end-to-end tests. Arrange, Act, Assert: one action per test, expected values written out, nothing a reader needs hidden in a helper. Lose nothing the suite catches. Write structure.md with five sections: \"Pyramid as found\", \"Changes\", \"Removed or merged\", \"Pyramid now\", \"Left as it is\", and record what you compared as evidence of kind `structure`. The suite must pass.",
+      "protect": [
+        "docs/testing/*/survey.md",
+        "docs/testing/*/flaky.md",
+        "docs/testing/*/stabilized.md",
+        "docs/testing/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "testing",
+            "doc": "structure",
+            "sections": [
+              "Pyramid as found",
+              "Changes",
+              "Removed or merged",
+              "Pyramid now",
+              "Left as it is"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "testing",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "structure"
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "scenarios",
+      "title": "Scenarios: tests that look for what nobody knows",
+      "skill": "lilcaddie-testing-scenarios",
+      "instructions": "Write tests from what really happens to this software, to find what nobody knows is broken. Gather situations from the history of fixes, the documentation, the public interface and the data it meets. Decide each expected result from what the software is meant to do, BEFORE running it. Write scenarios.md with four sections: \"Sources\", \"Scenarios\", \"Defects found\", \"Not covered\"; number the scenarios SC-1, SC-2, … and each defect found D-1, D-2, …. A test that finds a defect stays, marked as expected to fail; do not fix the application. Set `defects_found` to how many there are. Record the runs as evidence of kind `scenario`. The suite must pass.",
+      "protect": [
+        "docs/testing/*/survey.md",
+        "docs/testing/*/flaky.md",
+        "docs/testing/*/stabilized.md",
+        "docs/testing/*/proof/**"
+      ],
+      "outputs": {
+        "defects_found": {
+          "type": "number",
+          "description": "How many defects in the application the scenario tests found: the number of D- items in scenarios.md. 0 if none."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "testing",
+            "doc": "scenarios",
+            "sections": [
+              "Sources",
+              "Scenarios",
+              "Defects found",
+              "Not covered"
+            ],
+            "ids": "SC",
+            "minIds": 5
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "testing",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "scenario"
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "review",
+      "title": "Adversarial review",
+      "skill": "lilcaddie-testing-review",
+      "instructions": "Review the tests as someone who wants them to be wrong. Break the application on purpose, one small change at a time, and see whether any test fails; restore the code after each. Write review.md with four sections: \"Scope\", \"Probes\", \"Findings\", \"Verdict\". Number each break P-1, P-2, … with whether a test caught it, and each weakness W-1, W-2, …. Record the real output of the probes as evidence of kind `probe`. Change no test and leave no break behind: lilcaddie checks from git that nothing outside docs/testing/ differs when you advance.",
+      "allow": ["docs/testing/**"],
+      "protect": [
+        "docs/testing/*/survey.md",
+        "docs/testing/*/flaky.md",
+        "docs/testing/*/stabilized.md",
+        "docs/testing/*/structure.md",
+        "docs/testing/*/scenarios.md",
+        "docs/testing/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "testing",
+            "doc": "review",
+            "sections": ["Scope", "Probes", "Findings", "Verdict"],
+            "ids": "P",
+            "minIds": 5
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "probe"
+        }
+      ]
+    },
+    {
+      "id": "strengthen",
+      "title": "Strengthen",
+      "skill": "lilcaddie-testing-strengthen",
+      "instructions": "Close the holes the review found. For each W finding, write or correct the test it asks for, then repeat the break that survived and see the test fail; restore the code. Write strengthened.md with two sections: \"Answers\", \"Left as it is\", answering every W id. Record the repeated probes as evidence of kind `probe`. The suite must pass.",
+      "protect": [
+        "docs/testing/*/survey.md",
+        "docs/testing/*/flaky.md",
+        "docs/testing/*/stabilized.md",
+        "docs/testing/*/structure.md",
+        "docs/testing/*/scenarios.md",
+        "docs/testing/*/review.md",
+        "docs/testing/*/proof/**"
+      ],
+      "outputs": {
+        "defects_found": {
+          "type": "number",
+          "required": false,
+          "description": "Raised by one for each defect in the application that a test written in this phase uncovers."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "testing",
+            "doc": "strengthened",
+            "sections": ["Answers", "Left as it is"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "testing",
+            "from": "review",
+            "ids": "W",
+            "in": ["strengthened"],
+            "allowNone": true
+          },
+          "id": "trace:W:review>strengthened"
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "testing",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "probe"
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "verify",
+      "title": "Verification",
+      "skill": "lilcaddie-testing-verify",
+      "instructions": "Change nothing. lilcaddie runs the finished suite 5 times: every run must pass and every test must give the same result each time. Write verification.md with five sections: \"Stability\", \"Shape\", \"What the suite now catches\", \"Defects for a person\", \"Not done\", from the earlier documents and from runs you make now. Set `summary` to one sentence. Record the runs as evidence of kind `verification`.",
+      "allow": ["docs/testing/**"],
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/testing/*/survey.md",
+        "docs/testing/*/flaky.md",
+        "docs/testing/*/stabilized.md",
+        "docs/testing/*/structure.md",
+        "docs/testing/*/scenarios.md",
+        "docs/testing/*/review.md",
+        "docs/testing/*/strengthened.md",
+        "docs/testing/*/proof/**"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what changed in the suite, and how many defects it found."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "testing",
+            "doc": "verification",
+            "sections": [
+              "Stability",
+              "Shape",
+              "What the suite now catches",
+              "Defects for a person",
+              "Not done"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-repeat",
+          "options": {
+            "area": "testing",
+            "command": "__TEST_COMMAND__",
+            "report": "__TEST_REPORT__",
+            "expect": "steady",
+            "runs": 5
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "verification"
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "flaky"
+        }
+      }
+    },
+    {
+      "id": "ship",
+      "title": "Approval",
+      "skill": "lilcaddie-testing-ship",
+      "instructions": "The suite is improved and verified. Show the person what changed and every defect found, pointing at verification.md and report.md, then end your turn. Only a human approves. Change nothing.",
+      "artifacts": ["testing-report"],
+      "gates": [
+        {
+          "type": "artifact",
+          "name": "testing-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "allow": ["docs/testing/**"],
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/testing/*/survey.md",
+        "docs/testing/*/flaky.md",
+        "docs/testing/*/stabilized.md",
+        "docs/testing/*/structure.md",
+        "docs/testing/*/scenarios.md",
+        "docs/testing/*/review.md",
+        "docs/testing/*/strengthened.md",
+        "docs/testing/*/verification.md",
+        "docs/testing/*/proof/**"
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": "escalate"
+      }
+    }
+  ]
+}

@@ -614,6 +614,10 @@ export const COMMANDS: DocSection = {
           'Starts the `spike` flow for work to investigate before building it',
         ],
         [
+          '`/lilcaddie-testing <the tests>`',
+          'Starts the `testing` flow for a test suite to improve',
+        ],
+        [
           '`/lilcaddie-pr-sync [<number>]`',
           'Starts the `pr-sync` flow for the pull request of the branch checked out',
         ],

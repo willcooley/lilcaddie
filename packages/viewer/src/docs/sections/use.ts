@@ -203,6 +203,11 @@ export const USE: DocSection = {
           'Finding out whether new work can be done before building it: questions, experiments with real output, what it would touch, and findings with a verdict. It changes no application code',
         ],
         [
+          '`testing`',
+          '`/lilcaddie-testing <the tests>`',
+          'Making a test suite worth trusting: flaky tests found by repeated runs and fixed at the cause, the testing pyramid and Arrange, Act, Assert, tests from real-world scenarios, and an adversarial review that breaks the code on purpose. A defect it finds is handed to you, not fixed',
+        ],
+        [
           '`pr-sync`',
           '`/lilcaddie-pr-sync [<number>]`',
           'A pull request with review comments, conflicts or both: the base merged in and each conflict resolved, each comment investigated and fixed or answered. Nothing is pushed or posted until you approve',
