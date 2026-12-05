@@ -324,6 +324,18 @@ export function claimWork(
   return {id, claimExpires};
 }
 
+/** How many more pieces of work may be claimed now, under the limit on claims held at once. */
+export function claimRoom(conn: Conn, limit = MAX_CLAIMED): number {
+  const now = nowIso();
+  const held = conn
+    .select()
+    .from(workItems)
+    .where(eq(workItems.status, 'claimed'))
+    .all()
+    .filter(row => claimHolds(row, now)).length;
+  return Math.max(0, limit - held);
+}
+
 export function releaseWork(
   tx: Tx,
   id: WorkId,

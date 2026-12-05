@@ -299,11 +299,14 @@ function mayDo(engine: Engine, runId: RunId, name: string | null): boolean {
 
 const NO_PHASE_WORKED = -1;
 
-// A run that is driven on where a person's approval is asked: judged as it stands before an agent is started, so that an approval already given is not made stale by what a round writes.
-function waitsOnApproval(engine: Engine): boolean {
-  return (
-    engine.status().phase?.gates.some(gate => gate.type === 'approval') ?? false
+// A run that is driven on where a person's approval was asked and given: judged as it stands before an agent is started, so that the approval is not made stale by what a round writes.
+function approvalGiven(engine: Engine): boolean {
+  const {phase, lastResults} = engine.status();
+  if (phase === null) return false;
+  const asked = new Set(
+    phase.gates.filter(gate => gate.type === 'approval').map(gate => gate.id)
   );
+  return lastResults.some(result => result.pass && asked.has(result.gate));
 }
 
 function assertDrivable(): void {
@@ -463,7 +466,7 @@ export async function driveRun(
   const failures: DriveFailure[] = [];
   const inARow = new Map<DriveAgent, number>();
   let waited = 0;
-  if (!run.started && status === 'active' && waitsOnApproval(engine)) {
+  if (!run.started && status === 'active' && approvalGiven(engine)) {
     const first = agents.find(candidate =>
       mayDo(engine, run.id, candidate.name)
     );

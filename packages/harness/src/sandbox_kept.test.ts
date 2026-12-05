@@ -14,6 +14,7 @@ import {
 } from './sandbox_disk.js';
 import {
   forgetKeptRun,
+  forgetKeptVolume,
   isKeptStatus,
   keptRun,
   keptRuns,
@@ -115,6 +116,18 @@ describe('a run noted as kept', () => {
     expect(isLilCaddieError(refused) ? refused.hint : '').toContain(
       'lilcaddie sandbox kept'
     );
+  });
+
+  it('is forgotten by the name of its record, and another run’s note is left', () => {
+    const gone = aKeptRun();
+    const stays = aKeptRun({tag: '2026-12-05t13-11-39-000z'});
+    noteKeptRun(root, gone);
+    noteKeptRun(root, stays);
+
+    forgetKeptVolume(sandboxRunStateVolume(root, TAG));
+
+    expect(keptRuns(root).map(kept => kept.run)).toEqual([stays.run]);
+    expect([...keptVolumes().values()]).toEqual([stays.run]);
   });
 
   it('is refused with a tag or a branch that could not have been lilcaddie’s', () => {

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {isBranchName} from '@lilcaddie/core';
+import {LIVE_STATUSES, isBranchName} from '@lilcaddie/core';
 import {
   LilCaddieError,
   isIdOf,
@@ -25,11 +25,9 @@ const MAX_KEPT_RUNS = 100;
 const MAX_KEPT_BYTES = 16_384;
 const MAX_KEPT_NOTES = 1_000;
 
-/** The statuses of a run that is not over: such a run's own record is kept for a person to answer. */
-export const KEPT_STATUSES = ['active', 'escalated', 'paused'] as const;
-
+/** Whether a run of this status is not over: such a run's own record is kept for a person to answer. */
 export function isKeptStatus(status: string): boolean {
-  return KEPT_STATUSES.some(known => known === status);
+  return LIVE_STATUSES.some(known => known === status);
 }
 
 const keptSchema = z.strictObject({
@@ -181,23 +179,46 @@ export function forgetKeptRun(root: string, run: RunId): void {
 
 const NOTE_NAME = /^([0-9a-f]{16})-(.+)\.json$/;
 
-/** Every record on this machine on which a run is noted as waiting, whatever its repository: the volume's name, and the run. */
-export function keptVolumes(): Map<string, RunId> {
-  const volumes = new Map<string, RunId>();
+interface NotedVolume {
+  readonly file: string;
+  readonly volume: string;
+  readonly run: RunId;
+}
+
+function notedVolumes(): NotedVolume[] {
   const directory = sandboxKeptDirectory();
   let names: string[];
   try {
     names = fs.readdirSync(directory);
   } catch {
-    return volumes;
+    // No directory of notes: no run is noted as kept.
+    return [];
   }
+  const noted: NotedVolume[] = [];
   for (const name of names.sort().slice(0, MAX_KEPT_NOTES)) {
     const match = NOTE_NAME.exec(name);
     if (match === null) continue;
     const [, repository, run] = match;
-    const note = noteIn(path.join(directory, name));
+    const file = path.join(directory, name);
+    const note = noteIn(file);
     if (note === null || note.run !== run || repository === undefined) continue;
-    volumes.set(`${sandboxStateVolumeOf(repository)}-${note.tag}`, note.run);
+    noted.push({
+      file,
+      volume: `${sandboxStateVolumeOf(repository)}-${note.tag}`,
+      run: note.run,
+    });
   }
-  return volumes;
+  return noted;
+}
+
+/** Every record on this machine on which a run is noted as waiting, whatever its repository: the volume's name, and the run. */
+export function keptVolumes(): Map<string, RunId> {
+  return new Map(notedVolumes().map(noted => [noted.volume, noted.run]));
+}
+
+/** Forgets the run noted as waiting on this record, whatever its repository: for a record that was removed. */
+export function forgetKeptVolume(volume: string): void {
+  for (const noted of notedVolumes()) {
+    if (noted.volume === volume) fs.rmSync(noted.file, {force: true});
+  }
 }

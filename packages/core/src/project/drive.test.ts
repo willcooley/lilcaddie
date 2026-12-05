@@ -876,6 +876,30 @@ describe('a run driven on where an approval is asked', () => {
     expect(session.engine.getRun(run.id).attempt).toBeLessThanOrEqual(1);
   });
 
+  it('runs no gate of the phase before the round where no approval has been given', async () => {
+    writeFixture(root, '.lilcaddie/loops/gated.json', {
+      name: 'gated',
+      phases: [
+        {
+          id: 'ship',
+          gates: [
+            {type: 'command', run: writeToFile('judged.txt', 'yes')},
+            {type: 'approval'},
+          ],
+        },
+      ],
+    });
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a loop with a gate beside its approval');
+    session.close();
+    session = openProject(root, {actor: 'test'});
+    session.engine.startRun('gated', {goal: 'Ship it'});
+
+    await driveRun(session.engine, root, {command: exitWith(1), rounds: 1});
+
+    expect(fs.existsSync(path.join(root, 'judged.txt'))).toBe(false);
+  });
+
   it('starts no agent at all where the approval was the last thing the run waited on', async () => {
     writeFixture(root, '.lilcaddie/loops/last.json', {
       name: 'last',
