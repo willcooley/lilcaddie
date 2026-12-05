@@ -1,0 +1,7 @@
+{
+  "name": "spike",
+  "description": "Investigate new work before committing to it: questions, how the code works today, research, experiments, impact analysis, then findings with a go or no-go verdict a person decides on. It changes no application code.",
+  "include": ["../shared"],
+  "variables": {},
+  "next": "Start it with: lilcaddie start spike --goal \"<the work you are considering>\"  (or /lilcaddie-spike <the work> in your harness). A spike may write only under docs/spikes/, which lilcaddie checks from git: run it in a git repository."
+}

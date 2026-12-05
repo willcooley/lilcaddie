@@ -385,7 +385,7 @@ context, the phase, the gates, the budget, and the record.
 - [Setting up a repository](#setting-up-a-repository)
 - [Your first loop](#your-first-loop)
 - [How it works](#how-it-works)
-- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune, perf
+- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune, perf, spike
 - [Writing loops](#writing-loops)
 - [Runs beside each other](#runs-beside-each-other): `lilcaddie start --worktree`, and one page for them all
 - [The queue](#the-queue-more-than-one-piece-of-work): `lilcaddie work`
@@ -800,12 +800,13 @@ lilcaddie flow install bug --set test_command="pnpm test"
 | `teach`        | Making a cheaper model follow an instruction file as well as a stronger one           | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                                                                                                                                                                |
 | `tune`         | Making a loop's instructions or a skill better, by measurement                        | cases, approved by a person → an agent does them again with the text as it stands → one proposed change at a time, each measured → approval, and you put the change in place                                                                                                                                                                  |
 | `perf`         | Making one algorithm faster, by measurement                                           | constraints written down → a brute-force reference, checked against the code as it stands and then frozen → a proven reduction, written as a candidate beside the original → worst cases → lilcaddie times the two in paired trials, with the original against itself as the control → the candidate put in place exactly as timed → approval |
+| `spike`        | Finding out whether new work can be done, and what it would cost, before building it  | numbered questions → how the code works today → research → experiments with real output → impact analysis → findings with a verdict → you decide. Changes no application code                                                                                                                                                                 |
 | `quick`        | A small change: at most ten files, and no dependency, migration, deployment or secret | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                                                                                                                                                    |
 
 Start one from the terminal, `lilcaddie start bug --goal "<what is wrong>"`, or
 from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
 `/lilcaddie-feature-clarify`, to ask the open questions in its specification), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
-`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-quick`. `/lilcaddie-next`,
+`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-quick`. `/lilcaddie-next`,
 `/lilcaddie-status` and `/lilcaddie-audit` work with any of them, `/lilcaddie-visual`
 reviews a screen from screenshots with or without a run, and `/lilcaddie-create`
 helps you write a loop of your own. Every one of these
@@ -1099,6 +1100,50 @@ What to know:
 - **Only time is measured.** Memory is not.
 - `pairs`, `margin`, `minWinRate` and `minBenchMs` in
   `.lilcaddie/loops/perf.json` change the thresholds.
+
+### Investigating before you build
+
+The `spike` flow answers a question, not a ticket: can this be done here,
+what stands in the way, and what would it touch? It ends in one page of
+findings and a verdict, and it builds nothing.
+
+```sh
+lilcaddie flow install spike
+lilcaddie start spike --goal "Could orders be read offline?"   # or /lilcaddie-spike …
+```
+
+1. **Question.** The agent writes what is being considered and the
+   questions to answer, numbered `Q-1`, `Q-2`, …, each with the evidence
+   that would settle it. From the next phase on that page is protected, so
+   the questions cannot be reworded to fit what was found.
+2. **Investigation.** How the code the proposal touches works today, from
+   the code.
+3. **Research.** How others do it and which packages exist, compared with
+   their sources, as options `OPT-1`, `OPT-2`, ….
+4. **Experiments.** Each question is answered by the cheapest means that
+   gives real output: a command that exists, a measurement, or a throwaway
+   prototype in `docs/spikes/<slug>/prototype/`. Every question is tried or
+   said to be left, with the reason.
+5. **Impact analysis.** What building it would touch and could break, and
+   a risk of low, medium or high.
+6. **Findings.** One page: the answer to every question with its evidence,
+   the issues, the size of the work, every option recommended or ruled out,
+   and a verdict: `go`, `go-with-changes`, `no-go` or `inconclusive`.
+7. **Decide.** The agent shows you the findings and you approve them as the
+   record. Whether the work is built is your decision, and a new run.
+
+What to know:
+
+- **A spike changes nothing outside `docs/spikes/`.** Every phase has that
+  as its `allow` list, which lilcaddie judges from git: an edit to the
+  application fails the phase. It needs a git repository; without one the
+  run stops and says so.
+- **The prototype is not the start of the build.** It stays in the spike's
+  folder as a record of what was tried.
+- **A verdict of `no-go` is a result.** The gates check that every question
+  and every option is answered, not which way the answer goes.
+- **It installs nothing.** A question that can only be answered with a new
+  package stops the run for you to decide.
 
 ### Security tools
 
@@ -3627,6 +3672,7 @@ understands JSON Schema:
 | Commands from `agents.toml` (shared with dotagents)                                                                                                                                                                 | Built, tested against local and `file://` git sources; not against GitHub                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Six flows: feature, bug, migration, tech-debt, product-idea, security                                                                                                                                               | Built; each driven end to end in tests with stand-in tools                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `quick` flow, and its `change-size` gate                                                                                                                                                                            | Built; driven end to end in tests with stand-in commands, in a real git repository. **Not run by a model**                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `spike` flow: an investigation of new work that ends in findings and a verdict                                                                                                                                      | Built; driven end to end in tests with written documents standing in for the investigation, in a real git repository. **Not run by a model**                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `--json` on the read commands                                                                                                                                                                                       | Built, tested. The documents are version 1 and have had no outside reader yet                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Secrets taken out of prompts, recorded calls, memories, goals and evidence                                                                                                                                          | Built, tested. By shape and by your environment's own values only: **a secret of no known shape is kept**                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `memory list`, `memory retire`                                                                                                                                                                                      | Built, tested. Retiring is human-only and is not signed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

@@ -975,8 +975,8 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Twelve ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
-`security`, `onboard`, `teach`, `tune` and `perf`. They `include` `flows/shared`, which holds the gates they all
+Thirteen ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
+`security`, `onboard`, `teach`, `tune`, `perf` and `spike`. They `include` `flows/shared`, which holds the gates they all
 use:
 
 | Gate                  | Passes when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |

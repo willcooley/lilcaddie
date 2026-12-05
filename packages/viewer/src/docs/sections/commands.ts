@@ -610,6 +610,10 @@ export const COMMANDS: DocSection = {
           'Starts the `perf` flow for one function to make faster',
         ],
         [
+          '`/lilcaddie-spike <the work>`',
+          'Starts the `spike` flow for work to investigate before building it',
+        ],
+        [
           '`/lilcaddie-quick <the change>`',
           'Starts the `quick` flow for a small change',
         ],

@@ -198,6 +198,11 @@ export const USE: DocSection = {
           'Making one algorithm faster: a reference it is checked against, worst cases, and timings lilcaddie runs itself against the original',
         ],
         [
+          '`spike`',
+          '`/lilcaddie-spike <the work>`',
+          'Finding out whether new work can be done before building it: questions, experiments with real output, what it would touch, and findings with a verdict. It changes no application code',
+        ],
+        [
           '`quick`',
           '`/lilcaddie-quick <the change>`',
           'A small change: a one-page plan, the change and its tests, the scanners, approval. A gate measures that it stays small (ten files; no dependency, migration, deployment or secret) and stops the run for you when it does not',

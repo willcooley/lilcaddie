@@ -39,6 +39,7 @@ async function main(check, quiet = false) {
     require('./teach.cjs');
     require('./tune.cjs');
     require('./perf.cjs');
+    require('./spike.cjs');
     require('./visual.cjs');
     require('./quick.cjs');
 
