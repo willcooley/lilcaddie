@@ -614,6 +614,10 @@ export const COMMANDS: DocSection = {
           'Starts the `spike` flow for work to investigate before building it',
         ],
         [
+          '`/lilcaddie-pr-sync [<number>]`',
+          'Starts the `pr-sync` flow for the pull request of the branch checked out',
+        ],
+        [
           '`/lilcaddie-quick <the change>`',
           'Starts the `quick` flow for a small change',
         ],

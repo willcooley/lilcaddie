@@ -975,8 +975,8 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Thirteen ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
-`security`, `onboard`, `teach`, `tune`, `perf` and `spike`. They `include` `flows/shared`, which holds the gates they all
+Fourteen ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
+`security`, `onboard`, `teach`, `tune`, `perf`, `spike` and `pr-sync`. They `include` `flows/shared`, which holds the gates they all
 use:
 
 | Gate                  | Passes when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1073,15 +1073,38 @@ a cheaper model as the agent and a person approving: a candidate won and
 was applied (ROADMAP.md §4). **Not established:** how large such a gain is,
 on two replays a case, and any comparison of tokens.
 
-### A gate that reads a code host
+### Gates that read a code host
 
-`pr-ready` is the one shipped gate that asks something outside the machine:
+`pr-ready` asks something outside the machine:
 the state of the branch's pull request. It does so only through two
 commands named in the loop file, which a person trusts, and holds no
 credential: signing in belongs to the code host's own tool. It reads and
 never writes. It decides from fields it asked for by name, and anything it
 cannot read is a gate that could not be judged, which goes to a person
 without spending an attempt.
+
+The `pr-sync` flow adds two more of the same kind, sharing `pr-ready`'s
+reading of the pull request (`gates/lib/pull-request.mjs`). `pr-synced`
+asks git whether any file is unmerged, whether a merge is in progress and
+whether a file changed in the phase still holds conflict markers, then
+fetches the pull request's base branch and asks whether its latest commit
+is an ancestor of the branch; the fetch is the one thing it writes, and it
+puts a base or remote name into a command only when the name is plain.
+`pr-threads` asks the code host for the pull request's review threads, with
+a query that ships beside it (`gates/lib/pr-threads.graphql`), and holds a
+document to them: at `listed`, every open thread's address is in the
+survey; at `answered`, every thread the survey listed is resolved or its
+latest comment is by whoever is signed in. It reads at most 100 threads
+and says it could not judge beyond that. Comments that are not on a
+review thread are not counted by any gate. In the flow's last phase these
+gates carry `afterApproval`, an option every shared gate that skips takes
+(`notApplicable` in `gates/lib/work.mjs`): until a person has approved the
+phase the gate passes saying it has not judged, so the first advance
+stops on the approval alone and the push is judged only after it. The flow is driven in
+`src/flows_pr_sync.test.ts` in a real git repository with a local remote,
+with recorded answers standing in for `gh`; the query was run once against
+a real pull request that had no threads. No pr-sync run has been made by a
+model, or on a real pull request.
 
 ## 9. The Docker sandbox — BUILT, ONLY CLAUDE CODE HAS RUN INSIDE IT
 

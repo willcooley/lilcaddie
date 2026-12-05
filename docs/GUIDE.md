@@ -385,7 +385,7 @@ context, the phase, the gates, the budget, and the record.
 - [Setting up a repository](#setting-up-a-repository)
 - [Your first loop](#your-first-loop)
 - [How it works](#how-it-works)
-- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune, perf, spike
+- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune, perf, spike, pr-sync
 - [Writing loops](#writing-loops)
 - [Runs beside each other](#runs-beside-each-other): `lilcaddie start --worktree`, and one page for them all
 - [The queue](#the-queue-more-than-one-piece-of-work): `lilcaddie work`
@@ -801,12 +801,13 @@ lilcaddie flow install bug --set test_command="pnpm test"
 | `tune`         | Making a loop's instructions or a skill better, by measurement                        | cases, approved by a person → an agent does them again with the text as it stands → one proposed change at a time, each measured → approval, and you put the change in place                                                                                                                                                                  |
 | `perf`         | Making one algorithm faster, by measurement                                           | constraints written down → a brute-force reference, checked against the code as it stands and then frozen → a proven reduction, written as a candidate beside the original → worst cases → lilcaddie times the two in paired trials, with the original against itself as the control → the candidate put in place exactly as timed → approval |
 | `spike`        | Finding out whether new work can be done, and what it would cost, before building it  | numbered questions → how the code works today → research → experiments with real output → impact analysis → findings with a verdict → you decide. Changes no application code                                                                                                                                                                 |
+| `pr-sync`      | A pull request with review comments, conflicts, or both                               | every comment and conflict listed → the base merged in and each conflict resolved → each comment investigated → fixes, and a reply drafted for each → your approval → push, replies posted, checks seen through                                                                                                                               |
 | `quick`        | A small change: at most ten files, and no dependency, migration, deployment or secret | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                                                                                                                                                    |
 
 Start one from the terminal, `lilcaddie start bug --goal "<what is wrong>"`, or
 from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
 `/lilcaddie-feature-clarify`, to ask the open questions in its specification), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
-`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-quick`. `/lilcaddie-next`,
+`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-pr-sync`, `/lilcaddie-quick`. `/lilcaddie-next`,
 `/lilcaddie-status` and `/lilcaddie-audit` work with any of them, `/lilcaddie-visual`
 reviews a screen from screenshots with or without a run, and `/lilcaddie-create`
 helps you write a loop of your own. Every one of these
@@ -1144,6 +1145,62 @@ What to know:
   and every option is answered, not which way the answer goes.
 - **It installs nothing.** A question that can only be answered with a new
   package stops the run for you to decide.
+
+### Seeing a pull request through
+
+The `pr-sync` flow takes an open pull request that reviewers have commented
+on, that conflicts with its base branch, or both, and works through it.
+Nothing is pushed and nothing is posted until you approve.
+
+```sh
+git switch plus-sign-login          # the pull request's branch, with nothing uncommitted
+lilcaddie flow install pr-sync --set test_command="pnpm test"
+lilcaddie start pr-sync --goal "Bring pull request 482 up to date and answer its review"   # or /lilcaddie-pr-sync
+```
+
+1. **Survey.** The agent reads the pull request and writes down what stands
+   between it and a merge: each thing a reviewer asked, numbered `C-1`,
+   `C-2`, … with its address; each file that conflicts; each check that
+   fails. lilcaddie asks the code host for the open review threads itself, and
+   the phase passes only when every one is in the list.
+2. **Sync.** It merges the base branch in. For each conflict it reads the
+   commits on both sides and resolves the file so that both changes hold,
+   then writes down what each side wanted. lilcaddie checks from git that the
+   base is merged in and nothing is left unresolved, and runs your tests.
+3. **Investigate.** For each comment it reads the code, runs it where the
+   comment is about behaviour, and reaches a verdict: `fix`, `answer` (the
+   code is right; here is why) or `ask` (yours to decide). No code changes.
+4. **Fix.** It makes each fix, with a test where behaviour changes, one
+   commit to a comment, and drafts the reply to every comment. lilcaddie runs
+   the tests.
+5. **Publish.** It shows you how each conflict was resolved, what was done
+   for each comment, and each reply word for word, and stops. You approve
+   with `lilcaddie approve`. Only then does it push, without force, and
+   post the replies you approved. lilcaddie then reads the pull request: its
+   checks passed, it no longer conflicts, and every thread from the survey
+   holds an answer.
+
+What to know:
+
+- **It needs GitHub's `gh`, signed in.** lilcaddie holds no credential. The
+  commands the gates run are options in `.lilcaddie/loops/pr-sync.json`
+  (`view`, `threads`, `checks`), so another code host's tool can stand in
+  if it prints the same fields.
+- **The base is merged in, never rebased.** Nothing is force-pushed:
+  reviewers have read the commits that are there.
+- **The agent never resolves a thread, and never merges.** The reviewer
+  decides whether an answer settles it; merging is yours.
+- **Only review threads are counted by a gate.** A request in a review's
+  summary or a general comment is listed by the agent, and no gate checks
+  that none was missed. A pull request with more than 100 review threads
+  goes to you.
+- **A reviewer's "changes requested" does not hold the last phase.** It
+  stays until they look again, which no agent can make happen.
+- **Comments that arrive after the survey are not part of the run.** The
+  last gate names them; start another run for them.
+- **It has not been run by a model, or on a real pull request.** It is
+  driven end to end in tests, in a git repository with a local remote and
+  recorded answers standing in for `gh`.
 
 ### Security tools
 
@@ -3328,7 +3385,11 @@ place, and each place has a README with the steps:
 
 ### A gate on the pull request
 
-lilcaddie ships one gate that looks outside the machine: `pr-ready`. Put it
+Three shipped gates look outside the machine, at the pull request of the
+branch being worked on: `pr-ready`, and the two the
+[`pr-sync` flow](#seeing-a-pull-request-through) adds, `pr-synced` (the
+base branch is merged in and no conflict is left) and `pr-threads` (every
+open review thread is listed, and later answered). Put `pr-ready`
 in a phase and that phase passes only when the pull request of the branch
 being worked on is ready. Until then the agent is told what to look at, and
 the run stays open:
@@ -3367,6 +3428,7 @@ none. Every option but the name may be left out:
 | `waitMinutes`                    | While checks are still running and none has failed, ask again every 30 seconds for this long: 0 unless told, 30 at most. Without it, "still running" fails the phase and spends an attempt |
 | `requireApproval`                | `true`: an approving review must have been given. Until one is, the gate says it could not judge and the run goes to you, since nothing in the code is wrong                               |
 | `requireChecks`                  | `true`: a pull request with no checks at all fails                                                                                                                                         |
+| `changesRequested`               | `"allow"`: a reviewer's standing request for changes does not fail the gate. For a phase that answers a review, since the request stays until the reviewer looks again                     |
 | `allowDraft`                     | `false`: a draft fails                                                                                                                                                                     |
 
 Where `gh` is not installed or not signed in, or answers something the gate
@@ -3671,6 +3733,7 @@ understands JSON Schema:
 | `setup`: harness detection, MCP entry, commands, skills                                                                                                                                                             | Built, tested; run on Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Commands from `agents.toml` (shared with dotagents)                                                                                                                                                                 | Built, tested against local and `file://` git sources; not against GitHub                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Six flows: feature, bug, migration, tech-debt, product-idea, security                                                                                                                                               | Built; each driven end to end in tests with stand-in tools                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `pr-sync` flow, and its `pr-synced` and `pr-threads` gates                                                                                                                                                          | Built; driven end to end in tests, in a real git repository with a local remote and recorded answers standing in for `gh`. **Not run by a model, and not on a real pull request**                                                                                                                                                                                                                                                                                                                                                                       |
 | `quick` flow, and its `change-size` gate                                                                                                                                                                            | Built; driven end to end in tests with stand-in commands, in a real git repository. **Not run by a model**                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `spike` flow: an investigation of new work that ends in findings and a verdict                                                                                                                                      | Built; driven end to end in tests with written documents standing in for the investigation, in a real git repository. **Not run by a model**                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `--json` on the read commands                                                                                                                                                                                       | Built, tested. The documents are version 1 and have had no outside reader yet                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |

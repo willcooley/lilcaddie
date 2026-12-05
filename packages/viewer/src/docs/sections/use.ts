@@ -203,6 +203,11 @@ export const USE: DocSection = {
           'Finding out whether new work can be done before building it: questions, experiments with real output, what it would touch, and findings with a verdict. It changes no application code',
         ],
         [
+          '`pr-sync`',
+          '`/lilcaddie-pr-sync [<number>]`',
+          'A pull request with review comments, conflicts or both: the base merged in and each conflict resolved, each comment investigated and fixed or answered. Nothing is pushed or posted until you approve',
+        ],
+        [
           '`quick`',
           '`/lilcaddie-quick <the change>`',
           'A small change: a one-page plan, the change and its tests, the scanners, approval. A gate measures that it stays small (ten files; no dependency, migration, deployment or secret) and stops the run for you when it does not',

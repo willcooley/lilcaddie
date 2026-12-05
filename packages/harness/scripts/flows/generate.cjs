@@ -42,6 +42,7 @@ async function main(check, quiet = false) {
     require('./spike.cjs');
     require('./visual.cjs');
     require('./quick.cjs');
+    require('./pr-sync.cjs');
 
     const config = await prettier.resolveConfig(
       path.join(PACKAGE, 'package.json')
