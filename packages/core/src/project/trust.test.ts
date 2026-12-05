@@ -193,6 +193,53 @@ describe('what a repository defines', () => {
   });
 });
 
+describe('the record of what a person has agreed to', () => {
+  it('is left as it is when it cannot be read, and nothing is agreed over it', async () => {
+    const record = path.join(home, 'trusted.json');
+    for (const unreadable of ['{not json', '{"repositories": []}']) {
+      fs.writeFileSync(record, unreadable);
+
+      expect(await codeOf(() => recordTrust(root)), unreadable).toBe('E_STORE');
+
+      expect(fs.readFileSync(record, 'utf8')).toBe(unreadable);
+      expect(trustProblem(root)).toContain('Nobody has yet agreed');
+      expect(fs.readdirSync(home)).toEqual(['trusted.json']);
+    }
+  });
+
+  it('keeps every other repository when one more is agreed to', () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-other-'));
+    try {
+      fs.cpSync(path.join(root, '.lilcaddie'), path.join(other, '.lilcaddie'), {
+        recursive: true,
+      });
+      recordTrust(other);
+
+      recordTrust(root);
+
+      expect(trustProblem(other)).toBeNull();
+      expect(trustProblem(root)).toBeNull();
+      expect(fs.readdirSync(home)).toEqual(['trusted.json']);
+    } finally {
+      fs.rmSync(other, {recursive: true, force: true});
+    }
+  });
+
+  it('is not written while another lilcaddie is changing it', async () => {
+    recordTrust(root);
+    const record = path.join(home, 'trusted.json');
+    const before = fs.readFileSync(record, 'utf8');
+    writeFixture(root, '.lilcaddie/config.json', {policy: {retry: 9}});
+    fs.writeFileSync(`${record}.lock`, '');
+
+    expect(await codeOf(() => recordTrust(root))).toBe('E_CONCURRENT');
+    expect(await codeOf(() => forgetTrust(root))).toBe('E_CONCURRENT');
+
+    expect(fs.readFileSync(record, 'utf8')).toBe(before);
+    expect(fs.existsSync(`${record}.lock`)).toBe(true);
+  });
+});
+
 describe('a worktree of a repository a person trusts', () => {
   const git = (cwd: string, ...args: string[]): void => {
     execFileSync(
