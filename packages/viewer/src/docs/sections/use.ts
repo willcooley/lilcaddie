@@ -153,6 +153,11 @@ export const USE: DocSection = {
           'Fixing something broken, starting from a failing test',
         ],
         [
+          '`incident`',
+          '`/lilcaddie-incident <what is broken>`',
+          'An outage, or a failure nobody can explain yet: contain it, test more than one explanation, fix the cause, write the postmortem',
+        ],
+        [
           '`migration`',
           '`/lilcaddie-migrate`',
           'Moving to another library, framework or version, behaviour unchanged',

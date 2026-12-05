@@ -1146,6 +1146,7 @@ module.exports = {
   VARIABLES,
   MUTATION_VARIABLE,
   REPORT_TAIL,
+  TEST_GLOBS,
   out,
   FLOWS,
   tick,

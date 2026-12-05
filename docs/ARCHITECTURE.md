@@ -975,7 +975,7 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Ten ship: `quick`, `feature`, `bug`, `migration`, `tech-debt`, `product-idea`,
+Eleven ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
 `security`, `onboard`, `teach` and `tune`. They `include` `flows/shared`, which holds the gates they all
 use:
 
@@ -1030,7 +1030,7 @@ use:
 
 **Established:** each flow driven from its first phase to approval in tests,
 with shell built-ins standing in for test runners and scanners; the bundled
-CLI installs, validates and syncs all ten. **Not established** in the test suite: a run with a real model, or with the
+CLI installs, validates and syncs all eleven. **Not established** in the test suite: a run with a real model, or with the
 real Semgrep, Trivy and Gitleaks. Those were run by hand only; ROADMAP.md
 says which and when. The `teach` flow has been driven only with shell
 commands standing in for its models (`src/flows_teach.test.ts`). Its default

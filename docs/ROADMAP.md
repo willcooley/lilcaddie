@@ -282,11 +282,11 @@ opencode` prints one (`packages/harness/src/opencode_plugin.ts`): a file
 
 ## 3. Firestarter — the default flow: built as `flows`
 
-Built, with a broader scope than first written: ten flows ship in
-`packages/harness/flows/` (feature, bug, migration, tech-debt,
+Built, with a broader scope than first written: eleven flows ship in
+`packages/harness/flows/` (feature, bug, incident, migration, tech-debt,
 product-idea, security, onboard, teach, quick, tune), installed with `lilcaddie flow install`, and
 `feature` and `onboard` are installed by `lilcaddie init`. Each is driven from its first
-phase to human approval in `packages/harness/src/flows.test.ts` (`tune` in
+phase to human approval in `packages/harness/src/flows.test.ts` (`incident` in `flows_incident.test.ts`; `tune` in
 `flows_tune.test.ts`, with a printed file standing in for each replay; `teach` in
 `flows_teach.test.ts`, with shell commands standing in for its teacher,
 student and judge models; no teach run has been made with real models), with

@@ -585,6 +585,10 @@ export const COMMANDS: DocSection = {
           'Asks the open questions in a feature’s specification',
         ],
         ['`/lilcaddie-bug <what is wrong>`', 'Starts the `bug` flow'],
+        [
+          '`/lilcaddie-incident <what is broken>`',
+          'Starts the `incident` flow for an outage or an unexplained failure',
+        ],
         ['`/lilcaddie-migrate`', 'Starts the `migration` flow'],
         ['`/lilcaddie-tech-debt`', 'Starts the `tech-debt` flow'],
         ['`/lilcaddie-product-idea`', 'Starts the `product-idea` flow'],
