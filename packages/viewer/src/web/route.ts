@@ -6,6 +6,7 @@ export const PAGES = [
   'apps',
   'work',
   'fleet',
+  'sandbox',
   'runs',
   'usage',
   'report',

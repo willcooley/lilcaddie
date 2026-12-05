@@ -644,6 +644,87 @@ export const fleetSchema = z.object({
 });
 export type FleetView = Readonly<z.infer<typeof fleetSchema>>;
 
+export const SANDBOX_CONTAINER_KINDS = ['run', 'proxy', 'helper'] as const;
+export type SandboxContainerKind = (typeof SANDBOX_CONTAINER_KINDS)[number];
+
+const sandboxContainerSchema = z.object({
+  name: z.string(),
+  kind: z.enum(SANDBOX_CONTAINER_KINDS),
+  running: z.boolean(),
+  repository: z.string().nullable(),
+  startedAt: z.string().nullable(),
+  memoryBytes: z.number().nullable(),
+  memoryLimitBytes: z.number().nullable(),
+  cpuPercent: z.number().nullable(),
+  diskBytes: z.number().nullable(),
+});
+export type SandboxContainerView = Readonly<
+  z.infer<typeof sandboxContainerSchema>
+>;
+
+const sandboxHeldSchema = z.object({
+  kind: z.string(),
+  name: z.string(),
+  bytes: z.number().nullable(),
+  at: z.string().nullable(),
+  note: z.string(),
+  inUse: z.boolean(),
+  complete: z.boolean(),
+});
+export type SandboxHeldView = Readonly<z.infer<typeof sandboxHeldSchema>>;
+
+/** The sandbox's containers, the memory they use, and what it holds on disk. */
+export const sandboxSchema = z.object({
+  available: z.boolean(),
+  problem: z.string().nullable(),
+  now: z.string(),
+  containers: z.array(sandboxContainerSchema),
+  memory: z.object({
+    usedBytes: z.number(),
+    totalBytes: z.number().nullable(),
+    others: z.number(),
+    othersBytes: z.number(),
+  }),
+  held: z.array(sandboxHeldSchema),
+  diskBytes: z.number(),
+});
+export type SandboxView = Readonly<z.infer<typeof sandboxSchema>>;
+
+const MAX_STOPPED_AT_ONCE = 64;
+const MAX_CLEAR_HOURS = 24 * 365;
+
+/** What a button on the Sandbox page asks for: containers stopped, or leftovers removed. */
+export const sandboxAskSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('stop'),
+    names: z
+      .array(z.string().min(1).max(MAX_ID_CHARS))
+      .min(1)
+      .max(MAX_STOPPED_AT_ONCE),
+  }),
+  z.strictObject({
+    action: z.literal('clear'),
+    olderThanHours: z.number().int().min(1).max(MAX_CLEAR_HOURS),
+    copies: z.boolean(),
+    buildCache: z.boolean(),
+  }),
+]);
+export type SandboxAsk = Readonly<z.infer<typeof sandboxAskSchema>>;
+
+/** The ask again, with the digest of the plan the page showed for it. */
+export const sandboxActSchema = z.strictObject({
+  ask: sandboxAskSchema,
+  digest: z.string().min(1).max(MAX_ID_CHARS),
+});
+export type SandboxActRequest = Readonly<z.infer<typeof sandboxActSchema>>;
+
+export const sandboxPlanSchema = z.object({
+  steps: z.array(z.object({what: z.string(), bytes: z.number().nullable()})),
+  kept: z.array(z.string()),
+  digest: z.string(),
+});
+export type SandboxPlanView = Readonly<z.infer<typeof sandboxPlanSchema>>;
+
 export const CHECKOUT_PARAM = 'w';
 export const SCREENSHOT_PARAM = 'f';
 export const DOCUMENT_PARAM = 'f';
@@ -674,4 +755,7 @@ export const API = {
   document: '/api/documents/',
   changes: '/api/changes',
   act: '/api/act',
+  sandbox: '/api/sandbox',
+  sandboxPlan: '/api/sandbox/plan',
+  sandboxAct: '/api/sandbox/act',
 } as const;
