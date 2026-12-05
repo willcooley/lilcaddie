@@ -15,7 +15,7 @@ import {AgentsPage} from './agents_page.js';
 import {AppsPage} from './apps_page.js';
 import {FleetPage} from './fleet_page.js';
 import {ActingProvider} from './acting.js';
-import {addressOf, checkoutScope, useWatched} from './client.js';
+import {addressOf, checkoutScope, useSandbox, useWatched} from './client.js';
 import {DocsPage} from './docs_page.js';
 import {Glossary} from './glossary.js';
 import {Logo} from './icons.js';
@@ -32,6 +32,7 @@ import {
 import {Palette} from './palette.js';
 import {runTitle} from './plain.js';
 import {RunPage} from './run_page.js';
+import {SandboxPage} from './sandbox_page.js';
 import {formatRoute, useRoute, type Page, type Route} from './route.js';
 import {TeachPage} from './teach_page.js';
 import {cx, type IconComponent} from './ui/index.js';
@@ -69,12 +70,14 @@ const AREAS: readonly Area[] = [
   {
     id: 'work',
     name: 'Work',
-    holds: 'The checkouts of this repository, and your other applications',
+    holds:
+      'The checkouts of this repository, your other applications, and the sandbox’s containers',
     icon: GitBranch01,
     pages: [
       {page: 'work', name: 'This repository', key: 'i'},
       {page: 'apps', name: 'All applications', key: 'e'},
       {page: 'fleet', name: 'Who is working', key: 'f'},
+      {page: 'sandbox', name: 'Sandbox', key: 's'},
     ],
   },
   {
@@ -274,6 +277,7 @@ export function App(): ReactElement {
     connected,
     reread,
   } = useWatched(selectedRun);
+  const sandbox = useSandbox(route.page === 'sandbox');
   const acting = useMemo(
     () => (state === null ? null : {view: state.acting, done: reread}),
     [state, reread]
@@ -383,6 +387,9 @@ export function App(): ReactElement {
   const hasSomething: Readonly<Partial<Record<Page, boolean>>> = {
     usage: records !== null && records.tokens.length > 0,
     fleet: fleet !== null && fleet.agents.length > 0,
+    sandbox:
+      sandbox.view !== null &&
+      sandbox.view.containers.length + sandbox.view.held.length > 0,
     teach: teach !== null && teach.runs.length > 0,
     agents:
       agents !== null &&
@@ -459,6 +466,14 @@ export function App(): ReactElement {
         <Loading text="Reading who has been at work…" />
       ) : (
         <FleetPage fleet={fleet} />
+      )
+    ) : route.page === 'sandbox' ? (
+      sandbox.view === null ? (
+        <Loading
+          text={sandbox.problem ?? 'Asking Docker what the sandbox holds…'}
+        />
+      ) : (
+        <SandboxPage sandbox={sandbox.view} onChanged={sandbox.reread} />
       )
     ) : route.page === 'work' ? (
       work === null ? (

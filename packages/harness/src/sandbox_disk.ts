@@ -420,6 +420,13 @@ function tagOf(name: string): string | null {
   return null;
 }
 
+/** The closed network a run or its proxy is on, by the stamp their names share. */
+export function sandboxNetworkOf(container: string): string | null {
+  if (container.startsWith(SANDBOX_EGRESS_PREFIX)) return null;
+  const tag = tagOf(container);
+  return tag === null ? null : `${SANDBOX_EGRESS_PREFIX}${tag}`;
+}
+
 export function sandboxClearPlan(
   items: readonly SandboxUsageItem[],
   docker: DockerUsage,

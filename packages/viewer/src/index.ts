@@ -4,6 +4,7 @@ export * from './applications.js';
 export * from './documents.js';
 export * from './key.js';
 export * from './live_runs.js';
+export type {SandboxDesk} from './sandbox.js';
 export * from './server.js';
 export * from './snapshot.js';
 export * from './visuals.js';

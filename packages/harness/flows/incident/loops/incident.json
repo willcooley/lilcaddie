@@ -1,0 +1,354 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "incident",
+  "description": "An outage or a failure nobody can explain yet, from the first report to a postmortem: say exactly what is wrong, stop the harm if it is still happening, collect the facts, test more than one explanation, make the failure happen in a test, find the first wrong step, fix it, check the symptom is gone. Each run leaves its documents in docs/incidents/<slug>/.",
+  "budget": {
+    "maxIterations": 80
+  },
+  "phases": [
+    {
+      "id": "triage",
+      "title": "Triage",
+      "skill": "lilcaddie-incident-triage",
+      "instructions": "Say what is wrong, exactly, before looking for why. Choose a slug and set it as the `slug` output first, then write docs/incidents/<slug>/incident.md with five sections: \"Symptom\", \"Impact\", \"Timeline\", \"Expected behaviour\", \"Severity\". Number what should happen instead as AC-1, AC-2, …. Set `severity`, and set `ongoing` to whether people are still being hurt right now. Change no code and do not look for the cause yet.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for the incident, e.g. checkout-500s. It names the incident's folder."
+        },
+        "severity": {
+          "enum": ["low", "medium", "high", "critical"],
+          "description": "How bad it is for the people affected."
+        },
+        "ongoing": {
+          "type": "boolean",
+          "description": "True if people are still being hurt right now. It decides whether the containment phase applies."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "incidents",
+            "doc": "incident",
+            "sections": [
+              "Symptom",
+              "Impact",
+              "Timeline",
+              "Expected behaviour",
+              "Severity"
+            ],
+            "ids": "AC"
+          }
+        }
+      ]
+    },
+    {
+      "id": "contain",
+      "title": "Contain",
+      "skill": "lilcaddie-incident-contain",
+      "instructions": "If the incident is not still happening (`ongoing` is false), record evidence of kind `containment` saying so, and advance. Otherwise stop the harm first: write docs/incidents/<slug>/containment.md with four sections: \"Options\", \"Chosen\", \"State now\", \"To undo\". Prefer the step that is easiest to undo: turn the change off, go back to the last version that worked. Anything outside this repository is the person's to run: give them the exact command and wait. Record what was done and what was seen afterwards as evidence of kind `containment`. Do not look for the cause yet.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "incidents",
+            "doc": "containment",
+            "sections": ["Options", "Chosen", "State now", "To undo"],
+            "onlyIf": {
+              "key": "ongoing",
+              "equals": true
+            }
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "containment"
+        }
+      ]
+    },
+    {
+      "id": "evidence",
+      "title": "Evidence",
+      "skill": "lilcaddie-incident-evidence",
+      "instructions": "Collect facts before explaining them. Write docs/incidents/<slug>/evidence.md with four sections: \"Observations\", \"Recent changes\", \"Works and fails\", \"Not yet known\". Number each observation E-1, E-2, … with where it came from; there must be at least 3. Set what changed against when it began, and what works against what fails. Record the commands you ran as evidence of kind `investigation`. Offer no cause yet and change no code.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "incidents",
+            "doc": "evidence",
+            "sections": [
+              "Observations",
+              "Recent changes",
+              "Works and fails",
+              "Not yet known"
+            ],
+            "ids": "E",
+            "minIds": 3
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "investigation"
+        }
+      ]
+    },
+    {
+      "id": "hypotheses",
+      "title": "Hypotheses",
+      "skill": "lilcaddie-incident-hypotheses",
+      "instructions": "Explain the evidence more than one way, then find out which explanation is true. Write docs/incidents/<slug>/hypotheses.md with four sections: \"Hypotheses\", \"Tests\", \"Ruled out\", \"Leading cause\". Number at least 2 hypotheses H-1, H-2, …, each with what it predicts that the others do not and the cheapest test of that. Run the tests, cheapest first, and write what each showed. Record what you ran as evidence of kind `hypothesis-test`. Leave the code as you found it: remove any logging you added.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "incidents",
+            "doc": "hypotheses",
+            "sections": ["Hypotheses", "Tests", "Ruled out", "Leading cause"],
+            "ids": "H",
+            "minIds": 2
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "hypothesis-test"
+        }
+      ]
+    },
+    {
+      "id": "reproduce",
+      "title": "Reproduce",
+      "skill": "lilcaddie-incident-reproduce",
+      "instructions": "Make it happen on demand. Write a test that fails because of the leading cause in hypotheses.md, one for each criterion in incident.md, and list them in docs/incidents/<slug>/tests.md with two sections: \"Reproduction\", \"Observed failure\". Run the suite: it must FAIL. Record the failing run as evidence of kind `reproduction`. Fix nothing yet.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "incidents",
+            "doc": "tests",
+            "sections": ["Reproduction", "Observed failure"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "incidents",
+            "from": "incident",
+            "ids": "AC",
+            "in": ["tests"]
+          },
+          "id": "trace:AC:incident>tests"
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "incidents",
+            "command": "__TEST_COMMAND__",
+            "expect": "fail",
+            "report": "__TEST_REPORT__",
+            "proof": "record-red"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "reproduction"
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "hypotheses"
+        }
+      }
+    },
+    {
+      "id": "root-cause",
+      "title": "Root cause",
+      "skill": "lilcaddie-incident-root-cause",
+      "instructions": "Follow the failing test to the first wrong step, and keep asking why until the answer is something that can be changed. Write docs/incidents/<slug>/root-cause.md with four sections: \"Cause\", \"Trigger\", \"Why it was not caught\", \"Where else\". Answer every hypothesis in hypotheses.md by its id: confirmed, or ruled out and by what. Record what you ran as evidence of kind `investigation`. Leave nothing fixed.",
+      "protect": ["docs/incidents/*/proof/**"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "incidents",
+            "doc": "root-cause",
+            "sections": [
+              "Cause",
+              "Trigger",
+              "Why it was not caught",
+              "Where else"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "incidents",
+            "from": "hypotheses",
+            "ids": "H",
+            "in": ["root-cause"]
+          },
+          "id": "trace:H:hypotheses>root-cause"
+        },
+        {
+          "type": "evidence",
+          "kind": "investigation"
+        }
+      ]
+    },
+    {
+      "id": "fix",
+      "title": "Fix",
+      "skill": "lilcaddie-incident-fix",
+      "instructions": "Make the smallest change that removes the cause in root-cause.md, in every place \"Where else\" lists. Do not edit the tests: they are protected in this phase. Run the whole suite: it must pass, and every test that failed before must pass now. Record the run as evidence of kind `test-run`. Set `summary` to one sentence saying what was changed.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/incidents/*/proof/**"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what was changed."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "incidents",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__",
+            "proof": "require-green"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "test-run"
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": {
+          "goto": "root-cause"
+        }
+      }
+    },
+    {
+      "id": "verify",
+      "title": "Verify",
+      "skill": "lilcaddie-incident-verify",
+      "instructions": "Prove the symptom is gone, the way the people affected would meet it. Go back to \"Symptom\" in incident.md and do what they did. Run the integration tests. Write docs/incidents/<slug>/verification.md with three sections: \"Symptom rechecked\", \"Containment\", \"Regression checks\", naming every criterion from incident.md. Say whether the containment is taken off, or what a person must do to take it off. Record what you observed as evidence of kind `verification`.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/incidents/*/proof/**"
+      ],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "incidents",
+            "doc": "verification",
+            "sections": [
+              "Symptom rechecked",
+              "Containment",
+              "Regression checks"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "incidents",
+            "from": "incident",
+            "ids": "AC",
+            "in": ["verification"]
+          },
+          "id": "trace:AC:incident>verification"
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "incidents",
+            "command": "__INTEGRATION_COMMAND__",
+            "expect": "pass",
+            "report": "__INTEGRATION_REPORT__"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "verification"
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "fix"
+        }
+      }
+    },
+    {
+      "id": "postmortem",
+      "title": "Postmortem",
+      "skill": "lilcaddie-incident-postmortem",
+      "instructions": "Write docs/incidents/<slug>/postmortem.md with six sections: \"Summary\", \"Timeline\", \"Root cause\", \"What went well\", \"What went badly\", \"Follow-ups\". It is blameless: it is about checks and systems, never a person. Number the follow-ups FU-1, FU-2, …, each one something that would have stopped this incident or shortened it. Show the person what happened and what was changed, pointing at report.md, then end your turn. Only a human approves.",
+      "artifacts": ["incident-report"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "incidents",
+            "doc": "postmortem",
+            "sections": [
+              "Summary",
+              "Timeline",
+              "Root cause",
+              "What went well",
+              "What went badly",
+              "Follow-ups"
+            ],
+            "ids": "FU"
+          }
+        },
+        {
+          "type": "artifact",
+          "name": "incident-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/incidents/*/proof/**"
+      ]
+    }
+  ]
+}

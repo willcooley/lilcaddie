@@ -29,16 +29,19 @@ import {
   type Command,
   type Parsed,
 } from '../command.js';
-import {dockerProgram, dockerQuietly} from './sandbox.js';
+import {dockerProgram, dockerQuietly, type DockerEnded} from './sandbox.js';
 
 const HOUR_MS = 3_600_000;
 
-interface Measured {
+export interface Measured {
   readonly docker: DockerUsage;
   readonly items: readonly SandboxUsageItem[];
 }
 
-function projectRootOrNull(cwd: string): string | null {
+/** Runs Docker with these arguments and answers how it ended and what it printed. */
+export type AskDocker = (args: readonly string[]) => Promise<DockerEnded>;
+
+export function projectRootOrNull(cwd: string): string | null {
   try {
     return findProjectRoot(cwd);
   } catch {
@@ -47,35 +50,58 @@ function projectRootOrNull(cwd: string): string | null {
   }
 }
 
-async function measure(io: CliIo, program: string): Promise<Measured> {
-  const ask = async (args: readonly string[]): Promise<string> => {
-    const ended = await dockerQuietly(args, 'collect', '', undefined, program);
-    if (ended.code !== EXIT_OK) {
-      throw new LilCaddieError(
-        `Docker would not say what it holds: ${ended.err.trim() || `it exited ${ended.code}`}`,
-        {
-          code: 'E_NOT_FOUND',
-          hint: 'Start Docker and run this again. --docker <program> names another program, such as podman.',
-        }
-      );
-    }
-    return ended.out;
-  };
-  const docker = parseDockerUsage(await ask(DOCKER_USAGE_ARGS));
-  const networks = (await ask(DOCKER_NETWORKS_ARGS))
+const DOCKER_SILENT_HINT =
+  'Start Docker and run this again. --docker <program> names another program, such as podman.';
+
+/** What Docker printed for these arguments; a Docker that will not answer is an error saying so. */
+export async function dockerSays(
+  docker: AskDocker,
+  args: readonly string[],
+  hint = DOCKER_SILENT_HINT
+): Promise<string> {
+  const ended = await docker(args);
+  if (ended.code !== EXIT_OK) {
+    throw new LilCaddieError(
+      `Docker would not say what it holds: ${ended.err.trim() || `it exited ${ended.code}`}`,
+      {
+        code: 'E_NOT_FOUND',
+        hint,
+      }
+    );
+  }
+  return ended.out;
+}
+
+/** Everything the sandbox holds on this machine, asked of Docker and read from the disk. */
+export async function measureSandbox(
+  docker: AskDocker,
+  root: string | null,
+  hint = DOCKER_SILENT_HINT
+): Promise<Measured> {
+  const usage = parseDockerUsage(
+    await dockerSays(docker, DOCKER_USAGE_ARGS, hint)
+  );
+  const networks = (await dockerSays(docker, DOCKER_NETWORKS_ARGS, hint))
     .split(/\r?\n/)
     .map(line => line.trim())
     .filter(line => line !== '');
   return {
-    docker,
+    docker: usage,
     items: sandboxUsage({
-      docker,
+      docker: usage,
       networks,
       copies: readSandboxCopies(),
       logs: readSandboxLogs(),
-      root: projectRootOrNull(io.cwd),
+      root,
     }),
   };
+}
+
+function measure(io: CliIo, program: string): Promise<Measured> {
+  return measureSandbox(
+    args => dockerQuietly(args, 'collect', '', undefined, program),
+    projectRootOrNull(io.cwd)
+  );
 }
 
 function itemLine(item: SandboxUsageItem): string {

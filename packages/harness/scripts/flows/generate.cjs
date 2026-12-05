@@ -32,6 +32,7 @@ async function main(check, quiet = false) {
     process.env.LILCADDIE_FLOWS_OUT = target;
     require('./lib.cjs');
     require('./bug-migration-debt.cjs');
+    require('./incident.cjs');
     require('./product-idea.cjs');
     require('./security.cjs');
     require('./onboard.cjs');

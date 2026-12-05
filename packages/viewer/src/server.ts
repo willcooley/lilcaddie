@@ -35,13 +35,17 @@ import {
   DOCUMENT_PARAM,
   SCREENSHOT_PARAM,
   actSchema,
+  sandboxActSchema,
+  sandboxAskSchema,
   type ActedView,
   type AgentsView,
   type ProblemView,
   type ReportView,
+  type SandboxPlanView,
 } from './api.js';
 import {readDocument} from './documents.js';
 import {fleetView} from './fleet.js';
+import {sandboxView, type SandboxDesk} from './sandbox.js';
 import {recordsView, runDetailView, stateView} from './snapshot.js';
 import {teachView} from './teach.js';
 import {usageView} from './usage.js';
@@ -143,6 +147,11 @@ export interface ViewerOptions {
    * then offer buttons that act as that person. Left out, it only shows.
    */
   readonly actions?: ViewerActions | undefined;
+  /**
+   * How to ask about the sandbox's containers and have them tidied. Left
+   * out, the Sandbox page says it is not available here.
+   */
+  readonly sandbox?: SandboxDesk | undefined;
 }
 
 export interface Viewer {
@@ -469,47 +478,101 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   const checkoutOf = (id: string | null): string =>
     id === null || id === '' ? root : resolveCheckout(readableRoots(root), id);
 
+  // What every request that acts must carry, whichever button sent it.
+  const askedToAct = async (
+    request: http.IncomingMessage
+  ): Promise<
+    | {readonly refused: {status: number; body: ProblemView}}
+    | {readonly given: unknown; readonly actions: ViewerActions}
+  > => {
+    const refuse = (
+      status: number,
+      error: string
+    ): {readonly refused: {status: number; body: ProblemView}} => ({
+      refused: {status, body: {error}},
+    });
+    if (!carriesKey(request)) return refuse(401, NOT_THIS_VIEWER);
+    const host = (request.headers.host ?? '').toLowerCase();
+    if (actions === undefined || !ownHosts.has(host)) {
+      return refuse(403, NOT_ACTING_HERE);
+    }
+    if (request.headers.origin !== `http://${host}`) {
+      return refuse(403, 'Only this viewer’s own page may ask it to act.');
+    }
+    const type = (request.headers['content-type'] ?? '').split(';')[0];
+    if (type?.trim().toLowerCase() !== JSON_TYPE) {
+      return refuse(415, 'A request to act is JSON.');
+    }
+    const raw = await readBody(request, MAX_ACT_BYTES);
+    if (raw === null) return refuse(413, 'That request is too large.');
+    try {
+      return {given: JSON.parse(raw) as unknown, actions};
+    } catch {
+      return refuse(400, 'That request is not JSON.');
+    }
+  };
+
+  const NOT_KNOWN = {
+    status: 400,
+    body: {error: 'That is not a request this viewer knows how to act on.'},
+  } as const;
+
   const act = async (
     request: http.IncomingMessage,
     checkout: string | null
   ): Promise<{status: number; body: ActedView | ProblemView}> => {
-    if (!carriesKey(request)) {
-      return {status: 401, body: {error: NOT_THIS_VIEWER}};
-    }
-    const host = (request.headers.host ?? '').toLowerCase();
-    if (actions === undefined || !ownHosts.has(host)) {
-      return {status: 403, body: {error: NOT_ACTING_HERE}};
-    }
-    if (request.headers.origin !== `http://${host}`) {
-      return {
-        status: 403,
-        body: {error: 'Only this viewer’s own page may ask it to act.'},
-      };
-    }
-    const type = (request.headers['content-type'] ?? '').split(';')[0];
-    if (type?.trim().toLowerCase() !== JSON_TYPE) {
-      return {status: 415, body: {error: 'A request to act is JSON.'}};
-    }
-    const raw = await readBody(request, MAX_ACT_BYTES);
-    if (raw === null) {
-      return {status: 413, body: {error: 'That request is too large.'}};
-    }
-    let given: unknown;
-    try {
-      given = JSON.parse(raw);
-    } catch {
-      return {status: 400, body: {error: 'That request is not JSON.'}};
-    }
-    const asked = actSchema.safeParse(given);
-    if (!asked.success) {
-      return {
-        status: 400,
-        body: {error: 'That is not a request this viewer knows how to act on.'},
-      };
-    }
-    const said = perform(checkoutOf(checkout), actions, asked.data);
+    const told = await askedToAct(request);
+    if ('refused' in told) return told.refused;
+    const asked = actSchema.safeParse(told.given);
+    if (!asked.success) return NOT_KNOWN;
+    const said = perform(checkoutOf(checkout), told.actions, asked.data);
     kept.clear();
     return {status: 200, body: {said}};
+  };
+
+  const NO_SANDBOX = {
+    status: 404,
+    body: {
+      error:
+        'This viewer was not given a way to ask Docker about the sandbox. Use `lilcaddie sandbox usage` and `lilcaddie sandbox clear` in a terminal.',
+    },
+  } as const;
+
+  const planSandbox = async (
+    request: http.IncomingMessage
+  ): Promise<{status: number; body: SandboxPlanView | ProblemView}> => {
+    const told = await askedToAct(request);
+    if ('refused' in told) return told.refused;
+    if (options.sandbox === undefined) return NO_SANDBOX;
+    const asked = sandboxAskSchema.safeParse(told.given);
+    if (!asked.success) return NOT_KNOWN;
+    return {status: 200, body: await options.sandbox.plan(asked.data)};
+  };
+
+  const actOnSandbox = async (
+    request: http.IncomingMessage
+  ): Promise<{status: number; body: ActedView | ProblemView}> => {
+    const told = await askedToAct(request);
+    if ('refused' in told) return told.refused;
+    if (options.sandbox === undefined) return NO_SANDBOX;
+    const asked = sandboxActSchema.safeParse(told.given);
+    if (!asked.success) return NOT_KNOWN;
+    return {status: 200, body: {said: await options.sandbox.act(asked.data)}};
+  };
+
+  const answerLater = (
+    response: http.ServerResponse,
+    work: Promise<{status: number; body: unknown}>,
+    failed: (error: unknown) => {status: number; body: ProblemView}
+  ): void => {
+    void work
+      .then(({status, body}) => {
+        sendJson(response, status, body);
+      })
+      .catch((error: unknown) => {
+        const {status, body} = failed(error);
+        sendJson(response, status, body);
+      });
   };
 
   const answer = (
@@ -527,14 +590,19 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       `http://${HOST}`
     );
     if (request.method === 'POST' && pathname === API.act) {
-      void act(request, searchParams.get(CHECKOUT_PARAM))
-        .then(({status, body}) => {
-          sendJson(response, status, body);
-        })
-        .catch((error: unknown) => {
-          const {status, body} = refusal(error);
-          sendJson(response, status, body);
-        });
+      answerLater(
+        response,
+        act(request, searchParams.get(CHECKOUT_PARAM)),
+        refusal
+      );
+      return;
+    }
+    if (request.method === 'POST' && pathname === API.sandboxPlan) {
+      answerLater(response, planSandbox(request), refusal);
+      return;
+    }
+    if (request.method === 'POST' && pathname === API.sandboxAct) {
+      answerLater(response, actOnSandbox(request), refusal);
       return;
     }
     if (request.method !== 'GET') {
@@ -654,14 +722,20 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     }
 
     if (pathname === API.agents) {
-      void readAgents(asked())
-        .then(view => {
-          sendJson(response, 200, view);
-        })
-        .catch((error: unknown) => {
-          const {status, body} = problem(error);
-          sendJson(response, status, body);
-        });
+      answerLater(
+        response,
+        readAgents(asked()).then(body => ({status: 200, body})),
+        problem
+      );
+      return;
+    }
+
+    if (pathname === API.sandbox) {
+      answerLater(
+        response,
+        sandboxView(options.sandbox).then(body => ({status: 200, body})),
+        problem
+      );
       return;
     }
 

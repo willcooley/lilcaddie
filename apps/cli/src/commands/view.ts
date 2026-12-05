@@ -20,6 +20,9 @@ import {
   type CliIo,
   type Command,
 } from '../command.js';
+import {dockerQuietly} from './sandbox.js';
+import {sandboxDesk} from './sandbox_desk.js';
+import {projectRootOrNull} from './sandbox_disk.js';
 
 function openInBrowser(url: string): void {
   const [program, ...args] =
@@ -134,6 +137,12 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
           : undefined,
         key: args.values['keep-key'] === true ? keptViewerKey() : undefined,
         actions: acts ? {by: whoami()} : undefined,
+        // Docker is on the machine, not in the sandbox: a viewer in there has no way to ask it.
+        sandbox: inSandbox()
+          ? undefined
+          : sandboxDesk(projectRootOrNull(io.cwd), dockerArgs =>
+              dockerQuietly(dockerArgs, 'collect', '')
+            ),
       });
       try {
         io.out(`${MARKS.pass} lilcaddie viewer: ${viewer.openUrl}`);
