@@ -606,6 +606,10 @@ export const COMMANDS: DocSection = {
           'Starts the `tune` flow for a phase’s instructions or a skill',
         ],
         [
+          '`/lilcaddie-perf <the function>`',
+          'Starts the `perf` flow for one function to make faster',
+        ],
+        [
           '`/lilcaddie-quick <the change>`',
           'Starts the `quick` flow for a small change',
         ],

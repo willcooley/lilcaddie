@@ -385,7 +385,7 @@ context, the phase, the gates, the budget, and the record.
 - [Setting up a repository](#setting-up-a-repository)
 - [Your first loop](#your-first-loop)
 - [How it works](#how-it-works)
-- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune
+- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune, perf
 - [Writing loops](#writing-loops)
 - [Runs beside each other](#runs-beside-each-other): `lilcaddie start --worktree`, and one page for them all
 - [The queue](#the-queue-more-than-one-piece-of-work): `lilcaddie work`
@@ -787,24 +787,25 @@ lilcaddie flow list
 lilcaddie flow install bug --set test_command="pnpm test"
 ```
 
-| Flow           | For                                                                                   | Phases                                                                                                                                                                                                           |
-| -------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `feature`      | Building something new, from an idea                                                  | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → accessibility → verify → audit → shipping approval                       |
-| `bug`          | Fixing something broken                                                               | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → accessibility → verify → audit → shipping approval                                                          |
-| `incident`     | An outage, or a failure nobody can explain yet                                        | triage → contain (only while it is still happening) → evidence → hypotheses, tested until one is left → reproduce (a failing test) → root cause → fix → verify → postmortem and approval                         |
-| `migration`    | Moving to another library, framework or version, behaviour unchanged                  | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → accessibility → parity check → audit → shipping approval |
-| `tech-debt`    | Restructuring code, behaviour unchanged                                               | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                                             |
-| `product-idea` | Deciding whether an idea is worth building                                            | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                                          |
-| `security`     | Assessing a codebase by OWASP standards                                               | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                                       |
-| `onboard`      | Recording what the application is, for every later session                            | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                                        |
-| `teach`        | Making a cheaper model follow an instruction file as well as a stronger one           | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                                   |
-| `tune`         | Making a loop's instructions or a skill better, by measurement                        | cases, approved by a person → an agent does them again with the text as it stands → one proposed change at a time, each measured → approval, and you put the change in place                                     |
-| `quick`        | A small change: at most ten files, and no dependency, migration, deployment or secret | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                       |
+| Flow           | For                                                                                   | Phases                                                                                                                                                                                                                                                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `feature`      | Building something new, from an idea                                                  | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                    |
+| `bug`          | Fixing something broken                                                               | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                                                       |
+| `incident`     | An outage, or a failure nobody can explain yet                                        | triage → contain (only while it is still happening) → evidence → hypotheses, tested until one is left → reproduce (a failing test) → root cause → fix → verify → postmortem and approval                                                                                                                                                      |
+| `migration`    | Moving to another library, framework or version, behaviour unchanged                  | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → accessibility → parity check → audit → shipping approval                                                                                                                              |
+| `tech-debt`    | Restructuring code, behaviour unchanged                                               | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                                                                                                                                                                          |
+| `product-idea` | Deciding whether an idea is worth building                                            | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                                                                                                                                                                       |
+| `security`     | Assessing a codebase by OWASP standards                                               | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                                                                                                                                                                    |
+| `onboard`      | Recording what the application is, for every later session                            | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                                                                                                                                                                     |
+| `teach`        | Making a cheaper model follow an instruction file as well as a stronger one           | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                                                                                                                                                                |
+| `tune`         | Making a loop's instructions or a skill better, by measurement                        | cases, approved by a person → an agent does them again with the text as it stands → one proposed change at a time, each measured → approval, and you put the change in place                                                                                                                                                                  |
+| `perf`         | Making one algorithm faster, by measurement                                           | constraints written down → a brute-force reference, checked against the code as it stands and then frozen → a proven reduction, written as a candidate beside the original → worst cases → lilcaddie times the two in paired trials, with the original against itself as the control → the candidate put in place exactly as timed → approval |
+| `quick`        | A small change: at most ten files, and no dependency, migration, deployment or secret | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                                                                                                                                                    |
 
 Start one from the terminal, `lilcaddie start bug --goal "<what is wrong>"`, or
 from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
 `/lilcaddie-feature-clarify`, to ask the open questions in its specification), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
-`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-quick`. `/lilcaddie-next`,
+`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-quick`. `/lilcaddie-next`,
 `/lilcaddie-status` and `/lilcaddie-audit` work with any of them, `/lilcaddie-visual`
 reviews a screen from screenshots with or without a run, and `/lilcaddie-create`
 helps you write a loop of your own. Every one of these
@@ -1054,6 +1055,50 @@ It costs agent sessions, not single model calls: every case is done three
 times for the baseline and three times for every candidate. Three cases and
 two candidates are 27 sessions. The score is for those cases with that
 agent; a few cases show what happened, not what will.
+
+### Making an algorithm faster
+
+The `perf` flow takes one function and makes it faster without changing
+what it returns. The measurement is lilcaddie's, not the agent's.
+
+```sh
+lilcaddie flow install perf
+lilcaddie start perf --goal "globMatch in src/match/glob.ts"   # or /lilcaddie-perf …
+```
+
+1. **Spec.** The agent writes down every constraint the inputs obey and the
+   cost a faster version may have.
+2. **Reference.** It writes a brute force over the original definition, a
+   generator of legal inputs, and a fixed workload, and names them in
+   `docs/perf/<slug>/perf.json`. lilcaddie runs the check on the code as it
+   stands, records it as the original, and from then on the reference is
+   protected.
+3. **Reduce.** The agent proves the condition a faster algorithm rests on
+   and writes it as a candidate in a file beside the original. lilcaddie runs
+   the check on the candidate.
+4. **Worst case.** The agent builds the inputs most likely to break or slow
+   the candidate, and keeps each as a case that is checked from then on.
+5. **Benchmark.** lilcaddie times 30 trials, each a fresh process for the
+   original, the original again, and the candidate, in shuffled order. The
+   candidate wins when it is the faster of the pair in 65% of trials, and
+   5% faster at the median by more than the original's own two medians
+   differ. A candidate that loses is not timed again; the run returns to
+   the reduction.
+6. **Port.** The candidate's text replaces the original's, byte for byte as
+   it was timed. lilcaddie checks that, runs the check again, and runs your
+   tests.
+7. **Ship.** The agent writes down what worked, what failed and the rules
+   it took from them, and you approve.
+
+What to know:
+
+- **lilcaddie times the whole process**, from start to exit, so nothing rests
+  on a number a script prints. The workload must be long enough for the
+  process starting not to drown it: lilcaddie refuses one under 200 ms.
+- **Keep the machine quiet** while the benchmark phase runs.
+- **Only time is measured.** Memory is not.
+- `pairs`, `margin`, `minWinRate` and `minBenchMs` in
+  `.lilcaddie/loops/perf.json` change the thresholds.
 
 ### Security tools
 

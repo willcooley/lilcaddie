@@ -1,0 +1,16 @@
+{
+  "name": "perf",
+  "description": "Make one algorithm faster by measurement: a brute-force reference checked against the original and then frozen, a proven reduction written as a candidate, worst cases, and paired timings run by lilcaddie with an A/A control. The candidate ships only as it was timed.",
+  "include": ["../shared"],
+  "variables": {
+    "test_command": {
+      "description": "The command that runs the project's tests. Exit 0 means they pass.",
+      "default": "npm test"
+    },
+    "test_report": {
+      "description": "The report test_command writes, as a path in the repository: JUnit XML, CTRF, Jest or Vitest JSON, or Playwright JSON. With it the gates count the tests that ran, refuse a crash as a \"failing test\", and prove that each test which failed before the work now passes. Empty means the gates have only the exit code.",
+      "default": ""
+    }
+  },
+  "next": "Start it with: lilcaddie start perf --goal \"<the function to make faster>\"  (or /lilcaddie-perf <the function> in your harness). lilcaddie times whole processes, so keep the machine quiet while the benchmark phase runs."
+}

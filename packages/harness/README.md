@@ -56,7 +56,7 @@ Tests never touch the real home directory: `clearLilCaddieEnv()` points
 `LILCADDIE_USER_HOME` where nothing can be written, and a test that installs for
 the user calls `stubHome()` from `@lilcaddie/testing`.
 
-`flows/` holds the eleven built-in flows, and `flows/shared/` the gates and
+`flows/` holds the twelve built-in flows, and `flows/shared/` the gates and
 the commands they share. Two phases are written once and placed in each code
 flow: the security review (`scripts/flows/security-phase.cjs`) and the
 accessibility check (`scripts/flows/accessibility-phase.cjs`), whose gates

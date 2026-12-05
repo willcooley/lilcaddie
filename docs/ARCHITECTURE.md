@@ -975,8 +975,8 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Eleven ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
-`security`, `onboard`, `teach` and `tune`. They `include` `flows/shared`, which holds the gates they all
+Twelve ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
+`security`, `onboard`, `teach`, `tune` and `perf`. They `include` `flows/shared`, which holds the gates they all
 use:
 
 | Gate                  | Passes when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1000,6 +1000,10 @@ use:
 | `tune-baseline`       | lilcaddie did every case again several times with the definitions as they stand (`lilcaddie tune replay`), at least one replay completed, and the held-out score leaves something to gain; the scores are recorded as the bar                                                                                                                                                                                                                                                                                                             |
 | `tune-won`            | lilcaddie did every case again with the candidate's one reworded file over the definitions, and it scores a margin more than the baseline over the held-out cases, no less over all, within the token limit where tokens were recorded. When it fails, its message gives each open case's two scores and what a failing check last said                                                                                                                                                                                                   |
 | `tune-kept`           | The candidate folder still has the hash it was last measured with, and that measurement was a win. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `perf-defined`        | `perf.json` names a target that exists, a candidate's path that is another file, and a verify and a bench command that each take `{impl}`. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                   |
+| `perf-verified`       | lilcaddie ran the verify command on the target, the candidate or both: it exited 0 and counted enough distinct inputs. With `record`, also times one run of the bench command and records the original                                                                                                                                                                                                                                                                                                                                    |
+| `perf-won`            | Over paired trials in fresh processes, with the original against itself as the control, the candidate is the faster of the pair often enough and faster at the median by the margin and by more than the control drifts                                                                                                                                                                                                                                                                                                                   |
+| `perf-kept`           | The target is byte for byte the candidate that won, and the candidate file is gone. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `bench-kept`          | The instruction file still has the hash it was last measured with, and that measurement passed. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 - **A run's documents live in `docs/<area>/<slug>/`**, the slug being the run's
@@ -1036,6 +1040,18 @@ says which and when. The `teach` flow has been driven only with shell
 commands standing in for its models (`src/flows_teach.test.ts`). Its default
 student command was run once by hand, the way a gate runs it, on Windows
 (2026-11-29); no teach run has been made with real models.
+
+The `perf` flow's four gates (`perf-defined`, `perf-verified`, `perf-won`,
+`perf-kept`) have the same shape for code instead of text: a definition
+(`perf.json`: the target, the candidate's path, a verify command and a bench
+command), the original verified and recorded, a candidate timed against it,
+and a check that what ships is what was timed. `perf-won` starts the bench
+command in a fresh process for every trial, in shuffled order, for the
+original, the original again as an A/A control, and the candidate, and times
+each from start to exit; it refuses to time the same candidate twice. The
+gates are driven in `src/flows_perf.test.ts` with scripts that wait a set
+time standing in for the algorithm. No perf run has been made on a real
+algorithm, and memory is not measured.
 
 The `tune` flow's four gates (`tune-defined`, `tune-baseline`, `tune-won`,
 `tune-kept`) follow the `bench-` gates' shape: cases a person approves, a

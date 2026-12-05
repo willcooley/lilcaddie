@@ -60,6 +60,7 @@ const FLOWS = [
   'incident',
   'migration',
   'onboard',
+  'perf',
   'product-idea',
   'quick',
   'security',
@@ -254,7 +255,7 @@ const RESEARCH = sections(
 );
 
 describe('the flows lilcaddie ships', () => {
-  it('are these eleven; the shared gates are not a flow', () => {
+  it('are these twelve; the shared gates are not a flow', () => {
     expect(listFlows().map(flow => flow.manifest.name)).toEqual(FLOWS);
     expect(listFlows().every(flow => flow.builtIn)).toBe(true);
   });
@@ -331,7 +332,7 @@ describe('the flows lilcaddie ships', () => {
     }
   );
 
-  it('all eleven install side by side: they share their gates and commands', () => {
+  it('all twelve install side by side: they share their gates and commands', () => {
     for (const name of FLOWS) install(name);
     const project = loadProject(root);
     expect([...project.loops.keys()].sort()).toEqual(FLOWS);
@@ -347,6 +348,10 @@ describe('the flows lilcaddie ships', () => {
       'ids-traced',
       'mutation-score',
       'output-equals',
+      'perf-defined',
+      'perf-kept',
+      'perf-verified',
+      'perf-won',
       'pr-ready',
       'security-scan',
       'slop-score',
@@ -361,7 +366,7 @@ describe('the flows lilcaddie ships', () => {
     ]);
     const synced = syncHarnesses(root);
     expect(synced.skills).toHaveLength(
-      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2 + 4 + 9
+      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2 + 4 + 9 + 7
     );
     expect(synced.commands).toEqual([
       'lilcaddie-audit',
@@ -374,6 +379,7 @@ describe('the flows lilcaddie ships', () => {
       'lilcaddie-migrate',
       'lilcaddie-next',
       'lilcaddie-onboard',
+      'lilcaddie-perf',
       'lilcaddie-product-idea',
       'lilcaddie-quick',
       'lilcaddie-security',
@@ -398,7 +404,7 @@ describe('the flows lilcaddie ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.lilcaddie', 'commands'));
 
-    expect(commands).toHaveLength(18);
+    expect(commands).toHaveLength(19);
     for (const command of commands) {
       expect(read(`.lilcaddie/commands/${command}`), command).toContain(
         'Call `app_context`.'

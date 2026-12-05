@@ -38,6 +38,7 @@ async function main(check, quiet = false) {
     require('./onboard.cjs');
     require('./teach.cjs');
     require('./tune.cjs');
+    require('./perf.cjs');
     require('./visual.cjs');
     require('./quick.cjs');
 
