@@ -5,7 +5,10 @@ export function exitWith(code: number): string {
 }
 
 export function printThenExit(text: string, code: number): string {
-  return `echo ${text}&& exit ${code}`;
+  // Quoted for sh, where a parenthesis in the text is otherwise a syntax error; cmd prints quotes, so it gets none.
+  return WINDOWS
+    ? `echo ${text}&& exit ${code}`
+    : `echo '${text}' && exit ${code}`;
 }
 
 export function sleepFor(seconds: number): string {

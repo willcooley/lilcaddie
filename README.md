@@ -153,19 +153,19 @@ Read commands take `--json`. Every command is in the
 ## How it fits together
 
 ```
-   you                      an agent harness
-    │ terminal               │ MCP        │ hooks
-    ▼                        ▼            ▼
-┌─────────┐          ┌─────────────┐  ┌──────────────────┐
-│ lilcaddie │          │ lilcaddie-mcp │  │ lilcaddie hook ... │
-└────┬────┘          └──────┬──────┘  └────────┬─────────┘
-     └──────────────────────┼──────────────────┘
-                            ▼
-                 ┌─────────────────────┐   .lilcaddie/loops/*.json
-                 │   @lilcaddie/core     │ ◄ .lilcaddie/config.json
-                 └──────────┬──────────┘
-                            ▼
-                 .lilcaddie/state/lilcaddie.db   one SQLite file
+     you              an agent harness
+      │ terminal              │ MCP                │ hooks
+      ▼                       ▼                    ▼
+┌───────────┐         ┌───────────────┐  ┌────────────────────┐
+│ lilcaddie │         │ lilcaddie-mcp │  │ lilcaddie hook ... │
+└─────┬─────┘         └───────┬───────┘  └─────────┬──────────┘
+      └───────────────────────┼────────────────────┘
+                              ▼
+                   ┌─────────────────────┐   .lilcaddie/loops/*.json
+                   │   @lilcaddie/core   │ ◄ .lilcaddie/config.json
+                   └──────────┬──────────┘
+                              ▼
+                .lilcaddie/state/lilcaddie.db   one SQLite file
 ```
 
 Three thin interfaces over one engine. None holds state: each command, tool
