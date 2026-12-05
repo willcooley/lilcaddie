@@ -173,17 +173,17 @@ call or hook opens the project, does one thing and closes it.
 
 ## What is in the box
 
-| Feature          | In one line                                                                                   | Guide                                                            |
-| ---------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Flows            | Nine ready-made loops with gates, skills and commands: feature, bug, quick, security and more | [Flows](docs/GUIDE.md#flows)                                     |
-| Your own loops   | Phases, gates, outputs, policy and budgets in a JSON file                                     | [Writing loops](docs/GUIDE.md#writing-loops)                     |
-| Custom gates     | A gate as a module of your own, with tests                                                    | [Custom gates](docs/GUIDE.md#custom-gates)                       |
-| Work queue       | Several pieces of work, each claimed by one agent in its own worktree                         | [The queue](docs/GUIDE.md#the-queue-more-than-one-piece-of-work) |
-| Viewer           | A live, read-only dashboard: runs, gates, token use, subscription limits, a run's call graph  | [`packages/viewer`](packages/viewer/README.md)                   |
-| Sandbox          | A harness, or lilcaddie's record, in a Docker container on a copy of the repository           | [The sandbox](docs/GUIDE.md#the-sandbox)                         |
-| Unattended runs  | `lilcaddie run` drives a harness round after round in the sandbox and judges the gates        | [Driving a run](docs/GUIDE.md#driving-a-run-with-nobody-there)   |
-| Signed approvals | A person's approval signed with a key or a passkey                                            | [Signing](docs/GUIDE.md#signing-what-you-approve)                |
-| CI               | `lilcaddie ci` runs a loop's repository-only gates on a pull request                          | [In a CI job](docs/GUIDE.md#in-a-ci-job)                         |
+| Feature          | In one line                                                                                      | Guide                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| Flows            | Fourteen ready-made loops with gates, skills and commands: feature, bug, quick, pr-sync and more | [Flows](docs/GUIDE.md#flows)                                     |
+| Your own loops   | Phases, gates, outputs, policy and budgets in a JSON file                                        | [Writing loops](docs/GUIDE.md#writing-loops)                     |
+| Custom gates     | A gate as a module of your own, with tests                                                       | [Custom gates](docs/GUIDE.md#custom-gates)                       |
+| Work queue       | Several pieces of work, each claimed by one agent in its own worktree                            | [The queue](docs/GUIDE.md#the-queue-more-than-one-piece-of-work) |
+| Viewer           | A live, read-only dashboard: runs, gates, token use, subscription limits, a run's call graph     | [`packages/viewer`](packages/viewer/README.md)                   |
+| Sandbox          | A harness, or lilcaddie's record, in a Docker container on a copy of the repository              | [The sandbox](docs/GUIDE.md#the-sandbox)                         |
+| Unattended runs  | `lilcaddie run` drives a harness round after round in the sandbox and judges the gates           | [Driving a run](docs/GUIDE.md#driving-a-run-with-nobody-there)   |
+| Signed approvals | A person's approval signed with a key or a passkey                                               | [Signing](docs/GUIDE.md#signing-what-you-approve)                |
+| CI               | `lilcaddie ci` runs a loop's repository-only gates on a pull request                             | [In a CI job](docs/GUIDE.md#in-a-ci-job)                         |
 
 ## Security
 

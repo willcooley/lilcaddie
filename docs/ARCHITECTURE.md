@@ -975,8 +975,8 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Ten ship: `quick`, `feature`, `bug`, `migration`, `tech-debt`, `product-idea`,
-`security`, `onboard`, `teach` and `tune`. They `include` `flows/shared`, which holds the gates they all
+Fifteen ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
+`security`, `onboard`, `teach`, `tune`, `perf`, `spike`, `testing` and `pr-sync`. They `include` `flows/shared`, which holds the gates they all
 use:
 
 | Gate                  | Passes when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1000,6 +1000,11 @@ use:
 | `tune-baseline`       | lilcaddie did every case again several times with the definitions as they stand (`lilcaddie tune replay`), at least one replay completed, and the held-out score leaves something to gain; the scores are recorded as the bar                                                                                                                                                                                                                                                                                                             |
 | `tune-won`            | lilcaddie did every case again with the candidate's one reworded file over the definitions, and it scores a margin more than the baseline over the held-out cases, no less over all, within the token limit where tokens were recorded. When it fails, its message gives each open case's two scores and what a failing check last said                                                                                                                                                                                                   |
 | `tune-kept`           | The candidate folder still has the hash it was last measured with, and that measurement was a win. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `perf-defined`        | `perf.json` names a target that exists, a candidate's path that is another file, and a verify and a bench command that each take `{impl}`. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                   |
+| `perf-verified`       | lilcaddie ran the verify command on the target, the candidate or both: it exited 0 and counted enough distinct inputs. With `record`, also times one run of the bench command and records the original                                                                                                                                                                                                                                                                                                                                    |
+| `perf-won`            | Over paired trials in fresh processes, with the original against itself as the control, the candidate is the faster of the pair often enough and faster at the median by the margin and by more than the control drifts                                                                                                                                                                                                                                                                                                                   |
+| `perf-kept`           | The target is byte for byte the candidate that won, and the candidate file is gone. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `tests-repeat`        | lilcaddie ran the test command several times in a row (5 unless told). With `find`: every test whose result changed between the runs, and every test that failed in all of them, is named in the diagnosis, and the names are recorded. With `steady`: no test failed and every test gave the same result in each run; with `kept`, every test recorded as flaky passes in all of them under its recorded name                                                                                                                            |
 | `bench-kept`          | The instruction file still has the hash it was last measured with, and that measurement passed. Runs nothing                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 - **A run's documents live in `docs/<area>/<slug>/`**, the slug being the run's
@@ -1030,12 +1035,45 @@ use:
 
 **Established:** each flow driven from its first phase to approval in tests,
 with shell built-ins standing in for test runners and scanners; the bundled
-CLI installs, validates and syncs all ten. **Not established** in the test suite: a run with a real model, or with the
+CLI installs, validates and syncs all eleven. **Not established** in the test suite: a run with a real model, or with the
 real Semgrep, Trivy and Gitleaks. Those were run by hand only; ROADMAP.md
 says which and when. The `teach` flow has been driven only with shell
 commands standing in for its models (`src/flows_teach.test.ts`). Its default
 student command was run once by hand, the way a gate runs it, on Windows
 (2026-11-29); no teach run has been made with real models.
+
+The `perf` flow's four gates (`perf-defined`, `perf-verified`, `perf-won`,
+`perf-kept`) have the same shape for code instead of text: a definition
+(`perf.json`: the target, the candidate's path, a verify command and a bench
+command), the original verified and recorded, a candidate timed against it,
+and a check that what ships is what was timed. `perf-won` starts the bench
+command in a fresh process for every trial, in shuffled order, for the
+original, the original again as an A/A control, and the candidate, and times
+each from start to exit; it refuses to time the same candidate twice. The
+gates are driven in `src/flows_perf.test.ts` with scripts that wait a set
+time standing in for the algorithm. No perf run has been made on a real
+algorithm, and memory is not measured.
+
+The `testing` flow improves a test suite and adds one gate, `tests-repeat`.
+A flaky test cannot be seen in one run, so the gate runs the test command
+several times and compares the result of each test across the runs, from
+the report the command writes (the same formats `tests-run` reads). In the
+diagnosis phase (`find`) it writes what it saw to
+`docs/testing/<slug>/proof/flaky.json` and passes only when the agent's
+diagnosis names every test that changed; in the fix and the verification
+(`steady`) every run must agree and pass, and a test recorded as flaky must
+pass under the name it was recorded with, so that skipping, renaming or
+deleting it is not a fix. With no report it has only the exit codes: it
+can say that a suite is flaky and cannot say which test. The survey, the
+diagnosis, the adversarial review and the verification have
+`allow: docs/testing/**`, which is what holds the review to undoing every
+break it makes in the code. **Not enforced by any gate:** that the other
+phases change tests and not the application, that a probe in the review
+was really made, and that a test found a defect and was not simply wrong;
+the skills say so and a person reads the result. The flow is driven in
+`src/flows_testing.test.ts` with a script standing in for a test runner,
+one of whose tests fails on every other run. No testing run has been made
+by a model, or on a real suite.
 
 The `tune` flow's four gates (`tune-defined`, `tune-baseline`, `tune-won`,
 `tune-kept`) follow the `bench-` gates' shape: cases a person approves, a
@@ -1057,15 +1095,38 @@ a cheaper model as the agent and a person approving: a candidate won and
 was applied (ROADMAP.md §4). **Not established:** how large such a gain is,
 on two replays a case, and any comparison of tokens.
 
-### A gate that reads a code host
+### Gates that read a code host
 
-`pr-ready` is the one shipped gate that asks something outside the machine:
+`pr-ready` asks something outside the machine:
 the state of the branch's pull request. It does so only through two
 commands named in the loop file, which a person trusts, and holds no
 credential: signing in belongs to the code host's own tool. It reads and
 never writes. It decides from fields it asked for by name, and anything it
 cannot read is a gate that could not be judged, which goes to a person
 without spending an attempt.
+
+The `pr-sync` flow adds two more of the same kind, sharing `pr-ready`'s
+reading of the pull request (`gates/lib/pull-request.mjs`). `pr-synced`
+asks git whether any file is unmerged, whether a merge is in progress and
+whether a file changed in the phase still holds conflict markers, then
+fetches the pull request's base branch and asks whether its latest commit
+is an ancestor of the branch; the fetch is the one thing it writes, and it
+puts a base or remote name into a command only when the name is plain.
+`pr-threads` asks the code host for the pull request's review threads, with
+a query that ships beside it (`gates/lib/pr-threads.graphql`), and holds a
+document to them: at `listed`, every open thread's address is in the
+survey; at `answered`, every thread the survey listed is resolved or its
+latest comment is by whoever is signed in. It reads at most 100 threads
+and says it could not judge beyond that. Comments that are not on a
+review thread are not counted by any gate. In the flow's last phase these
+gates carry `afterApproval`, an option every shared gate that skips takes
+(`notApplicable` in `gates/lib/work.mjs`): until a person has approved the
+phase the gate passes saying it has not judged, so the first advance
+stops on the approval alone and the push is judged only after it. The flow is driven in
+`src/flows_pr_sync.test.ts` in a real git repository with a local remote,
+with recorded answers standing in for `gh`; the query was run once against
+a real pull request that had no threads. No pr-sync run has been made by a
+model, or on a real pull request.
 
 ## 9. The Docker sandbox — BUILT, ONLY CLAUDE CODE HAS RUN INSIDE IT
 
@@ -1480,7 +1541,9 @@ Asked to (`--retries`), it starts the same agent again after `error`,
 agent has failed more times in a row than the retries; every retry is a
 round against the limit on rounds. Asked to (`--stall-minutes`), it watches
 the activity record while a round runs and stops the round through an
-`AbortSignal` once nothing has been recorded for that long. Both are off
+`AbortSignal` once nothing has been recorded for that long. A tool call is
+recorded when it ends, so a single command that runs longer than the stall
+time reads as quiet: the time given must exceed the longest one. Both are off
 unless given, per driving. The existing wait-and-start-all-again (`--waits`)
 is untouched and applies once every agent has been put aside.
 

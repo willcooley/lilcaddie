@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/artifact.schema.json",
+  "output": "docs/spikes/{{outputs.slug}}/report.md",
+  "template": "spike-report.md",
+  "description": "What a spike found: its verdict, the risk of building, and each phase with its evidence, rendered from the ledger."
+}

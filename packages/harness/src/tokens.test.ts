@@ -279,6 +279,47 @@ describe('the prompt hook', () => {
     ]);
   });
 
+  it('finds a session’s last reading however many other readings came after it', async () => {
+    writeProject();
+    const file = writeTranscript('s1.jsonl', [
+      reply('msg_1', {input_tokens: 100, output_tokens: 0}),
+    ]);
+    await send('stop', {transcript_path: file});
+    const session = openProject(root, {actor: 'test'});
+    try {
+      for (let other = 1; other <= 201; other++) {
+        session.engine.recordActivity({
+          source: 'harness',
+          name: TOKENS_ACTIVITY,
+          args: {
+            session: 'other',
+            input: other,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            total: other,
+            delta: 1,
+          },
+          ok: true,
+          durationMs: 0,
+        });
+      }
+    } finally {
+      session.close();
+    }
+    fs.appendFileSync(
+      file,
+      `\n${JSON.stringify(reply('msg_2', {input_tokens: 5, output_tokens: 0}))}`
+    );
+
+    await send('stop', {transcript_path: file});
+
+    const [latest] = recorded(TOKENS_ACTIVITY);
+    expect(
+      tokenReadingSchema.parse(JSON.parse(latest?.args ?? ''))
+    ).toMatchObject({session: 's1', total: 105, delta: 5});
+  }, 60_000);
+
   it('carries on when the transcript cannot be read: the prompt is still recorded', async () => {
     writeProject();
 

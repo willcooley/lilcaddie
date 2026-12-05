@@ -1,0 +1,16 @@
+{
+  "name": "testing",
+  "description": "Improve a test suite: find and fix flaky tests, apply the testing pyramid and Arrange, Act, Assert, add tests from real-world scenarios that look for unknown defects, and review the tests adversarially by breaking the code on purpose.",
+  "include": ["../shared"],
+  "variables": {
+    "test_command": {
+      "description": "The command that runs the project's tests. Exit 0 means they pass.",
+      "default": "npm test"
+    },
+    "test_report": {
+      "description": "The report test_command writes, as a path in the repository: JUnit XML, CTRF, Jest or Vitest JSON, or Playwright JSON. With it the gates count the tests that ran, refuse a crash as a \"failing test\", and prove that each test which failed before the work now passes. Empty means the gates have only the exit code.",
+      "default": ""
+    }
+  },
+  "next": "Start it with: lilcaddie start testing --goal \"<the tests to improve>\"  (or /lilcaddie-testing <the tests> in your harness). lilcaddie runs test_command 5 times in three of the phases: set test_report so that it can see which test changed between runs, and keep that report and anything else the tests write out of git (.gitignore), since four phases may change nothing outside docs/testing/."
+}

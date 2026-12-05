@@ -194,6 +194,12 @@ export function notApplicable(context, gate) {
   if (set !== null) {
     return `Does not apply on a return visit: ${set} is already set, so the work has been further on and came back.`;
   }
+  if (
+    gate?.options?.afterApproval === true &&
+    context.approvals().length === 0
+  ) {
+    return 'Not judged yet: a person has not approved this phase, and what this gate looks at is only done after they have.';
+  }
   const onlyIf = gate?.options?.onlyIf;
   if (onlyIf === undefined || onlyIf === null) return null;
   if (!Object.hasOwn(outputs, onlyIf.key)) return null;

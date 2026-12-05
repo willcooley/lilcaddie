@@ -1,0 +1,263 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "spike",
+  "description": "Find out whether a piece of work can be done, and what it would cost, before anyone builds it: numbered questions, how the code works today, what others do, experiments with real output, what it would touch, then one page of findings with a verdict for a person to decide on. A spike changes nothing outside docs/spikes/. Each run leaves its documents in docs/spikes/<slug>/.",
+  "budget": {
+    "maxIterations": 40
+  },
+  "phases": [
+    {
+      "id": "question",
+      "title": "Question",
+      "skill": "lilcaddie-spike-question",
+      "instructions": "Say what is being considered and what has to be found out. Choose a slug and set it as the `slug` output first, then write docs/spikes/<slug>/question.md with four sections: \"Proposal\", \"Questions\", \"What would settle each\", \"Out of scope\". Number the questions Q-1, Q-2, …: each one something evidence can answer. Change no code: a spike writes only under docs/spikes/.",
+      "allow": ["docs/spikes/**"],
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for what is being investigated, e.g. offline-sync. It names the spike's folder."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "spikes",
+            "doc": "question",
+            "sections": [
+              "Proposal",
+              "Questions",
+              "What would settle each",
+              "Out of scope"
+            ],
+            "ids": "Q",
+            "minIds": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "investigate",
+      "title": "Investigation",
+      "skill": "lilcaddie-spike-investigate",
+      "instructions": "Find out how the code the proposal touches works today, from the code. Write investigation.md, and record what you ran or read as evidence of kind `investigation`. Change no code.",
+      "allow": ["docs/spikes/**"],
+      "protect": ["docs/spikes/*/question.md"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "spikes",
+            "doc": "investigation",
+            "sections": [
+              "How it works today",
+              "Relevant code",
+              "Constraints",
+              "Unknowns"
+            ]
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "investigation"
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Research",
+      "skill": "lilcaddie-spike-research",
+      "instructions": "Look outside the repository: how do others do this, and which widely used packages already do it? Search online, compare at least two options with evidence of how well used and maintained each is, and write research.md with the page each claim comes from. Record what you searched and found as evidence of kind `research`. Install nothing.",
+      "allow": ["docs/spikes/**"],
+      "protect": ["docs/spikes/*/question.md"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "spikes",
+            "doc": "research",
+            "sections": [
+              "Question",
+              "Options",
+              "Comparison",
+              "Recommendation",
+              "Sources"
+            ],
+            "ids": "OPT",
+            "minIds": 2,
+            "links": 2
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "research"
+        }
+      ]
+    },
+    {
+      "id": "experiment",
+      "title": "Experiments",
+      "skill": "lilcaddie-spike-experiment",
+      "instructions": "Answer each question in question.md by the cheapest means that gives real evidence: run something that exists, measure, or write a throwaway prototype under docs/spikes/<slug>/prototype/. Write experiments.md with two sections: \"Experiments\", \"Not tried\". Number the experiments E-1, E-2, … and name the Q id each one answers; every Q id must appear, tried or under \"Not tried\" with the reason. Record each real output as evidence of kind `experiment`. Change no application code and install nothing.",
+      "allow": ["docs/spikes/**"],
+      "protect": ["docs/spikes/*/question.md"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "spikes",
+            "doc": "experiments",
+            "sections": ["Experiments", "Not tried"],
+            "ids": "E",
+            "minIds": 1
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "spikes",
+            "from": "question",
+            "ids": "Q",
+            "in": ["experiments"]
+          },
+          "id": "trace:Q:question>experiments"
+        },
+        {
+          "type": "evidence",
+          "kind": "experiment"
+        }
+      ]
+    },
+    {
+      "id": "impact",
+      "title": "Impact analysis",
+      "skill": "lilcaddie-spike-impact",
+      "instructions": "Work out what building this would touch, as if it were about to be built by the option the evidence favours. Write impact.md and set `risk`. Change no code.",
+      "allow": ["docs/spikes/**"],
+      "protect": ["docs/spikes/*/question.md"],
+      "outputs": {
+        "risk": {
+          "enum": ["low", "medium", "high"],
+          "description": "How much could go wrong if this were built, judged from impact.md."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "spikes",
+            "doc": "impact",
+            "sections": [
+              "Files and modules touched",
+              "Behaviour that changes",
+              "Risks",
+              "Data and migrations",
+              "Rollback"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "findings",
+      "title": "Findings",
+      "skill": "lilcaddie-spike-findings",
+      "instructions": "Bring it together. Write findings.md with seven sections: \"Answers\", \"Feasibility\", \"Issues\", \"Impact and effort\", \"Recommendation\", \"Not established\", \"Next step\". Answer every Q id from question.md with the evidence for it, and answer every OPT id from research.md: recommended or ruled out. Set `verdict` to go, go-with-changes, no-go or inconclusive, and `summary` to one sentence. Change no other document.",
+      "allow": ["docs/spikes/**"],
+      "protect": [
+        "docs/spikes/*/question.md",
+        "docs/spikes/*/investigation.md",
+        "docs/spikes/*/research.md",
+        "docs/spikes/*/experiments.md",
+        "docs/spikes/*/impact.md"
+      ],
+      "outputs": {
+        "verdict": {
+          "enum": ["go", "go-with-changes", "no-go", "inconclusive"],
+          "description": "go: build it as proposed. go-with-changes: build it, differently from the proposal. no-go: do not build it. inconclusive: the spike could not tell."
+        },
+        "summary": {
+          "description": "One sentence: whether the work can be done, and the one fact that decides it."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "spikes",
+            "doc": "findings",
+            "sections": [
+              "Answers",
+              "Feasibility",
+              "Issues",
+              "Impact and effort",
+              "Recommendation",
+              "Not established",
+              "Next step"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "spikes",
+            "from": "question",
+            "ids": "Q",
+            "in": ["findings"]
+          },
+          "id": "trace:Q:question>findings"
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "spikes",
+            "from": "research",
+            "ids": "OPT",
+            "in": ["findings"]
+          },
+          "id": "trace:OPT:research>findings"
+        }
+      ]
+    },
+    {
+      "id": "decide",
+      "title": "Decide",
+      "skill": "lilcaddie-spike-decide",
+      "instructions": "The investigation is finished. Show the person the verdict, the answers and the issues, pointing at findings.md and report.md, then end your turn. Only a human approves, and the decision to build is theirs. Change no document.",
+      "artifacts": ["spike-report"],
+      "gates": [
+        {
+          "type": "artifact",
+          "name": "spike-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "allow": ["docs/spikes/**"],
+      "protect": [
+        "docs/spikes/*/question.md",
+        "docs/spikes/*/investigation.md",
+        "docs/spikes/*/research.md",
+        "docs/spikes/*/experiments.md",
+        "docs/spikes/*/impact.md",
+        "docs/spikes/*/findings.md"
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "findings"
+        }
+      }
+    }
+  ]
+}

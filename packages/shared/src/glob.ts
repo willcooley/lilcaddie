@@ -165,7 +165,12 @@ const SKIP_DIRS: ReadonlySet<string> = new Set([
   '.turbo',
 ]);
 
-export function walkFiles(root: string): string[] {
+export interface WalkOptions {
+  /** Also list symbolic links, as themselves: a link is never followed. */
+  readonly links?: boolean | undefined;
+}
+
+export function walkFiles(root: string, options: WalkOptions = {}): string[] {
   const out: string[] = [];
   const visit = (dir: string, rel: string): void => {
     let entries: fs.Dirent[];
@@ -183,7 +188,10 @@ export function walkFiles(root: string): string[] {
         // Another checkout kept inside this one (a git worktree, a submodule) is not this repository's files.
         if (fs.existsSync(path.join(inside, '.git'))) continue;
         visit(inside, relPath);
-      } else if (entry.isFile()) {
+      } else if (
+        entry.isFile() ||
+        (options.links === true && entry.isSymbolicLink())
+      ) {
         out.push(relPath);
       }
     }
@@ -194,12 +202,13 @@ export function walkFiles(root: string): string[] {
 
 export function matchFiles(
   root: string,
-  patterns: string | readonly string[]
+  patterns: string | readonly string[],
+  options: WalkOptions = {}
 ): string[] {
   const regexes = (typeof patterns === 'string' ? [patterns] : patterns).map(
     glob => compileGlob(glob)
   );
-  return walkFiles(root).filter(f => regexes.some(r => r.test(f)));
+  return walkFiles(root, options).filter(f => regexes.some(r => r.test(f)));
 }
 
 export function hashFiles(
@@ -207,8 +216,12 @@ export function hashFiles(
   patterns: string | readonly string[]
 ): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const file of matchFiles(root, patterns)) {
-    out[file] = sha256(fs.readFileSync(path.join(root, file)));
+  for (const file of matchFiles(root, patterns, {links: true})) {
+    const full = path.join(root, file);
+    // A link is hashed as where it points, so one that is repointed, or put in a file's place, shows as changed.
+    out[file] = fs.lstatSync(full).isSymbolicLink()
+      ? sha256(`link:${fs.readlinkSync(full)}`)
+      : sha256(fs.readFileSync(full));
   }
   return out;
 }

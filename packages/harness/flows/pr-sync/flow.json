@@ -1,0 +1,16 @@
+{
+  "name": "pr-sync",
+  "description": "A pull request with review comments and conflicts, seen through: the base merged in and each conflict resolved from what both sides meant, each comment investigated and fixed or answered, and nothing pushed or posted until a person approves.",
+  "include": ["../shared"],
+  "variables": {
+    "test_command": {
+      "description": "The command that runs the project's tests. Exit 0 means they pass.",
+      "default": "npm test"
+    },
+    "test_report": {
+      "description": "The report test_command writes, as a path in the repository: JUnit XML, CTRF, Jest or Vitest JSON, or Playwright JSON. With it the gates count the tests that ran, refuse a crash as a \"failing test\", and prove that each test which failed before the work now passes. Empty means the gates have only the exit code.",
+      "default": ""
+    }
+  },
+  "next": "Check out the pull request’s branch, then start it with: lilcaddie start pr-sync --goal \"Bring pull request <number> up to date and answer its review\"  (or /lilcaddie-pr-sync in your harness). It needs the GitHub CLI, gh, signed in."
+}

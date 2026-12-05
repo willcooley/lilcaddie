@@ -781,7 +781,10 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
 
     if (pathname.startsWith(API.screenshot)) {
       const checkout = asked();
-      const session = openProject(checkout, {actor: 'viewer'});
+      const session = openProject(checkout, {
+        actor: 'viewer',
+        createStore: false,
+      });
       try {
         const image = readScreenshot(
           session.engine,

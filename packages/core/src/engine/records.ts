@@ -49,7 +49,7 @@ import {
 import {keepLearning} from './learning.js';
 import {retireOnApproval} from './retirement.js';
 import {freshnessFingerprint} from './observe.js';
-import {setRunStatus} from './runs.js';
+import {setRunStatus, snapshotPhase} from './runs.js';
 import {emitHuman, signedMessage} from './signing.js';
 import {assertTurn} from './roles.js';
 
@@ -292,11 +292,25 @@ export function approveRun(
   const by = action.by ?? 'human';
   const note = action.note ?? null;
   const payload = approvalPayload(ctx, run, by, note);
+  // Letting a held run go on accepts its protected files as they stand now: a merge that changed one would otherwise fail `unchanged` for good.
+  const retaken =
+    run.status === 'escalated'
+      ? snapshotPhase(ctx, positionOf(ctx, run).phase).snapshots
+      : {};
   ctx.store.write(tx => {
     for (const decision of pendingDecisionsIn(tx, run.id)) {
       settleDecision(ctx, tx, decision, 'approved', note, by);
     }
     const event = emitHuman(ctx, tx, APPROVAL_KIND, payload, run.id);
+    if (Object.keys(retaken).length > 0) {
+      emit(
+        ctx,
+        tx,
+        'phase.snapshot-retaken',
+        {phase: run.phase, snapshots: retaken},
+        run.id
+      );
+    }
     tx.insert(approvals)
       .values({
         runId: run.id,

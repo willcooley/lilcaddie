@@ -73,7 +73,6 @@ const MAX_REASON_CHARS = 6_000;
 const MAX_ERROR_CHARS = 500;
 
 const MAX_PROMPT_CHARS = 1_500;
-const TOKEN_READINGS_SCANNED = 200;
 
 const MAX_DELIVERED_CHARS = 2_000;
 const MAX_STOPS_HELD_BY_MESSAGES = 3;
@@ -468,6 +467,9 @@ function preTool(
   if (view.run?.status !== 'active' || view.phase === null) return null;
   const routed = routeToObserve(harness, view.phase, payload, root);
   if (routed !== null) return routed;
+  if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
+    return null;
+  }
   const {protect, id: phaseId} = view.phase;
   const {protect: invariants, excused} = view.invariants;
   if (protect.length === 0 && invariants.length === 0) return null;
@@ -638,17 +640,16 @@ function recordTokens(
   try {
     const record = openRecord(cwd);
     try {
-      for (const row of record.activity({
+      const [row] = record.activity({
         name: TOKENS_ACTIVITY,
-        limit: TOKEN_READINGS_SCANNED,
-      })) {
+        session,
+        limit: 1,
+      });
+      if (row !== undefined) {
         const reading = tokenReadingSchema.safeParse(
           JSON.parse(row.args) as unknown
         );
-        if (reading.success && reading.data.session === session) {
-          previous = reading.data.total;
-          break;
-        }
+        if (reading.success) previous = reading.data.total;
       }
     } finally {
       record.close();
@@ -760,18 +761,46 @@ function projectDirectory(
   sessionRoot: string | undefined
 ): string {
   if (sessionRoot === undefined) return calledFrom;
-  if (
+  const outside =
     path.resolve(sessionRoot) !== path.resolve(calledFrom) &&
-    !isInside(sessionRoot, calledFrom)
-  ) {
-    return calledFrom;
-  }
+    !isInside(sessionRoot, calledFrom);
+  // A shell that has left the session's repository for another project is that project's; one that has left it for no project is still the session's.
+  if (outside && holdsProject(calledFrom)) return calledFrom;
+  return holdsProject(sessionRoot) ? sessionRoot : calledFrom;
+}
+
+function holdsProject(directory: string): boolean {
   try {
-    findProjectRoot(sessionRoot);
-    return sessionRoot;
+    findProjectRoot(directory);
+    return true;
   } catch {
-    return calledFrom;
+    return false;
   }
+}
+
+/**
+ * What to refuse when the guard itself failed: a write to a file of a
+ * project that refuses, since a write nobody checked is not an allowed one.
+ */
+function uncheckedWrite(
+  payload: Payload,
+  cwd: string,
+  calledFrom: string,
+  problem: string
+): string | null {
+  if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
+    return null;
+  }
+  let project: {readonly root: string; readonly guardMode: string};
+  try {
+    project = loadProject(cwd);
+  } catch {
+    return null;
+  }
+  if (project.guardMode !== 'enforce') return null;
+  const [target] = targetPaths(payload.tool_input, project.root, calledFrom);
+  if (target === undefined) return null;
+  return `lilcaddie: "${target}" was not written. The guard could not check this write (${problem}), and this project refuses a write it cannot check. Try once more; if it is refused again, do not write the file another way: tell the user what the guard said and end your turn.`;
 }
 
 export async function handleHook(
@@ -889,12 +918,21 @@ export async function handleHook(
         `hook:${harness}`
       );
     }
+    if (failure.errorCode === 'E_NOT_INITIALIZED') return NOTHING;
+    const problem = firstLine(errorChain(error), MAX_ERROR_CHARS);
+    const refused =
+      event === 'pre-tool'
+        ? uncheckedWrite(payload, cwd, calledFrom, problem)
+        : null;
+    if (refused !== null) {
+      return {
+        ...denyTool(harness, refused),
+        note: `lilcaddie hook ${event} refused a write it could not check: ${problem}`,
+      };
+    }
     return {
       output: null,
-      note:
-        failure.errorCode === 'E_NOT_INITIALIZED'
-          ? undefined
-          : `lilcaddie hook ${event} did nothing: ${firstLine(errorChain(error), MAX_ERROR_CHARS)}`,
+      note: `lilcaddie hook ${event} did nothing: ${problem}`,
     };
   }
 }

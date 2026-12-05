@@ -568,7 +568,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie run [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [--retries <n>] [--stall-minutes <n>] [-- <command>]`',
-          '**Human only.** Drives a run with nobody there. In the sandbox, on a copy of this repository, a harness (Claude Code unless told) is started round after round in its own ask-nothing mode, and lilcaddie judges the run’s gates after each round. It ends when the run completes, stops for you, the rounds are spent (10 unless told, 50 at most), or a round ends with an error. `--retries <n>` starts the same harness again after a round that ended with an error, ran out of time or went quiet, waiting 10 seconds and then twice as long each time, 300 at most; `--stall-minutes <n>` stops a round once nothing has been recorded for that long. Both are off unless given. It approves nothing. The work comes back as a branch. Takes the options of `sandbox run` for the copy, the network and the limits. Log the harness in once first: `lilcaddie sandbox run -- claude`. It has driven Claude Code, on Windows; no other harness yet',
+          '**Human only.** Drives a run with nobody there. In the sandbox, on a copy of this repository, a harness (Claude Code unless told) is started round after round in its own ask-nothing mode, and lilcaddie judges the run’s gates after each round. It ends when the run completes, stops for you, the rounds are spent (10 unless told, 50 at most), or a round ends with an error. `--retries <n>` starts the same harness again after a round that ended with an error, ran out of time or went quiet, waiting 10 seconds and then twice as long each time, 300 at most; `--stall-minutes <n>` stops a round once nothing has been recorded for that long; a tool call is recorded when it ends, so give it more minutes than the longest single command takes, your test suite included. Both are off unless given. It approves nothing. The work comes back as a branch. Takes the options of `sandbox run` for the copy, the network and the limits. Log the harness in once first: `lilcaddie sandbox run -- claude`. It has driven Claude Code, on Windows; no other harness yet',
         ],
         [
           '`lilcaddie drive [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [--retries <n>] [--stall-minutes <n>] [-- <command>]`',
@@ -601,6 +601,10 @@ export const COMMANDS: DocSection = {
           'Asks the open questions in a feature’s specification',
         ],
         ['`/lilcaddie-bug <what is wrong>`', 'Starts the `bug` flow'],
+        [
+          '`/lilcaddie-incident <what is broken>`',
+          'Starts the `incident` flow for an outage or an unexplained failure',
+        ],
         ['`/lilcaddie-migrate`', 'Starts the `migration` flow'],
         ['`/lilcaddie-tech-debt`', 'Starts the `tech-debt` flow'],
         ['`/lilcaddie-product-idea`', 'Starts the `product-idea` flow'],
@@ -616,6 +620,22 @@ export const COMMANDS: DocSection = {
         [
           '`/lilcaddie-tune <the text>`',
           'Starts the `tune` flow for a phase’s instructions or a skill',
+        ],
+        [
+          '`/lilcaddie-perf <the function>`',
+          'Starts the `perf` flow for one function to make faster',
+        ],
+        [
+          '`/lilcaddie-spike <the work>`',
+          'Starts the `spike` flow for work to investigate before building it',
+        ],
+        [
+          '`/lilcaddie-testing <the tests>`',
+          'Starts the `testing` flow for a test suite to improve',
+        ],
+        [
+          '`/lilcaddie-pr-sync [<number>]`',
+          'Starts the `pr-sync` flow for the pull request of the branch checked out',
         ],
         [
           '`/lilcaddie-quick <the change>`',

@@ -25,6 +25,7 @@ export const EVENT_KINDS = [
   'run.repinned',
   'phase.entered',
   'phase.passed',
+  'phase.snapshot-retaken',
   'gates.evaluated',
   'decision.made',
   'decision.recorded',

@@ -1,0 +1,205 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "pr-sync",
+  "description": "See an open pull request through: list what reviewers asked and what conflicts, merge the base in and resolve the conflicts, investigate each comment against the code, fix what is right and draft a reply to each, and, after a person's approval, push and post the replies. Gates read git and the pull request themselves.",
+  "budget": {
+    "maxIterations": 40
+  },
+  "phases": [
+    {
+      "id": "survey",
+      "title": "Survey",
+      "skill": "lilcaddie-pr-sync-survey",
+      "instructions": "Read the pull request of the branch checked out and write down what stands between it and a merge. Choose a slug and set it as the `slug` output first, then write docs/pr-sync/<slug>/survey.md with four sections: \"The pull request\", \"Comments\" (each one numbered C-1, C-2, … with its address), \"Conflicts\" and \"Checks\". Change no code. The gate reads the open review threads from the code host itself and wants every one listed.",
+      "allow": ["docs/pr-sync/**"],
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for this piece of work, e.g. pr-482-login-fix. It names the work's folder."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "pr-sync",
+            "doc": "survey",
+            "sections": ["The pull request", "Comments", "Conflicts", "Checks"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "pr-threads",
+          "id": "pr-threads:listed",
+          "options": {
+            "area": "pr-sync",
+            "doc": "survey",
+            "stage": "listed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sync",
+      "title": "Sync",
+      "skill": "lilcaddie-pr-sync-sync",
+      "instructions": "Bring the branch up to date with its base: fetch the base and merge it in. Resolve each conflict by finding out what each side changed and why, never by taking one side whole. Commit the merge locally. Write docs/pr-sync/<slug>/sync.md with \"What conflicted\" and \"How each was resolved\". Do not rebase and do not push. The gate checks from git that the base is merged in and nothing is left unresolved, and runs the tests itself.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "pr-synced",
+          "options": {
+            "remote": "origin"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "pr-sync",
+            "doc": "sync",
+            "sections": ["What conflicted", "How each was resolved"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "pr-sync",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "investigate",
+      "title": "Investigate",
+      "skill": "lilcaddie-pr-sync-investigate",
+      "instructions": "Investigate every comment numbered in docs/pr-sync/<slug>/survey.md against the code as it now stands. For each, find out whether the reviewer is right, and reach a verdict: fix, answer, or ask. Write docs/pr-sync/<slug>/investigation.md with \"Findings\" (one entry for each C-<n>) and \"Questions\". Change no code yet.",
+      "allow": ["docs/pr-sync/**"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "pr-sync",
+            "doc": "investigation",
+            "sections": ["Findings", "Questions"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "pr-sync",
+            "from": "survey",
+            "ids": "C",
+            "in": ["investigation"],
+            "allowNone": true
+          },
+          "id": "trace:C:survey>investigation"
+        }
+      ]
+    },
+    {
+      "id": "fix",
+      "title": "Fix",
+      "skill": "lilcaddie-pr-sync-fix",
+      "instructions": "Make each fix the investigation settled on, with a test where behaviour changes, in commits on the branch. Then write docs/pr-sync/<slug>/resolution.md with \"Resolutions\" (for each C-<n>: what was done, and in which commit) and \"Replies\" (the exact text to post on each comment). Do not push and do not post. The gate runs the tests itself and checks the base is still merged in.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "pr-sync",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "pr-sync",
+            "doc": "resolution",
+            "sections": ["Resolutions", "Replies"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "pr-sync",
+            "from": "survey",
+            "ids": "C",
+            "in": ["resolution"],
+            "allowNone": true
+          },
+          "id": "trace:C:survey>resolution"
+        },
+        {
+          "type": "custom",
+          "name": "pr-synced",
+          "options": {
+            "remote": "origin"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "slop-score",
+          "mode": "observe",
+          "options": {
+            "ignore": ["docs/pr-sync/"]
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": "escalate"
+      }
+    },
+    {
+      "id": "publish",
+      "title": "Publish",
+      "skill": "lilcaddie-pr-sync-publish",
+      "instructions": "The branch is up to date and every comment has a resolution and a drafted reply, all on this machine only. First show the person how each conflict was resolved, what was fixed for each comment, and the reply to be posted on each; advance once, and end your turn. Only a human approves. After they have approved, and not before: push the branch without force, and post each reply from docs/pr-sync/<slug>/resolution.md on its comment, word for word. Do not resolve threads and do not merge. The gates read the pull request itself: its checks must pass, it must not conflict with its base, and every review thread the survey listed must have your answer.",
+      "gates": [
+        {
+          "type": "approval"
+        },
+        {
+          "type": "custom",
+          "name": "pr-ready",
+          "options": {
+            "waitMinutes": 10,
+            "changesRequested": "allow",
+            "afterApproval": true
+          }
+        },
+        {
+          "type": "custom",
+          "name": "pr-threads",
+          "id": "pr-threads:answered",
+          "options": {
+            "area": "pr-sync",
+            "doc": "survey",
+            "stage": "answered",
+            "afterApproval": true
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": "escalate"
+      }
+    }
+  ]
+}

@@ -57,7 +57,7 @@ Tests never touch the real home directory: `clearLilCaddieEnv()` points
 `LILCADDIE_USER_HOME` where nothing can be written, and a test that installs for
 the user calls `stubHome()` from `@lilcaddie/testing`.
 
-`flows/` holds the ten built-in flows, and `flows/shared/` the gates and
+`flows/` holds the fifteen built-in flows, and `flows/shared/` the gates and
 the commands they share. Two phases are written once and placed in each code
 flow: the security review (`scripts/flows/security-phase.cjs`) and the
 accessibility check (`scripts/flows/accessibility-phase.cjs`), whose gates
@@ -180,14 +180,21 @@ agent back when a gate has positively failed.
 
 ## The false-block corpus
 
-One shared gate looks outside the machine. `pr-ready.mjs` runs two
+Three shared gates look outside the machine, at a pull request, and share
+how they read it (`lib/pull-request.mjs`). `pr-synced.mjs` asks git whether
+the pull request's base is merged into the branch with no conflict left,
+and `pr-threads.mjs` holds a document to the pull request's review threads,
+read with the query in `lib/pr-threads.graphql`; the `pr-sync` flow uses
+both, and they are tested in `src/gate_pr_synced.test.ts`,
+`src/gate_pr_threads.test.ts` and `src/flows_pr_sync.test.ts`.
+`pr-ready.mjs` runs two
 read-only commands from its options, GitHub's `gh pr view` and `gh pr
 checks` unless told, and decides from the JSON they print, never from an
 exit code. `lib/answers.mjs` finds that JSON among the other lines a tool
 prints (`jsonAnswer`) and puts outside text on one bounded line (`shown`).
 Whatever it cannot read is reported as not judged (`evaluated: false`), so
-a missing tool never fails correct work. No flow uses it; a person adds the
-phase. Its tests (`src/gate_pr_ready.test.ts`) call it with recorded
+a missing tool never fails correct work. The `pr-sync` flow ends on it;
+in any other loop a person adds the phase. Its tests (`src/gate_pr_ready.test.ts`) call it with recorded
 answers, and set the pause between looks with an `intervalMs` option that
 exists for them: a loop file has no reason to set it.
 
