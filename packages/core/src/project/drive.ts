@@ -297,6 +297,15 @@ function mayDo(engine: Engine, runId: RunId, name: string | null): boolean {
   );
 }
 
+const NO_PHASE_WORKED = -1;
+
+// A run that is driven on where a person's approval is asked: judged as it stands before an agent is started, so that an approval already given is not made stale by what a round writes.
+function waitsOnApproval(engine: Engine): boolean {
+  return (
+    engine.status().phase?.gates.some(gate => gate.type === 'approval') ?? false
+  );
+}
+
 function assertDrivable(): void {
   if (!inSandbox()) {
     throw new LilCaddieError(
@@ -358,6 +367,15 @@ function runToDrive(
       {
         code: 'E_INVALID_INPUT',
         hint: 'The person looks at it with `lilcaddie status` and decides; a driver approves nothing and resumes nothing.',
+      }
+    );
+  }
+  if (current !== null) {
+    throw new LilCaddieError(
+      `Nothing was started: run ${current.id} (${current.loop}) is ${current.status}, and a run that has ended is not driven on.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Nothing is left of it to drive. To start another run, name a loop and what it is for: --loop <name> --goal <text>.',
       }
     );
   }
@@ -445,6 +463,19 @@ export async function driveRun(
   const failures: DriveFailure[] = [];
   const inARow = new Map<DriveAgent, number>();
   let waited = 0;
+  if (!run.started && status === 'active' && waitsOnApproval(engine)) {
+    const first = agents.find(candidate =>
+      mayDo(engine, run.id, candidate.name)
+    );
+    if (first !== undefined) {
+      status = await judgeRun(
+        engine,
+        run.id,
+        NO_PHASE_WORKED,
+        first.name ?? undefined
+      );
+    }
+  }
   while (done < rounds && status === 'active') {
     if (agents.every(candidate => out.has(candidate))) {
       if (waited >= waiting.waits) {

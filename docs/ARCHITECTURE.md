@@ -1169,6 +1169,70 @@ stopped for an approval and nothing on the host said so (2026-11-30). Watched on
 (2026-11-29): `sleep 900` under `--idle 1` was stopped after its minute,
 and the command exited 143.
 
+**Runs beside each other.** A record holds one live run, and every copy of
+a repository mounts the same record volume, so a second driven run of a
+repository is refused while the first is live. `--own-record` (on
+`sandbox run` and `lilcaddie run`, and implied by `lilcaddie run
+--from-queue --at-once <n>` above 1) mounts a new volume in its place,
+`lilcaddie-state-<repository id>-<the run's tag>`
+(`sandboxRunStateVolume`): empty, and mounted by that run's containers
+only. When the run ends, a container without a network writes
+`lilcaddie bundle export` for the run the record is on and prints it; the
+host parses that as data (`takeOwnRecord` in the CLI), keeps it under
+`~/.lilcaddie/bundles/` (the newest fifty to a repository) and records
+`run.imported` in the repository's own record, or closes the queue's piece
+on it (`finishWorkOnBundle`). The volume of a run that ended is
+removed; that of a run that has not is kept (below). `driveQueue` drives up to four pieces at
+once; the host writes every claim and outcome. Run on Docker Desktop on
+Windows (2026-12-05), with a shell script as the agent: two `sandbox run
+--own-record` started 15 seconds apart both completed, where without it
+the second was refused. Not built: giving such a record the repository's
+memory. `docs/design/parallel-runs.md` has the design.
+
+**A run that stopped on a record of its own.** A run that has not ended
+(`active`, `escalated` or `paused`) keeps its volume, and the host writes a
+note in the person's directory, `~/.lilcaddie/kept/<repository id>-<run
+id>.json` (`sandbox_kept.ts` in the harness package): the run, the tag its
+volume is named from, the branch its work came back on, and the queue's
+piece if it has one. A kept run always has a branch; one that committed
+nothing gets one at the commit it started from. The note is parsed, never
+trusted: the volume's name is made again from the repository and the tag,
+the branch name must be one lilcaddie gives, and the commit is read from
+the branch each time. `status`, `brief`, `approve`, `reject`, `resume`,
+`repin` and `abort` take `--kept <run id>` (`runOnKeptRecord` in the CLI):
+the command runs in a container that ends with it, with the run's volume
+at `/lilcaddie-state`, a new copy of the branch at its head mounted
+read-only at `/workspace` (`copyRepository` with `at`), no network, and for
+a command that signs the key directory read-only and
+`LILCADDIE_SANDBOX_HUMAN=1`. An agent process is refused every one of
+them but `status` and `brief`, on the host, before a container is started.
+So the `tree` an approval carries is the run's own work at one commit.
+`lilcaddie run --kept` copies that commit, mounts the same volume and
+starts `lilcaddie drive` with no loop; the driver judges a run it takes up
+at a phase that asks for approval before it starts an agent (`driveRun`),
+without spending an attempt where the gate does not pass, so a round
+cannot change the tree between the approval and its judging. The work
+comes back onto the branch forward only (`advanceBranch`), or beside it
+where the branch moved. When the run has ended its bundle is taken again,
+the volume and the note are removed, and its piece is closed on the
+bundle. `driveQueue` passes over a piece whose run is kept, and `sandbox
+clear` keeps a volume a note names unless `--kept` is given. A volume one
+container has open is refused to a second. Tried in real containers
+(2026-12-05): a run stopped for approval, was kept and noted, and was read
+with `status --kept` from a copy of its branch; two copies of one commit
+gave one fingerprint there. The owner then approved it with `approve
+--kept` and drove it with `run --kept`: it was judged before an agent was
+started and completed in no rounds, its branch unchanged, so the tree the
+approval carried was the tree the driver's copy had. The record was not
+settled afterwards: the host asked where the run stood with the run's own
+`--tty`, which Docker refuses when the answer is collected. The host now
+takes only which record from the run's options (`recordOnly` in
+`sandbox.ts`); typing `run --kept` again at that terminal then settled
+the record: bundle kept, run noted, volume and note removed.
+Not tried: `abort --kept`, a kept run that does more work after its
+approval, and any harness. `docs/design/answering-a-kept-record.md` has
+the design.
+
 **What it takes on disk** is read, not tracked (`sandbox_disk.ts` in the
 harness package): one `docker system df --verbose` as JSON, the
 `lilcaddie-egress-` networks, and the copies and logs folders in the

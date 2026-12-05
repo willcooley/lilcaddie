@@ -10,14 +10,17 @@ import {
   SANDBOX_MARKER_FILE,
   inSandbox,
   errorChain,
+  isIdOf,
   isInside,
   nowIso,
   oneLine,
+  parseId,
   readEnv,
   sha256,
   stripBom,
   userDirectory,
   type HarnessId,
+  type RunId,
 } from '@lilcaddie/shared';
 
 export const SANDBOX_IMAGE = 'lilcaddie-sandbox:local';
@@ -599,6 +602,7 @@ export interface SandboxRunOptions {
   readonly repository?: 'write' | 'read' | undefined;
   readonly writable?: readonly string[] | undefined;
   readonly recordOf?: string | undefined;
+  readonly ownRecord?: string | undefined;
   readonly modelKeys?: boolean | undefined;
   readonly writableRoot?: boolean | undefined;
   readonly interactive?: boolean | undefined;
@@ -657,7 +661,32 @@ function sandboxState(state: string | undefined): SandboxState {
 }
 
 export function sandboxStateVolume(root: string): string {
-  return `lilcaddie-state-${repositoryId(root)}`;
+  return sandboxStateVolumeOf(repositoryId(root));
+}
+
+/** The name of the volume a repository's record is in, from the repository's id. */
+export function sandboxStateVolumeOf(repository: string): string {
+  return `lilcaddie-state-${repository}`;
+}
+
+const RUN_RECORD_TAG = /^[a-z0-9][a-z0-9_-]{0,99}$/;
+
+export function isRunRecordTag(tag: string): boolean {
+  return RUN_RECORD_TAG.test(tag);
+}
+
+export function sandboxRunStateVolume(root: string, tag: string): string {
+  if (!isRunRecordTag(tag)) {
+    throw invalid(
+      `"${tag}" cannot name a run’s own record.`,
+      'A run’s record is named by lilcaddie, from the time the run started: lowercase letters, digits, _ and -.'
+    );
+  }
+  return `${sandboxStateVolume(root)}-${tag}`;
+}
+
+export function sandboxRepositoryId(root: string): string {
+  return repositoryId(root);
 }
 
 function repositoryId(root: string): string {
@@ -701,11 +730,44 @@ export function sandboxWaitingCommand(): string[] {
   ];
 }
 
-export function sandboxWaitingArgs(
-  of: Pick<SandboxRunOptions, 'root' | 'image' | 'recordOf' | 'user'>
-): string[] {
+type SandboxRecordOf = Pick<
+  SandboxRunOptions,
+  'root' | 'image' | 'recordOf' | 'ownRecord' | 'user'
+>;
+
+const SANDBOX_BUNDLE_FILE = '/tmp/lilcaddie-bundle.json';
+
+// Only what says which record: a run's other options (its terminal, its network, what it was passed) are not this container's.
+function recordOnly(of: SandboxRecordOf): SandboxRecordOf {
+  return {
+    root: of.root,
+    image: of.image,
+    recordOf: of.recordOf,
+    ownRecord: of.ownRecord,
+    user: of.user,
+  };
+}
+
+export function sandboxBundleArgs(of: SandboxRecordOf, run: RunId): string[] {
   return sandboxRunArgs({
-    ...of,
+    ...recordOnly(of),
+    state: 'volume',
+    command: [
+      'sh',
+      '-c',
+      `lilcaddie bundle export "$1" --out ${SANDBOX_BUNDLE_FILE} >/dev/null && cat ${SANDBOX_BUNDLE_FILE}`,
+      'sh',
+      run,
+    ],
+    network: 'none',
+    home: 'none',
+    modelKeys: false,
+  });
+}
+
+export function sandboxWaitingArgs(of: SandboxRecordOf): string[] {
+  return sandboxRunArgs({
+    ...recordOnly(of),
     state: 'volume',
     command: sandboxWaitingCommand(),
     network: 'none',
@@ -728,6 +790,34 @@ const waitingSchema = z.object({
 });
 
 const MAX_WAITING_REASON = 300;
+
+export interface SandboxRun {
+  readonly id: RunId;
+  readonly loop: string;
+  readonly status: string;
+  readonly reason: string | null;
+}
+
+/** The run a sandbox's record is on, from what `lilcaddie status --json` printed there. */
+export function sandboxRunOf(printed: string): SandboxRun | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(printed);
+  } catch {
+    return null;
+  }
+  const parsed = waitingSchema.safeParse(json);
+  if (!parsed.success || parsed.data.run === null) return null;
+  const {id, loop, status, reason} = parsed.data.run;
+  if (!isIdOf('run', id)) return null;
+  return {
+    id: parseId('run', id),
+    loop: oneLine(loop),
+    status,
+    reason:
+      reason === null ? null : oneLine(reason).slice(0, MAX_WAITING_REASON),
+  };
+}
 
 export function sandboxWaiting(printed: string): string[] {
   let json: unknown;
@@ -920,12 +1010,28 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
       `type=bind,source=${folder},target=${SANDBOX_WORKDIR}/${relative.split(path.sep).join('/')}`,
     ];
   });
+  if (
+    options.ownRecord !== undefined &&
+    sandboxState(options.state) !== 'volume'
+  ) {
+    throw invalid(
+      'A record of a run’s own is a Docker volume, and this run keeps its record in the repository.',
+      'It goes with a run on a copy, which keeps its record in a volume.'
+    );
+  }
   const ownStore =
     sandboxState(options.state) === 'volume'
       ? {
           mount: [
             '--mount',
-            `type=volume,source=${sandboxStateVolume(options.recordOf ?? root)},target=${SANDBOX_STATE_DIR}`,
+            `type=volume,source=${
+              options.ownRecord === undefined
+                ? sandboxStateVolume(options.recordOf ?? root)
+                : sandboxRunStateVolume(
+                    options.recordOf ?? root,
+                    options.ownRecord
+                  )
+            },target=${SANDBOX_STATE_DIR}`,
           ],
           env: ['--env', `${ENV.db}=${SANDBOX_STATE_DIR}/lilcaddie.db`],
         }
@@ -1336,6 +1442,41 @@ export function keepSandboxLog(
     .sort();
   for (const old of logs.slice(0, -MAX_SANDBOX_LOGS)) {
     fs.rmSync(path.join(sandboxLogDirectory(), old), {force: true});
+  }
+  return file;
+}
+
+const MAX_SANDBOX_BUNDLES = 50;
+
+export function sandboxBundleDirectory(): string {
+  return path.join(userDirectory(), 'bundles');
+}
+
+/** Keeps the bundle of a run done on a record of its own, the newest fifty to a repository. */
+export function keepSandboxBundle(
+  root: string,
+  run: RunId,
+  bundle: string
+): string {
+  const directory = sandboxBundleDirectory();
+  const prefix = `sandbox-${repositoryId(root)}-`;
+  const file = path.join(directory, `${prefix}${run}.json`);
+  fs.mkdirSync(directory, {recursive: true, mode: 0o700});
+  fs.writeFileSync(file, bundle, {mode: 0o600});
+  const kept = fs
+    .readdirSync(directory)
+    .filter(name => name.startsWith(prefix) && name.endsWith('.json'))
+    .map(name => ({
+      name,
+      at: fs.statSync(path.join(directory, name)).mtimeMs,
+    }))
+    .sort((a, b) =>
+      a.at === b.at ? a.name.localeCompare(b.name) : a.at - b.at
+    );
+  for (const old of kept.slice(0, -MAX_SANDBOX_BUNDLES)) {
+    if (old.name !== path.basename(file)) {
+      fs.rmSync(path.join(directory, old.name), {force: true});
+    }
   }
   return file;
 }

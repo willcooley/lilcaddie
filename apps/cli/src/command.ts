@@ -21,6 +21,7 @@ import {
   firstLine,
   inSandbox,
   readEnv,
+  type RunId,
 } from '@lilcaddie/shared';
 
 export const EXIT_OK = 0;
@@ -47,6 +48,8 @@ export interface SandboxRequest {
   readonly human?: boolean | undefined;
   readonly publish?: number | undefined;
   readonly keys?: boolean | undefined;
+  /** The command is for a run kept on a record of its own, and `settles` says it may change where that run stands. */
+  readonly kept?: {readonly run: RunId; readonly settles: boolean} | undefined;
 }
 
 export type Options = NonNullable<ParseArgsConfig['options']>;
@@ -66,6 +69,8 @@ export interface CommandBase {
   readonly signs?: true;
   readonly humanOnly?: true;
   readonly json?: true;
+  /** Takes --kept <run id>: it can be given a run that stopped on a record of its own. */
+  readonly kept?: true;
 }
 
 export function requiresTrust(io: CliIo): boolean {

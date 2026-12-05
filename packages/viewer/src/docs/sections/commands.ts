@@ -311,8 +311,24 @@ export const COMMANDS: DocSection = {
           'Catches you up in a few lines, made to be read on a phone: what needs you and the command that answers it, what is running, what ended since the last brief. Also says when a harness used here has no hooks installed, and when more than one session is typing into one checkout',
         ],
         [
-          '`lilcaddie run --from-queue [--pieces <n>] [--loop <name>]`',
-          '**Human only.** Drives accepted work from the queue instead of one run: oldest first, each piece in the sandbox on a copy and a branch of its own (`sandbox/<work-id>`), 3 pieces unless told and 12 at most. A piece whose run completes is marked done; any other is given back with a note. `--loop` is the loop for a piece that names none. It accepts nothing and merges nothing',
+          '`lilcaddie run --from-queue [--pieces <n>] [--at-once <n>] [--loop <name>]`',
+          '**Human only.** Drives accepted work from the queue instead of one run: oldest first, each piece in the sandbox on a copy and a branch of its own (`sandbox/<work-id>`), 3 pieces unless told and 12 at most. A piece whose run completes is marked done; any other is given back with a note. `--loop` is the loop for a piece that names none. `--at-once` drives that many at the same time, 4 at most, each in a container and on a record of its own. It accepts nothing and merges nothing',
+        ],
+        [
+          '`lilcaddie run --own-record --loop <name> --goal <text>`',
+          '**Human only.** Drives the run on a new, empty record of its own, not the repository’s in the sandbox, so that another run of this repository can go beside it. Its record comes back as a bundle. One that stops for you is kept: `lilcaddie sandbox kept` lists it',
+        ],
+        [
+          '`lilcaddie sandbox kept`',
+          'Lists the runs of this repository that stopped on a record of their own and have not ended: the run, where it stood when last seen, and the branch its work is on. Changes nothing',
+        ],
+        [
+          '`lilcaddie approve --kept <run-id>`',
+          'Approves a run that stopped on a record of its own; `status`, `brief`, `reject`, `resume`, `repin` and `abort` take `--kept` too. Each runs in a container that has that record, a copy of the branch the run’s work is on, no network, and for an answer your key. An approval is of that branch at the commit it is at. `status` and `brief` read; the rest are **human only**',
+        ],
+        [
+          '`lilcaddie run --kept <run-id>`',
+          '**Human only.** Drives such a run on once it is active again: on a copy of its branch, with the record it stopped on. Its work comes back on the same branch. When it ends its record is removed, and a piece of work it was taken for is marked done on its bundle',
         ],
         [
           '`lilcaddie device listen [--device <name>] [--hours <n>] [--host <name>]... [--port <n>]`',
@@ -543,12 +559,12 @@ export const COMMANDS: DocSection = {
           'Shows what the sandbox takes on this machine’s disk, largest first. Changes nothing',
         ],
         [
-          '`lilcaddie sandbox clear [--older-than <hours>] [--copies] [--build-cache] [--state-of <repository>] [--remove]`',
-          '**Human only.** Lists what old runs left behind and what removing it frees; removes it only with `--remove`. Never the login, an image, or a record that is not named',
+          '`lilcaddie sandbox clear [--older-than <hours>] [--copies] [--build-cache] [--kept] [--state-of <repository>] [--remove]`',
+          '**Human only.** Lists what old runs left behind and what removing it frees; removes it only with `--remove`. Never the login, an image, or a record that is not named; the record a run waits on for you only with `--kept`',
         ],
         [
-          '`lilcaddie sandbox run [--branch <name>] [--committed-only] [--include <path>] [--network allow [--allow-host <host>]] [--idle <minutes>] -- <command>`',
-          'Runs a command in the sandbox: a container that holds a copy of this repository and nothing else of yours. What the run commits comes back as a new branch. `--network allow` lets it reach only the hosts its harness calls',
+          '`lilcaddie sandbox run [--branch <name>] [--committed-only] [--include <path>] [--own-record] [--network allow [--allow-host <host>]] [--idle <minutes>] -- <command>`',
+          'Runs a command in the sandbox: a container that holds a copy of this repository and nothing else of yours. What the run commits comes back as a new branch. `--network allow` lets it reach only the hosts its harness calls. `--own-record` gives the run a new, empty record of its own, so that another run of this repository can go beside it',
         ],
         [
           '`lilcaddie run [--harness <name>[:<role>]]... [--via <cli|acp>] [--loop <name> [--goal <text>]] [--rounds <n>] [--round-timeout-ms <n>] [--waits <n> [--wait-minutes <n>]] [--retries <n>] [--stall-minutes <n>] [-- <command>]`',

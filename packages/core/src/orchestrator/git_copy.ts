@@ -395,24 +395,7 @@ export function restartHistory(directory: string, message: string): void {
   }
 }
 
-export function takeBranch(
-  root: string,
-  copy: RepositoryCopy,
-  branch: string
-): TakenBranch | null {
-  if (!isBranchName(branch)) {
-    throw gitRefusal(
-      `"${branch}" is not a name lilcaddie will give a branch.`,
-      'Use letters, digits and . _ / - , such as sandbox/review-fix.'
-    );
-  }
-  const ref = `refs/heads/${branch}`;
-  if (gitHere(root, ['rev-parse', '--verify', '--quiet', ref]) !== null) {
-    throw gitRefusal(
-      `There is already a branch called ${branch}.`,
-      'Name another with --branch, or delete that one first.'
-    );
-  }
+function copyHead(root: string, copy: RepositoryCopy): string {
   const listed = runGit(root, ['ls-remote', '--', copy.directory, 'HEAD']);
   const head = /^([0-9a-f]{40,64})\s+HEAD$/m.exec(listed.out)?.[1];
   if (!listed.ok || head === undefined) {
@@ -421,7 +404,15 @@ export function takeBranch(
       'The copy is still there. Look at it in an editor; do not run git in it.'
     );
   }
-  if (head === copy.start) return null;
+  return head;
+}
+
+function fetchBranch(
+  root: string,
+  copy: RepositoryCopy,
+  head: string,
+  branch: string
+): TakenBranch {
   const fetched = runGit(
     root,
     [
@@ -432,7 +423,7 @@ export function takeBranch(
       '--no-write-fetch-head',
       '--',
       copy.directory,
-      `${head}:${ref}`,
+      `${head}:refs/heads/${branch}`,
     ],
     FETCH_OPTIONS
   );
@@ -466,4 +457,67 @@ export function takeBranch(
     files: files.slice(0, MAX_FILES_NAMED),
     more: files.length > MAX_FILES_NAMED,
   };
+}
+
+function assertBranchName(branch: string): void {
+  if (!isBranchName(branch)) {
+    throw gitRefusal(
+      `"${branch}" is not a name lilcaddie will give a branch.`,
+      'Use letters, digits and . _ / - , such as sandbox/review-fix.'
+    );
+  }
+}
+
+export interface TakeOptions {
+  /** Makes the branch even where the copy has no commit of its own, at the commit it started from. */
+  readonly always?: boolean | undefined;
+}
+
+export function takeBranch(
+  root: string,
+  copy: RepositoryCopy,
+  branch: string,
+  options: TakeOptions = {}
+): TakenBranch | null {
+  assertBranchName(branch);
+  const ref = `refs/heads/${branch}`;
+  if (gitHere(root, ['rev-parse', '--verify', '--quiet', ref]) !== null) {
+    throw gitRefusal(
+      `There is already a branch called ${branch}.`,
+      'Name another with --branch, or delete that one first.'
+    );
+  }
+  const head = copyHead(root, copy);
+  if (head === copy.start && options.always !== true) return null;
+  return fetchBranch(root, copy, head, branch);
+}
+
+/** The commit a branch of this repository is at, or null where there is no such branch. */
+export function branchHead(root: string, branch: string): string | null {
+  if (!isBranchName(branch)) return null;
+  const head = gitHere(root, [
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    `refs/heads/${branch}^{commit}`,
+  ])?.trim();
+  return head !== undefined && COMMIT_NAME.test(head) ? head : null;
+}
+
+/** Brings a copy's commits back onto the branch it was copied from, forward only. Null where it made none. */
+export function advanceBranch(
+  root: string,
+  copy: RepositoryCopy,
+  branch: string
+): TakenBranch | null {
+  assertBranchName(branch);
+  if (branchHead(root, branch) !== copy.start) {
+    throw gitRefusal(
+      `The branch ${branch} is no longer at the commit the copy was made from.`,
+      'Something moved it while the run went on. The run’s commits are brought back on a branch beside it.'
+    );
+  }
+  const head = copyHead(root, copy);
+  if (head === copy.start) return null;
+  return fetchBranch(root, copy, head, branch);
 }

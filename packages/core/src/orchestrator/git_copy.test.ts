@@ -9,6 +9,8 @@ import {isLilCaddieError} from '@lilcaddie/shared';
 import {allowLongTests} from '@lilcaddie/testing';
 
 import {
+  advanceBranch,
+  branchHead,
   copyRepository,
   isBranchName,
   takeBranch,
@@ -337,5 +339,87 @@ describe('isBranchName', () => {
     'x'.repeat(101),
   ])('refuses %j', name => {
     expect(isBranchName(name)).toBe(false);
+  });
+});
+
+describe('a branch for a run that is kept', () => {
+  it('is made at the commit the copy started from where the run committed nothing', () => {
+    const copy = copyRepository(root, copyDir);
+
+    expect(takeBranch(root, copy, 'sandbox/kept')).toBeNull();
+    const taken = takeBranch(root, copy, 'sandbox/kept', {always: true});
+
+    expect(taken).toMatchObject({branch: 'sandbox/kept', commits: 0});
+    expect(branchHead(root, 'sandbox/kept')).toBe(
+      gitIn(root, 'rev-parse', 'HEAD')
+    );
+  });
+
+  it('has no head where there is no such branch, or the name is not one', () => {
+    expect(branchHead(root, 'sandbox/none')).toBeNull();
+    expect(branchHead(root, '--upload-pack=x')).toBeNull();
+    expect(branchHead(root, 'main')).toBe(gitIn(root, 'rev-parse', 'HEAD'));
+  });
+});
+
+describe('advanceBranch', () => {
+  function keptBranch(): string {
+    const first = copyRepository(root, copyDir);
+    commitInCopy(first, 'a.txt', 'a, by the agent\n');
+    const taken = takeBranch(root, first, 'sandbox/kept');
+    fs.rmSync(copyDir, {recursive: true, force: true});
+    return taken?.head ?? '';
+  }
+
+  it('moves the branch forward to what a copy of it went on to commit, and touches nothing else', () => {
+    const at = keptBranch();
+    const copy = copyRepository(root, copyDir, {at});
+    commitInCopy(copy, 'b.txt', 'b, after the approval\n');
+    const head = gitIn(root, 'rev-parse', 'HEAD');
+
+    const moved = advanceBranch(root, copy, 'sandbox/kept');
+
+    expect(moved).toMatchObject({
+      branch: 'sandbox/kept',
+      commits: 1,
+      files: ['b.txt'],
+    });
+    expect(branchHead(root, 'sandbox/kept')).toBe(
+      gitIn(copyDir, 'rev-parse', 'HEAD')
+    );
+    expect(gitIn(root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(fs.existsSync(path.join(root, 'b.txt'))).toBe(false);
+  });
+
+  it('leaves the branch where it is when the copy committed nothing more', () => {
+    const at = keptBranch();
+    const copy = copyRepository(root, copyDir, {at});
+
+    expect(advanceBranch(root, copy, 'sandbox/kept')).toBeNull();
+    expect(branchHead(root, 'sandbox/kept')).toBe(at);
+  });
+
+  it('refuses a branch that moved while the copy was worked on, and leaves it as it is', () => {
+    const at = keptBranch();
+    const copy = copyRepository(root, copyDir, {at});
+    commitInCopy(copy, 'b.txt', 'b, after the approval\n');
+    gitIn(root, 'branch', '-f', 'sandbox/kept', 'main');
+
+    const refused = thrown(() => advanceBranch(root, copy, 'sandbox/kept'));
+
+    expect(isLilCaddieError(refused) ? refused.message : '').toMatch(
+      /no longer at the commit the copy was made from/
+    );
+    expect(branchHead(root, 'sandbox/kept')).toBe(
+      gitIn(root, 'rev-parse', 'main')
+    );
+  });
+
+  it('refuses a branch that is not there', () => {
+    const copy = copyRepository(root, copyDir);
+
+    expect(
+      isLilCaddieError(thrown(() => advanceBranch(root, copy, 'sandbox/none')))
+    ).toBe(true);
   });
 });

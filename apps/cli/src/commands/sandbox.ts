@@ -11,18 +11,26 @@ import {
   DEFAULT_DRIVE_WAIT_MINUTES,
   DEFAULT_QUEUE_PIECES,
   MAX_DRIVE_ROUNDS,
+  MAX_QUEUE_AT_ONCE,
   MAX_QUEUE_PIECES,
+  advanceBranch,
+  branchHead,
   copyRepository,
   driveQueue,
   findProjectRoot,
   isBranchName,
   keysDirectory,
   openProject,
+  parseBundle,
+  queueAtOnce,
   queuePieces,
   takeBranch,
   type Engine,
+  type QueueDriven,
+  type QueuePiece,
   type QueueOutcome,
   type RepositoryCopy,
+  type RunBundle,
   type TakenBranch,
   startCommandRunner,
   trustProblem,
@@ -54,17 +62,28 @@ import {
   SANDBOX_HOMES,
   SANDBOX_STATES,
   clearSandboxSetting,
+  forgetKeptRun,
+  isKeptStatus,
+  keptRun,
+  keptRuns,
+  noteKeptRun,
+  type KeptRun,
+  type SandboxRun,
   executableSurface,
   isHostRunPath,
   runInSandbox,
   sandboxCopyDirectory,
   sandboxSnapshotCommand,
+  sandboxBundleArgs,
+  sandboxRunOf,
+  sandboxRunStateVolume,
   sandboxWaiting,
   sandboxWaitingArgs,
   SANDBOX_NETWORK,
   SANDBOX_IDLE_MINUTES,
   SANDBOX_PROXY_PORT,
   idleWatch,
+  keepSandboxBundle,
   keepSandboxLog,
   readBuiltImage,
   recordBuiltImage,
@@ -105,7 +124,11 @@ import {
   MARKS,
   resolveProgram,
   isHarnessId,
+  isIdOf,
+  parseId,
   type HarnessId,
+  type RunId,
+  type WorkId,
 } from '@lilcaddie/shared';
 
 import {
@@ -482,9 +505,9 @@ async function runSupervised(
   program: string,
   options: SandboxRunOptions,
   supervision: Supervision,
-  record: string
+  record: string,
+  tag = stamp().toLowerCase()
 ): Promise<number> {
-  const tag = stamp().toLowerCase();
   const name = `${SANDBOX_RUN_PREFIX}${tag}`;
   const quietly = (dockerArgs: readonly string[]): Promise<DockerEnded> =>
     dockerQuietly(dockerArgs, 'collect', '', undefined, program);
@@ -591,21 +614,250 @@ function checkedEgress(options: SandboxRunOptions): SandboxEgress | undefined {
     : undefined;
 }
 
+interface CopyRecord {
+  /** The run keeps a record of its own, and not the repository's in the sandbox. */
+  readonly own: boolean;
+  /** Tells apart runs one command starts together. */
+  readonly label?: string | undefined;
+  /** The piece of work the run does, where it was taken from the queue. */
+  readonly work?: WorkId | undefined;
+  /** A run that stopped on a record of its own and is driven on, from the commit its branch is at. */
+  readonly kept?: {readonly run: KeptRun; readonly head: string} | undefined;
+}
+
+interface CopyRun {
+  readonly code: number;
+  /** The run's record, where it had one of its own and it was brought back. */
+  readonly bundle: RunBundle | null;
+  /** The run, where it has not ended and its record is kept for a person. */
+  readonly kept: RunId | null;
+}
+
+const SHARED_RECORD: CopyRecord = {own: false};
+
+export interface OwnRecordLeft {
+  readonly bundle: RunBundle | null;
+  /** The run, where it has not ended: its record is kept. */
+  readonly waits: SandboxRun | null;
+  /** The record is gone: nothing was written to it, or its run ended and its bundle is kept. */
+  readonly removed: boolean;
+}
+
+/** Brings back the bundle of a run that had a record of its own, and removes the record once the run has ended. */
+export async function takeOwnRecord(
+  io: Pick<CliIo, 'err'>,
+  quietly: (dockerArgs: readonly string[]) => Promise<DockerEnded>,
+  onCopy: SandboxRunOptions,
+  root: string,
+  volume: string
+): Promise<OwnRecordLeft> {
+  let bundle: RunBundle | null = null;
+  let run: SandboxRun | null = null;
+  let empty = false;
+  try {
+    const asked = await quietly(sandboxWaitingArgs(onCopy));
+    run = asked.code === EXIT_OK ? sandboxRunOf(asked.out) : null;
+    empty = asked.code === EXIT_OK && asked.out.trim() === '';
+    if (asked.code !== EXIT_OK) {
+      io.err(
+        `lilcaddie: the run’s own record could not be asked where its run stands: ${firstLine(asked.err.trim() || `exit ${asked.code}`, 300)}`
+      );
+    }
+    if (run !== null) {
+      const exported = await quietly(sandboxBundleArgs(onCopy, run.id));
+      if (exported.code !== EXIT_OK) {
+        throw new LilCaddieError(
+          `the sandbox could not write it (${firstLine(exported.err.trim() || `exit ${exported.code}`, 300)})`,
+          {
+            code: 'E_NOT_FOUND',
+            hint: 'The run’s record is still in its Docker volume.',
+          }
+        );
+      }
+      const read = parseBundle(exported.out);
+      const file = keepSandboxBundle(root, run.id, exported.out);
+      bundle = read;
+      io.err(
+        `lilcaddie: the record of run ${read.run.id} (${read.run.status}, ${read.events.length} event(s)) is kept in ${file}. \`lilcaddie bundle verify\` checks it.`
+      );
+    }
+    for (const line of asked.code === EXIT_OK
+      ? sandboxWaiting(asked.out)
+      : []) {
+      io.err(
+        `lilcaddie: in the sandbox, ${line}${/[.!?]$/.test(line) ? '' : '.'}`
+      );
+    }
+  } catch (error) {
+    io.err(
+      `lilcaddie: the run’s record was not brought back: ${errorChain(error)}`
+    );
+  }
+  const waits = run !== null && isKeptStatus(run.status) ? run : null;
+  if (empty || (bundle !== null && waits === null)) {
+    const removed = await quietly(['volume', 'rm', volume]).catch(() => null);
+    if (removed?.code !== EXIT_OK) {
+      io.err(
+        `lilcaddie: the run’s own record, the Docker volume ${volume}, could not be removed. \`lilcaddie sandbox clear\` removes it once it is old.`
+      );
+    }
+    return {bundle, waits: null, removed: removed?.code === EXIT_OK};
+  }
+  if (waits === null) {
+    io.err(
+      `lilcaddie: this run had a record of its own, and that record is kept, in the Docker volume ${volume}. \`lilcaddie sandbox clear\` removes it once it is old.`
+    );
+  }
+  return {bundle, waits, removed: false};
+}
+
+/** Notes that a run's own record is kept, and says how the person reads it, answers it and has it driven on. */
+function keepRun(
+  io: Pick<CliIo, 'err'>,
+  root: string,
+  waits: SandboxRun,
+  where: {
+    readonly tag: string;
+    readonly branch: string;
+    readonly work: WorkId | null;
+  }
+): void {
+  noteKeptRun(root, {
+    run: waits.id,
+    loop: waits.loop,
+    status: waits.status,
+    reason: waits.reason,
+    tag: where.tag,
+    branch: where.branch,
+    work: where.work,
+    at: nowIso(),
+  });
+  io.err(
+    `lilcaddie: run ${waits.id} has not ended, and it has a record of its own, which is kept. It is not this repository’s record, so each command names the run:`
+  );
+  io.err(`  Read it:    lilcaddie status --kept ${waits.id}`);
+  if (waits.status === 'active') {
+    io.err(`  Go on:      lilcaddie run --kept ${waits.id}`);
+  } else {
+    io.err(
+      `  Answer it:  lilcaddie ${waits.status === 'paused' ? 'resume' : 'approve'} --kept ${waits.id}, then lilcaddie run --kept ${waits.id}`
+    );
+  }
+  io.err(`  End it:     lilcaddie abort --kept ${waits.id}`);
+  io.err(
+    `  Its work is on the branch ${where.branch}, which is what an approval is of and what it goes on from.`
+  );
+}
+
+/** Records on this machine that a run done on a record of its own was shown, where the record is kept here. */
+function importOwnRecord(
+  io: Pick<CliIo, 'err' | 'trustsDefinitions'>,
+  root: string,
+  bundle: RunBundle,
+  work: WorkId | null = null
+): void {
+  if (readSandboxSetting(root) !== null) {
+    io.err(
+      'lilcaddie: this repository keeps its record in the sandbox, so the run was not noted in it. Its bundle is kept, above.'
+    );
+    return;
+  }
+  try {
+    const session = openProject(root, {
+      actor: `cli:${whoami()}`,
+      requireTrust: io.trustsDefinitions !== true,
+    });
+    try {
+      if (work !== null && bundle.run.status === 'completed') {
+        session.engine.finishWorkOnBundle(
+          work,
+          bundle,
+          'Driven in the sandbox on a record of its own; its run completed after a person answered it.'
+        );
+        io.err(
+          `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, and ${work} is marked done on it.`
+        );
+        return;
+      }
+      session.engine.importBundle(bundle);
+    } finally {
+      session.close();
+    }
+    io.err(
+      `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, as run.imported.`
+    );
+  } catch (error) {
+    io.err(
+      `lilcaddie: run ${bundle.run.id} was not noted in this repository’s record: ${errorChain(error)}`
+    );
+  }
+}
+
+const MAX_BRANCHES_BESIDE = 9;
+
+function bringBack(
+  root: string,
+  copy: RepositoryCopy,
+  branch: string,
+  onto: boolean
+): TakenBranch | null {
+  if (!onto) return takeBranch(root, copy, branch);
+  try {
+    return advanceBranch(root, copy, branch);
+  } catch (error) {
+    for (let beside = 2; beside <= MAX_BRANCHES_BESIDE; beside++) {
+      const name = `${branch}-${beside}`;
+      if (branchHead(root, name) === null) return takeBranch(root, copy, name);
+    }
+    throw error;
+  }
+}
+
+// A kept run always has a branch, so that there is a commit to approve and to go on from: one is made at the commit it started from where it committed nothing.
+function branchKeptWith(
+  root: string,
+  copy: RepositoryCopy,
+  branch: string,
+  taken: TakenBranch | null,
+  onto: boolean
+): string {
+  if (taken !== null) return taken.branch;
+  if (onto) return branch;
+  const made = takeBranch(root, copy, branch, {always: true});
+  if (made === null) {
+    throw new LilCaddieError('there is no branch to keep it with.', {
+      code: 'E_INVARIANT',
+    });
+  }
+  return made.branch;
+}
+
 async function runOnCopy(
   io: CliIo,
   program: string,
   options: SandboxRunOptions,
   branch: string,
   supervision: Supervision,
-  bring: {readonly changes: boolean; readonly include: readonly string[]}
-): Promise<number> {
+  bring: {readonly changes: boolean; readonly include: readonly string[]},
+  record: CopyRecord = SHARED_RECORD
+): Promise<CopyRun> {
   const {root} = options;
-  const directory = sandboxCopyDirectory(root, stamp());
+  const {kept} = record;
+  const tag =
+    record.label === undefined ? stamp() : `${record.label}-${stamp()}`;
+  const ownRecord =
+    kept !== undefined
+      ? kept.run.tag
+      : record.own
+        ? tag.toLowerCase()
+        : undefined;
+  const directory = sandboxCopyDirectory(root, tag);
   const onCopy: SandboxRunOptions = {
     ...options,
     root: directory,
     state: 'volume',
     recordOf: root,
+    ownRecord,
     protect: false,
   };
   sandboxRunArgs({
@@ -613,16 +865,22 @@ async function runOnCopy(
     root,
     egress: checkedEgress(options),
   });
-  const copy = copyRepository(root, directory, bring);
+  const copy = copyRepository(
+    root,
+    directory,
+    kept === undefined ? bring : {at: kept.head, include: bring.include}
+  );
   io.err(
-    `lilcaddie: working on a copy of this repository (commit ${copy.base.slice(0, 12)}${copy.carried ? `, and the ${copy.uncommitted} file(s) of work not yet committed` : ''}), in ${directory}. This repository and its .git are not in the sandbox; the work comes back as a branch. --in-place mounts the repository itself.`
+    kept === undefined
+      ? `lilcaddie: working on a copy of this repository (commit ${copy.base.slice(0, 12)}${copy.carried ? `, and the ${copy.uncommitted} file(s) of work not yet committed` : ''}), in ${directory}. This repository and its .git are not in the sandbox; the work comes back as a branch. --in-place mounts the repository itself.`
+      : `lilcaddie: run ${kept.run.run} goes on, on a copy of its branch ${kept.run.branch} (commit ${copy.base.slice(0, 12)}), in ${directory}, with the record it stopped on. This repository and its .git are not in the sandbox; the work comes back on that branch.`
   );
   if (!copy.identified) {
     io.err(
       'lilcaddie: git has no name and email for you here, so the copy has none and a commit made in the sandbox will fail. Set them (git config --global user.name, user.email); what a run leaves uncommitted still comes back, committed by lilcaddie.'
     );
   }
-  if (copy.uncommitted > 0 && !copy.carried) {
+  if (kept === undefined && copy.uncommitted > 0 && !copy.carried) {
     io.err(
       `lilcaddie: ${copy.uncommitted} file(s) here differ from that commit, and the copy does not have those changes.`
     );
@@ -632,11 +890,26 @@ async function runOnCopy(
       ? `lilcaddie: copied in as they are, and in the sandbox for the run to read: ${copy.included.join(', ')}. Nothing else git ignores is there.`
       : 'lilcaddie: nothing git ignores is in the copy (installed dependencies, a .env). --include <path> copies one in; dependencies are usually better installed there by the run.'
   );
+  if (ownRecord !== undefined && kept === undefined) {
+    io.err(
+      'lilcaddie: this run has a record of its own, which starts empty: it is shown no notes or decisions from earlier sessions, and other runs of this repository can go beside it.'
+    );
+  }
   let code: number;
-  let kept = false;
+  let held = false;
+  let bundle: RunBundle | null = null;
+  let waiting: RunId | null = null;
   try {
-    code = await runSupervised(io, program, onCopy, supervision, root);
+    code = await runSupervised(
+      io,
+      program,
+      onCopy,
+      supervision,
+      root,
+      tag.toLowerCase()
+    );
   } finally {
+    let taken: TakenBranch | null = null;
     try {
       const tidied = await dockerQuietly(
         sandboxRunArgs({
@@ -653,35 +926,73 @@ async function runOnCopy(
         program
       );
       if (tidied.code !== EXIT_OK) {
-        kept = true;
+        held = true;
         io.err(
           `lilcaddie: what the run left uncommitted could not be committed${tidied.err.trim() === '' ? '.' : `: ${tidied.err.trim()}`}`
         );
       }
-      const taken = takeBranch(root, copy, branch);
+      taken = bringBack(root, copy, branch, kept !== undefined);
       if (taken === null) {
         io.err(
-          'lilcaddie: the run committed nothing, so there is no branch to read.'
+          kept === undefined
+            ? 'lilcaddie: the run committed nothing, so there is no branch to read.'
+            : `lilcaddie: the run committed nothing more, so the branch ${branch} is where it was.`
         );
       } else {
         sayTaken(io, copy, taken);
       }
     } catch (error) {
-      kept = true;
+      held = true;
       io.err(
         `lilcaddie: the run’s work was not brought back: ${errorChain(error)}`
       );
     }
-    await sayWaiting(io, () =>
-      dockerQuietly(
-        sandboxWaitingArgs(onCopy),
-        'collect',
-        '',
-        undefined,
-        program
-      )
-    );
-    if (kept) {
+    if (ownRecord === undefined) {
+      await sayWaiting(io, () =>
+        dockerQuietly(
+          sandboxWaitingArgs(onCopy),
+          'collect',
+          '',
+          undefined,
+          program
+        )
+      );
+    } else {
+      const left = await takeOwnRecord(
+        io,
+        dockerArgs =>
+          dockerQuietly(dockerArgs, 'collect', '', undefined, program),
+        onCopy,
+        root,
+        sandboxRunStateVolume(root, ownRecord)
+      );
+      bundle = left.bundle;
+      if (left.waits !== null) {
+        try {
+          const on = branchKeptWith(
+            root,
+            copy,
+            branch,
+            taken,
+            kept !== undefined
+          );
+          keepRun(io, root, left.waits, {
+            tag: ownRecord,
+            branch: on,
+            work: record.work ?? kept?.run.work ?? null,
+          });
+          waiting = left.waits.id;
+        } catch (error) {
+          held = true;
+          io.err(
+            `lilcaddie: run ${left.waits.id} waits on a record of its own, in the Docker volume ${sandboxRunStateVolume(root, ownRecord)}, and could not be noted as kept, so nothing here can answer it: ${errorChain(error)}`
+          );
+        }
+      } else if (kept !== undefined && left.removed) {
+        forgetKeptRun(root, kept.run.run);
+      }
+    }
+    if (held) {
       io.err(
         `lilcaddie: the copy is kept at ${directory}. Open it in an editor; do not run git in it, which would run whatever its .git names.`
       );
@@ -689,7 +1000,11 @@ async function runOnCopy(
       fs.rmSync(directory, {recursive: true, force: true});
     }
   }
-  return kept && code === EXIT_OK ? EXIT_ERROR : code;
+  return {
+    code: held && code === EXIT_OK ? EXIT_ERROR : code,
+    bundle,
+    kept: waiting,
+  };
 }
 
 export async function sayWaiting(
@@ -758,22 +1073,34 @@ const QUEUE_SAID: Readonly<Record<QueueOutcome, string>> = {
   'no-loop':
     'it names no loop and none was given with --loop, so it was not taken',
   taken: 'someone else holds it, so it was not taken',
+  waits:
+    'a run of it has stopped on a record of its own and waits for you (lilcaddie sandbox kept), so it was not taken again',
 };
 
 function queueSettings(
   args: Parsed,
   settings: DriveSettings,
   root: string
-): {readonly fromQueue: boolean; readonly pieces: number} {
+): {
+  readonly fromQueue: boolean;
+  readonly pieces: number;
+  readonly atOnce: number;
+} {
   const fromQueue = args.values['from-queue'] === true;
   const asked = whole(args, 'pieces');
+  const askedAtOnce = whole(args, 'at-once');
   if (!fromQueue) {
     if (asked !== undefined) {
       throw new UsageError(
         '--pieces says how many pieces of work to take from the queue, and goes with --from-queue.'
       );
     }
-    return {fromQueue, pieces: 0};
+    if (askedAtOnce !== undefined) {
+      throw new UsageError(
+        '--at-once says how many pieces of work from the queue are driven at the same time, and goes with --from-queue.'
+      );
+    }
+    return {fromQueue, pieces: 0, atOnce: 1};
   }
   if (settings.goal !== undefined) {
     throw new UsageError(
@@ -786,6 +1113,7 @@ function queueSettings(
     );
   }
   const pieces = queuePieces(asked);
+  const atOnce = queueAtOnce(askedAtOnce);
   if (readSandboxSetting(root) !== null) {
     throw new LilCaddieError(
       'Nothing was started: this repository keeps its record, and so its queue, in the sandbox, and --from-queue writes the queue on this machine.',
@@ -795,21 +1123,19 @@ function queueSettings(
       }
     );
   }
-  return {fromQueue, pieces};
+  return {fromQueue, pieces, atOnce};
 }
 
 async function runFromQueue(
   io: CliIo,
   settings: DriveSettings,
-  pieces: number,
-  drivePiece: (
-    piece: {readonly loop: string; readonly goal: string},
-    branch: string
-  ) => Promise<number>,
+  asked: {readonly pieces: number; readonly atOnce: number},
+  drivePiece: (piece: QueuePiece) => Promise<QueueDriven>,
   root: string
 ): Promise<number> {
   const queue = await driveQueue({
-    pieces,
+    pieces: asked.pieces,
+    atOnce: asked.atOnce,
     loop: settings.loop,
     by: 'lilcaddie run --from-queue',
     withEngine: <T>(use: (engine: Engine) => T): T => {
@@ -823,7 +1149,8 @@ async function runFromQueue(
         session.close();
       }
     },
-    drive: async piece => (await drivePiece(piece, piece.branch)) === EXIT_OK,
+    drive: drivePiece,
+    waitsOn: id => keptRuns(root).find(kept => kept.work === id)?.run ?? null,
     onTake: piece => {
       io.err(
         `lilcaddie: took ${piece.id} from the queue (${piece.loop}): ${firstLine(piece.goal, 200)}`
@@ -831,7 +1158,7 @@ async function runFromQueue(
     },
     onResult: result => {
       io.out(
-        `${result.outcome === 'done' ? MARKS.pass : MARKS.none} ${result.id}: ${QUEUE_SAID[result.outcome]}.${result.branch === null || result.outcome === 'taken' ? '' : ` Its branch, if it committed anything: ${result.branch}.`}`
+        `${result.outcome === 'done' ? MARKS.pass : MARKS.none} ${result.id}: ${QUEUE_SAID[result.outcome]}.${result.branch === null || result.outcome === 'taken' || result.outcome === 'waits' ? '' : ` Its branch, if it committed anything: ${result.branch}.`}`
       );
     },
   });
@@ -1033,9 +1360,153 @@ async function stopHelpersIfAny(root: string | null): Promise<number> {
   }
 }
 
+/** A kept run that can be answered or driven on now: its record is there, nothing has it open, and its branch is there. */
+async function keptToAnswer(
+  root: string,
+  run: RunId,
+  program: string
+): Promise<{readonly kept: KeptRun; readonly head: string}> {
+  const kept = keptRun(root, run);
+  const quietly = (dockerArgs: readonly string[]): Promise<DockerEnded> =>
+    dockerQuietly(dockerArgs, 'collect', '', undefined, program);
+  const there = await quietly([
+    'volume',
+    'inspect',
+    '--format',
+    '{{.Name}}',
+    kept.volume,
+  ]);
+  if (there.code !== EXIT_OK) {
+    const gone = /no such volume/i.test(there.err);
+    if (gone) forgetKeptRun(root, run);
+    throw new LilCaddieError(
+      gone
+        ? `The record of run ${run} is gone: the Docker volume ${kept.volume} was removed. It is no longer listed as kept.`
+        : `Docker could not be asked for the record of run ${run}: ${firstLine(there.err.trim() || `exit ${there.code}`, 300)}`,
+      {
+        code: 'E_NOT_FOUND',
+        hint: gone
+          ? `What the run wrote is still on the branch ${kept.branch}, and its record as it last stood is in the bundle kept for it.`
+          : 'Start Docker and run this again.',
+      }
+    );
+  }
+  const using = await quietly([
+    'ps',
+    '--quiet',
+    '--filter',
+    `volume=${kept.volume}`,
+  ]);
+  if (using.code !== EXIT_OK || using.out.trim() !== '') {
+    throw new LilCaddieError(
+      `Run ${run} is being driven or answered now: a container has its record open.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'A record has one writer at a time. Wait for that to end; `lilcaddie sandbox kept` says when nothing has it open.',
+      }
+    );
+  }
+  const head = branchHead(root, kept.branch);
+  if (head === null) {
+    throw new LilCaddieError(
+      `The branch ${kept.branch}, which holds what run ${run} wrote, is not in this repository any more.`,
+      {
+        code: 'E_NOT_FOUND',
+        hint: `An approval is of that branch, and the run goes on from it. Put it back (git branch ${kept.branch} <commit>), or remove the run’s record with: lilcaddie sandbox clear --kept`,
+      }
+    );
+  }
+  return {kept, head};
+}
+
+/** Runs one of a person's commands on a kept run's own record, with a copy of the run's branch as the files it is about. */
+async function answerKeptRun(
+  request: SandboxRequest,
+  asked: NonNullable<SandboxRequest['kept']>
+): Promise<number> {
+  const io: Pick<CliIo, 'err'> = {
+    err: line => {
+      process.stderr.write(`${line}\n`);
+    },
+  };
+  const {root} = request;
+  const {kept, head} = await keptToAnswer(root, asked.run, 'docker');
+  const image = await builtImage('docker', request.image);
+  const directory = sandboxCopyDirectory(root, `kept-${stamp()}`);
+  copyRepository(root, directory, {at: head});
+  try {
+    const of: SandboxRunOptions = {
+      root: directory,
+      image,
+      command: ['lilcaddie', ...request.argv],
+      recordOf: root,
+      ownRecord: kept.tag,
+    };
+    io.err(
+      `lilcaddie: run ${kept.run} of "${kept.loop}" is on a record of its own. The files it is read with, and that an approval is of, are its branch ${kept.branch} at commit ${head.slice(0, 12)}. Read what it wrote: git log -p ${kept.branch}`
+    );
+    const keys = keysDirectory();
+    const code = await runInSandbox(
+      {
+        ...of,
+        state: 'volume',
+        home: 'none',
+        network: 'none',
+        repository: 'read',
+        modelKeys: false,
+        protect: false,
+        ...(request.human === true ? {human: true, actor: whoami()} : {}),
+        ...(request.keys === true && fs.existsSync(keys) ? {keys} : {}),
+        interactive: true,
+        terminal:
+          request.input === undefined &&
+          process.stdin.isTTY &&
+          process.stdout.isTTY,
+      },
+      startDocker('docker', request.input)
+    );
+    if (asked.settles) {
+      const left = await takeOwnRecord(
+        io,
+        dockerArgs => dockerQuietly(dockerArgs, 'collect'),
+        of,
+        root,
+        kept.volume
+      );
+      if (left.waits !== null) {
+        noteKeptRun(root, {
+          run: kept.run,
+          loop: kept.loop,
+          status: left.waits.status,
+          reason: left.waits.reason,
+          tag: kept.tag,
+          branch: kept.branch,
+          work: kept.work,
+          at: kept.at,
+        });
+        if (left.waits.status === 'active') {
+          io.err(
+            `lilcaddie: run ${kept.run} is active again. Have it driven on with: lilcaddie run --kept ${kept.run}`
+          );
+        }
+      } else if (left.removed) {
+        forgetKeptRun(root, kept.run);
+        if (left.bundle !== null) importOwnRecord(io, root, left.bundle);
+        io.err(
+          `lilcaddie: run ${kept.run} has ended, so its own record was removed. What it wrote stays on the branch ${kept.branch}.`
+        );
+      }
+    }
+    return code;
+  } finally {
+    fs.rmSync(directory, {recursive: true, force: true});
+  }
+}
+
 export async function runLilCaddieInSandbox(
   request: SandboxRequest
 ): Promise<number> {
+  if (request.kept !== undefined) return answerKeptRun(request, request.kept);
   if (request.argv[0] === 'hook' && (await hookInHelper(request))) {
     return EXIT_OK;
   }
@@ -1503,12 +1974,15 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   run: {
-    usage: `lilcaddie run ${DRIVE_USAGE} [--from-queue [--pieces <n>]] [--branch <name>] [--committed-only] [--include <path>]... [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--allow-host <host>]... [--memory <4g>] [--pids <n>] [--cpus <n>] [--idle <minutes>] [--docker <program>] [-- <command>]`,
-    summary: `Human only. Drive a run with nobody there: in the sandbox, on a copy of this repository, a harness (claude unless told, or the command after \`--\`) is started round after round, in its own ask-nothing mode, and lilcaddie judges the run's gates after each round. --loop starts a run; without it the run active in the sandbox's record is driven. It ends when the run completes, stops for a person (it approves nothing) or ${DEFAULT_DRIVE_ROUNDS} rounds are spent (--rounds, ${MAX_DRIVE_ROUNDS} at most); a round that ends with an error ends it too, unjudged, unless another harness is named to hand on to or --waits <n> has it wait (--wait-minutes, ${DEFAULT_DRIVE_WAIT_MINUTES} unless told) and start them again, as when a usage limit starts again. --from-queue drives accepted work from the queue instead, oldest first, each piece on a copy and a branch of its own (sandbox/<work id>), ${DEFAULT_QUEUE_PIECES} pieces unless --pieces says (${MAX_QUEUE_PIECES} at most): a piece whose run completes is marked done, any other is given back. The work comes back as a branch, as with \`lilcaddie sandbox run\`, whose other options these are. Never on this machine itself: there is no way to drive outside the sandbox.`,
+    usage: `lilcaddie run ${DRIVE_USAGE} [--from-queue [--pieces <n>] [--at-once <n>]] [--own-record] [--kept <run-id>] [--branch <name>] [--committed-only] [--include <path>]... [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--allow-host <host>]... [--memory <4g>] [--pids <n>] [--cpus <n>] [--idle <minutes>] [--docker <program>] [-- <command>]`,
+    summary: `Human only. Drive a run with nobody there: in the sandbox, on a copy of this repository, a harness (claude unless told, or the command after \`--\`) is started round after round, in its own ask-nothing mode, and lilcaddie judges the run's gates after each round. --loop starts a run; without it the run active in the sandbox's record is driven. It ends when the run completes, stops for a person (it approves nothing) or ${DEFAULT_DRIVE_ROUNDS} rounds are spent (--rounds, ${MAX_DRIVE_ROUNDS} at most); a round that ends with an error ends it too, unjudged, unless another harness is named to hand on to or --waits <n> has it wait (--wait-minutes, ${DEFAULT_DRIVE_WAIT_MINUTES} unless told) and start them again, as when a usage limit starts again. --from-queue drives accepted work from the queue instead, oldest first, each piece on a copy and a branch of its own (sandbox/<work id>), ${DEFAULT_QUEUE_PIECES} pieces unless --pieces says (${MAX_QUEUE_PIECES} at most): a piece whose run completes is marked done, any other is given back. --at-once <n> drives that many pieces at the same time (${MAX_QUEUE_AT_ONCE} at most), each in a container of its own. --own-record, which --at-once above 1 implies, gives a run a new, empty record of its own in place of the repository’s in the sandbox, so that other runs can go beside it: it is shown no notes from earlier sessions, its record comes back as a bundle, and one that stops for a person is kept, and read and answered with --kept on \`status\`, \`approve\`, \`reject\`, \`resume\`, \`repin\` and \`abort\` (\`lilcaddie sandbox kept\` lists them). --kept <run-id> drives such a run on once it is active again, on a copy of the branch its work is on and with the record it stopped on. The work comes back as a branch, as with \`lilcaddie sandbox run\`, whose other options these are. Never on this machine itself: there is no way to drive outside the sandbox.`,
     options: {
       ...DRIVE_OPTIONS,
       'from-queue': {type: 'boolean'},
       pieces: {type: 'string'},
+      'at-once': {type: 'string'},
+      'own-record': {type: 'boolean'},
+      kept: {type: 'string'},
       image: {type: 'string'},
       home: {type: 'string'},
       env: {type: 'string', multiple: true},
@@ -1553,6 +2027,55 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         );
       }
       const queue = queueSettings(args, settings, options.root);
+      const askedOwnRecord = args.values['own-record'] === true;
+      const keptId = text(args, 'kept');
+      if (keptId !== undefined) {
+        if (!isIdOf('run', keptId)) {
+          throw new UsageError(
+            `"${keptId}" is not a run id. \`lilcaddie sandbox kept\` lists the runs kept on records of their own.`
+          );
+        }
+        if (
+          settings.loop !== undefined ||
+          settings.goal !== undefined ||
+          queue.fromQueue ||
+          askedOwnRecord ||
+          branch !== undefined ||
+          args.values['committed-only'] === true
+        ) {
+          throw new UsageError(
+            '--kept drives on a run that already has its loop, its goal, its record and its branch. Leave out --loop, --goal, --from-queue, --own-record, --branch and --committed-only.'
+          );
+        }
+        assertOnHost();
+        const target = await keptToAnswer(
+          options.root,
+          parseId('run', keptId),
+          program
+        );
+        io.err(
+          `lilcaddie: driving run ${target.kept.run} of "${target.kept.loop}" on with ${drivenBy(settings)}, for ${settings.rounds} round(s) at most.`
+        );
+        const went = await runOnCopy(
+          io,
+          program,
+          {...options, image: await builtImage(program, options.image)},
+          target.kept.branch,
+          supervision,
+          {changes: false, include: each(args, 'include')},
+          {own: true, kept: {run: target.kept, head: target.head}}
+        );
+        if (went.bundle !== null && went.kept === null) {
+          importOwnRecord(io, options.root, went.bundle, target.kept.work);
+        }
+        return went.code;
+      }
+      if (askedOwnRecord && !queue.fromQueue && settings.loop === undefined) {
+        throw new UsageError(
+          '--own-record gives the run a new, empty record, and an empty record has no active run to drive. Name the loop to start a run of: --loop <name> --goal <text>.'
+        );
+      }
+      const ownRecord = askedOwnRecord || queue.atOnce > 1;
       assertOnHost();
       const checked = {
         ...options,
@@ -1560,7 +2083,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       };
       io.err(
         queue.fromQueue
-          ? `lilcaddie: driving up to ${queue.pieces} piece(s) of accepted work from the queue with ${drivenBy(settings)}, each for ${settings.rounds} round(s) at most.`
+          ? `lilcaddie: driving up to ${queue.pieces} piece(s) of accepted work from the queue with ${drivenBy(settings)}, each for ${settings.rounds} round(s) at most${queue.atOnce > 1 ? `, ${queue.atOnce} at once, each in a container of its own with the memory, processes and processors one run may use` : ''}.`
           : `lilcaddie: driving ${settings.loop === undefined ? 'the active run' : `a new run of "${settings.loop}"`} with ${drivenBy(settings)}, for ${settings.rounds} round(s) at most.`
       );
       if (options.network === undefined || options.network === 'bridge') {
@@ -1576,10 +2099,19 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         return runFromQueue(
           io,
           settings,
-          queue.pieces,
-          (piece, onBranch) =>
-            runOnCopy(
-              io,
+          queue,
+          async piece => {
+            const pieceIo: CliIo =
+              queue.atOnce > 1
+                ? {
+                    ...io,
+                    err: line => {
+                      io.err(`[${piece.id}] ${line}`);
+                    },
+                  }
+                : io;
+            const ran = await runOnCopy(
+              pieceIo,
               program,
               {
                 ...checked,
@@ -1589,27 +2121,50 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
                   goal: piece.goal,
                 }),
               },
-              onBranch,
+              piece.branch,
               supervision,
-              bring
-            ),
+              bring,
+              {
+                own: ownRecord,
+                label: ownRecord ? piece.id : undefined,
+                work: piece.id,
+              }
+            );
+            if (
+              ran.bundle !== null &&
+              ran.code !== EXIT_OK &&
+              ran.kept === null
+            ) {
+              importOwnRecord(pieceIo, options.root, ran.bundle);
+            }
+            return {
+              completed: ran.code === EXIT_OK,
+              bundle: ran.bundle,
+              kept: ran.kept,
+            };
+          },
           options.root
         );
       }
-      return runOnCopy(
+      const ran = await runOnCopy(
         io,
         program,
         checked,
         branch ?? `sandbox/${stamp()}`,
         supervision,
-        bring
+        bring,
+        {own: ownRecord}
       );
+      if (ran.bundle !== null && ran.kept === null) {
+        importOwnRecord(io, options.root, ran.bundle);
+      }
+      return ran.code;
     },
   },
 
   'sandbox run': {
-    usage: `lilcaddie sandbox run [--branch <name>] [--committed-only] [--include <path>]... [--in-place [--state <${SANDBOX_STATES.join('|')}>] [--writable-definitions]] [--home <${SANDBOX_HOMES.join('|')}>] [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--allow-host <host>]... [--memory <4g>] [--pids <n>] [--cpus <n>] [--idle <minutes>] [--writable-root] [--docker <program>] [--print] -- <command>`,
-    summary: `Run a command in the sandbox: a container that holds a copy of this repository and nothing else of yours. The copy has what is committed and the work that is not yet; what the run commits comes back as a new branch (--branch names it), and the repository and its .git are never mounted. --committed-only leaves uncommitted work behind; --include copies in a file git ignores; --in-place mounts the repository itself instead, and other lilcaddie commands here are then refused until the run ends unless --state volume keeps the sandbox’s record apart. Only ${SANDBOX_ENV_ALLOWED.join(', ')} and what --env names are passed in. --network allow lets it reach only the hosts its harness calls and those --allow-host names. A run idle for ${SANDBOX_IDLE_MINUTES} minutes is stopped (--idle), and what it printed is kept in your lilcaddie directory, unless you were at a terminal for it. In the container, ${SANDBOX_MCP_CONFIG} starts lilcaddie’s MCP server. No API key is needed: log the harness in once inside the sandbox, and its home, a Docker volume, remembers it (--home none does not).`,
+    usage: `lilcaddie sandbox run [--branch <name>] [--committed-only] [--include <path>]... [--own-record] [--in-place [--state <${SANDBOX_STATES.join('|')}>] [--writable-definitions]] [--home <${SANDBOX_HOMES.join('|')}>] [--image <name>] [--env <NAME>]... [--network <${SANDBOX_NETWORKS.join('|')}>] [--allow-host <host>]... [--memory <4g>] [--pids <n>] [--cpus <n>] [--idle <minutes>] [--writable-root] [--docker <program>] [--print] -- <command>`,
+    summary: `Run a command in the sandbox: a container that holds a copy of this repository and nothing else of yours. The copy has what is committed and the work that is not yet; what the run commits comes back as a new branch (--branch names it), and the repository and its .git are never mounted. --committed-only leaves uncommitted work behind; --include copies in a file git ignores; --own-record gives the run a new, empty record of its own, so that another run of this repository can go beside it; --in-place mounts the repository itself instead, and other lilcaddie commands here are then refused until the run ends unless --state volume keeps the sandbox’s record apart. Only ${SANDBOX_ENV_ALLOWED.join(', ')} and what --env names are passed in. --network allow lets it reach only the hosts its harness calls and those --allow-host names. A run idle for ${SANDBOX_IDLE_MINUTES} minutes is stopped (--idle), and what it printed is kept in your lilcaddie directory, unless you were at a terminal for it. In the container, ${SANDBOX_MCP_CONFIG} starts lilcaddie’s MCP server. No API key is needed: log the harness in once inside the sandbox, and its home, a Docker volume, remembers it (--home none does not).`,
     options: {
       image: {type: 'string'},
       state: {type: 'string'},
@@ -1627,6 +2182,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
       'in-place': {type: 'boolean'},
       'committed-only': {type: 'boolean'},
       include: {type: 'string', multiple: true},
+      'own-record': {type: 'boolean'},
       branch: {type: 'string'},
       'allow-host': {type: 'string', multiple: true},
       idle: {type: 'string'},
@@ -1635,6 +2191,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
     run: async ({io, args}) => {
       const program = dockerProgram(args);
       const options = runOptions(io, args);
+      const ownRecord = args.values['own-record'] === true;
       const inPlace = args.values['in-place'] === true;
       if (inPlace && args.values['copy'] === true) {
         throw new UsageError(
@@ -1648,6 +2205,7 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         branch !== undefined ? '--branch' : null,
         args.values['committed-only'] === true ? '--committed-only' : null,
         include.length > 0 ? '--include' : null,
+        ownRecord ? '--own-record' : null,
       ].filter(flag => flag !== null);
       if (inPlace && onlyForCopy.length > 0) {
         throw new UsageError(
@@ -1683,14 +2241,19 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         image: await builtImage(program, options.image),
       };
       if (onCopy) {
-        return runOnCopy(
+        const ran = await runOnCopy(
           io,
           program,
           checked,
           branch ?? `sandbox/${stamp()}`,
           supervision,
-          {changes: args.values['committed-only'] !== true, include}
+          {changes: args.values['committed-only'] !== true, include},
+          {own: ownRecord}
         );
+        if (ran.bundle !== null && ran.kept === null) {
+          importOwnRecord(io, options.root, ran.bundle);
+        }
+        return ran.code;
       }
       const before = executableSurface(options.root);
       let left: string[];

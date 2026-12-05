@@ -25,6 +25,8 @@ import {
   envFlag,
   errorChain,
   inSandbox,
+  isIdOf,
+  parseId,
 } from '@lilcaddie/shared';
 import {
   EXIT_ERROR,
@@ -358,12 +360,72 @@ const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
 const TRUST_HINT =
   'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.';
 
+const KEPT_OPTION = 'kept';
+
+// The words of a command without --kept and its run id: what is run on the kept run's own record.
+function withoutKept(rest: readonly string[]): string[] {
+  const words: string[] = [];
+  for (let index = 0; index < rest.length; index++) {
+    const word = rest[index] ?? '';
+    if (word === `--${KEPT_OPTION}`) {
+      index += 1;
+    } else if (!word.startsWith(`--${KEPT_OPTION}=`)) {
+      words.push(word);
+    }
+  }
+  return words;
+}
+
+async function runOnKeptRecord(
+  found: {name: string; command: Command; rest: string[]},
+  io: CliIo,
+  asked: string
+): Promise<number> {
+  if (!isIdOf('run', asked)) {
+    throw new UsageError(
+      `"${asked}" is not a run id. \`lilcaddie sandbox kept\` lists the runs kept on records of their own.`
+    );
+  }
+  if (inSandbox() || io.inSandbox === undefined) {
+    throw new LilCaddieError(
+      'Nothing was done: a run kept on a record of its own is reached from the person’s machine, which starts a container for it.',
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Run this in the repository itself, outside the sandbox.',
+      }
+    );
+  }
+  const root = findProjectRoot(io.cwd);
+  const human = agentEnvMarker() === undefined;
+  const settles = isHumanOnly(found.command) || found.command.signs === true;
+  if (settles && !human) {
+    throw new LilCaddieError(
+      `\`lilcaddie ${found.name}\` answers a run, and that is for a person.`,
+      {
+        code: 'E_HUMAN_ONLY',
+        hint: 'If you are an agent: say what waits and end your turn. `lilcaddie status --kept <run id>` reads it.',
+      }
+    );
+  }
+  return io.inSandbox({
+    root,
+    image: readSandboxImage(root),
+    argv: [...found.name.split(' '), ...withoutKept(found.rest)],
+    human,
+    keys: human && found.command.signs === true,
+    kept: {run: parseId('run', asked), settles},
+  });
+}
+
 async function runInItsSandbox(
   found: {name: string; command: Command; rest: string[]},
-  io: CliIo
+  io: CliIo,
+  parsed: Parsed
 ): Promise<number | undefined> {
   const {command} = found;
   const isHook = found.name === 'hook';
+  const kept = command.kept === true ? parsed.values[KEPT_OPTION] : undefined;
+  if (typeof kept === 'string') return runOnKeptRecord(found, io, kept);
   if (command.needs === 'nothing' && !isHook) return undefined;
   let project: ReturnType<typeof sandboxedProject>;
   try {
@@ -423,6 +485,7 @@ async function execute(
         options: {
           ...command.options,
           ...(command.json === true ? JSON_OPTIONS : {}),
+          ...(command.kept === true ? {[KEPT_OPTION]: {type: 'string'}} : {}),
           help: {type: 'boolean'},
         },
         allowPositionals: true,
@@ -444,7 +507,7 @@ async function execute(
         }
       );
     }
-    const elsewhere = await runInItsSandbox(found, io);
+    const elsewhere = await runInItsSandbox(found, io, parsed);
     if (elsewhere !== undefined) return {code: elsewhere, record: false};
     switch (command.needs) {
       case 'nothing':

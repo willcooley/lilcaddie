@@ -13,6 +13,7 @@ export * from './driver.js';
 export * from './opencode_plugin.js';
 export * from './sandbox.js';
 export * from './sandbox_disk.js';
+export * from './sandbox_kept.js';
 export * from './sandbox_memory.js';
 export * from './scope.js';
 export * from './sync.js';

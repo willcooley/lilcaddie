@@ -5,6 +5,9 @@ import {
   DEFAULT_CLEAR_HOURS,
   DOCKER_NETWORKS_ARGS,
   DOCKER_USAGE_ARGS,
+  forgetKeptRun,
+  keptRuns,
+  keptVolumes,
   SANDBOX_USAGE_WARN_BYTES,
   parseDockerUsage,
   readSandboxCopies,
@@ -18,7 +21,7 @@ import {
   type DockerUsage,
   type SandboxUsageItem,
 } from '@lilcaddie/harness';
-import {LilCaddieError, nowIso} from '@lilcaddie/shared';
+import {LilCaddieError, nowIso, oneLine} from '@lilcaddie/shared';
 
 import {
   EXIT_ERROR,
@@ -29,9 +32,17 @@ import {
   type Command,
   type Parsed,
 } from '../command.js';
+import {printJson, wantsJson} from '../json.js';
 import {dockerProgram, dockerQuietly, type DockerEnded} from './sandbox.js';
 
 const HOUR_MS = 3_600_000;
+const KEPT_VOLUMES_ARGS: readonly string[] = [
+  'system',
+  'df',
+  '--verbose',
+  '--format',
+  '{{range .Volumes}}{{.Name}} {{.Links}}{{println}}{{end}}',
+];
 
 export interface Measured {
   readonly docker: DockerUsage;
@@ -120,6 +131,7 @@ function clearOptions(args: Parsed): string[] {
       : ['--older-than', text(args, 'older-than') ?? '']),
     ...(args.values['copies'] === true ? ['--copies'] : []),
     ...(args.values['build-cache'] === true ? ['--build-cache'] : []),
+    ...(args.values['kept'] === true ? ['--kept'] : []),
     ...(text(args, 'state-of') === undefined
       ? []
       : ['--state-of', `"${text(args, 'state-of') ?? ''}"`]),
@@ -151,28 +163,104 @@ export const SANDBOX_DISK_COMMANDS: Readonly<Record<string, Command>> = {
       const cutoff = Date.parse(nowIso()) - DEFAULT_CLEAR_HOURS * HOUR_MS;
       const leftover = items.filter(
         item =>
-          (item.kind === 'run' || item.kind === 'copy') &&
+          (item.kind === 'run' ||
+            item.kind === 'copy' ||
+            item.kind === 'run-record') &&
           item.at !== null &&
           Date.parse(item.at) < cutoff
       ).length;
       if (leftover > 0 || total > SANDBOX_USAGE_WARN_BYTES) {
         io.out('');
         io.out(
-          `${leftover > 0 ? `${leftover} run(s) or copies are more than ${DEFAULT_CLEAR_HOURS} hours old. ` : ''}${total > SANDBOX_USAGE_WARN_BYTES ? `That is more than ${shownBytes(SANDBOX_USAGE_WARN_BYTES)}. ` : ''}\`lilcaddie sandbox clear\`, in your own terminal, lists what it would remove and removes nothing until told.`
+          `${leftover > 0 ? `${leftover} run(s), copies or records of a run are more than ${DEFAULT_CLEAR_HOURS} hours old. ` : ''}${total > SANDBOX_USAGE_WARN_BYTES ? `That is more than ${shownBytes(SANDBOX_USAGE_WARN_BYTES)}. ` : ''}\`lilcaddie sandbox clear\`, in your own terminal, lists what it would remove and removes nothing until told.`
         );
       }
       return EXIT_OK;
     },
   },
 
+  'sandbox kept': {
+    usage: 'lilcaddie sandbox kept [--json] [--docker <program>]',
+    summary:
+      'List the runs of this repository that stopped on a record of their own and have not ended: the run, its loop, where it stood when last seen, the branch its work is on, and whether something has its record open now. Each is read with `lilcaddie status --kept <run id>`, answered with `approve`, `reject`, `resume`, `repin` or `abort` and --kept, and driven on with `lilcaddie run --kept <run id>`. Reads only, but for forgetting a run whose record is gone.',
+    options: {docker: {type: 'string'}},
+    needs: 'nothing',
+    unrecorded: true,
+    json: true,
+    run: async ({io, args}) => {
+      const root = findProjectRoot(io.cwd);
+      const program = dockerProgram(args);
+      const noted = keptRuns(root);
+      const listed =
+        noted.length === 0
+          ? ''
+          : await dockerSays(
+              dockerArgs =>
+                dockerQuietly(dockerArgs, 'collect', '', undefined, program),
+              KEPT_VOLUMES_ARGS
+            );
+      const volumes = new Map(
+        listed
+          .split('\n')
+          .map(line => line.trim().split(/\s+/))
+          .map(([name, links]) => [name ?? '', links !== '0'])
+      );
+      const kept = noted.filter(one => {
+        if (volumes.has(one.volume)) return true;
+        forgetKeptRun(root, one.run);
+        return false;
+      });
+      if (wantsJson(args)) {
+        printJson(io, 'sandbox-kept', {
+          kept: kept.map(one => ({
+            run: one.run,
+            loop: one.loop,
+            status: one.status,
+            reason: one.reason,
+            branch: one.branch,
+            work: one.work,
+            at: one.at,
+            volume: one.volume,
+            open: volumes.get(one.volume) ?? false,
+          })),
+        });
+        return EXIT_OK;
+      }
+      if (kept.length === 0) {
+        io.out(
+          'No run of this repository waits on a record of its own. A run on the repository’s own record is shown by `lilcaddie status`.'
+        );
+        return EXIT_OK;
+      }
+      io.out(
+        `${kept.length} run(s) of this repository stopped on a record of their own and have not ended:`
+      );
+      for (const one of kept) {
+        io.out('');
+        io.out(
+          `  ${one.run} (${oneLine(one.loop)}), ${one.status} when last seen${one.reason === null || one.reason === '' ? '' : `: ${oneLine(one.reason)}`}`
+        );
+        io.out(
+          `    branch ${one.branch}, kept since ${one.at}${one.work === null ? '' : `, for ${one.work}`}${volumes.get(one.volume) === true ? '. Something has its record open now' : ''}`
+        );
+      }
+      io.out('');
+      io.out(
+        'Read one with `lilcaddie status --kept <run id>`; answer it with `lilcaddie approve --kept <run id>` (or reject, resume, repin, abort); have it driven on with `lilcaddie run --kept <run id>`.'
+      );
+      return EXIT_OK;
+    },
+  },
+
   'sandbox clear': {
     usage:
-      'lilcaddie sandbox clear [--older-than <hours>] [--copies] [--build-cache] [--state-of <repository>] [--remove] [--docker <program>]',
-    summary: `Human only. List what old sandbox runs left behind and how much removing it frees: run containers, their proxies and networks older than --older-than hours (${DEFAULT_CLEAR_HOURS} unless told). --copies adds the kept copies of runs, which may hold work that was not brought back; --build-cache adds Docker’s build cache last used before then, which belongs to every image built on this machine; --state-of adds the record one repository keeps in the sandbox. Nothing is removed without --remove. The login, the images, helper containers and every record not named are never removed.`,
+      'lilcaddie sandbox clear [--older-than <hours>] [--copies] [--build-cache] [--kept] [--state-of <repository>] [--remove] [--docker <program>]',
+    summary: `Human only. List what old sandbox runs left behind and how much removing it frees: run containers, their proxies and networks older than --older-than hours (${DEFAULT_CLEAR_HOURS} unless told). --copies adds the kept copies of runs, which may hold work that was not brought back; --build-cache adds Docker’s build cache last used before then, which belongs to every image built on this machine; --state-of adds the record one repository keeps in the sandbox. The record of a run of its own is removed once it is that old, unless the run still waits there for a person: --kept removes those too. Nothing is removed without --remove. The login, the images, helper containers and every record not named are never removed.`,
     options: {
       'older-than': {type: 'string'},
       copies: {type: 'boolean'},
       'build-cache': {type: 'boolean'},
+      kept: {type: 'boolean'},
       'state-of': {type: 'string'},
       remove: {type: 'boolean'},
       docker: {type: 'string'},
@@ -187,6 +275,8 @@ export const SANDBOX_DISK_COMMANDS: Readonly<Record<string, Command>> = {
         copies: args.values['copies'] === true,
         buildCache: args.values['build-cache'] === true,
         stateOf: named === undefined ? null : path.resolve(io.cwd, named),
+        waiting: keptVolumes(),
+        kept: args.values['kept'] === true,
         now: nowIso(),
       };
       const {docker, items} = await measure(io, program);

@@ -334,7 +334,8 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
   },
 
   status: {
-    usage: 'lilcaddie status',
+    kept: true,
+    usage: 'lilcaddie status [--kept <run-id>]',
     summary: 'Where things stand: cursor, run, phase, gates.',
     needs: 'project',
     json: true,
