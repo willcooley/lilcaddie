@@ -95,14 +95,4 @@ taken from the `catalog` in `pnpm-workspace.yaml`.
 ## Who owns a contribution
 
 lilcaddie is released under the MIT License ([`LICENSE`](LICENSE)); Chris
-Cooley holds its copyright. A
-change is accepted only on these terms, and offering one means you agree to
-them:
-
-- You wrote it, or have the right to offer it, and it holds nothing that
-  belongs to an employer or anyone else who has not agreed.
-- You assign your rights in it to Chris Cooley. Where the law does not allow
-  that, you give Chris Cooley a perpetual, worldwide, irrevocable,
-  royalty-free licence to use, change, distribute and relicense it on any
-  terms.
-- You get no right in lilcaddie beyond what `LICENSE` gives everyone.
+Cooley holds its copyright.
