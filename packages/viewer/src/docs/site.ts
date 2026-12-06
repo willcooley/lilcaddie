@@ -325,6 +325,13 @@ const MARK = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="
 
 const ICON = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='${encodeURIComponent(THEME.light.accent)}'/%3E%3Cpath d='M16 17c-2.3-3.7-4.6-5.5-7.4-5.5a5.5 5.5 0 0 0 0 11c2.8 0 5.1-1.8 7.4-5.5s4.6-5.5 7.4-5.5a5.5 5.5 0 0 1 0 11c-2.8 0-5.1-1.8-7.4-5.5z' stroke='%23fff' stroke-width='3' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M25.5 3.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6z' fill='${encodeURIComponent(THEME.dark.proceed)}'/%3E%3C/svg%3E`;
 
+/** Where GitHub Pages serves `site/`; the sitemap and the front page's canonical link name it too. */
+export const SITE_URL = 'https://willcooley.github.io/lilcaddie/';
+
+const DOCS_TITLE = 'Docs – LilCaddie, the control plane for coding agents';
+const DOCS_DESCRIPTION =
+  'The guide to lilcaddie, the control plane for coding agents: setup, how to use it, terminology, every command, how-to guides, custom loop examples and common questions.';
+
 const SITE_PAGES: ReadonlyArray<readonly [href: string, name: string]> = [
   ['index.html#top', 'Overview'],
   ['index.html#features', 'What it adds'],
@@ -349,8 +356,16 @@ export function renderSiteDocs(sections: readonly DocSection[]): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Docs – LilCaddie, the control plane for coding agents</title>
-<meta name="description" content="The guide to lilcaddie, the control plane for coding agents: setup, how to use it, terminology, every command, how-to guides, custom loop examples and common questions." />
+<title>${DOCS_TITLE}</title>
+<meta name="description" content="${DOCS_DESCRIPTION}" />
+<link rel="canonical" href="${SITE_URL}docs.html" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="LilCaddie" />
+<meta property="og:url" content="${SITE_URL}docs.html" />
+<meta property="og:title" content="${DOCS_TITLE}" />
+<meta property="og:description" content="${DOCS_DESCRIPTION}" />
+<meta property="og:image" content="${SITE_URL}lilcaddie-mascot.png" />
+<meta name="twitter:card" content="summary_large_image" />
 <meta name="color-scheme" content="light dark" />
 <link rel="preload" href="fonts/overpass-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/overpass-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
