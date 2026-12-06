@@ -1641,6 +1641,7 @@ describe('the feature flow’s reviewer', () => {
     );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
     run.addEvidence({kind: 'verification', summary: 'walked both criteria'});
+    run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
     const audit = run.issueInstructions();
 
@@ -1668,6 +1669,7 @@ describe('the feature flow’s reviewer', () => {
     );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
     run.addEvidence({kind: 'verification', summary: 'walked both criteria'});
+    run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
 
     // Act
@@ -1784,6 +1786,7 @@ describe('the feature flow’s reviewer', () => {
     );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
     run.addEvidence({kind: 'verification', summary: 'walked both criteria'});
+    run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
     doc(
       F,
@@ -3640,9 +3643,7 @@ describe('a verdict routes the run as its words say', () => {
     install('feature');
     const run = engine();
     await featureToReview(run);
-    doc(F, 'review', reviewText(['AC-1', 'AC-2']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
-    run.setOutput('review_verdict', 'approve');
+    reviewed(run, 'approve');
     await advanceTo(run, 'security');
     await secure(run, F, 'verify');
     doc(
