@@ -56,28 +56,30 @@ function HarnessUsage({
         )}
       >
         <div className={cx('min-w-0 shrink-0', !beside && 'md:w-60')}>
-          <h3 className="text-sm font-medium text-tertiary">{name}</h3>
+          <h3 className="text-sm font-medium text-muted-foreground">{name}</h3>
           <p
-            className="mt-2 text-display-xs font-semibold text-primary tabular-nums"
+            className="mt-2 text-display-xs font-semibold text-foreground tabular-nums"
             title={`${tokens(figures.total)} tokens`}
           >
             {shortTokens(figures.total)}
           </p>
-          <p className="mt-1 text-sm text-tertiary">tokens in {spanWords}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            tokens in {spanWords}
+          </p>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 text-sm">
             <div>
-              <dt className="text-tertiary">Last hour</dt>
+              <dt className="text-muted-foreground">Last hour</dt>
               <dd
-                className="font-semibold text-primary tabular-nums"
+                className="font-semibold text-foreground tabular-nums"
                 title={`${tokens(figures.lastHour)} tokens`}
               >
                 {shortTokens(figures.lastHour)}
               </dd>
             </div>
             <div>
-              <dt className="text-tertiary">Hourly average</dt>
+              <dt className="text-muted-foreground">Hourly average</dt>
               <dd
-                className="font-semibold text-primary tabular-nums"
+                className="font-semibold text-foreground tabular-nums"
                 title={`${tokens(figures.perHour)} tokens an hour`}
               >
                 {shortTokens(figures.perHour)}
@@ -90,7 +92,7 @@ function HarnessUsage({
           <div
             role="img"
             aria-label={`${name}: ${tokens(figures.total)} tokens in ${spanWords}, shown as ${figures.bars.length} bars. The table below has each one.`}
-            className="flex h-24 items-end gap-0.5 border-b border-secondary"
+            className="flex h-24 items-end gap-0.5 border-b border-border"
             onMouseLeave={() => {
               setHover(null);
             }}
@@ -118,7 +120,7 @@ function HarnessUsage({
               </span>
             ))}
           </div>
-          <div className="mt-1.5 flex justify-between gap-3 text-xs text-tertiary tabular-nums">
+          <div className="mt-1.5 flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
             <span>
               {span === 'day'
                 ? minuteTime(figures.bars[0]?.from ?? until)
@@ -129,7 +131,7 @@ function HarnessUsage({
           <p
             className={cx(
               'mt-1 min-h-5 text-sm tabular-nums',
-              hover === null ? 'text-tertiary' : 'text-primary'
+              hover === null ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
             {hover !== null ? (
@@ -151,7 +153,7 @@ function HarnessUsage({
       <Details summary={`${name}, ${spanWords}, as a table`}>
         <table className="mt-1 w-full max-w-md text-left text-sm tabular-nums">
           <thead>
-            <tr className="text-tertiary">
+            <tr className="text-muted-foreground">
               <th scope="col" className="py-1 pr-4 font-medium">
                 {span === 'day' ? 'Hour' : 'Day'}
               </th>
@@ -160,16 +162,16 @@ function HarnessUsage({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-secondary">
+          <tbody className="divide-y divide-border">
             {figures.bars.map(bar => (
               <tr key={bar.from}>
                 <th
                   scope="row"
-                  className="py-1 pr-4 font-normal text-secondary"
+                  className="py-1 pr-4 font-normal text-secondary-foreground"
                 >
                   {barWords(bar, span)}
                 </th>
-                <td className="py-1 text-right text-primary">
+                <td className="py-1 text-right text-foreground">
                   {tokens(bar.tokens)}
                 </td>
               </tr>
@@ -240,7 +242,7 @@ export function UsageWidgets({
           ))}
         </ul>
       )}
-      <p className="text-sm text-tertiary">
+      <p className="text-sm text-muted-foreground">
         Counted from {usage.transcripts} {sessions} that Claude Code, Codex and
         Gemini CLI keep on this machine: every token of every reply, most of
         them the conversation read again from the cache. The same account used

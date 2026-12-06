@@ -1,8 +1,6 @@
 /**
- * Class-name helpers for the ported Untitled UI components.
- *
- * Ported from Untitled UI React (MIT, see LICENSE-untitled-ui.txt):
- * `utils/cx.ts`.
+ * Joins class names, letting a later Tailwind class win over an earlier one
+ * that sets the same thing.
  */
 import {extendTailwindMerge, type ClassNameValue} from 'tailwind-merge';
 
@@ -21,24 +19,6 @@ const twMerge = extendTailwindMerge({
   },
 });
 
-export type StyleMap = Readonly<
-  Record<
-    string,
-    | string
-    | number
-    | Readonly<
-        Record<
-          string,
-          string | number | Readonly<Record<string, string | number>>
-        >
-      >
-  >
->;
-
 export function cx(...classes: readonly ClassNameValue[]): string {
   return twMerge(...classes);
-}
-
-export function sortCx<T extends StyleMap>(classes: T): T {
-  return classes;
 }

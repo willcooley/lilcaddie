@@ -1,5 +1,5 @@
 import {RUN_STATUS_TONE} from '@lilcaddie/shared/theme';
-import {ArrowDown, ArrowUp} from '@untitledui/icons';
+import {ArrowDownIcon, ArrowUpIcon} from 'lucide-react';
 import {useState, type ReactElement, type ReactNode} from 'react';
 
 import type {
@@ -33,8 +33,12 @@ import {
   PhaseSteps,
   Row,
   RowList,
+  RowPick,
   SearchField,
   Section,
+  SortHead,
+  TableCard,
+  TableCardHeader,
   ToneBadge,
   Toolbar,
 } from './kit.js';
@@ -46,18 +50,18 @@ import {
   Badge,
   Button,
   NativeSelect,
-  Tab,
-  TabList,
-  TabPanel,
+  NativeSelectOption,
   Table,
   TableBody,
-  TableCard,
-  TableCardHeader,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableRowHead,
   Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   cx,
 } from './ui/index.js';
 import {
@@ -135,12 +139,13 @@ function Origin({
   readonly runId: string | null;
   readonly go: Go;
 }): ReactElement {
-  if (loop === null) return <span className="text-quaternary">No run</span>;
+  if (loop === null)
+    return <span className="text-muted-foreground">No run</span>;
   return (
     <Button
-      color="link-color"
+      variant="link"
       size="sm"
-      onPress={() => {
+      onClick={() => {
         go(
           runId === null
             ? {page: 'workflows', workflow: loop, run: null}
@@ -155,7 +160,7 @@ function Origin({
 
 function Showing({children}: {readonly children: ReactNode}): ReactElement {
   return (
-    <span className="shrink-0 text-sm whitespace-nowrap text-tertiary">
+    <span className="shrink-0 text-sm whitespace-nowrap text-muted-foreground">
       {children}
     </span>
   );
@@ -173,7 +178,7 @@ export function ReportPage({
     >
       <Section>
         {}
-        <pre className="font-mono text-sm break-words whitespace-pre-wrap text-secondary">
+        <pre className="font-mono text-sm break-words whitespace-pre-wrap text-secondary-foreground">
           {report.text}
         </pre>
       </Section>
@@ -214,13 +219,13 @@ function InboxItem({
   return (
     <li className="flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
       <div className="min-w-0 lg:flex-1">
-        <p className="text-xs font-semibold break-words text-tertiary">
+        <p className="text-xs font-semibold break-words text-muted-foreground">
           {kind}
         </p>
-        <h3 className="mt-1 text-md font-semibold break-words text-primary">
+        <h3 className="mt-1 text-md font-semibold break-words text-foreground">
           {title}
         </h3>
-        <p className="mt-1 text-sm break-words text-tertiary">{note}</p>
+        <p className="mt-1 text-sm break-words text-muted-foreground">{note}</p>
         {checks !== undefined && checks.length > 0 && (
           <ul className="mt-3 flex flex-col gap-1.5" aria-label="Its checks">
             {checks.map(check => (
@@ -236,16 +241,16 @@ function InboxItem({
                       ? 'text-proceed'
                       : check.state === 'fail'
                         ? 'text-danger'
-                        : 'text-quaternary'
+                        : 'text-muted-foreground'
                   )}
                 >
                   {CHECK_MARKS[check.state]}
                 </span>
-                <span className="min-w-0 break-words text-secondary">
+                <span className="min-w-0 break-words text-secondary-foreground">
                   <span className="sr-only">{CHECK_WORDS[check.state]}: </span>
                   {check.description}
                   {check.state === 'fail' && check.message !== '' && (
-                    <span className="mt-0.5 line-clamp-3 block text-tertiary">
+                    <span className="mt-0.5 line-clamp-3 block text-muted-foreground">
                       {check.message}
                     </span>
                   )}
@@ -259,7 +264,7 @@ function InboxItem({
         {commands.map(command => (
           <CommandLine key={command} text={command} />
         ))}
-        <Button color="secondary" size="md" onPress={onOpen}>
+        <Button variant="outline" onClick={onOpen}>
           Open the run
         </Button>
       </div>
@@ -278,7 +283,7 @@ function InboxGroup({
 }): ReactElement {
   return (
     <Section title={title} badge={<CountBadge value={count} />} flush>
-      <ul className="divide-y divide-secondary">{children}</ul>
+      <ul className="divide-y divide-border">{children}</ul>
     </Section>
   );
 }
@@ -457,7 +462,7 @@ export function RunsPage({
         </>
       }
     >
-      <TableCard size="sm" className="min-w-0">
+      <TableCard className="min-w-0">
         <TableCardHeader
           title="Runs"
           contentTrailing={
@@ -480,69 +485,54 @@ export function RunsPage({
           <>
             {}
             <div className="hidden sm:block">
-              <Table
-                aria-label="Runs"
-                sortDescriptor={{
-                  column: sort.key,
-                  direction: sort.descending ? 'descending' : 'ascending',
-                }}
-                onSortChange={descriptor => {
-                  const key = SORT_KEYS.find(
-                    name => name === descriptor.column
-                  );
-                  if (key !== undefined) sortBy(key);
-                }}
-              >
+              <Table aria-label="Runs">
                 <TableHeader>
-                  <TableHead
-                    id="run"
-                    isRowHeader
-                    label="Run"
-                    className={RUN_COLUMN}
-                  />
-                  {SORT_KEYS.map(key => (
-                    <TableHead
-                      key={key}
-                      id={key}
-                      allowsSorting
-                      label={SORT_NAMES[key]}
-                      align={NUMERIC_SORTS.has(key) ? 'right' : 'left'}
-                      className={RUN_COLUMN}
-                    />
-                  ))}
-                  <TableHead
-                    id="phases"
-                    label="Phases"
-                    className={RUN_COLUMN}
-                  />
-                  <TableHead
-                    id="questions"
-                    label="Questions"
-                    align="right"
-                    className={RUN_COLUMN}
-                  />
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className={RUN_COLUMN}>Run</TableHead>
+                    {SORT_KEYS.map(key => (
+                      <SortHead
+                        key={key}
+                        direction={
+                          sort.key !== key
+                            ? null
+                            : sort.descending
+                              ? 'descending'
+                              : 'ascending'
+                        }
+                        onSort={() => {
+                          sortBy(key);
+                        }}
+                        align={NUMERIC_SORTS.has(key) ? 'right' : 'left'}
+                        className={RUN_COLUMN}
+                      >
+                        {SORT_NAMES[key]}
+                      </SortHead>
+                    ))}
+                    <TableHead className={RUN_COLUMN}>Phases</TableHead>
+                    <TableHead align="right" className={RUN_COLUMN}>
+                      Questions
+                    </TableHead>
+                  </TableRow>
                 </TableHeader>
                 <TableBody>
                   {shown.map(run => (
                     <TableRow
                       key={run.id}
-                      id={run.id}
                       className="cursor-pointer"
-                      onAction={() => {
+                      onClick={() => {
                         go({page: 'runs', run: run.id});
                       }}
                     >
                       {}
-                      <TableCell
+                      <TableRowHead
                         className={cx(RUN_COLUMN, 'w-full max-w-0 min-w-36')}
                       >
-                        <span
-                          className="block truncate font-medium text-primary hover:text-brand-secondary"
-                          title={run.goal ?? undefined}
-                        >
-                          {runTitle(run.goal, run.loop)}
-                        </span>
-                      </TableCell>
+                        <RowPick className="block w-full truncate font-medium text-foreground hover:text-accent-strong">
+                          <span title={run.goal ?? undefined}>
+                            {runTitle(run.goal, run.loop)}
+                          </span>
+                        </RowPick>
+                      </TableRowHead>
                       <TableCell
                         className={cx(RUN_COLUMN, 'whitespace-nowrap')}
                       >
@@ -570,7 +560,7 @@ export function RunsPage({
                         className={cx(
                           RUN_COLUMN,
                           NUMBER_CELL,
-                          'text-secondary'
+                          'text-secondary-foreground'
                         )}
                       >
                         {duration(between(run.startedAt, latestInstant(run)))}
@@ -580,7 +570,7 @@ export function RunsPage({
                         className={cx(
                           RUN_COLUMN,
                           NUMBER_CELL,
-                          'text-secondary'
+                          'text-secondary-foreground'
                         )}
                       >
                         {run.tokens === null ? '—' : shortTokens(run.tokens)}
@@ -593,7 +583,7 @@ export function RunsPage({
                         className={cx(
                           RUN_COLUMN,
                           NUMBER_CELL,
-                          'text-secondary'
+                          'text-secondary-foreground'
                         )}
                       >
                         {questionsOf(run)}
@@ -605,35 +595,42 @@ export function RunsPage({
             </div>
             {}
             <div className="sm:hidden">
-              <div className="flex items-center gap-2 border-b border-secondary px-4 py-3">
+              <div className="flex items-center gap-2 border-b border-border px-4 py-3">
                 <NativeSelect
                   aria-label="Sort runs by"
-                  size="md"
-                  selectClassName="w-full pr-9"
+                  className="w-full"
                   value={sort.key}
-                  options={SORT_KEYS.map(key => ({
-                    value: key,
-                    label: `Sort by ${SORT_NAMES[key].toLowerCase()}`,
-                  }))}
-                  onChange={chosen => {
+                  onChange={event => {
+                    const chosen = event.target.value;
                     const key = SORT_KEYS.find(name => name === chosen);
                     if (key !== undefined && key !== sort.key) sortBy(key);
                   }}
-                />
+                >
+                  {SORT_KEYS.map(key => (
+                    <NativeSelectOption key={key} value={key}>
+                      Sort by {SORT_NAMES[key].toLowerCase()}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
                 <Button
-                  color="secondary"
-                  size="md"
-                  className="shrink-0"
-                  iconLeading={sort.descending ? ArrowDown : ArrowUp}
+                  variant="outline"
+                  size="icon"
                   aria-label={
                     sort.descending
                       ? 'Sorted descending. Sort ascending'
                       : 'Sorted ascending. Sort descending'
                   }
-                  onPress={() => {
+                  className="shrink-0"
+                  onClick={() => {
                     sortBy(sort.key);
                   }}
-                />
+                >
+                  {sort.descending ? (
+                    <ArrowDownIcon aria-hidden />
+                  ) : (
+                    <ArrowUpIcon aria-hidden />
+                  )}
+                </Button>
               </div>
               <RowList label="Runs">
                 {shown.map(run => (
@@ -643,16 +640,16 @@ export function RunsPage({
                       go({page: 'runs', run: run.id});
                     }}
                   >
-                    <span className="block min-w-0 text-md font-semibold break-words text-primary">
+                    <span className="block min-w-0 text-md font-semibold break-words text-foreground">
                       {runTitle(run.goal, run.loop)}
                     </span>
-                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-tertiary">
+                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
                       <ToneBadge tone={RUN_STATUS_TONE[run.status] ?? 'unlit'}>
                         {statusWords(run.status)}
                       </ToneBadge>
                       <span className="break-all">{run.loop}</span>
                     </span>
-                    <span className="block text-sm break-words text-tertiary">
+                    <span className="block text-sm break-words text-muted-foreground">
                       Started {whenWords(run.startedAt, state.now)} · Duration{' '}
                       {duration(between(run.startedAt, latestInstant(run)))} ·
                       Tokens{' '}
@@ -812,10 +809,10 @@ export function PromptsPage({
             </Empty>
           )
         ) : (
-          <ol className="divide-y divide-secondary">
+          <ol className="divide-y divide-border">
             {shown.map(prompt => (
               <li key={prompt.id} className="min-w-0 px-4 py-4 sm:px-6">
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-tertiary">
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                   <span title={fullTime(prompt.createdAt)}>
                     {fullTime(prompt.createdAt)}
                   </span>
@@ -827,7 +824,7 @@ export function PromptsPage({
                     </span>
                   )}
                 </p>
-                <p className="mt-2 max-w-4xl text-md break-words whitespace-pre-wrap text-secondary">
+                <p className="mt-2 max-w-4xl text-md break-words whitespace-pre-wrap text-secondary-foreground">
                   {prompt.text}
                 </p>
               </li>
@@ -898,29 +895,24 @@ export function ActivityPage({
       />
       <Tabs
         className="gap-6"
-        selectedKey={kind}
-        onSelectionChange={key => {
+        value={kind}
+        onValueChange={key => {
           const next = ACTIVITY_KINDS.find(name => name === key);
           if (next !== undefined) setKind(next);
         }}
       >
         <Toolbar>
           <div className="scrollbar-hide max-w-full overflow-x-auto">
-            <TabList
-              type="button-border"
-              size="sm"
-              aria-label="Kind of record"
-              className="w-max"
-            >
+            <TabsList aria-label="Kind of record" className="w-max">
               {ACTIVITY_KINDS.map(name => (
-                <Tab key={name} id={name}>
+                <TabsTrigger key={name} value={name}>
                   {name === 'ledger' ? 'What happened' : 'Tool calls'}
-                  <Badge type="pill-color" color="gray" size="sm">
+                  <Badge>
                     {name === 'ledger' ? events.length : calls.length}
                   </Badge>
-                </Tab>
+                </TabsTrigger>
               ))}
-            </TabList>
+            </TabsList>
           </div>
           <SearchField
             label={
@@ -938,10 +930,10 @@ export function ActivityPage({
                 setUpkeep(!upkeep);
               }}
               className={cx(
-                'inline-flex min-h-10 w-max max-w-full cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-left text-sm font-semibold shadow-xs ring-1 ring-primary transition duration-100 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
+                'inline-flex min-h-10 w-max max-w-full cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-left text-sm font-semibold shadow-xs ring-1 ring-input transition duration-100 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 upkeep
-                  ? 'bg-secondary_hover text-primary'
-                  : 'bg-primary text-secondary hover:bg-primary_hover hover:text-secondary_hover'
+                  ? 'bg-secondary text-foreground'
+                  : 'bg-card text-secondary-foreground hover:bg-muted hover:text-foreground'
               )}
             >
               Include lilcaddie’s own upkeep
@@ -949,8 +941,8 @@ export function ActivityPage({
                 className={cx(
                   'rounded-full px-1.5 text-xs tabular-nums ring-1 ring-inset',
                   upkeep
-                    ? 'bg-brand-primary text-brand-secondary ring-brand'
-                    : 'bg-secondary text-tertiary ring-secondary'
+                    ? 'bg-primary/8 text-accent-strong ring-primary'
+                    : 'bg-background text-muted-foreground ring-border'
                 )}
               >
                 {hidden}
@@ -996,7 +988,7 @@ export function ActivityPage({
             />
           )}
         </Toolbar>
-        <TabPanel id="ledger">
+        <TabsContent value="ledger">
           <Section
             title="What happened"
             aside={`Showing ${shownEvents.length}`}
@@ -1013,9 +1005,9 @@ export function ActivityPage({
               />
             )}
           </Section>
-        </TabPanel>
-        <TabPanel id="calls">
-          <TableCard size="sm" className="min-w-0">
+        </TabsContent>
+        <TabsContent value="calls">
+          <TableCard className="min-w-0">
             <TableCardHeader
               title="Tool calls"
               contentTrailing={<Showing>Showing {shownCalls.length}</Showing>}
@@ -1025,29 +1017,31 @@ export function ActivityPage({
             ) : (
               <Table aria-label="Tool calls">
                 <TableHeader>
-                  <TableHead id="time" label="Time" />
-                  <TableHead id="call" isRowHeader label="Call" />
-                  <TableHead id="workflow" label="Workflow" />
-                  <TableHead id="from" label="From" />
-                  <TableHead id="result" label="Result" />
-                  <TableHead id="with" label="With" />
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Time</TableHead>
+                    <TableHead>Call</TableHead>
+                    <TableHead>Workflow</TableHead>
+                    <TableHead>From</TableHead>
+                    <TableHead>Result</TableHead>
+                    <TableHead>With</TableHead>
+                  </TableRow>
                 </TableHeader>
                 <TableBody>
                   {shownCalls.map(call => (
-                    <TableRow key={call.id} id={call.id} className="h-auto">
+                    <TableRow key={call.id} className="h-auto">
                       <TableCell className="align-top whitespace-nowrap tabular-nums">
                         <span title={fullTime(call.createdAt)}>
                           {clockTime(call.createdAt)}
                         </span>
                       </TableCell>
-                      <TableCell
+                      <TableRowHead
                         className={cx(
                           'align-top font-mono whitespace-nowrap',
-                          call.ok ? 'text-primary' : 'text-error-primary'
+                          call.ok ? 'text-foreground' : 'text-destructive'
                         )}
                       >
                         {call.name}
-                      </TableCell>
+                      </TableRowHead>
                       <TableCell className="align-top whitespace-nowrap">
                         <Origin loop={call.loop} runId={call.runId} go={go} />
                       </TableCell>
@@ -1059,7 +1053,7 @@ export function ActivityPage({
                           'max-w-xs align-top break-words',
                           call.ok
                             ? 'whitespace-nowrap tabular-nums'
-                            : 'min-w-48 text-error-primary'
+                            : 'min-w-48 text-destructive'
                         )}
                       >
                         {call.ok
@@ -1075,7 +1069,7 @@ export function ActivityPage({
               </Table>
             )}
           </TableCard>
-        </TabPanel>
+        </TabsContent>
       </Tabs>
     </Page>
   );
@@ -1104,12 +1098,15 @@ function Bars({
             onClick={() => {
               onOpen(row.key);
             }}
-            className="grid min-h-10 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 text-left transition duration-100 hover:bg-primary_hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_3.5rem]"
+            className="grid min-h-10 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 text-left transition duration-100 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_3.5rem]"
           >
-            <span className="min-w-0 truncate text-sm font-medium text-secondary">
+            <span className="min-w-0 truncate text-sm font-medium text-secondary-foreground">
               {row.name}
               {row.note !== '' && (
-                <span className="font-normal text-tertiary"> · {row.note}</span>
+                <span className="font-normal text-muted-foreground">
+                  {' '}
+                  · {row.note}
+                </span>
               )}
             </span>
             <span className="order-last col-span-2 block h-2 overflow-hidden rounded-full bg-track sm:order-none sm:col-span-1">
@@ -1118,7 +1115,7 @@ function Bars({
                 style={{width: `${(row.value / most) * 100}%`}}
               />
             </span>
-            <span className="text-right text-sm font-semibold text-primary tabular-nums">
+            <span className="text-right text-sm font-semibold text-foreground tabular-nums">
               {shortTokens(row.value)}
             </span>
           </button>
@@ -1191,7 +1188,7 @@ export function UsagePage({
             lilcaddie does not sit between the agent and its model, so it reads
             token counts from the transcript Claude Code keeps, at each prompt
             and each stop.{' '}
-            <code className="rounded-md bg-tertiary px-1.5 py-0.5 font-mono text-[0.88em] text-primary">
+            <code className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
               lilcaddie update
             </code>{' '}
             installs the hooks that do it; a person has to run that.
@@ -1227,7 +1224,7 @@ export function UsagePage({
               />
             </Section>
           </div>
-          <TableCard size="sm" className="min-w-0">
+          <TableCard className="min-w-0">
             <TableCardHeader
               title="Readings"
               contentTrailing={
@@ -1236,29 +1233,23 @@ export function UsagePage({
             />
             <Table aria-label="Readings">
               <TableHeader>
-                <TableHead id="time" isRowHeader label="Time" />
-                <TableHead id="workflow" label="Workflow" />
-                <TableHead
-                  id="delta"
-                  label="Used since the last"
-                  align="right"
-                />
-                <TableHead id="total" label="Session total" align="right" />
-                <TableHead id="in" label="In" align="right" />
-                <TableHead id="out" label="Out" align="right" />
-                <TableHead id="cache-read" label="Cache read" align="right" />
-                <TableHead
-                  id="cache-written"
-                  label="Cache written"
-                  align="right"
-                />
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Time</TableHead>
+                  <TableHead>Workflow</TableHead>
+                  <TableHead align="right">Used since the last</TableHead>
+                  <TableHead align="right">Session total</TableHead>
+                  <TableHead align="right">In</TableHead>
+                  <TableHead align="right">Out</TableHead>
+                  <TableHead align="right">Cache read</TableHead>
+                  <TableHead align="right">Cache written</TableHead>
+                </TableRow>
               </TableHeader>
               <TableBody>
                 {records.tokens.map(reading => (
-                  <TableRow key={reading.at} id={reading.at} className="h-auto">
-                    <TableCell className="whitespace-nowrap">
+                  <TableRow key={reading.at} className="h-auto">
+                    <TableRowHead className="whitespace-nowrap">
                       {fullTime(reading.at)}
-                    </TableCell>
+                    </TableRowHead>
                     <TableCell className="whitespace-nowrap">
                       <Origin
                         loop={reading.loop}
@@ -1268,13 +1259,13 @@ export function UsagePage({
                     </TableCell>
                     <TableCell
                       align="right"
-                      className={cx(NUMBER_CELL, 'text-secondary')}
+                      className={cx(NUMBER_CELL, 'text-secondary-foreground')}
                     >
                       {tokens(reading.delta)}
                     </TableCell>
                     <TableCell
                       align="right"
-                      className={cx(NUMBER_CELL, 'text-secondary')}
+                      className={cx(NUMBER_CELL, 'text-secondary-foreground')}
                     >
                       {tokens(reading.total)}
                     </TableCell>

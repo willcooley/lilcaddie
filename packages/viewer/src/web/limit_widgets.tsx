@@ -72,16 +72,16 @@ function LimitCard({
   return (
     <li className={cx(CARD_FRAME, 'flex flex-col gap-4 p-4 sm:p-5')}>
       <div>
-        <h3 className="text-sm font-medium text-tertiary">{name}</h3>
-        <p className="mt-2 text-display-xs font-semibold text-primary tabular-nums">
+        <h3 className="text-sm font-medium text-muted-foreground">{name}</h3>
+        <p className="mt-2 text-display-xs font-semibold text-foreground tabular-nums">
           {percent(figures.left)} left
         </p>
-        <p className="mt-1 text-sm text-tertiary">
+        <p className="mt-1 text-sm text-muted-foreground">
           {percent(figures.used)} used. Starts again in{' '}
           {duration(between(until, limit.resetsAt))}, at{' '}
           {when(limit.resetsAt, limit)}.
         </p>
-        <p className="mt-2 text-sm text-secondary">
+        <p className="mt-2 text-sm text-secondary-foreground">
           {figures.used >= 100
             ? 'Nothing is left until it starts again.'
             : figures.runsOutAt !== null
@@ -94,7 +94,7 @@ function LimitCard({
         <div
           role="img"
           aria-label={`${name}: ${percent(figures.left)} left, drawn from the start of the limit to when it starts again. The table below has each figure.`}
-          className="relative h-28 border-b border-l border-secondary"
+          className="relative h-28 border-b border-l border-border"
           onMouseMove={point}
           onMouseLeave={() => {
             setHover(null);
@@ -151,14 +151,14 @@ function LimitCard({
             )}
           </svg>
         </div>
-        <div className="mt-1.5 flex justify-between gap-3 text-xs text-tertiary tabular-nums">
+        <div className="mt-1.5 flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
           <span>{when(figures.startsAt, limit)}</span>
           <span>{when(limit.resetsAt, limit)}</span>
         </div>
         <p
           className={cx(
             'mt-1 min-h-5 text-sm tabular-nums',
-            hover === null ? 'text-tertiary' : 'text-primary'
+            hover === null ? 'text-muted-foreground' : 'text-foreground'
           )}
         >
           {hover !== null ? (
@@ -177,7 +177,7 @@ function LimitCard({
       <Details summary={`${name}, as a table`}>
         <table className="mt-1 w-full max-w-md text-left text-sm tabular-nums">
           <thead>
-            <tr className="text-tertiary">
+            <tr className="text-muted-foreground">
               <th scope="col" className="py-1 pr-4 font-medium">
                 When
               </th>
@@ -189,19 +189,19 @@ function LimitCard({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-secondary">
+          <tbody className="divide-y divide-border">
             {figures.points.map((row, index) => (
               <tr key={`${row.at} ${index}`}>
                 <th
                   scope="row"
-                  className="py-1 pr-4 font-normal text-secondary"
+                  className="py-1 pr-4 font-normal text-secondary-foreground"
                 >
                   {fullTime(row.at)}
                 </th>
-                <td className="py-1 pr-4 text-right text-primary">
+                <td className="py-1 pr-4 text-right text-foreground">
                   {percent(100 - row.left)}
                 </td>
-                <td className="py-1 text-right text-primary">
+                <td className="py-1 text-right text-foreground">
                   {percent(row.left)}
                 </td>
               </tr>
@@ -250,7 +250,7 @@ export function LimitWidgets({
           ))}
         </ul>
       )}
-      <p className="text-sm text-tertiary">
+      <p className="text-sm text-muted-foreground">
         Each harness’s own figures, as it last gave them
         {usage.limits[0] === undefined
           ? ''

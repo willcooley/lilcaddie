@@ -31,7 +31,7 @@ const VERDICT_TONE: Readonly<Record<VisualReviewView['verdict'], Tone>> = {
 };
 
 const FRAME =
-  'flex aspect-4/3 items-center justify-center overflow-hidden rounded-lg bg-secondary ring-1 ring-secondary';
+  'flex aspect-4/3 items-center justify-center overflow-hidden rounded-lg bg-background ring-1 ring-border';
 
 const VERDICT_WORDS: Readonly<Record<VisualReviewView['verdict'], string>> = {
   pass: 'The review found nothing that has to be fixed.',
@@ -70,21 +70,25 @@ function Shot({
             />
           </a>
         ) : (
-          <p className={`${FRAME} p-3 text-center text-sm text-tertiary`}>
+          <p
+            className={`${FRAME} p-3 text-center text-sm text-muted-foreground`}
+          >
             This picture is no longer in the repository.
           </p>
         )}
         <figcaption className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-sm font-semibold break-words text-primary">
+          <span className="text-sm font-semibold break-words text-foreground">
             {caption}
           </span>
-          <span className="text-sm text-tertiary">
+          <span className="text-sm text-muted-foreground">
             {shot.source === 'check'
               ? 'Opened by lilcaddie when the checks ran'
               : 'Listed by the agent; lilcaddie did not check it'}
             {shot.phase !== '' && `, in “${shot.phase}”`}
           </span>
-          <code className="text-xs break-all text-tertiary">{shot.file}</code>
+          <code className="text-xs break-all text-muted-foreground">
+            {shot.file}
+          </code>
         </figcaption>
       </figure>
     </li>
@@ -93,12 +97,12 @@ function Shot({
 
 function Review({review}: {readonly review: VisualReviewView}): ReactElement {
   return (
-    <div className="flex min-w-0 flex-col gap-3 border-t border-secondary pt-4">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-md text-primary">
+    <div className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-md text-foreground">
         <ToneBadge tone={VERDICT_TONE[review.verdict]}>
           {VERDICT_WORDS[review.verdict]}
         </ToneBadge>
-        <span className="text-sm text-tertiary">
+        <span className="text-sm text-muted-foreground">
           {clockTime(review.at)}
           {review.phase !== '' && `, in “${review.phase}”`}, from{' '}
           {count(review.screenshots, 'screenshot')}. This is the agent’s own
@@ -106,20 +110,20 @@ function Review({review}: {readonly review: VisualReviewView}): ReactElement {
         </span>
       </p>
       {review.summary !== '' && (
-        <p className="max-w-3xl text-md break-words text-secondary">
+        <p className="max-w-3xl text-md break-words text-secondary-foreground">
           {review.summary}
         </p>
       )}
       {review.findings.length === 0 ? (
-        <p className="text-sm text-tertiary">No findings.</p>
+        <p className="text-sm text-muted-foreground">No findings.</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-secondary">
+        <ul className="flex flex-col divide-y divide-border">
           {review.findings.map((finding, index) => (
             <li
               key={`${finding.id}:${index}`}
               className="flex max-w-3xl flex-col gap-1 py-3 first:pt-0 last:pb-0"
             >
-              <p className="text-md break-words text-primary">
+              <p className="text-md break-words text-foreground">
                 <ToneBadge tone={SEVERITY_TONE[finding.severity]}>
                   {SEVERITY_WORDS[finding.severity]}
                 </ToneBadge>{' '}
@@ -127,11 +131,11 @@ function Review({review}: {readonly review: VisualReviewView}): ReactElement {
                 {finding.problem}
               </p>
               {finding.fix !== '' && (
-                <p className="text-md break-words text-secondary">
+                <p className="text-md break-words text-secondary-foreground">
                   To put it right: {finding.fix}
                 </p>
               )}
-              <p className="text-sm break-all text-tertiary">
+              <p className="text-sm break-all text-muted-foreground">
                 {[finding.id, finding.rule, nameOf(finding.file)]
                   .filter(part => part !== '')
                   .join(' · ')}
@@ -141,7 +145,7 @@ function Review({review}: {readonly review: VisualReviewView}): ReactElement {
         </ul>
       )}
       {review.notChecked.length > 0 && (
-        <details className="text-sm text-secondary">
+        <details className="text-sm text-secondary-foreground">
           <summary className="cursor-pointer py-1 font-semibold">
             {count(review.notChecked.length, 'thing')} it could not check
           </summary>
@@ -184,8 +188,8 @@ export function Visuals({
         )}
         {latest !== undefined && <Review review={latest} />}
         {earlier.length > 0 && (
-          <details className="border-t border-secondary pt-3">
-            <summary className="cursor-pointer py-1 text-sm font-semibold text-secondary">
+          <details className="border-t border-border pt-3">
+            <summary className="cursor-pointer py-1 text-sm font-semibold text-secondary-foreground">
               {count(earlier.length, 'earlier review')}
             </summary>
             {earlier.map(review => (

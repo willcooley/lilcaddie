@@ -31,7 +31,7 @@ import {
 
 function Key({children}: {readonly children: ReactNode}): ReactElement {
   return (
-    <kbd className="rounded-md px-1.5 font-mono text-xs text-quaternary ring-1 ring-secondary ring-inset">
+    <kbd className="rounded-md px-1.5 font-mono text-xs text-muted-foreground ring-1 ring-border ring-inset">
       {children}
     </kbd>
   );
@@ -52,10 +52,10 @@ function WorkflowRow({
       <button
         type="button"
         className={cx(
-          'grid min-h-11 w-full cursor-pointer grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-lg px-2.5 py-2 text-left transition duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
+          'grid min-h-11 w-full cursor-pointer grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-lg px-2.5 py-2 text-left transition duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
           selected
-            ? 'bg-brand-primary ring-1 ring-brand ring-inset'
-            : 'hover:bg-primary_hover'
+            ? 'bg-primary/8 ring-1 ring-primary ring-inset'
+            : 'hover:bg-muted'
         )}
         aria-current={selected}
         onClick={() => {
@@ -65,15 +65,15 @@ function WorkflowRow({
         <span className={TONE_TEXT[STANDING_TONE[standing]]}>
           <StateIcon name={STANDING_ICON[standing]} />
         </span>
-        <span className="truncate text-sm font-semibold text-primary">
+        <span className="truncate text-sm font-semibold text-foreground">
           {workflow.name}
         </span>
-        <span className="text-xs text-tertiary">
+        <span className="text-xs text-muted-foreground">
           {entry.runs.length === 0
             ? ''
             : `${entry.runs.length} run${entry.runs.length === 1 ? '' : 's'}`}
         </span>
-        <span className="col-span-2 col-start-2 truncate text-xs text-tertiary">
+        <span className="col-span-2 col-start-2 truncate text-xs text-muted-foreground">
           {latest === undefined
             ? workflow.description || 'No description.'
             : runTitle(latest.goal, latest.loop)}
@@ -120,35 +120,35 @@ function PhaseStop({
           className="absolute top-7 bottom-0 left-[13px] w-0.5 bg-track"
         />
       )}
-      <span className="relative grid size-7 place-items-center rounded-full bg-primary text-sm font-semibold text-primary tabular-nums ring-2 ring-track ring-inset">
+      <span className="relative grid size-7 place-items-center rounded-full bg-card text-sm font-semibold text-foreground tabular-nums ring-2 ring-track ring-inset">
         {number}
       </span>
       <div className="min-w-0">
         <header className="flex min-h-7 items-center">
-          <h3 className="text-md font-semibold break-words text-primary">
+          <h3 className="text-md font-semibold break-words text-foreground">
             {phase.title}
           </h3>
         </header>
         {phase.instructions !== '' && (
           <section className="mt-3">
-            <h4 className="text-xs font-semibold text-quaternary">
+            <h4 className="text-xs font-semibold text-muted-foreground">
               What the agent is asked to do
             </h4>
-            <p className="mt-1.5 max-w-[82ch] text-sm break-words whitespace-pre-wrap text-secondary">
+            <p className="mt-1.5 max-w-[82ch] text-sm break-words whitespace-pre-wrap text-secondary-foreground">
               {phase.instructions}
             </p>
           </section>
         )}
         <section className="mt-3">
-          <h4 className="text-xs font-semibold text-quaternary">
+          <h4 className="text-xs font-semibold text-muted-foreground">
             What has to be true to finish it
           </h4>
           {phase.gates.length === 0 ? (
-            <p className="mt-1.5 text-sm text-tertiary">
+            <p className="mt-1.5 text-sm text-muted-foreground">
               Nothing is checked. This phase is finished when the agent says so.
             </p>
           ) : (
-            <ul className="mt-1.5 grid max-w-[82ch] list-disc gap-1.5 pl-5 text-sm text-secondary marker:text-fg-quaternary">
+            <ul className="mt-1.5 grid max-w-[82ch] list-disc gap-1.5 pl-5 text-sm text-secondary-foreground marker:text-unlit">
               {phase.gates.map(gate => {
                 const check = plainCheck(gate.description);
                 return (
@@ -164,7 +164,9 @@ function PhaseStop({
             </ul>
           )}
           {phase.gates.length > 0 && (
-            <p className="mt-2 text-sm text-tertiary">{fallback(phase)}</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {fallback(phase)}
+            </p>
           )}
         </section>
       </div>
@@ -203,7 +205,7 @@ function WorkflowPane({
         }
       >
         {phases !== null && (
-          <p className="flex min-w-0 flex-col gap-2 text-sm text-tertiary sm:flex-row sm:flex-wrap sm:items-center">
+          <p className="flex min-w-0 flex-col gap-2 text-sm text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center">
             <span>To start a run of it, in a terminal:</span>
             <CommandLine
               text={`lilcaddie start ${workflow.name} --goal "<what you want done>"`}
@@ -222,7 +224,7 @@ function WorkflowPane({
         aside="A run cannot leave a phase until its checks pass"
       >
         {phases === null ? (
-          <p className="text-sm break-words text-tertiary">
+          <p className="text-sm break-words text-muted-foreground">
             “{workflow.name}” is no longer defined in this project, so its
             phases cannot be listed. Its runs below are still complete.
           </p>
@@ -246,7 +248,7 @@ function WorkflowPane({
         flush={runs.length > 0}
       >
         {runs.length === 0 ? (
-          <p className="text-sm text-tertiary">
+          <p className="text-sm text-muted-foreground">
             It has not been run yet. A run appears here as soon as one starts.
           </p>
         ) : (
@@ -260,22 +262,22 @@ function WorkflowPane({
                 }}
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <span className="text-sm font-semibold break-words text-brand-secondary">
+                  <span className="text-sm font-semibold break-words text-accent-strong">
                     {runTitle(run.goal, run.loop)}
                   </span>
                   <PhaseSteps run={run} className="max-w-48" />
                 </span>
-                <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-tertiary">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
                   <ToneBadge tone={RUN_STATUS_TONE[run.status] ?? 'unlit'}>
                     {statusWords(run.status)}
                   </ToneBadge>
                   <span title={fullTime(run.startedAt)}>
-                    <span className="text-quaternary">Started</span>{' '}
+                    <span className="text-muted-foreground">Started</span>{' '}
                     {whenWords(run.startedAt, now)}
                   </span>
                   <span>
-                    <span className="text-quaternary">Took</span>{' '}
-                    <span className="text-secondary tabular-nums">
+                    <span className="text-muted-foreground">Took</span>{' '}
+                    <span className="text-secondary-foreground tabular-nums">
                       {duration(between(run.startedAt, latestInstant(run)))}
                     </span>
                   </span>
@@ -319,12 +321,12 @@ export function WorkflowsPage({
   const count = (name: Standing): number =>
     entries.filter(found => found.standing === name).length;
   return (
-    <div className="h-full overflow-y-auto bg-secondary lg:grid lg:grid-cols-[21rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+    <div className="h-full overflow-y-auto bg-background lg:grid lg:grid-cols-[21rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
       <nav
-        className="flex min-w-0 flex-col border-b border-secondary bg-primary lg:h-full lg:border-r lg:border-b-0"
+        className="flex min-w-0 flex-col border-b border-border bg-card lg:h-full lg:border-r lg:border-b-0"
         aria-label="Workflows"
       >
-        <div className="flex flex-col gap-3 border-b border-secondary p-3 sm:p-4">
+        <div className="flex flex-col gap-3 border-b border-border p-3 sm:p-4">
           <SearchField
             label="Search workflows, goals and runs"
             placeholder="Search workflows"
@@ -344,11 +346,11 @@ export function WorkflowsPage({
                 key={name}
                 type="button"
                 className={cx(
-                  'flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 ring-1 transition duration-100 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-default disabled:opacity-50',
+                  'flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 ring-1 transition duration-100 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50',
                   index < 3 ? 'col-span-2' : 'col-span-3',
                   standing === name
-                    ? 'bg-brand-primary ring-brand'
-                    : 'cursor-pointer bg-secondary ring-transparent enabled:hover:ring-secondary'
+                    ? 'bg-primary/8 ring-primary'
+                    : 'cursor-pointer bg-background ring-transparent enabled:hover:ring-border'
                 )}
                 aria-pressed={standing === name}
                 disabled={count(name) === 0}
@@ -364,11 +366,11 @@ export function WorkflowsPage({
                   )}
                 >
                   <StateIcon name={STANDING_ICON[name]} />
-                  <span className="text-md font-semibold text-primary tabular-nums">
+                  <span className="text-md font-semibold text-foreground tabular-nums">
                     {count(name)}
                   </span>
                 </span>
-                <span className="max-w-full truncate text-xs text-tertiary">
+                <span className="max-w-full truncate text-xs text-muted-foreground">
                   {STANDING_WORDS[name]}
                 </span>
               </button>
@@ -376,7 +378,7 @@ export function WorkflowsPage({
           </div>
         </div>
         {shown.length === 0 ? (
-          <p className="px-4 py-6 text-sm break-words text-tertiary">
+          <p className="px-4 py-6 text-sm break-words text-muted-foreground">
             {entries.length === 0
               ? 'This project defines no workflows yet. Add one with `lilcaddie flow install <name>`.'
               : 'No workflow matches. Clear the search or the filter to see all of them.'}
@@ -388,7 +390,7 @@ export function WorkflowsPage({
               if (group.length === 0) return null;
               return (
                 <section key={name}>
-                  <h2 className="flex items-center gap-2 px-2.5 pt-4 pb-1.5 text-xs font-semibold text-quaternary">
+                  <h2 className="flex items-center gap-2 px-2.5 pt-4 pb-1.5 text-xs font-semibold text-muted-foreground">
                     {STANDING_WORDS[name]}
                     <CountBadge value={group.length} />
                   </h2>
@@ -409,7 +411,7 @@ export function WorkflowsPage({
             })}
           </div>
         )}
-        <p className="mt-auto flex items-center gap-4 border-t border-secondary px-4 py-2.5 text-xs text-tertiary">
+        <p className="mt-auto flex items-center gap-4 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <Key>J</Key>
             <Key>K</Key> move

@@ -1,6 +1,11 @@
-import {Container} from '@untitledui/icons';
-import {useEffect, useState, type ReactElement, type ReactNode} from 'react';
-import {Dialog, Heading, Modal, ModalOverlay} from 'react-aria-components';
+import {ContainerIcon, LoaderCircleIcon} from 'lucide-react';
+import {
+  useEffect,
+  useId,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 import type {
   SandboxAsk,
@@ -39,7 +44,15 @@ import {
   memoryShare,
   sandboxSentence,
 } from './sandbox_figures.js';
-import {Button, NativeSelect} from './ui/index.js';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Label,
+  NativeSelect,
+  NativeSelectOption,
+} from './ui/index.js';
 
 interface TidyWords {
   readonly title: string;
@@ -127,126 +140,116 @@ function Tidy({words, ask, choices, onClose, onDone}: TidyProps): ReactElement {
 
   const steps = plan?.steps ?? [];
   return (
-    <ModalOverlay
-      isOpen
-      isDismissable={!working}
+    <Dialog
+      open
       onOpenChange={open => {
-        if (!open) onClose();
+        if (!open && !working) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-overlay/70 backdrop-blur-[6px] sm:items-center sm:p-4 entering:animate-in entering:fade-in entering:duration-150 exiting:animate-out exiting:fade-out exiting:duration-100"
     >
-      <Modal className="w-full max-w-xl">
-        <Dialog
-          role="alertdialog"
-          className="relative flex max-h-[85vh] flex-col gap-4 overflow-y-auto rounded-t-2xl bg-primary p-4 shadow-xl ring-1 ring-secondary outline-hidden sm:rounded-2xl sm:p-6"
-        >
-          <Heading slot="title" className="text-lg font-semibold text-primary">
-            {words.title}
-          </Heading>
+      <DialogContent
+        role="alertdialog"
+        showCloseButton={false}
+        className="sm:max-w-xl sm:p-6"
+      >
+        <DialogTitle className="text-lg">{words.title}</DialogTitle>
+        {said !== null ? (
+          <p
+            role="status"
+            className="text-sm break-words whitespace-pre-line text-secondary-foreground"
+          >
+            {said}
+          </p>
+        ) : (
+          <>
+            <p className="text-sm text-secondary-foreground">{words.says}</p>
+            {choices}
+            {plan === null && problem === null && (
+              <p className="text-sm text-muted-foreground">
+                Asking Docker what this comes to…
+              </p>
+            )}
+            {plan !== null && steps.length === 0 && (
+              <p className="text-sm font-medium text-foreground">
+                {words.nothing}
+              </p>
+            )}
+            {steps.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium text-foreground">
+                  {steps.length === 1
+                    ? 'This one thing goes'
+                    : `These ${steps.length} things go`}
+                  , freeing about {freedWords(steps)} of disk:
+                </p>
+                <ul className="flex flex-col gap-1.5 rounded-lg bg-background p-3 ring-1 ring-border">
+                  {steps.map(step => (
+                    <li
+                      key={step.what}
+                      className="text-sm break-words text-secondary-foreground"
+                    >
+                      {step.what}.
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {plan !== null && plan.kept.length > 0 && (
+              <Details summary={`What stays (${plan.kept.length})`}>
+                <ul className="mt-1 flex flex-col gap-1.5">
+                  {plan.kept.map(line => (
+                    <li
+                      key={line}
+                      className="text-sm break-words text-muted-foreground"
+                    >
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              </Details>
+            )}
+            {steps.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                The same as running{' '}
+                <code className="font-mono text-sm break-all text-secondary-foreground">
+                  {commandOf(ask)}
+                </code>{' '}
+                in a terminal. It cannot be undone.
+              </p>
+            )}
+          </>
+        )}
+        {problem !== null && (
+          <p
+            role="alert"
+            className="text-sm break-words whitespace-pre-line text-destructive"
+          >
+            {problem}
+          </p>
+        )}
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           {said !== null ? (
-            <p
-              role="status"
-              className="text-sm break-words whitespace-pre-line text-secondary"
-            >
-              {said}
-            </p>
+            <Button onClick={onClose}>Done</Button>
           ) : (
             <>
-              <p className="text-sm text-secondary">{words.says}</p>
-              {choices}
-              {plan === null && problem === null && (
-                <p className="text-sm text-tertiary">
-                  Asking Docker what this comes to…
-                </p>
-              )}
-              {plan !== null && steps.length === 0 && (
-                <p className="text-sm font-medium text-primary">
-                  {words.nothing}
-                </p>
-              )}
-              {steps.length > 0 && (
-                <div className="flex flex-col gap-2">
-                  <p className="text-sm font-medium text-primary">
-                    {steps.length === 1
-                      ? 'This one thing goes'
-                      : `These ${steps.length} things go`}
-                    , freeing about {freedWords(steps)} of disk:
-                  </p>
-                  <ul className="flex flex-col gap-1.5 rounded-lg bg-secondary p-3 ring-1 ring-secondary">
-                    {steps.map(step => (
-                      <li
-                        key={step.what}
-                        className="text-sm break-words text-secondary"
-                      >
-                        {step.what}.
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {plan !== null && plan.kept.length > 0 && (
-                <Details summary={`What stays (${plan.kept.length})`}>
-                  <ul className="mt-1 flex flex-col gap-1.5">
-                    {plan.kept.map(line => (
-                      <li
-                        key={line}
-                        className="text-sm break-words text-tertiary"
-                      >
-                        {line}
-                      </li>
-                    ))}
-                  </ul>
-                </Details>
-              )}
-              {steps.length > 0 && (
-                <p className="text-sm text-tertiary">
-                  The same as running{' '}
-                  <code className="font-mono text-sm break-all text-secondary">
-                    {commandOf(ask)}
-                  </code>{' '}
-                  in a terminal. It cannot be undone.
-                </p>
-              )}
+              <Button variant="outline" disabled={working} onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                aria-busy={working}
+                disabled={working || steps.length === 0}
+                onClick={go}
+              >
+                {working && (
+                  <LoaderCircleIcon className="animate-spin" aria-hidden />
+                )}
+                {words.button}
+              </Button>
             </>
           )}
-          {problem !== null && (
-            <p
-              role="alert"
-              className="text-sm break-words whitespace-pre-line text-error-primary"
-            >
-              {problem}
-            </p>
-          )}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            {said !== null ? (
-              <Button color="primary" size="md" onPress={onClose}>
-                Done
-              </Button>
-            ) : (
-              <>
-                <Button
-                  color="secondary"
-                  size="md"
-                  isDisabled={working}
-                  onPress={onClose}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  color="primary-destructive"
-                  size="md"
-                  isLoading={working}
-                  isDisabled={steps.length === 0}
-                  onPress={go}
-                >
-                  {words.button}
-                </Button>
-              </>
-            )}
-          </div>
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -259,6 +262,8 @@ function CleanUp({
 }): ReactElement {
   const [hours, setHours] = useState(String(CLEAR_AGES[1].hours));
   const [extra, setExtra] = useState<string>(CLEAR_EXTRAS[0].id);
+  const hoursId = useId();
+  const extraId = useId();
   return (
     <Tidy
       words={CLEAR_WORDS}
@@ -267,27 +272,47 @@ function CleanUp({
       onDone={onDone}
       choices={
         <div className="grid gap-3 sm:grid-cols-2">
-          <NativeSelect
-            label="Remove what is"
-            size="sm"
-            value={hours}
-            onChange={setHours}
-            options={CLEAR_AGES.map(age => ({
-              label: age.label,
-              value: String(age.hours),
-            }))}
-          />
-          <NativeSelect
-            label="And also remove"
-            size="sm"
-            value={extra}
-            onChange={setExtra}
-            hint="A kept copy may hold work that was not brought back. The build cache belongs to every image built on this machine."
-            options={CLEAR_EXTRAS.map(more => ({
-              label: more.label,
-              value: more.id,
-            }))}
-          />
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor={hoursId}>Remove what is</Label>
+            <NativeSelect
+              id={hoursId}
+              size="sm"
+              className="w-full"
+              value={hours}
+              onChange={event => {
+                setHours(event.target.value);
+              }}
+            >
+              {CLEAR_AGES.map(age => (
+                <NativeSelectOption key={age.hours} value={String(age.hours)}>
+                  {age.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor={extraId}>And also remove</Label>
+            <NativeSelect
+              id={extraId}
+              size="sm"
+              className="w-full"
+              aria-describedby={`${extraId}-hint`}
+              value={extra}
+              onChange={event => {
+                setExtra(event.target.value);
+              }}
+            >
+              {CLEAR_EXTRAS.map(more => (
+                <NativeSelectOption key={more.id} value={more.id}>
+                  {more.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <p id={`${extraId}-hint`} className="text-sm text-muted-foreground">
+              A kept copy may hold work that was not brought back. The build
+              cache belongs to every image built on this machine.
+            </p>
+          </div>
         </div>
       }
     />
@@ -327,15 +352,15 @@ function ContainerRow({
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span
-          className="text-md font-semibold break-words text-primary"
+          className="text-md font-semibold break-words text-foreground"
           title={KIND_HOLDS[container.kind]}
         >
           {KIND_WORDS[container.kind]}
         </span>
-        <code className="font-mono text-xs break-all text-tertiary">
+        <code className="font-mono text-xs break-all text-muted-foreground">
           {container.name}
         </code>
-        <span className="text-sm break-words text-tertiary">
+        <span className="text-sm break-words text-muted-foreground">
           {container.startedAt === null
             ? 'Docker did not say when it started'
             : `Started ${whenWords(container.startedAt, now)}`}
@@ -347,8 +372,8 @@ function ContainerRow({
           )}
         </span>
       </span>
-      <span className="flex min-w-0 flex-col gap-1 text-sm text-tertiary tabular-nums sm:w-56 sm:shrink-0 sm:text-right">
-        <span className="font-medium text-primary">
+      <span className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground tabular-nums sm:w-56 sm:shrink-0 sm:text-right">
+        <span className="font-medium text-foreground">
           {container.running
             ? `${bytesWords(container.memoryBytes)} of memory`
             : 'Uses no memory'}
@@ -362,7 +387,7 @@ function ContainerRow({
       </span>
       {onStop !== null && (
         <span className="shrink-0">
-          <Button color="secondary-destructive" size="sm" onPress={onStop}>
+          <Button variant="destructive" size="sm" onClick={onStop}>
             {container.running ? 'Stop' : 'Remove'}
           </Button>
         </span>
@@ -375,12 +400,14 @@ function HeldRow({held}: {readonly held: SandboxHeldView}): ReactElement {
   return (
     <Row>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <code className="font-mono text-sm break-all text-primary">
+        <code className="font-mono text-sm break-all text-foreground">
           {held.name}
         </code>
-        <span className="text-sm break-words text-tertiary">{held.note}</span>
+        <span className="text-sm break-words text-muted-foreground">
+          {held.note}
+        </span>
       </span>
-      <span className="shrink-0 text-sm font-medium text-primary tabular-nums sm:w-32 sm:text-right">
+      <span className="shrink-0 text-sm font-medium text-foreground tabular-nums sm:w-32 sm:text-right">
         {held.complete ? '' : 'about '}
         {bytesWords(held.bytes)}
       </span>
@@ -422,13 +449,15 @@ export function SandboxPage({
         />
         {sandbox.problem !== null ? (
           <Notice tone="caution">
-            <p className="font-medium text-primary">Docker did not answer.</p>
+            <p className="font-medium text-foreground">
+              Docker did not answer.
+            </p>
             <p className="mt-1 whitespace-pre-line">{sandbox.problem}</p>
           </Notice>
         ) : (
           <Empty
             title="Not available in this viewer"
-            icon={<Container className="size-6" aria-hidden />}
+            icon={<ContainerIcon className="size-6" aria-hidden />}
           >
             This viewer has no way to ask Docker. Start{' '}
             <code className="font-mono text-sm">lilcaddie view</code> on the
@@ -453,20 +482,19 @@ export function SandboxPage({
           acting ? (
             <>
               <Button
-                color="secondary"
+                variant="outline"
                 size="sm"
-                isDisabled={!leftovers}
-                onPress={() => {
+                disabled={!leftovers}
+                onClick={() => {
                   setAsking({what: 'clear'});
                 }}
               >
                 Clean up…
               </Button>
               <Button
-                color="primary"
                 size="sm"
-                isDisabled={helpers.length === 0}
-                onPress={() => {
+                disabled={helpers.length === 0}
+                onClick={() => {
                   setAsking({what: 'stop', names: helpers, words: FREE_WORDS});
                 }}
               >
@@ -511,7 +539,7 @@ export function SandboxPage({
         />
       </Metrics>
       {share !== null && running.length > 0 && (
-        <p className="text-sm text-tertiary">
+        <p className="text-sm text-muted-foreground">
           The sandbox’s containers use{' '}
           {share === 0 ? 'less than 1%' : `${share}%`} of the memory Docker may
           use.
@@ -527,7 +555,7 @@ export function SandboxPage({
         {sandbox.containers.length === 0 ? (
           <Empty
             title="No container is here"
-            icon={<Container className="size-6" aria-hidden />}
+            icon={<ContainerIcon className="size-6" aria-hidden />}
           >
             A container shows here while a sandbox run or a repository’s helper
             is going, and afterwards if it was left behind.
@@ -578,11 +606,11 @@ export function SandboxPage({
           description="This viewer only shows. These do it from a terminal."
         >
           <div className="flex flex-col gap-3">
-            <p className="flex min-w-0 flex-col gap-1.5 text-sm text-secondary sm:flex-row sm:items-center sm:gap-2">
+            <p className="flex min-w-0 flex-col gap-1.5 text-sm text-secondary-foreground sm:flex-row sm:items-center sm:gap-2">
               <span className="shrink-0">Stop this repository’s helper:</span>
               <CommandLine text="lilcaddie sandbox stop" />
             </p>
-            <p className="flex min-w-0 flex-col gap-1.5 text-sm text-secondary sm:flex-row sm:items-center sm:gap-2">
+            <p className="flex min-w-0 flex-col gap-1.5 text-sm text-secondary-foreground sm:flex-row sm:items-center sm:gap-2">
               <span className="shrink-0">List what old runs left behind:</span>
               <CommandLine text="lilcaddie sandbox clear" />
             </p>
@@ -590,7 +618,7 @@ export function SandboxPage({
         </Section>
       )}
 
-      <p className="max-w-2xl text-sm text-tertiary">
+      <p className="max-w-2xl text-sm text-muted-foreground">
         Memory is read from Docker every few seconds; sizes on disk are measured
         again every quarter of a minute. On Windows and macOS Docker runs in a
         virtual machine of its own: it hands memory back to the system some time

@@ -24,6 +24,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableRowHead,
   cx,
 } from './ui/index.js';
 
@@ -31,11 +32,11 @@ const MIN_BAR_PERCENT = 0.6;
 const LABEL_MIN_PERCENT = 9;
 
 const SPAN_TONE: Readonly<Record<PhaseState, string>> = {
-  done: 'border-proceed bg-success-secondary',
-  current: 'border-proceed bg-success-secondary',
-  waiting: 'border-caution bg-warning-secondary',
-  stopped: 'border-danger bg-error-secondary',
-  ahead: 'border-unlit bg-tertiary',
+  done: 'border-proceed bg-proceed/16',
+  current: 'border-proceed bg-proceed/16',
+  waiting: 'border-caution bg-caution/16',
+  stopped: 'border-danger bg-destructive/16',
+  ahead: 'border-unlit bg-secondary',
 };
 
 const DECISION_TONE: Readonly<Record<DecisionView['status'], string>> = {
@@ -46,7 +47,7 @@ const DECISION_TONE: Readonly<Record<DecisionView['status'], string>> = {
 };
 
 const LANE = 'grid grid-cols-[3.5rem_minmax(0,1fr)] items-center';
-const LANE_LABEL = 'text-xs text-tertiary';
+const LANE_LABEL = 'text-xs text-muted-foreground';
 const PROMPT_MARK = 'rounded-full bg-track';
 const DECISION_MARK = 'rotate-45 scale-[0.82]';
 const KEY = 'inline-block size-2.5 shrink-0';
@@ -167,7 +168,7 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
     });
   };
 
-  const figure = 'text-md font-semibold text-primary tabular-nums';
+  const figure = 'text-md font-semibold text-foreground tabular-nums';
   const flagSide = cursor < 50 ? 'left-1.5' : 'right-1.5';
 
   return (
@@ -175,7 +176,7 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
       <div role="group" aria-label="Timeline of this run" className="min-w-0">
         <dl className="flex flex-wrap gap-x-6 gap-y-2">
           <div className="flex flex-col-reverse">
-            <dt className="text-xs text-tertiary">Tokens used</dt>
+            <dt className="text-xs text-muted-foreground">Tokens used</dt>
             <dd
               className={figure}
               title={readings.length === 0 ? undefined : tokens(used)}
@@ -184,15 +185,15 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
             </dd>
           </div>
           <div className="flex flex-col-reverse">
-            <dt className="text-xs text-tertiary">Prompts</dt>
+            <dt className="text-xs text-muted-foreground">Prompts</dt>
             <dd className={figure}>{prompts.length}</dd>
           </div>
           <div className="flex flex-col-reverse">
-            <dt className="text-xs text-tertiary">Decisions</dt>
+            <dt className="text-xs text-muted-foreground">Decisions</dt>
             <dd className={figure}>
               {decisions.length}
               {decisions.length > 0 && (
-                <span className="text-xs font-normal text-tertiary">
+                <span className="text-xs font-normal text-muted-foreground">
                   {' '}
                   · {autonomous} autonomous
                 </span>
@@ -212,7 +213,7 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
         >
           <div className={LANE} aria-label="Phases">
             <span className={LANE_LABEL}>Phases</span>
-            <div className="relative h-6 rounded-sm bg-secondary">
+            <div className="relative h-6 rounded-sm bg-background">
               {spans.map(span => (
                 <span
                   key={span.phase.id}
@@ -227,7 +228,7 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
                     )}
                   >
                     {span.width >= LABEL_MIN_PERCENT && (
-                      <span className="truncate px-2 text-xs font-semibold text-primary">
+                      <span className="truncate px-2 text-xs font-semibold text-foreground">
                         {span.phase.title}
                       </span>
                     )}
@@ -241,12 +242,12 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
             <span className={LANE_LABEL}>Tokens</span>
             <div
               className={cx(
-                'relative border-b border-secondary',
+                'relative border-b border-border',
                 readings.length === 0 ? 'min-h-14' : 'h-14'
               )}
             >
               {readings.length === 0 ? (
-                <p className="py-1 text-xs text-tertiary">
+                <p className="py-1 text-xs text-muted-foreground">
                   No token readings for this run. lilcaddie’s hooks record them
                   at each prompt and each stop; Claude Code is the harness whose
                   transcript they can read.
@@ -331,12 +332,12 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
           </div>
         </div>
 
-        <footer className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3.5 gap-y-1 text-xs text-tertiary tabular-nums sm:ml-14">
+        <footer className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3.5 gap-y-1 text-xs text-muted-foreground tabular-nums sm:ml-14">
           <span>{clockTime(run.startedAt)}</span>
           <p
             className={cx(
               'order-last flex min-h-[18px] w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 sm:order-none sm:w-auto sm:flex-1',
-              hover !== null && 'text-primary'
+              hover !== null && 'text-foreground'
             )}
             aria-live="off"
           >
@@ -395,20 +396,18 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
             className="mt-3 sm:ml-14"
             summary="Token readings as a table"
           >
-            <div className="mt-1 overflow-hidden rounded-xl ring-1 ring-secondary">
-              <Table
-                aria-label="Token readings"
-                size="sm"
-                className="min-w-160"
-              >
+            <div className="mt-1 overflow-hidden rounded-xl ring-1 ring-border">
+              <Table aria-label="Token readings" className="min-w-160">
                 <TableHeader>
-                  <TableHead label="Time" isRowHeader />
-                  <TableHead label="Used since the last" />
-                  <TableHead label="Session total" />
-                  <TableHead label="In" />
-                  <TableHead label="Out" />
-                  <TableHead label="Cache read" />
-                  <TableHead label="Cache written" />
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Time</TableHead>
+                    <TableHead>Used since the last</TableHead>
+                    <TableHead>Session total</TableHead>
+                    <TableHead>In</TableHead>
+                    <TableHead>Out</TableHead>
+                    <TableHead>Cache read</TableHead>
+                    <TableHead>Cache written</TableHead>
+                  </TableRow>
                 </TableHeader>
                 <TableBody>
                   {readings.map(reading => (
@@ -417,9 +416,9 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
                       id={reading.at}
                       className="h-auto tabular-nums"
                     >
-                      <TableCell className="font-mono text-xs whitespace-nowrap">
+                      <TableRowHead className="font-mono text-xs whitespace-nowrap">
                         {clockTime(reading.at)}
-                      </TableCell>
+                      </TableRowHead>
                       <TableCell>{tokens(reading.delta)}</TableCell>
                       <TableCell>{tokens(reading.total)}</TableCell>
                       <TableCell>{tokens(reading.input)}</TableCell>

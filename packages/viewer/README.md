@@ -104,8 +104,8 @@ looking: a viewer given `--host` or `--keep-key` has no buttons.
 | `src/server.ts`       | `startViewer`: the HTTP server                                                                         |
 | `src/index.ts`        | The package's exports                                                                                  |
 | `src/docs/`           | lilcaddie's guide, as data: drawn by the Docs page and written out as `site/docs.html`                 |
-| `src/web/`            | The page: React, built from Untitled UI components, with React Flow for the diagram                    |
-| `src/web/ui/`         | Untitled UI React's components (MIT), ported to this repository's rules                                |
+| `src/web/`            | The page: React, built from shadcn/ui components, with React Flow for the diagram                      |
+| `src/web/ui/`         | shadcn/ui's components (MIT), ported to this repository's rules                                        |
 | `src/web/kit.tsx`     | The viewer's own building blocks, made from those: page header, section, badges, filters, command line |
 
 ## What it shows
@@ -428,21 +428,40 @@ it never holds the store between requests.
 
 ## The components and the theme
 
-The pages are built from [Untitled UI React](https://www.untitledui.com/react)
-components. Untitled UI is not a package: its source is copied into the
-project, so `src/web/ui/` holds the components used here, ported to this
-repository's rules (named function exports, read-only props) on
-[React Aria Components](https://react-spectrum.adobe.com/react-aria/) and
-styled with Tailwind CSS. Its licence (MIT) is beside them. To add another
-component, port it from https://github.com/untitleduico/react the same way.
+The pages are built from [shadcn/ui](https://ui.shadcn.com) components, in
+its Base UI edition. shadcn/ui is not a package: its source is copied into
+the project, so `src/web/ui/` holds the components used here, ported to this
+repository's rules (named function exports, read-only props, variant lists
+as `as const` tuples, `cx` for class names) on
+[Base UI](https://base-ui.com) and styled with Tailwind CSS. The icons are
+[Lucide](https://lucide.dev)'s, from the `lucide-react` package.
 
-They are drawn in lilcaddie's theme, not Untitled UI's. `src/web/theme.css`
-gives every one of Untitled UI's colour names (`bg-primary`,
-`text-secondary`, `border-secondary`, `bg-brand-solid` …) a value made from
-lilcaddie's palette, so nothing in it is a colour of its own, and light and
-dark both follow. A page uses only those names and the palette's own
-(`bg-paper`, `text-proceed` …): never a hex value, never one of Tailwind's
-stock palettes.
+shadcn/ui is under the MIT licence, and its text is beside the copied source
+in `src/web/ui/LICENSE-shadcn-ui.txt` and beside the built page. Base UI is
+under the MIT licence too. Lucide is under the ISC licence. None of them asks
+for more than keeping its notice.
+
+Only files in `src/web/ui/` import `@base-ui/react` or
+`class-variance-authority`; a page takes its controls from
+`src/web/ui/index.ts` and its icons from `lucide-react`. To add another
+component, copy its source from https://ui.shadcn.com/docs/components (the
+Base UI edition) into `src/web/ui/`, port it to the rules above by hand, and
+export it from `index.ts`. The shadcn command-line tool is not used: what it
+writes does not pass this repository's lint.
+
+They are drawn in lilcaddie's theme, not shadcn/ui's. `src/web/theme.css`
+gives shadcn/ui's colour names (`bg-background`, `text-foreground`,
+`bg-card`, `text-muted-foreground`, `bg-primary`, `border-border`,
+`text-destructive`, `ring-ring` …) a value made from lilcaddie's palette, so
+nothing in it is a colour of its own, and light and dark both follow. Two
+things differ from shadcn/ui's own list. Its `accent` name is not defined,
+because `accent` is already the palette's brand colour here. And a few names
+are lilcaddie's own: the palette's (`bg-paper`, `text-proceed`,
+`text-caution`, `bg-rule`, `text-unlit` …) and a stronger shade of five of
+them for text on a tint (`text-accent-strong`, `text-proceed-strong`,
+`text-caution-strong`, `text-danger-strong`, `text-soft-strong`). A page
+uses only these names: never a hex value, never one of Tailwind's stock
+palettes.
 
 The page's colours are not in its stylesheet. They are defined once, in
 `@lilcaddie/shared` (`theme.ts`), with what each one means; the command line

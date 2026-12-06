@@ -101,9 +101,9 @@ export function RunGraph({
       aside={
         still ? (
           <Button
-            color="secondary"
+            variant="outline"
             size="sm"
-            onPress={() => {
+            onClick={() => {
               setStill(false);
             }}
           >
@@ -113,9 +113,9 @@ export function RunGraph({
           <>
             {replaying && (
               <Button
-                color="secondary"
+                variant="outline"
                 size="sm"
-                onPress={() => {
+                onClick={() => {
                   stage.current?.setPaused(!paused);
                   setPaused(!paused);
                 }}
@@ -124,9 +124,9 @@ export function RunGraph({
               </Button>
             )}
             <Button
-              color="secondary"
+              variant="outline"
               size="sm"
-              onPress={() => {
+              onClick={() => {
                 stage.current?.replay(graph.steps);
                 setReplaying(graph.steps.length > 0);
                 setPaused(false);

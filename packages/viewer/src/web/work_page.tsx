@@ -19,7 +19,7 @@ import {
   StandingMark,
 } from './kit.js';
 import {runTitle, statusWords, whenWords} from './plain.js';
-import {Badge, Button, cx} from './ui/index.js';
+import {Badge, Button, cx, type BadgeVariant} from './ui/index.js';
 import {STANDING_ICON, STANDING_TONE, standingOf} from './workflows.js';
 
 const PARTS = ['needs', 'working', 'idle', 'empty'] as const;
@@ -62,8 +62,10 @@ function Fact({
 }): ReactElement {
   return (
     <div className={cx('min-w-0', wide && 'sm:col-span-2')}>
-      <dt className="text-xs font-semibold text-quaternary">{name}</dt>
-      <dd className="mt-0.5 text-sm break-words text-secondary">{children}</dd>
+      <dt className="text-xs font-semibold text-muted-foreground">{name}</dt>
+      <dd className="mt-0.5 text-sm break-words text-secondary-foreground">
+        {children}
+      </dd>
     </div>
   );
 }
@@ -85,7 +87,7 @@ function Item({
         <div className="flex min-w-0 flex-col items-start gap-2">
           {run === null ? (
             <>
-              <span className="text-sm font-semibold text-tertiary">
+              <span className="text-sm font-semibold text-muted-foreground">
                 {item.project === 'absent'
                   ? item.missing
                     ? 'Its folder is gone'
@@ -94,11 +96,11 @@ function Item({
                     ? 'Could not be read'
                     : 'Nothing has been run here yet'}
               </span>
-              <span className="max-w-full font-mono text-md break-all text-tertiary">
+              <span className="max-w-full font-mono text-md break-all text-muted-foreground">
                 {item.branch ?? 'A checkout on no branch'}
               </span>
               {item.problem !== null && (
-                <span className="max-w-full text-sm break-words text-tertiary">
+                <span className="max-w-full text-sm break-words text-muted-foreground">
                   {item.problem}
                 </span>
               )}
@@ -112,18 +114,16 @@ function Item({
                 >
                   {statusWords(run.status)}
                 </StandingMark>
-                <Badge type="pill-color" color="gray" size="sm">
-                  {kindWords(run.loop)}
-                </Badge>
+                <Badge>{kindWords(run.loop)}</Badge>
               </span>
               <a
-                className="max-w-full rounded-sm text-md font-semibold break-words text-primary transition duration-100 hover:text-brand-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                className="max-w-full rounded-sm text-md font-semibold break-words text-foreground transition duration-100 hover:text-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 href={addressOf(scope, `#/runs/${encodeURIComponent(run.id)}`)}
                 title={run.goal ?? undefined}
               >
                 {runTitle(run.goal, run.loop)}
               </a>
-              <span className="max-w-full text-sm break-words text-tertiary">
+              <span className="max-w-full text-sm break-words text-muted-foreground">
                 {run.live
                   ? whereabouts(run)
                   : (run.reason ?? 'All phases passed')}
@@ -137,7 +137,7 @@ function Item({
         <dl className="grid min-w-0 grid-cols-1 content-start gap-x-6 gap-y-3 sm:grid-cols-2">
           <Fact name="Branch">
             {forge?.marker !== null && forge?.marker !== undefined && (
-              <span className="font-semibold text-primary">
+              <span className="font-semibold text-foreground">
                 {forge.marker}{' '}
               </span>
             )}
@@ -145,10 +145,10 @@ function Item({
               {item.branch ?? 'detached'}
             </code>
             {item.main && (
-              <span className="text-tertiary"> · main checkout</span>
+              <span className="text-muted-foreground"> · main checkout</span>
             )}
             {item.viewing && (
-              <span className="text-tertiary"> · you are here</span>
+              <span className="text-muted-foreground"> · you are here</span>
             )}
           </Fact>
           <Fact name="Working copy">
@@ -173,7 +173,7 @@ function Item({
                 <a
                   href={forge.pr.url}
                   rel="noreferrer"
-                  className="rounded-sm font-semibold text-brand-secondary underline decoration-transparent underline-offset-3 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  className="rounded-sm font-semibold text-accent-strong underline decoration-transparent underline-offset-3 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   #{forge.pr.number}
                 </a>
@@ -190,18 +190,29 @@ function Item({
         </dl>
       </div>
       {opens && (
-        <p className="flex flex-wrap gap-3 border-t border-secondary px-4 py-3 sm:px-5">
+        <p className="flex flex-wrap gap-3 border-t border-border px-4 py-3 sm:px-5">
           {run !== null && (
             <Button
-              color="secondary"
-              size="md"
-              href={addressOf(scope, `#/runs/${encodeURIComponent(run.id)}`)}
+              variant="outline"
+              nativeButton={false}
+              render={
+                <a
+                  href={addressOf(
+                    scope,
+                    `#/runs/${encodeURIComponent(run.id)}`
+                  )}
+                />
+              }
             >
               Read this run
             </Button>
           )}
           {!item.viewing && (
-            <Button color="secondary" size="md" href={addressOf(scope, '#/')}>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<a href={addressOf(scope, '#/')} />}
+            >
               Open this checkout
             </Button>
           )}
@@ -225,13 +236,11 @@ const QUEUE_WORDS: Readonly<Record<QueueState, string>> = {
   waiting: 'Waiting on other work',
 };
 
-const QUEUE_COLOR: Readonly<
-  Record<QueueState, 'warning' | 'success' | 'brand' | 'gray'>
-> = {
+const QUEUE_COLOR: Readonly<Record<QueueState, BadgeVariant>> = {
   proposed: 'warning',
   ready: 'success',
-  claimed: 'brand',
-  waiting: 'gray',
+  claimed: 'default',
+  waiting: 'secondary',
 };
 
 function QueueAct({item}: {readonly item: QueueItemView}): ReactElement | null {
@@ -266,19 +275,15 @@ function QueueItem({
   return (
     <li className={cx(CARD_FRAME, 'flex min-w-0 flex-col gap-3 p-4 sm:p-5')}>
       <span className="flex max-w-full flex-wrap items-center gap-2">
-        <Badge type="pill-color" color={QUEUE_COLOR[item.state]} size="sm">
+        <Badge variant={QUEUE_COLOR[item.state]}>
           {QUEUE_WORDS[item.state]}
         </Badge>
-        {item.loop !== null && (
-          <Badge type="pill-color" color="gray" size="sm">
-            {kindWords(item.loop)}
-          </Badge>
-        )}
+        {item.loop !== null && <Badge>{kindWords(item.loop)}</Badge>}
       </span>
-      <p className="max-w-3xl text-md font-medium break-words text-primary">
+      <p className="max-w-3xl text-md font-medium break-words text-foreground">
         {item.goal}
       </p>
-      <p className="text-sm break-words text-tertiary">
+      <p className="text-sm break-words text-muted-foreground">
         {item.id} · filed {whenWords(item.createdAt, now)} by {item.addedBy}
         {item.state === 'claimed' &&
           item.claimedBy !== null &&
@@ -304,7 +309,7 @@ function Queue({
   const proposed = queue.filter(item => item.state === 'proposed').length;
   return (
     <Part label="The queue" title="Waiting to be done" count={queue.length}>
-      <p className="max-w-3xl text-sm text-secondary">
+      <p className="max-w-3xl text-sm text-secondary-foreground">
         Work filed for later, oldest first within each kind.
         {proposed > 0 &&
           ` ${proposed} ${proposed === 1 ? 'piece was' : 'pieces were'} filed by an agent and cannot be taken until you accept ${proposed === 1 ? 'it' : 'them'}: a goal is what the next session is told to do.`}
@@ -360,7 +365,7 @@ export function WorkPage({work, now}: WorkPageProps): ReactElement {
         >
           <Section>
             <div className="flex min-w-0 flex-col gap-3">
-              <p className="max-w-3xl text-sm text-secondary">
+              <p className="max-w-3xl text-sm text-secondary-foreground">
                 {work.git
                   ? 'This repository has one checkout, so there is one row above. Give each piece of work its own checkout, and each appears here with its own run:'
                   : 'This folder is not in a git repository, so it is the only place work can happen. In a git repository, each checkout appears here with its own run:'}
@@ -378,7 +383,7 @@ export function WorkPage({work, now}: WorkPageProps): ReactElement {
         </Part>
       )}
 
-      <p className="text-sm text-tertiary">
+      <p className="text-sm text-muted-foreground">
         {used.length} of {work.items.length} checkout
         {work.items.length === 1 ? '' : 's'} use lilcaddie.{' '}
         {work.worktrunk

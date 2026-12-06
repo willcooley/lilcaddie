@@ -1,16 +1,25 @@
+import {LoaderCircleIcon} from 'lucide-react';
 import {
   createContext,
   useContext,
+  useId,
   useState,
   type ReactElement,
   type ReactNode,
 } from 'react';
-import {Dialog, Heading, Modal, ModalOverlay} from 'react-aria-components';
 
 import type {ActingView} from '../api.js';
 import {ACTION_WORDS, type ShownAction} from './actions.js';
 import {act} from './client.js';
-import {Button, Input} from './ui/index.js';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Input,
+  Label,
+} from './ui/index.js';
 
 /** What a page needs in order to offer a button beside a command. */
 export interface Acting {
@@ -47,6 +56,8 @@ interface AskProps {
 function Ask({shown, command, acting, onClose}: AskProps): ReactElement {
   const words = ACTION_WORDS[shown.action];
   const signs = shown.action !== 'trust' && acting.view.passphrase;
+  const noteId = useId();
+  const passphraseId = useId();
   const [note, setNote] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [working, setWorking] = useState(false);
@@ -78,79 +89,92 @@ function Ask({shown, command, acting, onClose}: AskProps): ReactElement {
   };
 
   return (
-    <ModalOverlay
-      isOpen
-      isDismissable={!working}
+    <Dialog
+      open
       onOpenChange={open => {
-        if (!open) onClose();
+        if (!open && !working) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-overlay/70 backdrop-blur-[6px] sm:items-center sm:p-4 entering:animate-in entering:fade-in entering:duration-150 exiting:animate-out exiting:fade-out exiting:duration-100"
     >
-      <Modal className="w-full max-w-lg">
-        <Dialog
-          role="alertdialog"
-          className="relative flex max-h-[85vh] flex-col gap-4 overflow-y-auto rounded-t-2xl bg-primary p-4 shadow-xl ring-1 ring-secondary outline-hidden sm:rounded-2xl sm:p-6"
-        >
-          <Heading slot="title" className="text-lg font-semibold text-primary">
-            {words.title}
-          </Heading>
-          <p className="text-sm text-secondary">{words.says}</p>
-          <p className="text-sm text-tertiary">
-            The same as running{' '}
-            <code className="font-mono text-sm break-all text-secondary">
-              {command}
-            </code>{' '}
-            in a terminal.
-          </p>
-          {words.note !== null && (
+      <DialogContent
+        role="alertdialog"
+        showCloseButton={false}
+        className="sm:p-6"
+      >
+        <DialogTitle className="text-lg">{words.title}</DialogTitle>
+        <DialogDescription className="text-secondary-foreground">
+          {words.says}
+        </DialogDescription>
+        <p className="text-sm text-muted-foreground">
+          The same as running{' '}
+          <code className="font-mono text-sm break-all text-secondary-foreground">
+            {command}
+          </code>{' '}
+          in a terminal.
+        </p>
+        {words.note !== null && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={noteId}>{words.note}</Label>
             <Input
-              label={words.note}
+              id={noteId}
               value={note}
-              onChange={setNote}
-              isDisabled={working}
+              onChange={event => {
+                setNote(event.target.value);
+              }}
+              disabled={working}
             />
-          )}
-          {signs && (
+          </div>
+        )}
+        {signs && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={passphraseId}>
+              Passphrase for your signing key
+            </Label>
             <Input
-              label="Passphrase for your signing key"
-              hint="It is sent to the viewer on this machine, used once to sign, and not kept."
+              id={passphraseId}
               type="password"
               autoComplete="off"
+              aria-describedby={`${passphraseId}-hint`}
               value={passphrase}
-              onChange={setPassphrase}
-              isDisabled={working}
+              onChange={event => {
+                setPassphrase(event.target.value);
+              }}
+              disabled={working}
             />
-          )}
-          {problem !== null && (
             <p
-              role="alert"
-              className="text-sm break-words whitespace-pre-line text-error-primary"
+              id={`${passphraseId}-hint`}
+              className="text-sm text-muted-foreground"
             >
-              {problem}
+              It is sent to the viewer on this machine, used once to sign, and
+              not kept.
             </p>
-          )}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <Button
-              color="secondary"
-              size="md"
-              isDisabled={working}
-              onPress={onClose}
-            >
-              Cancel
-            </Button>
-            <Button
-              color={words.danger ? 'primary-destructive' : 'primary'}
-              size="md"
-              isLoading={working}
-              isDisabled={signs && passphrase === ''}
-              onPress={go}
-            >
-              {words.button}
-            </Button>
           </div>
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
+        )}
+        {problem !== null && (
+          <p
+            role="alert"
+            className="text-sm break-words whitespace-pre-line text-destructive"
+          >
+            {problem}
+          </p>
+        )}
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button variant="outline" disabled={working} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant={words.danger ? 'destructive' : 'default'}
+            aria-busy={working}
+            disabled={working || (signs && passphrase === '')}
+            onClick={go}
+          >
+            {working && (
+              <LoaderCircleIcon className="animate-spin" aria-hidden />
+            )}
+            {words.button}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -172,9 +196,9 @@ export function ActButton({
   return (
     <>
       <Button
-        color={words.danger ? 'secondary-destructive' : 'primary'}
+        variant={words.danger ? 'destructive' : 'default'}
         size="sm"
-        onPress={() => {
+        onClick={() => {
           setAsking(true);
         }}
       >

@@ -131,17 +131,17 @@ export function Diagram({code}: {readonly code: string}): ReactElement {
         className={
           drawing.state === 'refused'
             ? 'hidden'
-            : 'overflow-x-auto rounded-lg bg-primary p-3 ring-1 ring-secondary [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full'
+            : 'overflow-x-auto rounded-lg bg-card p-3 ring-1 ring-border [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full'
         }
       />
       {drawing.state === 'refused' && (
-        <p className="text-sm break-words text-tertiary">
+        <p className="text-sm break-words text-muted-foreground">
           This diagram could not be drawn, so it is shown as written.{' '}
           {drawing.problem.split('\n')[0]}
         </p>
       )}
       <details
-        className="text-sm text-tertiary"
+        className="text-sm text-muted-foreground"
         open={drawing.state === 'refused'}
       >
         <summary className="cursor-pointer py-1 font-semibold">
@@ -149,7 +149,7 @@ export function Diagram({code}: {readonly code: string}): ReactElement {
         </summary>
         <pre
           tabIndex={0}
-          className="mt-1 overflow-x-auto rounded-lg bg-secondary p-3 font-mono text-[13px] leading-6 whitespace-pre text-primary"
+          className="mt-1 overflow-x-auto rounded-lg bg-background p-3 font-mono text-[13px] leading-6 whitespace-pre text-foreground"
         >
           <code>{code}</code>
         </pre>

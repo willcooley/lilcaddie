@@ -1,4 +1,4 @@
-import {XClose} from '@untitledui/icons';
+import {XIcon} from 'lucide-react';
 import {
   Controls,
   Handle,
@@ -24,7 +24,10 @@ import {
   Notice,
   Page,
   PageHeader,
+  RowPick,
   Section,
+  TableCard,
+  TableCardHeader,
   ToneBadge,
 } from './kit.js';
 import type {Route} from './route.js';
@@ -32,12 +35,11 @@ import {
   Button,
   Table,
   TableBody,
-  TableCard,
-  TableCardHeader,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableRowHead,
   cx,
 } from './ui/index.js';
 
@@ -77,8 +79,8 @@ function AgentCard({data}: NodeProps<AgentNode>): ReactElement {
   return (
     <div
       className={cx(
-        'w-[196px] cursor-pointer rounded-xl bg-primary px-3 py-2.5 shadow-xs ring-1 transition duration-100',
-        selected ? 'ring-2 ring-brand' : 'ring-secondary hover:ring-primary'
+        'w-[196px] cursor-pointer rounded-xl bg-card px-3 py-2.5 shadow-xs ring-1 transition duration-100',
+        selected ? 'ring-2 ring-primary' : 'ring-border hover:ring-input'
       )}
     >
       {SIDES.map(side => (
@@ -97,10 +99,10 @@ function AgentCard({data}: NodeProps<AgentNode>): ReactElement {
           id={`in-${side}`}
         />
       ))}
-      <h3 className="truncate font-mono text-sm font-semibold text-primary">
+      <h3 className="truncate font-mono text-sm font-semibold text-foreground">
         {agent.name}
       </h3>
-      <p className="mt-0.5 text-xs text-tertiary">
+      <p className="mt-0.5 text-xs text-muted-foreground">
         sent {agent.sent} · received {agent.received}
       </p>
     </div>
@@ -204,15 +206,9 @@ function layout(
 }
 
 const LINK =
-  'font-semibold text-brand-secondary underline decoration-transparent underline-offset-3 hover:decoration-current';
+  'font-semibold text-accent-strong underline decoration-transparent underline-offset-3 hover:decoration-current';
 
-const ROW = 'cursor-pointer data-selected:bg-brand-primary';
-
-function chosen(keys: 'all' | Iterable<string | number>): string | null {
-  if (keys === 'all') return null;
-  for (const key of keys) return String(key);
-  return null;
-}
+const ROW = 'cursor-pointer data-selected:bg-primary/8';
 
 function Message({
   message,
@@ -235,7 +231,7 @@ function Message({
   );
   return (
     <li id={`message-${message.seq}`} className="min-w-0 px-4 py-3.5 sm:px-6">
-      <p className="flex min-w-0 flex-wrap gap-x-3.5 gap-y-0.5 text-xs text-tertiary">
+      <p className="flex min-w-0 flex-wrap gap-x-3.5 gap-y-0.5 text-xs text-muted-foreground">
         <span className="tabular-nums">#{message.seq}</span>
         <span title={fullTime(message.createdAt)}>
           {fullTime(message.createdAt)}
@@ -269,7 +265,7 @@ function Message({
           </span>
         )}
       </p>
-      <p className="mt-1 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap text-primary">
+      <p className="mt-1 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">
         {message.body}
       </p>
     </li>
@@ -325,9 +321,11 @@ export function AgentsPage({
         <Section title="Messages">
           <Empty title="No agent has sent a message yet.">
             An agent sends one with the{' '}
-            <code className="font-mono text-secondary">agent_send</code> tool; a
-            person, with{' '}
-            <code className="font-mono break-words text-secondary">
+            <code className="font-mono text-secondary-foreground">
+              agent_send
+            </code>{' '}
+            tool; a person, with{' '}
+            <code className="font-mono break-words text-secondary-foreground">
               lilcaddie hub send &lt;to&gt; &lt;text&gt;
             </code>
             .
@@ -342,7 +340,7 @@ export function AgentsPage({
               flush
               className="lg:flex-7"
             >
-              <div className="dw-agents h-[clamp(300px,46vh,460px)] bg-secondary">
+              <div className="dw-agents h-[clamp(300px,46vh,460px)] bg-background">
                 <ReactFlow
                   nodes={nodes}
                   edges={edges}
@@ -367,28 +365,35 @@ export function AgentsPage({
               </div>
             </Section>
 
-            <TableCard size="sm" className="min-w-0 lg:flex-5">
+            <TableCard className="min-w-0 lg:flex-5">
               <TableCardHeader title="Agents" />
-              <Table
-                aria-label="Agents"
-                selectionMode="single"
-                selectedKeys={selected === null ? [] : [selected]}
-                onSelectionChange={keys => {
-                  go({page: 'agents', agent: chosen(keys)});
-                }}
-              >
+              <Table aria-label="Agents">
                 <TableHeader>
-                  <TableHead id="agent" label="Agent" isRowHeader />
-                  <TableHead id="sent" label="Sent" align="right" />
-                  <TableHead id="received" label="Received" align="right" />
-                  <TableHead id="last" label="Last heard" />
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Agent</TableHead>
+                    <TableHead align="right">Sent</TableHead>
+                    <TableHead align="right">Received</TableHead>
+                    <TableHead>Last heard</TableHead>
+                  </TableRow>
                 </TableHeader>
                 <TableBody>
                   {view.agents.map(agent => (
-                    <TableRow key={agent.name} id={agent.name} className={ROW}>
-                      <TableCell className="font-mono font-medium break-all text-primary">
-                        {agent.name}
-                      </TableCell>
+                    <TableRow
+                      key={agent.name}
+                      className={ROW}
+                      data-selected={selected === agent.name ? '' : undefined}
+                      onClick={() => {
+                        go({
+                          page: 'agents',
+                          agent: selected === agent.name ? null : agent.name,
+                        });
+                      }}
+                    >
+                      <TableRowHead className="font-mono font-medium break-all text-foreground">
+                        <RowPick picked={selected === agent.name}>
+                          {agent.name}
+                        </RowPick>
+                      </TableRowHead>
                       <TableCell align="right" className="tabular-nums">
                         {agent.sent}
                       </TableCell>
@@ -407,7 +412,7 @@ export function AgentsPage({
             </TableCard>
           </div>
 
-          <TableCard size="sm" className="min-w-0">
+          <TableCard className="min-w-0">
             <TableCardHeader
               title="Tasks handed over"
               description="Messages that name the same task"
@@ -415,33 +420,39 @@ export function AgentsPage({
             {view.tasks.length === 0 ? (
               <Empty title="No message has named a task.">
                 One that does, with{' '}
-                <code className="font-mono text-secondary">task_id</code>,
-                starts a row here: who handed it to whom, and whether they have
-                answered.
+                <code className="font-mono text-secondary-foreground">
+                  task_id
+                </code>
+                , starts a row here: who handed it to whom, and whether they
+                have answered.
               </Empty>
             ) : (
-              <Table
-                aria-label="Tasks handed over"
-                selectionMode="single"
-                selectedKeys={task === null ? [] : [task]}
-                onSelectionChange={keys => {
-                  setTask(chosen(keys));
-                }}
-              >
+              <Table aria-label="Tasks handed over">
                 <TableHeader>
-                  <TableHead id="task" label="Task" isRowHeader />
-                  <TableHead id="from" label="Handed by" />
-                  <TableHead id="to" label="To" />
-                  <TableHead id="standing" label="Standing" />
-                  <TableHead id="messages" label="Messages" align="right" />
-                  <TableHead id="last" label="Last message" />
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Task</TableHead>
+                    <TableHead>Handed by</TableHead>
+                    <TableHead>To</TableHead>
+                    <TableHead>Standing</TableHead>
+                    <TableHead align="right">Messages</TableHead>
+                    <TableHead>Last message</TableHead>
+                  </TableRow>
                 </TableHeader>
                 <TableBody>
                   {view.tasks.map(handed => (
-                    <TableRow key={handed.id} id={handed.id} className={ROW}>
-                      <TableCell className="font-mono font-medium break-all text-primary">
-                        {handed.id}
-                      </TableCell>
+                    <TableRow
+                      key={handed.id}
+                      className={ROW}
+                      data-selected={task === handed.id ? '' : undefined}
+                      onClick={() => {
+                        setTask(task === handed.id ? null : handed.id);
+                      }}
+                    >
+                      <TableRowHead className="font-mono font-medium break-all text-foreground">
+                        <RowPick picked={task === handed.id}>
+                          {handed.id}
+                        </RowPick>
+                      </TableRowHead>
                       <TableCell className="font-mono">{handed.from}</TableCell>
                       <TableCell className="font-mono">{handed.to}</TableCell>
                       <TableCell className="whitespace-nowrap">
@@ -476,17 +487,17 @@ export function AgentsPage({
               <>
                 {task !== null && (
                   <Button
-                    color="secondary"
+                    variant="outline"
                     size="xs"
-                    iconTrailing={XClose}
                     aria-label={`task ${task} ×`}
-                    onPress={() => {
+                    onClick={() => {
                       setTask(null);
                     }}
                   >
                     <span className="block max-w-40 truncate font-mono">
                       task {task}
                     </span>
+                    <XIcon aria-hidden />
                   </Button>
                 )}
                 <span>
@@ -501,7 +512,7 @@ export function AgentsPage({
                 Choose another agent or task, or none.
               </Empty>
             ) : (
-              <ol className="divide-y divide-secondary">
+              <ol className="divide-y divide-border">
                 {shown.map(message => (
                   <Message key={message.seq} message={message} go={go} />
                 ))}
