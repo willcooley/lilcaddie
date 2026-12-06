@@ -316,6 +316,79 @@ describe('runTrial', () => {
     expect(trusted()).not.toContain(path.basename(root).toLowerCase());
   });
 
+  it('removes the trial repository and gives the result when the record of what was agreed to cannot be changed', async () => {
+    // Arrange
+    const lock = path.join(home, '.lilcaddie', 'trusted.json.lock');
+
+    // Act
+    const result = await runTrial(
+      options({
+        command: writeToFile('notes.txt', 'done'),
+        onReady: () => {
+          fs.writeFileSync(lock, '');
+        },
+      })
+    );
+
+    // Assert
+    expect(result.started).toBe(true);
+    expect(result.leftover).toBeNull();
+    expect(left()).toEqual([]);
+  });
+
+  it('says the trial repository is still agreed to when the record of what was agreed to cannot be changed', async () => {
+    // Arrange
+    const lock = path.join(home, '.lilcaddie', 'trusted.json.lock');
+    let root = '';
+
+    // Act
+    const result = await runTrial(
+      options({
+        keep: true,
+        onReady: made => {
+          root = made;
+          fs.writeFileSync(lock, '');
+        },
+      })
+    );
+
+    // Assert
+    expect(root).not.toBe('');
+    expect(result.kept).toBe(root);
+    expect(result.stillAgreed).toBe(root);
+    expect(trusted()).toContain(path.basename(root).toLowerCase());
+  });
+
+  it('names no repository as still agreed to when the trial repository was forgotten', async () => {
+    // Act
+    const result = await runTrial(options());
+
+    // Assert
+    expect(result.stillAgreed).toBeNull();
+  });
+
+  it('reports why the trial failed part-way, not that the record of what was agreed to could not be changed', async () => {
+    // Arrange
+    const lock = path.join(home, '.lilcaddie', 'trusted.json.lock');
+
+    // Act
+    const thrown = await runTrial(
+      options({
+        onReady: () => {
+          fs.writeFileSync(lock, '');
+          throw new Error('stopped part-way');
+        },
+      })
+    ).catch((error: unknown) => error);
+
+    // Assert
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown instanceof Error ? thrown.message : '').toBe(
+      'stopped part-way'
+    );
+    expect(left()).toEqual([]);
+  });
+
   it('gives the version the harness’s program reported, as its first line', async () => {
     // Act
     const result = await runTrial(
