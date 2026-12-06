@@ -34,12 +34,12 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie install [--project] [--harness <name>] [--no-hooks] [--force] [--dry-run]`',
-          'Installs lilcaddie for you, in every repository on this machine: launchers for `lilcaddie` and `lilcaddie-mcp`, its own commands and skill, and the MCP entry and hooks in each harness’s own settings. `--project` installs into this repository instead',
+          '`lilcaddie install [--project] [--harness <name>] [--no-hooks] [--add-to-path] [--force] [--dry-run]`',
+          'Installs lilcaddie for you, in every repository on this machine: launchers for `lilcaddie` and `lilcaddie-mcp`, its own commands and skill, and the MCP entry and hooks in each harness’s own settings. `--add-to-path` puts the launchers’ folder on your own `PATH`. `--project` installs into this repository instead',
         ],
         [
           '`lilcaddie uninstall [--harness <name>]`',
-          'Takes out what `install` put in your home directory. Leaves every repository, and anything you changed, as it is',
+          'Takes out what `install` put in your home directory, the `PATH` entry `--add-to-path` added included. Leaves every repository, and anything you changed, as it is',
         ],
         [
           '`lilcaddie setup [--project] [--harness <name>] [--no-hooks] [--no-context-files] [--sandbox] [--force] [--dry-run]`',
@@ -149,7 +149,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie trust`',
-          'Lists what this repository’s loops and gates would run, and records that you agree to run them. Asked again whenever those files change',
+          'Lists what this repository’s loops and gates would run, and records that you agree to run them; then writes its skills and commands out for the harnesses `agents.toml` names. Asked again whenever those files change',
         ],
         [
           '`lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]`',

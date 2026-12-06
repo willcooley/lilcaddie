@@ -238,11 +238,15 @@ export function isOnPath(
     .some(entry => normal(entry) === normal(directory));
 }
 
+export function launcherDirectory(userDirectory: string): string {
+  return path.join(userDirectory, BIN_DIR);
+}
+
 export function writeLaunchers(
   userDirectory: string,
   programs: readonly LauncherProgram[]
 ): Launchers {
-  const directory = path.join(userDirectory, BIN_DIR);
+  const directory = launcherDirectory(userDirectory);
   const wanted = new Map<string, string>();
   for (const program of programs) {
     if (UNQUOTABLE.test(program.script)) {
@@ -280,7 +284,7 @@ export function removeLaunchers(
   userDirectory: string,
   names: readonly string[]
 ): string[] {
-  const directory = path.join(userDirectory, BIN_DIR);
+  const directory = launcherDirectory(userDirectory);
   const removed: string[] = [];
   for (const name of names.flatMap(each => [each, `${each}.cmd`])) {
     const file = path.join(directory, name);

@@ -3623,15 +3623,15 @@ mise run setup</code></pre>
               <h3>Install it for yourself</h3>
               <p>Once, for every repository on your machine:</p>
               <div class="code">
-                <pre><code>node apps/cli/dist/lilcaddie.js install</code></pre>
+                <pre><code>node apps/cli/dist/lilcaddie.js install --add-to-path</code></pre>
               </div>
               <p>
                 It finds the harnesses you have and, for each, adds the MCP
                 server and the hooks to that harness's own settings in your home
                 directory, writes out lilcaddie's own commands and help skill,
                 and puts launchers named <code>lilcaddie</code> and
-                <code>lilcaddie-mcp</code> in <code>~/.lilcaddie/bin</code>. It
-                tells you the one line that puts that folder on your
+                <code>lilcaddie-mcp</code> in <code>~/.lilcaddie/bin</code>.
+                With <code>--add-to-path</code> it puts that folder on your own
                 <code>PATH</code>. <code>--dry-run</code> says what it would do;
                 <code>lilcaddie uninstall</code> takes it out again. These
                 settings follow each harness's documentation and have not been

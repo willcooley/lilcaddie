@@ -19,6 +19,7 @@ export * from './scope.js';
 export * from './sync.js';
 export * from './tokens.js';
 export * from './user_install.js';
+export * from './user_path.js';
 export * from './egress_proxy.js';
 export * from './trial.js';
 export * from './trial_checks.js';

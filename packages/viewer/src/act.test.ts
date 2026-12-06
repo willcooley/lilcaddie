@@ -281,6 +281,29 @@ describe('agreeing to definitions from the page', () => {
     expect(saidBy(agreed)).toContain('Agreed to run what');
     expect((await stateOf(started)).acting.trust).toBeNull();
   });
+
+  it('then does what the viewer was started with for an agreement, and says what that answered', async () => {
+    const agreedTo: string[] = [];
+    const started = await start({
+      actions: {
+        by: 'pat',
+        agreed: where => {
+          agreedTo.push(where);
+          return '✓ 2 skill(s) written out.';
+        },
+      },
+    });
+    const shown = (await stateOf(started)).acting.trust?.digest;
+
+    const stale = await post(started, {action: 'trust', digest: 'another'});
+    const agreed = await post(started, {action: 'trust', digest: shown});
+
+    expect(stale.status).toBe(409);
+    expect(saidBy(agreed)).toMatch(
+      /^Agreed to run what .* as they are now\. ✓ 2 skill\(s\) written out\.$/
+    );
+    expect(agreedTo).toEqual([root]);
+  });
 });
 
 describe('a signing key with a passphrase', () => {

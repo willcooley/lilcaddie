@@ -183,7 +183,7 @@ export const FAQ: DocSection = {
       'faq-not-found',
       '`lilcaddie` is not recognised as a command.',
       text(
-        'Building does not put it on your `PATH`. Run `node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install`, which writes launchers to `~/.lilcaddie/bin` and says how to put that on the `PATH`, or define a shell alias. See [Run it by name](#setup-path).'
+        'Building does not put it on your `PATH`. Run `node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --add-to-path`, which writes launchers to `~/.lilcaddie/bin` and puts that folder on your own `PATH`, then open a new terminal; or define a shell alias. See [Run it by name](#setup-path).'
       )
     ),
     topic(

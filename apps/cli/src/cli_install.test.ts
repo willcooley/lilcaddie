@@ -10,6 +10,9 @@ import {
   writeFixture,
 } from '@lilcaddie/testing';
 
+import {addToUserPath, setPathRegistryForTests} from '@lilcaddie/harness';
+import {toPosix} from '@lilcaddie/shared';
+
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
 
@@ -194,6 +197,91 @@ describe('install', () => {
     const result = await lilcaddie('install', '--user', '--project');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/cannot both be given/);
+  });
+});
+
+describe('install --add-to-path', () => {
+  const bin = (): string => toPosix(path.join(home, '.lilcaddie', 'bin'));
+
+  it('--dry-run says where the folder would be added, and adds nothing', async () => {
+    vi.stubEnv('SHELL', '/bin/zsh');
+    const result = await lilcaddie(
+      'install',
+      '--harness',
+      'claude',
+      '--add-to-path',
+      '--dry-run'
+    );
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(
+      /· add .*\/\.lilcaddie\/bin to (your own PATH, in the registry|~\/\.zshrc)/
+    );
+    expect(fs.readdirSync(home)).toEqual([]);
+  });
+
+  it('is refused inside an agent process, before anything is installed', async () => {
+    vi.stubEnv('CLAUDECODE', '1');
+    const result = await lilcaddie(
+      'install',
+      '--harness',
+      'claude',
+      '--add-to-path'
+    );
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/Refusing to change your PATH/);
+    expect(fs.readdirSync(home)).toEqual([]);
+  });
+
+  it('is refused together with --project, which writes no launchers', async () => {
+    const result = await lilcaddie('install', '--project', '--add-to-path');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/--add-to-path goes with an install for you/);
+    expect(fs.readdirSync(root)).toEqual([]);
+    expect(fs.readdirSync(home)).toEqual([]);
+  });
+
+  it('adds nothing where there are no launchers for the folder to hold', async () => {
+    const result = await lilcaddie(
+      'install',
+      '--harness',
+      'claude',
+      '--add-to-path'
+    );
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/No launchers written/);
+    expect(result.out).toMatch(/Nothing was added to your PATH/);
+    expect(inHome('.lilcaddie/path.json')).toBe(false);
+  });
+
+  it('is undone by uninstall, which takes out the folder install added', async () => {
+    let held = 'C:/Tools';
+    setPathRegistryForTests({
+      read: () => held,
+      write: value => {
+        held = value;
+      },
+    });
+    vi.stubEnv('SHELL', '/bin/zsh');
+    try {
+      await lilcaddie('install', '--harness', 'claude');
+      addToUserPath(path.join(home, '.lilcaddie'), bin());
+
+      const result = await lilcaddie('uninstall');
+
+      expect(result.code).toBe(EXIT_OK);
+      expect(result.out).toMatch(
+        /✓ .*\/\.lilcaddie\/bin taken off (your own PATH, in the registry|~\/\.zshrc)\./
+      );
+      expect(held).toBe('C:/Tools');
+      expect(inHome('.lilcaddie/path.json')).toBe(false);
+    } finally {
+      setPathRegistryForTests(null);
+    }
+  });
+
+  it('where the folder is not on the PATH, doctor names the flag that puts it there', async () => {
+    const result = await lilcaddie('doctor');
+    expect(result.out).toMatch(/→ lilcaddie install --add-to-path/);
   });
 });
 

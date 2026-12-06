@@ -52,7 +52,7 @@ the gates and answers.
 git clone https://github.com/willcooley/lilcaddie.git
 cd lilcaddie
 mise run setup
-node apps/cli/dist/lilcaddie.js install
+node apps/cli/dist/lilcaddie.js install --add-to-path
 ```
 
 `mise run setup` installs pnpm, and a Node for the build, for this folder
@@ -66,15 +66,16 @@ builds again; then `lilcaddie update` in each repository you set up.
 
 `install` finds the harnesses on your machine and, for each, adds the MCP
 server, the hooks and lilcaddie's commands to that harness's own settings. It
-writes launchers to `~/.lilcaddie/bin`; put that folder on your `PATH`, open a
-new terminal, and check:
+writes launchers to `~/.lilcaddie/bin`, and `--add-to-path` puts that folder on
+your own `PATH` (the registry on Windows, your shell's profile elsewhere). Open
+a new terminal, and check:
 
 ```sh
 lilcaddie help
 ```
 
 `lilcaddie install --dry-run` shows what it would change. `lilcaddie uninstall`
-removes exactly what it added.
+removes exactly what it added, the `PATH` entry included.
 
 ## Try it
 
@@ -90,7 +91,7 @@ nothing in the folder you are in.
 ```sh
 cd your-repository
 lilcaddie setup      # writes .lilcaddie/ and connects your harnesses
-lilcaddie trust      # you agree to what this repository's loops may run
+lilcaddie trust      # you agree to what this repository's loops may run; its commands then reach your harness
 lilcaddie doctor     # says what, if anything, still needs fixing
 ```
 

@@ -16,6 +16,8 @@ import type {ActRequest, Action, ActingView} from './api.js';
 /** Who a button acts as: the person who started the viewer at a terminal. */
 export interface ViewerActions {
   readonly by: string;
+  /** Run once a person has agreed to a repository’s definitions; what it returns is said after the agreement. */
+  readonly agreed?: (root: string) => string | null;
 }
 
 /** What the page needs to know to offer buttons, and to ask about trust. */
@@ -37,7 +39,11 @@ export function actingView(root: string, enabled: boolean): ActingView {
   };
 }
 
-function agree(root: string, shown: string | undefined): string {
+function agree(
+  root: string,
+  actions: ViewerActions,
+  shown: string | undefined
+): string {
   const definitions = readDefinitions(root);
   if (shown !== definitions.digest) {
     throw new LilCaddieError(
@@ -49,7 +55,9 @@ function agree(root: string, shown: string | undefined): string {
     );
   }
   recordTrust(root);
-  return `Agreed to run what ${root} defines, in ${definitions.files.length} file(s), as they are now.`;
+  const agreed = `Agreed to run what ${root} defines, in ${definitions.files.length} file(s), as they are now.`;
+  const also = actions.agreed?.(root) ?? null;
+  return also === null ? agreed : `${agreed} ${also}`;
 }
 
 type Deciding = Exclude<Action, 'trust'>;
@@ -96,7 +104,7 @@ export function perform(
   actions: ViewerActions,
   asked: ActRequest
 ): string {
-  if (asked.action === 'trust') return agree(root, asked.digest);
+  if (asked.action === 'trust') return agree(root, actions, asked.digest);
   if (signingKeyLocked() && asked.passphrase === undefined) {
     throw new LilCaddieError(
       'Your signing key is protected by a passphrase, and none was given.',

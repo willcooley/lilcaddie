@@ -143,16 +143,11 @@ export function userHarnesses(
   return detected.map(found => found.harness);
 }
 
-function pathAdvice(directory: string): string {
-  return process.platform === 'win32'
-    ? `In PowerShell, once: [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';${directory.replaceAll('/', '\\')}', 'User')  — then open a new terminal.`
-    : `Add this line to your shell's profile, then open a new terminal: export PATH="${directory}:$PATH"`;
-}
-
 export interface UserInstallOptions {
   readonly hooks: 'install' | 'required' | 'existing' | 'none';
   readonly force?: boolean;
   readonly repository?: string | undefined;
+  readonly addsToPath?: boolean;
 }
 
 export function installForUser(
@@ -195,9 +190,9 @@ export function installForUser(
         ? `✓ Launchers in ${directory} are current.`
         : `✓ Launchers written to ${directory}: lilcaddie, lilcaddie-mcp.`
     );
-    if (!launchers.onPath) {
+    if (!launchers.onPath && options.addsToPath !== true) {
       io.out(
-        `· ${directory} is not on your PATH, so \`lilcaddie\` does not run by name yet. ${pathAdvice(directory)}`
+        `· ${directory} is not on your PATH, so \`lilcaddie\` does not run by name yet. To add it: ${self.cli} install --add-to-path  (a person runs it, not an agent)`
       );
     }
   }

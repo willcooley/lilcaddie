@@ -79,13 +79,13 @@ export const SETUP: DocSection = {
         'Nothing is put on your `PATH` by building. There are two ways to be able to type `lilcaddie`.'
       ),
       text(
-        '**Install it for yourself.** This writes launchers named `lilcaddie` and `lilcaddie-mcp` to `~/.lilcaddie/bin`, copies lilcaddie’s own commands and skill into each harness’s folders in your home directory, and adds the MCP server and hooks to each harness’s own settings, so every repository on the machine is served. It tells you how to put `~/.lilcaddie/bin` on your `PATH`.'
+        '**Install it for yourself.** This writes launchers named `lilcaddie` and `lilcaddie-mcp` to `~/.lilcaddie/bin`, copies lilcaddie’s own commands and skill into each harness’s folders in your home directory, and adds the MCP server and hooks to each harness’s own settings, so every repository on the machine is served. With `--add-to-path` it also puts `~/.lilcaddie/bin` on your own `PATH` (the registry on Windows, your shell’s profile elsewhere), for terminals opened from then on; `lilcaddie uninstall` takes that out again.'
       ),
       code(
         'sh',
         [
           'node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --dry-run   # says what it would do',
-          'node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install',
+          'node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --add-to-path',
         ].join('\n')
       ),
       text('**Or give it a short name in your shell**, and install nothing:'),
@@ -151,7 +151,7 @@ export const SETUP: DocSection = {
         '`setup` is safe to run again: it never replaces a project, a file it did not write, or a setting that is already right.'
       ),
       text(
-        'Before the first run, and again whenever the loops or gates change, agree to run what the repository defines: `lilcaddie trust`. [Agreeing to run a repository’s definitions](#security-trust) says why.'
+        'Before the first run, and again whenever the loops or gates change, agree to run what the repository defines: `lilcaddie trust`. Until you have, `setup` leaves the flows’ skills and commands out of your harness; `trust` writes them out. [Agreeing to run a repository’s definitions](#security-trust) says why.'
       ),
       note(
         'Hooks are installed by a person. Run by an agent, `setup` does everything else and tells you the one command to run yourself. Until lilcaddie is published, the settings it writes name your clone by its full path, so review them before committing.'

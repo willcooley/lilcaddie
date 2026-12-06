@@ -28,6 +28,8 @@ export const ENV = {
   agent: 'LILCADDIE_AGENT',
   userHome: 'LILCADDIE_USER_HOME',
   keys: 'LILCADDIE_KEYS',
+  pathValue: 'LILCADDIE_PATH_VALUE',
+  pathChanged: 'LILCADDIE_PATH_CHANGED',
   noColor: 'NO_COLOR',
   forceColor: 'FORCE_COLOR',
   terminalColors: 'COLORFGBG',
