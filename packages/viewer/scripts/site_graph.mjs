@@ -16,7 +16,8 @@ const bundled = await build({
   target: ['es2022'],
   minify: true,
   sourcemap: false,
-  legalComments: 'none',
+  // Keeps any bundled library's licence notice in the published script.
+  legalComments: 'eof',
   logLevel: 'warning',
 });
 const script = `// Written by packages/viewer/scripts/site_graph.mjs from the viewer's own drawing code. Do not edit.\n${bundled.outputFiles[0]?.text ?? ''}`;
