@@ -49,7 +49,7 @@ command below is not found, run it as `mise exec -- pnpm …`, or
 
 - **Never run** `lilcaddie install`, `trust`, `approve` or `reject`. They are
   for a person at a terminal: when the build is done, tell the person to run
-  `node apps/cli/dist/lilcaddie.js install`, with Node 22.18 or newer on
+  `node apps/cli/dist/lilcaddie.js install --add-to-path`, with Node 22.18 or newer on
   their `PATH`.
 - **Do not run `mise run update`**, which pulls and rebuilds. The session you
   are in runs lilcaddie's MCP server and hooks from this clone's build, so

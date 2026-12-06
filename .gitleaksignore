@@ -1,0 +1,7 @@
+# Findings Gitleaks is told to pass over, one fingerprint to a line, each with its reason.
+# https://github.com/gitleaks/gitleaks#gitleaksignore
+
+# Build output, not in git: the bundled diagram library, minified. `keyCount,…` is read as an API key.
+packages/viewer/web/diagrams.js:generic-api-key:597
+# The same file, copied into the command line's build.
+apps/cli/dist/viewer/diagrams.js:generic-api-key:597

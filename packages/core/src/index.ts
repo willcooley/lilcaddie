@@ -27,6 +27,7 @@ export * from './engine/learning.js';
 export * from './engine/report.js';
 export * from './engine/retirement.js';
 export * from './engine/roles.js';
+export * from './engine/run_sessions.js';
 export * from './engine/track_record.js';
 export * from './engine/tuning.js';
 export * from './engine/wording.js';

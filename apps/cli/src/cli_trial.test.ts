@@ -70,6 +70,7 @@ function result(
     tail: 'the last thing it printed',
     kept: null,
     leftover: null,
+    stillAgreed: null,
     ...given,
   };
 }
@@ -285,6 +286,7 @@ describe('lilcaddie harness try', () => {
       printed: {untrusted: true, text: 'the harness said this'},
       kept: null,
       leftover: null,
+      stillAgreed: null,
     });
   });
 });
@@ -340,6 +342,18 @@ describe('trialLines', () => {
     // Assert
     expect(lines.at(-1)).toBe(
       'The trial repository could not be removed: delete /tmp/lilcaddie-trial-x.'
+    );
+  });
+
+  it('says which entry to remove when the trial repository is still agreed to', () => {
+    // Act
+    const lines = trialLines(
+      result('seen', {stillAgreed: '/tmp/lilcaddie-trial-x'})
+    );
+
+    // Assert
+    expect(lines.at(-1)).toBe(
+      'The trial repository is still agreed to, because the record of what you agreed to could not be changed: remove /tmp/lilcaddie-trial-x from trusted.json in your own lilcaddie directory.'
     );
   });
 

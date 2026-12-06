@@ -3,7 +3,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {LilCaddieError, isInside, resolveProgram} from '@lilcaddie/shared';
+import {
+  LilCaddieError,
+  isInside,
+  removeTree,
+  resolveProgram,
+} from '@lilcaddie/shared';
 
 import {
   SAFE_GIT_OPTIONS,
@@ -289,7 +294,14 @@ export function copyRepository(
     );
   }
   const included = includedPaths(root, options.include ?? []);
-  const uncommitted = changedWorktreeFiles(root)?.length ?? 0;
+  const changed = changedWorktreeFiles(root);
+  if (changed === null && options.changes === true) {
+    throw gitRefusal(
+      `git could not say which files in ${root} hold work that is not committed, so the copy cannot be sure to carry it.`,
+      'Check that `git status` works in the repository, then run this again. To leave uncommitted work behind on purpose, pass --committed-only.'
+    );
+  }
+  const uncommitted = changed?.length ?? 0;
   const identity = identityOptions(root);
   const parent = path.dirname(directory);
   fs.mkdirSync(parent, {recursive: true});
@@ -306,7 +318,7 @@ export function copyRepository(
     directory,
   ]);
   if (!cloned.ok) {
-    fs.rmSync(directory, {recursive: true, force: true});
+    removeTree(directory);
     throw gitRefusal(
       `git could not copy ${root}: ${cloned.err || 'it did not say why.'}`,
       'Check that git works in the repository, then run this again.'
@@ -343,7 +355,8 @@ export function copyRepository(
       identified: identity.length > 0,
     };
   } catch (error) {
-    fs.rmSync(directory, {recursive: true, force: true});
+    // What is left of the copy is removed if it can be; the error that stopped the copying is the one to report.
+    removeTree(directory);
     throw error;
   }
 }
@@ -455,7 +468,7 @@ function fetchBranch(
         ? Number(counted.out.trim())
         : 0,
     files: files.slice(0, MAX_FILES_NAMED),
-    more: files.length > MAX_FILES_NAMED,
+    more: named === null || files.length > MAX_FILES_NAMED,
   };
 }
 

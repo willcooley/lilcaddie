@@ -82,7 +82,7 @@ export function unsyncable(io: CliIo, root: string): string | null {
 }
 
 export const SYNC_AFTER_TRUST =
-  'Read them, run `lilcaddie trust`, then `lilcaddie sync` writes them out.';
+  'Read them, then run `lilcaddie trust`: it writes them out for the harnesses agents.toml names. Where there is no agents.toml, `lilcaddie sync` does that afterwards.';
 
 export function isHumanOnly(command: CommandBase): boolean {
   return command.signs === true || command.humanOnly === true;

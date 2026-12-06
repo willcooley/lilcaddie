@@ -473,6 +473,63 @@ describe('commands install', () => {
   });
 });
 
+describe('a repository nobody has agreed to yet', () => {
+  const asShipped = (...argv: string[]) =>
+    runIn(root, argv, undefined, undefined, undefined, false, true);
+  const skillsOut = (): string => path.join(root, '.claude', 'skills');
+
+  it('setup names `trust` first, and trust then writes the skills and commands out', async () => {
+    const setup = await asShipped('setup', '--project', '--harness', 'claude');
+    expect(setup.code).toBe(EXIT_OK);
+    expect(setup.out).toMatch(
+      /Next:\n {2}Before the rest, agree to what this repository’s loops and gates may run: .* trust/
+    );
+    expect(fs.existsSync(skillsOut())).toBe(false);
+
+    const agreed = await asShipped('trust');
+    expect(agreed.code).toBe(EXIT_OK);
+    expect(agreed.out).toMatch(
+      /\d+ skill\(s\) and \d+ command\(s\) of this repository written out for Claude Code/
+    );
+    expect(fs.readdirSync(skillsOut()).length).toBeGreaterThan(0);
+    expect((await asShipped('sync', '--check')).code).toBe(EXIT_OK);
+  });
+
+  it('setup does not send a person to `trust` once they have agreed', async () => {
+    await asShipped('setup', '--project', '--harness', 'claude');
+    await asShipped('trust');
+    const again = await asShipped('setup', '--project');
+    expect(again.code).toBe(EXIT_OK);
+    expect(again.out).not.toContain('Before the rest, agree');
+  });
+
+  it('trust writes nothing out where no agents.toml names a harness', async () => {
+    await asShipped('init');
+    const agreed = await asShipped('trust');
+    expect(agreed.code).toBe(EXIT_OK);
+    expect(agreed.out).not.toContain('written out');
+    expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.agents'))).toBe(false);
+  });
+
+  it('trust still agrees where a file of yours is in the way, and says what was not written', async () => {
+    await asShipped('setup', '--project', '--harness', 'claude');
+    const [skill = ''] = fs.readdirSync(
+      path.join(root, '.lilcaddie', 'skills')
+    );
+    write(`.claude/skills/${skill}/SKILL.md`, 'mine\n');
+
+    const agreed = await asShipped('trust');
+    expect(agreed.code).toBe(EXIT_OK);
+    expect(agreed.out).toContain('Agreed, for these files');
+    expect(agreed.out).toMatch(
+      /were not written out for the harnesses: sync would replace or remove 1 file/
+    );
+    expect(read(`.claude/skills/${skill}/SKILL.md`)).toBe('mine\n');
+    expect((await asShipped('advance')).err).not.toContain('lilcaddie trust');
+  });
+});
+
 describe('sync and agents.toml', () => {
   it('writes for the harnesses agents.toml names when none is asked for', async () => {
     writeProject();

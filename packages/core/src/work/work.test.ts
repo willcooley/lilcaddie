@@ -369,3 +369,40 @@ describe('starting work in a worktree of its own', () => {
     expect(engine.listWork()[0]).toMatchObject({status: 'open', ready: true});
   });
 });
+
+describe('releasing or closing work for the one who claimed it', () => {
+  it('is refused where someone else holds it now, and leaves their claim alone', () => {
+    const engine = engineAs('cli:chris');
+    const item = engine.addWork({goal: 'One piece'});
+    engine.claimWork(item.id, 'checkout-b', 30);
+
+    const released = refusal(() =>
+      engine.releaseWork(item.id, 'Mine to give back.', 'checkout-a')
+    );
+    const closed = refusal(() =>
+      engine.finishWork(item.id, {note: 'Mine to close.', by: 'checkout-a'})
+    );
+
+    expect(isLilCaddieError(released, 'E_LEASED')).toBe(true);
+    expect(isLilCaddieError(closed, 'E_LEASED')).toBe(true);
+    expect(engine.listWork({show: 'all'})[0]).toMatchObject({
+      status: 'claimed',
+      claimedBy: 'checkout-b',
+    });
+    expect(kinds()).toEqual(['work.added', 'work.claimed']);
+  });
+
+  it('is done for its holder, and for anyone where nobody is named', () => {
+    const engine = engineAs('cli:chris');
+    const first = engine.addWork({goal: 'One piece'});
+    const second = engine.addWork({goal: 'Another'});
+    engine.claimWork(first.id, 'checkout-a', 30);
+    engine.claimWork(second.id, 'checkout-b', 30);
+
+    const released = engine.releaseWork(first.id, undefined, 'checkout-a');
+    const closed = engine.finishWork(second.id, {note: 'By a person.'});
+
+    expect(released).toMatchObject({status: 'open', claimedBy: null});
+    expect(closed).toMatchObject({status: 'done'});
+  });
+});

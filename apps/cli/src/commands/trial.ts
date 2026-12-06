@@ -57,6 +57,11 @@ export function trialLines(result: TrialResult): string[] {
       : [
           `The trial repository could not be removed: delete ${result.leftover}.`,
         ]),
+    ...(result.stillAgreed === null
+      ? []
+      : [
+          `The trial repository is still agreed to, because the record of what you agreed to could not be changed: remove ${result.stillAgreed} from trusted.json in your own lilcaddie directory.`,
+        ]),
   ];
 }
 
@@ -97,6 +102,7 @@ export const TRIAL_COMMANDS: Readonly<Record<string, Command>> = {
           printed: agentText(result.tail),
           kept: result.kept,
           leftover: result.leftover,
+          stillAgreed: result.stillAgreed,
         });
       } else {
         for (const line of trialLines(result)) io.out(line);

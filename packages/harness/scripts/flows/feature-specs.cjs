@@ -1,6 +1,17 @@
 const P = require('./practices.cjs');
 const F = 'docs/features/<slug>';
 const SPECS = {};
+const CLARIFY_CATEGORIES = [
+  'Behaviour in scope',
+  'Terms and data',
+  'What a person sees',
+  'Limits of speed, size and load',
+  'Failure cases',
+  'Who may do it',
+  'Other systems it meets',
+  'How done is recognised',
+];
+const CLARIFY_LIMIT = 'three';
 function skill(id, description, spec) {
   SPECS[id] = {description, spec};
 }
@@ -86,6 +97,11 @@ What this will not do.
 ## Assumptions
 Defaults you chose where the idea was silent. "None" if there are none.
 
+## Clarifications
+${CLARIFY_CATEGORIES.map(name => `- ${name}: clear`).join('\n')}
+
+Nothing needed asking.
+
 ## Open questions
 None.
 `,
@@ -94,7 +110,9 @@ None.
       'Write one acceptance criterion for each behaviour in the idea. Number them §AC-1§, §AC-2§, §AC-3§, … with no gaps.',
       'Add a criterion for each failure case: empty input, missing input, not allowed, too large, wrong type.',
       'Write Non-goals from the idea\'s "Out of scope".',
-      'For every point the idea leaves open, follow "When you do not know" below.',
+      'CLARIFY. Read your draft once for each line under "Clarifications" in the template, looking only for what is unclear about that one thing: a criterion two people would test differently, a missing case, one word used for two things, a choice the idea did not make.',
+      'For every unclear point, follow "When you do not know" below. Then write "Clarifications": one line for each category with exactly one word, §clear§ if you found nothing, §assumed§ if you took a default, §asked§ if you asked about it.',
+      'If you asked nothing, write "Nothing needed asking." under the category lines. A specification with nothing unclear is a good result, not a missed step.',
       'Call §output_set§ with key §has_ui§: the boolean §true§ if a person will see any change on a screen, otherwise the boolean §false§. Pass a boolean, not the text "true".',
       'Call §loop_advance§.',
     ],
@@ -110,20 +128,27 @@ None.
       'You MUST NOT renumber a criterion once written. Later documents refer to it by id.',
       'You MUST NOT write a criterion that cannot be tested, such as "the code is clean" or "it is fast".',
       'You MUST NOT leave a §[NEEDS CLARIFICATION§ marker in the file.',
-      'You MUST NOT use more than three §[NEEDS CLARIFICATION: …]§ markers at any time.',
+      `You MUST NOT ask more than ${CLARIFY_LIMIT} questions in this phase, because each one stops the person's work. Where you found more points than that, ask about the ${CLARIFY_LIMIT} that most change scope, security, privacy or what a person sees, and record each of the others under "Assumptions" with the default you took, marked as not confirmed.`,
+      'You MUST NOT ask a second question before the first is answered.',
+      'You MUST NOT renumber a criterion when an answer adds one: give it the next unused id.',
     ],
     stop: [
-      'A choice changes scope, security, privacy or what the user sees, AND no safe default exists. Mark it §[NEEDS CLARIFICATION: the question]§, ask the user that exact question with two or three concrete options, and wait.',
+      'A person is here to answer, AND a choice changes scope, security, privacy or what a person sees, AND no safe default exists. Ask as "How to ask" below says, and wait for the answer.',
     ],
     done: [
       `§${F}/spec.md§ exists.`,
       'It has the sections "Summary", "Acceptance criteria", "Non-goals", "Open questions", and none is empty.',
       'It contains at least one id of the form §AC-<number>§.',
       'It does not contain the text §NEEDS CLARIFICATION§.',
+      'It has a "Clarifications" section in which every one of the eight categories has a line with the word §clear§, §asked§ or §assumed§.',
+      'Every line there that begins §- Q§ carries §Answer:§ with an answer after it.',
+      'If no line there begins §- Q§, the section says "Nothing needed asking."',
       'The §has_ui§ output is set to a boolean.',
     ],
     handoff:
-      'The plan, the tests and the final audit MUST each mention every §AC-§ id in this file. A gate compares them.\n\n### When you do not know\n\n- If a reasonable default exists: take it, and write it under "Assumptions".\n- If no safe default exists: follow section 6. Do not guess.',
+      'The plan, the tests and the final audit MUST each mention every §AC-§ id in this file. A gate compares them.\n\n### When you do not know\n\n- Where a point has a reasonable default, do not ask about it: take the default, and write it under "Assumptions". A question the person could answer with "whatever is usual" costs them more than it saves.\n- Where no safe default exists and a person is here: ask, as "How to ask" says.\n- Where no safe default exists and nobody is here to answer (you were told so when you were started): do not wait for a person. Write the question under "Clarifications" with the answer you would recommend, marked "not confirmed by a person", apply that answer, and carry on. The person reads the record later and can correct it.\n\n### How to ask\n\n- Ask at most ' +
+      CLARIFY_LIMIT +
+      ' questions.\n- Ask one question at a time, and wait for its answer before asking the next: an answer often settles the next question.\n- Offer two or three concrete answers, each with a letter, so that a reply of one letter is enough.\n- Say which answer you recommend, and why, in one sentence.\n- A reply of a letter, or of "recommended", is an answer.\n\n### How to record an answer\n\n- Write one line under "Clarifications" holding the question, the answer and the date, in this form: §- Q (2026-01-31): the question? A: first answer. B: second answer. → Answer: B, second answer. Criteria: AC-4, AC-9.§\n- After §Criteria:§ give the id of each acceptance criterion the answer added or changed, so a reader can see what the answer did.\n- Apply the answer to the criteria at once. A criterion it adds takes the next unused id; no existing id changes.\n- If no question was asked, write "Nothing needed asking." instead.',
   }
 );
 
@@ -903,4 +928,4 @@ skill(
   }
 );
 
-module.exports = {SPECS, F};
+module.exports = {SPECS, F, CLARIFY_CATEGORIES};

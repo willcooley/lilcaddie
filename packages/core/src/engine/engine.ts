@@ -138,6 +138,7 @@ import {
   type DecisionRow,
   type RunRow,
 } from '../store/schema.js';
+import type {Tx} from '../store/store.js';
 import {
   NO_INVARIANTS,
   assertHuman,
@@ -165,6 +166,12 @@ import {
   type GateEvaluation,
   type LatestGateResult,
 } from './history.js';
+import {
+  joinLiveRun,
+  runSessionStanding,
+  type RunSessionInput,
+  type RunSessionStanding,
+} from './run_sessions.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
 import {
   NO_TRACK_RECORD,
@@ -423,7 +430,7 @@ export class Engine {
     return verifyClaims(this.ctx, range);
   }
 
-  importBundle(bundle: RunBundle): BundleVerdict {
+  private heldBundle(bundle: RunBundle): BundleVerdict {
     const verdict = this.verifyBundle(bundle);
     if (!verdict.ok) {
       throw new LilCaddieError(
@@ -434,25 +441,40 @@ export class Engine {
         }
       );
     }
-    this.ctx.store.write(tx =>
-      emit(this.ctx, tx, 'run.imported', {
-        run: bundle.run.id,
-        loop: bundle.run.loop,
-        loopHash: bundle.run.loopHash,
-        status: bundle.run.status,
-        completed: verdict.completed,
-        events: verdict.events,
-        signed: verdict.signed,
-        unsigned: verdict.unsigned,
-        head: bundle.head,
-        digest: verdict.digest,
-      })
-    );
     return verdict;
   }
 
-  finishWorkOnBundle(id: WorkId, bundle: RunBundle, note?: string): WorkItem {
-    const verdict = this.importBundle(bundle);
+  private noteImport(tx: Tx, bundle: RunBundle, verdict: BundleVerdict): void {
+    emit(this.ctx, tx, 'run.imported', {
+      run: bundle.run.id,
+      loop: bundle.run.loop,
+      loopHash: bundle.run.loopHash,
+      status: bundle.run.status,
+      completed: verdict.completed,
+      events: verdict.events,
+      signed: verdict.signed,
+      unsigned: verdict.unsigned,
+      head: bundle.head,
+      digest: verdict.digest,
+    });
+  }
+
+  importBundle(bundle: RunBundle): BundleVerdict {
+    const verdict = this.heldBundle(bundle);
+    this.ctx.store.write(tx => {
+      this.noteImport(tx, bundle, verdict);
+    });
+    return verdict;
+  }
+
+  /** Takes a bundle in and closes the work on it, as one change: a bundle that does not close the work is not taken in. */
+  finishWorkOnBundle(
+    id: WorkId,
+    bundle: RunBundle,
+    note?: string,
+    by?: string
+  ): WorkItem {
+    const verdict = this.heldBundle(bundle);
     if (!verdict.completed) {
       throw new LilCaddieError(
         `Run ${bundle.run.id} is ${bundle.run.status} in that bundle, not completed: it has not done the work.`,
@@ -466,10 +488,12 @@ export class Engine {
       assertHuman('mark work done on a bundle that no enrolled person signed');
     }
     return this.ctx.store.write(tx => {
+      this.noteImport(tx, bundle, verdict);
       closeWork(tx, id, {
         actor: this.ctx.actor,
         outcome: 'done',
         note: `${note === undefined ? '' : `${note} `}On run ${bundle.run.id}, bundle ${verdict.digest.slice(0, 16)}.`,
+        by,
       });
       return getWork(tx, id);
     });
@@ -543,6 +567,15 @@ export class Engine {
     return claimRoom(this.ctx.store.db, this.ctx.maxClaimed);
   }
 
+  /** How a harness session stands to a run: whether it, others or nobody has worked on it. */
+  runSessionStanding(runId: RunId, session: string): RunSessionStanding {
+    return runSessionStanding(this.ctx.store.db, runId, session);
+  }
+
+  joinLiveRun(input: RunSessionInput): RunId | null {
+    return this.ctx.store.write(tx => joinLiveRun(tx, input, this.ctx.actor));
+  }
+
   checkoutHolder(): CheckoutClaim | null {
     return checkoutHolder(this.ctx.store.db);
   }
@@ -613,16 +646,16 @@ export class Engine {
     return countWouldRefusalsSince(this.ctx.store.db, since);
   }
 
-  releaseWork(id: WorkId, note?: string): WorkItem {
+  releaseWork(id: WorkId, note?: string, by?: string): WorkItem {
     return this.ctx.store.write(tx => {
-      releaseWork(tx, id, {actor: this.ctx.actor, note});
+      releaseWork(tx, id, {actor: this.ctx.actor, note, by});
       return getWork(tx, id);
     });
   }
 
   finishWork(
     id: WorkId,
-    options: {runId?: RunId; note?: string} = {}
+    options: {runId?: RunId; note?: string; by?: string} = {}
   ): WorkItem {
     if (options.runId === undefined)
       assertHuman('mark work done without a run');
@@ -632,6 +665,7 @@ export class Engine {
         outcome: 'done',
         runId: options.runId,
         note: options.note,
+        by: options.by,
       });
       return getWork(tx, id);
     });

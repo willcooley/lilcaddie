@@ -38,7 +38,7 @@ export function findProjectRoot(start: string): string {
     `No ${PROJECT_DIR} directory found at or above ${path.resolve(override ?? start)}.`,
     {
       code: 'E_NOT_INITIALIZED',
-      hint: `Run \`lilcaddie init\` at the repository root. Create ${PROJECT_DIR}/loops/<name>.json there to write one by hand; a minimal loop is { "name": "bugfix", "phases": [{ "id": "fix", "gates": [{ "type": "command", "run": "npm test" }] }] }.`,
+      hint: `Run \`lilcaddie setup\` at the repository root: it creates ${PROJECT_DIR}/ and connects your harnesses (\`lilcaddie init\` creates ${PROJECT_DIR}/ alone). Create ${PROJECT_DIR}/loops/<name>.json there to write one by hand; a minimal loop is { "name": "bugfix", "phases": [{ "id": "fix", "gates": [{ "type": "command", "run": "npm test" }] }] }.`,
     }
   );
 }

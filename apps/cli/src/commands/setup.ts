@@ -417,6 +417,11 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
 
       io.out('');
       io.out('Next:');
+      if (unread !== null) {
+        io.out(
+          `  Before the rest, agree to what this repository’s loops and gates may run: ${self.cli} trust  (a person runs it, not an agent; it also writes the skills and commands out, so the commands below exist in your harness)`
+        );
+      }
       const onboard = onboardHint(context, self.cli);
       if (onboard !== null) io.out(onboard);
       io.out(`  ${self.cli} start example --goal "Try lilcaddie"`);

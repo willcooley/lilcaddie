@@ -856,3 +856,23 @@ describe('the work queue, through the tools', () => {
     expect(lines.filter(line => line.startsWith('- ['))).toHaveLength(1);
   });
 });
+
+describe('advancing inside a round a driver started', () => {
+  it('starts no next loop when the run completes: the driver takes one run to its end', async () => {
+    await call('loop_route');
+    await call('output_set', {key: 'kind', value: 'bug'});
+    vi.stubEnv(ENV.driver, '1');
+    let finished: Called;
+    try {
+      finished = await call('loop_advance');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(finished.text).toMatch(/^completed:/);
+    expect(finished.text).not.toMatch(/orchestrator:/);
+    expect((await call('loop_status')).text).not.toContain(
+      'Write a failing test that reproduces'
+    );
+  });
+});

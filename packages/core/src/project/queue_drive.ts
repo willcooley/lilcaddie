@@ -2,6 +2,7 @@ import {
   LilCaddieError,
   errorChain,
   firstLine,
+  isLilCaddieError,
   type RunId,
   type WorkId,
 } from '@lilcaddie/shared';
@@ -17,6 +18,9 @@ export const MAX_QUEUE_AT_ONCE = 4;
 const MAX_LOOKED_AT = 100;
 const MAX_QUEUE_BRANCHES = 9;
 const MAX_PROBLEM_CHARS = 300;
+const HOUR_MS = 3_600_000;
+/** A claim lasts a day and is taken again this often, so that a piece driven for longer than a day stays held. */
+export const DEFAULT_RENEW_EVERY_MS = 6 * HOUR_MS;
 
 export interface QueuePiece {
   readonly id: WorkId;
@@ -30,6 +34,7 @@ export const QUEUE_OUTCOMES = [
   'given-back',
   'no-loop',
   'no-room',
+  'problem',
   'taken',
   'waits',
 ] as const;
@@ -40,6 +45,8 @@ export interface QueueResult {
   readonly goal: string;
   readonly outcome: QueueOutcome;
   readonly branch: string | null;
+  /** What went wrong, where the piece could not be taken or its record of the driving could not be written. */
+  readonly problem?: string | undefined;
 }
 
 export interface QueueDriven {
@@ -63,6 +70,10 @@ export interface QueueDriveOptions {
   readonly hasBranch?: ((branch: string) => boolean) | undefined;
   readonly onTake?: ((piece: QueuePiece) => void) | undefined;
   readonly onResult?: ((result: QueueResult) => void) | undefined;
+  /** Whether to take no more pieces: asked before each is taken. Pieces already being driven are finished. */
+  readonly stopped?: (() => boolean) | undefined;
+  /** How often the claim on a piece being driven is taken again. */
+  readonly renewEveryMs?: number | undefined;
 }
 
 export interface QueueDrive {
@@ -98,15 +109,26 @@ export function queueAtOnce(atOnce: number | undefined): number {
 export function queueBranch(
   id: WorkId,
   taken: (branch: string) => boolean = () => false
-): string {
+): string | null {
   const first = `sandbox/${id}`;
   if (!taken(first)) return first;
   for (let beside = 2; beside <= MAX_QUEUE_BRANCHES; beside++) {
     const name = `${first}-${beside}`;
     if (!taken(name)) return name;
   }
-  return first;
+  return null;
 }
+
+/** Whether a claim was refused because someone else holds the work, or took it at the same moment. */
+function heldByAnother(error: unknown): boolean {
+  return (
+    isLilCaddieError(error) &&
+    (error.code === 'E_LEASED' || error.code === 'E_CONCURRENT')
+  );
+}
+
+const told = (error: unknown): string =>
+  firstLine(errorChain(error), MAX_PROBLEM_CHARS);
 
 export async function driveQueue(
   options: QueueDriveOptions
@@ -131,6 +153,7 @@ export async function driveQueue(
   let looked = 0;
   const take = (others: boolean): QueuePiece | null => {
     while (looked < MAX_LOOKED_AT && driven < pieces) {
+      if (options.stopped?.() === true) return null;
       const item = ready()[0];
       if (item === undefined) return null;
       const room = withEngine(engine => engine.claimRoom());
@@ -150,21 +173,37 @@ export async function driveQueue(
         tell({id: item.id, goal: item.goal, outcome: 'no-loop', branch: null});
         continue;
       }
+      const branch = queueBranch(item.id, options.hasBranch);
+      if (branch === null) {
+        tell({
+          id: item.id,
+          goal: item.goal,
+          outcome: 'problem',
+          branch: null,
+          problem: `The branches sandbox/${item.id} to sandbox/${item.id}-${MAX_QUEUE_BRANCHES} all exist, so there is no name left for its work. Merge or delete the ones that are finished with.`,
+        });
+        continue;
+      }
       try {
         withEngine(engine =>
           engine.claimWork(item.id, options.by, MAX_CLAIM_MINUTES)
         );
-      } catch {
-        tell({id: item.id, goal: item.goal, outcome: 'taken', branch: null});
+      } catch (error) {
+        tell(
+          heldByAnother(error)
+            ? {id: item.id, goal: item.goal, outcome: 'taken', branch: null}
+            : {
+                id: item.id,
+                goal: item.goal,
+                outcome: 'problem',
+                branch: null,
+                problem: told(error),
+              }
+        );
         continue;
       }
       driven += 1;
-      const piece: QueuePiece = {
-        id: item.id,
-        goal: item.goal,
-        loop,
-        branch: queueBranch(item.id, options.hasBranch),
-      };
+      const piece: QueuePiece = {id: item.id, goal: item.goal, loop, branch};
       options.onTake?.(piece);
       return piece;
     }
@@ -178,41 +217,85 @@ export async function driveQueue(
     try {
       withEngine(engine =>
         bundle === null
-          ? engine.finishWork(piece.id, {note})
-          : engine.finishWorkOnBundle(piece.id, bundle, note)
+          ? engine.finishWork(piece.id, {note, by: options.by})
+          : engine.finishWorkOnBundle(piece.id, bundle, note, options.by)
       );
     } catch (error) {
       if (bundle === null) throw error;
-      return firstLine(errorChain(error), MAX_PROBLEM_CHARS);
+      return `Its run’s record was not taken as proof that it completed: ${told(error)}`;
     }
     completed.add(piece.id);
     return null;
   };
 
+  const givenBack = (
+    piece: QueuePiece,
+    driving: QueueDriven,
+    refused: string | null,
+    problem: string | null
+  ): string => {
+    if (refused !== null) {
+      return `Driven from the queue in the sandbox. ${refused} What it left is on the branch ${piece.branch}.`;
+    }
+    if (problem !== null) return `Its driving could not be started: ${problem}`;
+    return typeof driving.kept === 'string'
+      ? `Driven from the queue in the sandbox, and its run ${driving.kept} stopped and waits for a person, on a record of its own. It is not taken again until that run is answered or ended: lilcaddie status --kept ${driving.kept}. What it left is on the branch ${piece.branch}.`
+      : `Driven from the queue in the sandbox, and its run did not complete. What it left is on the branch ${piece.branch}, if it committed anything.`;
+  };
+
+  const renewEveryMs = options.renewEveryMs ?? DEFAULT_RENEW_EVERY_MS;
+  const keepClaimed = (piece: QueuePiece): NodeJS.Timeout => {
+    const timer = setInterval(() => {
+      try {
+        withEngine(engine =>
+          engine.claimWork(piece.id, options.by, MAX_CLAIM_MINUTES)
+        );
+      } catch {
+        // The claim could not be taken again. The driving goes on; if someone else holds the piece by its end, marking it done is refused and the result says so.
+      }
+    }, renewEveryMs);
+    timer.unref();
+    return timer;
+  };
+
   const driveOne = async (piece: QueuePiece): Promise<void> => {
     let driving: QueueDriven = {completed: false, bundle: null};
     let problem: string | null = null;
+    const renewing = keepClaimed(piece);
     try {
       driving = await options.drive(piece);
     } catch (error) {
-      problem = firstLine(errorChain(error), MAX_PROBLEM_CHARS);
+      problem = told(error);
+    } finally {
+      clearInterval(renewing);
     }
-    const refused = finish(piece, driving);
+    // A piece that completed with no record to show, and could not be marked done, ends the driving: but only once it is given back and told.
+    let fault: {readonly error: unknown} | null = null;
+    let refused: string | null = null;
+    try {
+      refused = finish(piece, driving);
+    } catch (error) {
+      fault = {error};
+      refused = `Its run completed, and it could not be marked done: ${told(error)}`;
+    }
     const done = completed.has(piece.id);
+    let unrecorded: string | null = null;
     if (!done) {
-      withEngine(engine =>
-        engine.releaseWork(
-          piece.id,
-          refused !== null
-            ? `Driven from the queue in the sandbox, and its run’s record was not taken as proof that it completed: ${refused} What it left is on the branch ${piece.branch}.`
-            : problem === null
-              ? typeof driving.kept === 'string'
-                ? `Driven from the queue in the sandbox, and its run ${driving.kept} stopped and waits for a person, on a record of its own. It is not taken again until that run is answered or ended: lilcaddie status --kept ${driving.kept}. What it left is on the branch ${piece.branch}.`
-                : `Driven from the queue in the sandbox, and its run did not complete. What it left is on the branch ${piece.branch}, if it committed anything.`
-              : `Its driving could not be started: ${problem}`
-        )
-      );
+      try {
+        withEngine(engine =>
+          engine.releaseWork(
+            piece.id,
+            givenBack(piece, driving, refused, problem),
+            options.by
+          )
+        );
+      } catch (error) {
+        unrecorded = `Its claim could not be given back, and runs out by itself: ${told(error)}`;
+      }
     }
+    const wrong =
+      [refused, problem, unrecorded].filter(part => part !== null).join(' ') ||
+      null;
     tell({
       id: piece.id,
       goal: piece.goal,
@@ -222,7 +305,9 @@ export async function driveQueue(
           ? 'waits'
           : 'given-back',
       branch: piece.branch,
+      ...(wrong === null ? {} : {problem: wrong}),
     });
+    if (fault !== null) throw fault.error;
   };
 
   const flying = new Set<Promise<void>>();

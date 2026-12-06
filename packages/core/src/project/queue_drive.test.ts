@@ -439,3 +439,141 @@ describe('the branch of a piece driven again', () => {
     expect(statusOf(id)?.note).toContain(`sandbox/${id}-2`);
   });
 });
+
+const claimsOf = (id: ReturnType<typeof add>): number =>
+  withEngine(engine =>
+    engine.queryLedger({kind: 'work.claimed'})
+  ).events.filter(event => JSON.stringify(event.payload).includes(id)).length;
+
+describe('a piece someone else came to hold while it was driven', () => {
+  const handedOn = (id: ReturnType<typeof add>): void => {
+    withEngine(engine => {
+      engine.releaseWork(id, 'Released by a person.');
+      engine.claimWork(id, 'someone else', 30);
+    });
+  };
+
+  it('is left with them when its run did not complete: the driving ends well and says the claim was not given back', async () => {
+    const id = add('Fix the retry test', {loop: 'quick'});
+
+    const {result} = await drive(() => {
+      handedOn(id);
+      return false;
+    });
+
+    expect(result.results).toHaveLength(1);
+    expect(result.results[0]).toMatchObject({outcome: 'given-back'});
+    expect(result.results[0]?.problem).toMatch(
+      /could not be given back.*held by someone else/s
+    );
+    expect(statusOf(id)).toMatchObject({
+      status: 'claimed',
+      claimedBy: 'someone else',
+    });
+  });
+
+  it('is not marked done on its bundle, and the bundle is not taken in', async () => {
+    const id = add('Fix the retry test', {loop: 'quick'});
+    const bundle = await bundleOfARun(true);
+
+    const {result} = await drive(() => {
+      handedOn(id);
+      return {completed: true, bundle};
+    });
+
+    expect(result.results[0]).toMatchObject({outcome: 'given-back'});
+    expect(result.results[0]?.problem).toMatch(/not taken as proof.*held by/s);
+    expect(statusOf(id)).toMatchObject({
+      status: 'claimed',
+      claimedBy: 'someone else',
+    });
+    expect(
+      withEngine(engine => engine.queryLedger({kind: 'run.imported'})).events
+    ).toHaveLength(0);
+  });
+});
+
+describe('a piece that could not be taken', () => {
+  it('is told as a problem with the reason, not as held by someone else', async () => {
+    const id = add('Fix the retry test', {loop: 'quick'});
+    const told: QueueResult[] = [];
+
+    const result = await driveQueue({
+      by: '   ',
+      withEngine,
+      drive: () => Promise.resolve({completed: true, bundle: null}),
+      onResult: one => told.push(one),
+    });
+
+    expect(told).toEqual(result.results);
+    expect(told[0]).toMatchObject({id, outcome: 'problem', branch: null});
+    expect(told[0]?.problem).toMatch(/A claim says who holds the work/);
+    expect(statusOf(id)).toMatchObject({status: 'open'});
+  });
+
+  it('is left unclaimed where every branch name for it is used already', async () => {
+    const id = add('Fix the retry test', {loop: 'quick'});
+    const taken: QueuePiece[] = [];
+
+    const result = await driveQueue({
+      by: 'the driver',
+      withEngine,
+      hasBranch: () => true,
+      drive: piece => {
+        taken.push(piece);
+        return Promise.resolve({completed: true, bundle: null});
+      },
+    });
+
+    expect(queueBranch(id, () => true)).toBeNull();
+    expect(taken).toEqual([]);
+    expect(result.results[0]).toMatchObject({id, outcome: 'problem'});
+    expect(result.results[0]?.problem).toMatch(/no name left for its work/);
+    expect(statusOf(id)).toMatchObject({status: 'open', claimedBy: null});
+  });
+});
+
+describe('the claim on a piece being driven', () => {
+  it('is taken again while the driving goes on, and no more once it has ended', async () => {
+    const id = add('Fix the retry test', {loop: 'quick'});
+
+    await driveQueue({
+      by: 'the driver',
+      withEngine,
+      renewEveryMs: 20,
+      drive: async () => {
+        await new Promise(resolve => setTimeout(resolve, 150));
+        return {completed: true, bundle: null};
+      },
+    });
+    const renewed = claimsOf(id);
+    await new Promise(resolve => setTimeout(resolve, 80));
+
+    expect(renewed).toBeGreaterThan(1);
+    expect(claimsOf(id)).toBe(renewed);
+    expect(statusOf(id)).toMatchObject({status: 'done'});
+  });
+});
+
+describe('a queue told to stop', () => {
+  it('takes no more pieces, and finishes the one being driven', async () => {
+    const first = add('One', {loop: 'quick'});
+    const second = add('Two', {loop: 'quick'});
+    let stopped = false;
+
+    const result = await driveQueue({
+      by: 'the driver',
+      withEngine,
+      stopped: () => stopped,
+      drive: () => {
+        stopped = true;
+        return Promise.resolve({completed: true, bundle: null});
+      },
+    });
+
+    expect(result.results.map(one => one.id)).toEqual([first]);
+    expect(statusOf(first)).toMatchObject({status: 'done'});
+    expect(statusOf(second)).toMatchObject({status: 'open'});
+    expect(result.left).toBe(1);
+  });
+});

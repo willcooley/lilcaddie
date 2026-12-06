@@ -61,6 +61,7 @@ describe('openStore', () => {
       'outputs',
       'memories',
       'work_items',
+      'run_sessions',
       'artifacts',
       'activity',
       'indexed_files',

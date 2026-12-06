@@ -524,14 +524,9 @@ export async function driveRun(
     output = ran.output.slice(-MAX_OUTPUT_CHARS);
     const ending = roundEnding(ran, quiet.signal.aborted);
     const worked = ending === 'worked';
-    if (worked) {
-      status = await judgeRun(
-        engine,
-        run.id,
-        startedOn,
-        agent.name ?? undefined
-      );
-    }
+    status = worked
+      ? await judgeRun(engine, run.id, startedOn, agent.name ?? undefined)
+      : engine.getRun(run.id).status;
     options.onRound?.({
       round: done,
       agent: agent.name,
@@ -546,6 +541,7 @@ export async function driveRun(
       continue;
     }
     failures.push({round: done, agent: agent.name, ending});
+    if (status !== 'active') break;
     const count = (inARow.get(agent) ?? 0) + 1;
     inARow.set(agent, count);
     if (ending === 'not-started' || count > recovery.retries) {

@@ -1,0 +1,73 @@
+name: release
+
+# Publishes the `lilcaddie` package (apps/cli) to npm.
+#
+# To release: set the version in apps/cli/package.json, bring it to main
+# through develop as usual, then push a branch named release/v<version> cut
+# from main. This workflow refuses a branch whose name does not match the
+# version, or whose commit is not on main.
+#
+# No npm token is stored. npm trusts this workflow by name (trusted
+# publishing, OIDC): on npmjs.com, under the package's settings, the trusted
+# publisher is this repository and the file name `release.yml`. Renaming this
+# file breaks that until the publisher is set again.
+
+on:
+  push:
+    branches: ['release/v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish lilcaddie to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Lets the job ask GitHub for the short-lived identity npm checks.
+      id-token: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          # The whole history, to tell whether this commit is on main.
+          fetch-depth: 0
+      - name: The branch is named for the version, and its commit is on main
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./apps/cli/package.json').version")"
+          if [ "$BRANCH" != "release/v$version" ]; then
+            echo "::error::apps/cli/package.json is at version $version, so the branch must be release/v$version. This one is $BRANCH."
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "::error::$BRANCH is not on main. Cut the release branch from main, with nothing added."
+            exit 1
+          fi
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          # Trusted publishing needs npm 11.5.1 or later, which Node 24 has.
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          # Nothing from an earlier run goes into what is published.
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      # What ci.yml runs, so that nothing is published that it would refuse.
+      - run: pnpm exec turbo run build typecheck lint
+      - run: pnpm exec turbo run test --concurrency=1 -- --maxWorkers=1
+      # pnpm writes the tarball, turning `catalog:` and `workspace:` into
+      # versions; npm sends it, because npm is what speaks to the registry
+      # with the job's identity.
+      - name: Pack
+        working-directory: apps/cli
+        run: pnpm pack --pack-destination "$RUNNER_TEMP/release"
+      - name: Publish
+        run: npm publish "$RUNNER_TEMP"/release/lilcaddie-*.tgz --access public

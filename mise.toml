@@ -26,7 +26,7 @@ run = [
   # A whole small loop in a temporary folder: it opens a real store, so it
   # fails where the SQLite driver cannot load.
   "node apps/cli/dist/lilcaddie.js demo",
-  "echo Built. A person, not an agent, runs the next step at a terminal: node apps/cli/dist/lilcaddie.js install",
+  "echo Built. A person, not an agent, runs the next step at a terminal: node apps/cli/dist/lilcaddie.js install --add-to-path",
 ]
 
 [tasks.update]

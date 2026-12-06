@@ -1,6 +1,9 @@
 import {
   LilCaddieError,
+  errorChain,
+  firstLine,
   isIdOf,
+  isLilCaddieError,
   oneLine,
   parseId,
   type DecisionId,
@@ -26,6 +29,7 @@ import {
   type DecisionRow,
   type Engine,
 } from '@lilcaddie/core';
+import {readAgentsToml, syncHarnesses} from '@lilcaddie/harness';
 import {
   EXIT_OK,
   UsageError,
@@ -36,6 +40,9 @@ import {
   type CliIo,
   type Command,
 } from '../command.js';
+import {HARNESS_NAME} from './wiring.js';
+
+const MAX_NOT_WRITTEN_CHARS = 300;
 
 function sayIfStillEscalated(io: CliIo, engine: Engine): void {
   const {run, pendingDecisions} = engine.status();
@@ -160,11 +167,28 @@ async function choosePassphrase(
   return first;
 }
 
+/** Once a person has agreed: writes the repository’s skills and commands out for the harnesses agents.toml names, and says so. */
+export function writeOutAgreed(root: string): string | null {
+  try {
+    const harnesses = readAgentsToml(root).harnesses;
+    if (harnesses === null) return null;
+    const names = harnesses.map(harness => HARNESS_NAME[harness]).join(', ');
+    const synced = syncHarnesses(root, {harnesses});
+    if (synced.entries.length === 0) return null;
+    return synced.applied
+      ? `✓ ${synced.skills.length} skill(s) and ${synced.commands.length} command(s) of this repository written out for ${names}.`
+      : `✓ This repository’s skills and commands are already written out for ${names}.`;
+  } catch (error) {
+    if (!isLilCaddieError(error)) throw error;
+    return `· This repository’s skills and commands were not written out for the harnesses: ${firstLine(errorChain(error), MAX_NOT_WRITTEN_CHARS)} Once that is put right, \`lilcaddie sync\` writes them out.`;
+  }
+}
+
 export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   trust: {
     usage: 'lilcaddie trust',
     summary:
-      'Human only. Agree to run what this repository defines: its loops name commands, and its gates are code.',
+      'Human only. Agree to run what this repository defines: its loops name commands, and its gates are code. Then writes its skills and commands out for the harnesses agents.toml names, as `lilcaddie sync` does.',
     needs: 'nothing',
     humanOnly: true,
     run: ({io}) => {
@@ -187,6 +211,8 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
         'Agreed, for these files as they are now: lilcaddie will run them for you and for an agent working here. Read them if you have not; this is the same decision as running a script someone sent you. A change to any of them is asked about again.'
       );
       io.out(`Files: ${definitions.files.join(', ')}`);
+      const written = writeOutAgreed(root);
+      if (written !== null) io.out(written);
       return EXIT_OK;
     },
   },

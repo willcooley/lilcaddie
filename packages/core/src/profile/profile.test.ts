@@ -299,6 +299,23 @@ describe('the application context', () => {
     ]);
   });
 
+  it('counts the application’s own code, leaving out what lilcaddie keeps in .lilcaddie', async () => {
+    writeFixture(root, 'package.json', {name: 'acme'});
+    writeFixture(root, 'src/index.ts', 'export function open() {}\n');
+    writeFixture(
+      root,
+      '.lilcaddie/gates/coverage.mjs',
+      'export function check() {}\n'
+    );
+
+    await engine.refreshCodeMap();
+
+    expect(engine.codeMapStats().files).toBe(2);
+    expect(engine.appContext()?.languages).toEqual([
+      {language: 'typescript', files: 1, unparsed: 0},
+    ]);
+  });
+
   it('says the notes are missing, then current, then stale once the packages change', async () => {
     at('2026-01-01T00:00:00.000Z');
     writeFixture(root, 'package.json', {name: 'acme'});

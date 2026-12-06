@@ -729,6 +729,17 @@ against a real CLI. Three points are known to be uncertain:
 - **The stop hook cannot hold an agent forever.** Each refusal spends the
   run's attempt and iteration budget; when it is spent the run escalates and
   the agent is released.
+- **The stop hook judges a run only for a session that works on it.** A
+  session joins a run when it calls one of lilcaddie's tools that change the
+  run or have it judged (`loop_start`, `loop_advance`, `evidence_add`,
+  `output_set` and the like), or the command line's equivalents from a shell:
+  the post-tool hook writes one `run.session-joined` event and one row in
+  `run_sessions`, together (`packages/core/src/engine/run_sessions.ts`).
+  Reading where a run stands does not join. When a session ends its turn and
+  other sessions have joined the run and it has not, the hook lets it go and
+  spends no attempt. A run nobody has joined, and a session whose harness
+  gives no session id, are judged as before; so is every run where the
+  per-tool-call hooks are not installed, since nothing then records a join.
 - **Prompts and token counts are kept in the append-only record.** A prompt
   is stored cut to 1,500 characters and cannot be removed afterwards. So
   what looks like a secret is taken out before it is written
@@ -983,6 +994,7 @@ use:
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `doc-complete`        | A run document exists with every required section non-empty, numbered ids, cited URLs, named terms (`A01`…`A10`), drawn Mermaid diagrams (`diagrams`), and no open markers                                                                                                                                                                                                                                                                                                                                                                |
 | `ids-traced`          | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `spec-clarified`      | A feature's specification has its record of what was checked and asked: every category named as clear, asked or assumed, every question answered, or a statement that nothing needed asking                                                                                                                                                                                                                                                                                                                                               |
 | `units-isolated`      | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones; with `placed`, every file the plan creates is named in the section that says where it goes                                                                                                                                                                                                                                                                                                                                       |
 | `tasks-done`          | Every task line in the plan is ticked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `tests-run`           | The test command passes — or, for test-first, fails. With a report (JUnit, CTRF, Jest/Vitest, Playwright) it counts the tests, refuses a crash or an empty suite, and requires each test recorded as failing earlier (`proof/tests.json`) to pass by name                                                                                                                                                                                                                                                                                 |

@@ -3,19 +3,26 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
+  LilCaddieError,
   PROJECT_DIR,
   canonicalJson,
+  errorChain,
+  errorCode,
   hashTextFile,
   nowIso,
   sha256,
   stripBom,
   userDirectory,
   walkFiles,
+  writeFileWhole,
 } from '@lilcaddie/shared';
 
 import {listGitWorktrees} from '../orchestrator/worktree.js';
 
 const TRUST_FILE = 'trusted.json';
+const LOCK_SUFFIX = '.lock';
+const LOCK_TRIES = 20;
+const LOCK_WAIT_MS = 50;
 
 const TRUSTED_FOLDERS = [
   'loops/',
@@ -41,6 +48,11 @@ const trustSchema = z.strictObject({
     .record(z.string(), z.strictObject({digest: z.string(), at: z.string()}))
     .default({}),
 });
+type Trusted = Readonly<z.infer<typeof trustSchema>['repositories']>;
+
+type TrustRead =
+  | {readonly ok: true; readonly repositories: Trusted}
+  | {readonly ok: false; readonly cause: unknown};
 
 function rootKey(root: string): string {
   const resolved = path.resolve(root);
@@ -73,36 +85,105 @@ function trustPath(): string {
   return path.join(userDirectory(), TRUST_FILE);
 }
 
-function readTrust(): Record<string, {digest: string; at: string}> {
+function readTrustFile(): TrustRead {
   let raw: string;
   try {
     raw = fs.readFileSync(trustPath(), 'utf8');
-  } catch {
-    return {};
+  } catch (error) {
+    return errorCode(error) === 'ENOENT'
+      ? {ok: true, repositories: {}}
+      : {ok: false, cause: error};
   }
   try {
     const parsed = trustSchema.safeParse(JSON.parse(stripBom(raw)) as unknown);
-    return parsed.success ? parsed.data.repositories : {};
-  } catch {
-    return {};
+    return parsed.success
+      ? {ok: true, repositories: parsed.data.repositories}
+      : {ok: false, cause: parsed.error};
+  } catch (error) {
+    return {ok: false, cause: error};
   }
 }
 
-function writeTrust(
-  repositories: Readonly<Record<string, {digest: string; at: string}>>
-): void {
+function readTrust(): Trusted {
+  const read = readTrustFile();
+  // A record that cannot be read agrees to nothing.
+  return read.ok ? read.repositories : {};
+}
+
+function withTrustLock<T>(work: () => T): T {
   const file = trustPath();
-  fs.mkdirSync(path.dirname(file), {recursive: true});
-  fs.writeFileSync(file, `${JSON.stringify({repositories}, null, 2)}\n`);
+  const lock = `${file}${LOCK_SUFFIX}`;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  let held = false;
+  for (let attempt = 0; attempt < LOCK_TRIES && !held; attempt++) {
+    if (attempt > 0) Atomics.wait(pause, 0, 0, LOCK_WAIT_MS);
+    try {
+      fs.mkdirSync(path.dirname(file), {recursive: true});
+      fs.writeFileSync(lock, '', {flag: 'wx'});
+      held = true;
+    } catch (error) {
+      if (errorCode(error) !== 'EEXIST') {
+        throw new LilCaddieError(
+          `Could not write beside ${file}: ${errorChain(error)}`,
+          {
+            code: 'E_STORE',
+            hint: 'Check that the folder can be written to, and run the command again.',
+            cause: error,
+          }
+        );
+      }
+      // Held by another lilcaddie: the next try waits for it.
+    }
+  }
+  if (!held) {
+    throw new LilCaddieError(
+      `Another lilcaddie is changing ${file}, so it was left as it is.`,
+      {
+        code: 'E_CONCURRENT',
+        hint: `Run the command again. If no other lilcaddie is running, delete ${lock} first.`,
+      }
+    );
+  }
+  try {
+    return work();
+  } finally {
+    fs.rmSync(lock, {force: true});
+  }
+}
+
+function changeTrust(change: (trusted: Trusted) => Trusted): void {
+  withTrustLock(() => {
+    const file = trustPath();
+    const read = readTrustFile();
+    if (!read.ok) {
+      throw new LilCaddieError(
+        `${file} cannot be read as the record of what you have agreed to run, so it was left as it is and nothing was changed.`,
+        {
+          code: 'E_STORE',
+          hint: 'Mend the file, or delete it and run `lilcaddie trust` again in each repository it named.',
+          cause: read.cause,
+        }
+      );
+    }
+    const repositories = change(read.repositories);
+    try {
+      writeFileWhole(file, `${JSON.stringify({repositories}, null, 2)}\n`);
+    } catch (error) {
+      throw new LilCaddieError(
+        `Could not write ${file}: ${errorChain(error)}`,
+        {
+          code: 'E_STORE',
+          hint: 'Check that the folder can be written to, and run the command again.',
+          cause: error,
+        }
+      );
+    }
+  });
 }
 
 const MAX_VOUCHERS = 20;
 
-function vouchedFor(
-  root: string,
-  digest: string,
-  trusted: Readonly<Record<string, {digest: string; at: string}>>
-): boolean {
+function vouchedFor(root: string, digest: string, trusted: Trusted): boolean {
   // git names a folder by its real path; a short Windows name or a link is the same folder.
   const real = (where: string): string => {
     try {
@@ -143,18 +224,17 @@ export function trustProblem(root: string): string | null {
 
 export function recordTrust(root: string): Definitions {
   const definitions = readDefinitions(root);
-  writeTrust({
-    ...readTrust(),
+  changeTrust(trusted => ({
+    ...trusted,
     [rootKey(root)]: {digest: definitions.digest, at: nowIso()},
-  });
+  }));
   return definitions;
 }
 
 export function forgetTrust(root: string): boolean {
   const key = rootKey(root);
-  const trusted = readTrust();
-  if (!Object.hasOwn(trusted, key)) return false;
-  writeTrust(
+  if (!Object.hasOwn(readTrust(), key)) return false;
+  changeTrust(trusted =>
     Object.fromEntries(
       Object.entries(trusted).filter(([repository]) => repository !== key)
     )

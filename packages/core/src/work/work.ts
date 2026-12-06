@@ -227,6 +227,27 @@ export function acceptWork(
   swap(tx, row, {status: 'open'});
 }
 
+function claimant(by: string): string {
+  return truncate(by.trim(), MAX_CLAIMANT_CHARS);
+}
+
+/** Refuses where the work is held by someone other than the one who asks to release or close it. */
+function assertNotHeldByAnother(
+  row: WorkItemRow,
+  by: string | undefined,
+  doing: string
+): void {
+  if (by === undefined) return;
+  if (!claimHolds(row, nowIso()) || row.claimedBy === claimant(by)) return;
+  throw new LilCaddieError(
+    `Work ${row.id} is held by ${row.claimedBy ?? 'someone'} until ${row.claimExpires ?? 'later'}, so ${claimant(by)} cannot ${doing}.`,
+    {
+      code: 'E_LEASED',
+      hint: 'The claim this was done under ran out and someone else took the work. See who holds what: `lilcaddie work list`. A person can release or close it there.',
+    }
+  );
+}
+
 export function claimWork(
   tx: Tx,
   id: WorkId,
@@ -248,7 +269,7 @@ export function claimWork(
       hint: `Give a whole number of minutes from 1 to ${MAX_CLAIM_MINUTES} (a day). Work that takes longer claims again.`,
     });
   }
-  const by = truncate(context.by.trim(), MAX_CLAIMANT_CHARS);
+  const by = claimant(context.by);
   if (by === '') {
     throw new LilCaddieError('A claim says who holds the work.', {
       code: 'E_INVALID_INPUT',
@@ -339,9 +360,15 @@ export function claimRoom(conn: Conn, limit = MAX_CLAIMED): number {
 export function releaseWork(
   tx: Tx,
   id: WorkId,
-  context: {readonly actor: string; readonly note?: string | undefined}
+  context: {
+    readonly actor: string;
+    readonly note?: string | undefined;
+    /** Who asks, where only the holder may: a claim held by someone else is then left alone. */
+    readonly by?: string | undefined;
+  }
 ): void {
   const row = requireWork(tx, id);
+  assertNotHeldByAnother(row, context.by, 'release it');
   if (row.status !== 'claimed') {
     throw new LilCaddieError(`Work ${id} is ${row.status}, not claimed.`, {
       code: 'E_INVALID_INPUT',
@@ -368,9 +395,12 @@ export function closeWork(
     readonly outcome: 'done' | 'dropped';
     readonly runId?: RunId | undefined;
     readonly note?: string | undefined;
+    /** Who asks, where only the holder may: work held by someone else is then left alone. */
+    readonly by?: string | undefined;
   }
 ): void {
   const row = requireWork(tx, id);
+  assertNotHeldByAnother(row, context.by, 'close it');
   if (row.status === 'done' || row.status === 'dropped') {
     throw new LilCaddieError(`Work ${id} is already ${row.status}.`, {
       code: 'E_INVALID_INPUT',

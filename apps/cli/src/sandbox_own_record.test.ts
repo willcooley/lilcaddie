@@ -124,7 +124,8 @@ function take(
     args => docker.docker(args),
     onCopy,
     root,
-    sandboxRunStateVolume(root, TAG)
+    sandboxRunStateVolume(root, TAG),
+    () => Promise.resolve()
   );
 }
 
@@ -276,5 +277,51 @@ describe('what a run that had a record of its own leaves when it ends', () => {
     await take(docker);
 
     expect(docker.said.at(-1)).toMatch(/could not be removed/);
+  });
+});
+
+describe('asking a run’s own record where its run stands', () => {
+  it('asks again where Docker did not answer, so that a run that waits is still noted', async () => {
+    const stopped = await aRun('escalated');
+    const docker = sandbox({
+      status: {out: stopped.status},
+      bundle: {out: stopped.bundle},
+    });
+    let asks = 0;
+    const flaky = {
+      ...docker,
+      docker: (args: readonly string[]): Promise<DockerEnded> => {
+        const status =
+          args[0] !== 'volume' && !args.join(' ').includes('bundle export');
+        if (status) asks += 1;
+        return status && asks === 1
+          ? Promise.resolve({
+              code: EXIT_ERROR,
+              out: '',
+              err: 'the daemon is busy',
+            })
+          : docker.docker(args);
+      },
+    };
+
+    const left = await take(flaky);
+
+    expect(asks).toBe(2);
+    expect(left.waits).toMatchObject({status: 'escalated'});
+    expect(docker.said.join('\n')).not.toMatch(/could not be asked/);
+  });
+
+  it('gives up after three tries, keeps the record, and says a waiting run is not listed', async () => {
+    const docker = sandbox({
+      status: {code: EXIT_ERROR, out: '', err: 'the daemon is gone'},
+    });
+
+    const left = await take(docker);
+
+    expect(docker.asked).toHaveLength(3);
+    expect(left).toEqual({bundle: null, waits: null, removed: false});
+    expect(docker.said.join('\n')).toMatch(
+      /could not be read after 3 tries.*not listed by `lilcaddie sandbox kept`/s
+    );
   });
 });

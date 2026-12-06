@@ -1,6 +1,7 @@
 import {errorChain, firstLine, isLilCaddieError} from '@lilcaddie/shared';
 
 import {recordActivity, type ActivityInput} from '../activity/activity.js';
+import {joinLiveRun, type RunSessionInput} from '../engine/run_sessions.js';
 import {openStore} from '../store/store.js';
 import {findProjectRoot, resolveStoreFile} from './locate.js';
 
@@ -14,10 +15,15 @@ export type LogOutcome =
       readonly problem: string;
     };
 
+/**
+ * Records a call in the activity log. Where `joins` names a session, it is also noted, in the same change,
+ * as having worked on the live run.
+ */
 export function logActivity(
   start: string,
   input: ActivityInput,
-  actor: string
+  actor: string,
+  joins?: RunSessionInput
 ): LogOutcome {
   let storeFile: string;
   try {
@@ -32,7 +38,10 @@ export function logActivity(
   try {
     const store = openStore(storeFile);
     try {
-      store.write(tx => recordActivity(tx, input, actor));
+      store.write(tx => {
+        recordActivity(tx, input, actor);
+        if (joins !== undefined) joinLiveRun(tx, joins, actor);
+      });
     } finally {
       store.close();
     }

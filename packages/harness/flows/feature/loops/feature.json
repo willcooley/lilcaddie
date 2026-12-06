@@ -61,6 +61,23 @@
             "ids": "AC",
             "forbid": ["NEEDS CLARIFICATION"]
           }
+        },
+        {
+          "type": "custom",
+          "name": "spec-clarified",
+          "options": {
+            "area": "features",
+            "categories": [
+              "Behaviour in scope",
+              "Terms and data",
+              "What a person sees",
+              "Limits of speed, size and load",
+              "Failure cases",
+              "Who may do it",
+              "Other systems it meets",
+              "How done is recognised"
+            ]
+          }
         }
       ]
     },

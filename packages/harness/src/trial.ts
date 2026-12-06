@@ -82,7 +82,10 @@ export interface TrialResult {
   readonly tail: string;
   readonly kept: string | null;
   readonly leftover: string | null;
+  readonly stillAgreed: string | null;
 }
+
+type TrialCleanup = Pick<TrialResult, 'leftover' | 'stillAgreed'>;
 
 function removeFolder(root: string): void {
   fs.rmSync(root, {
@@ -92,19 +95,29 @@ function removeFolder(root: string): void {
   });
 }
 
+function forgotten(root: string): boolean {
+  try {
+    forgetTrust(root);
+    return true;
+  } catch {
+    // The record is held or cannot be written: the caller is told it still names the folder.
+    return false;
+  }
+}
+
 function removeTrialRepository(
   root: string,
   options: TrialOptions,
   keep: boolean
-): string | null {
-  forgetTrust(root);
-  if (keep) return null;
+): TrialCleanup {
+  const stillAgreed = forgotten(root) ? null : root;
+  if (keep) return {leftover: null, stillAgreed};
   try {
     (options.remove ?? removeFolder)(root);
-    return null;
+    return {leftover: null, stillAgreed};
   } catch {
     // Still there, held by something: the caller is told where it is.
-    return root;
+    return {leftover: root, stillAgreed};
   }
 }
 
@@ -180,7 +193,7 @@ async function reportedVersion(
 async function tryHarness(
   made: TrialRepository,
   options: TrialOptions
-): Promise<Omit<TrialResult, 'leftover'>> {
+): Promise<Omit<TrialResult, keyof TrialCleanup>> {
   options.onReady?.(made.root);
   const command = options.command ?? trialCommand(options.harness);
   const ran = await execCommandHere(
@@ -219,12 +232,12 @@ async function tryHarness(
 export async function runTrial(options: TrialOptions): Promise<TrialResult> {
   const keep = options.keep === true;
   const made = makeTrialRepository(options);
-  let tried: Omit<TrialResult, 'leftover'>;
+  let tried: Omit<TrialResult, keyof TrialCleanup>;
   try {
     tried = await tryHarness(made, options);
   } catch (error) {
     removeTrialRepository(made.root, options, keep);
     throw error;
   }
-  return {...tried, leftover: removeTrialRepository(made.root, options, keep)};
+  return {...tried, ...removeTrialRepository(made.root, options, keep)};
 }
