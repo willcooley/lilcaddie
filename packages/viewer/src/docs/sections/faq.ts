@@ -16,7 +16,7 @@ export const FAQ: DocSection = {
       'faq-harness',
       'Does it replace my harness, or run the model?',
       text(
-        'No. Claude Code, Codex CLI, Gemini CLI or OpenCode still runs the model and its tools. lilcaddie plugs into the harness through MCP tools, hooks, skills and commands, and decides what happens around the agent’s own loop. lilcaddie makes no model calls of its own; the exceptions are the `teach` flow, which runs the model commands you give it, and the `tune` flow, which starts the agent command you give it.'
+        'No. Claude Code, Codex CLI, Gemini CLI, OpenCode or Copilot CLI still runs the model and its tools. lilcaddie plugs into the harness through MCP tools, hooks, skills and commands, and decides what happens around the agent’s own loop. lilcaddie makes no model calls of its own; the exceptions are the `teach` flow, which runs the model commands you give it, and the `tune` flow, which starts the agent command you give it.'
       )
     ),
     topic(
@@ -62,7 +62,7 @@ export const FAQ: DocSection = {
           'MCP tools driven by a model; every hook has run, in short sessions',
         ],
         [
-          'Codex CLI, Gemini CLI, OpenCode',
+          'Codex CLI, Gemini CLI, OpenCode, Copilot CLI',
           'Built from each vendor’s documentation; **not tried** in those harnesses',
         ],
         ['Windows 11', 'Where everything has been tested'],
@@ -78,7 +78,10 @@ export const FAQ: DocSection = {
           'The driver (`lilcaddie run`)',
           'Built, for the sandbox only. It has driven Claude Code through two small loops in a real container; **no other harness has been driven by it**',
         ],
-        ['Published packages', 'None. You run lilcaddie from a clone']
+        [
+          'Published packages',
+          'On npm: the CLI as `lilcaddie`, from 0.1.0, and the MCP server on its own as `@lilcaddie/mcp`, from 0.1.1',
+        ]
       )
     ),
     topic(
@@ -183,7 +186,7 @@ export const FAQ: DocSection = {
       'faq-not-found',
       '`lilcaddie` is not recognised as a command.',
       text(
-        'Building does not put it on your `PATH`. Run `node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install`, which writes launchers to `~/.lilcaddie/bin` and says how to put that on the `PATH`, or define a shell alias. See [Run it by name](#setup-path).'
+        'Install it with `npm install -g lilcaddie`, which puts it on your `PATH`, and open a new terminal. From a clone, building does not put it there: run `node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --add-to-path`, which writes launchers to `~/.lilcaddie/bin` and puts that folder on your own `PATH`, or define a shell alias. See [Install it for yourself](#setup-path).'
       )
     ),
     topic(

@@ -163,7 +163,7 @@ export const TERMS: DocSection = {
         ['Word', 'Meaning'],
         [
           '**Harness**',
-          'The program that runs the model and its tools: Claude Code, Codex CLI, Gemini CLI or OpenCode',
+          'The program that runs the model and its tools: Claude Code, Codex CLI, Gemini CLI, OpenCode or Copilot CLI',
         ],
         [
           '**MCP server**',

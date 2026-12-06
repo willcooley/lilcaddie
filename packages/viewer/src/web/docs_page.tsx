@@ -1,11 +1,11 @@
 import {
-  ArrowUpRight,
-  BookOpen01,
-  Check,
-  Copy01,
-  InfoCircle,
-  SearchLg,
-} from '@untitledui/icons';
+  ArrowUpRightIcon,
+  BookOpenIcon,
+  CheckIcon,
+  CopyIcon,
+  InfoIcon,
+  SearchIcon,
+} from 'lucide-react';
 import {
   Fragment,
   useEffect,
@@ -64,14 +64,14 @@ function Marked({
             return (
               <code
                 key={index}
-                className="rounded-md bg-tertiary px-1.5 py-0.5 text-[0.88em] break-words text-primary"
+                className="rounded-md bg-secondary px-1.5 py-0.5 text-[0.88em] break-words text-foreground"
               >
                 {span.text}
               </code>
             );
           case 'strong':
             return (
-              <strong key={index} className="font-semibold text-primary">
+              <strong key={index} className="font-semibold text-foreground">
                 {span.text}
               </strong>
             );
@@ -82,7 +82,7 @@ function Marked({
                 <a
                   key={index}
                   href={`#/docs/${encodeURIComponent(findDoc(DOCS, target)?.section.id ?? '')}/${encodeURIComponent(target)}`}
-                  className="font-semibold text-brand-secondary underline decoration-transparent underline-offset-3 hover:decoration-current"
+                  className="font-semibold text-accent-strong underline decoration-transparent underline-offset-3 hover:decoration-current"
                   onClick={event => {
                     event.preventDefault();
                     go(docRoute(target));
@@ -98,10 +98,13 @@ function Marked({
                 href={span.href}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-baseline gap-0.5 font-semibold text-brand-secondary underline decoration-transparent underline-offset-3 hover:decoration-current"
+                className="inline-flex items-baseline gap-0.5 font-semibold text-accent-strong underline decoration-transparent underline-offset-3 hover:decoration-current"
               >
                 {span.text}
-                <ArrowUpRight className="size-3.5 self-center" aria-hidden />
+                <ArrowUpRightIcon
+                  className="size-3.5 self-center"
+                  aria-hidden
+                />
               </a>
             );
         }
@@ -140,7 +143,7 @@ function CodeBlock({block}: {readonly block: DocCode}): ReactElement {
         </span>
         <button
           type="button"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--board-ink)] transition duration-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--board-ink)] transition duration-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           onClick={() => {
             void navigator.clipboard
               .writeText(block.code)
@@ -153,9 +156,9 @@ function CodeBlock({block}: {readonly block: DocCode}): ReactElement {
           }}
         >
           {copied ? (
-            <Check className="size-3.5" aria-hidden />
+            <CheckIcon className="size-3.5" aria-hidden />
           ) : (
-            <Copy01 className="size-3.5" aria-hidden />
+            <CopyIcon className="size-3.5" aria-hidden />
           )}
           {copied ? 'Copied' : 'Copy'}
         </button>
@@ -179,33 +182,34 @@ function DocTableView({
 }): ReactElement {
   return (
     <div className="@container mt-4">
-      <div className="hidden overflow-x-auto rounded-xl shadow-xs ring-1 ring-secondary @2xl:block">
+      <div className="hidden overflow-x-auto rounded-xl shadow-xs ring-1 ring-border @2xl:block">
         <table className="w-full border-collapse text-left text-sm">
-          <thead className="bg-secondary">
+          <thead className="bg-background">
             <tr>
               {block.head.map((cell, index) => (
                 <th
                   key={index}
                   scope="col"
-                  className="border-b border-secondary px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-tertiary"
+                  className="border-b border-border px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-muted-foreground"
                 >
                   <Marked text={cell} go={go} />
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="bg-primary">
+          <tbody className="bg-card">
             {block.rows.map((row, rowIndex) => (
               <tr
                 key={rowIndex}
-                className="border-b border-secondary last:border-b-0"
+                className="border-b border-border last:border-b-0"
               >
                 {row.map((cell, index) => (
                   <td
                     key={index}
                     className={cx(
-                      'px-4 py-3 align-top text-tertiary',
-                      index === 0 && 'min-w-36 font-medium text-secondary'
+                      'px-4 py-3 align-top text-muted-foreground',
+                      index === 0 &&
+                        'min-w-36 font-medium text-secondary-foreground'
                     )}
                   >
                     <Marked text={cell} go={go} />
@@ -220,13 +224,13 @@ function DocTableView({
         {block.rows.map((row, rowIndex) => (
           <li
             key={rowIndex}
-            className="rounded-xl bg-primary px-4 py-3 shadow-xs ring-1 ring-secondary"
+            className="rounded-xl bg-card px-4 py-3 shadow-xs ring-1 ring-border"
           >
             <dl className="grid gap-2">
               {row.map((cell, index) => (
                 <div key={index} className="min-w-0">
                   {plain(block.head[index] ?? '') !== '' && (
-                    <dt className="text-xs font-semibold text-quaternary">
+                    <dt className="text-xs font-semibold text-muted-foreground">
                       {plain(block.head[index] ?? '')}
                     </dt>
                   )}
@@ -234,8 +238,8 @@ function DocTableView({
                     className={cx(
                       'text-sm break-words',
                       index === 0
-                        ? 'font-medium text-secondary'
-                        : 'text-tertiary'
+                        ? 'font-medium text-secondary-foreground'
+                        : 'text-muted-foreground'
                     )}
                   >
                     <Marked text={cell} go={go} />
@@ -260,18 +264,18 @@ function Block({
   switch (block.kind) {
     case 'text':
       return (
-        <p className="mt-3 max-w-3xl text-md text-tertiary">
+        <p className="mt-3 max-w-3xl text-md text-muted-foreground">
           <Marked text={block.text} go={go} />
         </p>
       );
     case 'note':
       return (
-        <div className="mt-4 flex max-w-3xl gap-3 rounded-xl bg-brand-primary p-4 ring-1 ring-brand ring-inset">
-          <InfoCircle
-            className="mt-0.5 size-5 shrink-0 text-fg-brand-primary"
+        <div className="mt-4 flex max-w-3xl gap-3 rounded-xl bg-primary/8 p-4 ring-1 ring-primary ring-inset">
+          <InfoIcon
+            className="mt-0.5 size-5 shrink-0 text-primary"
             aria-hidden
           />
-          <p className="text-sm text-secondary">
+          <p className="text-sm text-secondary-foreground">
             <Marked text={block.text} go={go} />
           </p>
         </div>
@@ -285,11 +289,11 @@ function Block({
         </li>
       ));
       return block.ordered ? (
-        <ol className="mt-3 grid max-w-3xl list-decimal gap-2 pl-5 text-md text-tertiary marker:font-semibold marker:text-fg-brand-primary">
+        <ol className="mt-3 grid max-w-3xl list-decimal gap-2 pl-5 text-md text-muted-foreground marker:font-semibold marker:text-primary">
           {items}
         </ol>
       ) : (
-        <ul className="mt-3 grid max-w-3xl list-disc gap-2 pl-5 text-md text-tertiary marker:text-fg-quaternary">
+        <ul className="mt-3 grid max-w-3xl list-disc gap-2 pl-5 text-md text-muted-foreground marker:text-unlit">
           {items}
         </ul>
       );
@@ -311,12 +315,12 @@ function TopicCard({
   return (
     <article
       id={`doc-${topic.id}`}
-      className="min-w-0 scroll-mt-4 rounded-2xl bg-primary p-4 shadow-xs ring-1 ring-secondary sm:p-6"
+      className="min-w-0 scroll-mt-4 rounded-2xl bg-card p-4 shadow-xs ring-1 ring-border sm:p-6"
     >
-      <h3 className="text-lg font-semibold text-primary">
+      <h3 className="text-lg font-semibold text-foreground">
         <a
           href={`#/docs/${encodeURIComponent(section.id)}/${encodeURIComponent(topic.id)}`}
-          className="hover:text-brand-secondary"
+          className="hover:text-accent-strong"
           onClick={event => {
             event.preventDefault();
             go({page: 'docs', section: section.id, topic: topic.id});
@@ -382,8 +386,8 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
       className={cx(
         'rounded-lg font-semibold whitespace-nowrap transition duration-100',
         each.id === shown.id && !searching
-          ? 'bg-brand-primary text-brand-secondary'
-          : 'text-tertiary hover:bg-primary_hover hover:text-secondary',
+          ? 'bg-primary/8 text-accent-strong'
+          : 'text-muted-foreground hover:bg-muted hover:text-secondary-foreground',
         extra
       )}
     >
@@ -392,30 +396,30 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
   );
 
   return (
-    <div ref={scroller} className="h-full overflow-y-auto bg-secondary">
+    <div ref={scroller} className="h-full overflow-y-auto bg-background">
       <div className="mx-auto w-full max-w-[1400px] px-4 pt-6 pb-16 sm:px-6 lg:px-8">
-        <header className="flex flex-col gap-5 border-b border-secondary pb-6 lg:flex-row lg:items-end lg:justify-between">
+        <header className="flex flex-col gap-5 border-b border-border pb-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex size-10 items-center justify-center rounded-lg bg-primary shadow-xs ring-1 ring-secondary">
-                <BookOpen01 className="size-5 text-fg-secondary" aria-hidden />
+              <span className="inline-flex size-10 items-center justify-center rounded-lg bg-card shadow-xs ring-1 ring-border">
+                <BookOpenIcon
+                  className="size-5 text-secondary-foreground"
+                  aria-hidden
+                />
               </span>
-              <Badge type="pill-color" color="brand" size="md">
+              <Badge variant="default" className="h-6 px-2.5 text-sm">
                 {TAGLINE}
               </Badge>
             </div>
-            <h1 className="mt-4 text-display-xs font-semibold text-primary sm:text-display-sm">
+            <h1 className="mt-4 text-display-xs font-semibold text-foreground sm:text-display-sm">
               Documentation
             </h1>
-            <p className="mt-2 max-w-3xl text-md text-tertiary">
+            <p className="mt-2 max-w-3xl text-md text-muted-foreground">
               <Marked text={DOCS_LEAD} go={go} />
             </p>
           </div>
-          <label className="flex w-full shrink-0 items-center gap-2 rounded-lg bg-primary px-3 py-2.5 shadow-xs ring-1 ring-primary transition duration-100 ring-inset focus-within:ring-2 focus-within:ring-brand lg:w-80">
-            <SearchLg
-              className="size-5 shrink-0 text-fg-quaternary"
-              aria-hidden
-            />
+          <label className="flex w-full shrink-0 items-center gap-2 rounded-lg bg-card px-3 py-2.5 shadow-xs ring-1 ring-input transition duration-100 ring-inset focus-within:ring-2 focus-within:ring-primary lg:w-80">
+            <SearchIcon className="size-5 shrink-0 text-unlit" aria-hidden />
             <input
               type="search"
               value={query}
@@ -424,7 +428,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
               }}
               placeholder={`Search ${DOCS.reduce((sum, each) => sum + each.topics.length, 0)} topics`}
               aria-label="Search the documentation"
-              className="w-full min-w-0 bg-transparent text-md text-primary outline-hidden placeholder:text-placeholder"
+              className="w-full min-w-0 bg-transparent text-md text-foreground outline-hidden placeholder:text-muted-foreground"
             />
           </label>
         </header>
@@ -442,7 +446,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
             aria-label="Sections of the guide"
             className="sticky top-6 hidden self-start lg:block"
           >
-            <p className="px-3 text-xs font-semibold text-quaternary">
+            <p className="px-3 text-xs font-semibold text-muted-foreground">
               Sections
             </p>
             <div className="mt-2 grid gap-0.5">
@@ -453,7 +457,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
           <main className="min-w-0">
             {searching ? (
               <section aria-label="Search results">
-                <p className="text-sm text-tertiary" role="status">
+                <p className="text-sm text-muted-foreground" role="status">
                   {total === 0
                     ? `Nothing in the guide fits “${query.trim()}”. Try fewer words, or one command’s name.`
                     : `${total} topic${total === 1 ? '' : 's'} fit “${query.trim()}”.`}
@@ -473,15 +477,15 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
                               topic: hit.id,
                             });
                           }}
-                          className="block rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary transition duration-100 hover:ring-brand"
+                          className="block rounded-xl bg-card p-4 shadow-xs ring-1 ring-border transition duration-100 hover:ring-primary"
                         >
-                          <span className="text-xs font-semibold text-brand-secondary">
+                          <span className="text-xs font-semibold text-accent-strong">
                             {each.title}
                           </span>
-                          <span className="mt-1 block text-md font-semibold text-primary">
+                          <span className="mt-1 block text-md font-semibold text-foreground">
                             {plain(hit.title)}
                           </span>
-                          <span className="mt-1 block text-sm text-tertiary">
+                          <span className="mt-1 block text-sm text-muted-foreground">
                             {snippet(hit)}
                           </span>
                         </a>
@@ -494,11 +498,11 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
               <section aria-labelledby={`doc-section-${shown.id}`}>
                 <h2
                   id={`doc-section-${shown.id}`}
-                  className="text-display-xs font-semibold text-primary"
+                  className="text-display-xs font-semibold text-foreground"
                 >
                   {shown.title}
                 </h2>
-                <p className="mt-2 max-w-3xl text-lg text-tertiary">
+                <p className="mt-2 max-w-3xl text-lg text-muted-foreground">
                   <Marked text={shown.lead} go={go} />
                 </p>
                 <div className="mt-6 flex min-w-0 flex-col gap-4">
@@ -522,12 +526,12 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
                         event.preventDefault();
                         go({page: 'docs', section: before.id, topic: null});
                       }}
-                      className="rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary hover:ring-brand"
+                      className="rounded-xl bg-card p-4 shadow-xs ring-1 ring-border hover:ring-primary"
                     >
-                      <span className="text-xs font-semibold text-tertiary">
+                      <span className="text-xs font-semibold text-muted-foreground">
                         Previous
                       </span>
-                      <span className="mt-1 block font-semibold text-primary">
+                      <span className="mt-1 block font-semibold text-foreground">
                         {before.title}
                       </span>
                     </a>
@@ -541,12 +545,12 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
                         event.preventDefault();
                         go({page: 'docs', section: after.id, topic: null});
                       }}
-                      className="rounded-xl bg-primary p-4 text-right shadow-xs ring-1 ring-secondary hover:ring-brand"
+                      className="rounded-xl bg-card p-4 text-right shadow-xs ring-1 ring-border hover:ring-primary"
                     >
-                      <span className="text-xs font-semibold text-tertiary">
+                      <span className="text-xs font-semibold text-muted-foreground">
                         Next
                       </span>
-                      <span className="mt-1 block font-semibold text-primary">
+                      <span className="mt-1 block font-semibold text-foreground">
                         {after.title}
                       </span>
                     </a>
@@ -561,10 +565,10 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
               aria-label="On this page"
               className="sticky top-6 hidden max-h-[calc(100vh-8rem)] self-start overflow-y-auto xl:block"
             >
-              <p className="text-xs font-semibold text-quaternary">
+              <p className="text-xs font-semibold text-muted-foreground">
                 On this page
               </p>
-              <ul className="mt-2 grid gap-0.5 border-l border-secondary">
+              <ul className="mt-2 grid gap-0.5 border-l border-border">
                 {shown.topics.map(each => (
                   <li key={each.id}>
                     <a
@@ -576,8 +580,8 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
                       className={cx(
                         '-ml-px block border-l-2 py-1 pl-3 text-sm',
                         each.id === topic
-                          ? 'border-brand font-semibold text-brand-secondary'
-                          : 'border-transparent text-tertiary hover:text-secondary'
+                          ? 'border-primary font-semibold text-accent-strong'
+                          : 'border-transparent text-muted-foreground hover:text-secondary-foreground'
                       )}
                     >
                       {plain(each.title)}

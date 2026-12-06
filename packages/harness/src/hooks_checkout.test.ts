@@ -171,3 +171,73 @@ describe('a second session writing to one checkout', () => {
     expect(holder()).toBe('session-a');
   });
 });
+
+describe('a session ending its turn in a checkout another session writes in', () => {
+  const stops = (session: string | undefined) =>
+    handleHook(
+      'claude',
+      'stop',
+      JSON.stringify({
+        cwd: root,
+        ...(session === undefined ? {} : {session_id: session}),
+      }),
+      {cwd: root}
+    );
+  const attempts = (): number =>
+    withEngine(engine => {
+      const run = engine.currentRun();
+      return run === null ? 0 : engine.gateCounts(run.id).attempts;
+    });
+  const gated = (): void => {
+    writeFixture(root, '.lilcaddie/loops/easy.json', {
+      name: 'easy',
+      phases: [{id: 'do', gates: [{type: 'evidence', kind: 'proof'}]}],
+    });
+  };
+
+  it('does not have the run judged: the run is the writing session’s, and no attempt of its is used', async () => {
+    oneWriter();
+    gated();
+    withEngine(engine => engine.startRun('easy'));
+    await writes('session-a', 'src/a.ts');
+
+    const reply = await stops('session-b');
+
+    expect(reply.output).toBeNull();
+    expect(attempts()).toBe(0);
+  });
+
+  it('has the run judged for the session that holds the checkout', async () => {
+    oneWriter();
+    gated();
+    withEngine(engine => engine.startRun('easy'));
+    await writes('session-a', 'src/a.ts');
+
+    const reply = await stops('session-a');
+
+    expect(reply.output).toMatchObject({decision: 'block'});
+    expect(attempts()).toBe(1);
+  });
+
+  it('has the run judged as before where nobody holds the checkout', async () => {
+    gated();
+    withEngine(engine => engine.startRun('easy'));
+
+    const reply = await stops('session-b');
+
+    expect(reply.output).toMatchObject({decision: 'block'});
+    expect(attempts()).toBe(1);
+  });
+
+  it('has the run judged for a session with no name, whoever holds the checkout', async () => {
+    oneWriter();
+    gated();
+    withEngine(engine => engine.startRun('easy'));
+    await writes('session-a', 'src/a.ts');
+
+    const reply = await stops(undefined);
+
+    expect(reply.output).toMatchObject({decision: 'block'});
+    expect(attempts()).toBe(1);
+  });
+});

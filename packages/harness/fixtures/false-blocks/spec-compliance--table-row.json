@@ -1,0 +1,20 @@
+{
+  "gate": "spec-compliance",
+  "why": "A review may answer its criteria in a table, the form the audit uses for its own rows. \"Met\" in a cell, in capitals or not, is the answer.",
+  "seen": "Foreseen while the gate was designed, 2026-12-05. Not taken from a run.",
+  "options": {
+    "from": "spec",
+    "ids": "AC",
+    "section": "Spec compliance",
+    "quality": "Code quality",
+    "skipped": "Not reviewed",
+    "max": 200
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/spec.md": "## Acceptance criteria\n- **AC-1** WHEN a user exports THE SYSTEM SHALL write a header row.\n- **AC-2** WHEN a user exports THE SYSTEM SHALL write one row per order.\n",
+    "docs/features/csv-export/review.md": "## Spec compliance\n| Criterion | Answer | Where |\n| --------- | ------ | ----- |\n| AC-1 | Met | src/export.ts:12 |\n| AC-2 | Met | src/export.ts:20 |\n\n## Code quality\nNames follow the module; one Minor finding.\n\n## Findings\nNo findings\n\n## Verdict\napprove\n"
+  }
+}

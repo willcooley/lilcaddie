@@ -20,6 +20,7 @@ import {
   type CliIo,
   type Command,
 } from '../command.js';
+import {writeOutAgreed} from './approval.js';
 import {dockerQuietly} from './sandbox.js';
 import {sandboxDesk} from './sandbox_desk.js';
 import {projectRootOrNull} from './sandbox_disk.js';
@@ -136,7 +137,7 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
           ? hosts.filter(host => typeof host === 'string')
           : undefined,
         key: args.values['keep-key'] === true ? keptViewerKey() : undefined,
-        actions: acts ? {by: whoami()} : undefined,
+        actions: acts ? {by: whoami(), agreed: writeOutAgreed} : undefined,
         // Docker is on the machine, not in the sandbox: a viewer in there has no way to ask it.
         sandbox: inSandbox()
           ? undefined

@@ -32,6 +32,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@base-ui/react": "1.9.0",
     "@lilcaddie/oxlint-config": "workspace:*",
     "@lilcaddie/testing": "workspace:*",
     "@lilcaddie/typescript-config": "workspace:*",
@@ -39,20 +40,19 @@
     "@types/node": "catalog:",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@untitledui/icons": "0.0.23",
     "@xyflow/react": "13.0.3",
     "axe-core": "4.14.1",
+    "class-variance-authority": "0.7.1",
     "esbuild": "catalog:",
+    "lucide-react": "1.83.0",
     "mermaid": "12.3.0",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "react": "19.3.1",
-    "react-aria-components": "1.22.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.7.1",
     "tailwindcss": "4.3.5",
     "tailwindcss-animate": "1.0.7",
-    "tailwindcss-react-aria-components": "2.2.0",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

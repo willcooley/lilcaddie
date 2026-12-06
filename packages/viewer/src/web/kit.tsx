@@ -1,12 +1,15 @@
 import {
-  AlertCircle,
-  AlertTriangle,
-  Check,
-  CheckCircle,
-  Copy01,
-  SearchLg,
-  XClose,
-} from '@untitledui/icons';
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  ChevronsUpDownIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CopyIcon,
+  SearchIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from 'lucide-react';
 import {
   useEffect,
   useState,
@@ -22,22 +25,32 @@ import type {RunView} from '../api.js';
 import {ActButton, useActing} from './acting.js';
 import {actionOf} from './actions.js';
 import {StateIcon, type StateIconName} from './icons.js';
-import {Badge, BadgeWithDot, cx, type BadgeColor} from './ui/index.js';
+import {
+  Badge,
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  TableHead,
+  cx,
+  type BadgeVariant,
+  type TableAlign,
+} from './ui/index.js';
 
-export const TONE_BADGE: Readonly<Record<Tone | 'accent', BadgeColor>> = {
+export const TONE_BADGE: Readonly<Record<Tone | 'accent', BadgeVariant>> = {
   proceed: 'success',
   caution: 'warning',
-  danger: 'error',
-  unlit: 'gray',
-  accent: 'brand',
+  danger: 'destructive',
+  unlit: 'secondary',
+  accent: 'default',
 };
 
 export const TONE_TEXT: Readonly<Record<Tone | 'accent', string>> = {
-  proceed: 'text-success-primary',
-  caution: 'text-warning-primary',
-  danger: 'text-error-primary',
-  unlit: 'text-quaternary',
-  accent: 'text-brand-secondary',
+  proceed: 'text-proceed',
+  caution: 'text-caution',
+  danger: 'text-destructive',
+  unlit: 'text-muted-foreground',
+  accent: 'text-accent-strong',
 };
 
 const STEP_FILL: Readonly<Record<string, string>> = {
@@ -86,7 +99,7 @@ export function Page({
   readonly className?: string;
 }): ReactElement {
   return (
-    <div className="h-full overflow-y-auto bg-secondary">
+    <div tabIndex={0} className="h-full overflow-y-auto bg-background">
       <main
         className={cx(
           'mx-auto flex w-full flex-col gap-6 px-4 pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-8',
@@ -118,15 +131,17 @@ export function PageHeader({
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
           {eyebrow !== undefined && (
-            <div className="mb-2 text-sm font-semibold text-brand-secondary">
+            <div className="mb-2 text-sm font-semibold text-accent-strong">
               {eyebrow}
             </div>
           )}
-          <h1 className="font-display text-xl font-semibold tracking-tight break-words text-primary">
+          <h1 className="font-display text-xl font-semibold tracking-tight break-words text-foreground">
             {title}
           </h1>
           {lead !== undefined && (
-            <p className="mt-1.5 max-w-2xl text-sm text-tertiary">{lead}</p>
+            <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+              {lead}
+            </p>
           )}
         </div>
         {actions !== undefined && (
@@ -163,23 +178,25 @@ export function Section({
     <section
       aria-label={ariaLabel}
       className={cx(
-        'min-w-0 overflow-hidden rounded-lg bg-primary ring-1 ring-secondary',
+        'min-w-0 overflow-hidden rounded-lg bg-card ring-1 ring-border',
         className
       )}
     >
       {title !== undefined && (
-        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-secondary px-4 py-3 sm:px-5">
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold text-primary">{title}</h2>
+              <h2 className="text-sm font-semibold text-foreground">{title}</h2>
               {badge}
             </div>
             {description !== undefined && (
-              <p className="mt-0.5 text-sm text-tertiary">{description}</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {description}
+              </p>
             )}
           </div>
           {aside !== undefined && (
-            <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm break-words text-tertiary">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm break-words text-muted-foreground">
               {aside}
             </div>
           )}
@@ -190,7 +207,7 @@ export function Section({
   );
 }
 
-export const CARD_FRAME = 'min-w-0 rounded-lg bg-primary ring-1 ring-secondary';
+export const CARD_FRAME = 'min-w-0 rounded-lg bg-card ring-1 ring-border';
 
 export function Part({
   label,
@@ -208,7 +225,7 @@ export function Part({
   return (
     <section aria-label={label} className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold text-secondary">
+        <h2 className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-semibold text-secondary-foreground">
           {title}
           {count !== undefined && <CountBadge value={count} />}
         </h2>
@@ -220,11 +237,7 @@ export function Part({
 }
 
 export function CountBadge({value}: {readonly value: number}): ReactElement {
-  return (
-    <Badge type="pill-color" color="gray" size="sm">
-      {value}
-    </Badge>
-  );
+  return <Badge>{value}</Badge>;
 }
 
 export function ToneBadge({
@@ -236,16 +249,131 @@ export function ToneBadge({
   readonly tone: Tone | 'accent';
   readonly children: ReactNode;
   readonly dot?: boolean;
-  readonly size?: 'sm' | 'md' | 'lg';
+  readonly size?: 'sm' | 'md';
 }): ReactElement {
-  return dot ? (
-    <BadgeWithDot type="pill-color" color={TONE_BADGE[tone]} size={size}>
-      {children}
-    </BadgeWithDot>
-  ) : (
-    <Badge type="pill-color" color={TONE_BADGE[tone]} size={size}>
+  return (
+    <Badge
+      variant={TONE_BADGE[tone]}
+      className={cx(size === 'md' && 'h-6 px-2.5 text-sm')}
+    >
+      {dot && (
+        <span
+          aria-hidden
+          className="size-1.5 shrink-0 rounded-full bg-current opacity-70"
+        />
+      )}
       {children}
     </Badge>
+  );
+}
+
+/** The card a table sits in, with the table reaching its edges. */
+export function TableCard({
+  className,
+  children,
+}: {
+  readonly className?: string;
+  readonly children: ReactNode;
+}): ReactElement {
+  return <Card className={cx('gap-0 py-0', className)}>{children}</Card>;
+}
+
+export function TableCardHeader({
+  title,
+  badge,
+  description,
+  contentTrailing,
+}: {
+  readonly title: string;
+  readonly badge?: ReactNode;
+  readonly description?: string;
+  readonly contentTrailing?: ReactNode;
+}): ReactElement {
+  return (
+    <CardHeader className="flex flex-col items-start gap-4 rounded-none border-b border-border px-4 py-4 md:flex-row md:px-5">
+      <div className="flex flex-1 flex-col gap-0.5">
+        <div className="flex items-center gap-2">
+          <CardTitle>
+            <h2 className="text-md font-semibold text-foreground">{title}</h2>
+          </CardTitle>
+          {badge}
+        </div>
+        {description !== undefined && (
+          <CardDescription>{description}</CardDescription>
+        )}
+      </div>
+      {contentTrailing}
+    </CardHeader>
+  );
+}
+
+export const SORT_DIRECTIONS = ['ascending', 'descending'] as const;
+export type SortDirection = (typeof SORT_DIRECTIONS)[number];
+
+/** A column's heading that sorts the table by that column when pressed. */
+export function SortHead({
+  direction,
+  onSort,
+  align = 'left',
+  className,
+  children,
+}: {
+  /** How the table is sorted by this column, or null when it is not. */
+  readonly direction: SortDirection | null;
+  readonly onSort: () => void;
+  readonly align?: TableAlign;
+  readonly className?: string;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <TableHead
+      align={align}
+      aria-sort={direction ?? 'none'}
+      className={className}
+    >
+      <button
+        type="button"
+        onClick={onSort}
+        className={cx(
+          'inline-flex cursor-pointer items-center gap-1 rounded-sm font-semibold hover:text-foreground',
+          align === 'right' && 'flex-row-reverse'
+        )}
+      >
+        {children}
+        {direction === null ? (
+          <ChevronsUpDownIcon aria-hidden className="size-3 text-unlit" />
+        ) : direction === 'ascending' ? (
+          <ArrowUpIcon aria-hidden className="size-3" />
+        ) : (
+          <ArrowDownIcon aria-hidden className="size-3" />
+        )}
+      </button>
+    </TableHead>
+  );
+}
+
+/**
+ * The control inside a row's header cell that picks the row. The row itself
+ * takes the click, so a press anywhere on the row does the same.
+ */
+export function RowPick({
+  picked,
+  className,
+  children,
+}: {
+  /** Whether the row is the chosen one; leave out where a row only opens. */
+  readonly picked?: boolean;
+  readonly className?: string;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      aria-pressed={picked}
+      className={cx('cursor-pointer rounded-sm text-left', className)}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -279,19 +407,19 @@ export function StandingMark({
 export type NoticeTone = 'proceed' | 'caution' | 'danger';
 
 const NOTICE_FRAME: Readonly<Record<NoticeTone, string>> = {
-  proceed: 'bg-success-primary ring-utility-success-200',
-  caution: 'bg-warning-primary ring-utility-warning-200',
-  danger: 'bg-error-primary ring-error_subtle',
+  proceed: 'bg-proceed/8 ring-proceed/26',
+  caution: 'bg-caution/8 ring-caution/26',
+  danger: 'bg-destructive/8 ring-destructive/45',
 };
 
 function noticeIcon(tone: NoticeTone): ReactElement {
   switch (tone) {
     case 'proceed':
-      return <CheckCircle className="size-5" aria-hidden />;
+      return <CircleCheckIcon className="size-5" aria-hidden />;
     case 'caution':
-      return <AlertTriangle className="size-5" aria-hidden />;
+      return <TriangleAlertIcon className="size-5" aria-hidden />;
     case 'danger':
-      return <AlertCircle className="size-5" aria-hidden />;
+      return <CircleAlertIcon className="size-5" aria-hidden />;
   }
 }
 
@@ -315,7 +443,7 @@ export function Notice({
       {shown !== null && (
         <span className={cx('mt-0.5 shrink-0', TONE_TEXT[tone])}>{shown}</span>
       )}
-      <div className="min-w-0 flex-1 text-sm break-words text-secondary">
+      <div className="min-w-0 flex-1 text-sm break-words text-secondary-foreground">
         {children}
       </div>
     </div>
@@ -341,7 +469,7 @@ export function Metric({
 }): ReactElement {
   const body = (
     <>
-      <span className="flex items-center gap-2 text-sm font-medium text-tertiary">
+      <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
         {icon}
         {label}
       </span>
@@ -350,12 +478,12 @@ export function Metric({
           className={cx(
             'text-display-xs font-semibold tabular-nums',
             tone === 'proceed'
-              ? 'text-success-primary'
+              ? 'text-proceed'
               : tone === 'caution'
-                ? 'text-warning-primary'
+                ? 'text-caution'
                 : tone === 'danger'
-                  ? 'text-error-primary'
-                  : 'text-primary'
+                  ? 'text-destructive'
+                  : 'text-foreground'
           )}
         >
           {value}
@@ -363,12 +491,12 @@ export function Metric({
         {children}
       </span>
       {note !== undefined && (
-        <span className="mt-1 block text-sm text-tertiary">{note}</span>
+        <span className="mt-1 block text-sm text-muted-foreground">{note}</span>
       )}
     </>
   );
   const frame =
-    'flex min-w-0 flex-col rounded-xl bg-primary p-4 text-left shadow-xs ring-1 ring-secondary sm:p-5';
+    'flex min-w-0 flex-col rounded-xl bg-card p-4 text-left shadow-xs ring-1 ring-border sm:p-5';
   return onOpen === undefined ? (
     <div className={frame}>{body}</div>
   ) : (
@@ -377,7 +505,7 @@ export function Metric({
       onClick={onOpen}
       className={cx(
         frame,
-        'cursor-pointer transition duration-100 hover:ring-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring'
+        'cursor-pointer transition duration-100 hover:ring-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
       )}
     >
       {body}
@@ -425,11 +553,11 @@ export function SearchField({
   return (
     <label
       className={cx(
-        'flex w-full min-w-0 items-center gap-2 rounded-lg bg-primary px-3 py-2 shadow-xs ring-1 ring-primary transition duration-100 ring-inset focus-within:ring-2 focus-within:ring-brand sm:w-80',
+        'flex w-full min-w-0 items-center gap-2 rounded-lg bg-card px-3 py-2 shadow-xs ring-1 ring-input transition duration-100 ring-inset focus-within:ring-2 focus-within:ring-primary sm:w-80',
         className
       )}
     >
-      <SearchLg className="size-5 shrink-0 text-fg-quaternary" aria-hidden />
+      <SearchIcon className="size-5 shrink-0 text-unlit" aria-hidden />
       <input
         ref={inputRef}
         type="search"
@@ -439,18 +567,18 @@ export function SearchField({
         onChange={event => {
           onChange(event.target.value);
         }}
-        className="w-full min-w-0 bg-transparent text-md text-primary outline-hidden placeholder:text-placeholder"
+        className="w-full min-w-0 bg-transparent text-md text-foreground outline-hidden placeholder:text-muted-foreground"
       />
       {value !== '' && (
         <button
           type="button"
           aria-label="Clear the search"
-          className="rounded-md p-0.5 text-fg-quaternary hover:text-fg-quaternary_hover"
+          className="rounded-md p-0.5 text-unlit hover:text-muted-foreground"
           onClick={() => {
             onChange('');
           }}
         >
-          <XClose className="size-4" aria-hidden />
+          <XIcon className="size-4" aria-hidden />
         </button>
       )}
       {hint}
@@ -494,10 +622,10 @@ export function Filters<T extends string>({
       aria-pressed={on}
       onClick={press}
       className={cx(
-        'inline-flex min-h-10 max-w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold shadow-xs ring-1 transition duration-100 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
+        'inline-flex min-h-10 max-w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold shadow-xs ring-1 transition duration-100 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         on
-          ? 'bg-brand-primary text-brand-secondary ring-brand'
-          : 'bg-primary text-secondary ring-primary hover:bg-primary_hover hover:text-secondary_hover'
+          ? 'bg-primary/8 text-accent-strong ring-primary'
+          : 'bg-card text-secondary-foreground ring-input hover:bg-muted hover:text-foreground'
       )}
     >
       {icon}
@@ -507,8 +635,8 @@ export function Filters<T extends string>({
           className={cx(
             'shrink-0 rounded-full px-1.5 text-xs tabular-nums ring-1 ring-inset',
             on
-              ? 'bg-primary text-brand-secondary ring-brand'
-              : 'bg-secondary text-tertiary ring-secondary'
+              ? 'bg-card text-accent-strong ring-primary'
+              : 'bg-background text-muted-foreground ring-border'
           )}
         >
           {count}
@@ -551,7 +679,9 @@ export function Filters<T extends string>({
     row
   ) : (
     <div className="flex max-w-full min-w-0 items-center gap-2">
-      <span className="shrink-0 text-sm font-medium text-tertiary">{name}</span>
+      <span className="shrink-0 text-sm font-medium text-muted-foreground">
+        {name}
+      </span>
       <div className="min-w-0">{row}</div>
     </div>
   );
@@ -599,7 +729,10 @@ export function CommandLine({
       <span aria-hidden className="font-mono text-sm text-[var(--board-soft)]">
         $
       </span>
-      <code className="min-w-0 overflow-x-auto font-mono text-sm whitespace-nowrap">
+      <code
+        tabIndex={0}
+        className="min-w-0 overflow-x-auto font-mono text-sm whitespace-nowrap"
+      >
         {text}
       </code>
       <button
@@ -614,12 +747,12 @@ export function CommandLine({
               setCopied(false);
             });
         }}
-        className="inline-flex shrink-0 items-center gap-1 rounded-md bg-brand-solid px-2 py-1 text-xs font-semibold text-on-accent transition duration-100 hover:bg-brand-solid_hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2 py-1 text-xs font-semibold text-on-accent transition duration-100 hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         {copied ? (
-          <Check className="size-3.5" aria-hidden />
+          <CheckIcon className="size-3.5" aria-hidden />
         ) : (
-          <Copy01 className="size-3.5" aria-hidden />
+          <CopyIcon className="size-3.5" aria-hidden />
         )}
         {copied ? 'Copied' : 'Copy'}
       </button>
@@ -634,7 +767,7 @@ export function CommandLine({
       )}
     >
       <ActButton shown={shown} command={text} />
-      <span className="text-xs text-tertiary">or</span>
+      <span className="text-xs text-muted-foreground">or</span>
       {line}
     </span>
   );
@@ -648,7 +781,7 @@ export function Act({
   readonly command: string;
 }): ReactElement {
   return (
-    <p className="flex min-w-0 flex-col gap-1.5 text-sm text-secondary sm:flex-row sm:items-center sm:gap-2">
+    <p className="flex min-w-0 flex-col gap-1.5 text-sm text-secondary-foreground sm:flex-row sm:items-center sm:gap-2">
       <span className="shrink-0">{lead}</span>
       <CommandLine text={command} />
     </p>
@@ -667,13 +800,15 @@ export function Empty({
   return (
     <div className="flex flex-col items-center px-4 py-10 text-center">
       {icon !== undefined && (
-        <span className="mb-4 inline-flex size-12 items-center justify-center rounded-lg bg-primary text-fg-secondary shadow-xs ring-1 ring-secondary">
+        <span className="mb-4 inline-flex size-12 items-center justify-center rounded-lg bg-card text-secondary-foreground shadow-xs ring-1 ring-border">
           {icon}
         </span>
       )}
-      <p className="text-md font-semibold text-primary">{title}</p>
+      <p className="text-md font-semibold text-foreground">{title}</p>
       {children !== undefined && (
-        <div className="mt-1 max-w-md text-sm text-tertiary">{children}</div>
+        <div className="mt-1 max-w-md text-sm text-muted-foreground">
+          {children}
+        </div>
       )}
     </div>
   );
@@ -687,7 +822,7 @@ export function RowList({
   readonly label?: string;
 }): ReactElement {
   return (
-    <ul aria-label={label} className="divide-y divide-secondary">
+    <ul aria-label={label} className="divide-y divide-border">
       {children}
     </ul>
   );
@@ -709,7 +844,7 @@ export function Row({
   const frame = cx(
     'flex w-full min-w-0 flex-col gap-2 px-4 py-3.5 text-left sm:flex-row sm:items-center sm:gap-4 sm:px-6',
     (onOpen !== undefined || href !== undefined) &&
-      'cursor-pointer transition duration-100 hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
+      'cursor-pointer transition duration-100 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
     className
   );
   return (
@@ -756,7 +891,7 @@ export function Details({
 }): ReactElement {
   return (
     <details className={cx('group min-w-0', className)} open={open}>
-      <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-brand-secondary hover:text-brand-secondary_hover [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-accent-strong hover:text-accent-strong [&::-webkit-details-marker]:hidden">
         <span
           aria-hidden="true"
           className="transition duration-100 group-open:rotate-90"
@@ -778,17 +913,17 @@ export function Disclosure({
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <details className="group min-w-0 rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-md font-semibold text-primary sm:px-6">
+    <details className="group min-w-0 rounded-xl bg-card shadow-xs ring-1 ring-border">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-md font-semibold text-foreground sm:px-6">
         {summary}
         <span
           aria-hidden
-          className="text-fg-quaternary transition duration-100 group-open:rotate-90"
+          className="text-unlit transition duration-100 group-open:rotate-90"
         >
           ›
         </span>
       </summary>
-      <div className="border-t border-secondary">{children}</div>
+      <div className="border-t border-border">{children}</div>
     </details>
   );
 }

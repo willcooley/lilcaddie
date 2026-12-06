@@ -1,11 +1,90 @@
 # @lilcaddie/mcp
 
-The MCP server: loop state, gates, routing and memory for any MCP-capable
-agent harness, over stdio. Built on the official MCP SDK.
+**lilcaddie's MCP server**: the state of the work, its gates, routing and
+memory, for any MCP-capable coding agent, over stdio.
+
+lilcaddie is the control plane for coding agents. It keeps loops, gates and
+memory in one SQLite file beside your repository, outside the agent harness,
+so the same work goes on across Claude Code, Codex, OpenCode, Gemini CLI and
+GitHub Copilot CLI. This package is the part an agent talks to. The agent
+asks where the work stands, records what it did, and asks to advance;
+lilcaddie runs the gates and answers.
+
+> **You also need the `lilcaddie` command line.** This server serves a
+> repository that `lilcaddie setup` has set up, and only once a person has run
+> `lilcaddie trust` there. The [`lilcaddie`](https://www.npmjs.com/package/lilcaddie)
+> package already includes this server as `lilcaddie-mcp`, and
+> `lilcaddie install` adds it to each harness for you. Use this package on its
+> own to point a harness at the server by package name, for example with
+> `npx`.
+
+## Use it
+
+Requires Node 22.18 or newer. Set a repository up first, with the command line:
 
 ```sh
-node dist/bin.js               # a harness starts this; see .mcp.json at the root
+npm install -g lilcaddie
+cd your-repository
+lilcaddie setup
 ```
+
+Then, to add the server to a harness yourself, start it with `npx`. In
+Claude Code:
+
+```sh
+claude mcp add lilcaddie -- npx -y @lilcaddie/mcp
+```
+
+In a harness that takes a JSON entry:
+
+```json
+{
+  "mcpServers": {
+    "lilcaddie": {"command": "npx", "args": ["-y", "@lilcaddie/mcp"]}
+  }
+}
+```
+
+The server serves the repository in the directory the harness starts it in.
+In one with no `.lilcaddie/`, every tool says there is no project and how to
+make one.
+
+Do not install this package and `lilcaddie` globally side by side: both
+provide a command named `lilcaddie-mcp`, and npm refuses the second.
+
+## What an agent does with it
+
+1. `loop_status` first, in every session: where the work stands and what to do now.
+2. `app_context` before working on the code: what the application is and how it is built and tested.
+3. `map_search`, `map_file`, `map_affected` before reading source files: the code map.
+4. `evidence_add`, `output_set`, `decision_record` while working.
+5. `loop_advance` when the phase is done: lilcaddie runs the gates and decides what happens next.
+
+## Learn more
+
+| Read                                                                         | For                                          |
+| ---------------------------------------------------------------------------- | -------------------------------------------- |
+| [`lilcaddie` on npm](https://www.npmjs.com/package/lilcaddie)                | The command line, which includes this server |
+| [The guide](https://github.com/willcooley/lilcaddie/blob/main/docs/GUIDE.md) | The full manual, every tool included         |
+| [The repository](https://github.com/willcooley/lilcaddie)                    | Source, issues and how to contribute         |
+
+MIT licensed.
+
+## Developing this package
+
+This package is `apps/mcp` in [the lilcaddie repository](https://github.com/willcooley/lilcaddie). From a
+clone, after `pnpm build`, a harness starts the compiled server (see
+`.mcp.json` at the root):
+
+```sh
+node dist/bin.js
+```
+
+`pnpm build` compiles `src/` to `dist/`, then `scripts/bundle.mjs` bundles
+`dist/bin.js` and everything it imports into `dist/lilcaddie-mcp.js`, with
+the store's migrations and the code map's grammars beside it. That bundle is
+what this package publishes; the command line bundles the same server again
+into its own `dist/`.
 
 | Module       | Holds                                                                      |
 | ------------ | -------------------------------------------------------------------------- |
@@ -16,7 +95,7 @@ node dist/bin.js               # a harness starts this; see .mcp.json at the roo
 | `serve.ts`   | `connectRecorded`: a server plus that recording                            |
 | `index.ts`   | The package's exports                                                      |
 
-## How a tool call flows
+### How a tool call flows
 
 ```
 harness (Claude Code, Codex, ...)

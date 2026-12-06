@@ -1,4 +1,4 @@
-import {ChevronRight} from '@untitledui/icons';
+import {ChevronRightIcon} from 'lucide-react';
 import type {ReactElement} from 'react';
 
 import type {EventView, RunView} from '../api.js';
@@ -51,7 +51,7 @@ export interface LedgerGroupsProps {
 }
 
 const OPENS =
-  'cursor-pointer list-none transition duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring [&::-webkit-details-marker]:hidden';
+  'cursor-pointer list-none transition duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden';
 
 export function LedgerGroups({
   events,
@@ -61,7 +61,7 @@ export function LedgerGroups({
 }: LedgerGroupsProps): ReactElement {
   const groups = groupEvents(events, now);
   return (
-    <div className="min-w-0 divide-y divide-secondary">
+    <div className="min-w-0 divide-y divide-border">
       {groups.map((group, index) => {
         const run = runs.find(found => found.id === group.runId);
         const first = group.events.at(-1);
@@ -73,24 +73,24 @@ export function LedgerGroups({
             open={index === 0}
           >
             <summary
-              className={`${OPENS} flex items-start gap-3 px-4 py-3.5 hover:bg-primary_hover sm:px-6`}
+              className={`${OPENS} flex items-start gap-3 px-4 py-3.5 hover:bg-muted sm:px-6`}
             >
-              <ChevronRight
-                className="mt-0.5 size-5 shrink-0 text-fg-quaternary transition duration-100 group-open/day:rotate-90"
+              <ChevronRightIcon
+                className="mt-0.5 size-5 shrink-0 text-unlit transition duration-100 group-open/day:rotate-90"
                 aria-hidden
               />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-xs font-semibold text-brand-secondary">
+                <span className="text-xs font-semibold text-accent-strong">
                   {group.day}
                 </span>
-                <span className="text-md font-semibold break-words text-primary">
+                <span className="text-md font-semibold break-words text-foreground">
                   {group.runId === null
                     ? 'Outside any run'
                     : run === undefined
                       ? `A run no longer listed (${group.runId})`
                       : runTitle(run.goal, run.loop)}
                 </span>
-                <span className="text-sm break-words text-tertiary">
+                <span className="text-sm break-words text-muted-foreground">
                   {run !== undefined && `${run.loop} · `}
                   {group.events.length} event
                   {group.events.length === 1 ? '' : 's'}
@@ -105,10 +105,10 @@ export function LedgerGroups({
               {run !== undefined && (
                 <p className="py-1.5">
                   <Button
-                    color="link-color"
+                    variant="link"
                     size="sm"
                     className="whitespace-normal"
-                    onPress={() => {
+                    onClick={() => {
                       go({page: 'runs', run: run.id});
                     }}
                   >
@@ -123,26 +123,26 @@ export function LedgerGroups({
                     className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3"
                   >
                     <span
-                      className="py-2 text-sm whitespace-nowrap text-quaternary tabular-nums"
+                      className="py-2 text-sm whitespace-nowrap text-muted-foreground tabular-nums"
                       title={fullTime(event.createdAt)}
                     >
                       {clockTime(event.createdAt)}
                     </span>
                     <details className="group/event min-w-0">
                       <summary
-                        className={`${OPENS} rounded-md py-2 text-sm break-words text-secondary group-open/event:font-semibold group-open/event:text-primary hover:text-primary`}
+                        className={`${OPENS} rounded-md py-2 text-sm break-words text-secondary-foreground group-open/event:font-semibold group-open/event:text-foreground hover:text-foreground`}
                       >
                         {eventSentence(event.kind, event.payload)}
                       </summary>
-                      <div className="mb-2 min-w-0 rounded-lg bg-secondary p-3 ring-1 ring-secondary ring-inset">
-                        <p className="text-xs break-words text-tertiary">
+                      <div className="mb-2 min-w-0 rounded-lg bg-background p-3 ring-1 ring-border ring-inset">
+                        <p className="text-xs break-words text-muted-foreground">
                           Recorded as{' '}
-                          <span className="font-mono break-all text-secondary">
+                          <span className="font-mono break-all text-secondary-foreground">
                             {event.kind}
                           </span>{' '}
                           by {event.actor}, entry {event.seq} of the record
                         </p>
-                        <div className="mt-2 min-w-0 overflow-x-auto text-sm break-words text-secondary">
+                        <div className="mt-2 min-w-0 overflow-x-auto text-sm break-words text-secondary-foreground">
                           <Payload text={event.payload} />
                         </div>
                       </div>

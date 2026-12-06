@@ -61,6 +61,92 @@
             "ids": "AC",
             "forbid": ["NEEDS CLARIFICATION"]
           }
+        },
+        {
+          "type": "custom",
+          "name": "spec-clarified",
+          "options": {
+            "area": "features",
+            "categories": [
+              "Behaviour in scope",
+              "Terms and data",
+              "What a person sees",
+              "Limits of speed, size and load",
+              "Failure cases",
+              "Who may do it",
+              "Other systems it meets",
+              "How done is recognised"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "criteria-verifiable",
+          "options": {
+            "area": "features",
+            "kinds": ["test", "command", "hand"],
+            "taste": [
+              "easy",
+              "easily",
+              "simple",
+              "simply",
+              "fast",
+              "quick",
+              "quickly",
+              "slow",
+              "clean",
+              "intuitive",
+              "user-friendly",
+              "friendly",
+              "nice",
+              "good",
+              "better",
+              "robust",
+              "seamless",
+              "smooth",
+              "appropriate",
+              "reasonable",
+              "sensible",
+              "efficient",
+              "elegant",
+              "clear",
+              "clearly",
+              "properly",
+              "correctly",
+              "gracefully"
+            ],
+            "claims": [
+              "secure",
+              "safe",
+              "thread-safe",
+              "scalable",
+              "reliable",
+              "performant",
+              "compatible",
+              "atomic",
+              "idempotent",
+              "consistent",
+              "deterministic",
+              "never",
+              "always"
+            ],
+            "empty": [
+              "manual testing",
+              "manual test",
+              "tested manually",
+              "code review",
+              "review",
+              "inspection",
+              "works as expected",
+              "as expected",
+              "n/a",
+              "none",
+              "todo",
+              "tbd",
+              "see above"
+            ],
+            "max": 200
+          }
         }
       ]
     },
@@ -443,7 +529,7 @@
       "id": "review",
       "title": "Code review",
       "skill": "lilcaddie-feature-review",
-      "instructions": "Review the change as someone who did not write it. Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open; `changes` sends the work back.",
+      "instructions": "Review the change as someone who did not write it, in two stages. First, under \"Spec compliance\" in review.md, answer every criterion of spec.md: its id, then `met` or `not met`, then where in the code. Only if every criterion is met, judge code quality and write what you found under \"Code quality\"; otherwise write \"Not reviewed\" there. Mark findings Critical, Important or Minor. Set `review_verdict` to `approve` only when every criterion is met and no Critical or Important finding is open; `changes` sends the work back.",
       "outputs": {
         "review_verdict": {
           "enum": ["approve", "changes"],
@@ -457,7 +543,26 @@
           "options": {
             "area": "features",
             "doc": "review",
-            "sections": ["Scope", "Findings", "Verdict"]
+            "sections": [
+              "Scope",
+              "Spec compliance",
+              "Code quality",
+              "Findings",
+              "Verdict"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "spec-compliance",
+          "options": {
+            "area": "features",
+            "from": "spec",
+            "ids": "AC",
+            "section": "Spec compliance",
+            "quality": "Code quality",
+            "skipped": "Not reviewed",
+            "max": 200
           }
         },
         {
@@ -669,7 +774,13 @@
       "id": "verify",
       "title": "Visual and functional verification",
       "skill": "lilcaddie-feature-verify",
-      "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`.",
+      "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`. Set `verify_verdict` to `pass` only if every check passed; `fail` sends the work back.",
+      "outputs": {
+        "verify_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if every functional check and the integration tests passed."
+        }
+      },
       "gates": [
         {
           "type": "custom",
@@ -707,6 +818,14 @@
         {
           "type": "evidence",
           "kind": "verification"
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "verify_verdict",
+            "equals": "pass"
+          }
         }
       ],
       "onFail": {

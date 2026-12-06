@@ -54,6 +54,7 @@ process.exitCode = await runCli(process.argv.slice(2), {
   inSandbox: runLilCaddieInSandbox,
   untilStopped,
   attended: process.stdin.isTTY && process.stderr.isTTY,
+  terminal: process.stdout.isTTY,
   ...(process.stdin.isTTY && process.stderr.isTTY
     ? {
         secret: (prompt: string) =>

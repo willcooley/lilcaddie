@@ -48,6 +48,7 @@ import {
   truncate,
   withoutSecrets,
   type HarnessId,
+  type RunId,
   type HookEvent,
 } from '@lilcaddie/shared';
 
@@ -96,6 +97,26 @@ const payloadSchema = z.looseObject({
 });
 type Payload = z.infer<typeof payloadSchema>;
 
+// Copilot CLI names the same things in camel case, and may give a tool's
+// arguments as JSON text.
+const camelPayloadSchema = z.looseObject({
+  toolName: z.string().optional(),
+  toolArgs: z.unknown().optional(),
+  toolResult: z.unknown().optional(),
+  transcriptPath: z.string().optional(),
+  sessionId: z.string().optional(),
+});
+
+function parsedArguments(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    const json: unknown = JSON.parse(value);
+    return typeof json === 'object' && json !== null ? json : value;
+  } catch {
+    return value;
+  }
+}
+
 function parsePayload(raw: string): Payload {
   if (raw.trim() === '') return {};
   let json: unknown;
@@ -105,7 +126,18 @@ function parsePayload(raw: string): Payload {
     return {};
   }
   const parsed = payloadSchema.safeParse(json);
-  return parsed.success ? parsed.data : {};
+  if (!parsed.success) return {};
+  const camel = camelPayloadSchema.safeParse(json);
+  if (!camel.success) return parsed.data;
+  const payload = parsed.data;
+  return {
+    ...payload,
+    tool_name: payload.tool_name ?? camel.data.toolName,
+    tool_input: payload.tool_input ?? parsedArguments(camel.data.toolArgs),
+    tool_response: payload.tool_response ?? camel.data.toolResult,
+    transcript_path: payload.transcript_path ?? camel.data.transcriptPath,
+    session_id: payload.session_id ?? camel.data.sessionId,
+  };
 }
 
 function refuseStop(harness: HarnessId, reason: string): HookReply {
@@ -118,7 +150,10 @@ function refuseStop(harness: HarnessId, reason: string): HookReply {
   };
 }
 
-function injectContext(text: string): HookReply {
+function injectContext(harness: HarnessId, text: string): HookReply {
+  if (harness === 'copilot') {
+    return {output: {additionalContext: truncate(text, MAX_REASON_CHARS)}};
+  }
   return {
     output: {
       hookSpecificOutput: {
@@ -152,6 +187,9 @@ function adviseTool(harness: HarnessId, text: string): HookReply {
           },
         },
       };
+    case 'copilot':
+      // Copilot CLI takes a decision before a tool call and no added context.
+      return NOTHING;
   }
 }
 
@@ -171,6 +209,13 @@ function denyTool(harness: HarnessId, reason: string): HookReply {
     case 'gemini':
     case 'opencode':
       return {output: {decision: 'deny', reason}};
+    case 'copilot':
+      return {
+        output: {
+          permissionDecision: 'deny',
+          permissionDecisionReason: reason,
+        },
+      };
   }
 }
 
@@ -184,6 +229,13 @@ function addContext(
     'post-tool': ['PostToolUse', 'AfterTool'],
   };
   const [first, second] = names[event];
+  if (harness === 'copilot') {
+    // Copilot CLI drops what a prompt hook prints; after a tool call it
+    // takes the context with no wrapper.
+    return event === 'prompt'
+      ? NOTHING
+      : {output: {additionalContext: truncate(text, MAX_REASON_CHARS)}};
+  }
   return {
     output: {
       hookSpecificOutput: {
@@ -269,10 +321,65 @@ async function sessionStart(engine: Engine): Promise<string | null> {
   );
 }
 
-async function stop(harness: HarnessId, engine: Engine): Promise<HookReply> {
+/** lilcaddie's own tools that change a run or have it judged: a session that calls one is working on the run. */
+const RUN_WORK_TOOLS = [
+  'loop_start',
+  'loop_route',
+  'loop_advance',
+  'gate_check',
+  'evidence_add',
+  'evidence_observe',
+  'output_set',
+  'decision_record',
+  'artifact_render',
+] as const;
+const RUN_WORK_TOOL = new RegExp(
+  `^(?:.*lilcaddie[_.:/-]{1,2})?(?:${RUN_WORK_TOOLS.join('|')})$`
+);
+/** The same done from a shell, with the command line. */
+const RUN_WORK_COMMAND =
+  /\blilcaddie(?:\.js|\.cmd)?["']?\s+(?:start|route|advance|check|observe|evidence\s+add|output\s+set|decision\s+record)\b/;
+
+/** Whether this tool call worked on a run, through lilcaddie's tools or its command line. Reading where a run stands does not. */
+function worksOnRun(payload: Payload): boolean {
+  if (payload.tool_name === undefined) return false;
+  if (RUN_WORK_TOOL.test(payload.tool_name)) return true;
+  const line = shellLine(payload);
+  return line !== null && RUN_WORK_COMMAND.test(line);
+}
+
+/**
+ * Whether this run is another session's to be judged on: other sessions have worked on it and this one has not.
+ * A run nobody is known to have worked on, and a session with no name, are judged as before.
+ */
+function anotherSessionsRun(
+  engine: Engine,
+  run: RunId,
+  payload: Payload
+): boolean {
+  const session = payload.session_id?.trim() ?? '';
+  if (session === '') return false;
+  return engine.runSessionStanding(run, session) === 'others';
+}
+
+/** Whether another session holds the checkout: the run being worked in it is then that session’s, not this one’s. */
+function anotherSessionWrites(engine: Engine, payload: Payload): boolean {
+  const session = payload.session_id?.trim() ?? '';
+  if (session === '') return false;
+  const holder = engine.checkoutHolder();
+  return holder !== null && holder.session !== session;
+}
+
+async function stop(
+  harness: HarnessId,
+  engine: Engine,
+  payload: Payload
+): Promise<HookReply> {
   const run = engine.currentRun();
   if (run?.status !== 'active') return NOTHING;
   if (engine.status().turn?.yours === false) return NOTHING;
+  if (anotherSessionWrites(engine, payload)) return NOTHING;
+  if (anotherSessionsRun(engine, run.id, payload)) return NOTHING;
   const advanced = await engine.advance(run.id);
   switch (advanced.outcome) {
     case 'retry':
@@ -354,6 +461,7 @@ const SHELL_TOOLS: ReadonlySet<string> = new Set([
   'Bash',
   'bash',
   'shell',
+  'powershell',
   'local_shell',
   'exec_command',
   'shell_command',
@@ -591,6 +699,11 @@ function postTool(
   if (payload.tool_name === undefined || payload.tool_name === '') {
     return {output: null, note: 'lilcaddie: the payload named no tool.'};
   }
+  const session = payload.session_id?.trim() ?? '';
+  const joins =
+    !failed && session !== '' && worksOnRun(payload)
+      ? {session, harness}
+      : undefined;
   const outcome = logActivity(
     cwd,
     {
@@ -603,7 +716,8 @@ function postTool(
         : undefined,
       durationMs: 0,
     },
-    `harness:${harness}`
+    `harness:${harness}`,
+    joins
   );
   const note =
     outcome.recorded || outcome.noProject
@@ -852,7 +966,7 @@ export async function handleHook(
         case 'pre-search':
           return await preSearch(harness, session.engine, payload);
         case 'stop':
-          stopped = await stop(harness, session.engine);
+          stopped = await stop(harness, session.engine, payload);
           break;
         case 'pre-tool': {
           const {engine, project} = session;
@@ -902,7 +1016,9 @@ export async function handleHook(
     const context = [started, newMessages(harness, event, payload, cwd)].filter(
       part => part !== null
     );
-    return context.length === 0 ? NOTHING : injectContext(context.join('\n\n'));
+    return context.length === 0
+      ? NOTHING
+      : injectContext(harness, context.join('\n\n'));
   } catch (error) {
     const failure = describeFailure(error);
     if (failure.errorCode !== 'E_NOT_INITIALIZED') {

@@ -43,8 +43,10 @@ import {
   startRunBeside,
 } from '@lilcaddie/core';
 import {
+  ENV,
   LilCaddieError,
   PROJECT_DIR,
+  envFlag,
   errorChain,
   errorCode,
   firstLine,
@@ -75,7 +77,7 @@ export type SendAgentMessage = (
 ) => Promise<Sent>;
 
 export const SERVER_NAME = 'lilcaddie';
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = '0.1.1';
 
 const MAX_RESULT_CHARS = 24_000;
 const MAX_EVENT_CHARS = 300;
@@ -384,7 +386,12 @@ export function createMcpServer(
             lines.push(`${advanced.outcome}: ${advanced.decision.reason}`);
             break;
         }
-        if (advanced.outcome === 'completed' || advanced.outcome === 'failed') {
+        // A driver takes one run to its end: a run the orchestrator started after it would be left live with nobody driving it.
+        const driven = envFlag(ENV.driver);
+        if (
+          !driven &&
+          (advanced.outcome === 'completed' || advanced.outcome === 'failed')
+        ) {
           const routed = await engine.route();
           if (routed.action !== 'none') {
             lines.push(

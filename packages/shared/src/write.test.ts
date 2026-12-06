@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {writeFileWhole} from './write.js';
+import {removeTree, writeFileWhole} from './write.js';
 
 let directory: string;
 
@@ -35,5 +35,29 @@ describe('writeFileWhole', () => {
     }).toThrow();
     expect(fs.readdirSync(file)).toEqual(['kept']);
     expect(fs.readdirSync(directory)).toEqual(['settings.json']);
+  });
+});
+
+describe('removeTree', () => {
+  it('removes a directory and all in it, and says nothing went wrong', () => {
+    const tree = path.join(directory, 'copy');
+    fs.mkdirSync(path.join(tree, 'deep', 'er'), {recursive: true});
+    fs.writeFileSync(path.join(tree, 'deep', 'er', 'file.txt'), 'x');
+
+    expect(removeTree(tree)).toBeNull();
+    expect(fs.existsSync(tree)).toBe(false);
+  });
+
+  it('takes a directory that is not there as removed', () => {
+    expect(removeTree(path.join(directory, 'never-made'))).toBeNull();
+  });
+
+  it('says why, and does not throw, where the directory cannot be removed', () => {
+    const impossible = path.join(directory, 'bad\0name');
+
+    const why = removeTree(impossible);
+
+    expect(typeof why).toBe('string');
+    expect(why).not.toBe('');
   });
 });

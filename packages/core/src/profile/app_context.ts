@@ -1,6 +1,6 @@
 import {asc, desc, isNotNull, sql} from 'drizzle-orm';
 
-import {codeMapStats, type CodeMapStats} from '../codemap/codemap.js';
+import {applicationLanguages, type CodeMapStats} from '../codemap/codemap.js';
 import {recallByKeyPrefix, type Memory} from '../memory/memory.js';
 import {codeRefs} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
@@ -137,7 +137,7 @@ export function readAppContext(conn: Conn): AppContext | null {
     profile: stored.profile,
     builtAt: stored.builtAt,
     shapeChangedAt: stored.shapeChangedAt,
-    languages: codeMapStats(conn).byLanguage,
+    languages: applicationLanguages(conn),
     links: packageLinks(conn, stored.profile),
     hubs: hubFiles(conn),
     notes,

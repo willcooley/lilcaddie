@@ -15,6 +15,7 @@ export const CONTEXT_FILE: Readonly<Record<HarnessId, string>> = {
   codex: 'AGENTS.md',
   gemini: 'GEMINI.md',
   opencode: 'AGENTS.md',
+  copilot: 'AGENTS.md',
 };
 
 const BEGIN = '<!-- lilcaddie:begin';

@@ -1,4 +1,4 @@
-import {File06} from '@untitledui/icons';
+import {FileTextIcon, XIcon} from 'lucide-react';
 import {useEffect, useState, type ReactElement} from 'react';
 
 import type {DocumentView, DocumentsView} from '../api.js';
@@ -7,7 +7,7 @@ import {fullTime} from './format.js';
 import {RowList, Row, Section} from './kit.js';
 import {MarkdownView, Written} from './markdown_view.js';
 import {count} from './story.js';
-import {Button, CloseButton, Dialog, Modal, ModalOverlay} from './ui/index.js';
+import {Button, Dialog, DialogClose, DialogContent} from './ui/index.js';
 
 const KILOBYTE = 1024;
 const MARKDOWN = /\.(md|markdown)$/i;
@@ -81,64 +81,81 @@ function Reader({
   }, [runId, document.file]);
 
   return (
-    <ModalOverlay
-      isOpen
-      isDismissable
+    <Dialog
+      open
       onOpenChange={open => {
         if (!open) onClose();
       }}
     >
-      <Modal className="max-w-4xl ring-1 ring-secondary">
-        <Dialog aria-label={`The document ${document.file}`}>
-          <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-secondary bg-primary px-4 py-3 sm:px-6">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <h2 className="text-md font-semibold break-words text-primary">
-                {nameOf(document.file)}
-              </h2>
-              <p className="text-sm text-tertiary">{whereFrom(document)}</p>
-              <code className="text-xs break-all text-tertiary">
-                {document.file}
-              </code>
-              {marked && loaded.state === 'read' && (
-                <Button
-                  size="xs"
-                  color="link-color"
-                  className="mt-1 self-start"
-                  onPress={() => {
-                    setAsWritten(shown => !shown);
-                  }}
-                >
-                  {asWritten ? 'Show it laid out' : 'Show it as written'}
-                </Button>
-              )}
-            </div>
-            <CloseButton
-              className="shrink-0"
-              label="Close the document"
-              onPress={onClose}
-            />
-          </header>
-          <div className="flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-6 sm:py-5">
-            {loaded.state === 'reading' && (
-              <p className="text-md text-tertiary">Reading the document…</p>
+      <DialogContent
+        aria-label={`The document ${document.file}`}
+        showCloseButton={false}
+        className="block gap-0 p-0 sm:max-w-4xl"
+      >
+        <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 className="text-md font-semibold break-words text-foreground">
+              {nameOf(document.file)}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {whereFrom(document)}
+            </p>
+            <code className="text-xs break-all text-muted-foreground">
+              {document.file}
+            </code>
+            {marked && loaded.state === 'read' && (
+              <Button
+                size="xs"
+                variant="link"
+                className="mt-1 self-start"
+                onClick={() => {
+                  setAsWritten(shown => !shown);
+                }}
+              >
+                {asWritten ? 'Show it laid out' : 'Show it as written'}
+              </Button>
             )}
-            {loaded.state === 'refused' && (
-              <p role="alert" className="text-md break-words text-secondary">
-                {loaded.problem}
-              </p>
-            )}
-            {loaded.state === 'read' &&
-              (loaded.text.trim() === '' ? (
-                <p className="text-md text-tertiary">This document is empty.</p>
-              ) : marked && !asWritten ? (
-                <MarkdownView text={loaded.text} />
-              ) : (
-                <Written text={loaded.text} />
-              ))}
           </div>
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
+          <DialogClose
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Close the document"
+                className="shrink-0"
+              />
+            }
+          >
+            <XIcon aria-hidden />
+          </DialogClose>
+        </header>
+        <div className="flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-6 sm:py-5">
+          {loaded.state === 'reading' && (
+            <p className="text-md text-muted-foreground">
+              Reading the document…
+            </p>
+          )}
+          {loaded.state === 'refused' && (
+            <p
+              role="alert"
+              className="text-md break-words text-secondary-foreground"
+            >
+              {loaded.problem}
+            </p>
+          )}
+          {loaded.state === 'read' &&
+            (loaded.text.trim() === '' ? (
+              <p className="text-md text-muted-foreground">
+                This document is empty.
+              </p>
+            ) : marked && !asWritten ? (
+              <MarkdownView text={loaded.text} />
+            ) : (
+              <Written text={loaded.text} />
+            ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -191,10 +208,13 @@ export function SystemDesign({
       }.`}
     >
       {loaded.state === 'reading' && (
-        <p className="text-md text-tertiary">Reading the design…</p>
+        <p className="text-md text-muted-foreground">Reading the design…</p>
       )}
       {loaded.state === 'refused' && (
-        <p role="alert" className="text-md break-words text-secondary">
+        <p
+          role="alert"
+          className="text-md break-words text-secondary-foreground"
+        >
           {loaded.problem}
         </p>
       )}
@@ -243,19 +263,19 @@ export function Documents({
                 }
               : {})}
           >
-            <File06
-              className="hidden size-5 shrink-0 text-fg-quaternary sm:block"
+            <FileTextIcon
+              className="hidden size-5 shrink-0 text-unlit sm:block"
               aria-hidden
             />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-md font-semibold break-words text-primary">
+              <span className="text-md font-semibold break-words text-foreground">
                 {nameOf(document.file)}
               </span>
-              <span className="text-sm break-words text-tertiary">
+              <span className="text-sm break-words text-muted-foreground">
                 {whereFrom(document)}
               </span>
             </span>
-            <span className="text-sm break-words text-tertiary sm:max-w-xs sm:text-right">
+            <span className="text-sm break-words text-muted-foreground sm:max-w-xs sm:text-right">
               {standing(document)}
             </span>
           </Row>

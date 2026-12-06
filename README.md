@@ -18,8 +18,8 @@ checks pass.
 - **You end up babysitting.** A run goes on phase by phase and stops only
   where a decision is yours: an approval, a spent budget.
 
-It plugs into Claude Code, Codex, OpenCode and Gemini CLI through MCP, hooks,
-skills and commands. The harness still runs the model; LilCaddie is the
+It plugs into Claude Code, Codex, OpenCode, Gemini CLI and GitHub Copilot CLI
+through MCP, hooks, skills and commands. The harness still runs the model; LilCaddie is the
 control plane around it.
 
 | It keeps    | What that is                                                                                   |
@@ -33,41 +33,28 @@ control plane around it.
 The agent does not decide when it is done. It asks to advance; lilcaddie runs
 the gates and answers.
 
-> **Status: early, not published.** You run it from a clone. Claude Code is
-> the only harness a model has driven a loop in; Codex, Gemini CLI and
-> OpenCode are untried. The [status table](docs/GUIDE.md#status) says what is
+> **Status: early.** It is on npm as [`lilcaddie`](https://www.npmjs.com/package/lilcaddie). Claude Code is
+> the only harness a model has driven a loop in; Codex, Gemini CLI,
+> OpenCode and Copilot CLI are untried. The [status table](docs/GUIDE.md#status) says what is
 > built, tested and used, row by row. Read it before relying on a feature.
 
 ## Requirements
 
-- Node 22.18 or newer, on your `PATH`: lilcaddie's launchers, hooks and MCP
-  server start `node` from whichever repository you are working in
-- pnpm 10 to build it; or [mise](https://mise.jdx.dev), which installs pnpm
-  and builds with one command
+- Node 22.18 or newer, on your `PATH`: lilcaddie's hooks and MCP server
+  start `node` from whichever repository you are working in
 - No C++ toolchain: the SQLite driver ships prebuilt binaries
 
 ## Install
 
 ```sh
-git clone https://github.com/willcooley/lilcaddie.git
-cd lilcaddie
-mise run setup
-node apps/cli/dist/lilcaddie.js install
+npm install -g lilcaddie
+lilcaddie install
 ```
 
-`mise run setup` installs pnpm, and a Node for the build, for this folder
-only; then it installs the dependencies, builds, and runs `lilcaddie demo` to
-check the result. It runs what [`mise.toml`](mise.toml) says without asking
-first. Without mise, `pnpm install` and `pnpm build` do the same.
-
-To take a newer version later, close your harness sessions and the viewer,
-which run from this clone; `mise run update` pulls, installs what changed and
-builds again; then `lilcaddie update` in each repository you set up.
-
-`install` finds the harnesses on your machine and, for each, adds the MCP
-server, the hooks and lilcaddie's commands to that harness's own settings. It
-writes launchers to `~/.lilcaddie/bin`; put that folder on your `PATH`, open a
-new terminal, and check:
+The first line puts `lilcaddie` and `lilcaddie-mcp` on your `PATH`. The
+second finds the harnesses on your machine and, for each, adds the MCP server,
+the hooks and lilcaddie's commands to that harness's own settings, so every
+repository is served. Check it:
 
 ```sh
 lilcaddie help
@@ -75,6 +62,15 @@ lilcaddie help
 
 `lilcaddie install --dry-run` shows what it would change. `lilcaddie uninstall`
 removes exactly what it added.
+
+To take a newer version later, close your harness sessions and the viewer,
+which run the installed package; then `npm install -g lilcaddie@latest`, and
+`lilcaddie update` in each repository you set up.
+
+To run it from a clone instead, as for working on lilcaddie itself, see
+[Develop](#develop) and the guide's [setup](docs/GUIDE.md#setup). There,
+`node apps/cli/dist/lilcaddie.js install --add-to-path` writes launchers to
+`~/.lilcaddie/bin` and puts that folder on your own `PATH`.
 
 ## Try it
 
@@ -90,7 +86,7 @@ nothing in the folder you are in.
 ```sh
 cd your-repository
 lilcaddie setup      # writes .lilcaddie/ and connects your harnesses
-lilcaddie trust      # you agree to what this repository's loops may run
+lilcaddie trust      # you agree to what this repository's loops may run; its commands then reach your harness
 lilcaddie doctor     # says what, if anything, still needs fixing
 ```
 

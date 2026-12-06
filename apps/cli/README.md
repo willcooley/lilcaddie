@@ -1,13 +1,101 @@
-# lilcaddie (CLI)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/willcooley/lilcaddie/main/site/lilcaddie-mascot.png" width="320" alt="LilCaddie" />
+</p>
 
-The human's interface: start and inspect loops, and the commands only a human
-may issue — approve, reject, abort. Agents use the MCP server instead.
+# lilcaddie
+
+**Leave your coding agents working. Come back to work that passes its checks.**
+
+lilcaddie is the control plane for coding agents. It keeps the state of the
+work, its checks and what agents learned in one SQLite file beside your
+repository, outside the agent harness, so the same work goes on across Claude
+Code, Codex, OpenCode, Gemini CLI and GitHub Copilot CLI.
+
+- **An agent says "done" when it is not.** lilcaddie runs the tests and checks
+  itself, and sends the agent back with what is missing.
+- **What an agent learned dies with the session.** Memory, context and where
+  the work stands are kept outside the harness. Stop in one tool, pick up in
+  another.
+- **You end up babysitting.** A run goes on phase by phase and stops only
+  where a decision is yours: an approval, a spent budget.
+
+> **Early.** Claude Code is the only harness a model has driven a loop in;
+> the others are untried. The [status table](https://github.com/willcooley/lilcaddie/blob/main/docs/GUIDE.md#status)
+> says what is built and tested, row by row.
+
+## Install
+
+Requires Node 22.18 or newer. No C++ toolchain is needed: the SQLite driver
+ships prebuilt binaries.
 
 ```sh
-node dist/lilcaddie.js help      # nothing is published yet
+npm install -g lilcaddie
+lilcaddie install
 ```
 
-## Layout
+The first line puts two commands on your `PATH`: `lilcaddie`, for you, and
+`lilcaddie-mcp`, the MCP server a harness starts. `lilcaddie install` finds the
+harnesses on your machine and adds lilcaddie's MCP server, hooks, commands and
+help skill to each one's own settings in your home directory, so every
+repository is served. `lilcaddie install --dry-run` says what it would change;
+`lilcaddie uninstall` takes it out again.
+
+## Try it
+
+```sh
+lilcaddie demo
+```
+
+Runs one small loop in a temporary folder and prints each step. Nothing in the
+folder you are in is touched.
+
+## Use it in a repository
+
+```sh
+cd your-repository
+lilcaddie setup     # .lilcaddie/, the example loop and the flows, for the harnesses you use
+lilcaddie doctor    # check it is set up to work
+lilcaddie view      # the dashboard, in your browser
+```
+
+Then ask your agent to call `loop_status`, or start a piece of work yourself:
+
+```sh
+lilcaddie start feature --goal "what you want built"
+lilcaddie status
+```
+
+## Upgrade
+
+Close your harness sessions and `lilcaddie view` first: they run this
+package, and on Windows a running copy holds its files.
+
+```sh
+npm install -g lilcaddie@latest
+lilcaddie update    # in each repository you set up
+```
+
+## Learn more
+
+| Read                                                                         | For                                     |
+| ---------------------------------------------------------------------------- | --------------------------------------- |
+| [The web page](https://willcooley.github.io/lilcaddie/)                      | What it is, in a few minutes            |
+| [The guide](https://github.com/willcooley/lilcaddie/blob/main/docs/GUIDE.md) | The full manual                         |
+| `lilcaddie help`, `lilcaddie ask "<question>"`                               | Every command; an answer from the guide |
+| [The repository](https://github.com/willcooley/lilcaddie)                    | Source, issues and how to contribute    |
+
+MIT licensed.
+
+## Developing this package
+
+This package is `apps/cli` in [the lilcaddie repository](https://github.com/willcooley/lilcaddie). From a
+clone, after `pnpm build`:
+
+```sh
+node dist/lilcaddie.js help
+```
+
+### Layout
 
 ```
 src/
@@ -15,6 +103,7 @@ src/
   cli.ts        finds the command, runs it, records it in the activity record
   command.ts    what a command is; exit codes; helpers commands share
   theme.ts      colours a line on its way to a terminal
+  banner.ts     the name in block letters, shown to a person at a terminal by help and install
   secret.ts     reads a passphrase at a terminal, with nothing echoed
   self.ts       how to start this program and the MCP server, for install and setup
   index.ts      the package's exports
@@ -24,7 +113,7 @@ src/
 
 `commands/README.md` shows how a command line runs, step by step.
 
-## Two builds of the same program
+### Two builds of the same program
 
 `pnpm build` compiles `src/` to `dist/` with `tsc`, then
 `scripts/bundle.mjs` bundles `dist/bin.js` and everything it imports into one

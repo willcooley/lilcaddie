@@ -1,0 +1,18 @@
+{
+  "gate": "criteria-verifiable",
+  "why": "\"breakfast\" holds the letters of \"fast\" and \"uneasy\" those of \"easy\", and neither is a word of taste. A word inside a longer word is a different word.",
+  "seen": "Foreseen while the gate was designed, 2026-12-05. Not taken from a run.",
+  "options": {
+    "kinds": ["test", "command", "hand"],
+    "taste": ["easy", "fast", "intuitive"],
+    "claims": ["secure", "thread-safe", "always"],
+    "empty": ["manual testing", "n/a", "as expected"],
+    "max": 200
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/spec.md": "## Acceptance criteria\n- **AC-1** WHEN a user orders breakfast THE SYSTEM SHALL list the order under uneasy-payments.\n  Verified by test: the order appears in the list.\n"
+  }
+}

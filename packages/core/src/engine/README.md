@@ -31,6 +31,7 @@ all take an `EngineContext` (the store, the loops, the policy, the actor).
 | `track_record.ts`  | Moves the memories a status chose a few places, by how the phases shown them came out                                                            |
 | `learning.ts`      | Drafts a lesson when a check fails repeatedly and then passes; a person keeps or rejects it                                                      |
 | `roles.ts`         | Whose turn a phase is, where a loop says (`by`, `apartFrom`): who the caller is, and the refusal of an agent the phase is not for                |
+| `run_sessions.ts`  | Which harness sessions have worked on a run (`run.session-joined`, `run_sessions`): a session’s stop judges only a run it is one of              |
 | `passkey.ts`       | Checking a device's signature: a passkey's WebAuthn assertion, with Node's own `crypto`                                                          |
 | `report.ts`        | Read-only: what happened over a stretch of time, counted from the record, and that as a page of Markdown for a person                            |
 | `attach.ts`        | `attachRun`: a completed run's record kept in the repository's history, naming the commits made since the run started (`run.attached`)           |

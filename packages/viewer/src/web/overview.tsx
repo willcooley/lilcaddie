@@ -164,10 +164,10 @@ function LiveRuns({
                     </StandingMark>
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="min-w-0 text-md font-semibold break-words text-primary">
+                    <span className="min-w-0 text-md font-semibold break-words text-foreground">
                       {runTitle(run.goal, run.loop)}
                     </span>
-                    <span className="text-sm break-words text-tertiary">
+                    <span className="text-sm break-words text-muted-foreground">
                       {run.loop} · {whereabouts(run)}
                     </span>
                     {act !== null && (
@@ -182,14 +182,14 @@ function LiveRuns({
                     )}
                   </span>
                   <span className="flex min-w-0 flex-col gap-1 sm:max-w-72 sm:shrink-0 sm:text-right">
-                    <span className="text-sm break-words text-secondary">
+                    <span className="text-sm break-words text-secondary-foreground">
                       {entry.application}
                       {entry.here && ' · this checkout'}
                     </span>
-                    <code className="font-mono text-xs break-all text-tertiary">
+                    <code className="font-mono text-xs break-all text-muted-foreground">
                       {entry.branch ?? 'no branch'}
                     </code>
-                    <code className="font-mono text-xs break-all text-quaternary">
+                    <code className="font-mono text-xs break-all text-muted-foreground">
                       {entry.path}
                     </code>
                   </span>
@@ -198,7 +198,7 @@ function LiveRuns({
             })}
           </RowList>
           {more !== null && (
-            <p className="border-t border-secondary px-4 py-3 text-sm text-tertiary sm:px-6">
+            <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground sm:px-6">
               {more}
             </p>
           )}
@@ -275,12 +275,12 @@ function Waiting({
       </StandingMark>
       <button
         type="button"
-        className="max-w-full cursor-pointer rounded-sm text-left text-md font-semibold break-words text-primary transition duration-100 hover:text-brand-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        className="max-w-full cursor-pointer rounded-sm text-left text-md font-semibold break-words text-foreground transition duration-100 hover:text-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         onClick={onOpen}
       >
         {title}
       </button>
-      <span className="max-w-full text-sm break-words text-tertiary">
+      <span className="max-w-full text-sm break-words text-muted-foreground">
         {note}
       </span>
       <div className="flex w-full min-w-0 flex-col gap-2 pt-1">
@@ -288,7 +288,7 @@ function Waiting({
           <Act key={command} lead={lead} command={command} />
         ))}
       </div>
-      <Button color="link-color" size="md" onPress={onOpen}>
+      <Button variant="link" onClick={onOpen}>
         See what happened
       </Button>
     </li>
@@ -321,19 +321,19 @@ function RunRow({
         type="button"
         title={hover}
         onClick={onOpen}
-        className="flex w-full cursor-pointer flex-col gap-x-5 gap-y-1.5 px-4 py-3 text-left transition-colors duration-100 hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring sm:flex-row sm:items-center sm:px-5"
+        className="flex w-full cursor-pointer flex-col gap-x-5 gap-y-1.5 px-4 py-3 text-left transition-colors duration-100 hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-center sm:px-5"
       >
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2.5">
             <span className={cx('shrink-0', TONE_TEXT[tone])}>
               <StateIcon name={icon} />
             </span>
-            <span className="truncate font-medium text-primary">
+            <span className="truncate font-medium text-foreground">
               {runTitle(run.goal, run.loop)}
             </span>
           </span>
           {note !== null && (
-            <span className="mt-0.5 block truncate pl-[1.625rem] text-sm text-tertiary">
+            <span className="mt-0.5 block truncate pl-[1.625rem] text-sm text-muted-foreground">
               {note}
             </span>
           )}
@@ -342,12 +342,12 @@ function RunRow({
         <span
           className={cx(
             'shrink-0 text-sm sm:w-24',
-            quiet ? 'text-tertiary' : cx('font-medium', TONE_TEXT[tone])
+            quiet ? 'text-muted-foreground' : cx('font-medium', TONE_TEXT[tone])
           )}
         >
           {statusWords(run.status)}
         </span>
-        <span className="shrink-0 text-sm text-tertiary tabular-nums sm:w-64 sm:text-right sm:whitespace-nowrap">
+        <span className="shrink-0 text-sm text-muted-foreground tabular-nums sm:w-64 sm:text-right sm:whitespace-nowrap">
           {meta}
         </span>
       </button>
@@ -355,7 +355,7 @@ function RunRow({
   );
 }
 
-const RUN_LIST = cx(CARD_FRAME, 'divide-y divide-secondary overflow-hidden');
+const RUN_LIST = cx(CARD_FRAME, 'divide-y divide-border overflow-hidden');
 
 export function Overview({
   state,
@@ -517,9 +517,8 @@ export function Overview({
         aside={
           ended.length === 0 ? undefined : (
             <Button
-              color="link-color"
-              size="md"
-              onPress={() => {
+              variant="link"
+              onClick={() => {
                 go({page: 'runs', run: null});
               }}
             >

@@ -6,8 +6,8 @@ version. `lilcaddie ask` searches this document.
 lilcaddie is the control plane for coding agents: memory, context and gates
 for the harness you already use.
 
-lilcaddie plugs into the harness you already use — Claude Code, Codex, OpenCode
-or Gemini CLI — through MCP, hooks, skills and commands. The harness still
+lilcaddie plugs into the harness you already use — Claude Code, Codex, OpenCode,
+Gemini CLI or GitHub Copilot CLI — through MCP, hooks, skills and commands. The harness still
 runs the model. lilcaddie keeps three things the harness does not keep for you,
 in one SQLite file **outside** it. The work survives a session and continues
 in another tool.
@@ -37,7 +37,7 @@ The loop is data, and lilcaddie enforces it:
 - **Deterministic artifacts.** Reports rendered from the ledger: the same
   records give the same bytes, and an edited report fails its gate.
 
-> **Early, and not published.** You run it from a clone. The engine, the MCP
+> **Early.** It is on npm as `lilcaddie`. The engine, the MCP
 > server, the CLI and the hook adapters are built and tested, and a model has
 > driven a loop through the MCP tools in Claude Code. Every hook has run in
 > Claude Code, in two short sessions; the other three harnesses are untested. See
@@ -54,8 +54,8 @@ This is the way of working lilcaddie is built toward:
    (Claude Code's Remote Control is one) lets you talk to a session that is
    running on your own machine. You say what you want done and put the
    phone away.
-2. **More than one harness works on it.** Claude Code, Codex, Gemini CLI
-   and OpenCode can each take part of one goal on that machine, each on its
+2. **More than one harness works on it.** Claude Code, Codex, Gemini CLI,
+   OpenCode and Copilot CLI can each take part of one goal on that machine, each on its
    own subscription and its own model.
 3. **They share one record, so they work as one.** What each learned, what
    each did and where the work stands are in one file beside the
@@ -374,8 +374,8 @@ reasons are in [`docs/design/device-approval.md`](design/device-approval.md).
 It is the direction, and not all of it has been walked:
 
 - **One harness is proven.** A model has driven loops through lilcaddie in
-  Claude Code. Codex, Gemini CLI and OpenCode are expected to work from the
-  protocol and have not been tried.
+  Claude Code. Codex, Gemini CLI, OpenCode and Copilot CLI are expected to
+  work from the protocol and have not been tried.
 - **It has been driven from a phone, once.** One Claude Code session, steered
   from a phone through Remote Control (2026-11-29), started this
   repository's own `change` runs, had lilcaddie judge their gates and took
@@ -468,7 +468,22 @@ Requires **Node 22.18 or newer** on your `PATH`: lilcaddie's launchers, hooks
 and MCP server start `node` from whichever repository you are working in. No
 C++ toolchain is needed: the SQLite driver ships prebuilt binaries.
 
-With [mise](https://mise.jdx.dev) installed, one command builds a clone:
+Install it from npm, then install it for yourself:
+
+```sh
+npm install -g lilcaddie
+lilcaddie install
+```
+
+The first line puts two commands on your `PATH`: `lilcaddie`, for you, and
+`lilcaddie-mcp`, the MCP server a harness starts. The second is
+[Installing it for yourself](#installing-it-for-yourself), below.
+
+### From a clone
+
+To work on lilcaddie, or to run a version that is not published, build a
+clone instead. With [mise](https://mise.jdx.dev) installed, one command builds
+it:
 
 ```sh
 git clone https://github.com/willcooley/lilcaddie.git
@@ -496,22 +511,31 @@ That produces two programs:
 | `lilcaddie-mcp` | `apps/mcp/dist/bin.js`       | An agent harness, over MCP |
 
 `lilcaddie.js` is the whole CLI bundled into one file, so it starts quickly;
-that matters for hooks, which start it on every call.
+that matters for hooks, which start it on every call. Run it as
+`node apps/cli/dist/lilcaddie.js` until you install it for yourself with
+`--add-to-path`, below.
 
 ### Installing it for yourself
 
 Install it once, for every repository on your machine:
 
 ```sh
-node apps/cli/dist/lilcaddie.js install
+lilcaddie install
+```
+
+From a clone, run the clone's build and add `--add-to-path`, so that
+`lilcaddie` runs by name:
+
+```sh
+node apps/cli/dist/lilcaddie.js install --add-to-path
 ```
 
 It works out which harnesses you have, from their folders in your home
-directory (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.config/opencode`) and
+directory (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.config/opencode`, `~/.copilot`) and
 the programs on your `PATH`, and for each one:
 
 1. writes launchers named `lilcaddie` and `lilcaddie-mcp` to `~/.lilcaddie/bin`,
-   and tells you the one line that puts that folder on your `PATH`
+   and, with `--add-to-path`, puts that folder on your own `PATH`
 2. adds the lilcaddie MCP server to that harness's **own** settings, which it
    reads in every repository
 3. installs the hooks there too
@@ -520,26 +544,39 @@ the programs on your `PATH`, and for each one:
    two skills they use to
    `~/.lilcaddie`, and writes them out in that harness's layout
 
-| Harness     | MCP entry                          | Hooks                      | Commands and skills                               |
-| ----------- | ---------------------------------- | -------------------------- | ------------------------------------------------- |
-| Claude Code | `~/.claude.json`                   | `~/.claude/settings.json`  | `~/.claude/commands`, `~/.claude/skills`          |
-| Codex CLI   | `~/.codex/config.toml`             | `~/.codex/hooks.json`      | `~/.agents/skills`                                |
-| Gemini CLI  | `~/.gemini/settings.json`          | `~/.gemini/settings.json`  | `~/.gemini/commands`, `~/.agents/skills`          |
-| OpenCode    | `~/.config/opencode/opencode.json` | a plugin you save yourself | `~/.config/opencode/commands`, `~/.agents/skills` |
+| Harness     | MCP entry                          | Hooks                             | Commands and skills                                                        |
+| ----------- | ---------------------------------- | --------------------------------- | -------------------------------------------------------------------------- |
+| Claude Code | `~/.claude.json`                   | `~/.claude/settings.json`         | `~/.claude/commands`, `~/.claude/skills`                                   |
+| Codex CLI   | `~/.codex/config.toml`             | `~/.codex/hooks.json`             | `~/.agents/skills`                                                         |
+| Gemini CLI  | `~/.gemini/settings.json`          | `~/.gemini/settings.json`         | `~/.gemini/commands`, `~/.agents/skills`                                   |
+| OpenCode    | `~/.config/opencode/opencode.json` | a plugin you save yourself        | `~/.config/opencode/commands`, `~/.agents/skills`                          |
+| Copilot CLI | `~/.copilot/mcp-config.json`       | `~/.copilot/hooks/lilcaddie.json` | `~/.agents/skills` (it has no command files; a skill is its slash command) |
 
-| Option             | Does                                                                 |
-| ------------------ | -------------------------------------------------------------------- |
-| `--harness <name>` | Chooses harnesses yourself; repeat it for several                    |
-| `--no-hooks`       | Leaves hooks out                                                     |
-| `--hooks`          | Makes hooks required: install fails where it cannot install them     |
-| `--force`          | Replaces files in your home directory that differ from lilcaddie's   |
-| `--dry-run`        | Says what it would do and changes nothing                            |
-| `--project`        | Installs into this repository instead: the same as `setup --project` |
+| Option             | Does                                                                          |
+| ------------------ | ----------------------------------------------------------------------------- |
+| `--harness <name>` | Chooses harnesses yourself; repeat it for several                             |
+| `--no-hooks`       | Leaves hooks out                                                              |
+| `--add-to-path`    | Puts `~/.lilcaddie/bin` on your own `PATH`, for terminals opened from then on |
+| `--hooks`          | Makes hooks required: install fails where it cannot install them              |
+| `--force`          | Replaces files in your home directory that differ from lilcaddie's            |
+| `--dry-run`        | Says what it would do and changes nothing                                     |
+| `--project`        | Installs into this repository instead: the same as `setup --project`          |
 
 Your other settings, servers and hooks are kept; running it again changes
 only what differs; a command or skill of your own under the same name is
 never replaced without `--force`. `lilcaddie uninstall` takes out exactly what
 it put in, and leaves anything you changed.
+
+`--add-to-path` changes one thing outside lilcaddie's own folders, so it is
+asked for and never assumed. On Windows it adds the folder to your own `PATH`
+in the registry, after what is there, and leaves names such as
+`%USERPROFILE%` in it unexpanded. Elsewhere it adds one marked line to the
+profile of the shell you use (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile` on
+macOS, or `~/.profile`); for a shell it does not know, such as fish, it says
+so and changes nothing. Where the folder is already on your `PATH` nothing is
+written. `uninstall` takes out what the flag added and nothing you put there
+yourself. It is a person's to run: inside an agent process it is refused.
+Without the flag, `install` names the command that adds it.
 
 What it does **not** install for every repository is a flow's skills: they
 hold one repository's values, such as the command that runs its tests, so
@@ -550,14 +587,14 @@ In a repository with no `.lilcaddie/` the hooks do nothing and the MCP tools
 say there is no project. `~/.lilcaddie` is yours, not a project: lilcaddie never
 takes your home directory for a repository.
 
-Nothing is published yet, so the launchers and settings start Node on this
-checkout by its full path. If you move the checkout, run `install` again
-from the new place. Know also that the settings in your home directory
+The launchers and settings start Node on the installed package, or on the
+clone's build, by its full path. If you move the clone, or install Node
+somewhere else, run `install` again. Know also that the settings in your home directory
 follow each harness's documentation and **have not been run in a real
 harness from there**; the same shapes written into a repository have run in
 Claude Code.
 
-Check it, in a new terminal once `~/.lilcaddie/bin` is on your `PATH`:
+Check it (from a clone, in a new terminal once `~/.lilcaddie/bin` is on your `PATH`):
 
 ```sh
 lilcaddie help
@@ -589,7 +626,7 @@ lilcaddie setup
 
 It takes the harnesses `agents.toml` names, if it names any; otherwise it
 works out which you use — from what is in the repository
-(`.claude/`, `GEMINI.md`, `opencode.json`…) and which programs are installed
+(`.claude/`, `GEMINI.md`, `opencode.json`, `.github/copilot-instructions.md`…) and which programs are installed
 — and for each one:
 
 1. creates `.lilcaddie/` with an example loop and the `feature` and `onboard`
@@ -639,6 +676,13 @@ alone.
 Hooks are installed by a person. Run by an agent, `setup` does everything
 else and tells you the one command to run yourself.
 
+One thing is left for you in a repository nobody has agreed to yet, a new
+one included: `lilcaddie trust`
+([why](#agreeing-to-what-a-repository-would-run)). Until then step 6 is left
+out, so the flows' commands (`/lilcaddie-feature` and the rest) are not in
+your harness; `setup` says so first under "Next", and `trust` writes them
+out once you have agreed.
+
 ### What the agent knows about your application
 
 A session that starts blind spends its first minutes finding out what it is
@@ -675,17 +719,23 @@ which you approve; at any other time the write is refused.
 
 ### After upgrading lilcaddie
 
-Close your harness sessions and the viewer first: they run from lilcaddie's
-clone. Then, in that clone, one command takes the newest version: it pulls,
-installs what changed and builds again.
+Close your harness sessions and the viewer first: they run the installed
+package, and on Windows a running copy holds its files. Then take the newest
+version:
+
+```sh
+npm install -g lilcaddie@latest
+```
+
+From a clone, one command in the clone pulls, installs what changed and builds
+again; the launchers `lilcaddie install` wrote run that build, so `lilcaddie`
+is the new version as soon as it has built:
 
 ```sh
 mise run update   # without mise: git pull, pnpm install, pnpm build
 ```
 
-The launchers `lilcaddie install` wrote run the build in that clone, so
-`lilcaddie` is the new version as soon as it has built. Then, in each
-repository you set up:
+Then, in each repository you set up:
 
 ```sh
 lilcaddie update
@@ -710,8 +760,8 @@ write, or a setting that is already right. It works the same on Windows,
 macOS and Linux; the paths it writes use forward slashes, which every shell a
 harness might use accepts.
 
-Until lilcaddie is published, the settings it writes name this checkout by its
-full path, so they suit your machine. In your own settings that is as it
+The settings it writes name the installed package, or the clone, by its full
+path, so they suit your machine. In your own settings that is as it
 should be. With `--project` they are in the repository: review them before
 committing.
 
@@ -866,9 +916,32 @@ lilcaddie flow install bug --set test_command="pnpm test"
 | `pr-sync`      | A pull request with review comments, conflicts, or both                               | every comment and conflict listed → the base merged in and each conflict resolved → each comment investigated → fixes, and a reply drafted for each → your approval → push, replies posted, checks seen through                                                                                                                                                                   |
 | `quick`        | A small change: at most ten files, and no dependency, migration, deployment or secret | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                                                                                                                                                                                        |
 
+The specification phase of `feature` includes a clarifying step. The agent
+reads its draft once for each of eight things (behaviour in scope, terms and
+data, what a person sees, limits, failure cases, who may do it, other systems,
+how done is recognised), takes a default where one is reasonable, and asks you
+at most three questions, one at a time, each with lettered answers and the one
+it recommends. What was asked and answered is written under "Clarifications" in
+`spec.md`. In a run nobody is watching, it records the answer it would
+recommend as "not confirmed by a person" and carries on. The gate
+`spec-clarified` refuses the phase until that record names every category and
+every question in it has an answer. It checks that the record is complete; it
+cannot check that the reading behind it was done.
+
+The code review of `feature`, `bug`, `migration` and `tech-debt` is done in two
+stages, in order. First, under "Spec compliance" in `review.md`, the reviewer
+answers every criterion of the run (`AC-` in `spec.md` or `bug.md`, `B-` in
+`scope.md`) with `met` or `not met` and where in the code. Only if every
+criterion is met does it judge code quality, under "Code quality"; otherwise it
+writes "Not reviewed" there and the work goes back. The gate `spec-compliance`
+refuses the review while a criterion is unanswered or not met, or when code
+quality was skipped although every criterion was met, and names each
+criterion. It reads what the reviewer wrote; it cannot check that the code
+named really does what the line says.
+
 Start one from the terminal, `lilcaddie start bug --goal "<what is wrong>"`, or
 from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
-`/lilcaddie-feature-clarify`, to ask the open questions in its specification), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
+`/lilcaddie-feature-clarify`, to ask more questions about a specification already written), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
 `/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-testing`, `/lilcaddie-pr-sync`, `/lilcaddie-quick`. `/lilcaddie-next`,
 `/lilcaddie-status` and `/lilcaddie-audit` work with any of them, `/lilcaddie-visual`
 reviews a screen from screenshots with or without a run, and `/lilcaddie-create`
@@ -1414,6 +1487,19 @@ gate: it is never taken as "no violations". With no command set, the agent
 runs whichever of these the project has, and the gate passes saying that the
 check rests on the agent's word. A tool finds only what a program can find,
 which is why the keyboard and screen-reader passes are done either way.
+
+### Verification
+
+The **verify** phase of `feature`, `bug`, `migration` and `tech-debt` has
+the agent use the work as a person would meet it: each criterion's trigger,
+the integration tests and, where there is an interface, screenshots. It writes
+`verification.md` and sets `verify_verdict`. The phase passes only on
+`pass`; `fail` sends the work back to the build after the third failed
+attempt, so a criterion that does not hold never reaches the audit.
+
+When a verdict holds a phase back, the refusal says what failing again will
+do, read from the phase's own `onFail`: go back to a named phase, stop for a
+person (the audit does this), or end the run.
 
 ### Looking at the interface
 
@@ -2414,7 +2500,8 @@ to an agent: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`,
 and commands are among them because `lilcaddie sync` copies them into each
 harness, where they become what every session is told: until you have
 agreed, `sync` refuses to write them out, and `setup` and `update` leave
-that step out and say so. It is kept in your own lilcaddie directory
+that step out and say so; `trust` then does it, for the harnesses
+`agents.toml` names. What you agreed to is kept in your own lilcaddie directory
 (`~/.lilcaddie/trusted.json`), by repository, and never in the repository. **A
 change to any of those files is asked about again**: after you edit a loop,
 install a flow, or pull someone else's change to one, run `lilcaddie trust`
@@ -2700,7 +2787,7 @@ repository, or in `.mcp.json` at the root of one:
 lilcaddie mcp config claude --command node --arg /path/to/lilcaddie/apps/mcp/dist/bin.js
 ```
 
-prints that entry for any of the four harnesses, in the format each one
+prints that entry for any of the five harnesses, in the format each one
 reads: for your own settings, or with `--project` for the repository's.
 
 | Harness     | In your own settings                                | In a repository (`--project`)                     | Tried here?     |
@@ -2709,6 +2796,7 @@ reads: for your own settings, or with `--project` for the repository's.
 | Codex CLI   | `[mcp_servers.lilcaddie]` in `~/.codex/config.toml` | `[mcp_servers.lilcaddie]` in `.codex/config.toml` | No              |
 | Gemini CLI  | `mcpServers` in `~/.gemini/settings.json`           | `mcpServers` in `.gemini/settings.json`           | No              |
 | OpenCode    | `mcp` in `~/.config/opencode/opencode.json`         | `mcp` in `opencode.json`                          | No              |
+| Copilot CLI | `mcpServers` in `~/.copilot/mcp-config.json`        | `mcpServers` in `.github/mcp.json`                | No              |
 
 The agent then has twenty-nine tools:
 
@@ -2760,7 +2848,14 @@ lilcaddie hooks install claude --project   # this repository's settings only
 ```
 
 This merges lilcaddie's hooks into the harness's settings file (`claude`,
-`codex` or `gemini`). OpenCode takes a plugin instead of settings:
+`codex` or `gemini`). For `copilot` it writes a hooks file of lilcaddie's
+own, `.github/hooks/lilcaddie.json` in a repository or
+`~/.copilot/hooks/lilcaddie.json` for you, in the shape Copilot CLI's
+documentation gives; it has not been run in Copilot CLI. Copilot CLI's
+documentation also says it runs the hooks in a repository's
+`.claude/settings.json`, so where lilcaddie's Claude Code hooks are in the
+repository's settings and Copilot CLI has its own, each would run twice
+there: keep one set. OpenCode takes a plugin instead of settings:
 `lilcaddie hooks config opencode` prints one for you to read and save as
 `.opencode/plugin/lilcaddie.js`. It follows OpenCode's documentation and has
 not been run in OpenCode, so nothing installs it for you. Your
@@ -2782,7 +2877,7 @@ in two short sessions**. That was Claude Code 2.1.332 on Windows, headless,
 in a throwaway project. Between them every hook fired: session-start,
 prompt, pre-search, pre-tool, post-tool, post-tool-failure and stop. A shell
 run a gate wanted observed was refused and re-run through `lilcaddie observe`,
-and the run completed. No hook has run in Codex or Gemini CLI, in an
+and the run completed. No hook has run in Codex, Gemini CLI or Copilot CLI, in an
 interactive session, on macOS or Linux, or over a long piece of work.
 Each hook call starts a process and takes about 120 ms with the bundled CLI.
 By default the session, prompt and stop hooks are installed, and the ones
@@ -2799,7 +2894,7 @@ describes. That shows what lilcaddie does with a payload; it cannot show
 that the harness sends one. A trial does:
 
 ```sh
-lilcaddie harness try claude      # or codex, gemini, opencode
+lilcaddie harness try claude      # or codex, gemini, opencode, copilot
 ```
 
 It makes a throwaway repository in your temporary folder, with a loop of one
@@ -3099,8 +3194,10 @@ What is kept from the agent in it. On a copy, your own repository is not mounted
   mounts them read-only, over the repository: lilcaddie's loop definitions, custom gates,
   artifact templates, skills, commands, policy, routes and approvers
   (`.lilcaddie/`); each harness's own folder, whole (`.claude`, `.codex`,
-  `.gemini`, `.opencode`, `.cursor`), with `.vscode`, `.husky`, `.mcp.json`
-  and `opencode.json`; the files every later session reads as its
+  `.gemini`, `.opencode`, `.cursor`), with `.vscode`, `.husky`, `.mcp.json`,
+  `opencode.json` and what Copilot CLI reads under `.github` (`hooks`,
+  `copilot`, `skills`, `agents`, `instructions`, `mcp.json`,
+  `copilot-instructions.md`); the files every later session reads as its
   instructions (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`); `.gitattributes`
   and `.gitmodules`; and git's configuration and hooks, which can name a
   program git runs for any command. A write to one is refused by the
@@ -3339,8 +3436,8 @@ the other three programs are from their documentation.
 | `lilcaddie rehearse <loop> [--phase <phase-id>]`                                                                                                                                                                                  | Judges one phase's gates on the working tree as a run would now, without a run. Runs the phase's commands for real; records no run, gate result or evidence. Exit `2` if a gate fails                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie gate test <gate> [<case>]`                                                                                                                                                                                             | Tries a custom gate on its cases in `.lilcaddie/gate-tests/<gate>/`, without a run. Records no result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie sync [--check] [--force] [--harness]`                                                                                                                                                                                  | Writes skills and commands out for each harness; keeps its block in a context file up to date                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `lilcaddie install [--harness] [--no-hooks] [--force] [--dry-run]`                                                                                                                                                                | Installs lilcaddie for you, in every repository: launchers, its own commands and skill, and the MCP entry and hooks in each harness's own settings. `--project` installs into this repository instead                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `lilcaddie uninstall [--harness]`                                                                                                                                                                                                 | Takes out what `install` put in your home directory, and leaves anything you changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `lilcaddie install [--harness] [--no-hooks] [--add-to-path] [--force] [--dry-run]`                                                                                                                                                | Installs lilcaddie for you, in every repository: launchers, its own commands and skill, and the MCP entry and hooks in each harness's own settings. `--add-to-path` puts the launchers' folder on your own `PATH`. `--project` installs into this repository instead                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `lilcaddie uninstall [--harness]`                                                                                                                                                                                                 | Takes out what `install` put in your home directory, the `PATH` entry `--add-to-path` added included, and leaves anything you changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie setup [--project] [--harness] [--no-hooks] [--no-context-files] [--dry-run]`                                                                                                                                           | Sets a repository up for the harnesses in use. Connects them in your own settings, or with `--project` in the repository's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `lilcaddie update [--harness] [--no-context-files]`                                                                                                                                                                               | After upgrading lilcaddie, refreshes what it wrote here and in your own settings                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `lilcaddie index [--full]`                                                                                                                                                                                                        | Builds or refreshes the code map of the source tree                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -3396,7 +3493,7 @@ the other three programs are from their documentation.
 | `lilcaddie land (<branch>... \| --from-queue) --onto <base> --loop <loop> [--prepare <command>]`                                                                                                                                  | Human only. Combines finished branches on a base in a scratch worktree, judges the combination with a loop's repository-only gates, finds which branch breaks it, and leaves a branch `landing/<time>` of those that pass together. Moves no branch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `lilcaddie key init [--no-passphrase]` / `enroll`                                                                                                                                                                                 | **Human only.** Your signing key: create it, enroll it in this repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `lilcaddie key protect`                                                                                                                                                                                                           | **Human only.** Give your signing key a passphrase, or change it. Needs a terminal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `lilcaddie trust`                                                                                                                                                                                                                 | **Human only.** Lists what this repository's loops and gates would run, and records that you agree to run them. Asked again when any of them changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `lilcaddie trust`                                                                                                                                                                                                                 | **Human only.** Lists what this repository's loops and gates would run, and records that you agree to run them; then writes its skills and commands out for the harnesses `agents.toml` names. Asked again when any of them changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `lilcaddie key show`                                                                                                                                                                                                              | Prints your public signing key                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lilcaddie activity [--errors]`                                                                                                                                                                                                   | Every tool call and command, newest first (`--tool`, `--source`, `--run`, `--before`, `--limit`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `lilcaddie activity summary [--run]`                                                                                                                                                                                              | Calls and errors per tool and command                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -3713,7 +3810,7 @@ own format. Keep one copy in `.lilcaddie/` and let `sync` write the rest:
 
 ```
 .lilcaddie/skills/<name>/SKILL.md   →  .claude/skills/<name>/     (Claude Code)
-  (plus any files beside it)         .agents/skills/<name>/     (Codex, Gemini CLI, OpenCode)
+  (plus any files beside it)         .agents/skills/<name>/     (Codex, Gemini CLI, OpenCode, Copilot CLI)
 
 .lilcaddie/commands/<name>.md       →  .claude/commands/<name>.md
                                      .opencode/commands/<name>.md
@@ -3828,8 +3925,9 @@ What to know:
   `agents.toml`: it creates one if there is none, and appends its own table
   if that is missing.
 - **Which harnesses** lilcaddie writes for comes from `[lilcaddie] harnesses`,
-  else from `agents`. Gemini CLI can only be named in `[lilcaddie]`: dotagents
-  does not know it and would reject it in `agents`.
+  else from `agents`. Gemini CLI and Copilot CLI can only be named in
+  `[lilcaddie]`: lilcaddie writes neither into `agents`, where dotagents
+  rejects a name it does not know.
 
 Fetching from a private repository uses your own git credentials. lilcaddie
 never asks for a password: if git would prompt, the fetch fails and says so.
@@ -3872,10 +3970,10 @@ understands JSON Schema:
 | Messages handed to a session by its hooks: at start, with a prompt, after a tool call, before it stops                                                                                                              | Built, tested with documented payloads; **not run in any harness**, and a session that is idle is not reached                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Who a message is from: set by the interface, not by the agent, and recorded with which interface sent it                                                                                                            | Built, tested. A guardrail, **not a security boundary**: a process that can write the project's files can still forge a message                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | A2A server (`lilcaddie a2a`): each agent reachable over Agent2Agent v1.0 with `@a2a-js/sdk`                                                                                                                         | Built, tested with the SDK's own client on Windows; **no outside agent has called it**, v0.3 callers are refused, and tasks are kept in memory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| MCP with Codex, Gemini CLI, OpenCode                                                                                                                                                                                | Expected from the protocol; **not tried**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| MCP with Codex, Gemini CLI, OpenCode, Copilot CLI                                                                                                                                                                   | Expected from the protocol; **not tried**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Hook adapters                                                                                                                                                                                                       | Built, tested with documented payloads; every hook run in Claude Code, **none in Codex or Gemini CLI**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Custom gates from `.lilcaddie/gates/`                                                                                                                                                                               | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `sync` of skills and commands to each harness                                                                                                                                                                       | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `sync` of skills and commands to each harness                                                                                                                                                                       | Built, tested; layouts for Codex, Gemini CLI, OpenCode, Copilot CLI **not tried**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | JSON Schemas, `validate`, `hooks install`, `mcp config`                                                                                                                                                             | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `setup`: harness detection, MCP entry, commands, skills                                                                                                                                                             | Built, tested; run on Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Commands from `agents.toml` (shared with dotagents)                                                                                                                                                                 | Built, tested against local and `file://` git sources; not against GitHub                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -3932,7 +4030,7 @@ understands JSON Schema:
 | `sandbox usage`, `sandbox clear`, the copies line in `doctor`                                                                                                                                                       | Built, tested without Docker. `sandbox usage` was run against Docker Desktop on Windows (2026-12-03) and matched `docker system df`. **`sandbox clear` has removed nothing yet**: it refuses where nobody is at a terminal, so its listing and `--remove` were tried only in tests, with what this machine's Docker printed as their data. No `--json`, and nothing in the viewer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Sandbox: the files your machine runs afterwards read-only to the agent; the image at chosen versions                                                                                                                | Built, tested; run once in a real container on Windows. A run works on a copy unless `--in-place`. **The network is open unless `--network allow`**, which only Claude Code has been run through, and a gate's command still runs the agent's own tests on your machine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `install`, `uninstall`: lilcaddie in your own harness settings, for every repository                                                                                                                                | Built, tested, and its launchers run on Windows; **not run in a real harness from the home directory**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Published packages                                                                                                                                                                                                  | No; run from a clone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Published packages                                                                                                                                                                                                  | Yes, on npm: `lilcaddie` (the CLI, from 0.1.0) and `@lilcaddie/mcp` (the MCP server on its own, from 0.1.1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Tested on                                                                                                                                                                                                           | Windows 11 on the machine it is written on; CI runs the suite on Linux and Windows for every push                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 The design and its reasons are in

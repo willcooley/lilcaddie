@@ -1,14 +1,14 @@
 import {
-  Activity,
-  BookOpen01,
-  Dataflow03,
-  GitBranch01,
-  Home03,
-  Moon01,
-  Rows01,
-  SearchLg,
-  Sun,
-} from '@untitledui/icons';
+  ActivityIcon,
+  BookOpenIcon,
+  GitBranchIcon,
+  HouseIcon,
+  MoonIcon,
+  Rows3Icon,
+  SearchIcon,
+  SunIcon,
+  WorkflowIcon,
+} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 
 import {AgentsPage} from './agents_page.js';
@@ -64,7 +64,7 @@ const AREAS: readonly Area[] = [
     id: 'now',
     name: 'Now',
     holds: 'What needs you, what is working, how the latest runs ended',
-    icon: Home03,
+    icon: HouseIcon,
     pages: [{page: 'overview', name: 'Now', key: 'h'}],
   },
   {
@@ -72,7 +72,7 @@ const AREAS: readonly Area[] = [
     name: 'Work',
     holds:
       'The checkouts of this repository, your other applications, and the sandbox’s containers',
-    icon: GitBranch01,
+    icon: GitBranchIcon,
     pages: [
       {page: 'work', name: 'This repository', key: 'i'},
       {page: 'apps', name: 'All applications', key: 'e'},
@@ -84,7 +84,7 @@ const AREAS: readonly Area[] = [
     id: 'runs',
     name: 'Runs',
     holds: 'Every run, told from start to finish',
-    icon: Rows01,
+    icon: Rows3Icon,
     pages: [
       {page: 'runs', name: 'Runs', key: 'r'},
       {page: 'teach', name: 'Teaching', key: 't'},
@@ -95,14 +95,14 @@ const AREAS: readonly Area[] = [
     id: 'workflows',
     name: 'Workflows',
     holds: 'The loops this project defines, and what each one checks',
-    icon: Dataflow03,
+    icon: WorkflowIcon,
     pages: [{page: 'workflows', name: 'Workflows', key: 'w'}],
   },
   {
     id: 'record',
     name: 'Record',
     holds: 'Decisions, prompts, activity and token use: the audit trail',
-    icon: Activity,
+    icon: ActivityIcon,
     pages: [
       {page: 'decisions', name: 'Decisions', key: 'd'},
       {page: 'prompts', name: 'Prompts', key: 'p'},
@@ -151,7 +151,7 @@ function typing(target: EventTarget | null): boolean {
 }
 
 const SIDE_ROW =
-  'group flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-focus-ring transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2';
+  'group flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-ring transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2';
 
 function SideLink(link: {
   readonly href: string;
@@ -172,17 +172,15 @@ function SideLink(link: {
         SIDE_ROW,
         'font-medium',
         on
-          ? 'bg-primary text-primary shadow-xs ring-1 ring-secondary'
-          : 'text-secondary hover:bg-secondary_hover hover:text-primary'
+          ? 'bg-card text-foreground shadow-xs ring-1 ring-border'
+          : 'text-secondary-foreground hover:bg-secondary hover:text-foreground'
       )}
     >
       <link.icon
         aria-hidden
         className={cx(
           'size-4 shrink-0',
-          on
-            ? 'text-fg-brand-primary'
-            : 'text-fg-quaternary group-hover:text-fg-quaternary_hover'
+          on ? 'text-primary' : 'text-unlit group-hover:text-muted-foreground'
         )}
       />
       <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -195,7 +193,7 @@ function SideLink(link: {
         </span>
       ) : (
         keys !== undefined && (
-          <kbd className="hidden font-mono text-xs text-quaternary group-hover:inline">
+          <kbd className="hidden font-mono text-xs text-muted-foreground group-hover:inline">
             {keys}
           </kbd>
         )
@@ -217,17 +215,14 @@ function BottomLink(link: {
       href={href}
       aria-current={on ? 'page' : undefined}
       className={cx(
-        'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pt-2 pb-2.5 text-[11px] leading-none font-medium outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2',
-        on ? 'text-primary' : 'text-tertiary'
+        'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pt-2 pb-2.5 text-[11px] leading-none font-medium outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2',
+        on ? 'text-foreground' : 'text-muted-foreground'
       )}
     >
       <span className="relative">
         <link.icon
           aria-hidden
-          className={cx(
-            'size-5',
-            on ? 'text-fg-brand-primary' : 'text-fg-quaternary'
-          )}
+          className={cx('size-5', on ? 'text-primary' : 'text-unlit')}
         />
         {count !== undefined && count > 0 && (
           <span
@@ -533,33 +528,33 @@ export function App(): ReactElement {
 
   return (
     <ActingProvider value={acting}>
-      <div className="flex h-full flex-col bg-secondary text-primary lg:flex-row">
+      <div className="flex h-full flex-col bg-background text-foreground lg:flex-row">
         {}
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-secondary lg:flex">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-border lg:flex">
           <div className="flex flex-col gap-3 px-3 pt-4 pb-3">
             <a
               href={formatRoute({page: 'overview'})}
-              className="flex min-w-0 items-center gap-2.5 rounded-md px-1 outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="flex min-w-0 items-center gap-2.5 rounded-md px-1 outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               <span className="shrink-0 text-accent">
                 <Logo />
               </span>
               <span className="min-w-0 leading-tight">
-                <span className="block truncate text-sm font-semibold text-primary">
+                <span className="block truncate text-sm font-semibold text-foreground">
                   LilCaddie
                 </span>
-                <span className="flex items-center gap-1 text-xs text-tertiary">
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   {state?.project !== undefined && (
                     <>
-                      <span className="truncate font-medium text-secondary">
+                      <span className="truncate font-medium text-secondary-foreground">
                         {state.project}
                       </span>
-                      <span aria-hidden className="text-fg-quaternary">
+                      <span aria-hidden className="text-unlit">
                         ·
                       </span>
                     </>
                   )}
-                  <GitBranch01 aria-hidden className="size-3 shrink-0" />
+                  <GitBranchIcon aria-hidden className="size-3 shrink-0" />
                   <span className="truncate">
                     {here?.branch ?? 'no branch'}
                   </span>
@@ -573,14 +568,13 @@ export function App(): ReactElement {
               onClick={() => {
                 setPaletteOpen(true);
               }}
-              className="flex h-8 w-full items-center gap-2 rounded-md bg-primary px-2.5 text-sm text-placeholder shadow-xs ring-1 ring-secondary outline-focus-ring transition-colors duration-100 hover:text-tertiary hover:ring-primary focus-visible:outline-2"
+              className="flex h-8 w-full items-center gap-2 rounded-md bg-card px-2.5 text-sm text-muted-foreground shadow-xs ring-1 ring-border outline-ring transition-colors duration-100 hover:text-muted-foreground hover:ring-input focus-visible:outline-2"
             >
-              <SearchLg
-                className="size-4 shrink-0 text-fg-quaternary"
-                aria-hidden
-              />
+              <SearchIcon className="size-4 shrink-0 text-unlit" aria-hidden />
               <span className="flex-1 truncate text-left">Go to…</span>
-              <kbd className="font-mono text-xs text-quaternary">Ctrl K</kbd>
+              <kbd className="font-mono text-xs text-muted-foreground">
+                Ctrl K
+              </kbd>
             </button>
           </div>
 
@@ -604,11 +598,11 @@ export function App(): ReactElement {
 
           {}
           <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-2">
-            <h2 className="px-2 pb-1 text-xs font-medium text-quaternary">
+            <h2 className="px-2 pb-1 text-xs font-medium text-muted-foreground">
               Running now
             </h2>
             {live.length === 0 ? (
-              <p className="px-2 py-1 text-sm text-quaternary">
+              <p className="px-2 py-1 text-sm text-muted-foreground">
                 Nothing is running.
               </p>
             ) : (
@@ -625,8 +619,8 @@ export function App(): ReactElement {
                           SIDE_ROW,
                           'items-start',
                           on
-                            ? 'bg-primary shadow-xs ring-1 ring-secondary'
-                            : 'hover:bg-secondary_hover'
+                            ? 'bg-card shadow-xs ring-1 ring-border'
+                            : 'hover:bg-secondary'
                         )}
                       >
                         <span
@@ -639,10 +633,10 @@ export function App(): ReactElement {
                           )}
                         />
                         <span className="min-w-0 flex-1 leading-snug">
-                          <span className="block truncate font-medium text-primary">
+                          <span className="block truncate font-medium text-foreground">
                             {runTitle(run.goal, run.loop)}
                           </span>
-                          <span className="block truncate text-xs text-tertiary">
+                          <span className="block truncate text-xs text-muted-foreground">
                             {run.status === 'active'
                               ? `${run.loop}, in ${run.phase}`
                               : `${run.loop}, ${run.status}: waiting on you`}
@@ -656,16 +650,16 @@ export function App(): ReactElement {
             )}
           </div>
 
-          <div className="grid gap-0.5 border-t border-secondary px-2 py-2">
+          <div className="grid gap-0.5 border-t border-border px-2 py-2">
             <SideLink
               href={formatRoute(routeTo('docs'))}
               name="Docs"
               holds="The guide: setup, commands, how-to, security"
-              icon={BookOpen01}
+              icon={BookOpenIcon}
               on={route.page === 'docs'}
               keys={`G ${DOCS_KEY.toUpperCase()}`}
             />
-            <div className="flex items-center gap-1 px-2 pt-1 text-xs text-tertiary">
+            <div className="flex items-center gap-1 px-2 pt-1 text-xs text-muted-foreground">
               <span
                 role="status"
                 title={
@@ -692,7 +686,7 @@ export function App(): ReactElement {
                 onClick={() => {
                   setGlossaryOpen(true);
                 }}
-                className="rounded-md px-1.5 py-1 outline-focus-ring hover:bg-secondary_hover hover:text-primary focus-visible:outline-2"
+                className="rounded-md px-1.5 py-1 outline-ring hover:bg-secondary hover:text-foreground focus-visible:outline-2"
               >
                 Glossary
               </button>
@@ -701,12 +695,12 @@ export function App(): ReactElement {
                 onClick={onTheme}
                 aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}
                 title={dark ? 'Use the light theme' : 'Use the dark theme'}
-                className="rounded-md p-1.5 outline-focus-ring hover:bg-secondary_hover hover:text-primary focus-visible:outline-2"
+                className="rounded-md p-1.5 outline-ring hover:bg-secondary hover:text-foreground focus-visible:outline-2"
               >
                 {dark ? (
-                  <Sun className="size-4" aria-hidden />
+                  <SunIcon className="size-4" aria-hidden />
                 ) : (
-                  <Moon01 className="size-4" aria-hidden />
+                  <MoonIcon className="size-4" aria-hidden />
                 )}
               </button>
             </div>
@@ -715,7 +709,7 @@ export function App(): ReactElement {
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {}
-          <header className="flex h-12 shrink-0 items-center gap-3 border-b border-secondary px-4 sm:px-6 lg:px-10">
+          <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6 lg:px-10">
             <a
               href={formatRoute({page: 'overview'})}
               className="text-accent lg:hidden"
@@ -736,18 +730,18 @@ export function App(): ReactElement {
                   }
                 >
                   {index > 0 && (
-                    <span aria-hidden className="text-fg-quaternary">
+                    <span aria-hidden className="text-unlit">
                       /
                     </span>
                   )}
                   {crumb.href === undefined ? (
-                    <span className="truncate font-medium text-primary">
+                    <span className="truncate font-medium text-foreground">
                       {crumb.name}
                     </span>
                   ) : (
                     <a
                       href={crumb.href}
-                      className="truncate text-tertiary hover:text-primary"
+                      className="truncate text-muted-foreground hover:text-foreground"
                     >
                       {crumb.name}
                     </a>
@@ -761,9 +755,9 @@ export function App(): ReactElement {
               onClick={() => {
                 setPaletteOpen(true);
               }}
-              className="inline-flex size-9 items-center justify-center rounded-md text-fg-quaternary outline-focus-ring hover:bg-secondary_hover focus-visible:outline-2 lg:hidden"
+              className="inline-flex size-9 items-center justify-center rounded-md text-unlit outline-ring hover:bg-secondary focus-visible:outline-2 lg:hidden"
             >
-              <SearchLg className="size-5" aria-hidden />
+              <SearchIcon className="size-5" aria-hidden />
             </button>
           </header>
 
@@ -771,7 +765,7 @@ export function App(): ReactElement {
           {tabs.length > 1 && (
             <nav
               aria-label={`${area?.name ?? 'This area'}: pages`}
-              className="flex h-10 shrink-0 items-stretch gap-6 overflow-x-auto border-b border-secondary px-4 scrollbar-hide sm:px-6 lg:px-10"
+              className="flex h-10 shrink-0 items-stretch gap-6 overflow-x-auto border-b border-border px-4 scrollbar-hide sm:px-6 lg:px-10"
             >
               {tabs.map(item => {
                 const on = item.page === route.page;
@@ -782,10 +776,10 @@ export function App(): ReactElement {
                     aria-current={on ? 'page' : undefined}
                     title={`${item.name} (G then ${item.key.toUpperCase()})`}
                     className={cx(
-                      '-mb-px flex shrink-0 items-center border-b-2 text-sm font-medium outline-focus-ring transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2',
+                      '-mb-px flex shrink-0 items-center border-b-2 text-sm font-medium outline-ring transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2',
                       on
-                        ? 'border-brand text-primary'
-                        : 'border-transparent text-tertiary hover:text-primary'
+                        ? 'border-primary text-foreground'
+                        : 'border-transparent text-muted-foreground hover:text-foreground'
                     )}
                   >
                     {item.name}
@@ -798,18 +792,18 @@ export function App(): ReactElement {
           {viewed !== undefined && !viewed.here && (
             <p
               role="status"
-              className="flex flex-col gap-2 border-b border-secondary bg-warning-primary px-4 py-2 text-sm text-secondary sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-10"
+              className="flex flex-col gap-2 border-b border-border bg-caution/8 px-4 py-2 text-sm text-secondary-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-10"
             >
               <span className="min-w-0">
                 You are looking at another checkout of this repository:{' '}
-                <strong className="font-semibold text-primary">
+                <strong className="font-semibold text-foreground">
                   {viewed.branch ?? 'no branch'}
                 </strong>{' '}
                 in <code className="break-all">{viewed.path}</code>
               </span>
               <a
                 href={addressOf(null, '#/work')}
-                className="shrink-0 font-semibold text-brand-secondary hover:underline"
+                className="shrink-0 font-semibold text-accent-strong hover:underline"
               >
                 Back to the checkout this viewer was started in
               </a>
@@ -818,7 +812,7 @@ export function App(): ReactElement {
           {problem !== null && (
             <p
               role="alert"
-              className="border-b border-error_subtle bg-error-primary px-4 py-2 text-sm font-medium text-error-primary sm:px-6 lg:px-10"
+              className="border-b border-destructive/45 bg-destructive/8 px-4 py-2 text-sm font-medium text-destructive sm:px-6 lg:px-10"
             >
               {problem}
             </p>
@@ -830,7 +824,7 @@ export function App(): ReactElement {
         {}
         <nav
           aria-label="Areas"
-          className="flex shrink-0 items-stretch border-t border-secondary bg-primary lg:hidden"
+          className="flex shrink-0 items-stretch border-t border-border bg-card lg:hidden"
         >
           {AREAS.map(item => {
             const first = item.pages[0];
@@ -848,7 +842,7 @@ export function App(): ReactElement {
           <BottomLink
             href={formatRoute(routeTo('docs'))}
             name="Docs"
-            icon={BookOpen01}
+            icon={BookOpenIcon}
             on={route.page === 'docs'}
           />
         </nav>
@@ -877,10 +871,10 @@ export function App(): ReactElement {
 function Loading({text}: {readonly text: string}): ReactElement {
   return (
     <div className="flex h-full items-center justify-center p-6">
-      <p className="flex items-center gap-3 text-md text-tertiary">
+      <p className="flex items-center gap-3 text-md text-muted-foreground">
         <span
           aria-hidden
-          className="size-5 animate-spin rounded-full border-2 border-secondary border-t-brand"
+          className="size-5 animate-spin rounded-full border-2 border-border border-t-primary"
         />
         {text}
       </p>

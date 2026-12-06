@@ -277,8 +277,11 @@ opencode` prints one (`packages/harness/src/opencode_plugin.ts`): a file
   message and an error's hint. A memory is shown as it was written. Still
   open: what a hook injects is worded for the tools whether or not the
   harness has them, and a skill's own text is never reworded.
-- The CLI is not installable by name; it is run as
-  `node apps/cli/dist/lilcaddie.js` until something is published.
+- The CLI was not installable by name. **Done:** it is published on npm as
+  `lilcaddie` (0.1.0 on 2026-12-06), with the MCP server bundled in as
+  `lilcaddie-mcp`, and the server on its own as `@lilcaddie/mcp` (from
+  0.1.1); `.github/workflows/release.yml` publishes both from a
+  `release/v<version>` branch cut from `main`.
 
 ## 3. Firestarter — the default flow: built as `flows`
 
@@ -632,8 +635,10 @@ adopting it, and close each gap without loosening a security rule.
 Still open, gathered from the rows above, section 6 and the status table in
 `GUIDE.md`:
 
-- **Publishing.** Nothing is published; lilcaddie is run from a clone, and
-  `install` and `setup` write the checkout's full path into settings.
+- **Publishing.** The CLI is on npm as `lilcaddie`. Still open: `install` and
+  `setup` write the installed package's full path into settings, so a Node
+  installed elsewhere needs `install` again; npm's trusted publisher for
+  `release.yml` is not set up, so a release is still published by hand.
 - **The other three harnesses.** A scripted session per harness is not
   built, and Codex, Gemini CLI and OpenCode have not been tried.
 - **Pull requests.** `lilcaddie ci` has never run in a real CI job, a run's

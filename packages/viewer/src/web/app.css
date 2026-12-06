@@ -5,14 +5,11 @@
 @import '@xyflow/react/dist/style.css' layer(components);
 @import './drawings_e.css' layer(components);
 
-@plugin 'tailwindcss-react-aria-components';
 @plugin 'tailwindcss-animate';
 
 @source './**/*.{ts,tsx}';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
-@custom-variant label (& [data-label]);
-@custom-variant focus-input-within (&:has(input:focus));
 
 @utility scrollbar-hide {
   &::-webkit-scrollbar {
@@ -22,12 +19,6 @@
 
   -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-@utility transition-inherit-all {
-  transition-property: inherit;
-  transition-duration: inherit;
-  transition-timing-function: inherit;
 }
 
 @layer base {

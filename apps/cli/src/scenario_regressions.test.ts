@@ -252,9 +252,10 @@ describe('a run escalated for a decision', () => {
 });
 
 describe('a directory that is not a project', () => {
-  it('is told about `lilcaddie init`, not only how to write a loop by hand', async () => {
+  it('is told about `lilcaddie setup` first, as `doctor` says, and `lilcaddie init`, not only how to write a loop by hand', async () => {
     const result = await lilcaddie('status');
     expect(result.code).toBe(EXIT_ERROR);
-    expect(result.err).toContain('Run `lilcaddie init`');
+    expect(result.err).toContain('Run `lilcaddie setup`');
+    expect(result.err).toContain('`lilcaddie init` creates .lilcaddie/ alone');
   });
 });

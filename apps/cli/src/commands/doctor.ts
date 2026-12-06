@@ -179,7 +179,7 @@ function launcherFinding(): Finding {
     ? {
         verdict: 'note',
         text: '`lilcaddie` is not on your PATH, so it does not run by name. Settings that name it by its full path still work.',
-        fix: 'lilcaddie install  (writes launchers to ~/.lilcaddie/bin, and says how to put that on the PATH)',
+        fix: 'lilcaddie install --add-to-path  (writes launchers to ~/.lilcaddie/bin and puts that folder on your PATH; a person runs it, not an agent)',
       }
     : {verdict: 'ok', text: '`lilcaddie` is on your PATH.'};
 }
@@ -192,7 +192,7 @@ function harnessFindings(root: string): Finding[] {
       {
         verdict: 'note',
         text: 'No agent harness was found, in this repository or installed.',
-        fix: 'Install one (Claude Code, Codex, Gemini CLI or OpenCode), then run `lilcaddie setup`.',
+        fix: 'Install one (Claude Code, Codex, Gemini CLI, OpenCode or Copilot CLI), then run `lilcaddie setup`.',
       },
     ];
   }

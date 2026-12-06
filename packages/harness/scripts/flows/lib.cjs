@@ -1,6 +1,18 @@
 const fs = require('fs');
 const path = require('path');
-const {SPECS, F: FEATURE_F} = require('./feature-specs.cjs');
+const {
+  SPECS,
+  F: FEATURE_F,
+  CLARIFY_CATEGORIES,
+  VERIFICATION_KINDS,
+  TASTE_WORDS,
+  CLAIM_WORDS,
+  EMPTY_VERIFICATIONS,
+  MAX_CRITERIA,
+  COMPLIANCE_SECTION,
+  QUALITY_SECTION,
+  NOT_REVIEWED,
+} = require('./feature-specs.cjs');
 const P = require('./practices.cjs');
 const {
   securitySpec,
@@ -236,6 +248,24 @@ function gatesFor(area) {
   return {
     doc: (doc, sections, extra = {}) =>
       custom('doc-complete', {doc, sections, ...extra}),
+    clarified: categories => custom('spec-clarified', {categories}),
+    criteria: () =>
+      custom('criteria-verifiable', {
+        kinds: VERIFICATION_KINDS,
+        taste: TASTE_WORDS,
+        claims: CLAIM_WORDS,
+        empty: EMPTY_VERIFICATIONS,
+        max: MAX_CRITERIA,
+      }),
+    compliance: (from, ids) =>
+      custom('spec-compliance', {
+        from,
+        ids,
+        section: COMPLIANCE_SECTION,
+        quality: QUALITY_SECTION,
+        skipped: NOT_REVIEWED,
+        max: MAX_CRITERIA,
+      }),
     trace: (from, ids, into) => ({
       ...custom('ids-traced', {from, ids, in: into}),
       id: `trace:${ids}:${from}>${into.join(',')}`,
@@ -766,9 +796,11 @@ Follow these steps exactly, in order.
 2. ${APP_CONTEXT_STEP}
 3. Read §idea.md§ and §spec.md§ in that folder. If §spec.md§ does not exist,
    STOP and tell me the run has not reached the specification phase.
-4. Look for exactly these problems: a criterion two people would test
-   differently; a missing failure case; one word used for two things; a
-   choice that changes scope, security, privacy or what the user sees.
+4. Read the specification once for each of these, looking only for what is
+   unclear about that one thing: ${CLARIFY_CATEGORIES.join('; ')}.
+   Unclear means: a criterion two people would test differently; a missing
+   case; one word used for two things; a choice that changes scope,
+   security, privacy or what the user sees.
 5. Choose the THREE that matter most. If there are fewer, use fewer. If there
    are none, say so and STOP.
 6. Ask me those questions. For each: state the question, give two or three
@@ -776,7 +808,9 @@ Follow these steps exactly, in order.
 7. STOP and wait for my answers.
 8. After I answer: write each answer into §spec.md§ as acceptance criteria in
    the WHEN … THE SYSTEM SHALL … form, remove every §[NEEDS CLARIFICATION]§
-   marker the answer settles, and tell me exactly which lines changed.
+   marker the answer settles, and add each question and its answer, with the date, to the §## Clarifications§ section
+   of §spec.md§, in the form that section already uses. If the section is
+   not there, add it. Then tell me exactly which lines changed.
 
 Rules:
 
@@ -831,6 +865,8 @@ Rules:
               ['Summary', 'Acceptance criteria', 'Non-goals', 'Open questions'],
               {ids: 'AC', forbid: ['NEEDS CLARIFICATION']}
             ),
+            g.clarified(CLARIFY_CATEGORIES),
+            g.criteria(),
           ],
         },
       },
@@ -935,7 +971,10 @@ Rules:
       },
       {id: 'implement', loop: buildLoop(g, 'Build the feature', 'tests')},
       {id: 'run-tests', loop: runTestsLoop(g, 'implement')},
-      {id: 'review', loop: reviewLoop(g, 'implement')},
+      {
+        id: 'review',
+        loop: reviewLoop(g, 'implement', {from: 'spec', ids: 'AC'}),
+      },
       {id: 'security', loop: securityLoop(g, 'implement')},
       {id: 'accessibility', loop: accessibilityLoop(g, 'implement')},
       {
@@ -1022,10 +1061,9 @@ function runTestsLoop(g, back, extraGates = []) {
     onFail: {retry: 2, then: {goto: back}},
   };
 }
-function reviewLoop(g, back) {
+function reviewLoop(g, back, source) {
   return {
-    instructions:
-      'Review the change as someone who did not write it. Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open; `changes` sends the work back.',
+    instructions: `Review the change as someone who did not write it, in two stages. First, under "${COMPLIANCE_SECTION}" in review.md, answer every criterion of ${source.from}.md: its id, then \`met\` or \`not met\`, then where in the code. Only if every criterion is met, judge code quality and write what you found under "${QUALITY_SECTION}"; otherwise write "${NOT_REVIEWED}" there. Mark findings Critical, Important or Minor. Set \`review_verdict\` to \`approve\` only when every criterion is met and no Critical or Important finding is open; \`changes\` sends the work back.`,
     outputs: {
       review_verdict: {
         enum: ['approve', 'changes'],
@@ -1033,7 +1071,14 @@ function reviewLoop(g, back) {
       },
     },
     gates: [
-      g.doc('review', ['Scope', 'Findings', 'Verdict']),
+      g.doc('review', [
+        'Scope',
+        COMPLIANCE_SECTION,
+        QUALITY_SECTION,
+        'Findings',
+        'Verdict',
+      ]),
+      g.compliance(source.from, source.ids),
       g.equals('review_verdict', 'approve'),
     ],
     onFail: {retry: 1, then: {goto: back}},
@@ -1042,12 +1087,20 @@ function reviewLoop(g, back) {
 function verifyLoop(g, back, sections, extraGates = []) {
   return {
     instructions:
-      "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`.",
+      "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`. Set `verify_verdict` to `pass` only if every check passed; `fail` sends the work back.",
+    outputs: {
+      verify_verdict: {
+        enum: ['pass', 'fail'],
+        description:
+          'pass only if every functional check and the integration tests passed.',
+      },
+    },
     gates: [
       g.doc('verification', sections),
       g.tests('__INTEGRATION_COMMAND__', 'pass'),
       g.shots(),
       g.evidence('verification'),
+      g.equals('verify_verdict', 'pass'),
       ...extraGates,
     ],
     onFail: {retry: 2, then: {goto: back}},

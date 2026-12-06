@@ -1,5 +1,5 @@
 import {RUN_STATUS_TONE, type Tone} from '@lilcaddie/shared/theme';
-import {ArrowLeft, ArrowRight} from '@untitledui/icons';
+import {ArrowLeftIcon, ArrowRightIcon} from 'lucide-react';
 import type {ReactElement, ReactNode} from 'react';
 
 import type {
@@ -75,9 +75,9 @@ const PHASE_TONE: Readonly<Record<PhaseState, Tone>> = {
 };
 
 const GATE_TEXT: Readonly<Record<GateState, string>> = {
-  pass: 'text-success-primary',
-  fail: 'text-error-primary',
-  unknown: 'text-quaternary',
+  pass: 'text-proceed',
+  fail: 'text-destructive',
+  unknown: 'text-muted-foreground',
 };
 
 function StopPart({
@@ -91,7 +91,7 @@ function StopPart({
 }): ReactElement {
   return (
     <section aria-label={label} className="mt-5 min-w-0">
-      <h4 className="text-sm font-semibold text-primary">{title}</h4>
+      <h4 className="text-sm font-semibold text-foreground">{title}</h4>
       {children}
     </section>
   );
@@ -135,7 +135,7 @@ function Stop({
       )}
       <span
         className={cx(
-          'relative z-10 grid size-8 shrink-0 place-items-center rounded-full bg-primary shadow-xs ring-1 ring-secondary',
+          'relative z-10 grid size-8 shrink-0 place-items-center rounded-full bg-card shadow-xs ring-1 ring-border',
           TONE_TEXT[tone]
         )}
       >
@@ -146,15 +146,15 @@ function Stop({
           <h3
             className={cx(
               'text-md font-semibold break-words',
-              reached ? 'text-primary' : 'text-tertiary'
+              reached ? 'text-foreground' : 'text-muted-foreground'
             )}
           >
-            <span className="mr-2 text-quaternary tabular-nums">
+            <span className="mr-2 text-muted-foreground tabular-nums">
               {index + 1}
             </span>
             {phase.title}
           </h3>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-tertiary">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <ToneBadge tone={tone}>
               <strong className="font-medium">
                 {PHASE_WORDS[phase.state]}
@@ -173,7 +173,7 @@ function Stop({
               <>What the agent {reached ? 'was' : 'will be'} asked to do</>
             }
           >
-            <p className="max-w-3xl rounded-lg bg-secondary p-3 text-sm break-words whitespace-pre-wrap text-secondary ring-1 ring-secondary ring-inset sm:p-4">
+            <p className="max-w-3xl rounded-lg bg-background p-3 text-sm break-words whitespace-pre-wrap text-secondary-foreground ring-1 ring-border ring-inset sm:p-4">
               {phase.instructions}
             </p>
           </Details>
@@ -188,7 +188,7 @@ function Stop({
           }
         >
           {phase.gates.length === 0 ? (
-            <p className="mt-1.5 text-sm text-tertiary">
+            <p className="mt-1.5 text-sm text-muted-foreground">
               Nothing is checked. This phase is finished when the agent says so.
             </p>
           ) : (
@@ -201,8 +201,8 @@ function Stop({
                     className={cx(
                       'flex min-w-0 gap-2.5 rounded-lg px-3 py-2.5 ring-1 ring-inset',
                       gate.state === 'fail'
-                        ? 'bg-error-primary ring-error_subtle'
-                        : 'bg-primary ring-secondary'
+                        ? 'bg-destructive/8 ring-destructive/45'
+                        : 'bg-card ring-border'
                     )}
                   >
                     <span
@@ -216,7 +216,7 @@ function Stop({
                     </span>
                     <div className="min-w-0">
                       <p
-                        className="text-sm font-medium break-words text-primary"
+                        className="text-sm font-medium break-words text-foreground"
                         title={`As the workflow writes it: ${check.written}`}
                       >
                         {check.text}
@@ -225,8 +225,8 @@ function Stop({
                         className={cx(
                           'mt-0.5 text-sm break-words',
                           gate.state === 'fail'
-                            ? 'text-error-primary'
-                            : 'text-tertiary'
+                            ? 'text-destructive'
+                            : 'text-muted-foreground'
                         )}
                       >
                         {gate.state === 'unknown'
@@ -244,7 +244,9 @@ function Stop({
             </ul>
           )}
           {phase.state !== 'done' && phase.gates.length > 0 && (
-            <p className="mt-2 text-sm text-tertiary">{fallback(phase)}</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {fallback(phase)}
+            </p>
           )}
         </StopPart>
 
@@ -259,10 +261,10 @@ function Stop({
                   key={check.seq}
                   className="flex min-w-0 flex-col gap-x-3 gap-y-0.5 text-sm sm:flex-row"
                 >
-                  <span className="shrink-0 font-mono text-xs leading-5 text-quaternary tabular-nums">
+                  <span className="shrink-0 font-mono text-xs leading-5 text-muted-foreground tabular-nums">
                     {clockTime(check.at)}
                   </span>
-                  <span className="min-w-0 break-words text-secondary">
+                  <span className="min-w-0 break-words text-secondary-foreground">
                     <strong
                       className={cx(
                         'font-semibold',
@@ -296,23 +298,23 @@ function Stop({
                   className={cx(
                     'flex min-w-0 flex-col gap-1.5 rounded-lg p-3 text-sm ring-1 ring-inset',
                     decision.status === 'pending-approval'
-                      ? 'bg-warning-primary ring-caution/30'
-                      : 'bg-primary ring-secondary'
+                      ? 'bg-caution/8 ring-caution/30'
+                      : 'bg-card ring-border'
                   )}
                 >
-                  <p className="font-medium break-words text-primary">
+                  <p className="font-medium break-words text-foreground">
                     {decision.question}
                   </p>
-                  <p className="break-words text-secondary">
+                  <p className="break-words text-secondary-foreground">
                     It chose{' '}
-                    <strong className="font-semibold text-primary">
+                    <strong className="font-semibold text-foreground">
                       {decision.chosen}
                     </strong>
                     , {SETTLED[decision.status]}
                     {decision.rationale !== '' && `: ${decision.rationale}`}
                   </p>
                   {decision.status === 'pending-approval' && (
-                    <div className="mt-1 flex flex-col gap-2 text-secondary">
+                    <div className="mt-1 flex flex-col gap-2 text-secondary-foreground">
                       <Act
                         lead="To accept its choice:"
                         command={`lilcaddie approve ${decision.id}`}
@@ -340,10 +342,10 @@ function Stop({
                   key={prompt.id}
                   className="flex min-w-0 flex-col gap-x-3 gap-y-0.5 text-sm sm:flex-row"
                 >
-                  <span className="shrink-0 font-mono text-xs leading-5 text-quaternary tabular-nums">
+                  <span className="shrink-0 font-mono text-xs leading-5 text-muted-foreground tabular-nums">
                     {clockTime(prompt.createdAt)}
                   </span>
-                  <span className="min-w-0 break-words whitespace-pre-wrap text-secondary">
+                  <span className="min-w-0 break-words whitespace-pre-wrap text-secondary-foreground">
                     {prompt.text}
                   </span>
                 </li>
@@ -365,7 +367,7 @@ export interface RunPageProps {
 }
 
 const PAGER_LINK =
-  'flex min-h-11 min-w-0 cursor-pointer flex-col rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary transition duration-100 hover:ring-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring';
+  'flex min-h-11 min-w-0 cursor-pointer flex-col rounded-xl bg-card p-4 shadow-xs ring-1 ring-border transition duration-100 hover:ring-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 export function RunPage({
   run,
@@ -380,9 +382,8 @@ export function RunPage({
         <Section>
           <Empty title="There is no run with that id in this project.">
             <Button
-              color="link-color"
-              size="md"
-              onPress={() => {
+              variant="link"
+              onClick={() => {
                 go({page: 'runs', run: null});
               }}
             >
@@ -409,13 +410,12 @@ export function RunPage({
     <Page>
       <PageHeader
         eyebrow={
-          <span className="font-normal text-tertiary">
+          <span className="font-normal text-muted-foreground">
             A run of the{' '}
             <Button
-              color="link-color"
-              size="md"
+              variant="link"
               className="align-baseline"
-              onPress={() => {
+              onClick={() => {
                 go({page: 'workflows', workflow: run.loop, run: null});
               }}
             >
@@ -427,7 +427,7 @@ export function RunPage({
         }
         title={title}
         lead={
-          <span className="flex items-start gap-2 font-medium text-secondary">
+          <span className="flex items-start gap-2 font-medium text-secondary-foreground">
             <span className={cx('mt-1 shrink-0', TONE_TEXT[tone])}>
               <StateIcon
                 name={
@@ -449,7 +449,7 @@ export function RunPage({
           <Notice tone="caution">
             <div className="flex min-w-0 flex-col gap-2">
               <p>
-                <strong className="font-semibold text-primary">
+                <strong className="font-semibold text-foreground">
                   This is waiting on you.
                 </strong>{' '}
                 Read what failed below, then, in a terminal:
@@ -470,7 +470,7 @@ export function RunPage({
         )}
         {run.goal !== null && run.goal.trim() !== title && (
           <Details summary="The goal it was given, in full">
-            <p className="max-w-3xl text-md break-words whitespace-pre-wrap text-secondary">
+            <p className="max-w-3xl text-md break-words whitespace-pre-wrap text-secondary-foreground">
               {run.goal}
             </p>
           </Details>
@@ -479,22 +479,22 @@ export function RunPage({
 
       {produced.length > 0 && (
         <Section title="What it produced">
-          <dl className="flex flex-col divide-y divide-secondary">
+          <dl className="flex flex-col divide-y divide-border">
             {produced.map(item => (
               <div
                 key={`${item.kind}:${item.name}`}
                 className="grid min-w-0 gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4"
               >
-                <dt className="text-sm font-semibold break-words text-primary">
+                <dt className="text-sm font-semibold break-words text-foreground">
                   {item.kind === 'report'
                     ? `Report (${item.name})`
                     : item.name.charAt(0).toUpperCase() + item.name.slice(1)}
                 </dt>
-                <dd className="min-w-0 text-md break-words text-secondary">
+                <dd className="min-w-0 text-md break-words text-secondary-foreground">
                   {item.kind === 'report' ? (
                     <>
                       Written to{' '}
-                      <code className="rounded-md bg-tertiary px-1.5 py-0.5 text-[0.88em] break-all text-primary">
+                      <code className="rounded-md bg-secondary px-1.5 py-0.5 text-[0.88em] break-all text-foreground">
                         {item.text}
                       </code>
                       , from the record of this run.
@@ -561,17 +561,19 @@ export function RunPage({
         summary={
           <span className="flex min-w-0 flex-col gap-0.5">
             <span>The record behind this page</span>
-            <span className="text-sm font-normal text-tertiary">
+            <span className="text-sm font-normal text-muted-foreground">
               Every entry lilcaddie wrote down for this run, and every tool
               call, exactly as recorded. Open it to check anything said above.
             </span>
           </span>
         }
       >
-        <p className="flex flex-wrap gap-x-5 gap-y-1 border-b border-secondary px-4 py-3 text-sm text-tertiary sm:px-6">
+        <p className="flex flex-wrap gap-x-5 gap-y-1 border-b border-border px-4 py-3 text-sm text-muted-foreground sm:px-6">
           <span className="min-w-0">
             Run id{' '}
-            <code className="font-mono break-all text-secondary">{run.id}</code>
+            <code className="font-mono break-all text-secondary-foreground">
+              {run.id}
+            </code>
           </span>
           <span>Started {fullTime(run.startedAt)}</span>
           {run.endedAt !== null && <span>Ended {fullTime(run.endedAt)}</span>}
@@ -589,11 +591,11 @@ export function RunPage({
                 go({page: 'runs', run: older.id});
               }}
             >
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-tertiary">
-                <ArrowLeft className="size-3.5" aria-hidden />
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
+                <ArrowLeftIcon className="size-3.5" aria-hidden />
                 The run before this one
               </span>
-              <span className="mt-1 max-w-full font-semibold break-words text-primary">
+              <span className="mt-1 max-w-full font-semibold break-words text-foreground">
                 {runTitle(older.goal, older.loop)}
               </span>
             </button>
@@ -608,11 +610,11 @@ export function RunPage({
                 go({page: 'runs', run: newer.id});
               }}
             >
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-tertiary">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground">
                 The run after this one
-                <ArrowRight className="size-3.5" aria-hidden />
+                <ArrowRightIcon className="size-3.5" aria-hidden />
               </span>
-              <span className="mt-1 max-w-full font-semibold break-words text-primary">
+              <span className="mt-1 max-w-full font-semibold break-words text-foreground">
                 {runTitle(newer.goal, newer.loop)}
               </span>
             </button>

@@ -34,6 +34,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableRowHead,
   cx,
 } from './ui/index.js';
 
@@ -88,7 +89,7 @@ function Verdict({
     >
       {mark.label}
       {detail !== undefined && (
-        <span className="font-normal text-tertiary"> {detail}</span>
+        <span className="font-normal text-muted-foreground"> {detail}</span>
       )}
     </StandingMark>
   );
@@ -104,7 +105,7 @@ function markIcon(mark: Mark | undefined): ReactNode {
 
 function Code({children}: {readonly children: ReactNode}): ReactElement {
   return (
-    <code className="rounded-md bg-tertiary px-1.5 py-0.5 font-mono text-[0.88em] break-words text-primary">
+    <code className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[0.88em] break-words text-foreground">
       {children}
     </code>
   );
@@ -120,7 +121,7 @@ function Nothing({
   return (
     <p
       className={cx(
-        'max-w-3xl text-sm break-words text-tertiary',
+        'max-w-3xl text-sm break-words text-muted-foreground',
         padded && 'p-4 sm:p-6'
       )}
     >
@@ -216,9 +217,9 @@ function ScoreChart({
   const column = count === 1 ? PLOT_WIDTH : PLOT_WIDTH / (count - 1);
   const at = hovered === null ? undefined : points[hovered];
   return (
-    <div className="min-w-0 border-b border-secondary px-4 pt-4 pb-2 sm:px-6">
+    <div className="min-w-0 border-b border-border px-4 pt-4 pb-2 sm:px-6">
       <ul
-        className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-secondary"
+        className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-secondary-foreground"
         aria-label="What the lines are"
       >
         <li className="inline-flex items-center gap-1.5">
@@ -230,7 +231,7 @@ function ScoreChart({
         <li className="inline-flex items-center gap-1.5">
           <LineKey kind="needed" /> Needed to pass
         </li>
-        <li className="inline-flex items-center gap-1.5 text-tertiary">
+        <li className="inline-flex items-center gap-1.5 text-muted-foreground">
           <svg
             width="12"
             height="12"
@@ -389,7 +390,7 @@ function ScoreChart({
           {at !== undefined && hovered !== null && (
             <div
               className={cx(
-                'pointer-events-none absolute top-1.5 z-10 min-w-48 rounded-lg bg-primary px-3 py-2.5 text-xs text-primary shadow-lg ring-1 ring-secondary',
+                'pointer-events-none absolute top-1.5 z-10 min-w-48 rounded-lg bg-card px-3 py-2.5 text-xs text-foreground shadow-lg ring-1 ring-border',
                 at.x > CHART.left + PLOT_WIDTH / 2
                   ? '-translate-x-[calc(100%+0.75rem)]'
                   : 'translate-x-3'
@@ -399,12 +400,12 @@ function ScoreChart({
             >
               <p className="mb-1.5 font-semibold">
                 Measurement {hovered + 1}
-                <span className="font-normal text-tertiary">
+                <span className="font-normal text-muted-foreground">
                   {' '}
                   · {at.measurement.phase} · {clockTime(at.measurement.at)}
                 </span>
               </p>
-              <dl className="mb-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 [&>dd]:text-right [&>dd]:font-semibold [&>dd]:tabular-nums [&>dt]:flex [&>dt]:items-center [&>dt]:gap-1.5 [&>dt]:text-tertiary">
+              <dl className="mb-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 [&>dd]:text-right [&>dd]:font-semibold [&>dd]:tabular-nums [&>dt]:flex [&>dt]:items-center [&>dt]:gap-1.5 [&>dt]:text-muted-foreground">
                 <dt>
                   <LineKey kind="student" /> Student
                 </dt>
@@ -423,7 +424,7 @@ function ScoreChart({
                     <dd>
                       {shown(at.measurement.studentHeldOut)}
                       {at.measurement.teacherHeldOut !== null && (
-                        <span className="font-normal text-tertiary">
+                        <span className="font-normal text-muted-foreground">
                           {' '}
                           of {shown(at.measurement.teacherHeldOut)}
                         </span>
@@ -446,7 +447,7 @@ function ScoreChart({
   );
 }
 
-const FIGURE_CELL = 'whitespace-nowrap text-secondary tabular-nums';
+const FIGURE_CELL = 'whitespace-nowrap text-secondary-foreground tabular-nums';
 
 function MeasurementTable({
   measurements,
@@ -454,27 +455,29 @@ function MeasurementTable({
   readonly measurements: readonly MeasurementView[];
 }): ReactElement {
   return (
-    <Table aria-label="Every measurement" size="sm">
+    <Table aria-label="Every measurement">
       <TableHeader>
-        <TableHead isRowHeader label="#" align="right" />
-        <TableHead label="Phase" />
-        <TableHead label="When" />
-        <TableHead label="Student" align="right" />
-        <TableHead label="Teacher" align="right" />
-        <TableHead label="Needed" align="right" />
-        <TableHead label="Held-out tasks" align="right" />
-        <TableHead label="Result" />
+        <TableRow className="hover:bg-transparent">
+          <TableHead align="right">#</TableHead>
+          <TableHead>Phase</TableHead>
+          <TableHead>When</TableHead>
+          <TableHead align="right">Student</TableHead>
+          <TableHead align="right">Teacher</TableHead>
+          <TableHead align="right">Needed</TableHead>
+          <TableHead align="right">Held-out tasks</TableHead>
+          <TableHead>Result</TableHead>
+        </TableRow>
       </TableHeader>
       <TableBody>
         {measurements.map((measurement, index) => (
           <TableRow key={measurement.seq}>
-            <TableCell
+            <TableRowHead
               align="right"
-              className="font-semibold text-primary tabular-nums"
+              className="font-semibold text-foreground tabular-nums"
             >
               {index + 1}
-            </TableCell>
-            <TableCell className="whitespace-nowrap text-secondary">
+            </TableRowHead>
+            <TableCell className="whitespace-nowrap text-secondary-foreground">
               {measurement.phase}
             </TableCell>
             <TableCell className="whitespace-nowrap">
@@ -518,7 +521,8 @@ function Trend({task}: {readonly task: TeachTaskView}): ReactElement {
   const known = scores.flatMap((score, index) =>
     score === null ? [] : [{score, index}]
   );
-  if (known.length === 0) return <span className="text-tertiary">—</span>;
+  if (known.length === 0)
+    return <span className="text-muted-foreground">—</span>;
   const x = (index: number): number =>
     TREND.pad +
     (scores.length === 1
@@ -577,24 +581,28 @@ function TaskTable({
   readonly tasks: readonly TeachTaskView[];
 }): ReactElement {
   return (
-    <Table aria-label="Assessment by task" size="sm">
+    <Table aria-label="Assessment by task">
       <TableHeader>
-        <TableHead isRowHeader label="Task" />
-        <TableHead label="Scored by" />
-        <TableHead label="Teacher" align="right" />
-        <TableHead label="Student" align="right" />
-        <TableHead
-          label="Each measurement"
-          tooltip="The student's score at each measurement, against the teacher's"
-        />
-        <TableHead label="Assessment" />
+        <TableRow className="hover:bg-transparent">
+          <TableHead>Task</TableHead>
+          <TableHead>Scored by</TableHead>
+          <TableHead align="right">Teacher</TableHead>
+          <TableHead align="right">Student</TableHead>
+          <TableHead>
+            Each measurement
+            <span className="sr-only">
+              : the student's score at each measurement, against the teacher's
+            </span>
+          </TableHead>
+          <TableHead>Assessment</TableHead>
+        </TableRow>
       </TableHeader>
       <TableBody>
         {tasks.map(task => (
           <TableRow key={task.id}>
-            <TableCell className="min-w-32 font-medium break-words text-primary">
+            <TableRowHead className="min-w-32 font-medium break-words text-foreground">
               {task.id}
-            </TableCell>
+            </TableRowHead>
             <TableCell className="whitespace-nowrap">
               {task.scoredBy === 'check' ? 'Command' : 'Judge'}
             </TableCell>
@@ -639,14 +647,15 @@ const DIFF_WASH: Readonly<Record<DiffLineView['kind'], string>> = {
 };
 
 const DIFF_SIGN: Readonly<Record<DiffLineView['kind'], string>> = {
-  same: 'text-tertiary',
-  added: 'text-success-primary',
-  removed: 'text-error-primary',
+  same: 'text-muted-foreground',
+  added: 'text-proceed',
+  removed: 'text-destructive',
 };
 
 const DIFF_COLUMNS =
   'grid min-w-0 grid-cols-[2rem_2rem_1.25rem_minmax(0,1fr)] sm:grid-cols-[2.75rem_2.75rem_1.375rem_minmax(0,1fr)]';
-const DIFF_NUMBER = 'pr-2 text-right text-quaternary tabular-nums select-none';
+const DIFF_NUMBER =
+  'pr-2 text-right text-muted-foreground tabular-nums select-none';
 
 function DiffRows({
   lines,
@@ -671,7 +680,7 @@ function DiffRows({
           >
             {SIGN[line.kind]}
           </span>
-          <span className="pr-4 wrap-anywhere whitespace-pre-wrap text-primary">
+          <span className="pr-4 wrap-anywhere whitespace-pre-wrap text-foreground">
             {line.text}
           </span>
         </div>
@@ -702,7 +711,7 @@ function InstructionDiff({
           <button
             key={`fold:${stretch.key}`}
             type="button"
-            className="my-1 block min-h-10 w-full cursor-pointer border-y border-secondary bg-secondary px-4 text-left font-body text-xs font-medium text-tertiary transition duration-100 hover:text-brand-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring sm:pl-28"
+            className="my-1 block min-h-10 w-full cursor-pointer border-y border-border bg-background px-4 text-left font-body text-xs font-medium text-muted-foreground transition duration-100 hover:text-accent-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:pl-28"
             onClick={() => {
               setOpened(new Set([...opened, stretch.key]));
             }}
@@ -736,7 +745,7 @@ function RunDashboard({
       : studentHeldOut + EPSILON >= neededHeldOut;
   return (
     <>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-tertiary">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
         <span>Teaching</span>
         <Code>{run.target ?? 'no instruction file yet'}</Code>
         <span className="min-w-0 break-words">
@@ -744,9 +753,8 @@ function RunDashboard({
           {fullTime(run.startedAt)}
         </span>
         <Button
-          color="link-color"
-          size="md"
-          onPress={() => {
+          variant="link"
+          onClick={() => {
             go({page: 'runs', run: run.runId});
           }}
         >
@@ -868,7 +876,7 @@ function RunDashboard({
               student behind.
             </Nothing>
           ) : (
-            <pre className="max-h-[420px] overflow-auto font-mono text-xs leading-5 wrap-anywhere whitespace-pre-wrap text-secondary">
+            <pre className="max-h-[420px] overflow-auto font-mono text-xs leading-5 wrap-anywhere whitespace-pre-wrap text-secondary-foreground">
               {run.lessons}
             </pre>
           )}
@@ -881,10 +889,10 @@ function RunDashboard({
         aside={
           run.instructions === null ? undefined : (
             <>
-              <span className="font-semibold text-success-primary tabular-nums">
+              <span className="font-semibold text-proceed tabular-nums">
                 +{run.instructions.added}
               </span>
-              <span className="font-semibold text-error-primary tabular-nums">
+              <span className="font-semibold text-destructive tabular-nums">
                 −{run.instructions.removed}
               </span>
               <span>lines</span>
@@ -966,7 +974,7 @@ export function TeachPage({
               label: (
                 <span title={found.goal ?? found.runId}>
                   {found.slug ?? found.runId}{' '}
-                  <span className="font-normal text-tertiary">
+                  <span className="font-normal text-muted-foreground">
                     {ASSESSMENT_MARK[found.assessment].label.toLowerCase()}
                   </span>
                 </span>

@@ -1,12 +1,17 @@
 import {
+  addToUserPath,
+  assertPersonChangesPath,
   hasLilCaddieHooks,
   hookConfig,
+  launcherDirectory,
+  removeFromUserPath,
   removeLaunchers,
   removeSharedFiles,
   shownPath,
   syncHarnesses,
   uninstallHooks,
   uninstallMcp,
+  userPathPlace,
 } from '@lilcaddie/harness';
 import {
   HARNESS_IDS,
@@ -16,6 +21,7 @@ import {
   userHome,
 } from '@lilcaddie/shared';
 
+import {showBanner} from '../banner.js';
 import {EXIT_OK, UsageError, type Command} from '../command.js';
 import {selfCommands} from '../self.js';
 import {SETUP_COMMANDS} from './setup.js';
@@ -33,14 +39,15 @@ const LAUNCHERS = ['lilcaddie', 'lilcaddie-mcp'] as const;
 
 export const INSTALL_COMMANDS: Readonly<Record<string, Command>> = {
   install: {
-    usage: `lilcaddie install ${SCOPE_USAGE} [--harness <${HARNESS_IDS.join('|')}>]... [--no-hooks] [--hooks] [--force] [--dry-run]`,
+    usage: `lilcaddie install ${SCOPE_USAGE} [--harness <${HARNESS_IDS.join('|')}>]... [--no-hooks] [--hooks] [--add-to-path] [--force] [--dry-run]`,
     summary:
-      'Install lilcaddie for you, in every repository on this machine: launchers for `lilcaddie` and `lilcaddie-mcp`, its own commands and skill, and the MCP entry and hooks in each harness’s own settings. --project installs into this repository instead, as `lilcaddie setup --project` does. --no-hooks leaves hooks out; --force replaces files in your home directory that differ from lilcaddie’s.',
+      'Install lilcaddie for you, in every repository on this machine: launchers for `lilcaddie` and `lilcaddie-mcp`, its own commands and skill, and the MCP entry and hooks in each harness’s own settings. --project installs into this repository instead, as `lilcaddie setup --project` does. --no-hooks leaves hooks out; --add-to-path puts the launchers’ folder on your own PATH, so `lilcaddie` runs by name in a new terminal; --force replaces files in your home directory that differ from lilcaddie’s.',
     options: {
       ...SCOPE_OPTIONS,
       harness: {type: 'string', multiple: true},
       hooks: {type: 'boolean'},
       'no-hooks': {type: 'boolean'},
+      'add-to-path': {type: 'boolean'},
       force: {type: 'boolean'},
       'dry-run': {type: 'boolean'},
     },
@@ -48,6 +55,11 @@ export const INSTALL_COMMANDS: Readonly<Record<string, Command>> = {
     run: async context => {
       const {io, args} = context;
       if (scopeIn(args) === 'project') {
+        if (args.values['add-to-path'] === true) {
+          throw new UsageError(
+            '--add-to-path goes with an install for you, which writes the launchers; --project writes none. Leave one of them out.'
+          );
+        }
         const setup = SETUP_COMMANDS['setup'];
         if (setup?.needs !== 'nothing') {
           throw new UsageError('`lilcaddie setup --project` does this.');
@@ -61,6 +73,8 @@ export const INSTALL_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const harnesses = userHarnesses(io, harnessesIn(args));
       const self = selfCommands();
+      const addsToPath = args.values['add-to-path'] === true;
+      const bin = toPosix(launcherDirectory(userDirectory()));
 
       if (args.values['dry-run'] === true) {
         io.out(
@@ -84,14 +98,34 @@ export const INSTALL_COMMANDS: Readonly<Record<string, Command>> = {
             );
           }
         }
+        if (addsToPath) {
+          io.out(`· add ${bin} to ${userPathPlace()}`);
+        }
         io.out('Nothing was changed.');
         return EXIT_OK;
       }
 
+      if (addsToPath) assertPersonChangesPath();
+      showBanner(io);
       const untried = installForUser(io, harnesses, {
+        addsToPath,
         hooks: !withHooks ? 'none' : hooksRequired ? 'required' : 'install',
         force: args.values['force'] === true,
       });
+      if (addsToPath) {
+        if (self.scripts === null) {
+          io.out(
+            '· Nothing was added to your PATH: no launchers were written, so the folder holds nothing to run.'
+          );
+        } else {
+          const onPath = addToUserPath(userDirectory(), bin);
+          io.out(
+            onPath.change === 'added'
+              ? `✓ ${bin} added to ${onPath.where}. Open a new terminal, and \`lilcaddie\` runs by name. \`lilcaddie uninstall\` takes it out again.`
+              : `✓ ${bin} is already on ${onPath.where}. If \`lilcaddie\` is not found, open a new terminal.`
+          );
+        }
+      }
 
       io.out('');
       io.out(
@@ -181,9 +215,20 @@ export const INSTALL_COMMANDS: Readonly<Record<string, Command>> = {
         );
       }
       const launchers = removeLaunchers(own, LAUNCHERS);
+      const bin = toPosix(launcherDirectory(own));
+      let offPath: string | null = null;
+      try {
+        offPath = removeFromUserPath(own, bin);
+        if (offPath !== null) io.out(`✓ ${bin} taken off ${offPath}.`);
+      } catch (error) {
+        if (!isLilCaddieError(error, 'E_HUMAN_ONLY')) throw error;
+        io.out(
+          `· ${bin} was not taken off your PATH, because this is running inside an agent. A person does that: lilcaddie uninstall`
+        );
+      }
       if (launchers.length > 0) {
         io.out(
-          `✓ Launchers removed: ${launchers.join(', ')}. If you added ${toPosix(own)}/bin to your PATH, take it out again.`
+          `✓ Launchers removed: ${launchers.join(', ')}.${offPath === null ? ` If you put ${bin} on your PATH yourself, take it out again.` : ''}`
         );
       }
       io.out(

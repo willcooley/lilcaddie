@@ -13,6 +13,8 @@ coverage
 .lilcaddie/reports
 # The report a feature run renders beside its documents is one of them.
 docs/features/*/report.md
+# And the report a bug run renders beside its own.
+docs/bugs/*/report.md
 # Claude Code writes this machine-local file; git ignores it and so does Prettier.
 .claude/settings.local.json
 # Built by the viewer's bundle step.

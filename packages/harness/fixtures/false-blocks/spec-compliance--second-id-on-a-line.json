@@ -1,0 +1,20 @@
+{
+  "gate": "spec-compliance",
+  "why": "A line that answers one criterion may mention another, as when one piece of code serves both. The other is answered on its own line, so nothing is left unanswered.",
+  "seen": "Foreseen while the gate was designed, 2026-12-05. Not taken from a run.",
+  "options": {
+    "from": "spec",
+    "ids": "AC",
+    "section": "Spec compliance",
+    "quality": "Code quality",
+    "skipped": "Not reviewed",
+    "max": 200
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/spec.md": "## Acceptance criteria\n- **AC-1** WHEN a user exports THE SYSTEM SHALL write a header row.\n- **AC-2** WHEN a user exports THE SYSTEM SHALL write one row per order.\n",
+    "docs/features/csv-export/review.md": "## Spec compliance\n- AC-1 met — src/export.ts:12 writes the header, which AC-2 relies on.\n- AC-2 met — src/export.ts:20 writes one row per order.\n\n## Code quality\nNames follow the module; one Minor finding.\n\n## Findings\nNo findings\n\n## Verdict\napprove\n"
+  }
+}

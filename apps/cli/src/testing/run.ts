@@ -14,7 +14,8 @@ export async function runIn(
   typed?: readonly string[],
   inSandbox?: (request: SandboxRequest) => Promise<number>,
   unattended?: boolean,
-  untrusted?: boolean
+  untrusted?: boolean,
+  terminal?: boolean
 ): Promise<CliResult> {
   const answers = [...(typed ?? [])];
   const out: string[] = [];
@@ -25,6 +26,7 @@ export async function runIn(
     err: line => err.push(line),
     attended: unattended !== true,
     trustsDefinitions: untrusted !== true,
+    ...(terminal === undefined ? {} : {terminal}),
     ...(stdin === undefined ? {} : {stdin: () => Promise.resolve(stdin)}),
     ...(inSandbox === undefined ? {} : {inSandbox}),
     ...(typed === undefined

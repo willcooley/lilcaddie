@@ -142,6 +142,14 @@ const doc = (area: string, name: string, body: string): void => {
 };
 const sections = (names: readonly string[], extra = ''): string =>
   `${names.map(name => `## ${name}\nSomething true about ${name}.\n`).join('\n')}\n${extra}\n`;
+const reviewed = (ids: readonly string[]): string =>
+  [
+    sections(['Scope']),
+    '## Spec compliance',
+    ...ids.map(id => `- ${id} met — \`src/export.js:1\` does it.`),
+    '',
+    sections(['Code quality', 'Findings', 'Verdict']),
+  ].join('\n');
 
 async function refusal(run: Engine): Promise<string> {
   const advanced = await run.advance();
@@ -347,6 +355,7 @@ describe('the flows lilcaddie ships', () => {
       'bench-met',
       'change-size',
       'context-written',
+      'criteria-verifiable',
       'doc-complete',
       'ids-traced',
       'mutation-score',
@@ -360,6 +369,8 @@ describe('the flows lilcaddie ships', () => {
       'pr-threads',
       'security-scan',
       'slop-score',
+      'spec-clarified',
+      'spec-compliance',
       'tasks-done',
       'tests-repeat',
       'tests-run',
@@ -771,14 +782,38 @@ Users can export their orders.
 
 ## Acceptance criteria
 - **AC-1** WHEN a signed-in user requests an export THE SYSTEM SHALL return a CSV file.
+  Verified by test: an export of two orders returns two rows.
 - **AC-2** IF the user is not signed in THEN THE SYSTEM SHALL refuse with status 401.
+  Verified by test: a request with no session is answered 401.
 
 ## Non-goals
 No Excel files.
 
+## Clarifications
+- Behaviour in scope: clear
+- Terms and data: clear
+- What a person sees: clear
+- Limits of speed, size and load: assumed
+- Failure cases: clear
+- Who may do it: clear
+- Other systems it meets: clear
+- How done is recognised: clear
+
+Nothing needed asking.
+
 ## Open questions
 None.
 `;
+const CATEGORIES = [
+  'Behaviour in scope',
+  'Terms and data',
+  'What a person sees',
+  'Limits of speed, size and load',
+  'Failure cases',
+  'Who may do it',
+  'Other systems it meets',
+  'How done is recognised',
+];
 const F = 'features';
 const IDEA = ['Problem', 'Who it is for', 'Success looks like', 'Out of scope'];
 const ARCHITECTURE = [
@@ -882,7 +917,7 @@ describe('the feature flow, run', () => {
     const run = engine();
     await featureToReview(run);
 
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -895,6 +930,7 @@ describe('the feature flow, run', () => {
     );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
     run.addEvidence({kind: 'verification', summary: 'walked both criteria'});
+    run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
 
     doc(
@@ -953,6 +989,196 @@ describe('the feature flow, run', () => {
     expect(message).toMatch(/"Open questions" is empty/);
     expect(message).toMatch(/number the items AC-1, AC-2/);
     expect(message).toMatch(/resolve every "NEEDS CLARIFICATION"/);
+  });
+
+  it('a spec with no clarification record does not pass, and the run stays in the spec phase', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    run.startRun('feature', {goal: 'x'});
+    run.setOutput('slug', SLUG);
+    doc(F, 'idea', sections(IDEA));
+    await advanceTo(run, 'spec');
+    run.setOutput('has_ui', false);
+    doc(
+      F,
+      'spec',
+      [
+        '## Summary',
+        'x',
+        '',
+        '## Acceptance criteria',
+        '- **AC-1** WHEN x THE SYSTEM SHALL y.',
+        '  Verified by test: y is returned.',
+        '',
+        '## Non-goals',
+        'x',
+        '',
+        '## Open questions',
+        'None.',
+        '',
+      ].join('\n')
+    );
+
+    // Act
+    const message = await refusal(run);
+
+    // Assert
+    expect(message).toBe(
+      'docs/features/csv-export/spec.md has no clarification record: add a "## Clarifications" section.'
+    );
+    expect(run.status().phase?.id).toBe('spec');
+  });
+
+  it('a spec whose criteria cannot be judged does not pass, and each is named', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    run.startRun('feature', {goal: 'x'});
+    run.setOutput('slug', SLUG);
+    doc(F, 'idea', sections(IDEA));
+    await advanceTo(run, 'spec');
+    run.setOutput('has_ui', false);
+    doc(
+      F,
+      'spec',
+      SPEC.replace('return a CSV file.', 'be fast.').replace(
+        '  Verified by test: a request with no session is answered 401.\n',
+        ''
+      )
+    );
+
+    // Act
+    const message = await refusal(run);
+
+    // Assert
+    expect(message).toContain('AC-1 says "fast", a word of taste');
+    expect(message).toContain('AC-2 has no verification');
+    expect(run.status().phase?.id).toBe('spec');
+  });
+
+  it('a spec whose criteria can each be judged passes its phase', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    run.startRun('feature', {goal: 'x'});
+    run.setOutput('slug', SLUG);
+    doc(F, 'idea', sections(IDEA));
+    await advanceTo(run, 'spec');
+    run.setOutput('has_ui', false);
+    doc(F, 'spec', SPEC);
+
+    // Act
+    const judged = await gateOf(run, 'custom:criteria-verifiable');
+
+    // Assert
+    expect(judged.pass).toBe(true);
+    expect(judged.message).toBe(
+      'docs/features/csv-export/spec.md: 2 acceptance criteria, each one verifiable.'
+    );
+    expect(run.status().phase?.id).toBe('investigate');
+  });
+
+  it('a spec whose record leaves a question unanswered does not pass', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    run.startRun('feature', {goal: 'x'});
+    run.setOutput('slug', SLUG);
+    doc(F, 'idea', sections(IDEA));
+    await advanceTo(run, 'spec');
+    run.setOutput('has_ui', false);
+    doc(
+      F,
+      'spec',
+      SPEC.replace(
+        'Nothing needed asking.',
+        '- Q (2026-12-05): May a signed-out user export?'
+      )
+    );
+
+    // Act
+    const message = await refusal(run);
+
+    // Assert
+    expect(message).toBe(
+      'docs/features/csv-export/spec.md has a clarification record that is not finished: answer the question "May a signed-out user export?".'
+    );
+  });
+
+  it('only the spec phase carries the clarification gate, with the eight categories', () => {
+    // Arrange
+    install('feature');
+
+    // Act
+    const loop = loadProject(root).loops.get('feature');
+    const carrying = (loop?.phases ?? [])
+      .filter(phase =>
+        phase.gates.some(
+          gate => gate.type === 'custom' && gate.name === 'spec-clarified'
+        )
+      )
+      .map(phase => phase.id);
+    const options = (loop?.phases ?? [])
+      .flatMap(phase => phase.gates)
+      .flatMap(gate =>
+        gate.type === 'custom' && gate.name === 'spec-clarified'
+          ? [gate.options]
+          : []
+      );
+
+    // Assert
+    expect(carrying).toEqual(['spec']);
+    expect(options).toEqual([{area: 'features', categories: CATEGORIES}]);
+  });
+
+  it('the spec skill tells the agent how to clarify, and every harness is given it', () => {
+    // Arrange
+    install('feature');
+
+    // Act
+    syncHarnesses(root);
+    const skill = read('.lilcaddie/skills/lilcaddie-feature-spec/SKILL.md');
+
+    // Assert
+    for (const category of CATEGORIES) {
+      expect(skill, category).toContain(`- ${category}: clear`);
+    }
+    for (const said of [
+      'Where a point has a reasonable default, do not ask about it',
+      'Ask at most three questions',
+      'ask about the three that most change scope, security, privacy or what a person sees',
+      'marked as not confirmed',
+      'Ask one question at a time, and wait for its answer before asking the next',
+      'Offer two or three concrete answers, each with a letter',
+      'Say which answer you recommend, and why, in one sentence',
+      'the question, the answer and the date',
+      'the id of each acceptance criterion the answer added or changed',
+      'the next unused id',
+      'write "Nothing needed asking."',
+      'not confirmed by a person',
+      'do not wait for a person',
+    ]) {
+      expect(skill, said).toContain(said);
+    }
+    expect(read('.claude/skills/lilcaddie-feature-spec/SKILL.md')).toBe(skill);
+    expect(read('.agents/skills/lilcaddie-feature-spec/SKILL.md')).toBe(skill);
+  });
+
+  it('the clarify command adds its questions and answers to the record', () => {
+    // Arrange
+    install('feature');
+
+    // Act
+    const command = read('.lilcaddie/commands/lilcaddie-feature-clarify.md');
+
+    // Assert
+    expect(command).toContain(
+      'add each question and its answer, with the date, to the `## Clarifications` section'
+    );
+    for (const category of CATEGORIES) {
+      expect(command, category).toContain(category);
+    }
   });
 
   it('research needs at least two options and two sources', async () => {
@@ -1157,7 +1383,7 @@ describe('the feature flow, run', () => {
     install('feature');
     const run = engine();
     await featureToReview(run);
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'changes');
     expect(await refusal(run)).toMatch(
@@ -1182,6 +1408,67 @@ describe('the feature flow, run', () => {
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
+  });
+
+  it('a review that leaves a criterion unanswered or unmet does not pass, and each is named', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    await featureToReview(run);
+    doc(
+      F,
+      'review',
+      [
+        sections(['Scope']),
+        '## Spec compliance',
+        '- AC-2 not met — an export signed out is not refused.',
+        '',
+        sections(['Code quality', 'Findings', 'Verdict']),
+      ].join('\n')
+    );
+    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.setOutput('review_verdict', 'approve');
+
+    // Act
+    const gate = await gateOf(run, 'custom:spec-compliance');
+
+    // Assert
+    expect(gate.pass).toBe(false);
+    expect(gate.message).toContain('AC-1 is not answered');
+    expect(gate.message).toContain('AC-2 is not met');
+    expect(run.status().phase?.id).toBe('review');
+  });
+
+  it('a review that meets every criterion cannot skip code quality', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    await featureToReview(run);
+    doc(
+      F,
+      'review',
+      [
+        sections(['Scope']),
+        '## Spec compliance',
+        '- AC-1 met — `src/export.js:1`.',
+        '- AC-2 met — `src/export.js:2`.',
+        '',
+        '## Code quality',
+        'Not reviewed.',
+        '',
+        sections(['Findings', 'Verdict']),
+      ].join('\n')
+    );
+    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.setOutput('review_verdict', 'approve');
+
+    // Act
+    const gate = await gateOf(run, 'custom:spec-compliance');
+
+    // Assert
+    expect(gate.pass).toBe(false);
+    expect(gate.message).toContain('code quality must be reviewed');
+    expect(run.status().phase?.id).toBe('review');
   });
 
   it('every flow with a code review sends its changes back to the phase that writes tests', () => {
@@ -1216,7 +1503,7 @@ describe('the feature flow, run', () => {
     install('feature');
     const run = engine();
     await featureToReview(run);
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -1227,6 +1514,7 @@ describe('the feature flow, run', () => {
       sections(['Functional checks', 'Visual checks', 'Integration tests'])
     );
     run.addEvidence({kind: 'verification', summary: 'checked'});
+    run.setOutput('verify_verdict', 'pass');
 
     expect(await refusal(run)).toMatch(
       /needs at least 1 screenshot\(s\) in docs\/features\/csv-export\/screenshots\//
@@ -1316,7 +1604,7 @@ describe('the bug flow, run', () => {
     await advanceTo(run, 'run-tests');
     run.addEvidence({kind: 'test-run', summary: 'all pass'});
     await advanceTo(run, 'review');
-    doc(B, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(B, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -1327,6 +1615,7 @@ describe('the bug flow, run', () => {
       sections(['Functional checks', 'Visual checks', 'Integration tests'])
     );
     run.addEvidence({kind: 'verification', summary: 'followed the steps'});
+    run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
     doc(
       B,
@@ -1441,7 +1730,7 @@ describe('the migration flow, run', () => {
     run.setOutput('mutation_score_after', 90);
     await advanceTo(run, 'review');
 
-    doc(M, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(M, 'review', reviewed(['B-1', 'B-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -1464,6 +1753,7 @@ describe('the migration flow, run', () => {
       kind: 'verification',
       summary: 'compared before and after',
     });
+    run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
 
     doc(
@@ -1767,7 +2057,7 @@ describe('the product-idea flow, run', () => {
 describe('the security phase of a code flow', () => {
   async function toSecurity(run: Engine): Promise<void> {
     await featureToReview(run);
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -1886,7 +2176,7 @@ describe('the accessibility phase', () => {
 
   async function toAccessibility(run: Engine): Promise<void> {
     await featureToReview(run);
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -2426,17 +2716,14 @@ describe('proof that the tests ran, from the report they write', () => {
     ] as const;
     write('SOURCE', junit(fixed));
     await advanceTo(run, 'review');
-    doc(B, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(B, 'review', reviewed(['AC-1']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'changes');
     expect(await refusal(run)).toMatch(/number the items R-1, R-2/);
     doc(
       B,
       'review',
-      sections(
-        ['Scope', 'Findings', 'Verdict'],
-        '| R-1 | Important | test/cart.test.js | nothing pins 849 | add a test |'
-      )
+      `${reviewed(['AC-1'])}\n| R-1 | Important | test/cart.test.js | nothing pins 849 | add a test |\n`
     );
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'changes');
@@ -2486,7 +2773,7 @@ describe('proof that the tests ran, from the report they write', () => {
       ])
     );
     await advanceTo(run, 'review');
-    doc(B, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(B, 'review', reviewed(['AC-1']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'changes');
     await refusal(run);
@@ -2927,5 +3214,127 @@ describe('the onboard flow, run', () => {
     run.writeMemory({content: 'A web app.', key: 'app-purpose'});
 
     expect(await refusal(run)).toContain('app-purpose is 10 characters.');
+  });
+});
+
+describe('a verdict routes the run as its words say', () => {
+  const F = 'features';
+
+  it('every verify phase passes only on a "pass" verdict, and its skill says to set one', () => {
+    for (const name of ['feature', 'bug', 'migration', 'tech-debt']) {
+      install(name);
+      const verify = loadProject(root)
+        .loops.get(name)
+        ?.phases.find(phase => phase.id === 'verify');
+      expect(verify?.outputs['verify_verdict'], name).toMatchObject({
+        enum: ['pass', 'fail'],
+      });
+      expect(
+        verify?.gates.some(
+          gate =>
+            gate.type === 'custom' &&
+            gate.name === 'output-equals' &&
+            gate.options['key'] === 'verify_verdict' &&
+            gate.options['equals'] === 'pass'
+        ),
+        name
+      ).toBe(true);
+      const skill = read(`.lilcaddie/skills/lilcaddie-${name}-verify/SKILL.md`);
+      expect(skill, name).toMatch(
+        /Call `output_set` with key `verify_verdict`/
+      );
+      expect(skill, name).toMatch(/`verify_verdict` output is `pass`/);
+    }
+  });
+
+  it('a failed check in verification sends the work back to the build', async () => {
+    install('feature');
+    const run = engine();
+    await featureToReview(run);
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
+    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.setOutput('review_verdict', 'approve');
+    await advanceTo(run, 'security');
+    await secure(run, F, 'verify');
+    doc(
+      F,
+      'verification',
+      sections(['Functional checks', 'Visual checks', 'Integration tests'])
+    );
+    writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
+    run.addEvidence({kind: 'verification', summary: 'AC-2 failed'});
+
+    expect(await refusal(run)).toMatch(/"verify_verdict" output is not set/);
+    run.setOutput('verify_verdict', 'fail');
+    const refused = await refusal(run);
+    expect(refused).toMatch(
+      /verify_verdict is "fail", and this phase only passes on "pass"/
+    );
+    expect(refused).toMatch(/sends the work back to the "implement" phase/);
+    await refusal(run);
+    expect(run.status().phase?.id).toBe('implement');
+  });
+
+  const judged = (onFail: unknown): Engine => {
+    write(
+      '.lilcaddie/loops/judged.json',
+      JSON.stringify({
+        name: 'judged',
+        phases: [
+          {
+            id: 'judge',
+            outputs: {verdict: {enum: ['pass', 'fail']}},
+            gates: [
+              {
+                type: 'custom',
+                name: 'output-equals',
+                options: {key: 'verdict', equals: 'pass'},
+              },
+            ],
+            ...(onFail === undefined ? {} : {onFail}),
+          },
+          {id: 'build', gates: []},
+        ],
+      })
+    );
+    install('feature');
+    const run = engine();
+    run.startRun('judged', {goal: 'Judge it'});
+    run.setOutput('verdict', 'fail');
+    return run;
+  };
+
+  it('a phase that escalates says a person decides, not that the work goes back', async () => {
+    const message = await refusal(judged({retry: 0, then: 'escalate'}));
+    expect(message).toMatch(
+      /verdict is "fail", and this phase only passes on "pass"/
+    );
+    expect(message).toMatch(/the run stops and waits for a person/);
+    expect(message).not.toMatch(/sends the work back/);
+  });
+
+  it('a phase that goes back names the phase it goes back to', async () => {
+    const message = await refusal(judged({retry: 0, then: {goto: 'build'}}));
+    expect(message).toMatch(/sends the work back to the "build" phase/);
+  });
+
+  it('a phase that aborts says the run ends', async () => {
+    const message = await refusal(judged({retry: 0, then: 'abort'}));
+    expect(message).toMatch(/lilcaddie ends the run/);
+    expect(message).not.toMatch(/sends the work back/);
+  });
+
+  it('a phase with no failure route of its own points at the project policy', async () => {
+    const message = await refusal(judged(undefined));
+    expect(message).toMatch(/the project's failure policy/);
+    expect(message).not.toMatch(/sends the work back/);
+  });
+
+  it('the audit, which escalates, no longer says the work goes back', () => {
+    install('feature');
+    const audit = loadProject(root)
+      .loops.get('feature')
+      ?.phases.find(phase => phase.id === 'audit');
+    expect(audit?.onFail?.then).toBe('escalate');
   });
 });

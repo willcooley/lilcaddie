@@ -99,26 +99,22 @@ function Agent({
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <Badge type="pill-color" color="gray" size="sm">
-            {harnessName(agent.harness)}
-          </Badge>
-          <span className="min-w-0 text-md font-semibold break-words text-primary">
+          <Badge>{harnessName(agent.harness)}</Badge>
+          <span className="min-w-0 text-md font-semibold break-words text-foreground">
             {run === null ? 'Not on a run' : runTitle(run.goal, run.loop)}
           </span>
           {agent.holdsCheckout && (
-            <Badge type="pill-color" color="brand" size="sm">
-              Holds the checkout
-            </Badge>
+            <Badge variant="default">Holds the checkout</Badge>
           )}
         </span>
-        <span className="text-sm break-words text-tertiary">
+        <span className="text-sm break-words text-muted-foreground">
           {run === null
             ? 'No run was live when it was last heard from.'
             : run.live
               ? whereabouts(run)
               : (run.reason ?? 'All phases passed')}
         </span>
-        <span className="text-sm break-words text-tertiary">
+        <span className="text-sm break-words text-muted-foreground">
           {agent.application}
           {' · '}
           <code className="font-mono text-xs break-all">
@@ -130,7 +126,7 @@ function Agent({
           </code>
         </span>
       </span>
-      <span className="flex min-w-0 flex-col gap-1 text-sm text-tertiary sm:w-48 sm:shrink-0 sm:text-right">
+      <span className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground sm:w-48 sm:shrink-0 sm:text-right">
         <span>Last heard from {whenWords(agent.lastAt, now)}</span>
         <span className="tabular-nums">
           {agent.tokens > 0
@@ -210,7 +206,7 @@ export function FleetPage({fleet}: FleetPageProps): ReactElement {
               ))}
             </RowList>
           </Section>
-          <p className="max-w-2xl text-sm text-tertiary">
+          <p className="max-w-2xl text-sm text-muted-foreground">
             A session is who its harness says it is, and “working” means only
             that it was heard from lately. Which subscription a session runs on
             is not recorded: the harness is as near as this comes. Tokens are

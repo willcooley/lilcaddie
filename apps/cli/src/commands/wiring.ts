@@ -28,6 +28,7 @@ export const HARNESS_NAME: Readonly<Record<HarnessId, string>> = {
   codex: 'Codex CLI',
   gemini: 'Gemini CLI',
   opencode: 'OpenCode',
+  copilot: 'Copilot CLI',
 };
 
 export function harnessesIn(args: Parsed): HarnessId[] | undefined {
@@ -66,6 +67,24 @@ export function scopeFlag(scope: InstallScope): string {
   return scope === 'project' ? ' --project' : '';
 }
 
+/**
+ * Copilot CLI's documentation says it also runs the hooks in a repository's
+ * `.claude/settings.json`. With lilcaddie's there and its own installed, each
+ * would run twice in Copilot CLI, and a stop judged twice uses two attempts.
+ */
+function noteHooksCopilotAlsoReads(io: CliIo, repository: string): void {
+  let claudeHooks: boolean;
+  try {
+    claudeHooks = hasLilCaddieHooks(repository, 'claude');
+  } catch {
+    return;
+  }
+  if (!claudeHooks) return;
+  io.out(
+    `· ${HARNESS_NAME.copilot}: its documentation says it also runs the hooks in a repository’s .claude/settings.json, and this repository has lilcaddie’s there. In Copilot CLI each would then run twice here, and a stop judged twice uses two of a phase’s attempts. This has not been tried in Copilot CLI. To keep one set, take the repository’s Claude Code hooks out and install them for yourself: lilcaddie hooks uninstall claude --project, then lilcaddie hooks install claude`
+  );
+}
+
 export function installHooksFor(
   io: CliIo,
   base: string,
@@ -91,6 +110,9 @@ export function installHooksFor(
           ? `✓ ${HARNESS_NAME[harness]}: hooks already in ${file}.`
           : `✓ ${HARNESS_NAME[harness]}: hooks added to ${file} (${hooks.changed.join(', ')}).`
       );
+      if (harness === 'copilot' && scope === 'project') {
+        noteHooksCopilotAlsoReads(io, base);
+      }
     } catch (error) {
       if (required || !isLilCaddieError(error, 'E_HUMAN_ONLY')) throw error;
       io.out(
@@ -143,16 +165,11 @@ export function userHarnesses(
   return detected.map(found => found.harness);
 }
 
-function pathAdvice(directory: string): string {
-  return process.platform === 'win32'
-    ? `In PowerShell, once: [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';${directory.replaceAll('/', '\\')}', 'User')  — then open a new terminal.`
-    : `Add this line to your shell's profile, then open a new terminal: export PATH="${directory}:$PATH"`;
-}
-
 export interface UserInstallOptions {
   readonly hooks: 'install' | 'required' | 'existing' | 'none';
   readonly force?: boolean;
   readonly repository?: string | undefined;
+  readonly addsToPath?: boolean;
 }
 
 export function installForUser(
@@ -195,9 +212,9 @@ export function installForUser(
         ? `✓ Launchers in ${directory} are current.`
         : `✓ Launchers written to ${directory}: lilcaddie, lilcaddie-mcp.`
     );
-    if (!launchers.onPath) {
+    if (!launchers.onPath && options.addsToPath !== true) {
       io.out(
-        `· ${directory} is not on your PATH, so \`lilcaddie\` does not run by name yet. ${pathAdvice(directory)}`
+        `· ${directory} is not on your PATH, so \`lilcaddie\` does not run by name yet. To add it: ${self.cli} install --add-to-path  (a person runs it, not an agent)`
       );
     }
   }
@@ -229,6 +246,9 @@ export function installForUser(
     );
     for (const harness of hooked) {
       untried.add(harness);
+      if (harness === 'copilot' && options.repository !== undefined) {
+        noteHooksCopilotAlsoReads(io, options.repository);
+      }
       if (
         options.repository !== undefined &&
         hasLilCaddieHooks(options.repository, harness)

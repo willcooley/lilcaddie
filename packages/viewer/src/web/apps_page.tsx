@@ -15,7 +15,7 @@ import {
   StandingMark,
 } from './kit.js';
 import {runTitle, statusWords} from './plain.js';
-import {Badge, Button} from './ui/index.js';
+import {Badge, ButtonLink} from './ui/index.js';
 import {STANDING_ICON, STANDING_TONE, standingOf} from './workflows.js';
 
 function plural(number: number, one: string, many = `${one}s`): string {
@@ -71,13 +71,12 @@ function Application({
         }
         aside={
           door === undefined ? undefined : (
-            <Button
-              color="secondary"
-              size="md"
+            <ButtonLink
+              variant="outline"
               href={addressOf(scopeOf(door), '#/work')}
             >
               See its work, checkout by checkout
-            </Button>
+            </ButtonLink>
           )
         }
       >
@@ -87,15 +86,15 @@ function Application({
           </div>
         ) : (
           <>
-            <p className="px-4 py-4 text-md break-words text-secondary sm:px-6">
+            <p className="px-4 py-4 text-md break-words text-secondary-foreground sm:px-6">
               {applicationSentence(items)}{' '}
-              <span className="text-tertiary">
+              <span className="text-muted-foreground">
                 {plural(items.length, 'checkout')}
                 {items.length > 1 && ', one per piece of work'}.
               </span>
             </p>
             {under.length > 0 && (
-              <div className="border-t border-secondary">
+              <div className="border-t border-border">
                 <RowList>
                   {under.map(item => {
                     const {run} = item;
@@ -120,20 +119,18 @@ function Application({
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="flex min-w-0 flex-wrap items-center gap-2">
-                            <Badge type="pill-color" color="gray" size="sm">
-                              {kindWords(run.loop)}
-                            </Badge>
-                            <span className="min-w-0 text-md font-semibold break-words text-primary">
+                            <Badge>{kindWords(run.loop)}</Badge>
+                            <span className="min-w-0 text-md font-semibold break-words text-foreground">
                               {runTitle(run.goal, run.loop)}
                             </span>
                           </span>
-                          <span className="text-sm break-words text-tertiary">
+                          <span className="text-sm break-words text-muted-foreground">
                             {run.live
                               ? whereabouts(run)
                               : (run.reason ?? 'All phases passed')}
                           </span>
                         </span>
-                        <code className="min-w-0 font-mono text-xs break-all text-tertiary sm:max-w-56 sm:shrink-0 sm:text-right">
+                        <code className="min-w-0 font-mono text-xs break-all text-muted-foreground sm:max-w-56 sm:shrink-0 sm:text-right">
                           {item.branch ?? 'detached'}
                         </code>
                       </Row>
@@ -182,7 +179,7 @@ export function AppsPage({applications}: AppsPageProps): ReactElement {
       >
         <Section>
           <div className="flex min-w-0 flex-col gap-3">
-            <p className="max-w-3xl text-sm text-secondary">
+            <p className="max-w-3xl text-sm text-secondary-foreground">
               {listed.length < 2
                 ? 'Only the repository this viewer was started in is listed. Add each of the others once, and they are all here every time you open the viewer:'
                 : 'A repository is listed because you added it. The list is yours, kept outside every repository:'}
@@ -195,9 +192,9 @@ export function AppsPage({applications}: AppsPageProps): ReactElement {
               lead="To take one off:"
               command="lilcaddie view --forget <path to a repository>"
             />
-            <p className="max-w-3xl text-sm text-tertiary">
+            <p className="max-w-3xl text-sm text-muted-foreground">
               The list is kept in{' '}
-              <code className="rounded-md bg-tertiary px-1.5 py-0.5 font-mono text-[0.88em] break-all text-primary">
+              <code className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[0.88em] break-all text-foreground">
                 {applications.file}
               </code>
               . The viewer reads only the repositories on it; it never searches

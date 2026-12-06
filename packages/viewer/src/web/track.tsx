@@ -37,7 +37,7 @@ const FLOW = [
   '[--xy-background-color:transparent]',
   '[--xy-attribution-background-color:transparent]',
   '[--xy-controls-button-background-color:var(--panel)]',
-  '[--xy-controls-button-background-color-hover:var(--color-bg-primary_hover)]',
+  '[--xy-controls-button-background-color-hover:var(--color-muted)]',
   '[--xy-controls-button-color:var(--ink)]',
   '[--xy-controls-button-border-color:var(--rule)]',
   '[--xy-controls-box-shadow:none]',
@@ -70,11 +70,11 @@ export function timeIn(phase: PhaseView, until: string | null): string | null {
 }
 
 const ICON_TONE: Readonly<Record<PhaseState, string>> = {
-  done: 'text-success-primary',
-  current: 'text-success-primary',
-  waiting: 'text-warning-primary',
-  stopped: 'text-error-primary',
-  ahead: 'text-quaternary',
+  done: 'text-proceed',
+  current: 'text-proceed',
+  waiting: 'text-caution',
+  stopped: 'text-destructive',
+  ahead: 'text-muted-foreground',
 };
 
 const RAIL: Readonly<Record<PhaseState, string>> = {
@@ -86,27 +86,27 @@ const RAIL: Readonly<Record<PhaseState, string>> = {
 };
 
 const LIT: Readonly<Record<PhaseState, string>> = {
-  done: 'ring-secondary hover:ring-primary',
+  done: 'ring-border hover:ring-input',
   current:
     'bg-linear-to-b from-proceed/10 to-transparent to-60% ring-proceed/50',
   waiting:
     'bg-linear-to-b from-caution/10 to-transparent to-60% ring-caution/50',
   stopped: 'bg-linear-to-b from-danger/10 to-transparent to-60% ring-danger/50',
-  ahead: 'ring-secondary hover:ring-primary',
+  ahead: 'ring-border hover:ring-input',
 };
 
 const STATE_WORDS: Readonly<Record<PhaseState, string>> = {
   done: '',
-  current: 'font-semibold text-success-primary',
-  waiting: 'font-semibold text-warning-primary',
-  stopped: 'font-semibold text-error-primary',
+  current: 'font-semibold text-proceed',
+  waiting: 'font-semibold text-caution',
+  stopped: 'font-semibold text-destructive',
   ahead: '',
 };
 
 const GATE_TEXT: Readonly<Record<GateState, string>> = {
-  pass: 'text-success-primary',
-  fail: 'text-error-primary',
-  unknown: 'text-quaternary',
+  pass: 'text-proceed',
+  fail: 'text-destructive',
+  unknown: 'text-muted-foreground',
 };
 const GATE_FILL: Readonly<Record<GateState, string>> = {
   pass: 'bg-proceed',
@@ -124,9 +124,9 @@ function PhaseCard({data}: NodeProps<PhaseNode>): ReactElement {
   return (
     <div
       className={cx(
-        'relative w-58 cursor-pointer rounded-xl bg-primary py-3 pr-3.5 pl-4 text-primary shadow-xs ring-1 transition duration-100',
+        'relative w-58 cursor-pointer rounded-xl bg-card py-3 pr-3.5 pl-4 text-foreground shadow-xs ring-1 transition duration-100',
         LIT[phase.state],
-        selected && 'ring-2 ring-brand hover:ring-brand'
+        selected && 'ring-2 ring-primary hover:ring-primary'
       )}
     >
       <span
@@ -169,16 +169,16 @@ function PhaseCard({data}: NodeProps<PhaseNode>): ReactElement {
         <h3
           className={cx(
             'min-w-0 flex-1 truncate text-sm font-semibold',
-            phase.state === 'ahead' && 'text-tertiary'
+            phase.state === 'ahead' && 'text-muted-foreground'
           )}
         >
           {phase.title}
         </h3>
-        <span className="grid h-5 min-w-5 place-items-center rounded-md bg-tertiary px-1.5 text-xs font-semibold text-tertiary tabular-nums">
+        <span className="grid h-5 min-w-5 place-items-center rounded-md bg-secondary px-1.5 text-xs font-semibold text-muted-foreground tabular-nums">
           {position}
         </span>
       </header>
-      <p className="mt-px flex flex-wrap gap-x-2 text-xs text-tertiary">
+      <p className="mt-px flex flex-wrap gap-x-2 text-xs text-muted-foreground">
         <span className={STATE_WORDS[phase.state]}>
           {PHASE_WORDS[phase.state]}
         </span>
@@ -215,7 +215,7 @@ function PhaseCard({data}: NodeProps<PhaseNode>): ReactElement {
                 <span
                   className={cx(
                     'truncate',
-                    gate.state === 'unknown' && 'text-tertiary'
+                    gate.state === 'unknown' && 'text-muted-foreground'
                   )}
                   title={gate.description}
                 >
@@ -225,7 +225,7 @@ function PhaseCard({data}: NodeProps<PhaseNode>): ReactElement {
               </li>
             ))}
             {phase.gates.length > GATES_SHOWN && (
-              <li className="pl-5 text-xs text-tertiary">
+              <li className="pl-5 text-xs text-muted-foreground">
                 and {phase.gates.length - GATES_SHOWN} more
               </li>
             )}
@@ -393,7 +393,7 @@ export function Track({
         <Controls
           showInteractive={false}
           position="bottom-right"
-          className="overflow-hidden rounded-lg shadow-xs ring-1 ring-secondary"
+          className="overflow-hidden rounded-lg shadow-xs ring-1 ring-border"
         />
       </ReactFlow>
     </div>

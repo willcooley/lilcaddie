@@ -133,10 +133,19 @@ const VERIFY_MUST = [
   'When a criterion states a speed, a size or a limit, measure it with the input size it names: at least five runs, reporting the middle value, the lowest and the highest. Where it compares with how things were before, run the old code and the new code in turn on the same machine in the same sitting. One run is not a measurement.',
 ];
 
+// The verify phase's verdict. Its gate passes only on `pass`, so a check that
+// failed reaches the phase that builds rather than the audit.
+const VERIFY_VERDICT_STEP =
+  'Call §output_set§ with key §verify_verdict§: §pass§ only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise §fail§.';
+const verifyVerdictDone = back =>
+  `The §verify_verdict§ output is §pass§. With §fail§, this phase does not pass: after it fails three times, the run returns to the §${back}§ phase, which is the intended outcome.`;
+
 const VISUAL_REVIEW_STEP =
   'If §has_ui§ is §true§: use the §lilcaddie-visual-review§ skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in §lilcaddie view§. Under "Visual checks", write each finding it gives beside the screenshot it was found in.';
 
 module.exports = {
+  VERIFY_VERDICT_STEP,
+  verifyVerdictDone,
   VISUAL_REVIEW_STEP,
   TRUTH_MUST,
   TRUTH_MUST_NOT,

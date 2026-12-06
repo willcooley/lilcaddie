@@ -1,6 +1,17 @@
 const P = require('./practices.cjs');
 const F = 'docs/features/<slug>';
 const SPECS = {};
+const CLARIFY_CATEGORIES = [
+  'Behaviour in scope',
+  'Terms and data',
+  'What a person sees',
+  'Limits of speed, size and load',
+  'Failure cases',
+  'Who may do it',
+  'Other systems it meets',
+  'How done is recognised',
+];
+const CLARIFY_LIMIT = 'three';
 function skill(id, description, spec) {
   SPECS[id] = {description, spec};
 }
@@ -60,6 +71,74 @@ What this will not do. Name specific things.
   }
 );
 
+const VERIFICATION_KINDS = ['test', 'command', 'hand'];
+const TASTE_WORDS = [
+  'easy',
+  'easily',
+  'simple',
+  'simply',
+  'fast',
+  'quick',
+  'quickly',
+  'slow',
+  'clean',
+  'intuitive',
+  'user-friendly',
+  'friendly',
+  'nice',
+  'good',
+  'better',
+  'robust',
+  'seamless',
+  'smooth',
+  'appropriate',
+  'reasonable',
+  'sensible',
+  'efficient',
+  'elegant',
+  'clear',
+  'clearly',
+  'properly',
+  'correctly',
+  'gracefully',
+];
+const CLAIM_WORDS = [
+  'secure',
+  'safe',
+  'thread-safe',
+  'scalable',
+  'reliable',
+  'performant',
+  'compatible',
+  'atomic',
+  'idempotent',
+  'consistent',
+  'deterministic',
+  'never',
+  'always',
+];
+const EMPTY_VERIFICATIONS = [
+  'manual testing',
+  'manual test',
+  'tested manually',
+  'code review',
+  'review',
+  'inspection',
+  'works as expected',
+  'as expected',
+  'n/a',
+  'none',
+  'todo',
+  'tbd',
+  'see above',
+];
+const MAX_CRITERIA = 200;
+const COMPLIANCE_SECTION = 'Spec compliance';
+const QUALITY_SECTION = 'Code quality';
+const NOT_REVIEWED = 'Not reviewed';
+const VERIFIED_BY = VERIFICATION_KINDS.map(kind => `§Verified by ${kind}:§`);
+const VERIFIED_BY_ANY = `${VERIFIED_BY.slice(0, -1).join(', ')} or ${VERIFIED_BY.at(-1)}`;
+
 skill(
   'spec',
   'Use when a lilcaddie feature run is in its specification phase: writing what must be true when the feature is done, as numbered, testable acceptance criteria.',
@@ -77,14 +156,22 @@ Two or three sentences: what changes for the user.
 
 ## Acceptance criteria
 - **AC-1** WHEN a signed-in user requests an export THE SYSTEM SHALL return a CSV file of their orders.
+  Verified by test: an export for a user with two orders returns a header row and two rows.
 - **AC-2** WHEN the export has no rows THE SYSTEM SHALL return a file with only the header row.
+  Verified by test: an export for a user with no orders returns one line.
 - **AC-3** IF the user is not signed in THEN THE SYSTEM SHALL refuse the request with status 401.
+  Verified by command: §curl -i <host>/orders/export§ without a session prints §HTTP/1.1 401§.
 
 ## Non-goals
 What this will not do.
 
 ## Assumptions
 Defaults you chose where the idea was silent. "None" if there are none.
+
+## Clarifications
+${CLARIFY_CATEGORIES.map(name => `- ${name}: clear`).join('\n')}
+
+Nothing needed asking.
 
 ## Open questions
 None.
@@ -93,8 +180,11 @@ None.
       'Write the Summary.',
       'Write one acceptance criterion for each behaviour in the idea. Number them §AC-1§, §AC-2§, §AC-3§, … with no gaps.',
       'Add a criterion for each failure case: empty input, missing input, not allowed, too large, wrong type.',
+      `Under every criterion, write one line that says how it is verified. Begin it ${VERIFIED_BY_ANY}, then name the test, the command and what it prints, or the steps a person takes and what they see.`,
       'Write Non-goals from the idea\'s "Out of scope".',
-      'For every point the idea leaves open, follow "When you do not know" below.',
+      'CLARIFY. Read your draft once for each line under "Clarifications" in the template, looking only for what is unclear about that one thing: a criterion two people would test differently, a missing case, one word used for two things, a choice the idea did not make.',
+      'For every unclear point, follow "When you do not know" below. Then write "Clarifications": one line for each category with exactly one word, §clear§ if you found nothing, §assumed§ if you took a default, §asked§ if you asked about it.',
+      'If you asked nothing, write "Nothing needed asking." under the category lines. A specification with nothing unclear is a good result, not a missed step.',
       'Call §output_set§ with key §has_ui§: the boolean §true§ if a person will see any change on a screen, otherwise the boolean §false§. Pass a boolean, not the text "true".',
       'Call §loop_advance§.',
     ],
@@ -104,26 +194,41 @@ None.
       'Make every criterion observable from outside the code: an output, a response, a stored value, something on screen.',
       'Use the same word for the same thing throughout.',
       ...P.SPEC_MUST,
+      `Give every criterion a verification that someone can carry out, of one of exactly three kinds: ${VERIFIED_BY_ANY}.`,
+      `Verify by test or by command, not by hand, every criterion that uses one of these words, because a person looking cannot prove what they claim: ${CLAIM_WORDS.join(', ')}.`,
     ],
     mustNot: [
       'You MUST NOT describe how it will be built. No files, functions, libraries or data structures.',
       'You MUST NOT renumber a criterion once written. Later documents refer to it by id.',
       'You MUST NOT write a criterion that cannot be tested, such as "the code is clean" or "it is fast".',
+      `You MUST NOT use any of these words of taste in a criterion: ${TASTE_WORDS.join(', ')}. Say what a person would observe instead, with a number where there is one. A word inside quotation marks or code marks, as text the system shows, is not counted.`,
+      `You MUST NOT write a verification that says only one of these, which name nothing to run or do: ${EMPTY_VERIFICATIONS.join(', ')}.`,
       'You MUST NOT leave a §[NEEDS CLARIFICATION§ marker in the file.',
-      'You MUST NOT use more than three §[NEEDS CLARIFICATION: …]§ markers at any time.',
+      `You MUST NOT ask more than ${CLARIFY_LIMIT} questions in this phase, because each one stops the person's work. Where you found more points than that, ask about the ${CLARIFY_LIMIT} that most change scope, security, privacy or what a person sees, and record each of the others under "Assumptions" with the default you took, marked as not confirmed.`,
+      'You MUST NOT ask a second question before the first is answered.',
+      'You MUST NOT renumber a criterion when an answer adds one: give it the next unused id.',
     ],
     stop: [
-      'A choice changes scope, security, privacy or what the user sees, AND no safe default exists. Mark it §[NEEDS CLARIFICATION: the question]§, ask the user that exact question with two or three concrete options, and wait.',
+      'A person is here to answer, AND a choice changes scope, security, privacy or what a person sees, AND no safe default exists. Ask as "How to ask" below says, and wait for the answer.',
     ],
     done: [
       `§${F}/spec.md§ exists.`,
       'It has the sections "Summary", "Acceptance criteria", "Non-goals", "Open questions", and none is empty.',
       'It contains at least one id of the form §AC-<number>§.',
       'It does not contain the text §NEEDS CLARIFICATION§.',
+      'It has a "Clarifications" section in which every one of the eight categories has a line with the word §clear§, §asked§ or §assumed§.',
+      'Every line there that begins §- Q§ carries §Answer:§ with an answer after it.',
+      'If no line there begins §- Q§, the section says "Nothing needed asking."',
+      `Every criterion has a line under it that begins ${VERIFIED_BY_ANY}, and says more after that than one of the stock phrases listed in section 5.`,
+      'No criterion uses a word of taste listed in section 5, outside quotation marks and code marks.',
+      'No criterion that uses a word listed in section 4 as needing proof is verified by hand.',
+      `It has at most ${MAX_CRITERIA} criteria.`,
       'The §has_ui§ output is set to a boolean.',
     ],
     handoff:
-      'The plan, the tests and the final audit MUST each mention every §AC-§ id in this file. A gate compares them.\n\n### When you do not know\n\n- If a reasonable default exists: take it, and write it under "Assumptions".\n- If no safe default exists: follow section 6. Do not guess.',
+      'The plan, the tests and the final audit MUST each mention every §AC-§ id in this file. A gate compares them.\n\n### When you do not know\n\n- Where a point has a reasonable default, do not ask about it: take the default, and write it under "Assumptions". A question the person could answer with "whatever is usual" costs them more than it saves.\n- Where no safe default exists and a person is here: ask, as "How to ask" says.\n- Where no safe default exists and nobody is here to answer (you were told so when you were started): do not wait for a person. Write the question under "Clarifications" with the answer you would recommend, marked "not confirmed by a person", apply that answer, and carry on. The person reads the record later and can correct it.\n\n### How to ask\n\n- Ask at most ' +
+      CLARIFY_LIMIT +
+      ' questions.\n- Ask one question at a time, and wait for its answer before asking the next: an answer often settles the next question.\n- Offer two or three concrete answers, each with a letter, so that a reply of one letter is enough.\n- Say which answer you recommend, and why, in one sentence.\n- A reply of a letter, or of "recommended", is an answer.\n\n### How to record an answer\n\n- Write one line under "Clarifications" holding the question, the answer and the date, in this form: §- Q (2026-01-31): the question? A: first answer. B: second answer. → Answer: B, second answer. Criteria: AC-4, AC-9.§\n- After §Criteria:§ give the id of each acceptance criterion the answer added or changed, so a reader can see what the answer did.\n- Apply the answer to the criteria at once. A criterion it adds takes the next unused id; no existing id changes.\n- If no question was asked, write "Nothing needed asking." instead.',
   }
 );
 
@@ -677,19 +782,30 @@ skill(
   }
 );
 
-skill(
-  'review',
-  'Use when a lilcaddie feature run is in its code review phase: reviewing a finished change against its plan and specification as someone who did not write it.',
-  {
-    title: 'Code review',
-    purpose:
-      'Review the change as someone who did not write it and does not yet trust it.',
-    read: [
-      `Read §${F}/spec.md§, §${F}/plan.md§ and §${F}/architecture.md§.`,
-      "Get the full diff of this feature's changes. Read every line of it.",
-    ],
-    write: `Exactly one file: §${F}/review.md§. And one output: §review_verdict§.`,
-    template: `
+function reviewSpec(staged) {
+  const template = staged
+    ? `
+# <Feature name> — code review
+
+## Scope
+The commits or files reviewed, and the documents they were reviewed against.
+
+## ${COMPLIANCE_SECTION}
+- AC-1 met — §src/orders/export.ts:12§ returns one row per order; the test "exports two orders" shows it.
+- AC-2 not met — a customer name with a comma is split across two columns (§src/orders/export.ts:40§).
+
+## ${QUALITY_SECTION}
+${NOT_REVIEWED}: AC-2 is not met.
+
+## Findings
+| ID | Severity | Where | Problem | Recommendation |
+| -- | -------- | ----- | ------- | -------------- |
+| R-1 | Critical | §src/orders/export.ts:40§ | AC-2 is not met: a comma in a customer name breaks the row | Quote every field |
+
+## Verdict
+approve or changes, and the reason in one sentence.
+`
+    : `
 # <Feature name> — code review
 
 ## Scope
@@ -702,9 +818,29 @@ The commits or files reviewed, and the documents they were reviewed against.
 
 ## Verdict
 approve or changes, and the reason in one sentence.
-`,
+`;
+  const firstSteps = staged
+    ? [
+        `Stage 1, spec compliance. For each acceptance criterion of §spec.md§, find the code that delivers it and decide whether it does, including its failure cases. Under "${COMPLIANCE_SECTION}", write one line per criterion: its id, then §met§ or §not met§, then the file and line, and for §met§ what shows it (a test, or what you ran).`,
+        'Each criterion that is not met is also a §Critical§ finding: give it a row in "Findings" with an §R-§ id.',
+        `If any criterion is not met, stop the review here: write "${NOT_REVIEWED}" under "${QUALITY_SECTION}", followed by the ids that are not met, and set §review_verdict§ to §changes§. Code that does not do what was asked is changed before its quality is judged.`,
+        `Stage 2, code quality, only once every criterion is met. Do passes 2 to 10 below, then write under "${QUALITY_SECTION}" what you checked and what you found, in a few lines.`,
+      ]
+    : [
+        'Pass 1, correctness: for each acceptance criterion, find the code that delivers it and decide whether it does, including its failure cases.',
+      ];
+  return {
+    title: 'Code review',
+    purpose:
+      'Review the change as someone who did not write it and does not yet trust it.',
+    read: [
+      `Read §${F}/spec.md§, §${F}/plan.md§ and §${F}/architecture.md§.`,
+      "Get the full diff of this feature's changes. Read every line of it.",
+    ],
+    write: `Exactly one file: §${F}/review.md§. And one output: §review_verdict§.`,
+    template,
     steps: [
-      'Pass 1, correctness: for each acceptance criterion, find the code that delivers it and decide whether it does, including its failure cases.',
+      ...firstSteps,
       'Pass 2, edges: for each input, consider empty, missing, very large, malformed, concurrent and not-permitted.',
       'Pass 3, verification gap: find behaviour that changed and that no test would catch if it broke.',
       'Pass 4, fit: check the code follows the architecture and the surrounding conventions, and contains nothing no task asked for.',
@@ -715,6 +851,11 @@ approve or changes, and the reason in one sentence.
       'Call §loop_advance§.',
     ],
     must: [
+      ...(staged
+        ? [
+            `Answer every acceptance criterion under "${COMPLIANCE_SECTION}" before judging anything else.`,
+          ]
+        : []),
       'Give a file and line for every finding.',
       ...P.REVIEW_MUST,
       'Say what to do about every finding.',
@@ -727,17 +868,40 @@ approve or changes, and the reason in one sentence.
       'You MUST NOT set §changes§ without at least one finding that has an §R-<n>§ id. The phases the work returns to answer each finding by that id, and a gate checks that they did.',
       'You MUST NOT defer a problem this change introduced. Only a problem that already existed may be noted for later.',
       'You MUST NOT review from a summary of the changes. Read the diff.',
+      ...(staged
+        ? [
+            'You MUST NOT write §met§ for a criterion whose code you did not find and read.',
+            `You MUST NOT write "${NOT_REVIEWED}" under "${QUALITY_SECTION}" when every criterion is met: then the code quality stage is due.`,
+          ]
+        : []),
     ],
     stop: ['You cannot obtain the diff of the changes.'],
     done: [
       `§${F}/review.md§ exists.`,
-      'It has the sections "Scope", "Findings", "Verdict", and none is empty.',
+      ...(staged
+        ? [
+            `It has the sections "Scope", "${COMPLIANCE_SECTION}", "${QUALITY_SECTION}", "Findings", "Verdict", and none is empty.`,
+            `Every acceptance criterion of §spec.md§ has a line under "${COMPLIANCE_SECTION}" saying §met§, and no other id of its kind is answered there. A criterion not met fails this phase, which is the intended outcome: the work goes back.`,
+            `Once every criterion is met, "${QUALITY_SECTION}" does not begin with "${NOT_REVIEWED}".`,
+          ]
+        : [
+            'It has the sections "Scope", "Findings", "Verdict", and none is empty.',
+          ]),
       'The §review_verdict§ output is §approve§. With §changes§, this phase does not pass: after it fails twice, the run is sent back to be changed, which is the intended outcome.',
     ],
     handoff:
       'On §approve§, verification begins. On §changes§, the build phase reads §review.md§ and fixes every Critical and Important finding; the suite and the review then run again.',
-  }
+  };
+}
+
+skill(
+  'review',
+  'Use when a lilcaddie feature run is in its code review phase: reviewing a finished change against its plan and specification as someone who did not write it.',
+  reviewSpec(true)
 );
+
+// The review in one stage, for a flow whose review is not held to criteria.
+const SINGLE_STAGE_REVIEW = reviewSpec(false);
 
 skill(
   'verify',
@@ -747,7 +911,7 @@ skill(
     purpose:
       'Prove the feature works as a user would meet it. Passing tests show the code does what the tests say; this shows it does what the spec says.',
     read: [`Read §${F}/spec.md§ and §${F}/review.md§.`],
-    write: `Exactly one file: §${F}/verification.md§. Screenshots in §${F}/screenshots/§ if the feature has a user interface. And at least one evidence record of kind §verification§.`,
+    write: `Exactly one file: §${F}/verification.md§. Screenshots in §${F}/screenshots/§ if the feature has a user interface. One output, §verify_verdict§. And at least one evidence record of kind §verification§.`,
     template: `
 # <Feature name> — verification
 
@@ -773,6 +937,7 @@ The command run, its exit code, and the counts of passed and failed.
       P.VISUAL_REVIEW_STEP,
       'List each screenshot under "Visual checks" with what it shows. If §has_ui§ is §false§, write "No user interface."',
       'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
+      P.VERIFY_VERDICT_STEP,
       'Call §loop_advance§.',
     ],
     must: [
@@ -791,7 +956,7 @@ The command run, its exit code, and the counts of passed and failed.
     ],
     stop: [
       'You cannot run the feature: no browser, no credentials, no data, no server.',
-      'A criterion fails. Record it as "fail", then call §loop_advance§: the run returns to the §implement§ phase.',
+      'A criterion fails. Record it as "fail", set §verify_verdict§ to §fail§, and call §loop_advance§ each time it refuses, until the run returns to the §implement§ phase.',
     ],
     done: [
       `§${F}/verification.md§ exists.`,
@@ -799,6 +964,7 @@ The command run, its exit code, and the counts of passed and failed.
       "The project's integration test command exits with code 0, without timing out.",
       `If §has_ui§ is §true§: at least one real screenshot exists in §${F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.`,
       'At least one evidence record of kind §verification§ was added in this phase.',
+      P.verifyVerdictDone('implement'),
     ],
     handoff:
       'The final audit reads §verification.md§ as the evidence for each acceptance criterion.',
@@ -903,4 +1069,17 @@ skill(
   }
 );
 
-module.exports = {SPECS, F};
+module.exports = {
+  SPECS,
+  F,
+  CLARIFY_CATEGORIES,
+  VERIFICATION_KINDS,
+  TASTE_WORDS,
+  CLAIM_WORDS,
+  EMPTY_VERIFICATIONS,
+  MAX_CRITERIA,
+  COMPLIANCE_SECTION,
+  QUALITY_SECTION,
+  NOT_REVIEWED,
+  SINGLE_STAGE_REVIEW,
+};

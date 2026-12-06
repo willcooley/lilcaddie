@@ -29,6 +29,7 @@ import {
   assertBranchFree,
   branchKeptWith,
   bringBack,
+  holdSignals,
   keptToAnswer,
   queueResultLine,
   recordThere,
@@ -478,5 +479,54 @@ describe('the line that tells how a piece from the queue went', () => {
 
     expect(waits).toContain('so it was not taken again');
     expect(full).toContain('work.maxClaimed');
+  });
+});
+
+describe('the line for a piece from the queue that had a problem', () => {
+  const id = newId('work');
+
+  it('says a piece that could not be taken was not, and why', () => {
+    const line = queueResultLine({
+      id,
+      goal: 'Fix the retry test',
+      outcome: 'problem',
+      branch: null,
+      problem: 'A claim says who holds the work',
+    });
+
+    expect(line).toContain(
+      `${id}: it was not taken. A claim says who holds the work.`
+    );
+  });
+
+  it('adds what went wrong to a piece that was driven, with its branch', () => {
+    const line = queueResultLine({
+      id,
+      goal: 'Fix the retry test',
+      outcome: 'given-back',
+      branch: `sandbox/${id}`,
+      problem: 'Its claim could not be given back.',
+    });
+
+    expect(line).toContain('Its claim could not be given back.');
+    expect(line).toContain(`sandbox/${id}`);
+  });
+});
+
+describe('holding a signal', () => {
+  it('keeps the process going through it, says it came, and listens no more once released', () => {
+    const before = process.listenerCount('SIGINT');
+
+    const hold = holdSignals(['SIGINT']);
+    const during = process.listenerCount('SIGINT');
+    const quiet = hold.came();
+    process.emit('SIGINT');
+    const came = hold.came();
+    hold.release();
+
+    expect(during).toBe(before + 1);
+    expect(quiet).toBe(false);
+    expect(came).toBe(true);
+    expect(process.listenerCount('SIGINT')).toBe(before);
   });
 });

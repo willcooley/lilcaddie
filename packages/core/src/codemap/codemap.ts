@@ -1,7 +1,18 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {and, asc, count, desc, eq, inArray, ne, sql} from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  ne,
+  notLike,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
@@ -925,17 +936,26 @@ export interface CodeMapStats {
   readonly refreshedAt: string | null;
 }
 
-export function codeMapStats(conn: Conn): CodeMapStats {
-  const byLanguage = conn
+function filesByLanguage(conn: Conn, where?: SQL): CodeMapStats['byLanguage'] {
+  return conn
     .select({
       language: indexedFiles.language,
       files: count(),
       unparsed: sql<number>`sum(CASE WHEN ${indexedFiles.parsed} THEN 0 ELSE 1 END)`,
     })
     .from(indexedFiles)
+    .where(where)
     .groupBy(indexedFiles.language)
     .orderBy(asc(indexedFiles.language))
     .all();
+}
+
+export function applicationLanguages(conn: Conn): CodeMapStats['byLanguage'] {
+  return filesByLanguage(conn, notLike(indexedFiles.path, `${PROJECT_DIR}/%`));
+}
+
+export function codeMapStats(conn: Conn): CodeMapStats {
+  const byLanguage = filesByLanguage(conn);
   const last = conn
     .select({createdAt: events.createdAt})
     .from(events)

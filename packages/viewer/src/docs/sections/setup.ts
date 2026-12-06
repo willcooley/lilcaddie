@@ -12,7 +12,7 @@ import {
 export const SETUP: DocSection = {
   id: 'setup',
   title: 'Setup',
-  lead: 'From nothing to a repository an agent can work in: build lilcaddie once, set each repository up with one command, and check it.',
+  lead: 'From nothing to a repository an agent can work in: install lilcaddie once, set each repository up with one command, and check it.',
   topics: [
     topic(
       'setup-requirements',
@@ -23,18 +23,17 @@ export const SETUP: DocSection = {
           '**Node 22.18 or newer**',
           'lilcaddie is a Node program, and its launchers, hooks and MCP server start `node` from your `PATH` in whichever repository you are working in. No C++ toolchain is needed: the SQLite driver ships prebuilt binaries',
         ],
-        ['**pnpm 10**', 'Builds lilcaddie from its clone'],
         [
-          '**mise** (optional)',
-          'Instead of pnpm: installs it and builds, with `mise run setup`',
+          '**npm**',
+          'Comes with Node. Installs lilcaddie from the npm registry',
         ],
         [
           '**git**',
-          'To clone lilcaddie. Some checks also need the repository you work in to be a git repository',
+          'Some checks need the repository you work in to be a git repository',
         ],
         [
           '**An agent harness**',
-          'Claude Code, Codex CLI, Gemini CLI or OpenCode. The harness still runs the model; lilcaddie plugs into it',
+          'Claude Code, Codex CLI, Gemini CLI, OpenCode or Copilot CLI. The harness still runs the model; lilcaddie plugs into it',
         ],
         [
           '**Docker** (optional)',
@@ -42,14 +41,22 @@ export const SETUP: DocSection = {
         ]
       ),
       note(
-        'lilcaddie is early and not published as a package: you run it from a clone. It has been tested on Windows 11 only, and of the four harnesses only Claude Code has been tried. See [what is built and tested](#faq-platforms).'
+        'lilcaddie is early. It is published on npm as `lilcaddie`, and has been tested on Windows 11 only; of the harnesses only Claude Code has been tried. See [what is built and tested](#faq-platforms).'
+      )
+    ),
+    topic(
+      'setup-install',
+      'Install lilcaddie',
+      code('sh', 'npm install -g lilcaddie'),
+      text(
+        'That puts two commands on your `PATH`: `lilcaddie`, for you, and `lilcaddie-mcp`, the MCP server a harness starts. Then [install it for yourself](#setup-path), once, so every harness on the machine is served.'
       )
     ),
     topic(
       'setup-build',
-      'Get lilcaddie and build it',
+      'Or build it from a clone',
       text(
-        'With [mise](https://mise.jdx.dev) installed, one command builds the clone: it installs pnpm, and a Node for the build, for that folder only, then installs the dependencies, builds, and runs `lilcaddie demo` to check the result. It runs what `mise.toml` says without asking first.'
+        'To work on lilcaddie, or to run a version that is not published, build a clone instead. With [mise](https://mise.jdx.dev) installed, one command builds it: it installs pnpm, and a Node for the build, for that folder only, then installs the dependencies, builds, and runs `lilcaddie demo` to check the result. It runs what `mise.toml` says without asking first.'
       ),
       code(
         'sh',
@@ -74,21 +81,28 @@ export const SETUP: DocSection = {
     ),
     topic(
       'setup-path',
-      'Run it by name',
-      text(
-        'Nothing is put on your `PATH` by building. There are two ways to be able to type `lilcaddie`.'
+      'Install it for yourself',
+      text('Once, for every repository on the machine:'),
+      code(
+        'sh',
+        [
+          'lilcaddie install --dry-run   # says what it would do',
+          'lilcaddie install',
+        ].join('\n')
       ),
       text(
-        '**Install it for yourself.** This writes launchers named `lilcaddie` and `lilcaddie-mcp` to `~/.lilcaddie/bin`, copies lilcaddie’s own commands and skill into each harness’s folders in your home directory, and adds the MCP server and hooks to each harness’s own settings, so every repository on the machine is served. It tells you how to put `~/.lilcaddie/bin` on your `PATH`.'
+        'From a clone, building puts nothing on your `PATH`, so run the clone’s build instead, and add `--add-to-path` to be able to type `lilcaddie`. This writes launchers named `lilcaddie` and `lilcaddie-mcp` to `~/.lilcaddie/bin`, copies lilcaddie’s own commands and skill into each harness’s folders in your home directory, and adds the MCP server and hooks to each harness’s own settings, so every repository on the machine is served. With `--add-to-path` it also puts `~/.lilcaddie/bin` on your own `PATH` (the registry on Windows, your shell’s profile elsewhere), for terminals opened from then on; `lilcaddie uninstall` takes that out again.'
       ),
       code(
         'sh',
         [
           'node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --dry-run   # says what it would do',
-          'node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install',
+          'node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --add-to-path',
         ].join('\n')
       ),
-      text('**Or give it a short name in your shell**, and install nothing:'),
+      text(
+        '**Or, from a clone, give it a short name in your shell**, and install nothing:'
+      ),
       code(
         'sh',
         "alias lilcaddie='node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js'",
@@ -132,7 +146,7 @@ export const SETUP: DocSection = {
         ],
         [
           '`--harness <name>`',
-          'Chooses harnesses yourself: `claude`, `codex`, `gemini`, `opencode`. Repeat it for several',
+          'Chooses harnesses yourself: `claude`, `codex`, `gemini`, `opencode`, `copilot`. Repeat it for several',
         ],
         [
           '`--no-hooks`',
@@ -151,7 +165,7 @@ export const SETUP: DocSection = {
         '`setup` is safe to run again: it never replaces a project, a file it did not write, or a setting that is already right.'
       ),
       text(
-        'Before the first run, and again whenever the loops or gates change, agree to run what the repository defines: `lilcaddie trust`. [Agreeing to run a repository’s definitions](#security-trust) says why.'
+        'Before the first run, and again whenever the loops or gates change, agree to run what the repository defines: `lilcaddie trust`. Until you have, `setup` leaves the flows’ skills and commands out of your harness; `trust` writes them out. [Agreeing to run a repository’s definitions](#security-trust) says why.'
       ),
       note(
         'Hooks are installed by a person. Run by an agent, `setup` does everything else and tells you the one command to run yourself. Until lilcaddie is published, the settings it writes name your clone by its full path, so review them before committing.'
@@ -219,7 +233,11 @@ export const SETUP: DocSection = {
       'setup-upgrade',
       'After upgrading lilcaddie',
       text(
-        'Close your harness sessions and the viewer first: they run from lilcaddie’s clone. Then, in that clone, one command takes the newest version: it pulls, installs what changed and builds again. The launchers `lilcaddie install` wrote run the build in that clone, so `lilcaddie` is the new version as soon as it has built.'
+        'Close your harness sessions and the viewer first: they run the installed package, and on Windows a running copy holds its files. Then take the newest version:'
+      ),
+      code('sh', 'npm install -g lilcaddie@latest'),
+      text(
+        'From a clone, one command in the clone pulls, installs what changed and builds again; the launchers `lilcaddie install` wrote run that build, so `lilcaddie` is the new version as soon as it has built:'
       ),
       code(
         'sh',

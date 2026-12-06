@@ -2,7 +2,8 @@
 
 lilcaddie is the control plane for coding agents: loop state, gates,
 routing and memory held in SQLite **outside** the agent harness, so the same
-work continues across Claude Code, Codex, OpenCode and Gemini CLI.
+work continues across Claude Code, Codex, OpenCode, Gemini CLI and GitHub
+Copilot CLI.
 
 **Not all of it is built.** The engine, the MCP server, the CLI and the hook
 adapters, `sync`, `setup`, the flows and the viewer exist; the sandbox is
@@ -49,7 +50,7 @@ command below is not found, run it as `mise exec -- pnpm …`, or
 
 - **Never run** `lilcaddie install`, `trust`, `approve` or `reject`. They are
   for a person at a terminal: when the build is done, tell the person to run
-  `node apps/cli/dist/lilcaddie.js install`, with Node 22.18 or newer on
+  `node apps/cli/dist/lilcaddie.js install --add-to-path`, with Node 22.18 or newer on
   their `PATH`.
 - **Do not run `mise run update`**, which pulls and rebuilds. The session you
   are in runs lilcaddie's MCP server and hooks from this clone's build, so
@@ -104,7 +105,7 @@ apps/mcp                     the MCP server (`lilcaddie-mcp`), built on the offi
 apps/cli                     the command line (`lilcaddie`); the human-only commands live here
 packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env, text, the theme
 packages/core                the engine: store, loops, gates, orchestrator, memory, artifacts
-packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode; sync, setup, flows
+packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode, Copilot CLI; sync, setup, flows
 packages/viewer              the live web viewer (`lilcaddie view`): server, JSON API, and a React app
 packages/testing             mechanical helpers shared by the test suites (private)
 packages/typescript-config   the one tsconfig every package extends

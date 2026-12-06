@@ -18,7 +18,7 @@ or MUST NOT, there is no exception and no judgement call.
 
 ## 2. Write
 
-Exactly one file: `docs/debt/<slug>/verification.md`. Screenshots in `docs/debt/<slug>/screenshots/` if the change has a user interface. And at least one evidence record of kind `verification`.
+Exactly one file: `docs/debt/<slug>/verification.md`. Screenshots in `docs/debt/<slug>/screenshots/` if the change has a user interface. One output, `verify_verdict`. And at least one evidence record of kind `verification`.
 
 Use exactly these headings, in this order:
 
@@ -54,7 +54,8 @@ The command run, its exit code, and the counts of passed and failed.
 6. For EACH condition under "Done means" in the scope, run the command that measures it. Record the value before (from the scope) and the value now, under "Improvement".
 7. If a condition is not met, write "not met" beside it. Do not adjust the condition.
 8. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`.
-9. Call `loop_advance`.
+9. Call `output_set` with key `verify_verdict`: `pass` only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise `fail`.
+10. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -79,7 +80,7 @@ The command run, its exit code, and the counts of passed and failed.
 ## 6. STOP and ask the user when
 
 - You cannot run the change: no browser, no credentials, no data, no server.
-- A behaviour fails. Record it as "fail", then call `loop_advance`: the run returns to the `refactor` phase.
+- A behaviour fails. Record it as "fail", set `verify_verdict` to `fail`, and call `loop_advance` each time it refuses, until the run returns to the `refactor` phase.
 
 When you stop, say what you need in one or two sentences, and end your turn.
 Do not guess and continue.
@@ -94,6 +95,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - The project's integration test command exits with code 0, without timing out.
 - If `has_ui` is `true`: at least one real screenshot exists in `docs/debt/<slug>/screenshots/`: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.
 - At least one evidence record of kind `verification` was added in this phase.
+- The `verify_verdict` output is `pass`. With `fail`, this phase does not pass: after it fails three times, the run returns to the `refactor` phase, which is the intended outcome.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

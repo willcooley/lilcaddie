@@ -18,6 +18,7 @@ const HARNESS_NAMES: Readonly<Record<HarnessId, string>> = {
   codex: 'Codex',
   gemini: 'Gemini CLI',
   opencode: 'OpenCode',
+  copilot: 'Copilot CLI',
 };
 
 export function harnessName(harness: string): string {

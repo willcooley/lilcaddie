@@ -132,8 +132,8 @@ for (const file of fs.readdirSync(path.join(source, 'fonts'))) {
 }
 
 fs.copyFileSync(
-  path.join(source, 'ui', 'LICENSE-untitled-ui.txt'),
-  path.join(out, 'LICENSE-untitled-ui.txt')
+  path.join(source, 'ui', 'LICENSE-shadcn-ui.txt'),
+  path.join(out, 'LICENSE-shadcn-ui.txt')
 );
 
 compileStyles();

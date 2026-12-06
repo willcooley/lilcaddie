@@ -1,5 +1,5 @@
 import type {Tone} from '@lilcaddie/shared/theme';
-import {Check} from '@untitledui/icons';
+import {CheckIcon} from 'lucide-react';
 import {useState, type ReactElement, type ReactNode} from 'react';
 
 import type {
@@ -17,23 +17,24 @@ import {
   Empty,
   SearchField,
   TONE_BADGE,
+  TableCard,
   ToneBadge,
 } from './kit.js';
 import type {Route} from './route.js';
 import {
   Badge,
   Button,
-  Tab,
-  TabList,
-  TabPanel,
   Table,
   TableBody,
-  TableCard,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableRowHead,
   Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   cx,
 } from './ui/index.js';
 import {matches} from './workflows.js';
@@ -83,13 +84,16 @@ export function Payload({text}: {readonly text: string}): ReactElement {
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return (
-      <code className="font-mono text-xs break-all text-tertiary">{text}</code>
+      <code className="font-mono text-xs break-all text-muted-foreground">
+        {text}
+      </code>
     );
   }
   const fields = Object.entries(parsed as Record<string, unknown>).filter(
     ([, value]) => value !== null
   );
-  if (fields.length === 0) return <span className="text-quaternary">—</span>;
+  if (fields.length === 0)
+    return <span className="text-muted-foreground">—</span>;
   return (
     <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-1 align-middle">
       {fields.slice(0, FIELDS_SHOWN).map(([name, value]) => {
@@ -97,10 +101,10 @@ export function Payload({text}: {readonly text: string}): ReactElement {
         return (
           <span
             key={name}
-            className="inline-block max-w-full rounded-md bg-secondary px-1.5 py-0.5 font-mono text-xs break-all text-secondary ring-1 ring-secondary ring-inset"
+            className="inline-block max-w-full rounded-md bg-background px-1.5 py-0.5 font-mono text-xs break-all text-secondary-foreground ring-1 ring-border ring-inset"
             title={shown}
           >
-            <span className="mr-1.5 text-quaternary">{name}</span>
+            <span className="mr-1.5 text-muted-foreground">{name}</span>
             {shown.length > FIELD_CHARS
               ? `${shown.slice(0, FIELD_CHARS)}…`
               : shown}
@@ -108,7 +112,7 @@ export function Payload({text}: {readonly text: string}): ReactElement {
         );
       })}
       {fields.length > FIELDS_SHOWN && (
-        <span className="text-xs text-quaternary">
+        <span className="text-xs text-muted-foreground">
           +{fields.length - FIELDS_SHOWN} more
         </span>
       )}
@@ -128,13 +132,13 @@ function Option({
       className={cx(
         'inline-flex max-w-full min-w-0 items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-sm break-words ring-1 ring-inset',
         chosen
-          ? 'bg-brand-primary font-semibold text-brand-secondary ring-brand'
-          : 'bg-primary text-tertiary ring-secondary'
+          ? 'bg-primary/8 font-semibold text-accent-strong ring-primary'
+          : 'bg-card text-muted-foreground ring-border'
       )}
     >
       {chosen && (
         <>
-          <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <CheckIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span className="sr-only">Chosen: </span>
         </>
       )}
@@ -158,7 +162,7 @@ export function Decisions({
   ).length;
   return (
     <>
-      <p className="text-sm text-tertiary">
+      <p className="text-sm text-muted-foreground">
         {decisions.length} question{decisions.length === 1 ? '' : 's'} raised:{' '}
         {autonomous} answered autonomously
         {waiting > 0 && `, ${waiting} waiting for you`}.
@@ -172,11 +176,11 @@ export function Decisions({
           return (
             <li
               key={decision.id}
-              className="min-w-0 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary"
+              className="min-w-0 rounded-xl bg-card p-4 shadow-xs ring-1 ring-border"
             >
               <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <ToneBadge tone={settled.tone}>{settled.words}</ToneBadge>
-                <span className="text-sm text-tertiary">
+                <span className="text-sm text-muted-foreground">
                   {go === undefined
                     ? clockTime(decision.createdAt)
                     : fullTime(decision.createdAt)}
@@ -184,10 +188,10 @@ export function Decisions({
                 </span>
                 {go !== undefined && decision.loop !== null && (
                   <Button
-                    color="link-color"
+                    variant="link"
                     size="sm"
                     className="sm:ml-auto"
-                    onPress={() => {
+                    onClick={() => {
                       go(
                         decision.runId === null
                           ? {
@@ -203,7 +207,7 @@ export function Decisions({
                   </Button>
                 )}
               </header>
-              <h3 className="mt-2.5 text-md font-semibold break-words text-primary">
+              <h3 className="mt-2.5 text-md font-semibold break-words text-foreground">
                 {decision.question}
               </h3>
               <ul
@@ -220,11 +224,11 @@ export function Decisions({
                 )}
               </ul>
               {decision.rationale !== '' && (
-                <p className="mt-2.5 max-w-3xl text-sm break-words text-secondary">
+                <p className="mt-2.5 max-w-3xl text-sm break-words text-secondary-foreground">
                   {decision.rationale}
                 </p>
               )}
-              <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-tertiary">
+              <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span>{Math.round(decision.confidence * 100)}% confident</span>
                 <span>
                   {decision.reversibility === 'one-way'
@@ -237,12 +241,12 @@ export function Decisions({
                 )}
               </p>
               {decision.note !== null && decision.note !== '' && (
-                <p className="mt-2.5 max-w-3xl text-sm break-words text-secondary">
+                <p className="mt-2.5 max-w-3xl text-sm break-words text-secondary-foreground">
                   {decision.note}
                 </p>
               )}
               {decision.status === 'pending-approval' && (
-                <p className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-warning-primary p-3 text-sm text-secondary ring-1 ring-caution/30 ring-inset">
+                <p className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-caution/8 p-3 text-sm text-secondary-foreground ring-1 ring-caution/30 ring-inset">
                   <span>
                     The run cannot complete until this is settled. In a
                     terminal:
@@ -270,17 +274,17 @@ function Prompts({
       {[...prompts].reverse().map(prompt => (
         <li
           key={prompt.id}
-          className="min-w-0 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary"
+          className="min-w-0 rounded-xl bg-card p-4 shadow-xs ring-1 ring-border"
         >
           <p
-            className="text-xs text-tertiary"
+            className="text-xs text-muted-foreground"
             title={fullTime(prompt.createdAt)}
           >
             {clockTime(prompt.createdAt)} · {prompt.actor}
             {prompt.chars > prompt.text.length &&
               ` · first ${prompt.text.length} of ${prompt.chars} characters`}
           </p>
-          <p className="mt-1.5 text-sm break-words whitespace-pre-wrap text-primary">
+          <p className="mt-1.5 text-sm break-words whitespace-pre-wrap text-foreground">
             {prompt.text}
           </p>
         </li>
@@ -306,38 +310,38 @@ function LedgerRows({
   readonly events: readonly EventView[];
 }): ReactElement {
   return (
-    <TableCard size="sm">
+    <TableCard>
       <Table aria-label="Ledger events" className="min-w-180">
         <TableHeader>
-          <TableHead label="No." />
-          <TableHead label="Time" />
-          <TableHead label="What happened" isRowHeader />
-          <TableHead label="By" />
-          <TableHead label="As recorded" />
+          <TableRow className="hover:bg-transparent">
+            <TableHead>No.</TableHead>
+            <TableHead>Time</TableHead>
+            <TableHead>What happened</TableHead>
+            <TableHead>By</TableHead>
+            <TableHead>As recorded</TableHead>
+          </TableRow>
         </TableHeader>
         <TableBody>
           {events.map(event => {
             const tone = eventTone(event.kind);
             return (
-              <TableRow key={event.seq} id={event.seq} className="h-auto">
+              <TableRow key={event.seq} className="h-auto">
                 <TableCell className="align-top font-mono text-xs tabular-nums">
                   {event.seq}
                 </TableCell>
                 <TableCell className="align-top">
                   <Time at={event.createdAt} />
                 </TableCell>
-                <TableCell className="min-w-56 align-top text-primary">
+                <TableRowHead className="min-w-56 align-top text-foreground">
                   {eventSentence(event.kind, event.payload)}
-                </TableCell>
+                </TableRowHead>
                 <TableCell className="align-top whitespace-nowrap">
                   {event.actor}
                 </TableCell>
                 <TableCell className="min-w-64 align-top">
                   <Badge
-                    type="badge-color"
-                    size="sm"
-                    color={tone === null ? 'gray' : TONE_BADGE[tone]}
-                    className="font-mono"
+                    variant={tone === null ? 'secondary' : TONE_BADGE[tone]}
+                    className="rounded-md font-mono"
                   >
                     {event.kind}
                   </Badge>{' '}
@@ -358,31 +362,31 @@ function ActivityRows({
   readonly activity: readonly ActivityView[];
 }): ReactElement {
   return (
-    <TableCard size="sm">
+    <TableCard>
       <Table aria-label="Tool calls" className="min-w-180">
         <TableHeader>
-          <TableHead label="Time" />
-          <TableHead label="Call" isRowHeader />
-          <TableHead label="From" />
-          <TableHead label="Result" />
-          <TableHead label="With" />
+          <TableRow className="hover:bg-transparent">
+            <TableHead>Time</TableHead>
+            <TableHead>Call</TableHead>
+            <TableHead>From</TableHead>
+            <TableHead>Result</TableHead>
+            <TableHead>With</TableHead>
+          </TableRow>
         </TableHeader>
         <TableBody>
           {activity.map(call => (
-            <TableRow key={call.id} id={call.id} className="h-auto">
+            <TableRow key={call.id} className="h-auto">
               <TableCell className="align-top">
                 <Time at={call.createdAt} />
               </TableCell>
-              <TableCell className="align-top">
+              <TableRowHead className="align-top">
                 <Badge
-                  type="badge-color"
-                  size="sm"
-                  color={call.ok ? 'gray' : 'error'}
-                  className="font-mono"
+                  variant={call.ok ? 'secondary' : 'destructive'}
+                  className="rounded-md font-mono"
                 >
                   {call.name}
                 </Badge>
-              </TableCell>
+              </TableRowHead>
               <TableCell className="align-top whitespace-nowrap">
                 {call.source}
               </TableCell>
@@ -391,7 +395,7 @@ function ActivityRows({
                   'align-top',
                   call.ok
                     ? 'whitespace-nowrap tabular-nums'
-                    : 'min-w-48 font-medium break-words text-error-primary'
+                    : 'min-w-48 font-medium break-words text-destructive'
                 )}
               >
                 {call.ok
@@ -486,25 +490,25 @@ export function History({
   return (
     <section className="min-w-0 p-4 sm:p-6" aria-label="History of this run">
       <Tabs
-        selectedKey={tab}
-        onSelectionChange={key => {
+        value={tab}
+        onValueChange={key => {
           const next = TABS.find(name => name === key);
           if (next !== undefined) setTab(next);
         }}
       >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="scrollbar-hide -mx-1 max-w-full min-w-0 overflow-x-auto px-1 py-1">
-            <TabList type="button-gray" size="sm" aria-label="The record">
+            <TabsList aria-label="The record">
               {TABS.map(name => (
-                <Tab key={name} id={name}>
+                <TabsTrigger key={name} value={name}>
                   {TAB_NAMES[name]}
                   {detail !== null && <CountBadge value={shown[name].length} />}
                   {name === 'decisions' && waiting > 0 && (
                     <ToneBadge tone="caution">{waiting} waiting</ToneBadge>
                   )}
-                </Tab>
+                </TabsTrigger>
               ))}
-            </TabList>
+            </TabsList>
           </div>
           <SearchField
             label={`Filter ${TAB_NAMES[tab].toLowerCase()}`}
@@ -513,12 +517,12 @@ export function History({
           />
         </div>
         {TABS.map(name => (
-          <TabPanel key={name} id={name} className="mt-4 min-w-0">
+          <TabsContent key={name} value={name} className="mt-4 min-w-0">
             {name === tab && body}
             {name === tab &&
               (tab === 'ledger' || tab === 'activity') &&
               detail?.truncated === true && (
-                <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm text-tertiary">
+                <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm text-muted-foreground">
                   <span>Older entries are not shown here.</span>
                   <CommandLine
                     text={`lilcaddie ledger query --run ${detail.run.id}`}
@@ -526,7 +530,7 @@ export function History({
                   <span>reads them all.</span>
                 </p>
               )}
-          </TabPanel>
+          </TabsContent>
         ))}
       </Tabs>
     </section>
