@@ -13,6 +13,13 @@ name: release
 # publishing, OIDC): on npmjs.com, under each package's settings, the trusted
 # publisher is this repository and the file name `release.yml`. Renaming this
 # file breaks that until the publisher is set again.
+#
+# This workflow only stages the two versions; it cannot publish them. The
+# trusted publishers leave "Allow npm publish" off, so a version goes live
+# only when the owner approves it with their two-factor code, on npmjs.com
+# or with `npm stage list` and `npm stage approve <stage-id>`. A token, an
+# agent or anyone else who can push a release branch can stage a version,
+# never publish one.
 
 on:
   push:
@@ -27,7 +34,7 @@ concurrency:
 
 jobs:
   publish:
-    name: publish lilcaddie and @lilcaddie/mcp to npm
+    name: stage lilcaddie and @lilcaddie/mcp on npm
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -81,7 +88,10 @@ jobs:
         run: |
           pnpm --filter lilcaddie pack --pack-destination "$RUNNER_TEMP/release"
           pnpm --filter @lilcaddie/mcp pack --pack-destination "$RUNNER_TEMP/release"
-      - name: Publish
+      # `npm stage` came in npm 11.21.3, which is newer than Node 24's own.
+      - run: npm install --global npm@11.21.3
+      - name: Stage for the owner to approve
         run: |
-          npm publish "$RUNNER_TEMP"/release/lilcaddie-mcp-*.tgz --access public
-          npm publish "$RUNNER_TEMP"/release/lilcaddie-[0-9]*.tgz --access public
+          npm stage publish "$RUNNER_TEMP"/release/lilcaddie-mcp-*.tgz --access public
+          npm stage publish "$RUNNER_TEMP"/release/lilcaddie-[0-9]*.tgz --access public
+          echo "::notice::Both versions are staged. Approve each on npmjs.com, or with npm stage list and npm stage approve <stage-id>, to publish it."
