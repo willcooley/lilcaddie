@@ -4,7 +4,7 @@ The human's interface: start and inspect loops, and the commands only a human
 may issue — approve, reject, abort. Agents use the MCP server instead.
 
 ```sh
-node dist/lilcaddie.js help      # nothing is published yet
+node dist/lilcaddie.js help      # from a clone, after `pnpm build`
 ```
 
 ## Layout

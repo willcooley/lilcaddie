@@ -29,7 +29,10 @@ export function selfCommands(
     path.join(directory, 'lilcaddie.js'),
     path.join(directory, 'bin.js'),
   ]);
-  const mcp = firstFile([path.join(directory, '../../mcp/dist/bin.js')]);
+  const mcp = firstFile([
+    path.join(directory, '../../mcp/dist/bin.js'),
+    path.join(directory, 'lilcaddie-mcp.js'),
+  ]);
   return {
     cli: cli === null ? 'lilcaddie' : `node "${cli}"`,
     mcp:

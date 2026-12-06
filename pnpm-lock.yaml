@@ -54,31 +54,31 @@ importers:
 
   apps/cli:
     dependencies:
+      better-sqlite3:
+        specifier: 'catalog:'
+        version: 13.2.0
+    devDependencies:
       '@lilcaddie/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@lilcaddie/harness':
         specifier: workspace:*
         version: link:../../packages/harness
-      '@lilcaddie/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@lilcaddie/viewer':
-        specifier: workspace:*
-        version: link:../../packages/viewer
-      better-sqlite3:
-        specifier: 'catalog:'
-        version: 13.2.0
-    devDependencies:
       '@lilcaddie/oxlint-config':
         specifier: workspace:*
         version: link:../../packages/oxlint-config
+      '@lilcaddie/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@lilcaddie/testing':
         specifier: workspace:*
         version: link:../../packages/testing
       '@lilcaddie/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config
+      '@lilcaddie/viewer':
+        specifier: workspace:*
+        version: link:../../packages/viewer
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.4
