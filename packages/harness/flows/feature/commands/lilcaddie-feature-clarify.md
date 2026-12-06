@@ -13,9 +13,11 @@ Follow these steps exactly, in order.
    from what such a project usually looks like.
 3. Read `idea.md` and `spec.md` in that folder. If `spec.md` does not exist,
    STOP and tell me the run has not reached the specification phase.
-4. Look for exactly these problems: a criterion two people would test
-   differently; a missing failure case; one word used for two things; a
-   choice that changes scope, security, privacy or what the user sees.
+4. Read the specification once for each of these, looking only for what is
+   unclear about that one thing: Behaviour in scope; Terms and data; What a person sees; Limits of speed, size and load; Failure cases; Who may do it; Other systems it meets; How done is recognised.
+   Unclear means: a criterion two people would test differently; a missing
+   case; one word used for two things; a choice that changes scope,
+   security, privacy or what the user sees.
 5. Choose the THREE that matter most. If there are fewer, use fewer. If there
    are none, say so and STOP.
 6. Ask me those questions. For each: state the question, give two or three
@@ -23,7 +25,9 @@ Follow these steps exactly, in order.
 7. STOP and wait for my answers.
 8. After I answer: write each answer into `spec.md` as acceptance criteria in
    the WHEN … THE SYSTEM SHALL … form, remove every `[NEEDS CLARIFICATION]`
-   marker the answer settles, and tell me exactly which lines changed.
+   marker the answer settles, and add each question and its answer, with the date, to the `## Clarifications` section
+   of `spec.md`, in the form that section already uses. If the section is
+   not there, add it. Then tell me exactly which lines changed.
 
 Rules:
 

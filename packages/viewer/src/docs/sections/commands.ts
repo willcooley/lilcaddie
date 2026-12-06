@@ -598,7 +598,7 @@ export const COMMANDS: DocSection = {
         ['`/lilcaddie-feature <idea>`', 'Starts the `feature` flow'],
         [
           '`/lilcaddie-feature-clarify`',
-          'Asks the open questions in a feature’s specification',
+          'Asks more questions about a feature’s specification once it is written, and adds them to its record of what was asked',
         ],
         ['`/lilcaddie-bug <what is wrong>`', 'Starts the `bug` flow'],
         [

@@ -866,9 +866,21 @@ lilcaddie flow install bug --set test_command="pnpm test"
 | `pr-sync`      | A pull request with review comments, conflicts, or both                               | every comment and conflict listed → the base merged in and each conflict resolved → each comment investigated → fixes, and a reply drafted for each → your approval → push, replies posted, checks seen through                                                                                                                                                                   |
 | `quick`        | A small change: at most ten files, and no dependency, migration, deployment or secret | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                                                                                                                                                                                        |
 
+The specification phase of `feature` includes a clarifying step. The agent
+reads its draft once for each of eight things (behaviour in scope, terms and
+data, what a person sees, limits, failure cases, who may do it, other systems,
+how done is recognised), takes a default where one is reasonable, and asks you
+at most three questions, one at a time, each with lettered answers and the one
+it recommends. What was asked and answered is written under "Clarifications" in
+`spec.md`. In a run nobody is watching, it records the answer it would
+recommend as "not confirmed by a person" and carries on. The gate
+`spec-clarified` refuses the phase until that record names every category and
+every question in it has an answer. It checks that the record is complete; it
+cannot check that the reading behind it was done.
+
 Start one from the terminal, `lilcaddie start bug --goal "<what is wrong>"`, or
 from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
-`/lilcaddie-feature-clarify`, to ask the open questions in its specification), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
+`/lilcaddie-feature-clarify`, to ask more questions about a specification already written), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
 `/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-testing`, `/lilcaddie-pr-sync`, `/lilcaddie-quick`. `/lilcaddie-next`,
 `/lilcaddie-status` and `/lilcaddie-audit` work with any of them, `/lilcaddie-visual`
 reviews a screen from screenshots with or without a run, and `/lilcaddie-create`

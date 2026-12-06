@@ -360,6 +360,7 @@ describe('the flows lilcaddie ships', () => {
       'pr-threads',
       'security-scan',
       'slop-score',
+      'spec-clarified',
       'tasks-done',
       'tests-repeat',
       'tests-run',
@@ -776,9 +777,31 @@ Users can export their orders.
 ## Non-goals
 No Excel files.
 
+## Clarifications
+- Behaviour in scope: clear
+- Terms and data: clear
+- What a person sees: clear
+- Limits of speed, size and load: assumed
+- Failure cases: clear
+- Who may do it: clear
+- Other systems it meets: clear
+- How done is recognised: clear
+
+Nothing needed asking.
+
 ## Open questions
 None.
 `;
+const CATEGORIES = [
+  'Behaviour in scope',
+  'Terms and data',
+  'What a person sees',
+  'Limits of speed, size and load',
+  'Failure cases',
+  'Who may do it',
+  'Other systems it meets',
+  'How done is recognised',
+];
 const F = 'features';
 const IDEA = ['Problem', 'Who it is for', 'Success looks like', 'Out of scope'];
 const ARCHITECTURE = [
@@ -953,6 +976,146 @@ describe('the feature flow, run', () => {
     expect(message).toMatch(/"Open questions" is empty/);
     expect(message).toMatch(/number the items AC-1, AC-2/);
     expect(message).toMatch(/resolve every "NEEDS CLARIFICATION"/);
+  });
+
+  it('a spec with no clarification record does not pass, and the run stays in the spec phase', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    run.startRun('feature', {goal: 'x'});
+    run.setOutput('slug', SLUG);
+    doc(F, 'idea', sections(IDEA));
+    await advanceTo(run, 'spec');
+    run.setOutput('has_ui', false);
+    doc(
+      F,
+      'spec',
+      [
+        '## Summary',
+        'x',
+        '',
+        '## Acceptance criteria',
+        '- **AC-1** WHEN x THE SYSTEM SHALL y.',
+        '',
+        '## Non-goals',
+        'x',
+        '',
+        '## Open questions',
+        'None.',
+        '',
+      ].join('\n')
+    );
+
+    // Act
+    const message = await refusal(run);
+
+    // Assert
+    expect(message).toBe(
+      'docs/features/csv-export/spec.md has no clarification record: add a "## Clarifications" section.'
+    );
+    expect(run.status().phase?.id).toBe('spec');
+  });
+
+  it('a spec whose record leaves a question unanswered does not pass', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    run.startRun('feature', {goal: 'x'});
+    run.setOutput('slug', SLUG);
+    doc(F, 'idea', sections(IDEA));
+    await advanceTo(run, 'spec');
+    run.setOutput('has_ui', false);
+    doc(
+      F,
+      'spec',
+      SPEC.replace(
+        'Nothing needed asking.',
+        '- Q (2026-12-05): May a signed-out user export?'
+      )
+    );
+
+    // Act
+    const message = await refusal(run);
+
+    // Assert
+    expect(message).toBe(
+      'docs/features/csv-export/spec.md has a clarification record that is not finished: answer the question "May a signed-out user export?".'
+    );
+  });
+
+  it('only the spec phase carries the clarification gate, with the eight categories', () => {
+    // Arrange
+    install('feature');
+
+    // Act
+    const loop = loadProject(root).loops.get('feature');
+    const carrying = (loop?.phases ?? [])
+      .filter(phase =>
+        phase.gates.some(
+          gate => gate.type === 'custom' && gate.name === 'spec-clarified'
+        )
+      )
+      .map(phase => phase.id);
+    const options = (loop?.phases ?? [])
+      .flatMap(phase => phase.gates)
+      .flatMap(gate =>
+        gate.type === 'custom' && gate.name === 'spec-clarified'
+          ? [gate.options]
+          : []
+      );
+
+    // Assert
+    expect(carrying).toEqual(['spec']);
+    expect(options).toEqual([{area: 'features', categories: CATEGORIES}]);
+  });
+
+  it('the spec skill tells the agent how to clarify, and every harness is given it', () => {
+    // Arrange
+    install('feature');
+
+    // Act
+    syncHarnesses(root);
+    const skill = read('.lilcaddie/skills/lilcaddie-feature-spec/SKILL.md');
+
+    // Assert
+    for (const category of CATEGORIES) {
+      expect(skill, category).toContain(`- ${category}: clear`);
+    }
+    for (const said of [
+      'Where a point has a reasonable default, do not ask about it',
+      'Ask at most three questions',
+      'ask about the three that most change scope, security, privacy or what a person sees',
+      'marked as not confirmed',
+      'Ask one question at a time, and wait for its answer before asking the next',
+      'Offer two or three concrete answers, each with a letter',
+      'Say which answer you recommend, and why, in one sentence',
+      'the question, the answer and the date',
+      'the id of each acceptance criterion the answer added or changed',
+      'the next unused id',
+      'write "Nothing needed asking."',
+      'not confirmed by a person',
+      'do not wait for a person',
+    ]) {
+      expect(skill, said).toContain(said);
+    }
+    expect(read('.claude/skills/lilcaddie-feature-spec/SKILL.md')).toBe(skill);
+    expect(read('.agents/skills/lilcaddie-feature-spec/SKILL.md')).toBe(skill);
+  });
+
+  it('the clarify command adds its questions and answers to the record', () => {
+    // Arrange
+    install('feature');
+
+    // Act
+    const command = read('.lilcaddie/commands/lilcaddie-feature-clarify.md');
+
+    // Assert
+    expect(command).toContain(
+      'add each question and its answer, with the date, to the `## Clarifications` section'
+    );
+    for (const category of CATEGORIES) {
+      expect(command, category).toContain(category);
+    }
   });
 
   it('research needs at least two options and two sources', async () => {
