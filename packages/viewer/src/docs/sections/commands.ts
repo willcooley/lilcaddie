@@ -670,6 +670,22 @@ export const COMMANDS: DocSection = {
           'Takes screenshots of a user interface, holds each to the rules of good interface design, and reports what breaks them. In a run, the pictures and findings show on the run’s page',
         ],
         [
+          '`/lilcaddie-view`',
+          'Opens the dashboard in your browser, read-only, for as long as the session lasts. For its buttons, type `lilcaddie view` in a terminal of your own',
+        ],
+        [
+          '`/lilcaddie-brief`',
+          'Catches you up: what needs you, what is working, what ended since the last brief',
+        ],
+        [
+          '`/lilcaddie-report [<hours>]`',
+          'Says what happened over the last day, or the hours named, as one page',
+        ],
+        [
+          '`/lilcaddie-doctor`',
+          'Checks the repository is set up to work, and says what to do about anything that is not',
+        ],
+        [
           '`/lilcaddie-help <question>`',
           'Answers a question about using lilcaddie',
         ]

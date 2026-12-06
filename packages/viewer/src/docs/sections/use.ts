@@ -115,6 +115,10 @@ export const USE: DocSection = {
           '`/lilcaddie-visual <screen>`',
           'Reviews a screen from screenshots, with or without a run',
         ],
+        ['`/lilcaddie-view`', 'Opens the dashboard in your browser, read-only'],
+        ['`/lilcaddie-brief`', 'Catches you up in a few lines'],
+        ['`/lilcaddie-report`', 'Says what happened over the last day'],
+        ['`/lilcaddie-doctor`', 'Checks the repository is set up to work'],
         [
           '`/lilcaddie-help <question>`',
           'Answers a question about using lilcaddie, from this guide',
