@@ -5,6 +5,8 @@ import {type InstallScope} from './scope.js';
 export interface HookConfig {
   readonly file: string;
   readonly verified: boolean;
+  /** The file holds lilcaddie's hooks and nothing else, so removing them removes it. */
+  readonly ownFile?: boolean | undefined;
   readonly content: Readonly<Record<string, unknown>>;
 }
 
@@ -19,10 +21,25 @@ const GEMINI_SHELL_TOOLS = 'run_shell_command';
 const CLAUDE_SEARCH_TOOLS = 'Grep|Glob';
 const GEMINI_SEARCH_TOOLS = 'search_file_content|glob';
 
+const COPILOT_WRITE_TOOLS = 'create|edit|str_replace_editor|apply_patch';
+const COPILOT_SHELL_TOOLS = 'bash|powershell';
+
 function entry(command: string, matcher?: string): Record<string, unknown> {
   return {
     ...(matcher === undefined ? {} : {matcher}),
     hooks: [{type: 'command', command}],
+  };
+}
+
+/**
+ * Copilot CLI's entry: the command on the entry itself, with no list inside.
+ * `command` is the one it runs in bash and in PowerShell alike.
+ */
+function flatEntry(command: string, matcher?: string): Record<string, unknown> {
+  return {
+    type: 'command',
+    command,
+    ...(matcher === undefined ? {} : {matcher}),
   };
 }
 
@@ -103,6 +120,37 @@ export function hookConfig(
       };
     case 'opencode':
       return null;
+    case 'copilot':
+      // No pre-search entry: Copilot CLI takes a decision from a hook before
+      // a tool call and no added context, so there is nothing to tell it.
+      return {
+        file:
+          options.scope === 'user'
+            ? '.copilot/hooks/lilcaddie.json'
+            : '.github/hooks/lilcaddie.json',
+        verified: false,
+        ownFile: true,
+        content: {
+          version: 1,
+          hooks: {
+            sessionStart: [flatEntry(hook('session-start'))],
+            userPromptSubmitted: [flatEntry(hook('prompt'))],
+            agentStop: [flatEntry(hook('stop'))],
+            preToolUse: [
+              flatEntry(
+                hook('pre-tool'),
+                `${COPILOT_WRITE_TOOLS}|${COPILOT_SHELL_TOOLS}`
+              ),
+            ],
+            ...(recording
+              ? {
+                  postToolUse: [flatEntry(hook('post-tool'))],
+                  postToolUseFailure: [flatEntry(hook('post-tool-failure'))],
+                }
+              : {}),
+          },
+        },
+      };
     default:
       return assertNever(harness, 'harness');
   }
@@ -165,6 +213,17 @@ export function mcpEntry(
         format: 'json',
         path: ['mcp', 'lilcaddie'],
         value: {type: 'local', command: [command, ...args], enabled: true},
+      };
+    case 'copilot':
+      // In a repository Copilot CLI also reads `.mcp.json`, Claude Code's
+      // file. This one is its own, so removing one harness's entry leaves
+      // the other's.
+      return {
+        file: user ? '.copilot/mcp-config.json' : '.github/mcp.json',
+        verified: false,
+        format: 'json',
+        path: ['mcpServers', 'lilcaddie'],
+        value: {type: 'local', command, args: [...args], tools: ['*']},
       };
     default:
       return assertNever(harness, 'harness');

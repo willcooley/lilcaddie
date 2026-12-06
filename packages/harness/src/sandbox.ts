@@ -56,6 +56,7 @@ export const SANDBOX_HARNESS_PACKAGES: Readonly<Record<HarnessId, string>> = {
   codex: '@openai/codex',
   gemini: '@google/gemini-cli',
   opencode: 'opencode-ai',
+  copilot: '@github/copilot',
 };
 
 export const SANDBOX_HARNESS_VERSIONS: Readonly<Record<HarnessId, string>> = {
@@ -63,6 +64,7 @@ export const SANDBOX_HARNESS_VERSIONS: Readonly<Record<HarnessId, string>> = {
   codex: '0.171.0',
   gemini: '0.70.0',
   opencode: '1.19.6',
+  copilot: '1.0.114',
 };
 
 export const SANDBOX_ACP_PACKAGES: Readonly<
@@ -120,6 +122,13 @@ export const SANDBOX_PROTECTED_PATHS: readonly string[] = [
   '.codex',
   '.gemini',
   '.opencode',
+  '.github/hooks',
+  '.github/copilot',
+  '.github/mcp.json',
+  '.github/skills',
+  '.github/agents',
+  '.github/instructions',
+  '.github/copilot-instructions.md',
   '.cursor',
   '.vscode',
   '.husky',

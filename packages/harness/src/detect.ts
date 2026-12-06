@@ -16,6 +16,15 @@ const SIGNS: Readonly<Record<HarnessId, Signs>> = {
     files: ['.opencode', 'opencode.json', 'opencode.jsonc', '.config/opencode'],
     program: 'opencode',
   },
+  copilot: {
+    files: [
+      '.copilot',
+      '.github/copilot-instructions.md',
+      '.github/copilot',
+      '.github/hooks',
+    ],
+    program: 'copilot',
+  },
 };
 
 export interface DetectedHarness {

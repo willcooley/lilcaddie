@@ -6,8 +6,8 @@ version. `lilcaddie ask` searches this document.
 lilcaddie is the control plane for coding agents: memory, context and gates
 for the harness you already use.
 
-lilcaddie plugs into the harness you already use — Claude Code, Codex, OpenCode
-or Gemini CLI — through MCP, hooks, skills and commands. The harness still
+lilcaddie plugs into the harness you already use — Claude Code, Codex, OpenCode,
+Gemini CLI or GitHub Copilot CLI — through MCP, hooks, skills and commands. The harness still
 runs the model. lilcaddie keeps three things the harness does not keep for you,
 in one SQLite file **outside** it. The work survives a session and continues
 in another tool.
@@ -54,8 +54,8 @@ This is the way of working lilcaddie is built toward:
    (Claude Code's Remote Control is one) lets you talk to a session that is
    running on your own machine. You say what you want done and put the
    phone away.
-2. **More than one harness works on it.** Claude Code, Codex, Gemini CLI
-   and OpenCode can each take part of one goal on that machine, each on its
+2. **More than one harness works on it.** Claude Code, Codex, Gemini CLI,
+   OpenCode and Copilot CLI can each take part of one goal on that machine, each on its
    own subscription and its own model.
 3. **They share one record, so they work as one.** What each learned, what
    each did and where the work stands are in one file beside the
@@ -374,8 +374,8 @@ reasons are in [`docs/design/device-approval.md`](design/device-approval.md).
 It is the direction, and not all of it has been walked:
 
 - **One harness is proven.** A model has driven loops through lilcaddie in
-  Claude Code. Codex, Gemini CLI and OpenCode are expected to work from the
-  protocol and have not been tried.
+  Claude Code. Codex, Gemini CLI, OpenCode and Copilot CLI are expected to
+  work from the protocol and have not been tried.
 - **It has been driven from a phone, once.** One Claude Code session, steered
   from a phone through Remote Control (2026-11-29), started this
   repository's own `change` runs, had lilcaddie judge their gates and took
@@ -507,7 +507,7 @@ node apps/cli/dist/lilcaddie.js install --add-to-path
 ```
 
 It works out which harnesses you have, from their folders in your home
-directory (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.config/opencode`) and
+directory (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.config/opencode`, `~/.copilot`) and
 the programs on your `PATH`, and for each one:
 
 1. writes launchers named `lilcaddie` and `lilcaddie-mcp` to `~/.lilcaddie/bin`,
@@ -520,12 +520,13 @@ the programs on your `PATH`, and for each one:
    two skills they use to
    `~/.lilcaddie`, and writes them out in that harness's layout
 
-| Harness     | MCP entry                          | Hooks                      | Commands and skills                               |
-| ----------- | ---------------------------------- | -------------------------- | ------------------------------------------------- |
-| Claude Code | `~/.claude.json`                   | `~/.claude/settings.json`  | `~/.claude/commands`, `~/.claude/skills`          |
-| Codex CLI   | `~/.codex/config.toml`             | `~/.codex/hooks.json`      | `~/.agents/skills`                                |
-| Gemini CLI  | `~/.gemini/settings.json`          | `~/.gemini/settings.json`  | `~/.gemini/commands`, `~/.agents/skills`          |
-| OpenCode    | `~/.config/opencode/opencode.json` | a plugin you save yourself | `~/.config/opencode/commands`, `~/.agents/skills` |
+| Harness     | MCP entry                          | Hooks                             | Commands and skills                                                        |
+| ----------- | ---------------------------------- | --------------------------------- | -------------------------------------------------------------------------- |
+| Claude Code | `~/.claude.json`                   | `~/.claude/settings.json`         | `~/.claude/commands`, `~/.claude/skills`                                   |
+| Codex CLI   | `~/.codex/config.toml`             | `~/.codex/hooks.json`             | `~/.agents/skills`                                                         |
+| Gemini CLI  | `~/.gemini/settings.json`          | `~/.gemini/settings.json`         | `~/.gemini/commands`, `~/.agents/skills`                                   |
+| OpenCode    | `~/.config/opencode/opencode.json` | a plugin you save yourself        | `~/.config/opencode/commands`, `~/.agents/skills`                          |
+| Copilot CLI | `~/.copilot/mcp-config.json`       | `~/.copilot/hooks/lilcaddie.json` | `~/.agents/skills` (it has no command files; a skill is its slash command) |
 
 | Option             | Does                                                                          |
 | ------------------ | ----------------------------------------------------------------------------- |
@@ -601,7 +602,7 @@ lilcaddie setup
 
 It takes the harnesses `agents.toml` names, if it names any; otherwise it
 works out which you use — from what is in the repository
-(`.claude/`, `GEMINI.md`, `opencode.json`…) and which programs are installed
+(`.claude/`, `GEMINI.md`, `opencode.json`, `.github/copilot-instructions.md`…) and which programs are installed
 — and for each one:
 
 1. creates `.lilcaddie/` with an example loop and the `feature` and `onboard`
@@ -2732,7 +2733,7 @@ repository, or in `.mcp.json` at the root of one:
 lilcaddie mcp config claude --command node --arg /path/to/lilcaddie/apps/mcp/dist/bin.js
 ```
 
-prints that entry for any of the four harnesses, in the format each one
+prints that entry for any of the five harnesses, in the format each one
 reads: for your own settings, or with `--project` for the repository's.
 
 | Harness     | In your own settings                                | In a repository (`--project`)                     | Tried here?     |
@@ -2741,6 +2742,7 @@ reads: for your own settings, or with `--project` for the repository's.
 | Codex CLI   | `[mcp_servers.lilcaddie]` in `~/.codex/config.toml` | `[mcp_servers.lilcaddie]` in `.codex/config.toml` | No              |
 | Gemini CLI  | `mcpServers` in `~/.gemini/settings.json`           | `mcpServers` in `.gemini/settings.json`           | No              |
 | OpenCode    | `mcp` in `~/.config/opencode/opencode.json`         | `mcp` in `opencode.json`                          | No              |
+| Copilot CLI | `mcpServers` in `~/.copilot/mcp-config.json`        | `mcpServers` in `.github/mcp.json`                | No              |
 
 The agent then has twenty-nine tools:
 
@@ -2792,7 +2794,14 @@ lilcaddie hooks install claude --project   # this repository's settings only
 ```
 
 This merges lilcaddie's hooks into the harness's settings file (`claude`,
-`codex` or `gemini`). OpenCode takes a plugin instead of settings:
+`codex` or `gemini`). For `copilot` it writes a hooks file of lilcaddie's
+own, `.github/hooks/lilcaddie.json` in a repository or
+`~/.copilot/hooks/lilcaddie.json` for you, in the shape Copilot CLI's
+documentation gives; it has not been run in Copilot CLI. Copilot CLI's
+documentation also says it runs the hooks in a repository's
+`.claude/settings.json`, so where lilcaddie's Claude Code hooks are in the
+repository's settings and Copilot CLI has its own, each would run twice
+there: keep one set. OpenCode takes a plugin instead of settings:
 `lilcaddie hooks config opencode` prints one for you to read and save as
 `.opencode/plugin/lilcaddie.js`. It follows OpenCode's documentation and has
 not been run in OpenCode, so nothing installs it for you. Your
@@ -2814,7 +2823,7 @@ in two short sessions**. That was Claude Code 2.1.332 on Windows, headless,
 in a throwaway project. Between them every hook fired: session-start,
 prompt, pre-search, pre-tool, post-tool, post-tool-failure and stop. A shell
 run a gate wanted observed was refused and re-run through `lilcaddie observe`,
-and the run completed. No hook has run in Codex or Gemini CLI, in an
+and the run completed. No hook has run in Codex, Gemini CLI or Copilot CLI, in an
 interactive session, on macOS or Linux, or over a long piece of work.
 Each hook call starts a process and takes about 120 ms with the bundled CLI.
 By default the session, prompt and stop hooks are installed, and the ones
@@ -2831,7 +2840,7 @@ describes. That shows what lilcaddie does with a payload; it cannot show
 that the harness sends one. A trial does:
 
 ```sh
-lilcaddie harness try claude      # or codex, gemini, opencode
+lilcaddie harness try claude      # or codex, gemini, opencode, copilot
 ```
 
 It makes a throwaway repository in your temporary folder, with a loop of one
@@ -3131,8 +3140,10 @@ What is kept from the agent in it. On a copy, your own repository is not mounted
   mounts them read-only, over the repository: lilcaddie's loop definitions, custom gates,
   artifact templates, skills, commands, policy, routes and approvers
   (`.lilcaddie/`); each harness's own folder, whole (`.claude`, `.codex`,
-  `.gemini`, `.opencode`, `.cursor`), with `.vscode`, `.husky`, `.mcp.json`
-  and `opencode.json`; the files every later session reads as its
+  `.gemini`, `.opencode`, `.cursor`), with `.vscode`, `.husky`, `.mcp.json`,
+  `opencode.json` and what Copilot CLI reads under `.github` (`hooks`,
+  `copilot`, `skills`, `agents`, `instructions`, `mcp.json`,
+  `copilot-instructions.md`); the files every later session reads as its
   instructions (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`); `.gitattributes`
   and `.gitmodules`; and git's configuration and hooks, which can name a
   program git runs for any command. A write to one is refused by the
@@ -3745,7 +3756,7 @@ own format. Keep one copy in `.lilcaddie/` and let `sync` write the rest:
 
 ```
 .lilcaddie/skills/<name>/SKILL.md   →  .claude/skills/<name>/     (Claude Code)
-  (plus any files beside it)         .agents/skills/<name>/     (Codex, Gemini CLI, OpenCode)
+  (plus any files beside it)         .agents/skills/<name>/     (Codex, Gemini CLI, OpenCode, Copilot CLI)
 
 .lilcaddie/commands/<name>.md       →  .claude/commands/<name>.md
                                      .opencode/commands/<name>.md
@@ -3860,8 +3871,9 @@ What to know:
   `agents.toml`: it creates one if there is none, and appends its own table
   if that is missing.
 - **Which harnesses** lilcaddie writes for comes from `[lilcaddie] harnesses`,
-  else from `agents`. Gemini CLI can only be named in `[lilcaddie]`: dotagents
-  does not know it and would reject it in `agents`.
+  else from `agents`. Gemini CLI and Copilot CLI can only be named in
+  `[lilcaddie]`: lilcaddie writes neither into `agents`, where dotagents
+  rejects a name it does not know.
 
 Fetching from a private repository uses your own git credentials. lilcaddie
 never asks for a password: if git would prompt, the fetch fails and says so.
@@ -3904,10 +3916,10 @@ understands JSON Schema:
 | Messages handed to a session by its hooks: at start, with a prompt, after a tool call, before it stops                                                                                                              | Built, tested with documented payloads; **not run in any harness**, and a session that is idle is not reached                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Who a message is from: set by the interface, not by the agent, and recorded with which interface sent it                                                                                                            | Built, tested. A guardrail, **not a security boundary**: a process that can write the project's files can still forge a message                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | A2A server (`lilcaddie a2a`): each agent reachable over Agent2Agent v1.0 with `@a2a-js/sdk`                                                                                                                         | Built, tested with the SDK's own client on Windows; **no outside agent has called it**, v0.3 callers are refused, and tasks are kept in memory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| MCP with Codex, Gemini CLI, OpenCode                                                                                                                                                                                | Expected from the protocol; **not tried**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| MCP with Codex, Gemini CLI, OpenCode, Copilot CLI                                                                                                                                                                   | Expected from the protocol; **not tried**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Hook adapters                                                                                                                                                                                                       | Built, tested with documented payloads; every hook run in Claude Code, **none in Codex or Gemini CLI**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Custom gates from `.lilcaddie/gates/`                                                                                                                                                                               | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `sync` of skills and commands to each harness                                                                                                                                                                       | Built, tested; layouts for Codex, Gemini CLI, OpenCode **not tried**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `sync` of skills and commands to each harness                                                                                                                                                                       | Built, tested; layouts for Codex, Gemini CLI, OpenCode, Copilot CLI **not tried**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | JSON Schemas, `validate`, `hooks install`, `mcp config`                                                                                                                                                             | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `setup`: harness detection, MCP entry, commands, skills                                                                                                                                                             | Built, tested; run on Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Commands from `agents.toml` (shared with dotagents)                                                                                                                                                                 | Built, tested against local and `file://` git sources; not against GitHub                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

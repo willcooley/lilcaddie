@@ -14,8 +14,11 @@ import {
 import {hookConfig} from './config.js';
 import {type InstallScope} from './scope.js';
 
+// Two shapes: Claude Code's, Codex's and Gemini CLI's entry holds a list of
+// hooks; Copilot CLI's entry is the hook, with its command on it.
 const hookEntrySchema = z.looseObject({
   hooks: z.array(z.looseObject({command: z.string().optional()})).optional(),
+  command: z.string().optional(),
 });
 
 const settingsSchema = z.record(z.string(), z.unknown());
@@ -113,7 +116,10 @@ function readSettings(file: string, label: string): Settings {
 function commandsOf(entry: unknown): string[] {
   const parsed = hookEntrySchema.safeParse(entry);
   if (!parsed.success) return [];
-  return (parsed.data.hooks ?? []).flatMap(hook =>
+  if (parsed.data.hooks === undefined) {
+    return parsed.data.command === undefined ? [] : [parsed.data.command];
+  }
+  return parsed.data.hooks.flatMap(hook =>
     hook.command === undefined ? [] : [hook.command]
   );
 }
@@ -153,7 +159,15 @@ export function installHooks(
     const before = hooks[event] ?? [];
     const existing = before.map(entry => {
       const parsed = hookEntrySchema.safeParse(entry);
-      if (!parsed.success || parsed.data.hooks === undefined) return entry;
+      if (!parsed.success) return entry;
+      if (parsed.data.hooks === undefined) {
+        const flat = parsed.data.command;
+        const which = flat === undefined ? undefined : ours.exec(flat)?.[1];
+        const now = which === undefined ? undefined : current.get(which);
+        if (which === undefined || now === undefined) return entry;
+        found.add(which);
+        return flat === now ? entry : {...parsed.data, command: now};
+      }
       const list = parsed.data.hooks.map(hook => {
         const which =
           hook.command === undefined ? undefined : ours.exec(hook.command)?.[1];
@@ -180,7 +194,14 @@ export function installHooks(
     hooks[event] = [...existing, ...missing];
     changed.push(event);
   }
-  if (changed.length > 0) writeSettings(file, {...settings.all, hooks});
+  if (changed.length > 0) {
+    const beside = Object.fromEntries(
+      Object.entries(config.content).filter(
+        ([key]) => key !== 'hooks' && !Object.hasOwn(settings.all, key)
+      )
+    );
+    writeSettings(file, {...beside, ...settings.all, hooks});
+  }
   const recorders = z
     .object({hooks: hookMapSchema})
     .parse(requireConfig(harness, command, true).content).hooks;
@@ -248,7 +269,9 @@ export function uninstallHooks(root: string, harness: HarnessId): HooksChange {
         hook => hook.command === undefined || !ours.test(hook.command)
       );
       if (!parsed.success || list === undefined || others === undefined) {
-        kept.push(entry);
+        const flat = parsed.success ? parsed.data.command : undefined;
+        if (flat !== undefined && ours.test(flat)) removed++;
+        else kept.push(entry);
       } else if (others.length === list.length) {
         kept.push(entry);
       } else {
@@ -268,10 +291,16 @@ export function uninstallHooks(root: string, harness: HarnessId): HooksChange {
     const rest = Object.fromEntries(
       Object.entries(settings.all).filter(([key]) => key !== 'hooks')
     );
-    writeSettings(
-      file,
-      Object.keys(hooks).length === 0 ? rest : {...settings.all, hooks}
-    );
+    if (Object.keys(hooks).length > 0) {
+      writeSettings(file, {...settings.all, hooks});
+    } else if (
+      config.ownFile === true &&
+      Object.keys(rest).every(key => Object.hasOwn(config.content, key))
+    ) {
+      fs.rmSync(file, {force: true});
+    } else {
+      writeSettings(file, rest);
+    }
   }
   return {file: config.file, changed, unchanged};
 }

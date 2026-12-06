@@ -35,13 +35,15 @@ Every installer here takes a base directory and writes paths relative to it.
 For a repository that is its root. For a person it is their home directory
 (`userHome()`, which `LILCADDIE_USER_HOME` overrides), with `scope: 'user'`:
 
-| What                | In a repository        | In the home directory (`user`)                                     |
-| ------------------- | ---------------------- | ------------------------------------------------------------------ |
-| MCP entry, Claude   | `.mcp.json`            | `.claude.json`                                                     |
-| MCP entry, OpenCode | `opencode.json`        | `.config/opencode/opencode.json`                                   |
-| OpenCode commands   | `.opencode/commands`   | `.config/opencode/commands`                                        |
-| Everything else     | the same relative path | the same relative path                                             |
-| Sources for `sync`  | `<root>/.lilcaddie`    | `userDirectory()` (`~/.lilcaddie`), filled by `installSharedFiles` |
+| What                   | In a repository                | In the home directory (`user`)                                     |
+| ---------------------- | ------------------------------ | ------------------------------------------------------------------ |
+| MCP entry, Claude      | `.mcp.json`                    | `.claude.json`                                                     |
+| MCP entry, OpenCode    | `opencode.json`                | `.config/opencode/opencode.json`                                   |
+| MCP entry, Copilot CLI | `.github/mcp.json`             | `.copilot/mcp-config.json`                                         |
+| Hooks, Copilot CLI     | `.github/hooks/lilcaddie.json` | `.copilot/hooks/lilcaddie.json`                                    |
+| OpenCode commands      | `.opencode/commands`           | `.config/opencode/commands`                                        |
+| Everything else        | the same relative path         | the same relative path                                             |
+| Sources for `sync`     | `<root>/.lilcaddie`            | `userDirectory()` (`~/.lilcaddie`), filled by `installSharedFiles` |
 
 To support a harness, give both columns in `mcpEntry`, `hookConfig` and
 `targetsOf` (`sync.ts`), and mark a shape `verified` only for the scope it
@@ -133,7 +135,7 @@ handleHook (hooks.ts)
   session-start, prompt, post-tool and stop also hand the session the
   messages other agents sent it since it last looked (see below)
   ▼
-reply shaped for that harness (Claude and Codex say "block", Gemini says "deny")
+reply shaped for that harness (Claude, Codex and Copilot say "block", Gemini says "deny")
   │  printed as one JSON document on stdout; exit code always 0
   ▼
 harness acts on it
@@ -153,7 +155,8 @@ harness shows the model.
 | `post-tool`     | As context added to the tool's result: the soonest a working session can be told |
 | `stop`          | As the reason it may not stop yet, unless a gate already sent it back            |
 
-- **The name** is the harness's (`claude`, `codex`, `gemini`, `opencode`),
+- **The name** is the harness's (`claude`, `codex`, `gemini`, `opencode`,
+  `copilot`),
   or `LILCADDIE_AGENT` when that is set. The MCP server's `agent_send` signs
   with the same name (`sessionAgentName` in `@lilcaddie/core`), so a reply
   finds its way back.
@@ -260,10 +263,20 @@ whose command ends in `hook <harness> <event>`, whatever lilcaddie was invoked
 as. Both refuse inside an agent process, and both leave a file they cannot
 read as a JSON object exactly as it was.
 
+An entry has one of two shapes, and both installers read either: a list of
+hooks inside it (Claude Code, Codex, Gemini CLI), or the command on the
+entry itself (Copilot CLI). Copilot CLI's file is lilcaddie's own
+(`ownFile`), so it is written with the `version` its documentation asks for
+and removed when the last of lilcaddie's entries leaves it and nothing else
+is there. Its payloads are in camel case; `parsePayload` in `hooks.ts`
+reads them as the names the other harnesses use. `copilot.test.ts` holds
+all of this.
+
 **To support another harness:** add it to `HARNESS_IDS` in `@lilcaddie/shared`.
 The compiler then points at every `switch` that needs a case — the reply
 shapes in `hooks.ts`, the settings in `config.ts` and the layout in
 `sync.ts`.
 
-Every hook has run inside Claude Code and none in any other harness; see
+Every hook has run inside Claude Code and none in any other harness, Copilot
+CLI included; see
 `docs/ARCHITECTURE.md` §8 for what is and is not established.

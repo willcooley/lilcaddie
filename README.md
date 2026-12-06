@@ -18,8 +18,8 @@ checks pass.
 - **You end up babysitting.** A run goes on phase by phase and stops only
   where a decision is yours: an approval, a spent budget.
 
-It plugs into Claude Code, Codex, OpenCode and Gemini CLI through MCP, hooks,
-skills and commands. The harness still runs the model; LilCaddie is the
+It plugs into Claude Code, Codex, OpenCode, Gemini CLI and GitHub Copilot CLI
+through MCP, hooks, skills and commands. The harness still runs the model; LilCaddie is the
 control plane around it.
 
 | It keeps    | What that is                                                                                   |
@@ -34,8 +34,8 @@ The agent does not decide when it is done. It asks to advance; lilcaddie runs
 the gates and answers.
 
 > **Status: early, not published.** You run it from a clone. Claude Code is
-> the only harness a model has driven a loop in; Codex, Gemini CLI and
-> OpenCode are untried. The [status table](docs/GUIDE.md#status) says what is
+> the only harness a model has driven a loop in; Codex, Gemini CLI,
+> OpenCode and Copilot CLI are untried. The [status table](docs/GUIDE.md#status) says what is
 > built, tested and used, row by row. Read it before relying on a feature.
 
 ## Requirements

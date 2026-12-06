@@ -15,7 +15,7 @@
     <title>LilCaddie: the control plane for coding agents</title>
     <meta
       name="description"
-      content="lilcaddie is the control plane for coding agents. It plugs into Claude Code, Codex, OpenCode or Gemini CLI through MCP, hooks, skills and commands, and keeps the work in one SQLite file outside the harness."
+      content="lilcaddie is the control plane for coding agents. It plugs into Claude Code, Codex, OpenCode, Gemini CLI or GitHub Copilot CLI through MCP, hooks, skills and commands, and keeps the work in one SQLite file outside the harness."
     />
     <meta name="lilcaddie:repo" content="" />
     <meta name="color-scheme" content="light dark" />
@@ -2339,9 +2339,10 @@
               LilCaddie is the caddie for your coding agents. It carries what
               they forget, keeps the scorecard, and does not let them call the
               job finished until the checks pass. It plugs into Claude Code,
-              Codex, OpenCode and Gemini CLI, and keeps memory, context and the
-              state of the work in one SQLite file outside the harness, so the
-              work survives a session and continues in another tool.
+              Codex, OpenCode, Gemini CLI and GitHub Copilot CLI, and keeps
+              memory, context and the state of the work in one SQLite file
+              outside the harness, so the work survives a session and continues
+              in another tool.
             </p>
             <div class="actions">
               <a class="button primary" href="#setup">Set it up</a>
@@ -2451,9 +2452,10 @@ Recorded "done" evidence #1.
             <li>
               <h3>Use every subscription you have</h3>
               <p>
-                Claude Code, Codex, Gemini CLI and OpenCode read the same memory
-                and the same place in the work, through the same tools. Hit a
-                limit in one and carry on in another, with nothing left behind.
+                Claude Code, Codex, Gemini CLI, OpenCode and Copilot CLI read
+                the same memory and the same place in the work, through the same
+                tools. Hit a limit in one and carry on in another, with nothing
+                left behind.
               </p>
             </li>
             <li>
@@ -2775,8 +2777,8 @@ Recorded "done" evidence #1.
           <div class="callout">
             <p>
               So far a model has driven a loop through these tools in Claude
-              Code only. Codex, Gemini CLI and OpenCode are expected to work
-              from the protocol and have not been tried.
+              Code only. Codex, Gemini CLI, OpenCode and Copilot CLI are
+              expected to work from the protocol and have not been tried.
             </p>
           </div>
         </div>
@@ -4320,7 +4322,7 @@ lilcaddie route             # take it</code></pre>
                   </td>
                 </tr>
                 <tr data-tone="caution">
-                  <td>MCP with Codex, Gemini CLI, OpenCode</td>
+                  <td>MCP with Codex, Gemini CLI, OpenCode, Copilot CLI</td>
                   <td>
                     Expected from the protocol;
                     <span class="state-no">not tried</span>
@@ -4344,7 +4346,7 @@ lilcaddie route             # take it</code></pre>
                   </td>
                   <td>
                     <span class="state-yes">Built, tested</span>; layouts for
-                    Codex, Gemini CLI, OpenCode
+                    Codex, Gemini CLI, OpenCode, Copilot CLI
                     <span class="state-no">not tried</span>
                   </td>
                 </tr>

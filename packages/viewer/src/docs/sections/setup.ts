@@ -34,7 +34,7 @@ export const SETUP: DocSection = {
         ],
         [
           '**An agent harness**',
-          'Claude Code, Codex CLI, Gemini CLI or OpenCode. The harness still runs the model; lilcaddie plugs into it',
+          'Claude Code, Codex CLI, Gemini CLI, OpenCode or Copilot CLI. The harness still runs the model; lilcaddie plugs into it',
         ],
         [
           '**Docker** (optional)',
@@ -132,7 +132,7 @@ export const SETUP: DocSection = {
         ],
         [
           '`--harness <name>`',
-          'Chooses harnesses yourself: `claude`, `codex`, `gemini`, `opencode`. Repeat it for several',
+          'Chooses harnesses yourself: `claude`, `codex`, `gemini`, `opencode`, `copilot`. Repeat it for several',
         ],
         [
           '`--no-hooks`',

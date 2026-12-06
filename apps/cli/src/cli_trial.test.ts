@@ -213,7 +213,7 @@ describe('lilcaddie harness try', () => {
     // Assert
     expect(tried.code).toBe(EXIT_ERROR);
     expect(tried.err).toContain(
-      'Unknown harness "cursor". Use one of: claude, codex, gemini, opencode.'
+      'Unknown harness "cursor". Use one of: claude, codex, gemini, opencode, copilot.'
     );
     expect(tried.out).toBe('');
     expect(made()).toEqual([]);

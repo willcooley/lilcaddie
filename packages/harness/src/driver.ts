@@ -33,6 +33,10 @@ export const HARNESS_DRIVERS: Readonly<Record<HarnessId, HarnessDriver>> = {
   },
   gemini: {start: ['gemini', '--yolo', '--prompt'], tried: false},
   opencode: {start: ['opencode', 'run'], tried: false},
+  copilot: {
+    start: ['copilot', '--allow-all', '--no-ask-user', '-p'],
+    tried: false,
+  },
 };
 
 export const HARNESS_ACP: Readonly<Record<HarnessId, HarnessDriver>> = {
@@ -40,6 +44,7 @@ export const HARNESS_ACP: Readonly<Record<HarnessId, HarnessDriver>> = {
   codex: {start: ['codex-acp'], tried: false},
   gemini: {start: ['gemini', '--experimental-acp'], tried: false},
   opencode: {start: ['opencode', 'acp'], tried: false},
+  copilot: {start: ['copilot', '--acp'], tried: false},
 };
 
 export const DRIVE_VIAS = ['cli', 'acp'] as const;
@@ -86,6 +91,16 @@ export const HARNESS_TRIALS: Readonly<Record<HarnessId, HarnessDriver>> = {
     tried: false,
   },
   opencode: {start: ['opencode', 'run'], tried: false},
+  copilot: {
+    start: [
+      'copilot',
+      '--allow-tool=write',
+      '--allow-tool=lilcaddie',
+      '--no-ask-user',
+      '-p',
+    ],
+    tried: false,
+  },
 };
 
 export function trialCommand(harness: HarnessId): string {

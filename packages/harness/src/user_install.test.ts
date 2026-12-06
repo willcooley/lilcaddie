@@ -60,6 +60,7 @@ describe('the MCP entry in a harness’s own settings', () => {
       '.codex/config.toml',
       '.gemini/settings.json',
       '.config/opencode/opencode.json',
+      '.copilot/mcp-config.json',
     ]);
   });
 

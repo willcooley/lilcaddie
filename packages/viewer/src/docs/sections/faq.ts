@@ -16,7 +16,7 @@ export const FAQ: DocSection = {
       'faq-harness',
       'Does it replace my harness, or run the model?',
       text(
-        'No. Claude Code, Codex CLI, Gemini CLI or OpenCode still runs the model and its tools. lilcaddie plugs into the harness through MCP tools, hooks, skills and commands, and decides what happens around the agent’s own loop. lilcaddie makes no model calls of its own; the exceptions are the `teach` flow, which runs the model commands you give it, and the `tune` flow, which starts the agent command you give it.'
+        'No. Claude Code, Codex CLI, Gemini CLI, OpenCode or Copilot CLI still runs the model and its tools. lilcaddie plugs into the harness through MCP tools, hooks, skills and commands, and decides what happens around the agent’s own loop. lilcaddie makes no model calls of its own; the exceptions are the `teach` flow, which runs the model commands you give it, and the `tune` flow, which starts the agent command you give it.'
       )
     ),
     topic(
@@ -62,7 +62,7 @@ export const FAQ: DocSection = {
           'MCP tools driven by a model; every hook has run, in short sessions',
         ],
         [
-          'Codex CLI, Gemini CLI, OpenCode',
+          'Codex CLI, Gemini CLI, OpenCode, Copilot CLI',
           'Built from each vendor’s documentation; **not tried** in those harnesses',
         ],
         ['Windows 11', 'Where everything has been tested'],

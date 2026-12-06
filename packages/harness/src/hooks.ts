@@ -97,6 +97,26 @@ const payloadSchema = z.looseObject({
 });
 type Payload = z.infer<typeof payloadSchema>;
 
+// Copilot CLI names the same things in camel case, and may give a tool's
+// arguments as JSON text.
+const camelPayloadSchema = z.looseObject({
+  toolName: z.string().optional(),
+  toolArgs: z.unknown().optional(),
+  toolResult: z.unknown().optional(),
+  transcriptPath: z.string().optional(),
+  sessionId: z.string().optional(),
+});
+
+function parsedArguments(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    const json: unknown = JSON.parse(value);
+    return typeof json === 'object' && json !== null ? json : value;
+  } catch {
+    return value;
+  }
+}
+
 function parsePayload(raw: string): Payload {
   if (raw.trim() === '') return {};
   let json: unknown;
@@ -106,7 +126,18 @@ function parsePayload(raw: string): Payload {
     return {};
   }
   const parsed = payloadSchema.safeParse(json);
-  return parsed.success ? parsed.data : {};
+  if (!parsed.success) return {};
+  const camel = camelPayloadSchema.safeParse(json);
+  if (!camel.success) return parsed.data;
+  const payload = parsed.data;
+  return {
+    ...payload,
+    tool_name: payload.tool_name ?? camel.data.toolName,
+    tool_input: payload.tool_input ?? parsedArguments(camel.data.toolArgs),
+    tool_response: payload.tool_response ?? camel.data.toolResult,
+    transcript_path: payload.transcript_path ?? camel.data.transcriptPath,
+    session_id: payload.session_id ?? camel.data.sessionId,
+  };
 }
 
 function refuseStop(harness: HarnessId, reason: string): HookReply {
@@ -119,7 +150,10 @@ function refuseStop(harness: HarnessId, reason: string): HookReply {
   };
 }
 
-function injectContext(text: string): HookReply {
+function injectContext(harness: HarnessId, text: string): HookReply {
+  if (harness === 'copilot') {
+    return {output: {additionalContext: truncate(text, MAX_REASON_CHARS)}};
+  }
   return {
     output: {
       hookSpecificOutput: {
@@ -153,6 +187,9 @@ function adviseTool(harness: HarnessId, text: string): HookReply {
           },
         },
       };
+    case 'copilot':
+      // Copilot CLI takes a decision before a tool call and no added context.
+      return NOTHING;
   }
 }
 
@@ -172,6 +209,13 @@ function denyTool(harness: HarnessId, reason: string): HookReply {
     case 'gemini':
     case 'opencode':
       return {output: {decision: 'deny', reason}};
+    case 'copilot':
+      return {
+        output: {
+          permissionDecision: 'deny',
+          permissionDecisionReason: reason,
+        },
+      };
   }
 }
 
@@ -185,6 +229,13 @@ function addContext(
     'post-tool': ['PostToolUse', 'AfterTool'],
   };
   const [first, second] = names[event];
+  if (harness === 'copilot') {
+    // Copilot CLI drops what a prompt hook prints; after a tool call it
+    // takes the context with no wrapper.
+    return event === 'prompt'
+      ? NOTHING
+      : {output: {additionalContext: truncate(text, MAX_REASON_CHARS)}};
+  }
   return {
     output: {
       hookSpecificOutput: {
@@ -410,6 +461,7 @@ const SHELL_TOOLS: ReadonlySet<string> = new Set([
   'Bash',
   'bash',
   'shell',
+  'powershell',
   'local_shell',
   'exec_command',
   'shell_command',
@@ -964,7 +1016,9 @@ export async function handleHook(
     const context = [started, newMessages(harness, event, payload, cwd)].filter(
       part => part !== null
     );
-    return context.length === 0 ? NOTHING : injectContext(context.join('\n\n'));
+    return context.length === 0
+      ? NOTHING
+      : injectContext(harness, context.join('\n\n'));
   } catch (error) {
     const failure = describeFailure(error);
     if (failure.errorCode !== 'E_NOT_INITIALIZED') {

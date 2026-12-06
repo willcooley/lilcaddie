@@ -28,6 +28,7 @@ const DOTAGENTS_ID: Readonly<Record<HarnessId, string | null>> = {
   codex: 'codex',
   gemini: null,
   opencode: 'opencode',
+  copilot: null,
 };
 
 const commandSchema = z.strictObject({

@@ -179,6 +179,11 @@ function targetsOf(
         scope === 'user' ? '.config/opencode/commands' : '.opencode/commands';
       return {skills: '.agents/skills', commands, command: verbatim(commands)};
     }
+    case 'copilot':
+      // Copilot CLI has no command files of its own: a skill is what it
+      // offers as a slash command. It reads `.agents/skills` in a repository
+      // and in the home directory, as Codex does.
+      return {skills: '.agents/skills', commands: null, command: null};
     default:
       return assertNever(harness, 'harness');
   }

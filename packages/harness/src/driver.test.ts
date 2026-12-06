@@ -138,6 +138,7 @@ describe('trialVersionCommand', () => {
       'codex --version',
       'gemini --version',
       'opencode --version',
+      'copilot --version',
     ]);
   });
 });

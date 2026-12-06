@@ -192,7 +192,7 @@ function harnessFindings(root: string): Finding[] {
       {
         verdict: 'note',
         text: 'No agent harness was found, in this repository or installed.',
-        fix: 'Install one (Claude Code, Codex, Gemini CLI or OpenCode), then run `lilcaddie setup`.',
+        fix: 'Install one (Claude Code, Codex, Gemini CLI, OpenCode or Copilot CLI), then run `lilcaddie setup`.',
       },
     ];
   }

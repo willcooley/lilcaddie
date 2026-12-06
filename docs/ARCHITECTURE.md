@@ -694,6 +694,32 @@ ones):
 | MCP config            | `.mcp.json`                           | `[mcp_servers.<id>]` in `.codex/config.toml` | `mcpServers` in settings              | `mcp` in `opencode.json`                               |
 | Context file          | `CLAUDE.md`                           | `AGENTS.md`                                  | `GEMINI.md` (configurable)            | `AGENTS.md`                                            |
 
+**Copilot CLI** (`copilot`), from GitHub's documentation read on 2026-12-05
+and run nowhere:
+
+|                       | Copilot CLI                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Hook config           | `.github/hooks/lilcaddie.json`, or `~/.copilot/hooks/lilcaddie.json`: `version: 1`, the command on each entry |
+| Agent finished a turn | `agentStop`                                                                                                   |
+| Keep it working       | `decision: "block"` + `reason`                                                                                |
+| Before a tool call    | `preToolUse`, answered with `permissionDecision: "deny"` + `permissionDecisionReason`                         |
+| Skills read from      | `.agents/skills`, `.github/skills`, `.claude/skills`                                                          |
+| Commands              | — (a skill is its slash command)                                                                              |
+| MCP config            | `mcpServers` in `.github/mcp.json` or `~/.copilot/mcp-config.json`; it reads `.mcp.json` too                  |
+| Context file          | `AGENTS.md`                                                                                                   |
+
+Its payloads name things in camel case (`toolName`, `toolArgs`, `sessionId`,
+`transcriptPath`), which `parsePayload` reads as the names the other
+harnesses use. It takes no added context before a tool call and drops what a
+prompt hook prints, so it has no `pre-search` entry, a prompt is recorded
+and answered with nothing, and in monitor mode the would-be refusal is kept
+but not told to the model. Four things are not established: that the file
+is read as written; what its file tools call the path they write (`path` is
+assumed); that a session's tokens can be read from its transcript (they are
+not: `readTranscriptUsage` knows Claude Code's lines only); and what happens
+where a repository's `.claude/settings.json` holds lilcaddie's hooks, which
+its documentation says it also runs, so each would run twice.
+
 **How much to trust this table.** The Codex, Gemini and OpenCode columns come
 from vendor documentation read on 2026-11-27. None of it has been exercised
 against a real CLI. Three points are known to be uncertain:
@@ -714,14 +740,14 @@ against a real CLI. Three points are known to be uncertain:
 `packages/harness` handles seven events; a harness runs
 `lilcaddie hook <harness> <event>` with its payload on stdin.
 
-| Event                            | What lilcaddie does                                                                                                                                                                                                              |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `session-start`                  | Injects the current phase, its gates and relevant memory as context.                                                                                                                                                             |
-| `prompt`                         | Records what the person typed, and how many tokens the session has used so far. Says nothing back; the prompt goes ahead.                                                                                                        |
-| `stop`                           | Evaluates the gates. Not done: sends the agent back with the reason. Phase passed: sends it on to the next. Run ended: lets the orchestrator route, and keeps the agent working only if a loop started.                          |
-| `pre-search`                     | Before a search tool runs, adds what the code map knows: where a searched-for name is defined and used, or that the map exists. Never refuses the search. Claude Code and Gemini CLI only: Codex searches through its shell.     |
-| `pre-tool`                       | Refuses an edit to a path under a project invariant (unless a break-glass covers it), or one the current phase protects. In monitor mode (`guard.mode`) it lets the call through, tells the agent, and keeps a would-be refusal. |
-| `post-tool`, `post-tool-failure` | Records the harness's own tool call in the activity record.                                                                                                                                                                      |
+| Event                            | What lilcaddie does                                                                                                                                                                                                                                                                     |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session-start`                  | Injects the current phase, its gates and relevant memory as context.                                                                                                                                                                                                                    |
+| `prompt`                         | Records what the person typed, and how many tokens the session has used so far. Says nothing back; the prompt goes ahead.                                                                                                                                                               |
+| `stop`                           | Evaluates the gates. Not done: sends the agent back with the reason. Phase passed: sends it on to the next. Run ended: lets the orchestrator route, and keeps the agent working only if a loop started.                                                                                 |
+| `pre-search`                     | Before a search tool runs, adds what the code map knows: where a searched-for name is defined and used, or that the map exists. Never refuses the search. Claude Code and Gemini CLI only: Codex searches through its shell, and Copilot CLI takes no added context before a tool call. |
+| `pre-tool`                       | Refuses an edit to a path under a project invariant (unless a break-glass covers it), or one the current phase protects. In monitor mode (`guard.mode`) it lets the call through, tells the agent, and keeps a would-be refusal.                                                        |
+| `post-tool`, `post-tool-failure` | Records the harness's own tool call in the activity record.                                                                                                                                                                                                                             |
 
 - **A hook always exits 0 and fails open.** No project, a broken definition, a
   payload it cannot read, an unknown harness or event: the hook does nothing,

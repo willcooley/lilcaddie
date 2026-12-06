@@ -1,4 +1,10 @@
-export const HARNESS_IDS = ['claude', 'codex', 'gemini', 'opencode'] as const;
+export const HARNESS_IDS = [
+  'claude',
+  'codex',
+  'gemini',
+  'opencode',
+  'copilot',
+] as const;
 
 export type HarnessId = (typeof HARNESS_IDS)[number];
 
