@@ -2237,7 +2237,13 @@
             <li><a href="#agent">Connect an agent</a></li>
             <li><a href="#status">Status</a></li>
             <li><a href="docs.html">Docs</a></li>
-            <li hidden><a data-repo-path="">GitHub</a></li>
+            <li>
+              <a
+                href="https://github.com/willcooley/lilcaddie"
+                data-repo-path=""
+                >GitHub</a
+              >
+            </li>
           </ul>
         </nav>
       </div>
@@ -3667,7 +3673,9 @@ lilcaddie run --kept &lt;run-id&gt;           # drive it on from where it stoppe
                 To work on lilcaddie itself, build a clone instead:
                 <code
                   >git clone
-                  <span data-repo-clone>&lt;this repository&gt;</span></code
+                  <span data-repo-clone
+                    >https://github.com/willcooley/lilcaddie.git</span
+                  ></code
                 >, then <code>mise run setup</code>, or
                 <code>pnpm install</code> and <code>pnpm build</code>. The CLI
                 is then <code>apps/cli/dist/lilcaddie.js</code>.
@@ -4012,10 +4020,16 @@ lilcaddie start bugfix --goal "Login fails for emails with a plus sign"</code></
 lilcaddie route             # take it</code></pre>
           </div>
 
-          <p hidden>
-            The <a data-repo-path="#readme">README</a> has the rest: outputs,
-            artifacts and their templates, custom gates, skills and commands for
-            every harness, and the full command reference.
+          <p>
+            The
+            <a
+              href="https://github.com/willcooley/lilcaddie#readme"
+              data-repo-path="#readme"
+              >README</a
+            >
+            has the rest: outputs, artifacts and their templates, custom gates,
+            skills and commands for every harness, and the full command
+            reference.
           </p>
         </div>
       </section>
@@ -4696,12 +4710,18 @@ lilcaddie route             # take it</code></pre>
             >
             <span><span class="lamp-dot"></span>Not built</span>
           </p>
-          <p hidden>
+          <p>
             The design and its reasons are in
-            <a data-repo-path="/blob/main/docs/ARCHITECTURE.md"
+            <a
+              href="https://github.com/willcooley/lilcaddie/blob/main/docs/ARCHITECTURE.md"
+              data-repo-path="/blob/main/docs/ARCHITECTURE.md"
               >the architecture document</a
             >; the agreed order of work is in
-            <a data-repo-path="/blob/main/docs/ROADMAP.md">the roadmap</a>.
+            <a
+              href="https://github.com/willcooley/lilcaddie/blob/main/docs/ROADMAP.md"
+              data-repo-path="/blob/main/docs/ROADMAP.md"
+              >the roadmap</a
+            >.
           </p>
         </div>
       </section>
@@ -4783,7 +4803,10 @@ lilcaddie route             # take it</code></pre>
       })();
 
       (() => {
-        // Repository links: known from the meta tag, or from a github.io address.
+        // Repository links are written into the page for this repository, so
+        // a crawler that runs no script still follows them. A copy served
+        // from a fork points them at the fork: from the meta tag, or from a
+        // github.io address.
         const configured = document
           .querySelector('meta[name="lilcaddie:repo"]')
           .content.trim();

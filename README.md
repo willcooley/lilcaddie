@@ -10,6 +10,12 @@ LilCaddie is the caddie for your coding agents. It carries what they forget,
 keeps the scorecard, and does not let them call the job finished until the
 checks pass.
 
+It is the control plane for coding agents: an MCP server, hooks and a command
+line that hold loop state, gates and memory in SQLite, outside the harness, so
+one piece of work continues across Claude Code, Codex, Gemini CLI, OpenCode
+and GitHub Copilot CLI. Install it from npm as
+[`lilcaddie`](https://www.npmjs.com/package/lilcaddie).
+
 - **An agent says "done" when it is not.** LilCaddie runs the tests and
   checks itself, and sends the agent back with what is missing.
 - **What an agent learned dies with the session.** Memory, context and the
