@@ -14,7 +14,7 @@ import {
   spans,
   type DocCode,
 } from './index.js';
-import {renderSiteDocs} from './site.js';
+import {SITE_URL, renderSiteDocs} from './site.js';
 
 const topics = DOCS.flatMap(section => section.topics);
 const blocks = topics.flatMap(found => found.blocks);
@@ -173,6 +173,27 @@ describe("the web page's guide", () => {
       lf(committed) === page,
       'site/docs.html is out of date. Run: pnpm --filter @lilcaddie/viewer build && pnpm --filter @lilcaddie/viewer docs:site'
     ).toBe(true);
+  });
+
+  it('names its own address, and the sitemap and front page name the same site', () => {
+    const site = (name: string): string =>
+      lf(
+        fs.readFileSync(
+          new URL(`../../../../site/${name}`, import.meta.url),
+          'utf8'
+        )
+      );
+    const sitemap = site('sitemap.xml');
+
+    expect(page).toContain(
+      `<link rel="canonical" href="${SITE_URL}docs.html" />`
+    );
+    expect(site('index.html')).toContain(
+      `<link rel="canonical" href="${SITE_URL}" />`
+    );
+    expect(sitemap).toContain(`<loc>${SITE_URL}</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE_URL}docs.html</loc>`);
+    expect(sitemap.match(/<loc>/g)).toHaveLength(2);
   });
 
   it('holds every section and topic, addressed by its id', () => {
