@@ -849,7 +849,7 @@ skill(
     purpose:
       'Prove the feature works as a user would meet it. Passing tests show the code does what the tests say; this shows it does what the spec says.',
     read: [`Read §${F}/spec.md§ and §${F}/review.md§.`],
-    write: `Exactly one file: §${F}/verification.md§. Screenshots in §${F}/screenshots/§ if the feature has a user interface. And at least one evidence record of kind §verification§.`,
+    write: `Exactly one file: §${F}/verification.md§. Screenshots in §${F}/screenshots/§ if the feature has a user interface. One output, §verify_verdict§. And at least one evidence record of kind §verification§.`,
     template: `
 # <Feature name> — verification
 
@@ -875,6 +875,7 @@ The command run, its exit code, and the counts of passed and failed.
       P.VISUAL_REVIEW_STEP,
       'List each screenshot under "Visual checks" with what it shows. If §has_ui§ is §false§, write "No user interface."',
       'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
+      P.VERIFY_VERDICT_STEP,
       'Call §loop_advance§.',
     ],
     must: [
@@ -893,7 +894,7 @@ The command run, its exit code, and the counts of passed and failed.
     ],
     stop: [
       'You cannot run the feature: no browser, no credentials, no data, no server.',
-      'A criterion fails. Record it as "fail", then call §loop_advance§: the run returns to the §implement§ phase.',
+      'A criterion fails. Record it as "fail", set §verify_verdict§ to §fail§, and call §loop_advance§ each time it refuses, until the run returns to the §implement§ phase.',
     ],
     done: [
       `§${F}/verification.md§ exists.`,
@@ -901,6 +902,7 @@ The command run, its exit code, and the counts of passed and failed.
       "The project's integration test command exits with code 0, without timing out.",
       `If §has_ui§ is §true§: at least one real screenshot exists in §${F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.`,
       'At least one evidence record of kind §verification§ was added in this phase.',
+      P.verifyVerdictDone('implement'),
     ],
     handoff:
       'The final audit reads §verification.md§ as the evidence for each acceptance criterion.',

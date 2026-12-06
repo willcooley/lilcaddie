@@ -921,6 +921,7 @@ describe('the feature flow, run', () => {
     );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
     run.addEvidence({kind: 'verification', summary: 'walked both criteria'});
+    run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
 
     doc(
@@ -1443,6 +1444,7 @@ describe('the feature flow, run', () => {
       sections(['Functional checks', 'Visual checks', 'Integration tests'])
     );
     run.addEvidence({kind: 'verification', summary: 'checked'});
+    run.setOutput('verify_verdict', 'pass');
 
     expect(await refusal(run)).toMatch(
       /needs at least 1 screenshot\(s\) in docs\/features\/csv-export\/screenshots\//
@@ -1543,6 +1545,7 @@ describe('the bug flow, run', () => {
       sections(['Functional checks', 'Visual checks', 'Integration tests'])
     );
     run.addEvidence({kind: 'verification', summary: 'followed the steps'});
+    run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
     doc(
       B,
@@ -1680,6 +1683,7 @@ describe('the migration flow, run', () => {
       kind: 'verification',
       summary: 'compared before and after',
     });
+    run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
 
     doc(
@@ -3143,5 +3147,127 @@ describe('the onboard flow, run', () => {
     run.writeMemory({content: 'A web app.', key: 'app-purpose'});
 
     expect(await refusal(run)).toContain('app-purpose is 10 characters.');
+  });
+});
+
+describe('a verdict routes the run as its words say', () => {
+  const F = 'features';
+
+  it('every verify phase passes only on a "pass" verdict, and its skill says to set one', () => {
+    for (const name of ['feature', 'bug', 'migration', 'tech-debt']) {
+      install(name);
+      const verify = loadProject(root)
+        .loops.get(name)
+        ?.phases.find(phase => phase.id === 'verify');
+      expect(verify?.outputs['verify_verdict'], name).toMatchObject({
+        enum: ['pass', 'fail'],
+      });
+      expect(
+        verify?.gates.some(
+          gate =>
+            gate.type === 'custom' &&
+            gate.name === 'output-equals' &&
+            gate.options['key'] === 'verify_verdict' &&
+            gate.options['equals'] === 'pass'
+        ),
+        name
+      ).toBe(true);
+      const skill = read(`.lilcaddie/skills/lilcaddie-${name}-verify/SKILL.md`);
+      expect(skill, name).toMatch(
+        /Call `output_set` with key `verify_verdict`/
+      );
+      expect(skill, name).toMatch(/`verify_verdict` output is `pass`/);
+    }
+  });
+
+  it('a failed check in verification sends the work back to the build', async () => {
+    install('feature');
+    const run = engine();
+    await featureToReview(run);
+    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.setOutput('review_verdict', 'approve');
+    await advanceTo(run, 'security');
+    await secure(run, F, 'verify');
+    doc(
+      F,
+      'verification',
+      sections(['Functional checks', 'Visual checks', 'Integration tests'])
+    );
+    writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
+    run.addEvidence({kind: 'verification', summary: 'AC-2 failed'});
+
+    expect(await refusal(run)).toMatch(/"verify_verdict" output is not set/);
+    run.setOutput('verify_verdict', 'fail');
+    const refused = await refusal(run);
+    expect(refused).toMatch(
+      /verify_verdict is "fail", and this phase only passes on "pass"/
+    );
+    expect(refused).toMatch(/sends the work back to the "implement" phase/);
+    await refusal(run);
+    expect(run.status().phase?.id).toBe('implement');
+  });
+
+  const judged = (onFail: unknown): Engine => {
+    write(
+      '.lilcaddie/loops/judged.json',
+      JSON.stringify({
+        name: 'judged',
+        phases: [
+          {
+            id: 'judge',
+            outputs: {verdict: {enum: ['pass', 'fail']}},
+            gates: [
+              {
+                type: 'custom',
+                name: 'output-equals',
+                options: {key: 'verdict', equals: 'pass'},
+              },
+            ],
+            ...(onFail === undefined ? {} : {onFail}),
+          },
+          {id: 'build', gates: []},
+        ],
+      })
+    );
+    install('feature');
+    const run = engine();
+    run.startRun('judged', {goal: 'Judge it'});
+    run.setOutput('verdict', 'fail');
+    return run;
+  };
+
+  it('a phase that escalates says a person decides, not that the work goes back', async () => {
+    const message = await refusal(judged({retry: 0, then: 'escalate'}));
+    expect(message).toMatch(
+      /verdict is "fail", and this phase only passes on "pass"/
+    );
+    expect(message).toMatch(/the run stops and waits for a person/);
+    expect(message).not.toMatch(/sends the work back/);
+  });
+
+  it('a phase that goes back names the phase it goes back to', async () => {
+    const message = await refusal(judged({retry: 0, then: {goto: 'build'}}));
+    expect(message).toMatch(/sends the work back to the "build" phase/);
+  });
+
+  it('a phase that aborts says the run ends', async () => {
+    const message = await refusal(judged({retry: 0, then: 'abort'}));
+    expect(message).toMatch(/lilcaddie ends the run/);
+    expect(message).not.toMatch(/sends the work back/);
+  });
+
+  it('a phase with no failure route of its own points at the project policy', async () => {
+    const message = await refusal(judged(undefined));
+    expect(message).toMatch(/the project's failure policy/);
+    expect(message).not.toMatch(/sends the work back/);
+  });
+
+  it('the audit, which escalates, no longer says the work goes back', () => {
+    install('feature');
+    const audit = loadProject(root)
+      .loops.get('feature')
+      ?.phases.find(phase => phase.id === 'audit');
+    expect(audit?.onFail?.then).toBe('escalate');
   });
 });

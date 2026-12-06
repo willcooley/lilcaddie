@@ -837,6 +837,7 @@ Depends on: U-1
             P.VISUAL_REVIEW_STEP,
             'List each screenshot under "Visual checks". If §has_ui§ is §false§, write "No user interface."',
             'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
+            P.VERIFY_VERDICT_STEP,
             'Call §loop_advance§.',
           ],
         },
@@ -1453,6 +1454,7 @@ ${cfg.completeExample}
             P.VISUAL_REVIEW_STEP,
             ...cfg.completeSteps,
             'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
+            P.VERIFY_VERDICT_STEP,
             'Call §loop_advance§.',
           ],
           done: [
@@ -1462,6 +1464,7 @@ ${cfg.completeExample}
             "The project's integration test command exits with code 0, without timing out.",
             'If §has_ui§ is §true§: at least one real screenshot exists in §{F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.',
             'At least one evidence record of kind §verification§ was added in this phase.',
+            P.verifyVerdictDone(cfg.changeId),
           ],
         },
         loop: verifyLoop(

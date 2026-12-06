@@ -488,7 +488,13 @@
       "id": "verify",
       "title": "Visual and functional verification",
       "skill": "lilcaddie-bug-verify",
-      "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`.",
+      "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`. Set `verify_verdict` to `pass` only if every check passed; `fail` sends the work back.",
+      "outputs": {
+        "verify_verdict": {
+          "enum": ["pass", "fail"],
+          "description": "pass only if every functional check and the integration tests passed."
+        }
+      },
       "gates": [
         {
           "type": "custom",
@@ -526,6 +532,14 @@
         {
           "type": "evidence",
           "kind": "verification"
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "verify_verdict",
+            "equals": "pass"
+          }
         }
       ],
       "onFail": {

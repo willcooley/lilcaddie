@@ -1447,6 +1447,19 @@ runs whichever of these the project has, and the gate passes saying that the
 check rests on the agent's word. A tool finds only what a program can find,
 which is why the keyboard and screen-reader passes are done either way.
 
+### Verification
+
+The **verify** phase of `feature`, `bug`, `migration` and `tech-debt` has
+the agent use the work as a person would meet it: each criterion's trigger,
+the integration tests and, where there is an interface, screenshots. It writes
+`verification.md` and sets `verify_verdict`. The phase passes only on
+`pass`; `fail` sends the work back to the build after the third failed
+attempt, so a criterion that does not hold never reaches the audit.
+
+When a verdict holds a phase back, the refusal says what failing again will
+do, read from the phase's own `onFail`: go back to a named phase, stop for a
+person (the audit does this), or end the run.
+
 ### Looking at the interface
 
 `/lilcaddie-visual <screen>` has the agent photograph a user interface and hold

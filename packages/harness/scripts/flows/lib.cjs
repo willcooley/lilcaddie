@@ -1066,12 +1066,20 @@ function reviewLoop(g, back) {
 function verifyLoop(g, back, sections, extraGates = []) {
   return {
     instructions:
-      "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`.",
+      "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`. Set `verify_verdict` to `pass` only if every check passed; `fail` sends the work back.",
+    outputs: {
+      verify_verdict: {
+        enum: ['pass', 'fail'],
+        description:
+          'pass only if every functional check and the integration tests passed.',
+      },
+    },
     gates: [
       g.doc('verification', sections),
       g.tests('__INTEGRATION_COMMAND__', 'pass'),
       g.shots(),
       g.evidence('verification'),
+      g.equals('verify_verdict', 'pass'),
       ...extraGates,
     ],
     onFail: {retry: 2, then: {goto: back}},
