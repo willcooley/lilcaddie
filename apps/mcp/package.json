@@ -1,6 +1,6 @@
 {
   "name": "@lilcaddie/mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "lilcaddie MCP server: loop state, gates, routing and memory exposed to any MCP-capable agent harness over stdio.",
   "type": "module",
   "license": "MIT",
