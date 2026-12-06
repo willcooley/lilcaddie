@@ -2,7 +2,7 @@
 
 **Reported:** A trial's cleanup fails on the trust record's lock: removeTrialRepository calls forgetTrust unguarded, so E_CONCURRENT or E_STORE leaves the trial folder behind and, from makeTrialRepository's catch, replaces the error that failed the trial.
 
-**Run:** r_mxb27tx4f66f08 · **Status:** active · **Severity:** low
+**Run:** r_mxb27tx4f66f08 · **Status:** completed · **Severity:** low
 
 **Fix:** A trial's cleanup no longer fails when the agreement cannot be forgotten: the folder is still removed, the trial's own result or error is what the caller gets, and the result and harness try say when the trial repository is still agreed to.
 
@@ -78,9 +78,9 @@
  - custom:output-equals: PASS — audit_verdict is "pass".
  - output:audit_verdict: PASS — audit_verdict = "pass"
  - protect: PASS — 206 protected file(s) unchanged.
-- [current] Shipping approval
+- [passed] Shipping approval
  - artifact:bug-report: PASS — docs/bugs/trial-cleanup-trust-lock/report.md matches its recorded hash.
- - approval: FAIL — Phase "ship" needs human approval. Summarize what you did and end your turn; a human approves from their own terminal.
+ - approval: PASS — Approved by Chris Cooley.
  - protect: PASS — 206 protected file(s) unchanged.
 
 
@@ -107,6 +107,7 @@
 - (policy, two-way, applied) After gates on "accessibility" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "verify" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "audit" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "ship" (attempt 0) → complete — All exit gates of the final phase passed.
 
 ## Evidence
 
