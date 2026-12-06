@@ -387,8 +387,10 @@ describe('the flows lilcaddie ships', () => {
     );
     expect(synced.commands).toEqual([
       'lilcaddie-audit',
+      'lilcaddie-brief',
       'lilcaddie-bug',
       'lilcaddie-create',
+      'lilcaddie-doctor',
       'lilcaddie-feature',
       'lilcaddie-feature-clarify',
       'lilcaddie-help',
@@ -400,6 +402,7 @@ describe('the flows lilcaddie ships', () => {
       'lilcaddie-pr-sync',
       'lilcaddie-product-idea',
       'lilcaddie-quick',
+      'lilcaddie-report',
       'lilcaddie-security',
       'lilcaddie-spike',
       'lilcaddie-status',
@@ -407,6 +410,7 @@ describe('the flows lilcaddie ships', () => {
       'lilcaddie-tech-debt',
       'lilcaddie-testing',
       'lilcaddie-tune',
+      'lilcaddie-view',
       'lilcaddie-visual',
     ]);
     expect(
@@ -424,7 +428,7 @@ describe('the flows lilcaddie ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.lilcaddie', 'commands'));
 
-    expect(commands).toHaveLength(22);
+    expect(commands).toHaveLength(26);
     for (const command of commands) {
       expect(read(`.lilcaddie/commands/${command}`), command).toContain(
         'Call `app_context`.'

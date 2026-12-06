@@ -540,7 +540,8 @@ the programs on your `PATH`, and for each one:
    reads in every repository
 3. installs the hooks there too
 4. copies lilcaddie's own commands (`/lilcaddie-status`, `/lilcaddie-next`,
-   `/lilcaddie-audit`, `/lilcaddie-create`, `/lilcaddie-help`, `/lilcaddie-visual`) and the
+   `/lilcaddie-audit`, `/lilcaddie-create`, `/lilcaddie-help`, `/lilcaddie-visual`,
+   `/lilcaddie-view`, `/lilcaddie-brief`, `/lilcaddie-report`, `/lilcaddie-doctor`) and the
    two skills they use to
    `~/.lilcaddie`, and writes them out in that harness's layout
 
@@ -945,8 +946,13 @@ from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
 `/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-testing`, `/lilcaddie-pr-sync`, `/lilcaddie-quick`. `/lilcaddie-next`,
 `/lilcaddie-status` and `/lilcaddie-audit` work with any of them, `/lilcaddie-visual`
 reviews a screen from screenshots with or without a run, and `/lilcaddie-create`
-helps you write a loop of your own. Every one of these
-commands asks lilcaddie what the application is (`app_context`) before it acts.
+helps you write a loop of your own. `/lilcaddie-view` opens the dashboard in your
+browser (read-only, for as long as the session lasts; for its buttons, type
+`lilcaddie view` in a terminal of your own), and `/lilcaddie-brief`,
+`/lilcaddie-report` and `/lilcaddie-doctor` have the agent run `lilcaddie brief`,
+`report` and `doctor` and give you what they say. A command only a person may
+run, such as `approve` or `trust`, has no slash command: the agent may not run
+it. Every one of the flow and run commands above asks lilcaddie what the application is (`app_context`) before it acts.
 
 Every command and skill lilcaddie ships is named `lilcaddie-<name>`, so none of
 them takes a name you or another tool already use: a flow's skills are
