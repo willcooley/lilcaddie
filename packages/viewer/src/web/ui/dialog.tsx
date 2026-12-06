@@ -8,7 +8,7 @@
  */
 import {Dialog as DialogPrimitive} from '@base-ui/react/dialog';
 import {XIcon} from 'lucide-react';
-import type {ComponentProps, ReactElement} from 'react';
+import type {ReactElement} from 'react';
 
 import {Button} from './button.js';
 import {cx} from './cx.js';
@@ -74,35 +74,6 @@ export function DialogContent({
         )}
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
-  );
-}
-
-export function DialogHeader({
-  className,
-  ...props
-}: ComponentProps<'div'>): ReactElement {
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cx('flex flex-col gap-2', className)}
-      {...props}
-    />
-  );
-}
-
-export function DialogFooter({
-  className,
-  ...props
-}: ComponentProps<'div'>): ReactElement {
-  return (
-    <div
-      data-slot="dialog-footer"
-      className={cx(
-        '-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t border-border bg-muted/50 p-4 sm:flex-row sm:justify-end',
-        className
-      )}
-      {...props}
-    />
   );
 }
 

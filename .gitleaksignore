@@ -1,0 +1,6 @@
+# False positives of the generic-api-key rule in built output that git does not
+# track: one line of minified third-party diagram code in the viewer's bundle
+# (`...getCounts(),y=g.keyCount,...`), and the copy of that bundle in the CLI's
+# build. Neither holds a key. Seen 2026-12-05 with gitleaks 8.30.1.
+apps/cli/dist/viewer/diagrams.js:generic-api-key:597
+packages/viewer/web/diagrams.js:generic-api-key:597

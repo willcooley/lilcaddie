@@ -5,6 +5,7 @@ import {GLOSSARY} from '../docs/index.js';
 import {formatRoute} from './route.js';
 import {
   Button,
+  ButtonLink,
   Dialog,
   DialogClose,
   DialogContent,
@@ -63,23 +64,18 @@ export function Glossary({onClose}: GlossaryProps): ReactElement {
             viewer you started yourself also has a button for approving,
             rejecting, ending a run and agreeing to definitions.
           </p>
-          <Button
+          <ButtonLink
             variant="outline"
             size="sm"
-            nativeButton={false}
-            render={
-              <a
-                href={formatRoute({
-                  page: 'docs',
-                  section: 'terms',
-                  topic: null,
-                })}
-              />
-            }
+            href={formatRoute({
+              page: 'docs',
+              section: 'terms',
+              topic: null,
+            })}
             onClick={onClose}
           >
             Every term
-          </Button>
+          </ButtonLink>
         </footer>
       </DialogContent>
     </Dialog>

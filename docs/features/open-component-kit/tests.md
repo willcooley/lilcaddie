@@ -32,6 +32,22 @@ before the change; it is there to fail if the change breaks it.
 - AC-24 "a page with nothing to show › shows the same empty message it showed
   before the change" (passes today)
 
+After the code review (a return visit), eight more tests in the same file, for
+its findings. Two fail until the code changes; six pass, because the code they
+hold already exists:
+
+- AC-22 (R-1) "a button that goes to an address › is a link, and is not
+  called a button"; "› is drawn as the button of the same variant" (both
+  fail: the part does not exist yet)
+- AC-16, AC-21 (R-3) "a column heading that sorts › says which way the table
+  is sorted by it, or that it is not"; "› holds a button the keyboard can
+  press, named for the column"
+- AC-16, AC-22 (R-3) "the control that picks a row › says whether its row is
+  the chosen one"; "› says nothing about being chosen where a row only opens"
+- AC-15, AC-16 (R-4) "an area that scrolls › lets the keyboard reach the
+  page’s own scrolling area"; "› lets the keyboard reach a command too long
+  for its line"
+
 `packages/viewer/src/web/open_kit.test.ts` reads the repository's own files:
 
 - AC-9 "the colours every control is drawn in › gives the open kit’s colour

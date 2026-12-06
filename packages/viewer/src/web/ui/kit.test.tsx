@@ -1,13 +1,14 @@
 import {renderToStaticMarkup} from 'react-dom/server';
 import {describe, expect, it} from 'vitest';
 
-import {Empty} from '../kit.js';
+import {CommandLine, Empty, Page, RowPick, SortHead} from '../kit.js';
 import {
   BADGE_VARIANTS,
   BUTTON_SIZES,
   BUTTON_VARIANTS,
   Badge,
   Button,
+  ButtonLink,
   Card,
   CardHeader,
   CardTitle,
@@ -336,5 +337,140 @@ describe('a page with nothing to show', () => {
       title: markup.includes('>No runs yet</p>'),
       body: markup.includes('>Start one to see it here.</div>'),
     }).toEqual({title: true, body: true});
+  });
+});
+
+describe('a button that goes to an address', () => {
+  it('is a link, and is not called a button', () => {
+    // Arrange
+    const link = (
+      <ButtonLink variant="outline" href="#/work">
+        Open this checkout
+      </ButtonLink>
+    );
+
+    // Act
+    const markup = renderToStaticMarkup(link);
+
+    // Assert
+    expect({
+      element: markup.slice(0, 3),
+      address: markup.includes('href="#/work"'),
+      role: markup.includes('role='),
+      text: markup.endsWith('>Open this checkout</a>'),
+    }).toEqual({element: '<a ', address: true, role: false, text: true});
+  });
+
+  it('is drawn as the button of the same variant', () => {
+    // Arrange
+    const link = (
+      <ButtonLink variant="outline" href="#/work">
+        Open
+      </ButtonLink>
+    );
+    const button = <Button variant="outline">Open</Button>;
+
+    // Act
+    const classes = classesOf(renderToStaticMarkup(link));
+
+    // Assert
+    expect(classes).toEqual(classesOf(renderToStaticMarkup(button)));
+  });
+});
+
+describe('a column heading that sorts', () => {
+  function heading(direction: 'ascending' | 'descending' | null): string {
+    return renderToStaticMarkup(
+      <table>
+        <thead>
+          <tr>
+            <SortHead direction={direction} onSort={() => undefined}>
+              Tokens
+            </SortHead>
+          </tr>
+        </thead>
+      </table>
+    );
+  }
+
+  it('says which way the table is sorted by it, or that it is not', () => {
+    // Arrange
+    const directions = ['ascending', 'descending', null] as const;
+
+    // Act
+    const said = directions.map(
+      direction => /aria-sort="([a-z]+)"/.exec(heading(direction))?.[1]
+    );
+
+    // Assert
+    expect(said).toEqual(['ascending', 'descending', 'none']);
+  });
+
+  it('holds a button the keyboard can press, named for the column', () => {
+    // Arrange
+    const markup = heading(null);
+
+    // Act
+    const button = /<th[^>]*><button type="button"[^>]*>Tokens</.exec(markup);
+
+    // Assert
+    expect(button === null).toBe(false);
+  });
+});
+
+describe('the control that picks a row', () => {
+  it('says whether its row is the chosen one', () => {
+    // Arrange
+    const rows = [true, false] as const;
+
+    // Act
+    const said = rows.map(picked =>
+      renderToStaticMarkup(<RowPick picked={picked}>claude</RowPick>)
+    );
+
+    // Assert
+    expect(
+      said.map(markup => /aria-pressed="([a-z]+)"/.exec(markup)?.[1])
+    ).toEqual(['true', 'false']);
+  });
+
+  it('says nothing about being chosen where a row only opens', () => {
+    // Arrange
+    const control = <RowPick>Monitor mode for hooks</RowPick>;
+
+    // Act
+    const markup = renderToStaticMarkup(control);
+
+    // Assert
+    expect({
+      button: markup.startsWith('<button type="button"'),
+      pressed: markup.includes('aria-pressed'),
+    }).toEqual({button: true, pressed: false});
+  });
+});
+
+describe('an area that scrolls', () => {
+  it('lets the keyboard reach the page’s own scrolling area', () => {
+    // Arrange
+    const page = <Page>body</Page>;
+
+    // Act
+    const markup = renderToStaticMarkup(page);
+
+    // Assert
+    expect(
+      markup.startsWith('<div tabindex="0" class="h-full overflow-y-auto')
+    ).toBe(true);
+  });
+
+  it('lets the keyboard reach a command too long for its line', () => {
+    // Arrange
+    const line = <CommandLine text="lilcaddie status" />;
+
+    // Act
+    const markup = renderToStaticMarkup(line);
+
+    // Assert
+    expect(markup.includes('<code tabindex="0"')).toBe(true);
   });
 });

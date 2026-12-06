@@ -588,7 +588,7 @@ function TaskTable({
           <TableHead>Scored by</TableHead>
           <TableHead align="right">Teacher</TableHead>
           <TableHead align="right">Student</TableHead>
-          <TableHead title="The student's score at each measurement, against the teacher's">
+          <TableHead>
             Each measurement
             <span className="sr-only">
               : the student's score at each measurement, against the teacher's
