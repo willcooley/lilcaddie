@@ -19,6 +19,7 @@ import {
   keptRun,
   keptRuns,
   keptVolumes,
+  lockKeptRun,
   noteKeptRun,
   sandboxKeptDirectory,
   type KeptRun,
@@ -255,5 +256,59 @@ describe('the record a run waits on, when the sandbox is cleared', () => {
       {docker: ['volume', 'rm', cleared.waiting]},
       {docker: ['volume', 'rm', cleared.ended]},
     ]);
+  });
+});
+
+describe('taking a kept run for one command at a time', () => {
+  it('refuses a second taker while the first holds it, and lets one in once it is given back', () => {
+    const kept = aKeptRun();
+    noteKeptRun(root, kept);
+
+    const release = lockKeptRun(root, kept.run);
+    const second = thrown(() => lockKeptRun(root, kept.run));
+    release();
+    const again = lockKeptRun(root, kept.run);
+    again();
+
+    expect(isLilCaddieError(second, 'E_LEASED')).toBe(true);
+    expect(String(second)).toContain(`process ${process.pid}`);
+    expect(keptRuns(root).map(one => one.run)).toEqual([kept.run]);
+  });
+
+  it('takes over a lock left by a process that has ended', () => {
+    const kept = aKeptRun();
+    const file = noteKeptRun(root, kept);
+    fs.writeFileSync(`${file}.lock`, '999999999\n');
+
+    const release = lockKeptRun(root, kept.run);
+    const held = fs.readFileSync(`${file}.lock`, 'utf8').trim();
+    release();
+
+    expect(held).toBe(String(process.pid));
+    expect(fs.existsSync(`${file}.lock`)).toBe(false);
+  });
+
+  it('takes over a lock that names no process', () => {
+    const kept = aKeptRun();
+    const file = noteKeptRun(root, kept);
+    fs.writeFileSync(`${file}.lock`, 'not a pid');
+
+    const release = lockKeptRun(root, kept.run);
+    release();
+
+    expect(fs.existsSync(`${file}.lock`)).toBe(false);
+  });
+});
+
+describe('writing a note of a kept run', () => {
+  it('replaces the note whole, leaving no other file beside it', () => {
+    const kept = aKeptRun();
+    noteKeptRun(root, kept);
+    const file = noteKeptRun(root, {...kept, status: 'active', reason: null});
+
+    expect(fs.readdirSync(sandboxKeptDirectory())).toEqual([
+      path.basename(file),
+    ]);
+    expect(keptRun(root, kept.run)).toMatchObject({status: 'active'});
   });
 });

@@ -27,6 +27,7 @@ import {
   takeBranch,
   type Engine,
   type QueueDriven,
+  type QueueDrive,
   type QueuePiece,
   type QueueOutcome,
   type QueueResult,
@@ -67,6 +68,7 @@ import {
   isKeptStatus,
   keptRun,
   keptRuns,
+  lockKeptRun,
   noteKeptRun,
   type KeptRun,
   type SandboxRun,
@@ -123,6 +125,7 @@ import {
   readEnv,
   errorChain,
   firstLine,
+  removeTree,
   MARKS,
   resolveProgram,
   isHarnessId,
@@ -183,6 +186,42 @@ function shown(argument: string): string {
   return /^[A-Za-z0-9_./:=@,+-]+$/.test(argument)
     ? argument
     : `"${argument.replaceAll('"', '\\"')}"`;
+}
+
+export interface SignalHold {
+  readonly came: () => boolean;
+  readonly release: () => void;
+}
+
+/**
+ * Keeps this process running through the signals named, so that what it started is tidied and brought back
+ * instead of being left half done. Says whether one came.
+ */
+export function holdSignals(signals: readonly NodeJS.Signals[]): SignalHold {
+  let came = false;
+  const note = (): void => {
+    came = true;
+  };
+  for (const signal of signals) process.on(signal, note);
+  return {
+    came: () => came,
+    release: () => {
+      for (const signal of signals) process.off(signal, note);
+    },
+  };
+}
+
+const INTERRUPT: readonly NodeJS.Signals[] = ['SIGINT'];
+const CLOSING_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGHUP'];
+
+/** Removes a run's copy, and says so where it could not be removed: never throws, so that it cannot hide how the run went. */
+function removeCopy(io: Pick<CliIo, 'err'>, directory: string): void {
+  const why = removeTree(directory);
+  if (why !== null) {
+    io.err(
+      `lilcaddie: the copy at ${directory} could not be removed (${firstLine(why, 300)}). Nothing more is needed from it: delete it yourself.`
+    );
+  }
 }
 
 function startDocker(
@@ -508,7 +547,8 @@ async function runSupervised(
   options: SandboxRunOptions,
   supervision: Supervision,
   record: string,
-  tag = stamp().toLowerCase()
+  tag = stamp().toLowerCase(),
+  onRan?: () => void
 ): Promise<number> {
   const name = `${SANDBOX_RUN_PREFIX}${tag}`;
   const quietly = (dockerArgs: readonly string[]): Promise<DockerEnded> =>
@@ -549,8 +589,14 @@ async function runSupervised(
           }, IDLE_POLL_MS)
         : undefined;
     try {
-      return await runInSandbox(named, startDocker(program), () =>
-        ensureSandboxNetwork(options.network, program)
+      return await runInSandbox(
+        named,
+        async dockerArgs => {
+          const code = await startDocker(program)(dockerArgs);
+          onRan?.();
+          return code;
+        },
+        () => ensureSandboxNetwork(options.network, program)
       );
     } finally {
       clearInterval(watch);
@@ -650,19 +696,43 @@ export interface OwnRecordLeft {
   readonly removed: boolean;
 }
 
+const OWN_RECORD_ASKS = 3;
+const OWN_RECORD_ASK_WAIT_MS = 1_000;
+
+/** Asks a run's own record where its run stands, again where Docker did not answer: a run that waits is only noted once this is known. */
+async function askOwnRecord(
+  quietly: (dockerArgs: readonly string[]) => Promise<DockerEnded>,
+  onCopy: SandboxRunOptions,
+  wait: (ms: number) => Promise<unknown>
+): Promise<DockerEnded> {
+  let asked = await quietly(sandboxWaitingArgs(onCopy));
+  for (
+    let again = 1;
+    again < OWN_RECORD_ASKS && asked.code !== EXIT_OK;
+    again++
+  ) {
+    await wait(OWN_RECORD_ASK_WAIT_MS);
+    asked = await quietly(sandboxWaitingArgs(onCopy));
+  }
+  return asked;
+}
+
 /** Brings back the bundle of a run that had a record of its own, and removes the record once the run has ended. */
 export async function takeOwnRecord(
   io: Pick<CliIo, 'err'>,
   quietly: (dockerArgs: readonly string[]) => Promise<DockerEnded>,
   onCopy: SandboxRunOptions,
   root: string,
-  volume: string
+  volume: string,
+  wait: (ms: number) => Promise<unknown> = sleep
 ): Promise<OwnRecordLeft> {
   let bundle: RunBundle | null = null;
   let run: SandboxRun | null = null;
   let empty = false;
+  let unread = false;
   try {
-    const asked = await quietly(sandboxWaitingArgs(onCopy));
+    const asked = await askOwnRecord(quietly, onCopy, wait);
+    unread = asked.code !== EXIT_OK;
     run = asked.code === EXIT_OK ? sandboxRunOf(asked.out) : null;
     empty =
       asked.code === EXIT_OK &&
@@ -719,7 +789,9 @@ export async function takeOwnRecord(
   }
   if (waits === null) {
     io.err(
-      `lilcaddie: this run had a record of its own, and that record is kept, in the Docker volume ${volume}. \`lilcaddie sandbox clear\` removes it once it is old.`
+      unread
+        ? `lilcaddie: this run had a record of its own, and that record is kept, in the Docker volume ${volume}: it could not be read after ${OWN_RECORD_ASKS} tries. If its run waits for you, it is not listed by \`lilcaddie sandbox kept\` and no command here answers it; what it wrote is on its branch. \`lilcaddie sandbox clear\` removes the record once it is old.`
+        : `lilcaddie: this run had a record of its own, and that record is kept, in the Docker volume ${volume}. \`lilcaddie sandbox clear\` removes it once it is old.`
     );
   }
   return {bundle, waits, removed: false};
@@ -887,6 +959,10 @@ export function branchKeptWith(
   return made.branch;
 }
 
+/**
+ * Runs on a copy, with an interrupt held from the copying to the end: Ctrl-C stops the container, and what the run
+ * wrote is still brought back and the copy removed.
+ */
 async function runOnCopy(
   io: CliIo,
   program: string,
@@ -895,6 +971,31 @@ async function runOnCopy(
   supervision: Supervision,
   bring: {readonly changes: boolean; readonly include: readonly string[]},
   record: CopyRecord = SHARED_RECORD
+): Promise<CopyRun> {
+  const hold = holdSignals(INTERRUPT);
+  try {
+    return await runOnCopyHeld(
+      io,
+      program,
+      options,
+      branch,
+      supervision,
+      bring,
+      record
+    );
+  } finally {
+    hold.release();
+  }
+}
+
+async function runOnCopyHeld(
+  io: CliIo,
+  program: string,
+  options: SandboxRunOptions,
+  branch: string,
+  supervision: Supervision,
+  bring: {readonly changes: boolean; readonly include: readonly string[]},
+  record: CopyRecord
 ): Promise<CopyRun> {
   const {root} = options;
   const {kept} = record;
@@ -955,6 +1056,7 @@ async function runOnCopy(
   let held = false;
   let bundle: RunBundle | null = null;
   let waiting: RunId | null = null;
+  const container = {ran: false};
   try {
     code = await runSupervised(
       io,
@@ -962,103 +1064,128 @@ async function runOnCopy(
       onCopy,
       supervision,
       root,
-      tag.toLowerCase()
+      tag.toLowerCase(),
+      () => {
+        container.ran = true;
+      }
     );
   } finally {
-    let taken: TakenBranch | null = null;
+    const closing = holdSignals(CLOSING_SIGNALS);
     try {
-      const tidied = await dockerQuietly(
-        sandboxRunArgs({
-          root: directory,
-          image: options.image,
-          command: sandboxSnapshotCommand(),
-          network: 'none',
-          home: 'none',
-          modelKeys: false,
-        }),
-        'collect',
-        '',
-        undefined,
-        program
-      );
-      if (tidied.code !== EXIT_OK) {
-        held = true;
-        io.err(
-          `lilcaddie: what the run left uncommitted could not be committed${tidied.err.trim() === '' ? '.' : `: ${tidied.err.trim()}`}`
-        );
-      }
-      taken = bringBack(root, copy, branch, kept !== undefined);
-      if (taken === null) {
-        io.err(
-          kept === undefined
-            ? 'lilcaddie: the run committed nothing, so there is no branch to read.'
-            : `lilcaddie: the run committed nothing more, so the branch ${branch} is where it was.`
-        );
-      } else {
-        sayTaken(
-          io,
-          copy,
-          taken,
-          kept !== undefined && taken.branch === branch
-        );
-      }
-    } catch (error) {
-      held = true;
-      io.err(
-        `lilcaddie: the run’s work was not brought back: ${errorChain(error)}`
-      );
-    }
-    if (ownRecord === undefined) {
-      await sayWaiting(io, () =>
-        dockerQuietly(
-          sandboxWaitingArgs(onCopy),
-          'collect',
-          '',
-          undefined,
-          program
-        )
-      );
-    } else {
-      const left = await takeOwnRecord(
-        io,
-        dockerArgs =>
-          dockerQuietly(dockerArgs, 'collect', '', undefined, program),
-        onCopy,
-        root,
-        sandboxRunStateVolume(root, ownRecord)
-      );
-      bundle = left.bundle;
-      if (left.waits !== null) {
-        try {
-          const on = branchKeptWith(
-            root,
-            copy,
-            branch,
-            taken,
-            kept !== undefined
-          );
-          keepRun(io, root, left.waits, {
-            tag: ownRecord,
-            branch: on,
-            work: record.work ?? kept?.run.work ?? null,
+      if (!container.ran) {
+        // The container never ran, so the copy holds nothing a run wrote and there is nothing to bring back.
+        io.err('lilcaddie: nothing was started, so the copy is removed.');
+        removeCopy(io, directory);
+        if (ownRecord !== undefined && kept === undefined) {
+          await dockerQuietly(
+            ['volume', 'rm', sandboxRunStateVolume(root, ownRecord)],
+            'collect',
+            '',
+            undefined,
+            program
+          ).catch(() => {
+            // Docker could not be asked, or made no record: there is none to remove.
           });
-          waiting = left.waits.id;
+        }
+      } else {
+        let taken: TakenBranch | null = null;
+        try {
+          const tidied = await dockerQuietly(
+            sandboxRunArgs({
+              root: directory,
+              image: options.image,
+              command: sandboxSnapshotCommand(),
+              network: 'none',
+              home: 'none',
+              modelKeys: false,
+            }),
+            'collect',
+            '',
+            undefined,
+            program
+          );
+          if (tidied.code !== EXIT_OK) {
+            held = true;
+            io.err(
+              `lilcaddie: what the run left uncommitted could not be committed${tidied.err.trim() === '' ? '.' : `: ${tidied.err.trim()}`}`
+            );
+          }
+          taken = bringBack(root, copy, branch, kept !== undefined);
+          if (taken === null) {
+            io.err(
+              kept === undefined
+                ? 'lilcaddie: the run committed nothing, so there is no branch to read.'
+                : `lilcaddie: the run committed nothing more, so the branch ${branch} is where it was.`
+            );
+          } else {
+            sayTaken(
+              io,
+              copy,
+              taken,
+              kept !== undefined && taken.branch === branch
+            );
+          }
         } catch (error) {
           held = true;
           io.err(
-            `lilcaddie: run ${left.waits.id} waits on a record of its own, in the Docker volume ${sandboxRunStateVolume(root, ownRecord)}, and could not be noted as kept, so nothing here can answer it: ${errorChain(error)}`
+            `lilcaddie: the run’s work was not brought back: ${errorChain(error)}`
           );
         }
-      } else if (kept !== undefined && left.removed) {
-        forgetKeptRun(root, kept.run.run);
+        if (ownRecord === undefined) {
+          await sayWaiting(io, () =>
+            dockerQuietly(
+              sandboxWaitingArgs(onCopy),
+              'collect',
+              '',
+              undefined,
+              program
+            )
+          );
+        } else {
+          const left = await takeOwnRecord(
+            io,
+            dockerArgs =>
+              dockerQuietly(dockerArgs, 'collect', '', undefined, program),
+            onCopy,
+            root,
+            sandboxRunStateVolume(root, ownRecord)
+          );
+          bundle = left.bundle;
+          if (left.waits !== null) {
+            try {
+              const on = branchKeptWith(
+                root,
+                copy,
+                branch,
+                taken,
+                kept !== undefined
+              );
+              keepRun(io, root, left.waits, {
+                tag: ownRecord,
+                branch: on,
+                work: record.work ?? kept?.run.work ?? null,
+              });
+              waiting = left.waits.id;
+            } catch (error) {
+              held = true;
+              io.err(
+                `lilcaddie: run ${left.waits.id} waits on a record of its own, in the Docker volume ${sandboxRunStateVolume(root, ownRecord)}, and could not be noted as kept, so nothing here can answer it: ${errorChain(error)}`
+              );
+            }
+          } else if (kept !== undefined && left.removed) {
+            forgetKeptRun(root, kept.run.run);
+          }
+        }
+        if (held) {
+          io.err(
+            `lilcaddie: the copy is kept at ${directory}. Open it in an editor; do not run git in it, which would run whatever its .git names.`
+          );
+        } else {
+          removeCopy(io, directory);
+        }
       }
-    }
-    if (held) {
-      io.err(
-        `lilcaddie: the copy is kept at ${directory}. Open it in an editor; do not run git in it, which would run whatever its .git names.`
-      );
-    } else {
-      fs.rmSync(directory, {recursive: true, force: true});
+    } finally {
+      closing.release();
     }
   }
   return {
@@ -1135,6 +1262,7 @@ const QUEUE_SAID: Readonly<Record<QueueOutcome, string>> = {
     'it names no loop and none was given with --loop, so it was not taken',
   'no-room':
     'as many pieces of work are claimed as may be at once (work.maxClaimed in .lilcaddie/config.json), so it was not taken',
+  problem: 'it was not taken',
   taken: 'someone else holds it, so it was not taken',
   waits:
     'a run of it has stopped on a record of its own and waits for you (lilcaddie sandbox kept), so it was not taken again',
@@ -1145,7 +1273,11 @@ export function queueResultLine(result: QueueResult): string {
   if (result.outcome === 'waits' && result.branch !== null) {
     return `${mark} ${result.id}: its run stopped on a record of its own and waits for you (lilcaddie sandbox kept). Its work is on the branch ${result.branch}.`;
   }
-  return `${mark} ${result.id}: ${QUEUE_SAID[result.outcome]}.${result.branch === null || result.outcome === 'taken' ? '' : ` Its branch, if it committed anything: ${result.branch}.`}`;
+  const problem =
+    result.problem === undefined
+      ? ''
+      : ` ${result.problem}${/[.!?]$/.test(result.problem) ? '' : '.'}`;
+  return `${mark} ${result.id}: ${QUEUE_SAID[result.outcome]}.${problem}${result.branch === null || result.outcome === 'taken' ? '' : ` Its branch, if it committed anything: ${result.branch}.`}`;
 }
 
 function queueSettings(
@@ -1204,34 +1336,47 @@ async function runFromQueue(
   drivePiece: (piece: QueuePiece) => Promise<QueueDriven>,
   root: string
 ): Promise<number> {
-  const queue = await driveQueue({
-    pieces: asked.pieces,
-    atOnce: asked.atOnce,
-    loop: settings.loop,
-    by: 'lilcaddie run --from-queue',
-    withEngine: <T>(use: (engine: Engine) => T): T => {
-      const session = openProject(root, {
-        actor: `cli:${whoami()}`,
-        requireTrust: requiresTrust(io),
-      });
-      try {
-        return use(session.engine);
-      } finally {
-        session.close();
-      }
-    },
-    drive: drivePiece,
-    waitsOn: id => keptRuns(root).find(kept => kept.work === id)?.run ?? null,
-    hasBranch: name => branchHead(root, name) !== null,
-    onTake: piece => {
-      io.err(
-        `lilcaddie: took ${piece.id} from the queue (${piece.loop}): ${firstLine(piece.goal, 200)}`
-      );
-    },
-    onResult: result => {
-      io.out(queueResultLine(result));
-    },
-  });
+  const hold = holdSignals(INTERRUPT);
+  let queue: QueueDrive;
+  try {
+    queue = await driveQueue({
+      pieces: asked.pieces,
+      atOnce: asked.atOnce,
+      loop: settings.loop,
+      // Named for this process, so that two of these commands do not take each other's claims for their own.
+      by: `lilcaddie run --from-queue (${process.pid}, ${stamp()})`,
+      stopped: hold.came,
+      withEngine: <T>(use: (engine: Engine) => T): T => {
+        const session = openProject(root, {
+          actor: `cli:${whoami()}`,
+          requireTrust: requiresTrust(io),
+        });
+        try {
+          return use(session.engine);
+        } finally {
+          session.close();
+        }
+      },
+      drive: drivePiece,
+      waitsOn: id => keptRuns(root).find(kept => kept.work === id)?.run ?? null,
+      hasBranch: name => branchHead(root, name) !== null,
+      onTake: piece => {
+        io.err(
+          `lilcaddie: took ${piece.id} from the queue (${piece.loop}): ${firstLine(piece.goal, 200)}`
+        );
+      },
+      onResult: result => {
+        io.out(queueResultLine(result));
+      },
+    });
+  } finally {
+    hold.release();
+  }
+  if (hold.came()) {
+    io.err(
+      'lilcaddie: interrupted, so no more pieces were taken from the queue.'
+    );
+  }
   const done = queue.results.filter(one => one.outcome === 'done').length;
   if (queue.results.length === 0) {
     io.out(
@@ -1364,6 +1509,7 @@ function usageNamedIn(payload: string): TokenUsage | null | undefined {
   try {
     json = JSON.parse(payload);
   } catch {
+    // Not JSON, so it names no transcript to read usage from.
     return undefined;
   }
   const transcript =
@@ -1426,6 +1572,7 @@ async function stopHelpersIfAny(root: string | null): Promise<number> {
   try {
     return await stopHelpers(root);
   } catch {
+    // Docker could not be asked: no helper is known to have been stopped.
     return 0;
   }
 }
@@ -1516,6 +1663,18 @@ async function answerKeptRun(
   request: SandboxRequest,
   asked: NonNullable<SandboxRequest['kept']>
 ): Promise<number> {
+  const release = lockKeptRun(request.root, asked.run);
+  try {
+    return await answerHeldRun(request, asked);
+  } finally {
+    release();
+  }
+}
+
+async function answerHeldRun(
+  request: SandboxRequest,
+  asked: NonNullable<SandboxRequest['kept']>
+): Promise<number> {
   const io: Pick<CliIo, 'err'> = {
     err: line => {
       process.stderr.write(`${line}\n`);
@@ -1593,7 +1752,7 @@ async function answerKeptRun(
     }
     return code;
   } finally {
-    fs.rmSync(directory, {recursive: true, force: true});
+    removeCopy(io, directory);
   }
 }
 
@@ -2142,27 +2301,33 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
           );
         }
         assertOnHost();
-        const target = await keptToAnswer(
-          options.root,
-          parseId('run', keptId),
-          dockerArgs =>
-            dockerQuietly(dockerArgs, 'collect', '', undefined, program)
-        );
-        warnOfOpenNetwork(io, options);
-        io.err(
-          `lilcaddie: driving run ${target.kept.run} of "${target.kept.loop}" on with ${drivenBy(settings)}, for ${settings.rounds} round(s) at most.`
-        );
-        const went = await runOnCopy(
-          io,
-          program,
-          {...options, image: await builtImage(program, options.image)},
-          target.kept.branch,
-          supervision,
-          {changes: false, include: each(args, 'include')},
-          {own: true, kept: {run: target.kept, head: target.head}}
-        );
-        settleDrivenOn(io, options.root, went, target.kept.work);
-        return went.code;
+        const keptRunId = parseId('run', keptId);
+        const release = lockKeptRun(options.root, keptRunId);
+        try {
+          const target = await keptToAnswer(
+            options.root,
+            keptRunId,
+            dockerArgs =>
+              dockerQuietly(dockerArgs, 'collect', '', undefined, program)
+          );
+          warnOfOpenNetwork(io, options);
+          io.err(
+            `lilcaddie: driving run ${target.kept.run} of "${target.kept.loop}" on with ${drivenBy(settings)}, for ${settings.rounds} round(s) at most.`
+          );
+          const went = await runOnCopy(
+            io,
+            program,
+            {...options, image: await builtImage(program, options.image)},
+            target.kept.branch,
+            supervision,
+            {changes: false, include: each(args, 'include')},
+            {own: true, kept: {run: target.kept, head: target.head}}
+          );
+          settleDrivenOn(io, options.root, went, target.kept.work);
+          return went.code;
+        } finally {
+          release();
+        }
       }
       if (askedOwnRecord && !queue.fromQueue && settings.loop === undefined) {
         throw new UsageError(

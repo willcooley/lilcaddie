@@ -935,3 +935,37 @@ describe('a run driven on where an approval is asked', () => {
     });
   });
 });
+
+describe('a run that ends while a round is going', () => {
+  it('is not driven again after a round that failed: the driving stops, and says the run is over', async () => {
+    // Arrange
+    const agent = scripted([
+      () => {
+        session.engine.abort(undefined, 'Ended by a person meanwhile.');
+        return Promise.resolve(ERROR);
+      },
+      WORKED,
+    ]);
+    const seen: DriveRound[] = [];
+
+    // Act
+    const result = await driveRun(session.engine, root, {
+      agents: [agent],
+      loop: 'notes',
+      goal: 'Write the notes.',
+      rounds: 5,
+      retries: 3,
+      sleep: () => Promise.resolve(),
+      onRound: round => seen.push(round),
+    });
+
+    // Assert
+    expect(agent.calls).toBe(1);
+    expect(result).toMatchObject({
+      status: 'aborted',
+      end: 'stopped',
+      rounds: 1,
+    });
+    expect(seen.map(round => round.status)).toEqual(['aborted']);
+  });
+});

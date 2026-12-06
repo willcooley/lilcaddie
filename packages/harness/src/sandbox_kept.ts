@@ -5,10 +5,12 @@ import {z} from 'zod';
 import {LIVE_STATUSES, isBranchName} from '@lilcaddie/core';
 import {
   LilCaddieError,
+  errorCode,
   isIdOf,
   parseId,
   stripBom,
   userDirectory,
+  writeFileWhole,
   type RunId,
   type WorkId,
 } from '@lilcaddie/shared';
@@ -85,12 +87,68 @@ export function noteKeptRun(
   }
   const file = keptFile(root, kept.run);
   fs.mkdirSync(path.dirname(file), {recursive: true, mode: 0o700});
-  fs.writeFileSync(
+  writeFileWhole(
     file,
     `${JSON.stringify({format: KEPT_FORMAT, ...kept}, null, 2)}\n`,
-    {mode: 0o600}
+    0o600
   );
   return file;
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return errorCode(error) === 'EPERM';
+  }
+}
+
+/** The process a lock file names, where it names one that still runs. */
+function lockHolder(lock: string): number | null {
+  let text: string;
+  try {
+    text = fs.readFileSync(lock, 'utf8');
+  } catch {
+    // No lock file, or one that cannot be read: nobody is known to hold it.
+    return null;
+  }
+  const pid = Number(text.trim());
+  return Number.isInteger(pid) && pid > 0 && isAlive(pid) ? pid : null;
+}
+
+/**
+ * Takes a kept run for this process, so that two commands do not open its record at once: one driving it on while
+ * another answers it. Returns what gives it back. A lock whose process has ended is taken over.
+ */
+export function lockKeptRun(root: string, run: RunId): () => void {
+  const lock = `${keptFile(root, run)}.lock`;
+  fs.mkdirSync(path.dirname(lock), {recursive: true, mode: 0o700});
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.writeFileSync(lock, `${process.pid}\n`, {flag: 'wx', mode: 0o600});
+      return () => {
+        fs.rmSync(lock, {force: true});
+      };
+    } catch (error) {
+      if (errorCode(error) !== 'EEXIST') throw error;
+    }
+    const holder = lockHolder(lock);
+    if (holder !== null) {
+      throw new LilCaddieError(
+        `Run ${run} is being worked on by another lilcaddie command on this machine (process ${holder}).`,
+        {
+          code: 'E_LEASED',
+          hint: 'Wait for that command to end, then run this again. Two commands do not open one kept record at once.',
+        }
+      );
+    }
+    fs.rmSync(lock, {force: true});
+  }
+  throw new LilCaddieError(
+    `Run ${run} could not be taken: another command took it at the same moment.`,
+    {code: 'E_CONCURRENT', hint: 'Run this again.'}
+  );
 }
 
 /** What a note file says, where it reads as one lilcaddie wrote: every name in it is one lilcaddie would have given. */
@@ -100,12 +158,14 @@ function noteIn(file: string): Omit<KeptRun, 'volume'> | null {
     if (fs.statSync(file).size > MAX_KEPT_BYTES) return null;
     raw = fs.readFileSync(file, 'utf8');
   } catch {
+    // No note, or one that cannot be read: there is nothing to say of it.
     return null;
   }
   let json: unknown;
   try {
     json = JSON.parse(stripBom(raw));
   } catch {
+    // Not JSON, so not a note lilcaddie wrote: it is passed over.
     return null;
   }
   const parsed = keptSchema.safeParse(json);
@@ -146,6 +206,7 @@ export function keptRuns(root: string): KeptRun[] {
   try {
     names = fs.readdirSync(directory);
   } catch {
+    // No directory of notes: no run is noted as kept.
     return [];
   }
   return names

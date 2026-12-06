@@ -269,10 +269,23 @@ async function sessionStart(engine: Engine): Promise<string | null> {
   );
 }
 
-async function stop(harness: HarnessId, engine: Engine): Promise<HookReply> {
+/** Whether another session holds the checkout: the run being worked in it is then that session’s, not this one’s. */
+function anotherSessionWrites(engine: Engine, payload: Payload): boolean {
+  const session = payload.session_id?.trim() ?? '';
+  if (session === '') return false;
+  const holder = engine.checkoutHolder();
+  return holder !== null && holder.session !== session;
+}
+
+async function stop(
+  harness: HarnessId,
+  engine: Engine,
+  payload: Payload
+): Promise<HookReply> {
   const run = engine.currentRun();
   if (run?.status !== 'active') return NOTHING;
   if (engine.status().turn?.yours === false) return NOTHING;
+  if (anotherSessionWrites(engine, payload)) return NOTHING;
   const advanced = await engine.advance(run.id);
   switch (advanced.outcome) {
     case 'retry':
@@ -852,7 +865,7 @@ export async function handleHook(
         case 'pre-search':
           return await preSearch(harness, session.engine, payload);
         case 'stop':
-          stopped = await stop(harness, session.engine);
+          stopped = await stop(harness, session.engine, payload);
           break;
         case 'pre-tool': {
           const {engine, project} = session;

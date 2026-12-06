@@ -423,3 +423,31 @@ describe('advanceBranch', () => {
     ).toBe(true);
   });
 });
+
+describe('a repository git cannot read the working tree of', () => {
+  const breakIndex = (): void => {
+    fs.writeFileSync(path.join(root, '.git', 'index'), 'not an index');
+  };
+
+  it('is not copied where work not yet committed was to be carried: nothing says what that work is', () => {
+    write(root, 'a.txt', 'changed and not committed\n');
+    breakIndex();
+
+    const refused = thrown(() =>
+      copyRepository(root, copyDir, {changes: true})
+    );
+
+    expect(isLilCaddieError(refused)).toBe(true);
+    expect(String(refused)).toMatch(/could not say which files/);
+    expect(fs.existsSync(copyDir)).toBe(false);
+  });
+
+  it('is still copied at its commit where only committed work was asked for', () => {
+    breakIndex();
+
+    const copy = copyRepository(root, copyDir, {changes: false});
+
+    expect(copy.carried).toBe(false);
+    expect(fs.readFileSync(path.join(copyDir, 'a.txt'), 'utf8')).toBe('a\n');
+  });
+});
