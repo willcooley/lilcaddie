@@ -3251,7 +3251,7 @@ describe('a verdict routes the run as its words say', () => {
     install('feature');
     const run = engine();
     await featureToReview(run);
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
