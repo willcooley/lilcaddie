@@ -280,8 +280,9 @@ opencode` prints one (`packages/harness/src/opencode_plugin.ts`): a file
 - The CLI was not installable by name. **Done:** it is published on npm as
   `lilcaddie` (0.1.0 on 2026-12-06), with the MCP server bundled in as
   `lilcaddie-mcp`, and the server on its own as `@lilcaddie/mcp` (from
-  0.1.1); `.github/workflows/release.yml` publishes both from a
-  `release/v<version>` branch cut from `main`.
+  0.1.1); `.github/workflows/release.yml` stages both from a
+  `release/v<version>` branch cut from `main`, and each goes live only when
+  the owner approves it with their two-factor code.
 
 ## 3. Firestarter — the default flow: built as `flows`
 
@@ -637,8 +638,8 @@ Still open, gathered from the rows above, section 6 and the status table in
 
 - **Publishing.** The CLI is on npm as `lilcaddie`. Still open: `install` and
   `setup` write the installed package's full path into settings, so a Node
-  installed elsewhere needs `install` again; npm's trusted publisher for
-  `release.yml` is not set up, so a release is still published by hand.
+  installed elsewhere needs `install` again; no release has yet gone
+  through `release.yml` and its staged approval.
 - **The other three harnesses.** A scripted session per harness is not
   built, and Codex, Gemini CLI and OpenCode have not been tried.
 - **Pull requests.** `lilcaddie ci` has never run in a real CI job, a run's
