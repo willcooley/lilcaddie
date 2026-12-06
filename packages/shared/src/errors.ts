@@ -74,6 +74,18 @@ export function errorCode(error: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * Why a file could not be read, for a message an agent sees: the system's
+ * code only, never its message, which names the file's absolute path.
+ */
+export function whyUnread(error: unknown): string {
+  const code = errorCode(error);
+  if (code === 'ENOENT') return 'there is no such file';
+  return code === undefined
+    ? 'it could not be read'
+    : `the system refused to read it (${code})`;
+}
+
 export function errorChain(error: unknown, maxDepth = 5): string {
   const messages: string[] = [];
   let current: unknown = error;

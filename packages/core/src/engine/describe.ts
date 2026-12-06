@@ -6,7 +6,7 @@ import {
   isEnforced,
   type Gate,
 } from '../loop/definition.js';
-import {blocks} from '../loop/gates.js';
+import {blocks, instructionsLine} from '../loop/gates.js';
 import {
   MEMORY_IS_NOT_INSTRUCTION,
   staleNote,
@@ -14,6 +14,7 @@ import {
 } from '../memory/memory.js';
 import {isAppNote} from '../profile/app_context.js';
 import type {Engine, RunStatusView} from './engine.js';
+import type {Instructions} from './instructions.js';
 import {rankByTrackRecord} from './track_record.js';
 import {MEMORY_HEADING} from './wording.js';
 
@@ -53,6 +54,8 @@ export function describeGate(gate: Gate): string {
       return `artifact: "${gate.name}" is rendered and unedited`;
     case 'custom':
       return `custom: ${gate.name}`;
+    case 'instructed':
+      return 'instructed: ask lilcaddie for the reviewer’s instructions (instructions_issue), give them unchanged to a session that has not seen the work, and have its document name their fingerprint';
   }
 }
 
@@ -213,6 +216,15 @@ function memoryLines(memories: readonly Memory[]): string[] {
     ),
     '',
   ];
+}
+
+/** What the builder is told once instructions are issued, by the tool and the command alike. */
+export function describeIssued(issued: Instructions): string {
+  return [
+    `Instructions for the reviewer of phase "${issued.phase}" are in ${issued.path}.`,
+    `Fingerprint: ${issued.fingerprint}. ${issued.document} must carry the line "${instructionsLine(issued.fingerprint)}".`,
+    `Give the whole of that file, unchanged and with nothing added, as the prompt of a fresh session or subagent that has not seen the work. It writes ${issued.document}; then advance.`,
+  ].join('\n');
 }
 
 export function describeStatus(

@@ -14,7 +14,9 @@ import {
 
 import {execCommand} from './gates.js';
 import {
+  changeSince,
   changedWorktreeFiles,
+  headCommit,
   worktreeFingerprint,
 } from '../orchestrator/worktree.js';
 import {commandRunner, gitOnRunner, withCommandRunner} from './remote_exec.js';
@@ -233,7 +235,15 @@ describe('git, asked of a runner', () => {
     expect(wrong.status).toBe(404);
   });
 
-  function runnerElsewhere(directory: string): {
+  /**
+   * A runner in another thread, so a synchronous question can reach it. With
+   * `refuseText`, it gives no answer for the text of a difference, as a runner
+   * does when git fails or what it said is too large to send.
+   */
+  function runnerElsewhere(
+    directory: string,
+    refuseText = false
+  ): {
     readonly address: string;
     stop(): Promise<number>;
   } {
@@ -246,7 +256,16 @@ describe('git, asked of a runner', () => {
         let body = '';
         request.on('data', chunk => (body += chunk));
         request.on('end', () => {
-          const done = spawnSync('git', JSON.parse(body).args, {
+          const args = JSON.parse(body).args;
+          if (
+            workerData.refuseText &&
+            args[0] === 'diff' &&
+            !args.includes('--numstat')
+          ) {
+            response.end(JSON.stringify({stdout: null}));
+            return;
+          }
+          const done = spawnSync('git', args, {
             cwd: workerData.directory,
             encoding: 'utf8',
           });
@@ -261,7 +280,7 @@ describe('git, asked of a runner', () => {
         Atomics.notify(workerData.ready, 0);
       });
       `,
-      {eval: true, workerData: {directory, ready}}
+      {eval: true, workerData: {directory, ready, refuseText}}
     );
     Atomics.wait(ready, 0, 0, 10_000);
     return {
@@ -287,6 +306,54 @@ describe('git, asked of a runner', () => {
       expect(
         withCommandRunner(elsewhere.address, () => worktreeFingerprint(there))
       ).toBe(own);
+    } finally {
+      await elsewhere.stop();
+    }
+  });
+
+  it('gives a reviewer the list of files, and no text, when the runner gives no answer for the text', async () => {
+    // Arrange
+    repository(there, 'there.txt');
+    const start = headCommit(there);
+    fs.writeFileSync(path.join(there, 'there.txt'), 'two\n');
+    const elsewhere = runnerElsewhere(there, true);
+
+    try {
+      // Act
+      const change = withCommandRunner(elsewhere.address, () =>
+        start === null ? null : changeSince(there, start, [], 1_000)
+      );
+
+      // Assert
+      expect(change).toMatchObject({
+        ok: true,
+        text: null,
+        files: ['there.txt'],
+      });
+    } finally {
+      await elsewhere.stop();
+    }
+  });
+
+  it('gives a reviewer the list of files, and no text, when the runner says more than the limit holds', async () => {
+    // Arrange
+    repository(there, 'there.txt');
+    const start = headCommit(there);
+    fs.writeFileSync(path.join(there, 'there.txt'), `${'x'.repeat(1_000)}\n`);
+    const elsewhere = runnerElsewhere(there);
+
+    try {
+      // Act
+      const change = withCommandRunner(elsewhere.address, () =>
+        start === null ? null : changeSince(there, start, [], 100)
+      );
+
+      // Assert
+      expect(change).toMatchObject({
+        ok: true,
+        text: null,
+        files: ['there.txt'],
+      });
     } finally {
       await elsewhere.stop();
     }

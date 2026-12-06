@@ -85,6 +85,7 @@ describe('correct work the shared gates must not block', () => {
       fingerprint: () => null,
       changes: () => null,
       memories: () => [],
+      instructions: () => null,
     };
     const returned: unknown = await (
       gate as (context: unknown, gate: unknown) => unknown

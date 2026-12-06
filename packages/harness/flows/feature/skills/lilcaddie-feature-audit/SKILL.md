@@ -1,11 +1,11 @@
 ---
 name: lilcaddie-feature-audit
-description: 'Use when a lilcaddie feature run is in its final audit phase: checking finished work against every earlier document before it is put up for shipping approval.'
+description: 'Use when a lilcaddie feature run is in its final audit phase: having a session that did not build the work check each acceptance criterion against the change, from the instructions lilcaddie writes, before it is put up for shipping approval.'
 ---
 
 # Final audit
 
-Check the finished work against everything written before it. This is the last check before a human is asked to approve.
+Have the finished work audited, criterion by criterion, by a session that did not build it, from instructions lilcaddie writes, and bring the design up to what was built. This is the last check before a human is asked to approve.
 
 These instructions are exact. Follow every step in order. Where they say MUST
 or MUST NOT, there is no exception and no judgement call.
@@ -13,54 +13,32 @@ or MUST NOT, there is no exception and no judgement call.
 ## 1. Read first
 
 1. Call `loop_status`. Confirm the phase is `audit`. If it is not, STOP: you are using the wrong skill.
-2. Read, in this order and in full: `docs/features/<slug>/spec.md`, `plan.md`, `architecture.md`, `design.md`, `tests.md`, `review.md`, `security.md`, `accessibility.md` where there is one, `verification.md`.
+2. Read `docs/features/<slug>/plan.md` and `docs/features/<slug>/design.md`: you bring `design.md` up to what was built, and every task in `plan.md` must be ticked.
+3. Read the Findings of `docs/features/<slug>/review.md`: the audit passes only once every Critical and Important finding there is resolved.
 
 ## 2. Write
 
-One new file: `docs/features/<slug>/audit.md`. One file brought up to date: `design.md`, beside it. And one output: `audit_verdict`.
-
-Use exactly these headings, in this order:
-
-```markdown
-# <Feature name> — audit
-
-## Traceability
-
-| Criterion | Tasks    | Tests                          | Verified by                         | Met? |
-| --------- | -------- | ------------------------------ | ----------------------------------- | ---- |
-| AC-1      | T-1, T-2 | export.test.ts; orders.test.ts | verification.md, functional check 1 | yes  |
-
-## Deviations
-
-Everything built differently from the plan or the architecture, with the reason. Every review finding, with how it was resolved.
-
-## Verdict
-
-pass or fail, and the reason in one sentence.
-```
+The reviewing session writes `docs/features/<slug>/audit.md`. You bring `docs/features/<slug>/design.md` up to what was built, and set one output: `audit_verdict`.
 
 ## 3. Steps
 
-1. Write one row in "Traceability" for EVERY `AC-` id in the spec.
-2. Complete: for each row, name the tasks, the tests and the verification check. Write "none" where one is missing.
-3. Correct: confirm what was verified is what the criterion says, not something near it.
-4. Coherent: confirm the code matches each decision in the architecture.
-5. Write "yes" in "Met?" ONLY where a task, a test and a verification all exist and you can point to each. Otherwise write "no".
-6. List every deviation and every review finding under "Deviations". Write "None" only if there are none.
-7. Bring `design.md` up to what was built. Correct each diagram so that its boxes and arrows are the parts and the steps the finished code has. Then add a last section, "What was built", saying in plain words where the finished work differs from the design, or "As designed." where it does not. Change nothing else in it.
-8. Call `output_set` with key `audit_verdict`: `pass` if every row says "yes" and every Critical and Important review finding is resolved, otherwise `fail`.
-9. Call `loop_advance`.
+1. Call `instructions_issue` (where there are no lilcaddie tools, run `lilcaddie instructions issue`). lilcaddie writes the reviewer's instructions from the specification and the change alone, and answers with the file's path and its fingerprint.
+2. Start a fresh subagent or session that has not seen the work, and give it the whole of that file as its prompt, unchanged and with nothing added: no summary of the work, no note of what to look at, no reassurance. It writes `docs/features/<slug>/audit.md`. If your harness cannot start one, tell the user the file's path, ask them to give it to a new session, and end your turn; continue when they say `docs/features/<slug>/audit.md` is written. If the code or `spec.md` changes before this phase passes, the instructions no longer fit: ask for them again and have the audit made again.
+3. Bring `design.md` up to what was built. Correct each diagram so that its boxes and arrows are the parts and the steps the finished code has. Then add a last section, "What was built", saying in plain words where the finished work differs from the design, or "As designed." where it does not. Change nothing else in it.
+4. Read `audit.md` when it is written. Check that it names the fingerprint; if it does not, the gate refuses it.
+5. Call `output_set` with key `audit_verdict`: `pass` if every row of audit.md's Traceability says "yes", its verdict is `pass`, and every Critical and Important finding in `review.md` is resolved; otherwise `fail`.
+6. Call `loop_advance`.
 
 ## 4. You MUST
 
-- Point to the evidence for every "yes": a document and a place in it.
-- Record as a deviation any document that no longer describes what was built.
-- Base the verdict only on the Traceability table and the Deviations list.
+- Hand over the instructions unchanged and with nothing added. The reviewer judges the change and the specification alone, so that the session that built the work does not word its own review.
+- Set the verdict from `audit.md`, as the reviewing session wrote it.
 
 ## 5. You MUST NOT
 
-- You MUST NOT fix anything in this phase. Not code, not tests, not earlier documents. The one exception is `design.md`, which the steps above bring up to what was built.
-- You MUST NOT write "yes" for a row with missing evidence.
+- You MUST NOT audit the work yourself, or write or edit `audit.md`.
+- You MUST NOT add to, shorten or explain the instructions you hand over, or tell the reviewing session anything about how the work was built.
+- You MUST NOT change code, tests, or any document but `design.md` in this phase.
 - You MUST NOT set `pass` to finish the run. A failed audit escalates to a human, which is the correct outcome when something is not as claimed.
 - You MUST NOT edit `docs/features/<slug>/report.md`. It is rendered by lilcaddie.
 - You MUST NOT declare this phase finished. Only `loop_advance` decides that.
@@ -70,6 +48,7 @@ pass or fail, and the reason in one sentence.
 
 ## 6. STOP and ask the user when
 
+- `instructions_issue` refuses. Tell the user what it said; do not write the instructions yourself.
 - An earlier document is missing.
 - A row is "no". Set `audit_verdict` to `fail`, call `loop_advance`, and tell the user which criterion is not met and why.
 
@@ -86,6 +65,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - Every task line in `plan.md` is ticked.
 - `design.md` has the sections "What it does", "The parts", "How it flows", "What was built" with none empty, and still holds at least one Mermaid diagram.
 - The `audit_verdict` output is `pass`.
+- `docs/features/<slug>/audit.md` names the fingerprint of the instructions issued in this visit, the instructions' file is unedited, and the specification and the change are as they were when the instructions were issued.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

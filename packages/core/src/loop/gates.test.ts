@@ -64,6 +64,7 @@ function contextFor(
     fingerprint: () => null,
     changes: () => null,
     memories: () => [],
+    instructions: () => null,
     ...overrides,
   };
 }

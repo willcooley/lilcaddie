@@ -145,7 +145,7 @@ afterEach(async () => {
 });
 
 describe('the tool surface', () => {
-  it('offers twenty-eight tools, each with a description and a schema', async () => {
+  it('offers twenty-nine tools, each with a description and a schema', async () => {
     const {tools} = await client.listTools();
     expect(tools.map(tool => tool.name).sort()).toEqual([
       'app_context',
@@ -157,6 +157,7 @@ describe('the tool surface', () => {
       'files_reserve',
       'gate_check',
       'insights_report',
+      'instructions_issue',
       'ledger_query',
       'loop_advance',
       'loop_route',

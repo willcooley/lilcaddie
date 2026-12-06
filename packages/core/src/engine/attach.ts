@@ -22,7 +22,8 @@ export interface AttachedRun {
 
 const startedSchema = z.object({head: z.string().optional()});
 
-function startCommit(ctx: EngineContext, runId: RunId): string | null {
+/** The commit a run began at, as its start recorded it; null when it began outside git. */
+export function startCommit(ctx: EngineContext, runId: RunId): string | null {
   const started = ctx.store.db
     .select()
     .from(events)

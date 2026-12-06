@@ -1,9 +1,17 @@
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {childEnv, resolveProgram, sha256} from '@lilcaddie/shared';
+import {
+  characterCount,
+  childEnv,
+  isInside,
+  MAX_UTF8_BYTES_PER_CHARACTER,
+  resolveProgram,
+  sha256,
+} from '@lilcaddie/shared';
 
 import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
 import {filterOverrides} from './git_filters.js';
@@ -57,15 +65,50 @@ export function gitEnv(): NodeJS.ProcessEnv {
 
 const EXCLUDE_STATE = ':(exclude).lilcaddie/state';
 
+/** The names in git's NUL-separated output (`-z`), without the empty last one. */
+const splitZ = (listed: string): string[] =>
+  listed.split('\0').filter(file => file !== '');
+
 function git(root: string, args: readonly string[]): string | null {
   const runner = commandRunner();
   return runner === undefined ? gitHere(root, args) : gitOnRunner(runner, args);
+}
+
+type GitWithin =
+  {readonly tooLong: false; readonly out: string} | {readonly tooLong: true};
+
+/** What git said, or that it said more than `maxBytes`; null when it could not answer. */
+function gitWithin(
+  root: string,
+  args: readonly string[],
+  maxBytes: number
+): GitWithin | null {
+  const runner = commandRunner();
+  if (runner !== undefined) {
+    const out = gitOnRunner(runner, args);
+    // A runner gives no answer both when git fails and when what it said is
+    // too large to send, and does not say which. Either way there is no text,
+    // so the caller lists the files and the reviewer reads each difference,
+    // where a git failure shows; the reviewer is told that either may be why.
+    if (out === null) return {tooLong: true};
+    return Buffer.byteLength(out) > maxBytes
+      ? {tooLong: true}
+      : {tooLong: false, out};
+  }
+  if (!isGitQuestion(args)) return null;
+  const ran = runGit(root, args, maxBytes);
+  if (ran?.tooLong === true) return {tooLong: true};
+  return ran?.ok === true && ran.out !== null
+    ? {tooLong: false, out: ran.out}
+    : null;
 }
 
 interface GitRan {
   readonly ok: boolean;
   readonly out: string | null;
   readonly said: string | null;
+  /** git was stopped because it said more than it was allowed. */
+  readonly tooLong: boolean;
 }
 
 /**
@@ -73,7 +116,11 @@ interface GitRan {
  * options, filters overridden, no inherited `GIT_*`, a timeout, no shell.
  * Null when git cannot be run safely in `cwd`.
  */
-function runGit(cwd: string, args: readonly string[]): GitRan | null {
+function runGit(
+  cwd: string,
+  args: readonly string[],
+  maxBytes: number = GIT_MAX_BUFFER_BYTES
+): GitRan | null {
   const program = resolveProgram('git', cwd);
   if (program === null) return null;
   const filters = filterOverrides(cwd);
@@ -87,17 +134,22 @@ function runGit(cwd: string, args: readonly string[]): GitRan | null {
       cwd,
       encoding: 'utf8',
       timeout: GIT_TIMEOUT_MS,
-      maxBuffer: GIT_MAX_BUFFER_BYTES,
+      maxBuffer: Math.min(maxBytes, GIT_MAX_BUFFER_BYTES),
       windowsHide: true,
       env: gitEnv(),
     }
   );
   const out: unknown = result.stdout;
   const said: unknown = result.stderr;
+  const stopped: unknown = result.error;
   return {
     ok: result.status === 0,
     out: typeof out === 'string' ? out : null,
     said: typeof said === 'string' ? said : null,
+    tooLong:
+      stopped instanceof Error &&
+      'code' in stopped &&
+      stopped.code === 'ENOBUFS',
   };
 }
 
@@ -128,17 +180,11 @@ export function worktreeFingerprint(
     ...scope,
   ]);
   if (staged === null || unstaged === null || untracked === null) return null;
-  const untrackedHashes = untracked
-    .split('\0')
-    .filter(file => file !== '')
+  const untrackedHashes = splitZ(untracked)
     .sort()
-    .map(file => {
-      try {
-        return `${file}:${sha256(fs.readFileSync(path.join(root, file)))}`;
-      } catch {
-        return `${file}:unreadable`;
-      }
-    });
+    .map(
+      file => `${file}:${hashOfFile(path.join(root, file)) ?? 'unreadable'}`
+    );
   return sha256([staged, unstaged, ...untrackedHashes].join('\n')).slice(0, 16);
 }
 
@@ -149,11 +195,7 @@ function excludeLiteral(file: string): string {
 const ABSENT = 'absent';
 
 function contentHash(root: string, file: string): string {
-  try {
-    return sha256(fs.readFileSync(path.join(root, file)));
-  } catch {
-    return ABSENT;
-  }
+  return hashOfFile(path.join(root, file)) ?? ABSENT;
 }
 
 export interface WorktreeState {
@@ -211,8 +253,8 @@ export function changedSince(
       EXCLUDE_STATE,
     ]);
     if (committed === null) return null;
-    for (const file of committed.split('\0')) {
-      if (file !== '' && !Object.hasOwn(before.dirty, file)) changed.add(file);
+    for (const file of splitZ(committed)) {
+      if (!Object.hasOwn(before.dirty, file)) changed.add(file);
     }
   }
   for (const [file, hash] of Object.entries(now.dirty)) {
@@ -240,7 +282,7 @@ export function listWorktreeFiles(root: string): string[] | null {
     EXCLUDE_STATE,
   ]);
   if (listed === null) return null;
-  return [...new Set(listed.split('\0').filter(file => file !== ''))].sort();
+  return [...new Set(splitZ(listed))].sort();
 }
 
 export function changedWorktreeFiles(root: string): string[] | null {
@@ -255,11 +297,7 @@ export function changedWorktreeFiles(root: string): string[] | null {
   ]);
   const staged = git(root, ['diff', '--cached', '--name-only', '-z', ...scope]);
   if (unstaged === null || staged === null) return null;
-  return [
-    ...new Set(
-      `${unstaged}\0${staged}`.split('\0').filter(file => file !== '')
-    ),
-  ].sort();
+  return [...new Set(splitZ(`${unstaged}\0${staged}`))].sort();
 }
 
 export interface GitWorktree {
@@ -342,11 +380,443 @@ export function changedFromRef(
     ...paths,
   ]);
   if (differing === null || untracked === null) return null;
-  return [
-    ...new Set(
-      `${differing}\0${untracked}`.split('\0').filter(file => file !== '')
-    ),
+  return [...new Set(splitZ(`${differing}\0${untracked}`))].sort();
+}
+
+/** An untracked file larger than this is named in a change, not shown. */
+const MAX_UNTRACKED_SHOWN_BYTES = 1024 * 1024;
+const HASH_CHUNK_BYTES = 64 * 1024;
+
+interface ChangeFound {
+  readonly ok: true;
+  /** git's text of the change; null when it is longer than the most asked for. */
+  readonly text: string | null;
+  readonly files: readonly string[];
+  /** Tells one change from another, whether or not its text was kept. */
+  readonly digest: string;
+}
+
+interface ChangeFailed {
+  readonly ok: false;
+  readonly problem: string;
+}
+
+type Change = ChangeFound | ChangeFailed;
+
+/**
+ * The options git diff takes for settings a user may have changed, pinned so
+ * one change gives one text. `core.quotePath` and `diff.orderFile` are not
+ * pinned: the first needs `-c`, which a command runner is not given, and the
+ * second `-O`. A user who sets either changes the text of tracked files, and
+ * the digest with it, which asks for the instructions again; it never hides
+ * a change.
+ */
+const PINNED_DIFF_OPTIONS: readonly string[] = [
+  '--no-ext-diff',
+  '--no-textconv',
+  '--no-color',
+  '--full-index',
+  '--find-renames',
+  '--no-relative',
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
+  '--diff-algorithm=myers',
+  '--unified=3',
+  '--inter-hunk-context=0',
+  '--indent-heuristic',
+];
+
+const C_ESCAPES: Readonly<Record<number, string>> = {
+  7: '\\a',
+  8: '\\b',
+  9: '\\t',
+  10: '\\n',
+  11: '\\v',
+  12: '\\f',
+  13: '\\r',
+  34: '\\"',
+  92: '\\\\',
+};
+
+/**
+ * A path as git writes it in a difference: unchanged when plain, otherwise in
+ * double quotes with control characters, quotes, backslashes and bytes past
+ * ASCII escaped, so no name can break a line.
+ */
+export function quotedPath(name: string): string {
+  let quoted = false;
+  let out = '';
+  for (const byte of Buffer.from(name, 'utf8')) {
+    const escape = C_ESCAPES[byte];
+    if (escape !== undefined) {
+      out += escape;
+      quoted = true;
+    } else if (byte < 0x20 || byte >= 0x7f) {
+      out += `\\${byte.toString(8).padStart(3, '0')}`;
+      quoted = true;
+    } else {
+      out += String.fromCharCode(byte);
+    }
+  }
+  return quoted ? `"${out}"` : name;
+}
+
+/**
+ * The work since `commit`, as git's text of a difference: committed and
+ * uncommitted changes to tracked files, then each file git does not track yet,
+ * leaving out `exclude` (pathspecs), the files in `leaveOut` and lilcaddie's
+ * own state. Text is gathered only up to `maxChars`. Writes nothing.
+ */
+export function changeSince(
+  root: string,
+  commit: string,
+  exclude: readonly string[],
+  maxChars: number,
+  leaveOut: ReadonlySet<string> = new Set()
+): Change {
+  if (!COMMIT_NAME.test(commit)) {
+    return {ok: false, problem: `"${commit}" is not a commit.`};
+  }
+  const failed: Change = {
+    ok: false,
+    problem: `git could not compare the work with commit ${commit}.`,
+  };
+  const scope = ['--', '.', EXCLUDE_STATE, ...exclude.map(excludeLiteral)];
+  // Counted as the text is made, renames found; a renamed file is listed
+  // under both its paths.
+  const counted = git(root, [
+    'diff',
+    ...PINNED_DIFF_OPTIONS,
+    '--numstat',
+    '-z',
+    commit,
+    ...scope,
+  ]);
+  const untrackedListed = git(root, [
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '-z',
+    ...scope,
+  ]);
+  if (counted === null || untrackedListed === null) return failed;
+  const counts = numstatOf(counted);
+  const isLeft = (count: LineCount): boolean =>
+    count.files.some(file => leaveOut.has(file));
+  const left = counts.filter(isLeft);
+  const shown = counts.filter(count => !isLeft(count));
+  const added = splitZ(untrackedListed)
+    .filter(file => !leaveOut.has(file))
+    .sort();
+  const files = [
+    ...new Set([...shown.flatMap(count => count.files), ...added]),
   ].sort();
+  const budget = new HashBudget();
+  // Each changed line is at least two characters of text, so a change
+  // whose lines alone pass the limit is never loaded.
+  const leastLength = 2 * shown.reduce((sum, count) => sum + count.lines, 0);
+  let tracked: string | null = null;
+  if (leastLength <= maxChars) {
+    // A character is at most four bytes of UTF-8, so git is stopped once it
+    // has said more than can fit.
+    const said = gitWithin(
+      root,
+      [
+        'diff',
+        ...PINNED_DIFF_OPTIONS,
+        commit,
+        ...scope,
+        ...left.flatMap(count => count.files.map(excludeLiteral)),
+      ],
+      MAX_UTF8_BYTES_PER_CHARACTER * maxChars
+    );
+    if (said === null) return failed;
+    tracked = said.tooLong ? null : said.out;
+  }
+  const hashes =
+    tracked === null
+      ? shown.map(
+          count =>
+            `${count.files.join('\0')}\0${count.lines}\0${count.files.map(file => markOfFile(root, file, budget)).join('\0')}`
+        )
+      : [sha256(tracked)];
+  // Counted in characters, as the specification is.
+  let length = tracked === null ? 0 : characterCount(tracked);
+  let kept: string[] | null =
+    tracked === null || length > maxChars ? null : [tracked];
+  for (const file of added) {
+    const entry = addedFile(root, file, budget, kept !== null);
+    hashes.push(`${file}\0${entry.hash}`);
+    if (kept === null) continue;
+    length += characterCount(entry.text);
+    if (length > maxChars) {
+      kept = null;
+    } else {
+      kept.push(entry.text);
+    }
+  }
+  return {
+    ok: true,
+    text: kept === null ? null : kept.join(''),
+    files,
+    digest: sha256(hashes.join('\n')),
+  };
+}
+
+interface LineCount {
+  /** The file's path, or a renamed file's old and new paths. */
+  readonly files: readonly string[];
+  /** Lines added and removed; none for a binary file. */
+  readonly lines: number;
+}
+
+/**
+ * The files and line counts in the output of `git diff --numstat -z`. A
+ * renamed file is `added\tremoved\t` with its two paths in the next fields.
+ */
+function numstatOf(listed: string): LineCount[] {
+  const fields = splitZ(listed);
+  const counts: LineCount[] = [];
+  for (let at = 0; at < fields.length; at += 1) {
+    const found = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(fields[at] ?? '');
+    if (found === null) continue;
+    const [, plus = '-', minus = '-', file = ''] = found;
+    const lines =
+      (plus === '-' ? 0 : Number(plus)) + (minus === '-' ? 0 : Number(minus));
+    if (file !== '') {
+      counts.push({files: [file], lines});
+      continue;
+    }
+    const from = fields[at + 1];
+    const to = fields[at + 2];
+    if (from === undefined || to === undefined) break;
+    counts.push({files: [from, to], lines});
+    at += 2;
+  }
+  return counts;
+}
+
+/** At most this many files, and bytes, are read to tell one change from another. */
+const MAX_FILES_HASHED = 2_000;
+const MAX_BYTES_HASHED = 16 * 1024 * 1024;
+/** At most this many files are looked at on disk at all; the rest are named only. */
+const MAX_FILES_LOOKED_AT = 4_000;
+const NOT_LOOKED_AT = 'not looked at';
+
+/** How much more may be looked at and read to tell one change from another. */
+class HashBudget {
+  private files = MAX_FILES_HASHED;
+  private bytes = MAX_BYTES_HASHED;
+  private looks = MAX_FILES_LOOKED_AT;
+
+  /** Takes one look at a file on disk from the budget; false when none is left. */
+  look(): boolean {
+    if (this.looks === 0) return false;
+    this.looks -= 1;
+    return true;
+  }
+
+  /** Takes a file of `size` bytes from the budget; false when it does not fit. */
+  take(size: number): boolean {
+    if (this.files === 0 || size > this.bytes) return false;
+    this.files -= 1;
+    this.bytes -= size;
+    return true;
+  }
+}
+
+/** What is found at a path in the work, decided once for every use. */
+type FileFound =
+  | {readonly kind: 'gone' | 'unreadable link' | 'special' | 'outside'}
+  | {readonly kind: 'link'; readonly target: string}
+  | {
+      readonly kind: 'regular';
+      readonly absolute: string;
+      readonly stat: fs.Stats;
+    };
+
+/**
+ * What is at `file`, looked at with `lstat`: a link is never followed, and a
+ * file reached through a link out of the repository is never to be read.
+ */
+function fileFound(root: string, file: string): FileFound {
+  const absolute = path.join(root, file);
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(absolute);
+  } catch {
+    return {kind: 'gone'};
+  }
+  if (stat.isSymbolicLink()) {
+    try {
+      return {kind: 'link', target: fs.readlinkSync(absolute)};
+    } catch {
+      return {kind: 'unreadable link'};
+    }
+  }
+  if (!stat.isFile()) return {kind: 'special'};
+  if (!isInside(root, absolute)) return {kind: 'outside'};
+  return {kind: 'regular', absolute, stat};
+}
+
+/**
+ * What a file holds, for telling one change from another: its hash while
+ * the budget lasts, otherwise its size and the time it was last written.
+ */
+function markOf(found: FileFound, budget: HashBudget): string {
+  if (found.kind === 'link') return `link\0${found.target}`;
+  if (found.kind !== 'regular') return found.kind;
+  const {size, mtimeMs} = found.stat;
+  if (size <= MAX_UNTRACKED_SHOWN_BYTES && budget.take(size)) {
+    return regularMark(found.stat, hashOfFile(found.absolute) ?? 'unreadable');
+  }
+  return regularMark(found.stat, `stat\0${size}\0${mtimeMs}`);
+}
+
+/** The one form of a regular file's mark: its mode, then what it holds. */
+function regularMark(stat: fs.Stats, held: string): string {
+  return `${gitMode(stat)}\0${held}`;
+}
+
+/** The mode git records for a regular file: executable or not. */
+function gitMode(stat: fs.Stats): '100755' | '100644' {
+  return (stat.mode & 0o111) === 0 ? '100644' : '100755';
+}
+
+function markOfFile(root: string, file: string, budget: HashBudget): string {
+  if (!budget.look()) return NOT_LOOKED_AT;
+  return markOf(fileFound(root, file), budget);
+}
+
+/** The SHA-256 of a file, read a piece at a time; null when it cannot be read. */
+function hashOfFile(absolute: string): string | null {
+  let descriptor: number | null = null;
+  try {
+    descriptor = fs.openSync(absolute, 'r');
+    const hash = createHash('sha256');
+    const chunk = Buffer.alloc(HASH_CHUNK_BYTES);
+    for (;;) {
+      const read = fs.readSync(descriptor, chunk, 0, chunk.length, null);
+      if (read === 0) break;
+      hash.update(chunk.subarray(0, read));
+    }
+    return hash.digest('hex');
+  } catch {
+    return null;
+  } finally {
+    if (descriptor !== null) fs.closeSync(descriptor);
+  }
+}
+
+/** Why a new file is named and not shown, for each kind that is not read. */
+const NOT_SHOWN: Readonly<
+  Record<'gone' | 'unreadable link' | 'special' | 'outside', string>
+> = {
+  gone: 'unreadable',
+  'unreadable link': 'a link that cannot be read',
+  special: 'not a regular file, not shown',
+  outside: 'through a link out of the repository, not shown',
+};
+
+interface AddedFile {
+  /** The text of the new file's difference, as git writes it less its index line. */
+  readonly text: string;
+  /** What it holds and its mode, for telling one change from another. */
+  readonly hash: string;
+}
+
+/**
+ * The text git gives for a new file, made here so the index is never touched,
+ * less the `index` line, whose abbreviated hash depends on the repository.
+ * A link is shown as the path it points to, as git shows it; a file reached
+ * through a link out of the repository, or one that is not a regular file, is
+ * named and never read. With `withText` false, only what it holds is marked.
+ */
+function addedFile(
+  root: string,
+  file: string,
+  budget: HashBudget,
+  withText: boolean
+): AddedFile {
+  const name = quotedPath(file);
+  const header = (mode: string): string =>
+    `diff --git ${quotedPath(`a/${file}`)} ${quotedPath(`b/${file}`)}\nnew file${mode}\n`;
+  // Past the most files looked at, a file is named and never touched.
+  if (!budget.look()) {
+    return {
+      text: withText
+        ? `${header('')}File ${name} added, ${NOT_LOOKED_AT}: past the most files lilcaddie looks at\n`
+        : '',
+      hash: NOT_LOOKED_AT,
+    };
+  }
+  const found = fileFound(root, file);
+  if (!withText) return {text: '', hash: markOf(found, budget)};
+  const named = (why: string, mode = ''): AddedFile => ({
+    text: `${header(mode)}File ${name} added, ${why}\n`,
+    hash: markOf(found, budget),
+  });
+  if (found.kind === 'link') {
+    return {
+      text: `${header(' mode 120000')}--- /dev/null\n+++ ${quotedPath(`b/${file}`)}\n@@ -0,0 +1 @@\n+${quotedPath(found.target)}\n\\ No newline at end of file\n`,
+      hash: markOf(found, budget),
+    };
+  }
+  if (found.kind !== 'regular') return named(NOT_SHOWN[found.kind]);
+  const {absolute, stat} = found;
+  const mode = ` mode ${gitMode(stat)}`;
+  if (stat.size > MAX_UNTRACKED_SHOWN_BYTES) {
+    return named(`${stat.size} bytes, too large to show`, mode);
+  }
+  // Past the budget a file is named, not read: binary files are not held to the
+  // limit on the text, so this is what bounds how much is read.
+  if (!budget.take(stat.size)) {
+    return named(
+      `${stat.size} bytes, not read: past the most lilcaddie reads`,
+      mode
+    );
+  }
+  let content: Buffer;
+  try {
+    content = fs.readFileSync(absolute);
+  } catch {
+    return named('unreadable', mode);
+  }
+  const hash = regularMark(stat, sha256(content));
+  if (content.length === 0) return {text: header(mode), hash};
+  const body = content.includes(0) ? null : utf8Text(content);
+  if (body === null) {
+    return {text: `${header(mode)}Binary file ${name} added\n`, hash};
+  }
+  const ends = body.endsWith('\n');
+  const lines = (ends ? body.slice(0, -1) : body).split('\n');
+  const range = lines.length === 1 ? '1' : `1,${lines.length}`;
+  return {
+    text: [
+      `${header(mode)}--- /dev/null\n+++ ${quotedPath(`b/${file}`)}\n@@ -0,0 +${range} @@\n`,
+      ...lines.map(line => `+${line}\n`),
+      ends ? '' : '\\ No newline at end of file\n',
+    ].join(''),
+    hash,
+  };
+}
+
+const STRICT_UTF8 = new TextDecoder('utf-8', {
+  fatal: true,
+  ignoreBOM: true,
+});
+
+/**
+ * The bytes as text, or null when they are not valid UTF-8: decoding them
+ * anyway would put replacement characters in place of bytes the reviewer
+ * never sees, so such a file is named as binary instead.
+ */
+function utf8Text(bytes: Buffer): string | null {
+  try {
+    return STRICT_UTF8.decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
 const MAX_GIT_SAID_CHARS = 300;
@@ -448,9 +918,7 @@ export function changedOnBranch(
     '--',
     ...paths,
   ]);
-  return differing === null
-    ? null
-    : differing.split('\0').filter(file => file !== '');
+  return differing === null ? null : splitZ(differing);
 }
 
 export type ScratchWorktree =
