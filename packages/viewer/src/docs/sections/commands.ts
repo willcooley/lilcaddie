@@ -813,7 +813,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`NO_COLOR` / `FORCE_COLOR`',
-          'Turn the colour of the command line off, or on where it would be off',
+          'Turn the colour of the command line off, or on where it would be off. `TERM=dumb` and `--no-color` on any command also turn it off',
         ],
         [
           '`LILCADDIE_SANDBOX`',

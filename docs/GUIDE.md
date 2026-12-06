@@ -3660,7 +3660,7 @@ lilcaddie check --json
 | `LILCADDIE_USER_HOME`      | Use this directory as your home: where `lilcaddie install` finds each harness's own settings                                                        |
 | `LILCADDIE_APPLICATIONS`   | Keep your list of applications (the repositories `lilcaddie view` shows together) in this file instead of `~/.lilcaddie/applications.json`          |
 | `LILCADDIE_AGENT`          | The agent name a session sends and listens as, e.g. `claude:reviewer`, instead of its harness's name                                                |
-| `NO_COLOR` / `FORCE_COLOR` | Turn the colour of the command line off, or on where it would be off                                                                                |
+| `NO_COLOR` / `FORCE_COLOR` | Turn the colour of the command line off, or on where it would be off. `TERM=dumb` and `--no-color` on any command also turn it off                  |
 | `LILCADDIE_SANDBOX`        | Set to `1` inside the sandbox image. Setting it yourself makes nothing a sandbox: lilcaddie also looks for a file only the image has                |
 
 ## Extending lilcaddie
