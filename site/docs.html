@@ -173,7 +173,7 @@ footer p { max-width: 46rem; margin: 0; }
 <div id="search-box" hidden>
 <label class="search">
 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.25" /><path d="m12 12 4 4" /></svg>
-<input id="search" type="search" placeholder="Search 119 topics" aria-label="Search the documentation" autocomplete="off" />
+<input id="search" type="search" placeholder="Search 120 topics" aria-label="Search the documentation" autocomplete="off" />
 </label>
 <p class="search-count" id="search-count" role="status"></p>
 </div>
@@ -184,7 +184,7 @@ footer p { max-width: 46rem; margin: 0; }
 <summary>Contents</summary>
 <nav aria-label="Contents">
 <ol>
-<li><a href="#setup">Setup</a><ul><li><a href="#setup-requirements">What you need</a></li><li><a href="#setup-build">Get lilcaddie and build it</a></li><li><a href="#setup-path">Run it by name</a></li><li><a href="#setup-repository">Set up a repository</a></li><li><a href="#setup-check">Check it works</a></li><li><a href="#setup-onboard">Tell the agent what the application is</a></li><li><a href="#setup-dashboard">Open the dashboard</a></li><li><a href="#setup-upgrade">After upgrading lilcaddie</a></li><li><a href="#setup-sandbox">Keep the record in the sandbox (optional)</a></li><li><a href="#setup-remove">Take it out again</a></li></ul></li>
+<li><a href="#setup">Setup</a><ul><li><a href="#setup-requirements">What you need</a></li><li><a href="#setup-install">Install lilcaddie</a></li><li><a href="#setup-build">Or build it from a clone</a></li><li><a href="#setup-path">Install it for yourself</a></li><li><a href="#setup-repository">Set up a repository</a></li><li><a href="#setup-check">Check it works</a></li><li><a href="#setup-onboard">Tell the agent what the application is</a></li><li><a href="#setup-dashboard">Open the dashboard</a></li><li><a href="#setup-upgrade">After upgrading lilcaddie</a></li><li><a href="#setup-sandbox">Keep the record in the sandbox (optional)</a></li><li><a href="#setup-remove">Take it out again</a></li></ul></li>
 <li><a href="#use">How to use it</a><ul><li><a href="#use-idea">The idea in one minute</a></li><li><a href="#use-first-loop">Your first loop, by hand</a></li><li><a href="#use-agent">Working with an agent</a></li><li><a href="#use-flows">Pick a ready-made flow</a></li><li><a href="#use-waiting">When a run waits on you</a></li><li><a href="#use-dashboard">Reading the dashboard</a></li><li><a href="#use-finished">When a run ends</a></li></ul></li>
 <li><a href="#terms">Terminology</a><ul><li><a href="#terms-dashboard">The words the dashboard uses</a></li><li><a href="#terms-engine">The engine’s words</a></li><li><a href="#terms-around">What is around the engine</a></li><li><a href="#terms-states">How a run stands</a></li><li><a href="#terms-gates">How a gate comes out</a></li><li><a href="#terms-decisions">How a decision is settled</a></li><li><a href="#terms-files">Where things live</a></li></ul></li>
 <li><a href="#commands">Commands</a><ul><li><a href="#commands-start">The seven to know first</a></li><li><a href="#commands-setup">Install, set up, keep working</a></li><li><a href="#commands-flows">Flows</a></li><li><a href="#commands-definitions">Definitions, and where things stand</a></li><li><a href="#commands-run">Run a loop</a></li><li><a href="#commands-human">What only a person decides</a></li><li><a href="#commands-record">Record what happened</a></li><li><a href="#commands-code">Know the code</a></li><li><a href="#commands-watch">Watch the work, and let agents talk</a></li><li><a href="#commands-audit">Check the record</a></li><li><a href="#commands-wiring">Wire a harness in</a></li><li><a href="#commands-sandbox">The sandbox</a></li><li><a href="#commands-harness">Commands in your harness</a></li><li><a href="#commands-tools">The agent’s tools</a></li><li><a href="#commands-environment">Environment variables</a></li></ul></li>
@@ -198,15 +198,20 @@ footer p { max-width: 46rem; margin: 0; }
 <div class="guide">
 <section class="doc-section" id="setup">
 <h2>Setup</h2>
-<p class="lead">From nothing to a repository an agent can work in: build lilcaddie once, set each repository up with one command, and check it.</p>
+<p class="lead">From nothing to a repository an agent can work in: install lilcaddie once, set each repository up with one command, and check it.</p>
 <article class="topic" id="setup-requirements">
 <h3><a href="#setup-requirements">What you need</a></h3>
-<div class="table"><table><thead><tr><th scope="col">Thing</th><th scope="col">Why</th></tr></thead><tbody><tr><td data-label="Thing"><strong>Node 22.18 or newer</strong></td><td data-label="Why">lilcaddie is a Node program, and its launchers, hooks and MCP server start <code>node</code> from your <code>PATH</code> in whichever repository you are working in. No C++ toolchain is needed: the SQLite driver ships prebuilt binaries</td></tr><tr><td data-label="Thing"><strong>pnpm 10</strong></td><td data-label="Why">Builds lilcaddie from its clone</td></tr><tr><td data-label="Thing"><strong>mise</strong> (optional)</td><td data-label="Why">Instead of pnpm: installs it and builds, with <code>mise run setup</code></td></tr><tr><td data-label="Thing"><strong>git</strong></td><td data-label="Why">To clone lilcaddie. Some checks also need the repository you work in to be a git repository</td></tr><tr><td data-label="Thing"><strong>An agent harness</strong></td><td data-label="Why">Claude Code, Codex CLI, Gemini CLI, OpenCode or Copilot CLI. The harness still runs the model; lilcaddie plugs into it</td></tr><tr><td data-label="Thing"><strong>Docker</strong> (optional)</td><td data-label="Why">Only for the sandbox, which keeps lilcaddie’s record where the agent has no file path to it</td></tr></tbody></table></div>
-<p class="note"><span class="note-mark">Note</span> lilcaddie is early and not published as a package: you run it from a clone. It has been tested on Windows 11 only, and of the four harnesses only Claude Code has been tried. See <a href="#faq-platforms">what is built and tested</a>.</p>
+<div class="table"><table><thead><tr><th scope="col">Thing</th><th scope="col">Why</th></tr></thead><tbody><tr><td data-label="Thing"><strong>Node 22.18 or newer</strong></td><td data-label="Why">lilcaddie is a Node program, and its launchers, hooks and MCP server start <code>node</code> from your <code>PATH</code> in whichever repository you are working in. No C++ toolchain is needed: the SQLite driver ships prebuilt binaries</td></tr><tr><td data-label="Thing"><strong>npm</strong></td><td data-label="Why">Comes with Node. Installs lilcaddie from the npm registry</td></tr><tr><td data-label="Thing"><strong>git</strong></td><td data-label="Why">Some checks need the repository you work in to be a git repository</td></tr><tr><td data-label="Thing"><strong>An agent harness</strong></td><td data-label="Why">Claude Code, Codex CLI, Gemini CLI, OpenCode or Copilot CLI. The harness still runs the model; lilcaddie plugs into it</td></tr><tr><td data-label="Thing"><strong>Docker</strong> (optional)</td><td data-label="Why">Only for the sandbox, which keeps lilcaddie’s record where the agent has no file path to it</td></tr></tbody></table></div>
+<p class="note"><span class="note-mark">Note</span> lilcaddie is early. It is published on npm as <code>lilcaddie</code>, and has been tested on Windows 11 only; of the harnesses only Claude Code has been tried. See <a href="#faq-platforms">what is built and tested</a>.</p>
+</article>
+<article class="topic" id="setup-install">
+<h3><a href="#setup-install">Install lilcaddie</a></h3>
+<figure class="code"><pre tabindex="0"><code data-language="sh">npm install -g lilcaddie</code></pre></figure>
+<p>That puts two commands on your <code>PATH</code>: <code>lilcaddie</code>, for you, and <code>lilcaddie-mcp</code>, the MCP server a harness starts. Then <a href="#setup-path">install it for yourself</a>, once, so every harness on the machine is served.</p>
 </article>
 <article class="topic" id="setup-build">
-<h3><a href="#setup-build">Get lilcaddie and build it</a></h3>
-<p>With <a href="https://mise.jdx.dev" rel="noopener">mise</a> installed, one command builds the clone: it installs pnpm, and a Node for the build, for that folder only, then installs the dependencies, builds, and runs <code>lilcaddie demo</code> to check the result. It runs what <code>mise.toml</code> says without asking first.</p>
+<h3><a href="#setup-build">Or build it from a clone</a></h3>
+<p>To work on lilcaddie, or to run a version that is not published, build a clone instead. With <a href="https://mise.jdx.dev" rel="noopener">mise</a> installed, one command builds it: it installs pnpm, and a Node for the build, for that folder only, then installs the dependencies, builds, and runs <code>lilcaddie demo</code> to check the result. It runs what <code>mise.toml</code> says without asking first.</p>
 <figure class="code"><pre tabindex="0"><code data-language="sh">git clone https://github.com/willcooley/lilcaddie.git
 cd lilcaddie
 mise run setup</code></pre></figure>
@@ -217,12 +222,14 @@ pnpm build</code></pre></figure>
 <div class="table"><table><thead><tr><th scope="col">Program</th><th scope="col">Path in the clone</th><th scope="col">For</th></tr></thead><tbody><tr><td data-label="Program"><code>lilcaddie</code></td><td data-label="Path in the clone"><code>apps/cli/dist/lilcaddie.js</code></td><td data-label="For">You, in a terminal</td></tr><tr><td data-label="Program"><code>lilcaddie-mcp</code></td><td data-label="Path in the clone"><code>apps/mcp/dist/bin.js</code></td><td data-label="For">An agent harness, over MCP</td></tr></tbody></table></div>
 </article>
 <article class="topic" id="setup-path">
-<h3><a href="#setup-path">Run it by name</a></h3>
-<p>Nothing is put on your <code>PATH</code> by building. There are two ways to be able to type <code>lilcaddie</code>.</p>
-<p><strong>Install it for yourself.</strong> This writes launchers named <code>lilcaddie</code> and <code>lilcaddie-mcp</code> to <code>~/.lilcaddie/bin</code>, copies lilcaddie’s own commands and skill into each harness’s folders in your home directory, and adds the MCP server and hooks to each harness’s own settings, so every repository on the machine is served. With <code>--add-to-path</code> it also puts <code>~/.lilcaddie/bin</code> on your own <code>PATH</code> (the registry on Windows, your shell’s profile elsewhere), for terminals opened from then on; <code>lilcaddie uninstall</code> takes that out again.</p>
+<h3><a href="#setup-path">Install it for yourself</a></h3>
+<p>Once, for every repository on the machine:</p>
+<figure class="code"><pre tabindex="0"><code data-language="sh">lilcaddie install --dry-run   # says what it would do
+lilcaddie install</code></pre></figure>
+<p>From a clone, building puts nothing on your <code>PATH</code>, so run the clone’s build instead, and add <code>--add-to-path</code> to be able to type <code>lilcaddie</code>. This writes launchers named <code>lilcaddie</code> and <code>lilcaddie-mcp</code> to <code>~/.lilcaddie/bin</code>, copies lilcaddie’s own commands and skill into each harness’s folders in your home directory, and adds the MCP server and hooks to each harness’s own settings, so every repository on the machine is served. With <code>--add-to-path</code> it also puts <code>~/.lilcaddie/bin</code> on your own <code>PATH</code> (the registry on Windows, your shell’s profile elsewhere), for terminals opened from then on; <code>lilcaddie uninstall</code> takes that out again.</p>
 <figure class="code"><pre tabindex="0"><code data-language="sh">node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --dry-run   # says what it would do
 node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --add-to-path</code></pre></figure>
-<p><strong>Or give it a short name in your shell</strong>, and install nothing:</p>
+<p><strong>Or, from a clone, give it a short name in your shell</strong>, and install nothing:</p>
 <figure class="code"><figcaption>bash / zsh</figcaption><pre tabindex="0"><code data-language="sh">alias lilcaddie='node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js'</code></pre></figure>
 <figure class="code"><figcaption>PowerShell</figcaption><pre tabindex="0"><code data-language="powershell">function lilcaddie { node &quot;C:\path\to\lilcaddie\apps\cli\dist\lilcaddie.js&quot; @args }</code></pre></figure>
 <p>Check it:</p>
@@ -265,7 +272,9 @@ lilcaddie view --forget &lt;path to a repository&gt;   # its record is untouched
 </article>
 <article class="topic" id="setup-upgrade">
 <h3><a href="#setup-upgrade">After upgrading lilcaddie</a></h3>
-<p>Close your harness sessions and the viewer first: they run from lilcaddie’s clone. Then, in that clone, one command takes the newest version: it pulls, installs what changed and builds again. The launchers <code>lilcaddie install</code> wrote run the build in that clone, so <code>lilcaddie</code> is the new version as soon as it has built.</p>
+<p>Close your harness sessions and the viewer first: they run the installed package, and on Windows a running copy holds its files. Then take the newest version:</p>
+<figure class="code"><pre tabindex="0"><code data-language="sh">npm install -g lilcaddie@latest</code></pre></figure>
+<p>From a clone, one command in the clone pulls, installs what changed and builds again; the launchers <code>lilcaddie install</code> wrote run that build, so <code>lilcaddie</code> is the new version as soon as it has built:</p>
 <figure class="code"><pre tabindex="0"><code data-language="sh">mise run update   # without mise: git pull, pnpm install, pnpm build</code></pre></figure>
 <p>Then, in each repository you set up:</p>
 <figure class="code"><pre tabindex="0"><code data-language="sh">lilcaddie update</code></pre></figure>
@@ -1308,7 +1317,7 @@ lilcaddie sandbox run --network allow -- claude   # reach the model’s hosts an
 </article>
 <article class="topic" id="faq-platforms">
 <h3><a href="#faq-platforms">Which harnesses and systems does it work with?</a></h3>
-<div class="table"><table><thead><tr><th scope="col">Thing</th><th scope="col">State</th></tr></thead><tbody><tr><td data-label="Thing">Claude Code</td><td data-label="State">MCP tools driven by a model; every hook has run, in short sessions</td></tr><tr><td data-label="Thing">Codex CLI, Gemini CLI, OpenCode, Copilot CLI</td><td data-label="State">Built from each vendor’s documentation; <strong>not tried</strong> in those harnesses</td></tr><tr><td data-label="Thing">Windows 11</td><td data-label="State">Where everything has been tested</td></tr><tr><td data-label="Thing">macOS, Linux</td><td data-label="State">The test suite runs on Linux in CI. <strong>Nobody has used it there</strong>: no harness, no sandbox, and macOS not at all</td></tr><tr><td data-label="Thing">The sandbox</td><td data-label="State">lilcaddie’s server and record in it have been used by Claude Code, and Claude Code has worked inside it; <strong>no other harness has</strong></td></tr><tr><td data-label="Thing">The driver (<code>lilcaddie run</code>)</td><td data-label="State">Built, for the sandbox only. It has driven Claude Code through two small loops in a real container; <strong>no other harness has been driven by it</strong></td></tr><tr><td data-label="Thing">Published packages</td><td data-label="State">None. You run lilcaddie from a clone</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th scope="col">Thing</th><th scope="col">State</th></tr></thead><tbody><tr><td data-label="Thing">Claude Code</td><td data-label="State">MCP tools driven by a model; every hook has run, in short sessions</td></tr><tr><td data-label="Thing">Codex CLI, Gemini CLI, OpenCode, Copilot CLI</td><td data-label="State">Built from each vendor’s documentation; <strong>not tried</strong> in those harnesses</td></tr><tr><td data-label="Thing">Windows 11</td><td data-label="State">Where everything has been tested</td></tr><tr><td data-label="Thing">macOS, Linux</td><td data-label="State">The test suite runs on Linux in CI. <strong>Nobody has used it there</strong>: no harness, no sandbox, and macOS not at all</td></tr><tr><td data-label="Thing">The sandbox</td><td data-label="State">lilcaddie’s server and record in it have been used by Claude Code, and Claude Code has worked inside it; <strong>no other harness has</strong></td></tr><tr><td data-label="Thing">The driver (<code>lilcaddie run</code>)</td><td data-label="State">Built, for the sandbox only. It has driven Claude Code through two small loops in a real container; <strong>no other harness has been driven by it</strong></td></tr><tr><td data-label="Thing">Published packages</td><td data-label="State">On npm: the CLI as <code>lilcaddie</code>, from 0.1.0, and the MCP server on its own as <code>@lilcaddie/mcp</code>, from 0.1.1</td></tr></tbody></table></div>
 </article>
 <article class="topic" id="faq-data">
 <h3><a href="#faq-data">Where is my data kept, and does anything leave my machine?</a></h3>
@@ -1354,7 +1363,7 @@ lilcaddie abort     # or end it</code></pre></figure>
 </article>
 <article class="topic" id="faq-not-found">
 <h3><a href="#faq-not-found"><code>lilcaddie</code> is not recognised as a command.</a></h3>
-<p>Building does not put it on your <code>PATH</code>. Run <code>node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --add-to-path</code>, which writes launchers to <code>~/.lilcaddie/bin</code> and puts that folder on your own <code>PATH</code>, then open a new terminal; or define a shell alias. See <a href="#setup-path">Run it by name</a>.</p>
+<p>Install it with <code>npm install -g lilcaddie</code>, which puts it on your <code>PATH</code>, and open a new terminal. From a clone, building does not put it there: run <code>node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js install --add-to-path</code>, which writes launchers to <code>~/.lilcaddie/bin</code> and puts that folder on your own <code>PATH</code>, or define a shell alias. See <a href="#setup-path">Install it for yourself</a>.</p>
 </article>
 <article class="topic" id="faq-hooks">
 <h3><a href="#faq-hooks">Do I need the hooks?</a></h3>
@@ -1408,7 +1417,7 @@ lilcaddie &lt;command&gt; --help        # one command’s usage</code></pre></fi
 </main>
 <footer>
 <div class="wrap">
-<p>lilcaddie is the control plane for coding agents, released under the MIT License: open source, and free to use, change, share and sell. Early; run from a clone.</p>
+<p>lilcaddie is the control plane for coding agents, released under the MIT License: open source, and free to use, change, share and sell. Early; on npm as <code>lilcaddie</code>.</p>
 </div>
 </footer>
 <script>

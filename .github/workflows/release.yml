@@ -1,14 +1,16 @@
 name: release
 
-# Publishes the `lilcaddie` package (apps/cli) to npm.
+# Publishes two packages to npm at one version: `lilcaddie` (apps/cli), the
+# command line, and `@lilcaddie/mcp` (apps/mcp), the MCP server on its own.
 #
-# To release: set the version in apps/cli/package.json, bring it to main
+# To release: set the same version in apps/cli/package.json,
+# apps/mcp/package.json and SERVER_VERSION in apps/mcp/src/server.ts, bring it to main
 # through develop as usual, then push a branch named release/v<version> cut
 # from main. This workflow refuses a branch whose name does not match the
-# version, or whose commit is not on main.
+# version, whose packages disagree on it, or whose commit is not on main.
 #
 # No npm token is stored. npm trusts this workflow by name (trusted
-# publishing, OIDC): on npmjs.com, under the package's settings, the trusted
+# publishing, OIDC): on npmjs.com, under each package's settings, the trusted
 # publisher is this repository and the file name `release.yml`. Renaming this
 # file breaks that until the publisher is set again.
 
@@ -25,7 +27,7 @@ concurrency:
 
 jobs:
   publish:
-    name: publish lilcaddie to npm
+    name: publish lilcaddie and @lilcaddie/mcp to npm
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -42,6 +44,15 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: |
           version="$(node -p "require('./apps/cli/package.json').version")"
+          mcp="$(node -p "require('./apps/mcp/package.json').version")"
+          if [ "$mcp" != "$version" ]; then
+            echo "::error::apps/cli is at version $version but apps/mcp is at $mcp. Set both to the version being released."
+            exit 1
+          fi
+          if ! grep -q "SERVER_VERSION = '$version'" apps/mcp/src/server.ts; then
+            echo "::error::SERVER_VERSION in apps/mcp/src/server.ts is not '$version'. Set it to the version being released."
+            exit 1
+          fi
           if [ "$BRANCH" != "release/v$version" ]; then
             echo "::error::apps/cli/package.json is at version $version, so the branch must be release/v$version. This one is $BRANCH."
             exit 1
@@ -67,7 +78,10 @@ jobs:
       # versions; npm sends it, because npm is what speaks to the registry
       # with the job's identity.
       - name: Pack
-        working-directory: apps/cli
-        run: pnpm pack --pack-destination "$RUNNER_TEMP/release"
+        run: |
+          pnpm --filter lilcaddie pack --pack-destination "$RUNNER_TEMP/release"
+          pnpm --filter @lilcaddie/mcp pack --pack-destination "$RUNNER_TEMP/release"
       - name: Publish
-        run: npm publish "$RUNNER_TEMP"/release/lilcaddie-*.tgz --access public
+        run: |
+          npm publish "$RUNNER_TEMP"/release/lilcaddie-mcp-*.tgz --access public
+          npm publish "$RUNNER_TEMP"/release/lilcaddie-[0-9]*.tgz --access public

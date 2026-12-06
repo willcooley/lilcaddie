@@ -37,7 +37,7 @@ The loop is data, and lilcaddie enforces it:
 - **Deterministic artifacts.** Reports rendered from the ledger: the same
   records give the same bytes, and an edited report fails its gate.
 
-> **Early, and not published.** You run it from a clone. The engine, the MCP
+> **Early.** It is on npm as `lilcaddie`. The engine, the MCP
 > server, the CLI and the hook adapters are built and tested, and a model has
 > driven a loop through the MCP tools in Claude Code. Every hook has run in
 > Claude Code, in two short sessions; the other three harnesses are untested. See
@@ -468,7 +468,22 @@ Requires **Node 22.18 or newer** on your `PATH`: lilcaddie's launchers, hooks
 and MCP server start `node` from whichever repository you are working in. No
 C++ toolchain is needed: the SQLite driver ships prebuilt binaries.
 
-With [mise](https://mise.jdx.dev) installed, one command builds a clone:
+Install it from npm, then install it for yourself:
+
+```sh
+npm install -g lilcaddie
+lilcaddie install
+```
+
+The first line puts two commands on your `PATH`: `lilcaddie`, for you, and
+`lilcaddie-mcp`, the MCP server a harness starts. The second is
+[Installing it for yourself](#installing-it-for-yourself), below.
+
+### From a clone
+
+To work on lilcaddie, or to run a version that is not published, build a
+clone instead. With [mise](https://mise.jdx.dev) installed, one command builds
+it:
 
 ```sh
 git clone https://github.com/willcooley/lilcaddie.git
@@ -496,11 +511,20 @@ That produces two programs:
 | `lilcaddie-mcp` | `apps/mcp/dist/bin.js`       | An agent harness, over MCP |
 
 `lilcaddie.js` is the whole CLI bundled into one file, so it starts quickly;
-that matters for hooks, which start it on every call.
+that matters for hooks, which start it on every call. Run it as
+`node apps/cli/dist/lilcaddie.js` until you install it for yourself with
+`--add-to-path`, below.
 
 ### Installing it for yourself
 
 Install it once, for every repository on your machine:
+
+```sh
+lilcaddie install
+```
+
+From a clone, run the clone's build and add `--add-to-path`, so that
+`lilcaddie` runs by name:
 
 ```sh
 node apps/cli/dist/lilcaddie.js install --add-to-path
@@ -563,14 +587,14 @@ In a repository with no `.lilcaddie/` the hooks do nothing and the MCP tools
 say there is no project. `~/.lilcaddie` is yours, not a project: lilcaddie never
 takes your home directory for a repository.
 
-Nothing is published yet, so the launchers and settings start Node on this
-checkout by its full path. If you move the checkout, run `install` again
-from the new place. Know also that the settings in your home directory
+The launchers and settings start Node on the installed package, or on the
+clone's build, by its full path. If you move the clone, or install Node
+somewhere else, run `install` again. Know also that the settings in your home directory
 follow each harness's documentation and **have not been run in a real
 harness from there**; the same shapes written into a repository have run in
 Claude Code.
 
-Check it, in a new terminal once `~/.lilcaddie/bin` is on your `PATH`:
+Check it (from a clone, in a new terminal once `~/.lilcaddie/bin` is on your `PATH`):
 
 ```sh
 lilcaddie help
@@ -695,17 +719,23 @@ which you approve; at any other time the write is refused.
 
 ### After upgrading lilcaddie
 
-Close your harness sessions and the viewer first: they run from lilcaddie's
-clone. Then, in that clone, one command takes the newest version: it pulls,
-installs what changed and builds again.
+Close your harness sessions and the viewer first: they run the installed
+package, and on Windows a running copy holds its files. Then take the newest
+version:
+
+```sh
+npm install -g lilcaddie@latest
+```
+
+From a clone, one command in the clone pulls, installs what changed and builds
+again; the launchers `lilcaddie install` wrote run that build, so `lilcaddie`
+is the new version as soon as it has built:
 
 ```sh
 mise run update   # without mise: git pull, pnpm install, pnpm build
 ```
 
-The launchers `lilcaddie install` wrote run the build in that clone, so
-`lilcaddie` is the new version as soon as it has built. Then, in each
-repository you set up:
+Then, in each repository you set up:
 
 ```sh
 lilcaddie update
@@ -730,8 +760,8 @@ write, or a setting that is already right. It works the same on Windows,
 macOS and Linux; the paths it writes use forward slashes, which every shell a
 harness might use accepts.
 
-Until lilcaddie is published, the settings it writes name this checkout by its
-full path, so they suit your machine. In your own settings that is as it
+The settings it writes name the installed package, or the clone, by its full
+path, so they suit your machine. In your own settings that is as it
 should be. With `--project` they are in the repository: review them before
 committing.
 
@@ -4000,7 +4030,7 @@ understands JSON Schema:
 | `sandbox usage`, `sandbox clear`, the copies line in `doctor`                                                                                                                                                       | Built, tested without Docker. `sandbox usage` was run against Docker Desktop on Windows (2026-12-03) and matched `docker system df`. **`sandbox clear` has removed nothing yet**: it refuses where nobody is at a terminal, so its listing and `--remove` were tried only in tests, with what this machine's Docker printed as their data. No `--json`, and nothing in the viewer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Sandbox: the files your machine runs afterwards read-only to the agent; the image at chosen versions                                                                                                                | Built, tested; run once in a real container on Windows. A run works on a copy unless `--in-place`. **The network is open unless `--network allow`**, which only Claude Code has been run through, and a gate's command still runs the agent's own tests on your machine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `install`, `uninstall`: lilcaddie in your own harness settings, for every repository                                                                                                                                | Built, tested, and its launchers run on Windows; **not run in a real harness from the home directory**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Published packages                                                                                                                                                                                                  | No; run from a clone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Published packages                                                                                                                                                                                                  | Yes, on npm: `lilcaddie` (the CLI, from 0.1.0) and `@lilcaddie/mcp` (the MCP server on its own, from 0.1.1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Tested on                                                                                                                                                                                                           | Windows 11 on the machine it is written on; CI runs the suite on Linux and Windows for every push                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 The design and its reasons are in

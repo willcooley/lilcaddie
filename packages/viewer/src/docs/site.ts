@@ -407,7 +407,7 @@ ${sections.map(sectionHtml).join('\n')}
 </main>
 <footer>
 <div class="wrap">
-<p>lilcaddie is the control plane for coding agents, released under the MIT License: open source, and free to use, change, share and sell. Early; run from a clone.</p>
+<p>lilcaddie is the control plane for coding agents, released under the MIT License: open source, and free to use, change, share and sell. Early; on npm as <code>lilcaddie</code>.</p>
 </div>
 </footer>
 <script>

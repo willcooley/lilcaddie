@@ -2349,7 +2349,7 @@
               <a class="button" href="#features">See what it adds</a>
             </div>
             <p class="note">
-              Early, and not published: you run it from a clone.
+              Early. On npm as <code>lilcaddie</code>.
               <a href="#status">What is built and what is not</a>.
             </p>
           </div>
@@ -3596,36 +3596,36 @@ lilcaddie run --kept &lt;run-id&gt;           # drive it on from where it stoppe
         <div class="wrap">
           <h2>Setup</h2>
           <p class="intro">
-            You need Node 22.18 or newer on your <code>PATH</code>, and either
-            pnpm 10 or <a href="https://mise.jdx.dev">mise</a>, which installs
-            pnpm and builds with one command. No C++ toolchain is needed: the
-            SQLite driver ships prebuilt binaries.
+            You need Node 22.18 or newer on your <code>PATH</code>. No C++
+            toolchain is needed: the SQLite driver ships prebuilt binaries.
           </p>
 
           <ol class="steps">
             <li>
-              <h3>Clone and build</h3>
+              <h3>Install it</h3>
               <div class="code">
-                <pre><code>git clone <span data-repo-clone>&lt;this repository&gt;</span> lilcaddie
-cd lilcaddie
-mise run setup</code></pre>
+                <pre><code>npm install -g lilcaddie</code></pre>
               </div>
               <p>
-                Without mise, <code>pnpm install</code> then
-                <code>pnpm build</code> does the same.
+                That puts two commands on your <code>PATH</code>:
+                <code>lilcaddie</code>, for you, and <code>lilcaddie-mcp</code>,
+                the MCP server an agent harness starts.
               </p>
               <p>
-                That produces two programs: the CLI at
-                <code>apps/cli/dist/lilcaddie.js</code>, for you, and the MCP
-                server at <code>apps/mcp/dist/bin.js</code>, for an agent
-                harness.
+                To work on lilcaddie itself, build a clone instead:
+                <code
+                  >git clone
+                  <span data-repo-clone>&lt;this repository&gt;</span></code
+                >, then <code>mise run setup</code>, or
+                <code>pnpm install</code> and <code>pnpm build</code>. The CLI
+                is then <code>apps/cli/dist/lilcaddie.js</code>.
               </p>
             </li>
             <li>
               <h3>Install it for yourself</h3>
               <p>Once, for every repository on your machine:</p>
               <div class="code">
-                <pre><code>node apps/cli/dist/lilcaddie.js install --add-to-path</code></pre>
+                <pre><code>lilcaddie install</code></pre>
               </div>
               <p>
                 It finds the harnesses you have and, for each, adds the MCP
@@ -3633,8 +3633,11 @@ mise run setup</code></pre>
                 directory, writes out lilcaddie's own commands and help skill,
                 and puts launchers named <code>lilcaddie</code> and
                 <code>lilcaddie-mcp</code> in <code>~/.lilcaddie/bin</code>.
-                With <code>--add-to-path</code> it puts that folder on your own
-                <code>PATH</code>. <code>--dry-run</code> says what it would do;
+                From a clone, run
+                <code
+                  >node apps/cli/dist/lilcaddie.js install --add-to-path</code
+                >, which also puts that folder on your own <code>PATH</code>.
+                <code>--dry-run</code> says what it would do;
                 <code>lilcaddie uninstall</code> takes it out again. These
                 settings follow each harness's documentation and have not been
                 run in a real harness from the home directory.
@@ -4157,7 +4160,7 @@ lilcaddie route             # take it</code></pre>
             code map.
           </p>
           <div class="code">
-            <pre><code>lilcaddie hooks install claude --command "node /path/to/lilcaddie/apps/cli/dist/lilcaddie.js"</code></pre>
+            <pre><code>lilcaddie hooks install claude</code></pre>
           </div>
           <p>
             Your other settings and hooks are kept, and
@@ -4612,9 +4615,13 @@ lilcaddie route             # take it</code></pre>
                     <span class="state-no">not yet in a harness session</span>
                   </td>
                 </tr>
-                <tr data-tone="unlit">
+                <tr data-tone="proceed">
                   <td>Published packages</td>
-                  <td>No; run from a clone</td>
+                  <td>
+                    <span class="state-yes">Published</span> on npm: the CLI as
+                    <code>lilcaddie</code>, and the MCP server on its own as
+                    <code>@lilcaddie/mcp</code>
+                  </td>
                 </tr>
                 <tr>
                   <td>Tested on</td>
@@ -4686,7 +4693,7 @@ lilcaddie route             # take it</code></pre>
           </div>
           <div>
             <dt>State</dt>
-            <dd>Early; run from a clone</dd>
+            <dd>Early; on npm</dd>
           </div>
         </dl>
         <button class="motion-switch" id="motion-switch" type="button" hidden>
