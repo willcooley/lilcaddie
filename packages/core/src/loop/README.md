@@ -39,20 +39,32 @@ its definition changed underneath it.
 
 ## Gate types
 
-| Type        | Passes when                                                        |
-| ----------- | ------------------------------------------------------------------ |
-| `command`   | The command exits with `expectExit` (default 0) before `timeoutMs` |
-| `file`      | A path matches the glob (or, with `absent`, none does)             |
-| `grep`      | The pattern is found in the files (or, with `absent`, is not)      |
-| `evidence`  | At least `min` records of `kind` exist in this phase or run        |
-|             | With `observed`: runs lilcaddie saw exit as expected, still fresh  |
-|             | With `commands` too: only a run of exactly one of those commands   |
-| `output`    | A declared output is set and valid. Added for you per output       |
-| `unchanged` | The paths match their hashes from phase entry. Added by `protect`  |
-| `scope`     | Nothing outside the paths changed in the phase. Added by `allow`   |
-| `approval`  | A human approved this phase                                        |
-| `artifact`  | The artifact was rendered and the file is unedited                 |
-| `custom`    | A function registered under that name returns `{pass, message}`    |
+| Type         | Passes when                                                                                                                                                                               |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`    | The command exits with `expectExit` (default 0) before `timeoutMs`                                                                                                                        |
+| `file`       | A path matches the glob (or, with `absent`, none does)                                                                                                                                    |
+| `grep`       | The pattern is found in the files (or, with `absent`, is not)                                                                                                                             |
+| `evidence`   | At least `min` records of `kind` exist in this phase or run                                                                                                                               |
+|              | With `observed`: runs lilcaddie saw exit as expected, still fresh                                                                                                                         |
+|              | With `commands` too: only a run of exactly one of those commands                                                                                                                          |
+| `output`     | A declared output is set and valid. Added for you per output                                                                                                                              |
+| `unchanged`  | The paths match their hashes from phase entry. Added by `protect`                                                                                                                         |
+| `scope`      | Nothing outside the paths changed in the phase. Added by `allow`                                                                                                                          |
+| `approval`   | A human approved this phase                                                                                                                                                               |
+| `artifact`   | The artifact was rendered and the file is unedited                                                                                                                                        |
+| `custom`     | A function registered under that name returns `{pass, message}`                                                                                                                           |
+| `instructed` | Instructions were issued for the phase's reviewer in this visit, their file is unedited, the specification and change still match their fingerprint, and the reviewer's document names it |
+
+A phase's `reviewer` (`template`, `spec`, `document`, `exclude`) says what
+lilcaddie writes a reviewer's instructions from: the artifact template, the
+specification's path, the document the reviewer writes, and paths left out of
+the change. The paths may use `{{outputs.<key>}}`. The document and the
+specification are always left out of the change, so writing the review does not
+change what was reviewed. `parseLoop` refuses an `instructed` gate on a phase
+with no `reviewer`, and the `Engine` refuses a reviewer whose template is not
+defined. The instructions themselves are
+built in `../engine/instructions.ts`; the gate reads what was issued through
+`GateContext.instructions()`.
 
 A phase's `by` and `apartFrom` say whose the phase is. They add no gate:
 an agent the phase is not for is refused before anything is judged, in

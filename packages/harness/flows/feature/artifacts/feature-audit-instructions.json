@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/artifact.schema.json",
+  "output": ".lilcaddie/reports/{{run.id}}/audit-instructions.md",
+  "template": "feature-audit-instructions.md",
+  "description": "What the auditor of a feature run is given: the specification and the change, and nothing of how the work was built."
+}

@@ -193,6 +193,7 @@ import {
   rejectDecision,
   setOutput,
 } from './records.js';
+import {issueInstructions, shownInstructions} from './instructions.js';
 import {renderRunArtifact, verifyArtifacts} from './run_artifacts.js';
 import {
   requestRetirement,
@@ -279,6 +280,16 @@ export class Engine {
               }
             );
           }
+        }
+        const reviewer = phase.reviewer?.template;
+        if (reviewer !== undefined && !artifactTemplates.has(reviewer)) {
+          throw new LilCaddieError(
+            `Loop "${loop.name}" phase "${phase.id}" has a reviewer whose instructions template "${reviewer}" is not defined.`,
+            {
+              code: 'E_INVALID_DEFINITION',
+              hint: `Define the "${reviewer}" artifact template, or name one that is defined in the phase's reviewer.`,
+            }
+          );
         }
       }
     }
@@ -378,6 +389,12 @@ export class Engine {
 
   readonly verifyArtifacts: Bound<typeof verifyArtifacts> = (...args) =>
     verifyArtifacts(this.ctx, ...args);
+
+  readonly issueInstructions: Bound<typeof issueInstructions> = (...args) =>
+    issueInstructions(this.ctx, ...args);
+
+  readonly shownInstructions: Bound<typeof shownInstructions> = (...args) =>
+    shownInstructions(this.ctx, ...args);
 
   readonly route: Bound<typeof routeNext> = (...args) =>
     routeNext(this.ctx, ...args);

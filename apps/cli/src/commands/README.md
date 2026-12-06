@@ -9,7 +9,7 @@ option parsing and the activity record all work from that table.
 | `project.ts`  | `init`, `validate`, `schema`, `status`, `loops`                                                                                                                                                |
 | `run.ts`      | `start`, `route`, `check`, `advance`, `pause`, `resume`, `abort`, `reset`                                                                                                                      |
 | `approval.ts` | `approve` (with `--option <n>` or `--choose <text>` for one decision), `reject`, `break-glass`, `repin`, `key init`, `key protect`, `key enroll` (human only), `key show`                      |
-| `record.ts`   | `evidence add`, `observe`, `output set`, `decide`, `memory add`, `memory recall`, `memory list`, `memory retire` (human only)                                                                  |
+| `record.ts`   | `evidence add`, `observe`, `output set`, `decide`, `memory add`, `memory recall`, `memory list`, `memory retire` (human only), `instructions issue`, `instructions show`                       |
 | `map.ts`      | `index`, `context`, `map search`, `map file`, `map refs`, `map affected`                                                                                                                       |
 | `artifact.ts` | `artifact render`, `artifact verify`                                                                                                                                                           |
 | `ledger.ts`   | `ledger query`, `ledger verify`, `conformance`, `activity`, `activity summary`, `usage`                                                                                                        |

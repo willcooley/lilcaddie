@@ -1,11 +1,11 @@
 ---
 name: lilcaddie-feature-review
-description: 'Use when a lilcaddie feature run is in its code review phase: reviewing a finished change against its plan and specification as someone who did not write it.'
+description: 'Use when a lilcaddie feature run is in its code review phase: having a session that did not write the change review it from the instructions lilcaddie writes, which hold only the specification and the change.'
 ---
 
 # Code review
 
-Review the change as someone who did not write it and does not yet trust it.
+Have the change reviewed by a session that did not write it and does not yet trust it, from instructions lilcaddie writes. You do not review it yourself.
 
 These instructions are exact. Follow every step in order. Where they say MUST
 or MUST NOT, there is no exception and no judgement call.
@@ -13,83 +13,32 @@ or MUST NOT, there is no exception and no judgement call.
 ## 1. Read first
 
 1. Call `loop_status`. Confirm the phase is `review`. If it is not, STOP: you are using the wrong skill.
-2. Read `docs/features/<slug>/spec.md`, `docs/features/<slug>/plan.md` and `docs/features/<slug>/architecture.md`.
-3. Get the full diff of this feature's changes. Read every line of it.
+2. Read `docs/features/<slug>/review.md` only once the reviewing session has written it.
 
 ## 2. Write
 
-Exactly one file: `docs/features/<slug>/review.md`. And one output: `review_verdict`.
-
-Use exactly these headings, in this order:
-
-```markdown
-# <Feature name> — code review
-
-## Scope
-
-The commits or files reviewed, and the documents they were reviewed against.
-
-## Spec compliance
-
-- AC-1 met — `src/orders/export.ts:12` returns one row per order; the test "exports two orders" shows it.
-- AC-2 not met — a customer name with a comma is split across two columns (`src/orders/export.ts:40`).
-
-## Code quality
-
-Not reviewed: AC-2 is not met.
-
-## Findings
-
-| ID  | Severity | Where                     | Problem                                                    | Recommendation    |
-| --- | -------- | ------------------------- | ---------------------------------------------------------- | ----------------- |
-| R-1 | Critical | `src/orders/export.ts:40` | AC-2 is not met: a comma in a customer name breaks the row | Quote every field |
-
-## Verdict
-
-approve or changes, and the reason in one sentence.
-```
+You write no file. The reviewing session writes `docs/features/<slug>/review.md`. You set one output: `review_verdict`.
 
 ## 3. Steps
 
-1. Stage 1, spec compliance. For each acceptance criterion of `spec.md`, find the code that delivers it and decide whether it does, including its failure cases. Under "Spec compliance", write one line per criterion: its id, then `met` or `not met`, then the file and line, and for `met` what shows it (a test, or what you ran).
-2. Each criterion that is not met is also a `Critical` finding: give it a row in "Findings" with an `R-` id.
-3. If any criterion is not met, stop the review here: write "Not reviewed" under "Code quality", followed by the ids that are not met, and set `review_verdict` to `changes`. Code that does not do what was asked is changed before its quality is judged.
-4. Stage 2, code quality, only once every criterion is met. Do passes 2 to 10 below, then write under "Code quality" what you checked and what you found, in a few lines.
-5. Pass 2, edges: for each input, consider empty, missing, very large, malformed, concurrent and not-permitted.
-6. Pass 3, verification gap: find behaviour that changed and that no test would catch if it broke.
-7. Pass 4, fit: check the code follows the architecture and the surrounding conventions, and contains nothing no task asked for.
-8. Pass 5, failure paths: for each operation the diff adds that can fail, follow the failure. A finding is anything opened and not released, anything left half-written, an error caught and ignored, an empty or made-up result returned in place of a failure, or a message to the caller that carries a stack trace, a secret or an internal path.
-9. Pass 6, repetition: for each function, type or constant the diff ADDS, search the code outside the diff for one that already does the same job, once by name and once by what it does. Each one found is a finding: the new code should have called it. So is a block that appears twice in the diff, and a rule, format, limit or message text now written in two places.
-10. Pass 7, placement: for each file the diff ADDS, compare its folder and name with the existing files most like it. A finding is a file placed or named unlike them, a new folder that holds one file where its neighbours are not arranged so, a catch-all name such as `utils` or `helpers`, or an import from a lower folder or package to a higher one.
-11. Pass 8, strength of the tests: for each test this work added, name one small change to the code under test that would make it fail: a comparison turned round, a line removed, a constant changed by one. If you cannot name one, or the test compares nothing with an exact expected value, that is an Important finding.
-12. Pass 9, cost: a finding is each loop in the diff that calls a database, a file, the network or another program once per item; each read with no limit on its size; each wait with no time limit; each retry with no maximum; and each statement that something is faster or smaller with no measurement beside it.
-13. Pass 10, what is left behind and what is exposed: a finding is debugging output, commented-out code, anything the diff adds and nothing uses, a number or text with a meaning written bare, a name exported that no other file imports, an import of the inner file of another folder or package, a changed function whose callers were not all updated, and a second implementation that refuses an input or fails in a way the first one does not.
-14. Write one row per problem, with an id `R-1`, `R-2`, … If there are none, write "No findings" under the table.
-15. Give each a severity: `Critical` (wrong behaviour, data loss, a security hole, a criterion not met), `Important` (a real problem soon, changed behaviour with no test, or anything passes 5 to 10 found in code this work added), `Minor` (style or naming).
-16. Call `output_set` with key `review_verdict`: `approve` if no Critical and no Important finding exists, otherwise `changes`.
-17. Record the review: call `evidence_add` with kind `review` and one line saying what you read and the verdict. A record counts only for the visit it was made in. If a later phase sends the work back and it reaches this phase again, the code has changed: review it again from step 1, update `review.md`, and record again. You MUST NOT pass a second visit on the first visit's verdict.
-18. Call `loop_advance`.
+1. Call `instructions_issue` (where there are no lilcaddie tools, run `lilcaddie instructions issue`). lilcaddie writes the reviewer's instructions from the specification and the change alone, and answers with the file's path and its fingerprint.
+2. Start a fresh subagent or session that has not seen the work, and give it the whole of that file as its prompt, unchanged and with nothing added: no summary of the work, no note of what to look at, no reassurance. It writes `docs/features/<slug>/review.md`. If your harness cannot start one, tell the user the file's path, ask them to give it to a new session, and end your turn; continue when they say `docs/features/<slug>/review.md` is written. If the code or `spec.md` changes before this phase passes, the instructions no longer fit: ask for them again and have the review made again.
+3. Read `review.md` when it is written. Check that it names the fingerprint; if it does not, the gate refuses it.
+4. Call `output_set` with key `review_verdict`: `approve` if review.md's Findings table holds no Critical and no Important finding, otherwise `changes`.
+5. Record the review: call `evidence_add` with kind `review` and one line saying what you read and the verdict. A record counts only for the visit it was made in. If a later phase sends the work back and it reaches this phase again, the code has changed: ask for the instructions again at step 1, have the review made again from them, and record again. You MUST NOT pass a second visit on the first visit's verdict.
+6. Call `loop_advance`.
 
 ## 4. You MUST
 
-- Answer every acceptance criterion under "Spec compliance" before judging anything else.
-- Give a file and line for every finding.
-- Judge the change by what its code does, read line by line and run where you need to. A comment, a commit message, a summary of the change or a document is a claim to check, never evidence that something works.
-- Record as a finding every comment or document, added or left in place by this work, that says the changed code does something it does not do.
-- Record as a finding every comment the diff adds that repeats the code beside it, tells the story of the change, or refers to a task id, a document of this run or a conversation. The remedy is to delete it.
-- Say what to do about every finding.
-- Base the verdict only on the Findings table.
+- Hand over the instructions unchanged and with nothing added. The reviewer judges the change and the specification alone, so that the session that built the work does not word its own review.
+- Set the verdict from the Findings table of `review.md`, as the reviewing session wrote it.
 
 ## 5. You MUST NOT
 
-- You MUST NOT change any code or test in this phase. Report; the `implement` phase fixes.
-- You MUST NOT invent a finding. No findings is a valid result.
+- You MUST NOT review the change yourself, or write or edit `review.md`.
+- You MUST NOT add to, shorten or explain the instructions you hand over, or tell the reviewing session anything about how the work was built.
+- You MUST NOT change any code or test in this phase. The `implement` phase fixes.
 - You MUST NOT set `approve` while a Critical or Important finding is open.
-- You MUST NOT set `changes` without at least one finding that has an `R-<n>` id. The phases the work returns to answer each finding by that id, and a gate checks that they did.
-- You MUST NOT defer a problem this change introduced. Only a problem that already existed may be noted for later.
-- You MUST NOT review from a summary of the changes. Read the diff.
-- You MUST NOT write `met` for a criterion whose code you did not find and read.
-- You MUST NOT write "Not reviewed" under "Code quality" when every criterion is met: then the code quality stage is due.
 - You MUST NOT declare this phase finished. Only `loop_advance` decides that.
 - You MUST NOT do the work of a later phase. Finish this one and advance.
 - You MUST NOT change the wording of a gate, a loop file, or anything under `.lilcaddie/`.
@@ -97,7 +46,7 @@ approve or changes, and the reason in one sentence.
 
 ## 6. STOP and ask the user when
 
-- You cannot obtain the diff of the changes.
+- `instructions_issue` refuses. Tell the user what it said; do not write the instructions yourself.
 
 When you stop, say what you need in one or two sentences, and end your turn.
 Do not guess and continue.
@@ -111,6 +60,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - Every acceptance criterion of `spec.md` has a line under "Spec compliance" saying `met`, and no other id of its kind is answered there. A criterion not met fails this phase, which is the intended outcome: the work goes back.
 - Once every criterion is met, "Code quality" does not begin with "Not reviewed".
 - The `review_verdict` output is `approve`. With `changes`, this phase does not pass: after it fails twice, the run is sent back to be changed, which is the intended outcome.
+- `docs/features/<slug>/review.md` names the fingerprint of the instructions issued in this visit, the instructions' file is unedited, and the specification and the change are as they were when the instructions were issued.
 - At least one evidence record of kind `review` was made during this visit to the phase.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

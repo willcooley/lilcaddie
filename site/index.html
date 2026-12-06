@@ -2237,7 +2237,13 @@
             <li><a href="#agent">Connect an agent</a></li>
             <li><a href="#status">Status</a></li>
             <li><a href="docs.html">Docs</a></li>
-            <li hidden><a data-repo-path="">GitHub</a></li>
+            <li>
+              <a
+                href="https://github.com/willcooley/lilcaddie"
+                data-repo-path=""
+                >GitHub</a
+              >
+            </li>
           </ul>
         </nav>
       </div>
@@ -2621,7 +2627,7 @@ Recorded "done" evidence #1.
               <svg
                 viewBox="0 0 620 306"
                 role="img"
-                aria-label="Three interfaces at the top: the lilcaddie command line, the lilcaddie-mcp server with twenty-nine tools, and the lilcaddie hook adapters. All three lead into one engine, which leads to one SQLite file, .lilcaddie/state/lilcaddie.db."
+                aria-label="Three interfaces at the top: the lilcaddie command line, the lilcaddie-mcp server with thirty tools, and the lilcaddie hook adapters. All three lead into one engine, which leads to one SQLite file, .lilcaddie/state/lilcaddie.db."
               >
                 <g class="ink">
                   <path class="wire" d="M100 66C100 110 310 90 310 132" />
@@ -2692,7 +2698,7 @@ Recorded "done" evidence #1.
                 <text class="small" x="24" y="52">You, in a terminal</text>
                 <text class="mono" x="234" y="34">lilcaddie-mcp</text>
                 <text class="small" x="234" y="52">
-                  An agent calls its twenty-nine tools
+                  An agent calls its thirty tools
                 </text>
                 <text class="mono" x="444" y="34">lilcaddie hook</text>
                 <text class="small" x="444" y="52">
@@ -3667,7 +3673,9 @@ lilcaddie run --kept &lt;run-id&gt;           # drive it on from where it stoppe
                 To work on lilcaddie itself, build a clone instead:
                 <code
                   >git clone
-                  <span data-repo-clone>&lt;this repository&gt;</span></code
+                  <span data-repo-clone
+                    >https://github.com/willcooley/lilcaddie.git</span
+                  ></code
                 >, then <code>mise run setup</code>, or
                 <code>pnpm install</code> and <code>pnpm build</code>. The CLI
                 is then <code>apps/cli/dist/lilcaddie.js</code>.
@@ -4012,10 +4020,16 @@ lilcaddie start bugfix --goal "Login fails for emails with a plus sign"</code></
 lilcaddie route             # take it</code></pre>
           </div>
 
-          <p hidden>
-            The <a data-repo-path="#readme">README</a> has the rest: outputs,
-            artifacts and their templates, custom gates, skills and commands for
-            every harness, and the full command reference.
+          <p>
+            The
+            <a
+              href="https://github.com/willcooley/lilcaddie#readme"
+              data-repo-path="#readme"
+              >README</a
+            >
+            has the rest: outputs, artifacts and their templates, custom gates,
+            skills and commands for every harness, and the full command
+            reference.
           </p>
         </div>
       </section>
@@ -4051,7 +4065,7 @@ lilcaddie route             # take it</code></pre>
             <pre><code>lilcaddie mcp config claude --command node --arg /path/to/lilcaddie/apps/mcp/dist/bin.js</code></pre>
           </div>
 
-          <p>The agent then has twenty-nine tools:</p>
+          <p>The agent then has thirty tools:</p>
           <div class="table">
             <table>
               <thead>
@@ -4324,7 +4338,7 @@ lilcaddie route             # take it</code></pre>
                   </td>
                 </tr>
                 <tr data-tone="proceed">
-                  <td>MCP server, twenty-nine tools</td>
+                  <td>MCP server, thirty tools</td>
                   <td>
                     <span class="state-yes">Built, tested</span>; driven by a
                     model in Claude Code
@@ -4696,12 +4710,18 @@ lilcaddie route             # take it</code></pre>
             >
             <span><span class="lamp-dot"></span>Not built</span>
           </p>
-          <p hidden>
+          <p>
             The design and its reasons are in
-            <a data-repo-path="/blob/main/docs/ARCHITECTURE.md"
+            <a
+              href="https://github.com/willcooley/lilcaddie/blob/main/docs/ARCHITECTURE.md"
+              data-repo-path="/blob/main/docs/ARCHITECTURE.md"
               >the architecture document</a
             >; the agreed order of work is in
-            <a data-repo-path="/blob/main/docs/ROADMAP.md">the roadmap</a>.
+            <a
+              href="https://github.com/willcooley/lilcaddie/blob/main/docs/ROADMAP.md"
+              data-repo-path="/blob/main/docs/ROADMAP.md"
+              >the roadmap</a
+            >.
           </p>
         </div>
       </section>
@@ -4783,7 +4803,10 @@ lilcaddie route             # take it</code></pre>
       })();
 
       (() => {
-        // Repository links: known from the meta tag, or from a github.io address.
+        // Repository links are written into the page for this repository, so
+        // a crawler that runs no script still follows them. A copy served
+        // from a fork points them at the fork: from the meta tag, or from a
+        // github.io address.
         const configured = document
           .querySelector('meta[name="lilcaddie:repo"]')
           .content.trim();

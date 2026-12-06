@@ -67,7 +67,11 @@ stand down for work with no user interface. The visual review
 (`scripts/flows/visual.cjs`) is a command and a skill every flow shares; its
 header lists the published rules it is written from, and it records evidence
 of kind `visual-review`, which the viewer reads (`packages/viewer/src/visuals.ts`;
-`apps/cli/src/visual_review.test.ts` holds the two to one form). Each flow folder is installed into a project as it is; the root README,
+`apps/cli/src/visual_review.test.ts` holds the two to one form). The commands
+a person types to have the agent run one of lilcaddie's own commands for them
+(`/lilcaddie-view`, `/lilcaddie-brief`, `/lilcaddie-report`,
+`/lilcaddie-doctor`) are in `scripts/flows/person.cjs`; a command only a
+person may run gets none, since the agent may not run it. Each flow folder is installed into a project as it is; the root README,
 "Flows", says what each does. The flows are driven end to end in
 `src/flows.test.ts`.
 

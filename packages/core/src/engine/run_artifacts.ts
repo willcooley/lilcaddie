@@ -44,18 +44,46 @@ export function renderRunArtifact(
       }
     );
   }
-  const data = artifactData(ctx, run);
+  return {
+    name,
+    ...recordRendered(ctx, run.id, template, artifactData(ctx, run)),
+  };
+}
+
+interface Recorded {
+  readonly path: string;
+  readonly sha256: string;
+  /** True when the run's last render of this template gave the same file, which is still as written. */
+  readonly unchanged: boolean;
+}
+
+/**
+ * Renders `template` from `data`, writes the file and records it (an
+ * `artifact.rendered` event and an artifacts row, in one transaction).
+ * Writes and records nothing when the run's last render of the template gave
+ * the same file and that file is unedited, and, where `sameData` is set, was
+ * rendered from the same data: for records whose data says more than the file
+ * shows. The caller checks trust first.
+ */
+export function recordRendered(
+  ctx: EngineContext,
+  runId: RunId,
+  template: ArtifactTemplate,
+  data: unknown,
+  sameData = false
+): Recorded {
   const rendered = renderArtifact(ctx.root, template, data);
   const previous = ctx.store.db
     .select()
     .from(artifacts)
-    .where(and(eq(artifacts.runId, run.id), eq(artifacts.name, name)))
+    .where(and(eq(artifacts.runId, runId), eq(artifacts.name, template.name)))
     .orderBy(desc(artifacts.id))
     .limit(1)
     .get();
-  const summary = {name, path: rendered.path, sha256: rendered.sha256};
+  const summary = {path: rendered.path, sha256: rendered.sha256};
   if (
     previous?.sha256 === rendered.sha256 &&
+    (!sameData || previous.dataSha256 === rendered.dataSha256) &&
     previous.path === rendered.path &&
     fileMatches(ctx.root, rendered.path, rendered.sha256)
   ) {
@@ -69,19 +97,19 @@ export function renderRunArtifact(
       tx,
       'artifact.rendered',
       {
-        name,
+        name: template.name,
         path: rendered.path,
         sha256: rendered.sha256,
         templateSha256: template.sha256,
         dataSha256: rendered.dataSha256,
         data,
       },
-      run.id
+      runId
     );
     tx.insert(artifacts)
       .values({
-        runId: run.id,
-        name,
+        runId,
+        name: template.name,
         path: rendered.path,
         sha256: rendered.sha256,
         templateSha256: template.sha256,

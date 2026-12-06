@@ -42,6 +42,7 @@ async function main(check, quiet = false) {
     require('./spike.cjs');
     require('./testing.cjs');
     require('./visual.cjs');
+    require('./person.cjs');
     require('./quick.cjs');
     require('./pr-sync.cjs');
 

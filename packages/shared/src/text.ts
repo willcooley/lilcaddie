@@ -2,6 +2,15 @@ export function lf(text: string): string {
   return text.replace(/\r\n?/g, '\n');
 }
 
+/** The most bytes UTF-8 takes for one character, so `n` characters never need more than `n` times this. */
+export const MAX_UTF8_BYTES_PER_CHARACTER = 4;
+
+/** How many characters `text` holds: a character past U+FFFF is two UTF-16 units, counted once. */
+export function characterCount(text: string): number {
+  const pairs = text.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g)?.length ?? 0;
+  return text.length - pairs;
+}
+
 export function stripBom(text: string): string {
   return text.startsWith('﻿') ? text.slice(1) : text;
 }

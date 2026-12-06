@@ -18,6 +18,7 @@ import {
   describeAppBrief,
   isOnboarding,
   describeAppContext,
+  describeIssued,
   describeStatus,
   describeSymbols,
   evidenceInputSchema,
@@ -886,6 +887,16 @@ export function createMcpServer(
         const rendered = engine.renderArtifact(args.name);
         return `${rendered.unchanged ? 'Unchanged' : 'Rendered'}: ${rendered.path}`;
       })
+  );
+
+  server.registerTool(
+    'instructions_issue',
+    {
+      description:
+        'In a phase that has a reviewer, have lilcaddie write the reviewer’s instructions from the specification and the change alone. Answers with where they are and the fingerprint the review must name. Give the file, unchanged and with nothing added, to a session that has not seen the work.',
+      inputSchema: {},
+    },
+    () => run(engine => describeIssued(engine.issueInstructions()))
   );
 
   server.registerTool(
