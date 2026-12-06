@@ -439,15 +439,26 @@ describe('the gate that holds a review to the criteria first', () => {
   );
 
   it.each(Object.entries(REVIEWED))(
-    'is shown to the agent in the %s flow’s review skill: both stages in order, the line form and "Not reviewed"',
+    'is shown to the reviewer in the %s flow: both stages in order, the line form and "Not reviewed"',
     (name, source) => {
       // Arrange
       const flow = listFlows().find(found => found.manifest.name === name);
       if (flow === undefined) throw new Error(`There is no ${name} flow.`);
+      // A flow whose reviewer works from instructions lilcaddie issues
+      // tells the reviewer there; the others tell it in the review skill.
+      const issued = path.join(
+        flow.directory,
+        `artifacts/${name}-review-instructions.md`
+      );
 
       // Act
       const skill = fs.readFileSync(
-        path.join(flow.directory, `skills/lilcaddie-${name}-review/SKILL.md`),
+        fs.existsSync(issued)
+          ? issued
+          : path.join(
+              flow.directory,
+              `skills/lilcaddie-${name}-review/SKILL.md`
+            ),
         'utf8'
       );
 
