@@ -15,7 +15,7 @@ import {
   StandingMark,
 } from './kit.js';
 import {runTitle, statusWords} from './plain.js';
-import {Badge, Button} from './ui/index.js';
+import {Badge, ButtonLink} from './ui/index.js';
 import {STANDING_ICON, STANDING_TONE, standingOf} from './workflows.js';
 
 function plural(number: number, one: string, many = `${one}s`): string {
@@ -71,13 +71,12 @@ function Application({
         }
         aside={
           door === undefined ? undefined : (
-            <Button
+            <ButtonLink
               variant="outline"
-              nativeButton={false}
-              render={<a href={addressOf(scopeOf(door), '#/work')} />}
+              href={addressOf(scopeOf(door), '#/work')}
             >
               See its work, checkout by checkout
-            </Button>
+            </ButtonLink>
           )
         }
       >

@@ -19,7 +19,7 @@ import {
   StandingMark,
 } from './kit.js';
 import {runTitle, statusWords, whenWords} from './plain.js';
-import {Badge, Button, cx, type BadgeVariant} from './ui/index.js';
+import {Badge, ButtonLink, cx, type BadgeVariant} from './ui/index.js';
 import {STANDING_ICON, STANDING_TONE, standingOf} from './workflows.js';
 
 const PARTS = ['needs', 'working', 'idle', 'empty'] as const;
@@ -192,29 +192,17 @@ function Item({
       {opens && (
         <p className="flex flex-wrap gap-3 border-t border-border px-4 py-3 sm:px-5">
           {run !== null && (
-            <Button
+            <ButtonLink
               variant="outline"
-              nativeButton={false}
-              render={
-                <a
-                  href={addressOf(
-                    scope,
-                    `#/runs/${encodeURIComponent(run.id)}`
-                  )}
-                />
-              }
+              href={addressOf(scope, `#/runs/${encodeURIComponent(run.id)}`)}
             >
               Read this run
-            </Button>
+            </ButtonLink>
           )}
           {!item.viewing && (
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<a href={addressOf(scope, '#/')} />}
-            >
+            <ButtonLink variant="outline" href={addressOf(scope, '#/')}>
               Open this checkout
-            </Button>
+            </ButtonLink>
           )}
         </p>
       )}

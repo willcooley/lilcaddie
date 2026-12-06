@@ -27,6 +27,12 @@
   kit's vocabulary, so the two cannot live side by side. (3) Whether the
   open kit's source compiles under this repository's rules: it is ported by
   hand, as the investigation found the present kit was.
+- R-3: answered in the tests phase by four tests of `SortHead` and `RowPick`; the code does not change.
+- R-4: answered in the tests phase by two tests of the scrolling areas; the code does not change.
+- R-5: dealt with beside T-51: the heading keeps its hidden text and loses `title`.
+- R-6: left; `architecture.md` cannot be changed in these phases, and the audit says that the runs table sorts and the agents tables pick a row.
+- R-7: left, as the review recommends: the lists give their types their values.
+- R-8: left to the verify phase, where both dialogs are opened by hand.
 
 ## Approach
 
@@ -86,6 +92,8 @@ Depends on: U-1, U-2
 - [x] T-26 [AC-22] Add `TableRowHead`, a body cell that is a row's header, so each row keeps the header it has today (`packages/viewer/src/web/ui/table.tsx`)
 - [x] T-27 [AC-16] Rewrite `Tabs`, `TabsList`, `TabsTrigger` and `TabsContent` from the open kit's `tabs` on `@base-ui/react/tabs`, switching on Enter or Space as today (`packages/viewer/src/web/ui/tabs.tsx`)
 - [x] T-28 [AC-1] Export the new kit, and nothing of the former kit, from the one door (`packages/viewer/src/web/ui/index.ts`)
+- [x] T-49 [R-1] Add `ButtonLink`, an `a` drawn in the button's classes with no `role` (`packages/viewer/src/web/ui/button.tsx`)
+- [x] T-50 [R-2] Delete `CardAction`, `CardContent`, `DialogHeader` and `DialogFooter`, which nothing uses (`packages/viewer/src/web/ui/card.tsx`, `packages/viewer/src/web/ui/dialog.tsx`)
 
 ### U-4 The pages
 
@@ -107,6 +115,7 @@ Depends on: U-3
 - [x] T-41 [AC-25] Leave every loading mark's `role="status"` and its words as they are (`packages/viewer/src/web/kit.tsx`)
 - [x] T-42 [AC-15] Fix whatever `axe-core` reports on any page after the move (`packages/viewer/src/web/*.tsx`)
 - [x] T-43 [AC-26] Run `pnpm format`, then `pnpm verify`, until it exits 0 (`packages/viewer/src/web/*.tsx`)
+- [x] T-51 [R-1] Draw the four buttons that go to an address with `ButtonLink` (`packages/viewer/src/web/apps_page.tsx`, `packages/viewer/src/web/glossary.tsx`, `packages/viewer/src/web/work_page.tsx`)
 
 ### U-5 The package's document
 

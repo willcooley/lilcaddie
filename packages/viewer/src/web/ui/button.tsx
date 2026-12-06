@@ -6,7 +6,7 @@
  */
 import {Button as ButtonPrimitive} from '@base-ui/react/button';
 import {cva} from 'class-variance-authority';
-import type {ReactElement} from 'react';
+import type {ComponentProps, ReactElement} from 'react';
 
 import {cx} from './cx.js';
 
@@ -68,6 +68,19 @@ export interface ButtonProps extends Omit<ButtonPrimitive.Props, 'className'> {
   readonly className?: string;
 }
 
+function classesOf(
+  variant: ButtonVariant,
+  size: ButtonSize,
+  className: string | undefined
+): string {
+  return cx(
+    buttonClasses({variant, size}),
+    // A link sits in a line of text: it takes no box of its own.
+    variant === 'link' && 'h-auto rounded-sm px-0 py-0',
+    className
+  );
+}
+
 export function Button({
   className,
   variant = 'default',
@@ -77,12 +90,32 @@ export function Button({
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cx(
-        buttonClasses({variant, size}),
-        // A link sits in a line of text: it takes no box of its own.
-        variant === 'link' && 'h-auto rounded-sm px-0 py-0',
-        className
-      )}
+      className={classesOf(variant, size, className)}
+      {...props}
+    />
+  );
+}
+
+export interface ButtonLinkProps extends Omit<
+  ComponentProps<'a'>,
+  'className'
+> {
+  readonly variant?: ButtonVariant;
+  readonly size?: ButtonSize;
+  readonly className?: string;
+}
+
+/** A link drawn as a button. It stays a link: it goes to an address. */
+export function ButtonLink({
+  className,
+  variant = 'default',
+  size = 'default',
+  ...props
+}: ButtonLinkProps): ReactElement {
+  return (
+    <a
+      data-slot="button"
+      className={classesOf(variant, size, className)}
       {...props}
     />
   );
