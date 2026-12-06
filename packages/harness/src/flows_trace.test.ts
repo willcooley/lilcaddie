@@ -349,3 +349,122 @@ describe('the gate that judges acceptance criteria', () => {
     expect(listed.filter(word => !skill.includes(word))).toEqual([]);
   });
 });
+
+describe('the gate that holds a review to the criteria first', () => {
+  const GATE = 'spec-compliance';
+  const REVIEWED = {
+    feature: {from: 'spec', ids: 'AC'},
+    bug: {from: 'bug', ids: 'AC'},
+    migration: {from: 'scope', ids: 'B'},
+    'tech-debt': {from: 'scope', ids: 'B'},
+  } as const;
+
+  it('is named by the review phase of the feature, bug, migration and debt loops, and by no other phase of any flow', () => {
+    // Arrange
+    for (const flow of listFlows()) installFlow(root, flow);
+
+    // Act
+    const named = [...loadProject(root).loops.values()]
+      .flatMap(loop =>
+        loop.phases
+          .filter(phase =>
+            phase.gates.some(
+              gate => gate.type === 'custom' && gate.name === GATE
+            )
+          )
+          .map(phase => `${loop.name}/${phase.id}`)
+      )
+      .sort();
+
+    // Assert
+    expect(named).toEqual([
+      'bug/review',
+      'feature/review',
+      'migration/review',
+      'tech-debt/review',
+    ]);
+  });
+
+  it('leaves the security flow’s review of its fixes in one stage', () => {
+    // Arrange
+    const flow = listFlows().find(found => found.manifest.name === 'security');
+    if (flow === undefined) throw new Error('There is no security flow.');
+
+    // Act
+    const skill = fs.readFileSync(
+      path.join(
+        flow.directory,
+        'skills/lilcaddie-security-code-review/SKILL.md'
+      ),
+      'utf8'
+    );
+
+    // Assert
+    expect(skill).not.toContain('Spec compliance');
+    expect(skill).not.toContain('Not reviewed');
+    expect(skill).toContain('Pass 1, correctness');
+  });
+
+  it.each(Object.entries(REVIEWED))(
+    'reads the %s flow’s criteria from the document its other gates trace',
+    (name, source) => {
+      // Arrange
+      const flow = listFlows().find(found => found.manifest.name === name);
+      if (flow === undefined) throw new Error(`There is no ${name} flow.`);
+      installFlow(root, flow);
+
+      // Act
+      const gate = loadProject(root)
+        .loops.get(name)
+        ?.phases.find(phase => phase.id === 'review')
+        ?.gates.find(found => found.type === 'custom' && found.name === GATE);
+      const options = gate?.type === 'custom' ? gate.options : {};
+
+      // Assert
+      expect({
+        from: options['from'],
+        ids: options['ids'],
+        section: options['section'],
+        quality: options['quality'],
+        skipped: options['skipped'],
+        max: options['max'],
+      }).toEqual({
+        ...source,
+        section: 'Spec compliance',
+        quality: 'Code quality',
+        skipped: 'Not reviewed',
+        max: 200,
+      });
+    }
+  );
+
+  it.each(Object.entries(REVIEWED))(
+    'is shown to the agent in the %s flow’s review skill: both stages in order, the line form and "Not reviewed"',
+    (name, source) => {
+      // Arrange
+      const flow = listFlows().find(found => found.manifest.name === name);
+      if (flow === undefined) throw new Error(`There is no ${name} flow.`);
+
+      // Act
+      const skill = fs.readFileSync(
+        path.join(flow.directory, `skills/lilcaddie-${name}-review/SKILL.md`),
+        'utf8'
+      );
+
+      // Assert
+      const compliance = skill.indexOf('## Spec compliance');
+      const quality = skill.indexOf('## Code quality');
+      expect(compliance).toBeGreaterThan(-1);
+      expect(quality).toBeGreaterThan(compliance);
+      expect(skill).toContain(`- ${source.ids}-1 met — `);
+      expect(skill).toContain(`- ${source.ids}-2 not met — `);
+      expect(skill).toContain('Not reviewed');
+      expect(skill).toMatch(/Stage 1, spec compliance/);
+      expect(skill).toMatch(/Stage 2, code quality/);
+      expect(skill.indexOf('Stage 1, spec compliance')).toBeLessThan(
+        skill.indexOf('Stage 2, code quality')
+      );
+      expect(skill).toMatch(/not met[^\n]*`changes`/);
+    }
+  );
+});

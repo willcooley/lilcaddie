@@ -9,6 +9,9 @@ const {
   CLAIM_WORDS,
   EMPTY_VERIFICATIONS,
   MAX_CRITERIA,
+  COMPLIANCE_SECTION,
+  QUALITY_SECTION,
+  NOT_REVIEWED,
 } = require('./feature-specs.cjs');
 const P = require('./practices.cjs');
 const {
@@ -252,6 +255,15 @@ function gatesFor(area) {
         taste: TASTE_WORDS,
         claims: CLAIM_WORDS,
         empty: EMPTY_VERIFICATIONS,
+        max: MAX_CRITERIA,
+      }),
+    compliance: (from, ids) =>
+      custom('spec-compliance', {
+        from,
+        ids,
+        section: COMPLIANCE_SECTION,
+        quality: QUALITY_SECTION,
+        skipped: NOT_REVIEWED,
         max: MAX_CRITERIA,
       }),
     trace: (from, ids, into) => ({
@@ -959,7 +971,10 @@ Rules:
       },
       {id: 'implement', loop: buildLoop(g, 'Build the feature', 'tests')},
       {id: 'run-tests', loop: runTestsLoop(g, 'implement')},
-      {id: 'review', loop: reviewLoop(g, 'implement')},
+      {
+        id: 'review',
+        loop: reviewLoop(g, 'implement', {from: 'spec', ids: 'AC'}),
+      },
       {id: 'security', loop: securityLoop(g, 'implement')},
       {id: 'accessibility', loop: accessibilityLoop(g, 'implement')},
       {
@@ -1046,10 +1061,9 @@ function runTestsLoop(g, back, extraGates = []) {
     onFail: {retry: 2, then: {goto: back}},
   };
 }
-function reviewLoop(g, back) {
+function reviewLoop(g, back, source) {
   return {
-    instructions:
-      'Review the change as someone who did not write it. Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open; `changes` sends the work back.',
+    instructions: `Review the change as someone who did not write it, in two stages. First, under "${COMPLIANCE_SECTION}" in review.md, answer every criterion of ${source.from}.md: its id, then \`met\` or \`not met\`, then where in the code. Only if every criterion is met, judge code quality and write what you found under "${QUALITY_SECTION}"; otherwise write "${NOT_REVIEWED}" there. Mark findings Critical, Important or Minor. Set \`review_verdict\` to \`approve\` only when every criterion is met and no Critical or Important finding is open; \`changes\` sends the work back.`,
     outputs: {
       review_verdict: {
         enum: ['approve', 'changes'],
@@ -1057,7 +1071,14 @@ function reviewLoop(g, back) {
       },
     },
     gates: [
-      g.doc('review', ['Scope', 'Findings', 'Verdict']),
+      g.doc('review', [
+        'Scope',
+        COMPLIANCE_SECTION,
+        QUALITY_SECTION,
+        'Findings',
+        'Verdict',
+      ]),
+      g.compliance(source.from, source.ids),
       g.equals('review_verdict', 'approve'),
     ],
     onFail: {retry: 1, then: {goto: back}},

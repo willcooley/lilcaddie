@@ -133,6 +133,9 @@ const EMPTY_VERIFICATIONS = [
   'see above',
 ];
 const MAX_CRITERIA = 200;
+const COMPLIANCE_SECTION = 'Spec compliance';
+const QUALITY_SECTION = 'Code quality';
+const NOT_REVIEWED = 'Not reviewed';
 const VERIFIED_BY = VERIFICATION_KINDS.map(kind => `§Verified by ${kind}:§`);
 const VERIFIED_BY_ANY = `${VERIFIED_BY.slice(0, -1).join(', ')} or ${VERIFIED_BY.at(-1)}`;
 
@@ -779,19 +782,30 @@ skill(
   }
 );
 
-skill(
-  'review',
-  'Use when a lilcaddie feature run is in its code review phase: reviewing a finished change against its plan and specification as someone who did not write it.',
-  {
-    title: 'Code review',
-    purpose:
-      'Review the change as someone who did not write it and does not yet trust it.',
-    read: [
-      `Read §${F}/spec.md§, §${F}/plan.md§ and §${F}/architecture.md§.`,
-      "Get the full diff of this feature's changes. Read every line of it.",
-    ],
-    write: `Exactly one file: §${F}/review.md§. And one output: §review_verdict§.`,
-    template: `
+function reviewSpec(staged) {
+  const template = staged
+    ? `
+# <Feature name> — code review
+
+## Scope
+The commits or files reviewed, and the documents they were reviewed against.
+
+## ${COMPLIANCE_SECTION}
+- AC-1 met — §src/orders/export.ts:12§ returns one row per order; the test "exports two orders" shows it.
+- AC-2 not met — a customer name with a comma is split across two columns (§src/orders/export.ts:40§).
+
+## ${QUALITY_SECTION}
+${NOT_REVIEWED}: AC-2 is not met.
+
+## Findings
+| ID | Severity | Where | Problem | Recommendation |
+| -- | -------- | ----- | ------- | -------------- |
+| R-1 | Critical | §src/orders/export.ts:40§ | AC-2 is not met: a comma in a customer name breaks the row | Quote every field |
+
+## Verdict
+approve or changes, and the reason in one sentence.
+`
+    : `
 # <Feature name> — code review
 
 ## Scope
@@ -804,9 +818,29 @@ The commits or files reviewed, and the documents they were reviewed against.
 
 ## Verdict
 approve or changes, and the reason in one sentence.
-`,
+`;
+  const firstSteps = staged
+    ? [
+        `Stage 1, spec compliance. For each acceptance criterion of §spec.md§, find the code that delivers it and decide whether it does, including its failure cases. Under "${COMPLIANCE_SECTION}", write one line per criterion: its id, then §met§ or §not met§, then the file and line, and for §met§ what shows it (a test, or what you ran).`,
+        'Each criterion that is not met is also a §Critical§ finding: give it a row in "Findings" with an §R-§ id.',
+        `If any criterion is not met, stop the review here: write "${NOT_REVIEWED}" under "${QUALITY_SECTION}", followed by the ids that are not met, and set §review_verdict§ to §changes§. Code that does not do what was asked is changed before its quality is judged.`,
+        `Stage 2, code quality, only once every criterion is met. Do passes 2 to 10 below, then write under "${QUALITY_SECTION}" what you checked and what you found, in a few lines.`,
+      ]
+    : [
+        'Pass 1, correctness: for each acceptance criterion, find the code that delivers it and decide whether it does, including its failure cases.',
+      ];
+  return {
+    title: 'Code review',
+    purpose:
+      'Review the change as someone who did not write it and does not yet trust it.',
+    read: [
+      `Read §${F}/spec.md§, §${F}/plan.md§ and §${F}/architecture.md§.`,
+      "Get the full diff of this feature's changes. Read every line of it.",
+    ],
+    write: `Exactly one file: §${F}/review.md§. And one output: §review_verdict§.`,
+    template,
     steps: [
-      'Pass 1, correctness: for each acceptance criterion, find the code that delivers it and decide whether it does, including its failure cases.',
+      ...firstSteps,
       'Pass 2, edges: for each input, consider empty, missing, very large, malformed, concurrent and not-permitted.',
       'Pass 3, verification gap: find behaviour that changed and that no test would catch if it broke.',
       'Pass 4, fit: check the code follows the architecture and the surrounding conventions, and contains nothing no task asked for.',
@@ -817,6 +851,11 @@ approve or changes, and the reason in one sentence.
       'Call §loop_advance§.',
     ],
     must: [
+      ...(staged
+        ? [
+            `Answer every acceptance criterion under "${COMPLIANCE_SECTION}" before judging anything else.`,
+          ]
+        : []),
       'Give a file and line for every finding.',
       ...P.REVIEW_MUST,
       'Say what to do about every finding.',
@@ -829,17 +868,40 @@ approve or changes, and the reason in one sentence.
       'You MUST NOT set §changes§ without at least one finding that has an §R-<n>§ id. The phases the work returns to answer each finding by that id, and a gate checks that they did.',
       'You MUST NOT defer a problem this change introduced. Only a problem that already existed may be noted for later.',
       'You MUST NOT review from a summary of the changes. Read the diff.',
+      ...(staged
+        ? [
+            'You MUST NOT write §met§ for a criterion whose code you did not find and read.',
+            `You MUST NOT write "${NOT_REVIEWED}" under "${QUALITY_SECTION}" when every criterion is met: then the code quality stage is due.`,
+          ]
+        : []),
     ],
     stop: ['You cannot obtain the diff of the changes.'],
     done: [
       `§${F}/review.md§ exists.`,
-      'It has the sections "Scope", "Findings", "Verdict", and none is empty.',
+      ...(staged
+        ? [
+            `It has the sections "Scope", "${COMPLIANCE_SECTION}", "${QUALITY_SECTION}", "Findings", "Verdict", and none is empty.`,
+            `Every acceptance criterion of §spec.md§ has a line under "${COMPLIANCE_SECTION}" saying §met§, and no other id of its kind is answered there. A criterion not met fails this phase, which is the intended outcome: the work goes back.`,
+            `Once every criterion is met, "${QUALITY_SECTION}" does not begin with "${NOT_REVIEWED}".`,
+          ]
+        : [
+            'It has the sections "Scope", "Findings", "Verdict", and none is empty.',
+          ]),
       'The §review_verdict§ output is §approve§. With §changes§, this phase does not pass: after it fails twice, the run is sent back to be changed, which is the intended outcome.',
     ],
     handoff:
       'On §approve§, verification begins. On §changes§, the build phase reads §review.md§ and fixes every Critical and Important finding; the suite and the review then run again.',
-  }
+  };
+}
+
+skill(
+  'review',
+  'Use when a lilcaddie feature run is in its code review phase: reviewing a finished change against its plan and specification as someone who did not write it.',
+  reviewSpec(true)
 );
+
+// The review in one stage, for a flow whose review is not held to criteria.
+const SINGLE_STAGE_REVIEW = reviewSpec(false);
 
 skill(
   'verify',
@@ -1016,4 +1078,8 @@ module.exports = {
   CLAIM_WORDS,
   EMPTY_VERIFICATIONS,
   MAX_CRITERIA,
+  COMPLIANCE_SECTION,
+  QUALITY_SECTION,
+  NOT_REVIEWED,
+  SINGLE_STAGE_REVIEW,
 };

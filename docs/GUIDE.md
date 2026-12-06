@@ -898,6 +898,17 @@ recommend as "not confirmed by a person" and carries on. The gate
 every question in it has an answer. It checks that the record is complete; it
 cannot check that the reading behind it was done.
 
+The code review of `feature`, `bug`, `migration` and `tech-debt` is done in two
+stages, in order. First, under "Spec compliance" in `review.md`, the reviewer
+answers every criterion of the run (`AC-` in `spec.md` or `bug.md`, `B-` in
+`scope.md`) with `met` or `not met` and where in the code. Only if every
+criterion is met does it judge code quality, under "Code quality"; otherwise it
+writes "Not reviewed" there and the work goes back. The gate `spec-compliance`
+refuses the review while a criterion is unanswered or not met, or when code
+quality was skipped although every criterion was met, and names each
+criterion. It reads what the reviewer wrote; it cannot check that the code
+named really does what the line says.
+
 Start one from the terminal, `lilcaddie start bug --goal "<what is wrong>"`, or
 from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
 `/lilcaddie-feature-clarify`, to ask more questions about a specification already written), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,

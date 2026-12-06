@@ -800,7 +800,7 @@ Depends on: U-1
             "Get the full diff of this fix's changes. Read every line of it.",
           ],
         },
-        loop: reviewLoop(g, 'fix'),
+        loop: reviewLoop(g, 'fix', {from: 'bug', ids: 'AC'}),
       },
       {
         id: 'security',
@@ -1400,7 +1400,7 @@ pass or revise, and the reason in one sentence.
             `Get the full diff of this ${cfg.noun}'s changes. Read every line of it.`,
           ],
         },
-        loop: reviewLoop(g, cfg.changeId),
+        loop: reviewLoop(g, cfg.changeId, {from: 'scope', ids: 'B'}),
       },
       {
         id: 'security',

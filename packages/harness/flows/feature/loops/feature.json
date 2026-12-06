@@ -529,7 +529,7 @@
       "id": "review",
       "title": "Code review",
       "skill": "lilcaddie-feature-review",
-      "instructions": "Review the change as someone who did not write it. Write review.md with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when no Critical or Important finding is open; `changes` sends the work back.",
+      "instructions": "Review the change as someone who did not write it, in two stages. First, under \"Spec compliance\" in review.md, answer every criterion of spec.md: its id, then `met` or `not met`, then where in the code. Only if every criterion is met, judge code quality and write what you found under \"Code quality\"; otherwise write \"Not reviewed\" there. Mark findings Critical, Important or Minor. Set `review_verdict` to `approve` only when every criterion is met and no Critical or Important finding is open; `changes` sends the work back.",
       "outputs": {
         "review_verdict": {
           "enum": ["approve", "changes"],
@@ -543,7 +543,26 @@
           "options": {
             "area": "features",
             "doc": "review",
-            "sections": ["Scope", "Findings", "Verdict"]
+            "sections": [
+              "Scope",
+              "Spec compliance",
+              "Code quality",
+              "Findings",
+              "Verdict"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "spec-compliance",
+          "options": {
+            "area": "features",
+            "from": "spec",
+            "ids": "AC",
+            "section": "Spec compliance",
+            "quality": "Code quality",
+            "skipped": "Not reviewed",
+            "max": 200
           }
         },
         {

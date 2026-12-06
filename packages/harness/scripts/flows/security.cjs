@@ -6,7 +6,7 @@ const {
   REPORT_TAIL,
   VARIABLES: SHARED_VARIABLES,
 } = require('./lib.cjs');
-const {SPECS} = require('./feature-specs.cjs');
+const {SPECS, SINGLE_STAGE_REVIEW} = require('./feature-specs.cjs');
 const {
   SECURITY_VARIABLES,
   OWASP_IDS,
@@ -732,7 +732,7 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
     {
       id: 'code-review',
       spec: (() => {
-        const base = repoint(SPECS.review);
+        const base = repoint({...SPECS.review, spec: SINGLE_STAGE_REVIEW});
         return {
           description: `${use('code review phase')}: reviewing the security fixes as someone who did not write them.`,
           spec: {

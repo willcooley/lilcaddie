@@ -142,6 +142,14 @@ const doc = (area: string, name: string, body: string): void => {
 };
 const sections = (names: readonly string[], extra = ''): string =>
   `${names.map(name => `## ${name}\nSomething true about ${name}.\n`).join('\n')}\n${extra}\n`;
+const reviewed = (ids: readonly string[]): string =>
+  [
+    sections(['Scope']),
+    '## Spec compliance',
+    ...ids.map(id => `- ${id} met — \`src/export.js:1\` does it.`),
+    '',
+    sections(['Code quality', 'Findings', 'Verdict']),
+  ].join('\n');
 
 async function refusal(run: Engine): Promise<string> {
   const advanced = await run.advance();
@@ -362,6 +370,7 @@ describe('the flows lilcaddie ships', () => {
       'security-scan',
       'slop-score',
       'spec-clarified',
+      'spec-compliance',
       'tasks-done',
       'tests-repeat',
       'tests-run',
@@ -908,7 +917,7 @@ describe('the feature flow, run', () => {
     const run = engine();
     await featureToReview(run);
 
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -1374,7 +1383,7 @@ describe('the feature flow, run', () => {
     install('feature');
     const run = engine();
     await featureToReview(run);
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'changes');
     expect(await refusal(run)).toMatch(
@@ -1399,6 +1408,67 @@ describe('the feature flow, run', () => {
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
+  });
+
+  it('a review that leaves a criterion unanswered or unmet does not pass, and each is named', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    await featureToReview(run);
+    doc(
+      F,
+      'review',
+      [
+        sections(['Scope']),
+        '## Spec compliance',
+        '- AC-2 not met — an export signed out is not refused.',
+        '',
+        sections(['Code quality', 'Findings', 'Verdict']),
+      ].join('\n')
+    );
+    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.setOutput('review_verdict', 'approve');
+
+    // Act
+    const gate = await gateOf(run, 'custom:spec-compliance');
+
+    // Assert
+    expect(gate.pass).toBe(false);
+    expect(gate.message).toContain('AC-1 is not answered');
+    expect(gate.message).toContain('AC-2 is not met');
+    expect(run.status().phase?.id).toBe('review');
+  });
+
+  it('a review that meets every criterion cannot skip code quality', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    await featureToReview(run);
+    doc(
+      F,
+      'review',
+      [
+        sections(['Scope']),
+        '## Spec compliance',
+        '- AC-1 met — `src/export.js:1`.',
+        '- AC-2 met — `src/export.js:2`.',
+        '',
+        '## Code quality',
+        'Not reviewed.',
+        '',
+        sections(['Findings', 'Verdict']),
+      ].join('\n')
+    );
+    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.setOutput('review_verdict', 'approve');
+
+    // Act
+    const gate = await gateOf(run, 'custom:spec-compliance');
+
+    // Assert
+    expect(gate.pass).toBe(false);
+    expect(gate.message).toContain('code quality must be reviewed');
+    expect(run.status().phase?.id).toBe('review');
   });
 
   it('every flow with a code review sends its changes back to the phase that writes tests', () => {
@@ -1433,7 +1503,7 @@ describe('the feature flow, run', () => {
     install('feature');
     const run = engine();
     await featureToReview(run);
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -1534,7 +1604,7 @@ describe('the bug flow, run', () => {
     await advanceTo(run, 'run-tests');
     run.addEvidence({kind: 'test-run', summary: 'all pass'});
     await advanceTo(run, 'review');
-    doc(B, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(B, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -1660,7 +1730,7 @@ describe('the migration flow, run', () => {
     run.setOutput('mutation_score_after', 90);
     await advanceTo(run, 'review');
 
-    doc(M, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(M, 'review', reviewed(['B-1', 'B-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -1987,7 +2057,7 @@ describe('the product-idea flow, run', () => {
 describe('the security phase of a code flow', () => {
   async function toSecurity(run: Engine): Promise<void> {
     await featureToReview(run);
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -2106,7 +2176,7 @@ describe('the accessibility phase', () => {
 
   async function toAccessibility(run: Engine): Promise<void> {
     await featureToReview(run);
-    doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(F, 'review', reviewed(['AC-1', 'AC-2']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
@@ -2646,17 +2716,14 @@ describe('proof that the tests ran, from the report they write', () => {
     ] as const;
     write('SOURCE', junit(fixed));
     await advanceTo(run, 'review');
-    doc(B, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(B, 'review', reviewed(['AC-1']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'changes');
     expect(await refusal(run)).toMatch(/number the items R-1, R-2/);
     doc(
       B,
       'review',
-      sections(
-        ['Scope', 'Findings', 'Verdict'],
-        '| R-1 | Important | test/cart.test.js | nothing pins 849 | add a test |'
-      )
+      `${reviewed(['AC-1'])}\n| R-1 | Important | test/cart.test.js | nothing pins 849 | add a test |\n`
     );
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'changes');
@@ -2706,7 +2773,7 @@ describe('proof that the tests ran, from the report they write', () => {
       ])
     );
     await advanceTo(run, 'review');
-    doc(B, 'review', sections(['Scope', 'Findings', 'Verdict']));
+    doc(B, 'review', reviewed(['AC-1']));
     run.addEvidence({kind: 'review', summary: 'read the diff'});
     run.setOutput('review_verdict', 'changes');
     await refusal(run);
