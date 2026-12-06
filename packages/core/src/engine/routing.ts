@@ -198,6 +198,7 @@ export function routingFacts(
     fingerprint: () => worktreeFingerprint(root),
     changes: () => null,
     memories: prefix => keyedMemories(ctx.store.db, prefix, null),
+    instructions: () => null,
   };
   return {
     runs: epochRuns.map(run => ({loop: run.loop, status: run.status})),

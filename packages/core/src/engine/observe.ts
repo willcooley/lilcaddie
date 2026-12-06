@@ -54,7 +54,8 @@ export function weakness(command: string, output: string): string | null {
   return null;
 }
 
-function writtenPaths(ctx: EngineContext): string[] {
+/** The files lilcaddie wrote that are still as it wrote them. */
+export function writtenPaths(ctx: EngineContext): string[] {
   const latest = new Map<string, string>();
   for (const row of ctx.store.db
     .select({path: artifacts.path, sha256: artifacts.sha256})

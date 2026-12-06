@@ -16,11 +16,13 @@ import {
   hashTextFile,
   isDirectory,
   isInside,
+  lf,
   matchFiles,
   readEnv,
   resolveProgram,
   tailLines,
   truncate,
+  whyUnread,
 } from '@lilcaddie/shared';
 
 import type {EvidenceSource} from '../store/schema.js';
@@ -37,7 +39,8 @@ import {
 } from './definition.js';
 
 const MAX_REPORTED = 50;
-const MAX_GREP_FILE_BYTES = 2 * 1024 * 1024;
+/** The largest file a gate reads: one it searches, or a reviewer's document. */
+const MAX_FILE_READ_BYTES = 2 * 1024 * 1024;
 const MAX_GREP_LINE_CHARS = 10_000;
 const MAX_COMMAND_OUTPUT_CHARS = 64_000;
 const OUTPUT_DROPPED_NOTE = '… [earlier output truncated]';
@@ -173,7 +176,25 @@ export interface GateContext {
   fingerprint(): string | null;
   changes(): readonly string[] | null;
   memories(prefix: string): readonly KeyedMemory[];
+  /** The reviewer's instructions issued in this visit to the phase; null when none were. */
+  instructions(): IssuedInstructions | null;
 }
+
+export interface IssuedInstructions {
+  /** Where the instructions were written. */
+  readonly path: string;
+  /** The fingerprint they were issued with. */
+  readonly fingerprint: string;
+  /** Whether their file is still as it was written. */
+  readonly unedited: boolean;
+  /** The fingerprint of the specification and change as they are now, or why it cannot be worked out. */
+  readonly now: NowFingerprint;
+  /** The document the reviewer writes. */
+  readonly document: string;
+}
+
+export type NowFingerprint =
+  {readonly fingerprint: string} | {readonly problem: string};
 
 export interface KeyedMemory {
   readonly key: string;
@@ -422,7 +443,7 @@ function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
   const skipped: string[] = [];
   for (const file of matchFiles(ctx.root, gate.path)) {
     const absolute = path.join(ctx.root, file);
-    if (fs.statSync(absolute).size > MAX_GREP_FILE_BYTES) {
+    if (fs.statSync(absolute).size > MAX_FILE_READ_BYTES) {
       skipped.push(file);
       continue;
     }
@@ -698,6 +719,80 @@ function artifactGate(ctx: GateContext, gate: GateOf<'artifact'>): GateOutcome {
   };
 }
 
+/** The line a reviewer's document carries to show it was written from these instructions. */
+export function instructionsLine(fingerprint: string): string {
+  return `Instructions: ${fingerprint}`;
+}
+
+function instructedGate(
+  ctx: GateContext,
+  gate: GateOf<'instructed'>
+): GateOutcome {
+  const issued = ctx.instructions();
+  if (issued === null) {
+    return {
+      pass: false,
+      message:
+        gate.message ??
+        `No instructions were issued for the reviewer in this visit to phase "${ctx.phase.id}". Ask for them with the instructions_issue tool (or \`lilcaddie instructions issue\`), and give them, unchanged, to a session that has not seen the work.`,
+    };
+  }
+  const evidence = {path: issued.path, fingerprint: issued.fingerprint};
+  if (!issued.unedited) {
+    return {
+      pass: false,
+      message: `${issued.path} was edited or deleted after lilcaddie wrote it. The reviewer is to be given the instructions as issued: ask for them again with instructions_issue, and hand them over unchanged.`,
+      evidence,
+    };
+  }
+  if ('problem' in issued.now) {
+    return unjudged(
+      `The specification and the change could not be compared with those the instructions were issued for: ${issued.now.problem}`,
+      evidence
+    );
+  }
+  const now = issued.now.fingerprint;
+  if (now !== issued.fingerprint) {
+    return {
+      pass: false,
+      message: `The specification or the change has changed since the instructions were issued (fingerprint ${issued.fingerprint}, now ${now}). Ask for them again with instructions_issue, and have the review made from the new ones.`,
+      evidence: {...evidence, now},
+    };
+  }
+  const absolute = path.resolve(ctx.root, issued.document);
+  let text: string | null = null;
+  let unread = 'it is outside the repository';
+  if (isInside(ctx.root, absolute)) {
+    try {
+      if (fs.statSync(absolute).size <= MAX_FILE_READ_BYTES) {
+        text = fs.readFileSync(absolute, 'utf8');
+      } else {
+        unread = `it is larger than ${MAX_FILE_READ_BYTES} bytes`;
+      }
+    } catch (error) {
+      unread = whyUnread(error);
+    }
+  }
+  const line = instructionsLine(issued.fingerprint);
+  if (
+    text === null ||
+    !lf(text)
+      .split('\n')
+      .some(each => each.trim() === line)
+  ) {
+    return {
+      pass: false,
+      message: `${issued.document} ${text === null ? `cannot be read (${unread})` : 'does not name the fingerprint of the instructions issued on a line of its own'}: it must carry the line "${line}", to show it was written from them.`,
+      evidence: {...evidence, document: issued.document},
+    };
+  }
+  return {
+    pass: true,
+    message: `${issued.document} was written from the instructions issued in this visit (${issued.fingerprint}), and the specification and change are as they were.`,
+    evidence: {...evidence, document: issued.document},
+  };
+}
+
 async function customGate(
   ctx: GateContext,
   gate: GateOf<'custom'>,
@@ -749,6 +844,8 @@ async function runGate(
       return artifactGate(ctx, gate);
     case 'custom':
       return customGate(ctx, gate, registry);
+    case 'instructed':
+      return instructedGate(ctx, gate);
     default:
       return assertNever(gate, 'gate type');
   }

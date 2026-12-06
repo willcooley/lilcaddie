@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/artifact.schema.json",
+  "output": ".lilcaddie/reports/{{run.id}}/review-instructions.md",
+  "template": "feature-review-instructions.md",
+  "description": "What the reviewer of a feature run is given: the specification and the change, and nothing of how the work was built."
+}

@@ -497,7 +497,14 @@ export function currentPins(ctx: EngineContext, loop: Loop): Pins {
 }
 
 function renderedTemplates(ctx: EngineContext, loop: Loop): string | null {
-  const names = [...new Set(loop.phases.flatMap(phase => phase.artifacts))];
+  const names = [
+    ...new Set(
+      loop.phases.flatMap(phase => [
+        ...phase.artifacts,
+        ...(phase.reviewer === undefined ? [] : [phase.reviewer.template]),
+      ])
+    ),
+  ];
   if (names.length === 0) return null;
   return sha256(
     canonicalJson(

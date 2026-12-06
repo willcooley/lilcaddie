@@ -136,7 +136,19 @@ const gateSchema = z.discriminatedUnion('type', [
     name: nameSchema,
     options: z.record(z.string(), z.unknown()).default({}),
   }),
+  z.strictObject({...gateBase, type: z.literal('instructed')}),
 ]);
+
+/** A path a reviewer's instructions name; it may use `{{outputs.<key>}}`. */
+const reviewerPathSchema = z.string().trim().min(1).max(500);
+
+/** Who reviews a phase's work, and from what: lilcaddie writes their instructions. */
+const reviewerSchema = z.strictObject({
+  template: nameSchema,
+  spec: reviewerPathSchema,
+  document: reviewerPathSchema,
+  exclude: z.array(reviewerPathSchema).max(50).default([]),
+});
 
 const outputSpecSchema = z.strictObject({
   type: z.enum(['string', 'number', 'boolean']).default('string'),
@@ -174,6 +186,7 @@ const phaseSchema = z.strictObject({
   by: roleSchema.optional(),
   apartFrom: z.array(nameSchema).min(1).optional(),
   artifacts: z.array(nameSchema).default([]),
+  reviewer: reviewerSchema.optional(),
   outputs: z
     .record(z.string().regex(OUTPUT_KEY_PATTERN), outputSpecSchema)
     .default({}),
@@ -214,6 +227,7 @@ export type GateOf<T extends GateType> = Extract<Gate, {type: T}>;
 
 export type OutputSpec = z.infer<typeof outputSpecSchema>;
 export type OnFail = z.infer<typeof onFailSchema>;
+export type Reviewer = z.infer<typeof reviewerSchema>;
 
 export interface Phase extends Readonly<Omit<PhaseSpec, 'gates' | 'title'>> {
   readonly title: string;
@@ -349,6 +363,8 @@ function defaultGateId(gate: GateSpec): string {
       return `artifact:${gate.name}`;
     case 'custom':
       return `custom:${gate.name}`;
+    case 'instructed':
+      return 'instructed';
   }
 }
 
@@ -509,6 +525,18 @@ export function parseLoop(input: unknown, source: string, text?: string): Loop {
         source,
         `phase "${phase.id}" goes to unknown phase "${then.goto}" on failure.`,
         `Use one of: ${[...phaseIds].join(', ')}.`
+      );
+    }
+  }
+  for (const phase of spec.phases) {
+    if (
+      phase.reviewer === undefined &&
+      phase.gates.some(gate => gate.type === 'instructed')
+    ) {
+      definitionError(
+        source,
+        `phase "${phase.id}" has an "instructed" gate and no reviewer.`,
+        'Give the phase a `reviewer` ({ template, spec, document }) saying what its instructions are written from, or remove the gate.'
       );
     }
   }

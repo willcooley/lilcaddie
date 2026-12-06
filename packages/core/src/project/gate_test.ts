@@ -193,6 +193,7 @@ export async function testGate(
       fingerprint: () => worktreeFingerprint(root),
       changes: () => stated.changes,
       memories: () => [],
+      instructions: () => null,
     };
     const [result] = await evaluateGates(context, [spec], project.gates);
     if (result === undefined) continue;

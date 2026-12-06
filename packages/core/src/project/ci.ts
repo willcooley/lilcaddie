@@ -120,6 +120,7 @@ export async function judgeFolder(
       fingerprint: () => worktreeFingerprint(folder),
       changes: () => null,
       memories: () => [],
+      instructions: () => null,
     };
     const [result] = await evaluateGates(context, [gate]);
     if (result !== undefined) judged.push({phases, result});

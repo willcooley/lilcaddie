@@ -60,6 +60,7 @@ import {
   type Acceptance,
 } from './invariants.js';
 import {proposeLearnings} from './learning.js';
+import {issuedThisVisit} from './instructions.js';
 import {freshnessFingerprint, withoutWritten} from './observe.js';
 import {endRun, enterPhase, setRunStatus, snapshotPhase} from './runs.js';
 import {renderPhaseArtifacts} from './run_artifacts.js';
@@ -534,6 +535,7 @@ export function gateContext(
       return changed === null ? null : withoutWritten(ctx, changed);
     },
     memories: prefix => keyedMemories(db, prefix, run.id),
+    instructions: () => issuedThisVisit(ctx, run, phase),
   };
 }
 

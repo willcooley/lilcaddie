@@ -1,4 +1,9 @@
-import {MEMORY_KINDS, REVERSIBILITY, staleNote} from '@lilcaddie/core';
+import {
+  MEMORY_KINDS,
+  REVERSIBILITY,
+  describeIssued,
+  staleNote,
+} from '@lilcaddie/core';
 import {oneLine, parseId} from '@lilcaddie/shared';
 import {
   EXIT_NOT_YET,
@@ -257,6 +262,42 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
       );
       io.out(
         `Retired ${retired.id}. It is no longer recalled; the record keeps it.`
+      );
+      return EXIT_OK;
+    },
+  },
+
+  'instructions issue': {
+    usage: 'lilcaddie instructions issue',
+    summary:
+      'In a phase that has a reviewer, write the reviewer’s instructions from the specification and the change alone.',
+    needs: 'project',
+    run: ({io, engine}) => {
+      io.out(describeIssued(engine.issueInstructions()));
+      return EXIT_OK;
+    },
+  },
+
+  'instructions show': {
+    usage: 'lilcaddie instructions show [--run <run-id>]',
+    summary:
+      'Print the reviewer’s instructions last issued in a run, exactly as they were written.',
+    options: {run: {type: 'string'}},
+    needs: 'project',
+    run: ({io, args, engine}) => {
+      const named = text(args, 'run');
+      const runId =
+        named === undefined ? engine.status().run?.id : parseId('run', named);
+      if (runId === undefined) {
+        throw new UsageError(
+          'There is no current run: name one with --run <run-id>.'
+        );
+      }
+      const shown = engine.shownInstructions(runId);
+      io.out(
+        shown === null
+          ? `No instructions were issued in run ${runId}.`
+          : shown.text.replace(/\n$/, '')
       );
       return EXIT_OK;
     },

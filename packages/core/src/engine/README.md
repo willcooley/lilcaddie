@@ -21,6 +21,7 @@ all take an `EngineContext` (the store, the loops, the policy, the actor).
 | `conformance.ts`   | Numbered checks that the record backs what it claims                                                                                             |
 | `signing.ts`       | Signatures on human-only actions; keys and approvers                                                                                             |
 | `run_artifacts.ts` | Render and verify a run's artifacts                                                                                                              |
+| `instructions.ts`  | A reviewer's instructions, written from the specification and the change alone and recorded as an artifact; what the `instructed` gate is told   |
 | `routing.ts`       | The orchestrator's move between runs                                                                                                             |
 | `status.ts`        | The read-only view of the current run                                                                                                            |
 | `history.ts`       | Read-only, across runs: the runs there are, how each phase's gates last came out, decisions                                                      |

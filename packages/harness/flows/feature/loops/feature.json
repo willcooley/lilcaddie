@@ -529,7 +529,7 @@
       "id": "review",
       "title": "Code review",
       "skill": "lilcaddie-feature-review",
-      "instructions": "Review the change as someone who did not write it, in two stages. First, under \"Spec compliance\" in review.md, answer every criterion of spec.md: its id, then `met` or `not met`, then where in the code. Only if every criterion is met, judge code quality and write what you found under \"Code quality\"; otherwise write \"Not reviewed\" there. Mark findings Critical, Important or Minor. Set `review_verdict` to `approve` only when every criterion is met and no Critical or Important finding is open; `changes` sends the work back.",
+      "instructions": "Have the change reviewed by a session that did not write it: ask lilcaddie for the reviewer’s instructions (instructions_issue) and give them, unchanged, to a fresh session. It writes review.md in two stages, naming the instructions’ fingerprint: first every criterion of spec.md, met or not met, under \"Spec compliance\"; then, only if every one is met, code quality, with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when every criterion is met and no Critical or Important finding is open; `changes` sends the work back.",
       "outputs": {
         "review_verdict": {
           "enum": ["approve", "changes"],
@@ -574,6 +574,9 @@
           }
         },
         {
+          "type": "instructed"
+        },
+        {
           "type": "custom",
           "name": "doc-complete",
           "id": "findings-numbered",
@@ -599,6 +602,12 @@
         "then": {
           "goto": "tests"
         }
+      },
+      "reviewer": {
+        "template": "feature-review-instructions",
+        "spec": "docs/features/{{outputs.slug}}/spec.md",
+        "document": "docs/features/{{outputs.slug}}/review.md",
+        "exclude": ["docs/features/{{outputs.slug}}"]
       },
       "protect": [
         "**/*.test.*",
@@ -847,7 +856,7 @@
       "id": "audit",
       "title": "Final audit",
       "skill": "lilcaddie-feature-audit",
-      "instructions": "Check the finished work against everything written before it: spec, plan, architecture, tests, review, security review and verification. Write audit.md with one row per acceptance criterion. Set `audit_verdict` to `pass` only if every criterion is met with evidence. Bring design.md up to what was built: correct its diagrams and add \"What was built\", saying where the finished work differs from the design.",
+      "instructions": "Have the finished work audited by a session that did not build it: ask lilcaddie for the auditor’s instructions (instructions_issue) and give them, unchanged, to a fresh session. It checks each acceptance criterion against the change and writes audit.md, naming the instructions’ fingerprint. Set `audit_verdict` to `pass` only if every criterion is met with evidence. Bring design.md up to what was built: correct its diagrams and add \"What was built\", saying where the finished work differs from the design.",
       "artifacts": ["feature-report"],
       "outputs": {
         "audit_verdict": {
@@ -906,11 +915,20 @@
             "diagrams": 1
           },
           "id": "design-as-built"
+        },
+        {
+          "type": "instructed"
         }
       ],
       "onFail": {
         "retry": 1,
         "then": "escalate"
+      },
+      "reviewer": {
+        "template": "feature-audit-instructions",
+        "spec": "docs/features/{{outputs.slug}}/spec.md",
+        "document": "docs/features/{{outputs.slug}}/audit.md",
+        "exclude": ["docs/features/{{outputs.slug}}"]
       },
       "protect": [
         "**/*.test.*",

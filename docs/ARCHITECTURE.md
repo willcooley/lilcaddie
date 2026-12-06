@@ -277,7 +277,9 @@ absent), `grep`, `evidence` (a record of a given kind exists for this phase),
 `output` (a declared output is set and valid), `unchanged` (protected paths
 match their hashes at phase entry), `scope` (no file outside the phase's
 `allow` globs changed since entry), `approval` (a human approved),
-`artifact` (rendered and unedited), and `custom` (a named gate registered with the engine; its return value is
+`artifact` (rendered and unedited), `instructed` (the phase's reviewer was
+given instructions lilcaddie issued in this visit, still true of the
+specification and change, and named in the reviewer's document), and `custom` (a named gate registered with the engine; its return value is
 validated, so a gate that forgets to return a result fails).
 
 **Two rules for gates:**
@@ -517,6 +519,19 @@ Details that matter in practice:
   judged, and once more when the run ends, so a report records how its own
   run finished rather than freezing at "in progress". An agent that edits a report to say the work passed has its edit
   overwritten before the gate reads the file.
+- A reviewer's instructions are an artifact too, rendered on request
+  (`instructions_issue`) in a phase whose loop names a `reviewer`. Their data is
+  the specification's text and git's text of the change since the run's
+  starting commit, with the reviewer's excluded paths, its own document, the
+  specification, every file lilcaddie wrote that is still as it wrote it, and
+  this reviewer's earlier instructions (even once edited) left out, and nothing else from
+  the record. The change's text is gathered only up to 200,000 characters;
+  past that the data holds the first 2,000 changed files and a count of the
+  rest. A fingerprint of the template, phase, specification, changed files and
+  a digest of the change goes in the data, and the material sits inside tags
+  that carry it. The `instructed` gate recomputes it, so a review made before
+  the work changed does not pass; when it cannot, it says why
+  (`packages/core/src/engine/instructions.ts`).
 - Template errors — an unknown block or filter, an unclosed block — are
   reported when the template is loaded, so a render cannot fail mid-run.
 - An output path is built from data, so it is checked after rendering: a path
@@ -599,7 +614,7 @@ that points the agent at both.
 **The portable layer needs no adapter.** All four harnesses support MCP, Agent
 Skills (`SKILL.md`) and a context file. The MCP server (`apps/mcp`, built on
 the official SDK) is therefore the universal interface: an agent reads and
-writes loop state, evidence, outputs, decisions, memory and the work queue through twenty-nine
+writes loop state, evidence, outputs, decisions, memory and the work queue through thirty
 workflow-shaped tools, and the state lands in SQLite rather than in the
 harness.
 

@@ -23,6 +23,7 @@ export * from './engine/describe.js';
 export * from './engine/engine.js';
 export * from './engine/exposure.js';
 export * from './engine/history.js';
+export * from './engine/instructions.js';
 export * from './engine/learning.js';
 export * from './engine/report.js';
 export * from './engine/retirement.js';
