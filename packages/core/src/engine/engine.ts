@@ -166,6 +166,12 @@ import {
   type GateEvaluation,
   type LatestGateResult,
 } from './history.js';
+import {
+  joinLiveRun,
+  runSessionStanding,
+  type RunSessionInput,
+  type RunSessionStanding,
+} from './run_sessions.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
 import {
   NO_TRACK_RECORD,
@@ -559,6 +565,15 @@ export class Engine {
 
   claimRoom(): number {
     return claimRoom(this.ctx.store.db, this.ctx.maxClaimed);
+  }
+
+  /** How a harness session stands to a run: whether it, others or nobody has worked on it. */
+  runSessionStanding(runId: RunId, session: string): RunSessionStanding {
+    return runSessionStanding(this.ctx.store.db, runId, session);
+  }
+
+  joinLiveRun(input: RunSessionInput): RunId | null {
+    return this.ctx.store.write(tx => joinLiveRun(tx, input, this.ctx.actor));
   }
 
   checkoutHolder(): CheckoutClaim | null {

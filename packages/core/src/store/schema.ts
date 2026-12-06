@@ -1,5 +1,12 @@
 import type {DecisionId, MemoryId, RunId, WorkId} from '@lilcaddie/shared';
-import {index, integer, real, sqliteTable, text} from 'drizzle-orm/sqlite-core';
+import {
+  index,
+  integer,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 export const RUN_STATUSES = [
   'active',
@@ -299,6 +306,20 @@ export const wouldBeRefusals = sqliteTable(
   t => [index('would_be_refusals_created').on(t.createdAt, t.id)]
 );
 
+/** The harness sessions that have worked on a run: a session's stop judges only a run it is one of. */
+export const runSessions = sqliteTable(
+  'run_sessions',
+  {
+    id: integer('id').primaryKey(),
+    runId: text('run_id').$type<RunId>().notNull(),
+    session: text('session').notNull(),
+    harness: text('harness').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+    joinedAt: text('joined_at').notNull(),
+  },
+  t => [uniqueIndex('run_sessions_run_session').on(t.runId, t.session)]
+);
+
 export const ACTIVITY_SOURCES = ['mcp', 'cli', 'harness'] as const;
 export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
 
@@ -441,6 +462,7 @@ export type WorkItemRow = typeof workItems.$inferSelect;
 export type CheckoutClaimRow = typeof checkoutClaims.$inferSelect;
 export type FileReservationRow = typeof fileReservations.$inferSelect;
 export type WouldBeRefusalRow = typeof wouldBeRefusals.$inferSelect;
+export type RunSessionRow = typeof runSessions.$inferSelect;
 export type EvidenceRow = typeof evidence.$inferSelect;
 export type BreakGlassRow = typeof breakGlass.$inferSelect;
 export type ArtifactRow = typeof artifacts.$inferSelect;

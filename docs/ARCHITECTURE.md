@@ -729,6 +729,17 @@ against a real CLI. Three points are known to be uncertain:
 - **The stop hook cannot hold an agent forever.** Each refusal spends the
   run's attempt and iteration budget; when it is spent the run escalates and
   the agent is released.
+- **The stop hook judges a run only for a session that works on it.** A
+  session joins a run when it calls one of lilcaddie's tools that change the
+  run or have it judged (`loop_start`, `loop_advance`, `evidence_add`,
+  `output_set` and the like), or the command line's equivalents from a shell:
+  the post-tool hook writes one `run.session-joined` event and one row in
+  `run_sessions`, together (`packages/core/src/engine/run_sessions.ts`).
+  Reading where a run stands does not join. When a session ends its turn and
+  other sessions have joined the run and it has not, the hook lets it go and
+  spends no attempt. A run nobody has joined, and a session whose harness
+  gives no session id, are judged as before; so is every run where the
+  per-tool-call hooks are not installed, since nothing then records a join.
 - **Prompts and token counts are kept in the append-only record.** A prompt
   is stored cut to 1,500 characters and cannot be removed afterwards. So
   what looks like a secret is taken out before it is written

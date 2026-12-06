@@ -1,0 +1,187 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {openProject, type Engine} from '@lilcaddie/core';
+import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+
+import {handleHook} from './hooks.js';
+
+let root: string;
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hooks-sessions-'));
+  clearLilCaddieEnv();
+  writeFixture(root, '.lilcaddie/loops/easy.json', {
+    name: 'easy',
+    phases: [{id: 'do', gates: [{type: 'evidence', kind: 'proof'}]}],
+  });
+  withEngine(engine => engine.startRun('easy'));
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, {recursive: true, force: true});
+});
+
+function withEngine<T>(use: (engine: Engine) => T): T {
+  const session = openProject(root, {actor: 'test'});
+  try {
+    return use(session.engine);
+  } finally {
+    session.close();
+  }
+}
+
+const calls = (
+  session: string,
+  tool: string,
+  input: unknown = {},
+  event: 'post-tool' | 'post-tool-failure' = 'post-tool'
+) =>
+  handleHook(
+    'claude',
+    event,
+    JSON.stringify({
+      cwd: root,
+      session_id: session,
+      tool_name: tool,
+      tool_input: input,
+    }),
+    {cwd: root}
+  );
+
+const stops = (session: string) =>
+  handleHook(
+    'claude',
+    'stop',
+    JSON.stringify({cwd: root, session_id: session}),
+    {cwd: root}
+  );
+
+const attempts = (): number =>
+  withEngine(engine => {
+    const run = engine.currentRun();
+    return run === null ? 0 : engine.gateCounts(run.id).attempts;
+  });
+
+const standing = (session: string): string =>
+  withEngine(engine => {
+    const run = engine.currentRun();
+    return run === null ? 'none' : engine.runSessionStanding(run.id, session);
+  });
+
+describe('a session ending its turn beside a run another session works on', () => {
+  it('is let go, and uses no attempt of the run', async () => {
+    // Arrange
+    await calls('session-a', 'mcp__lilcaddie__evidence_add', {kind: 'note'});
+
+    // Act
+    const reply = await stops('session-b');
+
+    // Assert
+    expect(reply.output).toBeNull();
+    expect(attempts()).toBe(0);
+  });
+
+  it('is held once it has worked on the run itself', async () => {
+    // Arrange
+    await calls('session-a', 'mcp__lilcaddie__evidence_add', {kind: 'note'});
+    await calls('session-b', 'mcp__lilcaddie__output_set', {key: 'k'});
+
+    // Act
+    const reply = await stops('session-b');
+
+    // Assert
+    expect(reply.output).toMatchObject({decision: 'block'});
+    expect(attempts()).toBe(1);
+  });
+});
+
+describe('the session that works on a run', () => {
+  it('is held when it ends its turn with the gates not met', async () => {
+    // Arrange
+    await calls('session-a', 'mcp__lilcaddie__loop_advance');
+
+    // Act
+    const reply = await stops('session-a');
+
+    // Assert
+    expect(reply.output).toMatchObject({decision: 'block'});
+    expect(attempts()).toBe(1);
+  });
+});
+
+describe('a run nobody is known to have worked on', () => {
+  it('is judged at any session’s stop, as before', async () => {
+    // Act
+    const reply = await stops('session-b');
+
+    // Assert
+    expect(reply.output).toMatchObject({decision: 'block'});
+    expect(attempts()).toBe(1);
+  });
+});
+
+describe('what counts as working on a run', () => {
+  it.each([
+    [
+      'a lilcaddie tool under another harness’s naming',
+      'lilcaddie_gate_check',
+      {},
+    ],
+    ['a lilcaddie tool named bare', 'evidence_observe', {}],
+    [
+      'the command line run from a shell',
+      'Bash',
+      {command: 'node apps/cli/dist/lilcaddie.js advance'},
+    ],
+    [
+      'the command line recording evidence',
+      'Bash',
+      {command: 'lilcaddie evidence add --kind proof --summary done'},
+    ],
+  ] as const)('is %s', async (_what, tool, input) => {
+    // Act
+    await calls('session-a', tool, input);
+
+    // Assert
+    expect(standing('session-a')).toBe('joined');
+  });
+
+  it.each([
+    ['reading where the run stands', 'mcp__lilcaddie__loop_status', {}],
+    ['asking the code map', 'mcp__lilcaddie__map_search', {query: 'x'}],
+    ['editing a file', 'Edit', {file_path: 'src/a.ts'}],
+    [
+      'reading the status from a shell',
+      'Bash',
+      {command: 'node apps/cli/dist/lilcaddie.js status'},
+    ],
+    [
+      'a shell command that only names a file of lilcaddie’s',
+      'Bash',
+      {command: 'cat docs/lilcaddie-advance.md'},
+    ],
+  ] as const)('is not %s', async (_what, tool, input) => {
+    // Act
+    await calls('session-a', tool, input);
+
+    // Assert
+    expect(standing('session-a')).toBe('nobody');
+  });
+
+  it('is not a call that failed', async () => {
+    // Act
+    await calls(
+      'session-a',
+      'mcp__lilcaddie__evidence_add',
+      {kind: 'note'},
+      'post-tool-failure'
+    );
+
+    // Assert
+    expect(standing('session-a')).toBe('nobody');
+  });
+});
