@@ -11,6 +11,8 @@ import {
   type Tone,
 } from '@lilcaddie/shared';
 
+import {BANNER, isBannerLine} from './banner.js';
+
 export function colorWanted(isTerminal: boolean): boolean {
   if (readEnv(ENV.noColor) !== undefined) return false;
   const forced = readEnv(ENV.forceColor);
@@ -23,7 +25,41 @@ export function terminalMode(): ThemeMode {
   return background === '7' || background === '15' ? 'light' : 'dark';
 }
 
+const BANNER_WIDTH = Math.max(...BANNER.map(line => line.length));
+
 const MARK_NAMES = ['pass', 'fail', 'none'] as const;
+
+function channels(hex: string): readonly [number, number, number] {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return [value >> 16, (value >> 8) & 0xff, value & 0xff];
+}
+
+function mixed(from: string, to: string, share: number): string {
+  const start = channels(from);
+  const end = channels(to);
+  const value = start
+    .map((channel, index) =>
+      Math.round(channel + ((end[index] ?? channel) - channel) * share)
+    )
+    .reduce((sum, channel) => (sum << 8) | channel, 0);
+  return `#${value.toString(16).padStart(6, '0')}`;
+}
+
+/** Colours each character a step further from one colour to the other, left to right. */
+export function shade(text: string, from: string, to: string): string {
+  const characters = Array.from(
+    new Intl.Segmenter().segment(text),
+    part => part.segment
+  );
+  const last = Math.max(characters.length - 1, 1);
+  return characters
+    .map((character, index) =>
+      character === ' '
+        ? character
+        : ansiColor(mixed(from, to, index / last), character, true)
+    )
+    .join('');
+}
 
 function outcomeTone(word: string): Tone | undefined {
   return Object.hasOwn(ADVANCE_OUTCOME_TONE, word)
@@ -34,6 +70,9 @@ function outcomeTone(word: string): Tone | undefined {
 export function paintLine(line: string, palette: Palette): string {
   const indent = /^\s*/.exec(line)?.[0] ?? '';
   const rest = line.slice(indent.length);
+  if (isBannerLine(line)) {
+    return `${indent}${shade(rest.padEnd(BANNER_WIDTH), palette.accent, palette.proceed).trimEnd()}`;
+  }
   for (const name of MARK_NAMES) {
     const mark = MARKS[name];
     if (rest.startsWith(`${mark} `)) {

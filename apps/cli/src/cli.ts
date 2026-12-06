@@ -39,6 +39,7 @@ import {
   type Parsed,
   whoami,
 } from './command.js';
+import {showBanner} from './banner.js';
 import {JSON_OPTION, JSON_OPTIONS, printJson} from './json.js';
 import {PROJECT_COMMANDS} from './commands/project.js';
 import {INSTALL_COMMANDS} from './commands/install.js';
@@ -185,6 +186,7 @@ function cliVersion(): string {
 }
 
 function help(io: CliIo): void {
+  showBanner(io);
   io.out('lilcaddie — loops, gates and memory for coding agents');
   io.out('');
   io.out('Start here:');

@@ -35,6 +35,8 @@ export interface CliIo {
   stdin?(): Promise<string>;
   readonly secret?: (prompt: string) => Promise<string>;
   readonly attended?: boolean;
+  /** What `out` writes is read by a person at a terminal, not piped or kept in a file. */
+  readonly terminal?: boolean;
   readonly trustsDefinitions?: boolean;
   readonly inSandbox?: (request: SandboxRequest) => Promise<number>;
   untilStopped?(): Promise<void>;

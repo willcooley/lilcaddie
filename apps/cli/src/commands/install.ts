@@ -21,6 +21,7 @@ import {
   userHome,
 } from '@lilcaddie/shared';
 
+import {showBanner} from '../banner.js';
 import {EXIT_OK, UsageError, type Command} from '../command.js';
 import {selfCommands} from '../self.js';
 import {SETUP_COMMANDS} from './setup.js';
@@ -105,6 +106,7 @@ export const INSTALL_COMMANDS: Readonly<Record<string, Command>> = {
       }
 
       if (addsToPath) assertPersonChangesPath();
+      showBanner(io);
       const untried = installForUser(io, harnesses, {
         addsToPath,
         hooks: !withHooks ? 'none' : hooksRequired ? 'required' : 'install',
