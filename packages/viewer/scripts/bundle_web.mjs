@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {writeThirdPartyNotices} from '@lilcaddie/shared';
 import {THEME, themeStylesheet} from '@lilcaddie/shared/theme';
 import {build, context} from 'esbuild';
 
@@ -81,7 +82,10 @@ const options = {
   banner: {
     css: `${themeStylesheet()}\n:root { --board: ${THEME.dark.paper}; --board-ink: ${THEME.dark.ink}; --board-soft: ${THEME.dark.soft}; }`,
   },
-  legalComments: 'none',
+  // The bundled libraries' licences require their notices to travel with
+  // copies: 'eof' keeps them inside each file, and THIRD_PARTY_LICENSES.txt,
+  // written after the build, holds the rest.
+  legalComments: 'eof',
   logLevel: 'warning',
 };
 
@@ -150,5 +154,10 @@ if (watching) {
   });
   await bundling.watch();
 } else {
-  await build(options);
+  const built = await build({...options, metafile: true});
+  writeThirdPartyNotices(
+    Object.keys(built.metafile.inputs),
+    out,
+    'The viewer bundles code from these packages, each used under the licence\ngiven with it. The fonts and the shadcn/ui components have their own\nLICENSE files beside this one.'
+  );
 }

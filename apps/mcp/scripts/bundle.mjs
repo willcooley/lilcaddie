@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {writeThirdPartyNotices} from '@lilcaddie/shared';
 import {build} from 'esbuild';
 
 // Bundles the compiled server and everything it imports into one file,
@@ -13,6 +14,7 @@ const packageDir = fileURLToPath(new URL('..', import.meta.url));
 const dist = path.join(packageDir, 'dist');
 const entry = path.join(dist, 'bin.js');
 const outfile = path.join(dist, 'lilcaddie-mcp.js');
+const licence = path.join(packageDir, '..', '..', 'LICENSE');
 const migrations = fileURLToPath(
   new URL('../drizzle', import.meta.resolve('@lilcaddie/core'))
 );
@@ -33,7 +35,7 @@ for (const [what, location] of [
   }
 }
 
-await build({
+const built = await build({
   entryPoints: [entry],
   outfile,
   bundle: true,
@@ -47,9 +49,19 @@ await build({
       'const require = lilcaddieCreateRequire(import.meta.url);',
     ].join('\n'),
   },
-  legalComments: 'none',
+  // The bundled libraries' licences require their notices to travel with
+  // copies: 'eof' keeps them inside the file, and THIRD_PARTY_LICENSES.txt
+  // holds the rest.
+  legalComments: 'eof',
   logLevel: 'warning',
+  metafile: true,
 });
+writeThirdPartyNotices(
+  Object.keys(built.metafile.inputs),
+  dist,
+  'lilcaddie-mcp.js bundles code from these packages, each used under the\nlicence given with it. better-sqlite3 is installed beside it with its own.\nThe grammars carry their own notices in grammars/.'
+);
+fs.copyFileSync(licence, path.join(dist, 'LICENSE'));
 
 for (const [from, name] of [
   [migrations, 'drizzle'],

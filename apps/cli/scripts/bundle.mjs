@@ -3,9 +3,11 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {writeThirdPartyNotices} from '@lilcaddie/shared';
 import {build, context} from 'esbuild';
 
 const packageDir = fileURLToPath(new URL('..', import.meta.url));
+const licence = path.join(packageDir, '..', '..', 'LICENSE');
 const dist = path.join(packageDir, 'dist');
 const entry = path.join(dist, 'bin.js');
 const outfile = path.join(dist, 'lilcaddie.js');
@@ -60,7 +62,10 @@ const options = {
       'const require = lilcaddieCreateRequire(import.meta.url);',
     ].join('\n'),
   },
-  legalComments: 'none',
+  // The bundled libraries' licences require their notices to travel with
+  // copies: 'eof' keeps them inside the file, and THIRD_PARTY_LICENSES.txt,
+  // written after the build, holds the rest.
+  legalComments: 'eof',
   logLevel: 'warning',
 };
 
@@ -82,9 +87,23 @@ if (process.argv.includes('--watch')) {
     void watching.dispose().then(() => process.exit(code ?? 1));
   });
 } else {
-  await build(options);
+  const cli = await build({...options, metafile: true});
+  const mcp = await build({
+    ...options,
+    entryPoints: [mcpEntry],
+    outfile: mcpOutfile,
+    metafile: true,
+  });
+  writeThirdPartyNotices(
+    [...Object.keys(cli.metafile.inputs), ...Object.keys(mcp.metafile.inputs)],
+    dist,
+    'lilcaddie.js and lilcaddie-mcp.js bundle code from these packages, each\nused under the licence given with it. better-sqlite3 is installed beside\nthem with its own. The grammars and the viewer carry their own notices in\ngrammars/ and viewer/.'
+  );
+  fs.copyFileSync(licence, path.join(dist, 'LICENSE'));
 }
-await build({...options, entryPoints: [mcpEntry], outfile: mcpOutfile});
+if (process.argv.includes('--watch')) {
+  await build({...options, entryPoints: [mcpEntry], outfile: mcpOutfile});
+}
 
 fs.rmSync(bundledMigrations, {recursive: true, force: true});
 fs.cpSync(migrations, bundledMigrations, {recursive: true});

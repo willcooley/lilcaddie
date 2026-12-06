@@ -4,6 +4,8 @@ import {createRequire} from 'node:module';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {licenceFilesIn} from '@lilcaddie/shared';
+
 const packageDir = fileURLToPath(new URL('..', import.meta.url));
 const out = path.join(packageDir, 'grammars');
 const vendor = path.join(packageDir, 'vendor');
@@ -46,6 +48,20 @@ for (const [name, file] of FROM_PACKAGES) {
     process.exit(1);
   }
   fs.copyFileSync(source, path.join(out, file));
+  // Each grammar is shipped with its licence, which travels beside it.
+  const licences = licenceFilesIn(path.dirname(source));
+  if (licences.length === 0) {
+    console.error(
+      `grammars: ${name} ships ${file} but no licence file beside it, so it cannot be passed on with its notice.`
+    );
+    process.exit(1);
+  }
+  for (const licence of licences) {
+    fs.copyFileSync(
+      path.join(path.dirname(source), licence),
+      path.join(out, `${path.basename(name)}.${licence}`)
+    );
+  }
 }
 
 for (const [file, expected] of FROM_VENDOR) {
@@ -61,6 +77,8 @@ for (const [file, expected] of FROM_VENDOR) {
       process.exit(1);
     }
     fs.copyFileSync(source, path.join(out, file));
+    const licence = `${path.basename(file, '.wasm')}.LICENSE`;
+    fs.copyFileSync(path.join(vendor, licence), path.join(out, licence));
   } else {
     console.warn(
       `grammars: vendor/${file} is missing; that language will be recorded but not parsed.`

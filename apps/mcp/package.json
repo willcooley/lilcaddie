@@ -27,6 +27,8 @@
   },
   "files": [
     "dist/lilcaddie-mcp.js",
+    "dist/LICENSE",
+    "dist/THIRD_PARTY_LICENSES.txt",
     "dist/drizzle",
     "dist/grammars"
   ],

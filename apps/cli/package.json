@@ -20,6 +20,8 @@
   "files": [
     "dist/lilcaddie.js",
     "dist/lilcaddie-mcp.js",
+    "dist/LICENSE",
+    "dist/THIRD_PARTY_LICENSES.txt",
     "dist/guide.md",
     "dist/drizzle",
     "dist/flows",
