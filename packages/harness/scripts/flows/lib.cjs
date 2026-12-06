@@ -4,6 +4,11 @@ const {
   SPECS,
   F: FEATURE_F,
   CLARIFY_CATEGORIES,
+  VERIFICATION_KINDS,
+  TASTE_WORDS,
+  CLAIM_WORDS,
+  EMPTY_VERIFICATIONS,
+  MAX_CRITERIA,
 } = require('./feature-specs.cjs');
 const P = require('./practices.cjs');
 const {
@@ -241,6 +246,14 @@ function gatesFor(area) {
     doc: (doc, sections, extra = {}) =>
       custom('doc-complete', {doc, sections, ...extra}),
     clarified: categories => custom('spec-clarified', {categories}),
+    criteria: () =>
+      custom('criteria-verifiable', {
+        kinds: VERIFICATION_KINDS,
+        taste: TASTE_WORDS,
+        claims: CLAIM_WORDS,
+        empty: EMPTY_VERIFICATIONS,
+        max: MAX_CRITERIA,
+      }),
     trace: (from, ids, into) => ({
       ...custom('ids-traced', {from, ids, in: into}),
       id: `trace:${ids}:${from}>${into.join(',')}`,
@@ -841,6 +854,7 @@ Rules:
               {ids: 'AC', forbid: ['NEEDS CLARIFICATION']}
             ),
             g.clarified(CLARIFY_CATEGORIES),
+            g.criteria(),
           ],
         },
       },

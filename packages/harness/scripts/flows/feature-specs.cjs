@@ -71,6 +71,71 @@ What this will not do. Name specific things.
   }
 );
 
+const VERIFICATION_KINDS = ['test', 'command', 'hand'];
+const TASTE_WORDS = [
+  'easy',
+  'easily',
+  'simple',
+  'simply',
+  'fast',
+  'quick',
+  'quickly',
+  'slow',
+  'clean',
+  'intuitive',
+  'user-friendly',
+  'friendly',
+  'nice',
+  'good',
+  'better',
+  'robust',
+  'seamless',
+  'smooth',
+  'appropriate',
+  'reasonable',
+  'sensible',
+  'efficient',
+  'elegant',
+  'clear',
+  'clearly',
+  'properly',
+  'correctly',
+  'gracefully',
+];
+const CLAIM_WORDS = [
+  'secure',
+  'safe',
+  'thread-safe',
+  'scalable',
+  'reliable',
+  'performant',
+  'compatible',
+  'atomic',
+  'idempotent',
+  'consistent',
+  'deterministic',
+  'never',
+  'always',
+];
+const EMPTY_VERIFICATIONS = [
+  'manual testing',
+  'manual test',
+  'tested manually',
+  'code review',
+  'review',
+  'inspection',
+  'works as expected',
+  'as expected',
+  'n/a',
+  'none',
+  'todo',
+  'tbd',
+  'see above',
+];
+const MAX_CRITERIA = 200;
+const VERIFIED_BY = VERIFICATION_KINDS.map(kind => `§Verified by ${kind}:§`);
+const VERIFIED_BY_ANY = `${VERIFIED_BY.slice(0, -1).join(', ')} or ${VERIFIED_BY.at(-1)}`;
+
 skill(
   'spec',
   'Use when a lilcaddie feature run is in its specification phase: writing what must be true when the feature is done, as numbered, testable acceptance criteria.',
@@ -88,8 +153,11 @@ Two or three sentences: what changes for the user.
 
 ## Acceptance criteria
 - **AC-1** WHEN a signed-in user requests an export THE SYSTEM SHALL return a CSV file of their orders.
+  Verified by test: an export for a user with two orders returns a header row and two rows.
 - **AC-2** WHEN the export has no rows THE SYSTEM SHALL return a file with only the header row.
+  Verified by test: an export for a user with no orders returns one line.
 - **AC-3** IF the user is not signed in THEN THE SYSTEM SHALL refuse the request with status 401.
+  Verified by command: §curl -i <host>/orders/export§ without a session prints §HTTP/1.1 401§.
 
 ## Non-goals
 What this will not do.
@@ -109,6 +177,7 @@ None.
       'Write the Summary.',
       'Write one acceptance criterion for each behaviour in the idea. Number them §AC-1§, §AC-2§, §AC-3§, … with no gaps.',
       'Add a criterion for each failure case: empty input, missing input, not allowed, too large, wrong type.',
+      `Under every criterion, write one line that says how it is verified. Begin it ${VERIFIED_BY_ANY}, then name the test, the command and what it prints, or the steps a person takes and what they see.`,
       'Write Non-goals from the idea\'s "Out of scope".',
       'CLARIFY. Read your draft once for each line under "Clarifications" in the template, looking only for what is unclear about that one thing: a criterion two people would test differently, a missing case, one word used for two things, a choice the idea did not make.',
       'For every unclear point, follow "When you do not know" below. Then write "Clarifications": one line for each category with exactly one word, §clear§ if you found nothing, §assumed§ if you took a default, §asked§ if you asked about it.',
@@ -122,11 +191,15 @@ None.
       'Make every criterion observable from outside the code: an output, a response, a stored value, something on screen.',
       'Use the same word for the same thing throughout.',
       ...P.SPEC_MUST,
+      `Give every criterion a verification that someone can carry out, of one of exactly three kinds: ${VERIFIED_BY_ANY}.`,
+      `Verify by test or by command, not by hand, every criterion that uses one of these words, because a person looking cannot prove what they claim: ${CLAIM_WORDS.join(', ')}.`,
     ],
     mustNot: [
       'You MUST NOT describe how it will be built. No files, functions, libraries or data structures.',
       'You MUST NOT renumber a criterion once written. Later documents refer to it by id.',
       'You MUST NOT write a criterion that cannot be tested, such as "the code is clean" or "it is fast".',
+      `You MUST NOT use any of these words of taste in a criterion: ${TASTE_WORDS.join(', ')}. Say what a person would observe instead, with a number where there is one. A word inside quotation marks or code marks, as text the system shows, is not counted.`,
+      `You MUST NOT write a verification that says only one of these, which name nothing to run or do: ${EMPTY_VERIFICATIONS.join(', ')}.`,
       'You MUST NOT leave a §[NEEDS CLARIFICATION§ marker in the file.',
       `You MUST NOT ask more than ${CLARIFY_LIMIT} questions in this phase, because each one stops the person's work. Where you found more points than that, ask about the ${CLARIFY_LIMIT} that most change scope, security, privacy or what a person sees, and record each of the others under "Assumptions" with the default you took, marked as not confirmed.`,
       'You MUST NOT ask a second question before the first is answered.',
@@ -143,6 +216,10 @@ None.
       'It has a "Clarifications" section in which every one of the eight categories has a line with the word §clear§, §asked§ or §assumed§.',
       'Every line there that begins §- Q§ carries §Answer:§ with an answer after it.',
       'If no line there begins §- Q§, the section says "Nothing needed asking."',
+      `Every criterion has a line under it that begins ${VERIFIED_BY_ANY}, and says more after that than one of the stock phrases listed in section 5.`,
+      'No criterion uses a word of taste listed in section 5, outside quotation marks and code marks.',
+      'No criterion that uses a word listed in section 4 as needing proof is verified by hand.',
+      `It has at most ${MAX_CRITERIA} criteria.`,
       'The §has_ui§ output is set to a boolean.',
     ],
     handoff:
@@ -928,4 +1005,13 @@ skill(
   }
 );
 
-module.exports = {SPECS, F, CLARIFY_CATEGORIES};
+module.exports = {
+  SPECS,
+  F,
+  CLARIFY_CATEGORIES,
+  VERIFICATION_KINDS,
+  TASTE_WORDS,
+  CLAIM_WORDS,
+  EMPTY_VERIFICATIONS,
+  MAX_CRITERIA,
+};

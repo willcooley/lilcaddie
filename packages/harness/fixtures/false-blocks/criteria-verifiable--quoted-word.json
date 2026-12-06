@@ -1,0 +1,18 @@
+{
+  "gate": "criteria-verifiable",
+  "why": "The criterion says which message the page shows, and the message itself holds the word \"fast\". Quoting the text a person will read is the most exact way to state it; the word is not the criterion's own judgement.",
+  "seen": "Foreseen while the gate was designed, 2026-12-05. Not taken from a run.",
+  "options": {
+    "kinds": ["test", "command", "hand"],
+    "taste": ["easy", "fast", "intuitive"],
+    "claims": ["secure", "thread-safe", "always"],
+    "empty": ["manual testing", "n/a", "as expected"],
+    "max": 200
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "docs/features/csv-export/spec.md": "## Acceptance criteria\n- **AC-1** WHEN an export takes more than two seconds THE SYSTEM SHALL show the message \"Not as fast as usual\".\n  Verified by test: the page shows the message after two seconds.\n"
+  }
+}

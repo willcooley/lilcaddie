@@ -78,6 +78,75 @@
               "How done is recognised"
             ]
           }
+        },
+        {
+          "type": "custom",
+          "name": "criteria-verifiable",
+          "options": {
+            "area": "features",
+            "kinds": ["test", "command", "hand"],
+            "taste": [
+              "easy",
+              "easily",
+              "simple",
+              "simply",
+              "fast",
+              "quick",
+              "quickly",
+              "slow",
+              "clean",
+              "intuitive",
+              "user-friendly",
+              "friendly",
+              "nice",
+              "good",
+              "better",
+              "robust",
+              "seamless",
+              "smooth",
+              "appropriate",
+              "reasonable",
+              "sensible",
+              "efficient",
+              "elegant",
+              "clear",
+              "clearly",
+              "properly",
+              "correctly",
+              "gracefully"
+            ],
+            "claims": [
+              "secure",
+              "safe",
+              "thread-safe",
+              "scalable",
+              "reliable",
+              "performant",
+              "compatible",
+              "atomic",
+              "idempotent",
+              "consistent",
+              "deterministic",
+              "never",
+              "always"
+            ],
+            "empty": [
+              "manual testing",
+              "manual test",
+              "tested manually",
+              "code review",
+              "review",
+              "inspection",
+              "works as expected",
+              "as expected",
+              "n/a",
+              "none",
+              "todo",
+              "tbd",
+              "see above"
+            ],
+            "max": 200
+          }
         }
       ]
     },

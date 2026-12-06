@@ -347,6 +347,7 @@ describe('the flows lilcaddie ships', () => {
       'bench-met',
       'change-size',
       'context-written',
+      'criteria-verifiable',
       'doc-complete',
       'ids-traced',
       'mutation-score',
@@ -772,7 +773,9 @@ Users can export their orders.
 
 ## Acceptance criteria
 - **AC-1** WHEN a signed-in user requests an export THE SYSTEM SHALL return a CSV file.
+  Verified by test: an export of two orders returns two rows.
 - **AC-2** IF the user is not signed in THEN THE SYSTEM SHALL refuse with status 401.
+  Verified by test: a request with no session is answered 401.
 
 ## Non-goals
 No Excel files.
@@ -996,6 +999,7 @@ describe('the feature flow, run', () => {
         '',
         '## Acceptance criteria',
         '- **AC-1** WHEN x THE SYSTEM SHALL y.',
+        '  Verified by test: y is returned.',
         '',
         '## Non-goals',
         'x',
@@ -1014,6 +1018,55 @@ describe('the feature flow, run', () => {
       'docs/features/csv-export/spec.md has no clarification record: add a "## Clarifications" section.'
     );
     expect(run.status().phase?.id).toBe('spec');
+  });
+
+  it('a spec whose criteria cannot be judged does not pass, and each is named', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    run.startRun('feature', {goal: 'x'});
+    run.setOutput('slug', SLUG);
+    doc(F, 'idea', sections(IDEA));
+    await advanceTo(run, 'spec');
+    run.setOutput('has_ui', false);
+    doc(
+      F,
+      'spec',
+      SPEC.replace('return a CSV file.', 'be fast.').replace(
+        '  Verified by test: a request with no session is answered 401.\n',
+        ''
+      )
+    );
+
+    // Act
+    const message = await refusal(run);
+
+    // Assert
+    expect(message).toContain('AC-1 says "fast", a word of taste');
+    expect(message).toContain('AC-2 has no verification');
+    expect(run.status().phase?.id).toBe('spec');
+  });
+
+  it('a spec whose criteria can each be judged passes its phase', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    run.startRun('feature', {goal: 'x'});
+    run.setOutput('slug', SLUG);
+    doc(F, 'idea', sections(IDEA));
+    await advanceTo(run, 'spec');
+    run.setOutput('has_ui', false);
+    doc(F, 'spec', SPEC);
+
+    // Act
+    const judged = await gateOf(run, 'custom:criteria-verifiable');
+
+    // Assert
+    expect(judged.pass).toBe(true);
+    expect(judged.message).toBe(
+      'docs/features/csv-export/spec.md: 2 acceptance criteria, each one verifiable.'
+    );
+    expect(run.status().phase?.id).toBe('investigate');
   });
 
   it('a spec whose record leaves a question unanswered does not pass', async () => {

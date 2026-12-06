@@ -293,3 +293,59 @@ describe('every flow agrees with itself', () => {
     }
   );
 });
+
+describe('the gate that judges acceptance criteria', () => {
+  const GATE = 'criteria-verifiable';
+
+  it('is named by the feature loop’s spec phase, and by no other phase of any flow', () => {
+    // Arrange
+    for (const flow of listFlows()) installFlow(root, flow);
+
+    // Act
+    const named = [...loadProject(root).loops.values()].flatMap(loop =>
+      loop.phases
+        .filter(phase =>
+          phase.gates.some(gate => gate.type === 'custom' && gate.name === GATE)
+        )
+        .map(phase => `${loop.name}/${phase.id}`)
+    );
+
+    // Assert
+    expect(named).toEqual(['feature/spec']);
+  });
+
+  it('is shown to the agent whole: the spec skill names every kind, word and phrase it uses', () => {
+    // Arrange
+    const feature = listFlows().find(flow => flow.manifest.name === 'feature');
+    if (feature === undefined) throw new Error('There is no feature flow.');
+    installFlow(root, feature);
+    const skill = fs.readFileSync(
+      path.join(feature.directory, 'skills/lilcaddie-feature-spec/SKILL.md'),
+      'utf8'
+    );
+
+    // Act
+    const gate = loadProject(root)
+      .loops.get('feature')
+      ?.phases.find(phase => phase.id === 'spec')
+      ?.gates.find(found => found.type === 'custom' && found.name === GATE);
+    const options = gate?.type === 'custom' ? gate.options : {};
+    const kinds = texts(options['kinds']);
+    const listed = [
+      ...texts(options['taste']),
+      ...texts(options['claims']),
+      ...texts(options['empty']),
+    ];
+
+    // Assert
+    expect(kinds).toEqual(['test', 'command', 'hand']);
+    expect(options['max']).toBe(200);
+    expect(listed).toContain('fast');
+    expect(listed).toContain('thread-safe');
+    expect(listed).toContain('manual testing');
+    expect(
+      kinds.filter(kind => !skill.includes(`Verified by ${kind}:`))
+    ).toEqual([]);
+    expect(listed.filter(word => !skill.includes(word))).toEqual([]);
+  });
+});
