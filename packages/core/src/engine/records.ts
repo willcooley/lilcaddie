@@ -49,7 +49,7 @@ import {
 import {keepLearning} from './learning.js';
 import {retireOnApproval} from './retirement.js';
 import {freshnessFingerprint} from './observe.js';
-import {setRunStatus, snapshotPhase} from './runs.js';
+import {assertRunAsRead, setRunStatus, snapshotPhase} from './runs.js';
 import {emitHuman, signedMessage} from './signing.js';
 import {assertTurn} from './roles.js';
 
@@ -70,6 +70,7 @@ export function addEvidence(
       ? null
       : truncate(withoutSecrets(parsed.data), MAX_EVIDENCE_DATA_CHARS);
   return ctx.store.write(tx => {
+    assertRunAsRead(tx, run);
     const event = emit(
       ctx,
       tx,
@@ -128,6 +129,7 @@ export function setOutput(
     });
   }
   ctx.store.write(tx => {
+    assertRunAsRead(tx, run);
     const event = emit(
       ctx,
       tx,
@@ -164,6 +166,7 @@ export function recordDecision(
   );
   const id = newId('decision');
   ctx.store.write(tx => {
+    assertRunAsRead(tx, run);
     const event = emit(
       ctx,
       tx,
@@ -298,6 +301,7 @@ export function approveRun(
       ? snapshotPhase(ctx, positionOf(ctx, run).phase).snapshots
       : {};
   ctx.store.write(tx => {
+    assertRunAsRead(tx, run);
     for (const decision of pendingDecisionsIn(tx, run.id)) {
       settleDecision(ctx, tx, decision, 'approved', note, by);
     }
