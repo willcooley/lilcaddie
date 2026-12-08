@@ -8,6 +8,7 @@ import {isLilCaddieError, type RunId} from '@lilcaddie/shared';
 import {clearLilCaddieEnv, exitWith} from '@lilcaddie/testing';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
+import {appendEvent, queryEvents} from '../store/ledger.js';
 import {
   decisions,
   evidence,
@@ -125,6 +126,27 @@ function anotherProcessRetries(runId: RunId): void {
     .run();
 }
 
+/** What another process leaves when the run goes on to the second phase and is sent back: the first phase, entered again. */
+function anotherProcessLeavesAndComesBack(runId: RunId): void {
+  store.write(tx => {
+    for (const [phase, index] of [
+      ['second', 1],
+      ['first', 0],
+    ] as const) {
+      appendEvent(tx, {
+        runId,
+        kind: 'phase.entered',
+        actor: 'test',
+        payload: {phase, index},
+      });
+    }
+    tx.update(runs)
+      .set({iteration: sql`${runs.iteration} + 2`})
+      .where(eq(runs.id, runId))
+      .run();
+  });
+}
+
 /** What another process's advance leaves when it escalates the run. */
 function anotherProcessEscalates(runId: RunId): void {
   store.db
@@ -240,6 +262,44 @@ describe('recording while another process advances the run', () => {
     const run = engine.startRun('two-phases');
     beforeNextWrite = () => {
       anotherProcessAdvances(run.id);
+    };
+
+    // Act
+    const observed = engine.observe({kind: 'test-run', command: exitWith(0)});
+
+    // Assert
+    await expect(observed).rejects.toMatchObject({code: 'E_CONCURRENT'});
+    expect(
+      store.db.select().from(evidence).where(eq(evidence.runId, run.id)).all()
+    ).toEqual([]);
+  });
+
+  it('refuses evidence for a phase the run left and came back to, and records none', () => {
+    // Arrange
+    const engine = racingEngine();
+    const run = engine.startRun('two-phases');
+    beforeNextWrite = () => {
+      anotherProcessLeavesAndComesBack(run.id);
+    };
+
+    // Act
+    const code = codeOf(() =>
+      engine.addEvidence({kind: 'seen', summary: 'seen before it left'})
+    );
+
+    // Assert
+    expect(code).toBe('E_CONCURRENT');
+    expect(
+      store.db.select().from(evidence).where(eq(evidence.runId, run.id)).all()
+    ).toEqual([]);
+  });
+
+  it('refuses an observation whose command ran while the run left its phase and came back', async () => {
+    // Arrange
+    const engine = racingEngine();
+    const run = engine.startRun('two-phases');
+    beforeNextWrite = () => {
+      anotherProcessLeavesAndComesBack(run.id);
     };
 
     // Act
@@ -405,6 +465,81 @@ describe('a person acting on a run another process just changed', () => {
     // Assert
     expect(code).toBe('E_CONCURRENT');
     expect(statusOf(run.id)).toBe('aborted');
+  });
+
+  it('does not approve with the run a decision held after the person was shown what waits', () => {
+    // Arrange
+    const engine = racingEngine();
+    const run = engine.startRun('two-phases');
+    beforeNextWrite = () => {
+      otherEngine().recordDecision({
+        question: 'Drop the old table?',
+        chosen: 'yes',
+        rationale: 'Nothing reads it.',
+        reversibility: 'one-way',
+        confidence: 0.9,
+      });
+    };
+
+    // Act
+    const code = codeOf(() =>
+      engine.approveRun(run.id, {by: 'a person', decisions: []})
+    );
+
+    // Assert
+    expect(code).toBe('E_CONCURRENT');
+    expect(
+      store.db
+        .select({status: decisions.status})
+        .from(decisions)
+        .where(eq(decisions.runId, run.id))
+        .all()
+    ).toEqual([{status: 'pending-approval'}]);
+    expect(queryEvents(store.db, {kind: 'approval.granted'}).events).toEqual(
+      []
+    );
+  });
+
+  it('approves with the run the decisions the person was shown', () => {
+    // Arrange
+    const engine = racingEngine();
+    const run = engine.startRun('two-phases');
+    const held = engine.recordDecision({
+      question: 'Drop the old table?',
+      chosen: 'yes',
+      rationale: 'Nothing reads it.',
+      reversibility: 'one-way',
+      confidence: 0.9,
+    });
+
+    // Act
+    engine.approveRun(run.id, {by: 'a person', decisions: [held.id]});
+
+    // Assert
+    expect(
+      store.db
+        .select({status: decisions.status})
+        .from(decisions)
+        .where(eq(decisions.runId, run.id))
+        .all()
+    ).toEqual([{status: 'approved'}]);
+  });
+
+  it('does not re-pin a run that was aborted in between', () => {
+    // Arrange
+    const engine = racingEngine();
+    const run = engine.startRun('two-phases');
+    store.db.update(runs).set({pins: null}).where(eq(runs.id, run.id)).run();
+    beforeNextWrite = () => {
+      otherEngine().abort(run.id);
+    };
+
+    // Act
+    const code = codeOf(() => engine.repin(run.id));
+
+    // Assert
+    expect(code).toBe('E_CONCURRENT');
+    expect(queryEvents(store.db, {kind: 'run.repinned'}).events).toEqual([]);
   });
 
   it('still approves an escalated run nothing else touched', () => {

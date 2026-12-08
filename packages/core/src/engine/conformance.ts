@@ -17,7 +17,7 @@ import {
 import {type Conn} from '../store/store.js';
 import {isAgentActor, pinDrift, type EngineContext} from './context.js';
 import {verifyArtifacts} from './run_artifacts.js';
-import {signatureProblem} from './signing.js';
+import {runAnchorBefore, signatureProblem} from './signing.js';
 
 export interface ConformanceCheck {
   readonly id: string;
@@ -393,7 +393,10 @@ function humanActionsAreSigned(
         prevHash: row.prevHash,
         createdAt: row.createdAt,
       },
-      ctx.approvers
+      ctx.approvers,
+      row.runId === null
+        ? null
+        : runAnchorBefore(ctx.store.db, row.runId, row.seq)
     );
     if (problem !== null) problems.push(`#${row.seq} ${row.kind} ${problem}`);
   }

@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {parseId} from '@lilcaddie/shared';
+import {ENV, parseId} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -12,6 +12,7 @@ import {
 
 import type {RunBundle} from '../engine/bundle.js';
 import type {Engine} from '../engine/engine.js';
+import {createSigningKey, enrollApprover} from '../engine/signing.js';
 import {openProject} from './project.js';
 import {
   MAX_QUEUE_AT_ONCE,
@@ -33,6 +34,10 @@ beforeEach(() => {
   writeFixture(root, '.lilcaddie/loops/quick.json', {
     name: 'quick',
     phases: [{id: 'do'}],
+  });
+  writeFixture(root, '.lilcaddie/loops/checked.json', {
+    name: 'checked',
+    phases: [{id: 'do', gates: [{type: 'approval'}]}],
   });
 });
 
@@ -79,6 +84,26 @@ async function bundleOfARun(complete: boolean): Promise<RunBundle> {
   try {
     const run = session.engine.startRun('quick', {goal: 'Do it'});
     if (complete) await session.engine.advance();
+    return session.engine.exportBundle(run.id);
+  } finally {
+    session.close();
+  }
+}
+
+/** A completed run's bundle with an enrolled person's signed approval in it. */
+async function signedBundle(): Promise<RunBundle> {
+  vi.stubEnv(ENV.keys, path.join(root, 'home-keys'));
+  const created = createSigningKey();
+  enrollApprover(path.join(root, '.lilcaddie'), {
+    name: 'chris',
+    publicKey: created.publicKey,
+  });
+  const session = openProject(root, {actor: 'test'});
+  try {
+    const run = session.engine.startRun('checked', {goal: 'Do it'});
+    await session.engine.advance();
+    session.engine.approveRun(undefined, {by: 'chris'});
+    await session.engine.advance();
     return session.engine.exportBundle(run.id);
   } finally {
     session.close();
@@ -304,13 +329,28 @@ describe('driving the queue', () => {
 
   it('marks a piece done on the bundle its driving brought back, naming the run', async () => {
     const id = add('Fix the retry test', {loop: 'quick'});
-    const bundle = await bundleOfARun(true);
+    const bundle = await signedBundle();
 
     const {result} = await drive(() => ({completed: true, bundle}));
 
     expect(result.results[0]?.outcome).toBe('done');
     expect(statusOf(id)).toMatchObject({status: 'done'});
     expect(statusOf(id)?.note).toContain(`On run ${bundle.run.id}`);
+    expect(
+      withEngine(engine => engine.queryLedger({kind: 'run.imported'})).events
+    ).toHaveLength(1);
+  });
+
+  it('gives back a piece whose bundle nobody signed, for a person to look at and mark done', async () => {
+    const id = add('Fix the retry test', {loop: 'quick'});
+    const bundle = await bundleOfARun(true);
+
+    const {result} = await drive(() => ({completed: true, bundle}));
+
+    expect(result.results[0]?.outcome).toBe('unproven');
+    expect(statusOf(id)).toMatchObject({status: 'open', claimedBy: null});
+    expect(statusOf(id)?.note).toMatch(/nobody enrolled signed its record/);
+    expect(statusOf(id)?.note).toContain(`lilcaddie work done ${id}`);
     expect(
       withEngine(engine => engine.queryLedger({kind: 'run.imported'})).events
     ).toHaveLength(1);

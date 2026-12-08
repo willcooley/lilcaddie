@@ -89,8 +89,12 @@ makes its own worktree.
 
 A run done in a worktree is in that worktree's record. It comes back as a
 bundle (`../engine/bundle.ts`): `Engine.finishWorkOnBundle` closes work on
-one that holds and whose run completed, and lets an agent do so only when
-the bundle carries a signature of an approver this project enrolls.
+one that holds and whose run completed, taking the bundle in and closing the
+work in one transaction, and lets an agent do so only when the bundle
+carries a signature of an approver this project enrolls.
+`Engine.takeDrivenBundle`, for the queue's driver, where nobody looked,
+closes work only on a signed bundle and otherwise takes it in and leaves the
+work for a person.
 
 A worktree does not ask for `lilcaddie trust` again while its definitions are
 exactly those of a repository the person trusts, and that repository's own

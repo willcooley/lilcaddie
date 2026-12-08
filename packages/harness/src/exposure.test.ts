@@ -81,16 +81,17 @@ describe('what the hooks show an agent', () => {
     });
   });
 
-  it('is recorded again for the attempt a refused stop sends the agent back to', async () => {
+  it('is not recorded again when a held stop shows the same attempt', async () => {
     inProject(({engine}) => engine.startRun('work'));
     await send('session-start');
 
-    await send('stop');
+    const held = await send('stop');
 
+    expect(held.output).not.toBeNull();
     const attempts = exposures().map(
       row => exposureRecordSchema.parse(JSON.parse(row.args)).attempt
     );
-    expect(attempts).toEqual([1, 0]);
+    expect(attempts).toEqual([0]);
   });
 
   it('is not recorded where there is no run', async () => {

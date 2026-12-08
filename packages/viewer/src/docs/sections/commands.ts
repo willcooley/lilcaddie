@@ -312,7 +312,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie run --from-queue [--pieces <n>] [--at-once <n>] [--loop <name>]`',
-          '**Human only.** Drives accepted work from the queue instead of one run: oldest first, each piece in the sandbox on a copy and a branch of its own (`sandbox/<work-id>`), 3 pieces unless told and 12 at most. A piece whose run completes is marked done; any other is given back with a note. `--loop` is the loop for a piece that names none. `--at-once` drives that many at the same time, 4 at most, each in a container and on a record of its own. It accepts nothing and merges nothing',
+          '**Human only.** Drives accepted work from the queue instead of one run: oldest first, each piece in the sandbox on a copy and a branch of its own (`sandbox/<work-id>`), 3 pieces unless told and 12 at most. A piece whose run completes is marked done, and one that comes back as a bundle only if an enrolled person signed something in it; any other is given back with a note. `--loop` is the loop for a piece that names none. `--at-once` drives that many at the same time, 4 at most, each in a container and on a record of its own. It accepts nothing and merges nothing',
         ],
         [
           '`lilcaddie run --own-record --loop <name> --goal <text>`',
@@ -328,7 +328,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie run --kept <run-id>`',
-          '**Human only.** Drives such a run on once it is active again: on a copy of its branch, with the record it stopped on. Its work comes back on the same branch. When it ends its record is removed, and a piece of work it was taken for is marked done on its bundle',
+          '**Human only.** Drives such a run on once it is active again: on a copy of its branch, with the record it stopped on. Its work comes back on the same branch. When it ends its record is removed, and a piece of work it was taken for is marked done on its bundle if an enrolled person signed something in it; if not, you mark it done',
         ],
         [
           '`lilcaddie device listen [--device <name>] [--hours <n>] [--host <name>]... [--port <n>]`',

@@ -1,4 +1,4 @@
-import {and, eq} from 'drizzle-orm';
+import {and, count, eq, gt, max} from 'drizzle-orm';
 import {
   LilCaddieError,
   canonicalJson,
@@ -11,8 +11,14 @@ import {
 import {type Loop, type Phase} from '../loop/definition.js';
 import {type FileHashes} from '../loop/gates.js';
 import {headCommit, worktreeState} from '../orchestrator/worktree.js';
-import {runs, type RunRow, type RunStatus} from '../store/schema.js';
-import {type Tx} from '../store/store.js';
+import {
+  approvals,
+  events,
+  runs,
+  type RunRow,
+  type RunStatus,
+} from '../store/schema.js';
+import {type Conn, type Tx} from '../store/store.js';
 import {
   MAIN_CURSOR,
   RUN_STATUS_EVENT,
@@ -216,6 +222,8 @@ export function repin(
   }
   const pins = currentPins(ctx, loop);
   ctx.store.write(tx => {
+    const now = findRun(tx, run.id);
+    if (now?.status !== run.status) throw runChanged(run, now);
     tx.update(runs)
       .set({pins: canonicalJson(pins), updatedAt: nowIso()})
       .where(eq(runs.id, run.id))
@@ -259,17 +267,64 @@ export function enterPhase(
 }
 
 /**
+ * Where in the ledger the run last entered a phase. Leaving a phase and
+ * entering it again gives a new one; retrying the same phase does not.
+ */
+export function phaseEnteredSeq(conn: Conn, runId: RunId): number {
+  return (
+    conn
+      .select({seq: max(events.seq)})
+      .from(events)
+      .where(and(eq(events.runId, runId), eq(events.kind, 'phase.entered')))
+      .get()?.seq ?? 0
+  );
+}
+
+/**
+ * Where in the ledger the run was last approved, or 0. The run's budgets
+ * count from it, so a person who lets a run go on gives it a fresh one.
+ */
+export function lastApprovalSeq(conn: Conn, runId: RunId): number {
+  return (
+    conn
+      .select({seq: max(approvals.eventSeq)})
+      .from(approvals)
+      .where(eq(approvals.runId, runId))
+      .get()?.seq ?? 0
+  );
+}
+
+/** The gate evaluations since the run was last approved: what counts against its `maxIterations`. */
+export function evaluationsSinceApproval(conn: Conn, runId: RunId): number {
+  return (
+    conn
+      .select({made: count()})
+      .from(events)
+      .where(
+        and(
+          eq(events.runId, runId),
+          eq(events.kind, 'decision.made'),
+          gt(events.seq, lastApprovalSeq(conn, runId))
+        )
+      )
+      .get()?.made ?? 0
+  );
+}
+
+/**
  * Refuses a change made from a run read before its transaction, when the run
  * has since left that phase or that status: another process advanced,
  * paused, approved or ended it in between, and what was decided from the old
- * read no longer applies.
+ * read no longer applies. `entered` is `phaseEnteredSeq` as it was read with
+ * the run, so a run that left the phase and came back to it is refused too.
  */
-export function assertRunAsRead(tx: Tx, run: RunRow): void {
+export function assertRunAsRead(tx: Tx, run: RunRow, entered: number): void {
   const now = findRun(tx, run.id);
   if (
     now?.status === run.status &&
     now.phaseIndex === run.phaseIndex &&
-    now.phase === run.phase
+    now.phase === run.phase &&
+    phaseEnteredSeq(tx, run.id) === entered
   ) {
     return;
   }
@@ -280,9 +335,11 @@ function runChanged(run: RunRow, now: RunRow | undefined): LilCaddieError {
   const where =
     now === undefined
       ? 'gone'
-      : now.status === run.status
-        ? `in phase "${now.phase}", not "${run.phase}"`
-        : `${now.status}, not ${run.status}`;
+      : now.status !== run.status
+        ? `${now.status}, not ${run.status}`
+        : now.phase !== run.phase
+          ? `in phase "${now.phase}", not "${run.phase}"`
+          : `in phase "${now.phase}" again, having left it and come back`;
   return new LilCaddieError(
     `Run ${run.id} is now ${where}: it changed while this was being done, so nothing was changed.`,
     {

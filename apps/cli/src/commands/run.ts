@@ -141,8 +141,17 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           reason: judged ? advanced.decision.reason : null,
           gates: judged ? advanced.results.map(evaluatedGateJson) : [],
           phase: engine.status().phase?.id ?? null,
+          warnings: judged ? (advanced.warnings ?? []) : [],
         });
         return moved ? EXIT_OK : EXIT_NOT_YET;
+      }
+      if (
+        advanced.outcome !== 'not-active' &&
+        advanced.outcome !== 'concurrent'
+      ) {
+        for (const warning of advanced.warnings ?? []) {
+          io.err(`lilcaddie: ${warning}`);
+        }
       }
       switch (advanced.outcome) {
         case 'not-active':

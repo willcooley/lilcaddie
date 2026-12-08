@@ -76,7 +76,7 @@ export const TERMS: DocSection = {
         ],
         [
           '**Budget**',
-          'The limits that stop a run going on forever: retries per phase, and gate evaluations per run',
+          'The limits that stop a run going on forever: retries per phase, and gate evaluations per run since it was last approved',
         ],
         [
           '**Evidence**',

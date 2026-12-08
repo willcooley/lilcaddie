@@ -429,6 +429,32 @@ export function releaseWork(
   });
 }
 
+/** The work, where the one who asks could close it: it is still open or claimed, and not held by someone else. */
+function closableRow(
+  conn: Conn,
+  id: WorkId,
+  asking: {readonly by?: string | undefined; readonly agent: string | null}
+): WorkItemRow {
+  const row = requireWork(conn, id);
+  assertNotHeldByAnother(row, asking, 'close it');
+  if (row.status === 'done' || row.status === 'dropped') {
+    throw new LilCaddieError(`Work ${id} is already ${row.status}.`, {
+      code: 'E_INVALID_INPUT',
+      hint: 'Nothing needs doing. See the queue: `lilcaddie work list --all`.',
+    });
+  }
+  return row;
+}
+
+/** Refuses as closing the work would, where it is not the asker's to close: for taking in what was done on it without closing it. */
+export function assertClosable(
+  conn: Conn,
+  id: WorkId,
+  asking: {readonly by?: string | undefined; readonly agent: string | null}
+): void {
+  closableRow(conn, id, asking);
+}
+
 export function closeWork(
   tx: Tx,
   id: WorkId,
@@ -445,14 +471,7 @@ export function closeWork(
     readonly vouched?: boolean | undefined;
   }
 ): void {
-  const row = requireWork(tx, id);
-  assertNotHeldByAnother(row, context, 'close it');
-  if (row.status === 'done' || row.status === 'dropped') {
-    throw new LilCaddieError(`Work ${id} is already ${row.status}.`, {
-      code: 'E_INVALID_INPUT',
-      hint: 'Nothing needs doing. See the queue: `lilcaddie work list --all`.',
-    });
-  }
+  const row = closableRow(tx, id, context);
   if (context.agent !== null) {
     assertAgentMayClose(row, context.agent, context.vouched === true);
   }

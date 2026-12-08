@@ -481,9 +481,11 @@ export async function startDeviceServer(
       signer: () => signer,
     });
     try {
+      // The page showed no held decisions (a device signs only a run that has none), so one recorded since refuses this.
       const approved = session.engine.approveRun(run, {
         by: task.name,
         note: task.kind === 'approve' ? task.note : undefined,
+        decisions: [],
       });
       sendJson(response, 200, {
         run: approved.id,

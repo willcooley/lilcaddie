@@ -274,7 +274,17 @@ export function App(): ReactElement {
   } = useWatched(selectedRun);
   const sandbox = useSandbox(route.page === 'sandbox');
   const acting = useMemo(
-    () => (state === null ? null : {view: state.acting, done: reread}),
+    () =>
+      state === null
+        ? null
+        : {
+            view: state.acting,
+            done: reread,
+            held: (runId: string): readonly string[] =>
+              state.waiting
+                .filter(decision => decision.runId === runId)
+                .map(decision => decision.id),
+          },
     [state, reread]
   );
 

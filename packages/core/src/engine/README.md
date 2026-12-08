@@ -101,6 +101,18 @@ it was read with. Either way, if the run moved, nothing is written and the
 caller gets `E_CONCURRENT`. A retry of the same phase is not a move, so a
 record made while another process retried still lands.
 
+The rest of what is written for a run is guarded the same way, against a run
+read before the transaction opened. Evidence, outputs, decisions and a
+person's approval check inside their transaction that the run is still in the
+phase and status it was read in (`assertRunAsRead` in `runs.ts`), and observed
+evidence that its command did not finish in a later phase than it started; a
+status change (`setRunStatus`, `endRun`, `repin`) only moves the run from the
+status it was read with. Either way, if the run moved, nothing is written and
+the caller gets `E_CONCURRENT`. A run that left the phase and came back to it
+has moved too: the check compares where the run last entered a phase
+(`phaseEnteredSeq`), not only which phase it is in. A retry of the same phase
+is not a move, so a record made while another process retried still lands.
+
 `checkGates` is steps 2 and 3, then records the gate results
 (`gates.evaluated`); it decides nothing and never moves the run. If the run
 was judged again or moved while it judged, it still answers but records
