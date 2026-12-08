@@ -194,6 +194,7 @@ export async function testGate(
       changes: () => stated.changes,
       memories: () => [],
       instructions: () => null,
+      wrote: () => undefined,
     };
     const [result] = await evaluateGates(context, [spec], project.gates);
     if (result === undefined) continue;

@@ -222,6 +222,8 @@ export function headCommit(root: string): string | null {
 }
 
 export function worktreeState(root: string): WorktreeState | null {
+  // Asked on every advance, so not asked of git where there is no repository to ask.
+  if (commandRunner() === undefined && !insideGitTree(root)) return null;
   const changed = changedWorktreeFiles(root);
   if (changed === null) return null;
   const head = git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);

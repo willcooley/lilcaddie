@@ -9,6 +9,7 @@ import {
   errorChain,
   errorCode,
   compileGlob,
+  globsOverlap,
   invariant,
   isIdOf,
   isInside,
@@ -135,6 +136,45 @@ describe('compileGlob', () => {
     expect(compileGlob('src/*.{ts,tsx}').test('src/a.tsx')).toBe(true);
     expect(compileGlob('src/*.{ts,tsx}').test('src/a.js')).toBe(false);
     expect(compileGlob('a.b').test('axb')).toBe(false);
+  });
+});
+
+describe('globsOverlap', () => {
+  it('finds a path both globs match, however differently they are written', () => {
+    const overlapping: ReadonlyArray<readonly [string, string]> = [
+      ['src/**', 'src/a.ts'],
+      ['src/a.ts', 'src/**'],
+      ['**/*.ts', 'docs/x.ts'],
+      ['src/*.ts', 'src/a*'],
+      ['src/**/test/*.ts', 'src/a/b/test/c.ts'],
+      ['**', 'README.md'],
+      ['src/*.{ts,md}', 'src/notes.md'],
+      ['a?c', 'abc'],
+      ['src/**/*.ts', '**/index.ts'],
+      ['./src/a.ts', 'src/a.ts'],
+    ];
+    for (const [first, second] of overlapping) {
+      expect(globsOverlap(first, second), `${first} and ${second}`).toBe(true);
+    }
+  });
+
+  it('answers no where no path can match both', () => {
+    const apart: ReadonlyArray<readonly [string, string]> = [
+      ['src/**', 'docs/**'],
+      ['src/*.ts', 'src/*.md'],
+      ['src/*.ts', 'src/a/b.ts'],
+      ['a?c', 'abbc'],
+      ['src/a.ts', 'src/b.ts'],
+      ['*.ts', 'src/a.ts'],
+    ];
+    for (const [first, second] of apart) {
+      expect(globsOverlap(first, second), `${first} and ${second}`).toBe(false);
+    }
+  });
+
+  it('ignores case only when asked to', () => {
+    expect(globsOverlap('SRC/**', 'src/a.ts')).toBe(false);
+    expect(globsOverlap('SRC/**', 'src/a.ts', {ignoreCase: true})).toBe(true);
   });
 });
 

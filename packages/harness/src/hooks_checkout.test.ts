@@ -106,6 +106,30 @@ describe('a second session writing to one checkout', () => {
     );
   });
 
+  it('keeps the checkout for a session still at work, though it only reads and runs commands', async () => {
+    oneWriter();
+    await writes('session-a', 'src/a.ts');
+    for (const minute of ['10', '20', '30', '40']) {
+      vi.stubEnv(ENV.now, `2026-01-01T00:${minute}:00.000Z`);
+      await handleHook(
+        'claude',
+        'post-tool',
+        JSON.stringify({
+          cwd: root,
+          session_id: 'session-a',
+          tool_name: 'Bash',
+          tool_input: {command: 'pnpm test'},
+        }),
+        {cwd: root}
+      );
+    }
+
+    expect(refusal(await writes('session-b', 'src/b.ts'))).toContain(
+      'Another session holds this checkout'
+    );
+    expect(holder()).toBe('session-a');
+  });
+
   it('holds sessions of different harnesses apart too', async () => {
     oneWriter();
     await writes('session-a', 'src/a.ts', 'claude');

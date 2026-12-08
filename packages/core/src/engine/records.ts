@@ -159,6 +159,7 @@ export function recordDecision(
   const parsed = parseInput(decisionInputSchema, input, 'decision');
   const run = requireActive(ctx, runId);
   const {phase} = positionOf(ctx, run);
+  assertTurn(ctx, run, phase);
   const classified = classifyDecision(
     parsed,
     ctx.policy,

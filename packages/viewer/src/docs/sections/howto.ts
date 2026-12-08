@@ -278,7 +278,7 @@ export const HOWTO: DocSection = {
         ],
         [
           'Keep two sessions from overwriting each other in one checkout',
-          '`"checkout": {"oneWriter": true}` beside `"policy"`: the first session to write holds the checkout and a second is refused its file writes, until the first has written nothing for 30 minutes or you run `lilcaddie checkout release`. Needs the hooks; a file written by a shell command is not seen',
+          '`"checkout": {"oneWriter": true}` beside `"policy"`: the first session to write holds the checkout and a second is refused its file writes, until the first has done nothing for 30 minutes or you run `lilcaddie checkout release`. Needs the hooks; a file written by a shell command is not refused, but a git command that throws the first session’s changes away is',
         ],
         [
           'See what lilcaddie would stop before it stops anything',
@@ -382,12 +382,17 @@ export const HOWTO: DocSection = {
         [
           '`memories(prefix)`',
           'Active repository memories whose key starts with `prefix`',
+        ],
+        [
+          '`wrote(file)`',
+          'Says the gate itself wrote or deleted this file or folder',
         ]
       ),
       bullets(
         '**The message is a prompt.** The agent reads it, so say what is wrong and what to do.',
         '**It fails closed.** A gate that throws, has a syntax error or returns anything but `{pass, message}` is a failed gate.',
         '**When it cannot judge at all**, because a tool is missing, return `{pass: false, evaluated: false, message}`: the run goes to a person instead of spending retries.',
+        '**A pass stands for the files it judged.** If files change while the gates run, the pass is not recorded; a gate that writes a file of its own says so with `context.wrote(file)`.',
         '**An edit stops the runs it was judging**, until the file is put back or a person runs `lilcaddie repin`.'
       )
     ),

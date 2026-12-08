@@ -127,22 +127,33 @@ describe('a file reservation', () => {
     expect(codex.fileReservations().map(held => held.glob)).toEqual(['src/**']);
   });
 
-  it('gives a path two globs cover to whoever reserved first', () => {
+  it('refuses a glob that overlaps another agent’s, however the two are written', () => {
     const claude = engineAs('mcp:claude-code');
     const codex = engineAs('mcp:codex-cli');
-    claude.reserveFiles({globs: ['src/**']});
-    codex.reserveFiles({globs: ['src/shop/**']});
+    claude.reserveFiles({globs: ['src/**', 'docs/guide.md']});
 
+    for (const overlapping of [
+      ['src/shop/**'],
+      ['src/shop/cart.ts'],
+      ['**/*.md'],
+      ['lib/**', 'src/*.ts'],
+    ]) {
+      const error = refusal(() => codex.reserveFiles({globs: overlapping}));
+      expect(isLilCaddieError(error, 'E_LEASED'), overlapping.join()).toBe(
+        true
+      );
+      expect(String(error)).toContain('reserved by claude');
+    }
+    expect(codex.reserveFiles({globs: ['lib/**', 'docs/*.txt']})).toHaveLength(
+      2
+    );
+    expect(claude.reserveFiles({globs: ['src/shop/**']})).toHaveLength(1);
     expect(codex.reservedByOther('src/shop/cart.ts', 'codex')).toMatchObject({
       agent: 'claude',
     });
-    expect(codex.reservedByOther('src/shop/cart.ts', 'claude')).toBeNull();
 
     claude.releaseFiles();
-    expect(codex.reservedByOther('src/shop/cart.ts', 'codex')).toBeNull();
-    expect(codex.reservedByOther('src/shop/cart.ts', 'claude')).toMatchObject({
-      agent: 'codex',
-    });
+    expect(codex.reserveFiles({globs: ['src/shop/**']})).toHaveLength(1);
   });
 
   it('is ended by its holder, wholly or glob by glob, and never by another agent', () => {

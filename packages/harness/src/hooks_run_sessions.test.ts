@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {openProject, type Engine} from '@lilcaddie/core';
+import {ENV} from '@lilcaddie/shared';
 import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {handleHook} from './hooks.js';
@@ -85,17 +86,70 @@ describe('a session ending its turn beside a run another session works on', () =
     expect(attempts()).toBe(0);
   });
 
-  it('is held once it has worked on the run itself', async () => {
+  it('is let go while the session that holds the run is at work, even once it has worked on the run too', async () => {
     // Arrange
+    vi.stubEnv(ENV.now, '2026-12-01T09:00:00.000Z');
     await calls('session-a', 'mcp__lilcaddie__evidence_add', {kind: 'note'});
     await calls('session-b', 'mcp__lilcaddie__output_set', {key: 'k'});
 
     // Act
-    const reply = await stops('session-b');
+    const other = await stops('session-b');
+    const holder = await stops('session-a');
 
     // Assert
-    expect(reply.output).toMatchObject({decision: 'block'});
+    expect(other.output).toBeNull();
+    expect(holder.output).toMatchObject({decision: 'block'});
     expect(attempts()).toBe(1);
+  });
+});
+
+const leaseTakers = (): unknown[] =>
+  withEngine(engine =>
+    engine.queryLedger({kind: 'lease.acquired'}).events.map(event => ({
+      session: event.payload['session'],
+      from: event.payload['from'],
+    }))
+  );
+
+describe('the session that holds a run', () => {
+  it('is the first to work on it, and keeps it while it does anything at all', async () => {
+    // Arrange
+    vi.stubEnv(ENV.now, '2026-12-01T09:00:00.000Z');
+    await calls('session-a', 'mcp__lilcaddie__evidence_add', {kind: 'note'});
+    for (const minute of ['10', '20', '30', '40']) {
+      vi.stubEnv(ENV.now, `2026-12-01T09:${minute}:00.000Z`);
+      await calls('session-a', 'Read', {file_path: 'notes.md'});
+    }
+    await calls('session-b', 'mcp__lilcaddie__output_set', {key: 'k'});
+
+    // Act
+    const other = await stops('session-b');
+    const holder = await stops('session-a');
+
+    // Assert
+    expect(other.output).toBeNull();
+    expect(holder.output).toMatchObject({decision: 'block'});
+    expect(leaseTakers()).toEqual([{session: 'session-a', from: null}]);
+  });
+
+  it('passes to a session that works on the run once the holder has gone quiet, and the handover is recorded', async () => {
+    // Arrange
+    vi.stubEnv(ENV.now, '2026-12-01T09:00:00.000Z');
+    await calls('session-a', 'mcp__lilcaddie__evidence_add', {kind: 'note'});
+    vi.stubEnv(ENV.now, '2026-12-01T09:31:00.000Z');
+    await calls('session-b', 'mcp__lilcaddie__output_set', {key: 'k'});
+
+    // Act
+    const quiet = await stops('session-a');
+    const taker = await stops('session-b');
+
+    // Assert
+    expect(quiet.output).toBeNull();
+    expect(taker.output).toMatchObject({decision: 'block'});
+    expect(leaseTakers()).toEqual([
+      {session: 'session-a', from: null},
+      {session: 'session-b', from: 'session-a'},
+    ]);
   });
 });
 

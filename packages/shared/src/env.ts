@@ -126,14 +126,31 @@ export function childEnv(
   };
 }
 
+/**
+ * Variables an agent's harness sets in the processes it starts, each with the name its sessions go by
+ * where the person gave none. A harness's own variable comes before the shared ones (`AI_AGENT`, `AGENT`),
+ * which several harnesses set. Detection by environment is a heuristic: a harness that sets none of
+ * these is taken for a person.
+ */
+export const HARNESS_ENV_MARKERS: ReadonlyArray<
+  readonly [variable: string, agent: string]
+> = [
+  ['CLAUDECODE', 'claude'],
+  ['GEMINI_CLI', 'gemini'],
+  ['CODEX_SANDBOX', 'codex'],
+  ['OPENCODE', 'opencode'],
+  ['CURSOR_AGENT', 'cursor'],
+  ['CLINE_TASK_ID', 'cline'],
+  ['COPILOT_AGENT_SESSION_ID', 'copilot'],
+  ['AI_AGENT', 'agent'],
+  ['AGENT', 'agent'],
+];
+
 export const AGENT_ENV_MARKERS: readonly string[] = [
   ENV.driver,
   ENV.gate,
   ENV.sandbox,
-  'CLAUDECODE',
-  'GEMINI_CLI',
-  'CODEX_SANDBOX',
-  'OPENCODE',
+  ...HARNESS_ENV_MARKERS.map(([variable]) => variable),
 ];
 
 export function agentEnvMarker(): string | undefined {

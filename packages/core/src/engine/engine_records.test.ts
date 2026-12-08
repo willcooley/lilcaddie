@@ -355,6 +355,53 @@ describe('memory', () => {
     ]);
   });
 
+  it('lets an agent replace a keyed memory only by naming the one it read', () => {
+    const person = engineFor([single]);
+    const agent = new Engine({
+      store,
+      root,
+      loops: new Map(),
+      artifacts: new Map(),
+      actor: 'mcp:claude-code',
+    });
+    const first = agent.writeMemory({content: 'Use npm.', key: 'tool'});
+
+    const unnamed = (() => {
+      try {
+        agent.writeMemory({content: 'Use yarn.', key: 'tool'});
+      } catch (error) {
+        return error;
+      }
+      return null;
+    })();
+    expect(isLilCaddieError(unnamed, 'E_INVALID_INPUT')).toBe(true);
+    expect(String(unnamed)).toContain(first.id);
+
+    const second = person.writeMemory({content: 'Use pnpm.', key: 'tool'});
+    const stale = (() => {
+      try {
+        agent.writeMemory({
+          content: 'Use yarn.',
+          key: 'tool',
+          replaces: first.id,
+        });
+      } catch (error) {
+        return error;
+      }
+      return null;
+    })();
+    expect(isLilCaddieError(stale, 'E_CONCURRENT')).toBe(true);
+    expect(String(stale)).toContain(second.id);
+
+    const third = agent.writeMemory({
+      content: 'Use pnpm 10.',
+      key: 'tool',
+      replaces: second.id,
+    });
+    expect(third.supersedes).toBe(second.id);
+    expect(person.recall().map(m => m.content)).toEqual(['Use pnpm 10.']);
+  });
+
   it('the same key in a different scope is a different fact', () => {
     const engine = engineFor([single]);
     engine.writeMemory({content: 'repo-wide', key: 'style'});

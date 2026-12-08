@@ -65,6 +65,7 @@ function contextFor(
     changes: () => null,
     memories: () => [],
     instructions: () => null,
+    wrote: () => undefined,
     ...overrides,
   };
 }

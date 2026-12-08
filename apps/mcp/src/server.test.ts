@@ -494,7 +494,9 @@ describe('recording', () => {
     await client.close();
     await connect();
     const found = await call('memory_recall', {query: 'deploying'});
-    expect(found.text).toContain('(warning, repo) Run the migration');
+    expect(found.text).toContain(
+      '(warning, repo, key deploy-order) Run the migration'
+    );
     expect((await call('memory_recall', {query: 'kubernetes'})).text).toBe(
       'No matching memories.'
     );
@@ -839,14 +841,18 @@ describe('the work queue, through the tools', () => {
     expect(outOfRange.isError).toBe(true);
   });
 
-  it('marks work done only on a run that completed here', async () => {
+  it('marks work done only under a claim of its own, on a run that completed here', async () => {
     const id = filedByAPerson('Do the thing');
 
+    const unclaimed = await call('work_done', {id, run_id: 'r_doesnotexist'});
+    await call('work_claim', {id, by: 'checkout-a'});
     const noRun = await call('work_done', {id, run_id: 'r_doesnotexist'});
 
+    expect(unclaimed.isError).toBe(true);
+    expect(unclaimed.text).toMatch(/is not claimed by/);
     expect(noRun.isError).toBe(true);
     expect(noRun.text).toMatch(/This record has no run/);
-    expect((await call('work_list')).text).toContain(`- [${id}] ready`);
+    expect((await call('work_list')).text).toContain(`- [${id}] claimed`);
   });
 
   it('shows a goal on one line, so it cannot start a line of its own', async () => {
