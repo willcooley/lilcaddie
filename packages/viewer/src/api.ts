@@ -73,6 +73,7 @@ export type Action = (typeof ACTIONS)[number];
 const MAX_NOTE_CHARS = 2_000;
 const MAX_PASSPHRASE_CHARS = 1_000;
 const MAX_ID_CHARS = 200;
+const MAX_HELD_SHOWN = 500;
 
 /** What a button on the page asks the viewer to do, as the person who started it. */
 export const actSchema = z.strictObject({
@@ -81,6 +82,11 @@ export const actSchema = z.strictObject({
   note: z.string().max(MAX_NOTE_CHARS).optional(),
   passphrase: z.string().max(MAX_PASSPHRASE_CHARS).optional(),
   digest: z.string().max(MAX_ID_CHARS).optional(),
+  /** The held decisions the page showed with the run it approves: any other refuses the approval. */
+  decisions: z
+    .array(z.string().min(1).max(MAX_ID_CHARS))
+    .max(MAX_HELD_SHOWN)
+    .optional(),
 });
 export type ActRequest = Readonly<z.infer<typeof actSchema>>;
 

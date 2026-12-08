@@ -245,6 +245,12 @@ export interface HumanAction {
   readonly note?: string | undefined;
   readonly by?: string | undefined;
   readonly chosen?: string | undefined;
+  /**
+   * The ids of the held decisions the person was shown with the run. Given,
+   * approving the run refuses if it holds any other: those would be approved
+   * unread. Left out, every held decision is approved with the run.
+   */
+  readonly decisions?: readonly string[] | undefined;
 }
 
 export type AdvanceResult =
@@ -255,6 +261,8 @@ export type AdvanceResult =
       readonly from: string;
       readonly decision: GateDecision;
       readonly results: readonly GateResult[];
+      /** What went wrong after the outcome was recorded, which did not change it. */
+      readonly warnings?: readonly string[] | undefined;
     }
   | {
       readonly outcome: 'not-active';
@@ -266,6 +274,13 @@ export type AdvanceResult =
       /** Why nothing was recorded: another process moved the run, or the files changed under the gates. */
       readonly reason: string;
     };
+
+/** A judgment that would have counted a failure, kept from the run: its results are recorded, and nothing moved or was spent. */
+export interface HeldAdvance {
+  readonly outcome: 'held';
+  readonly run: RunRow;
+  readonly results: readonly GateResult[];
+}
 
 export interface RunStatusView {
   readonly cursor: CursorRow;
@@ -281,6 +296,8 @@ export interface RunStatusView {
   readonly outputs: Readonly<Record<string, unknown>>;
   readonly pendingDecisions: readonly DecisionRow[];
   readonly maxAttempts: number;
+  /** Gate evaluations since the run started or was last approved: what counts against `maxIterations`. */
+  readonly evaluations: number;
   readonly maxIterations: number;
   readonly turn: Turn | null;
 }

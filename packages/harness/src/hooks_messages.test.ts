@@ -5,9 +5,15 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {openProject, postMessage} from '@lilcaddie/core';
 import {ENV, type HarnessId} from '@lilcaddie/shared';
-import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {handleHook, type HookReply} from './hooks.js';
+
+allowLongTests();
 
 let root: string;
 
@@ -207,7 +213,7 @@ describe('a session about to stop', () => {
 
     const stopped = await hook('claude', 'stop');
 
-    expect(String(stopped.output?.['reason'])).toMatch(/you are not done/);
+    expect(String(stopped.output?.['reason'])).toMatch(/gates do not pass yet/);
     expect(String(stopped.output?.['reason'])).not.toContain(
       'A note from codex.'
     );

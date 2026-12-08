@@ -281,7 +281,7 @@ export function describeStatus(
   lines.push(`# lilcaddie — ${run.loop} · ${position}`, '');
   if (run.goal !== null) lines.push(`**Goal:** ${oneLine(run.goal)}`, '');
   lines.push(
-    `Run \`${run.id}\` · attempt ${Math.min(run.attempt + 1, view.maxAttempts)}/${view.maxAttempts} · gate evaluations ${run.iteration}/${view.maxIterations}`,
+    `Run \`${run.id}\` · attempt ${Math.min(run.attempt + 1, view.maxAttempts)}/${view.maxAttempts} · gate evaluations ${view.evaluations}/${view.maxIterations}`,
     ''
   );
 

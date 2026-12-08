@@ -212,6 +212,12 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
 
   const refused = refusalRecorder(root, 'a2a');
   const waiters = new Map<string, Waiter>();
+  /**
+   * Tasks whose execution has not finished, each with a promise of its end. A
+   * follow-up to one shares its event bus, which the SDK finishes when any
+   * execution returns, so it must neither take its waiter nor return first.
+   */
+  const running = new Map<string, Promise<void>>();
   const settle = (taskId: string, waited: Waited): void => {
     const waiter = waiters.get(taskId);
     if (waiter === undefined) return;
@@ -286,6 +292,27 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
       bus: ExecutionEventBus
     ): Promise<void> => {
       const {taskId, contextId} = request;
+      const going = running.get(taskId);
+      if (going !== undefined) {
+        bus.publish(
+          AgentEvent.statusUpdate({
+            taskId,
+            contextId,
+            status: {
+              state: TaskState.TASK_STATE_WORKING,
+              message: agentSays(
+                `This task still waits for ${name}’s answer to what it sent before, so this message was not passed on. Send it once the task has ended, or cancel the task first.`,
+                taskId,
+                contextId
+              ),
+              timestamp: nowIso(),
+            },
+            metadata: undefined,
+          })
+        );
+        await going;
+        return;
+      }
       if (request.task === undefined) {
         const full =
           taken >= maxTasks
@@ -330,6 +357,13 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
         history: [request.userMessage],
         metadata: undefined,
       };
+      let ended = (): void => undefined;
+      running.set(
+        taskId,
+        new Promise<void>(resolve => {
+          ended = resolve;
+        })
+      );
       bus.publish(AgentEvent.task(task));
       try {
         const body = textOf(request.userMessage);
@@ -401,7 +435,9 @@ export async function startA2a(options: A2aOptions): Promise<A2aServer> {
           `The message could not be passed on: ${errorChain(error)}`
         );
       } finally {
+        running.delete(taskId);
         bus.finished();
+        ended();
       }
     },
     cancelTask: async (

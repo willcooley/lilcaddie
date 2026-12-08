@@ -86,6 +86,7 @@ import {
   MAX_CLAIMED,
   acceptWork,
   addWork,
+  assertClosable,
   claimRoom,
   claimWork,
   closeWork,
@@ -184,7 +185,12 @@ import {
   type TrackRecord,
   type TuneReport,
 } from './tuning.js';
-import {advance, assertGuardsHold, checkGates} from './advance.js';
+import {
+  advance,
+  advanceOrHold,
+  assertGuardsHold,
+  checkGates,
+} from './advance.js';
 import {breakGlassFor} from './invariants.js';
 import {observe} from './observe.js';
 import {
@@ -254,6 +260,7 @@ export type {
   StartRunOptions,
   HumanAction,
   AdvanceResult,
+  HeldAdvance,
   RunStatusView,
 } from './context.js';
 
@@ -343,6 +350,9 @@ export class Engine {
 
   readonly advance: Bound<typeof advance> = (...args) =>
     advance(this.ctx, ...args);
+
+  readonly advanceOrHold: Bound<typeof advanceOrHold> = (...args) =>
+    advanceOrHold(this.ctx, ...args);
 
   readonly addEvidence: Bound<typeof addEvidence> = (...args) =>
     addEvidence(this.ctx, ...args);
@@ -495,7 +505,41 @@ export class Engine {
     note?: string,
     by?: string
   ): WorkItem {
+    return this.closeOnBundle(id, bundle, this.heldBundle(bundle), note, by);
+  }
+
+  /**
+   * Takes in the record of a run driven with nobody watching and, where it is
+   * proof, marks the work done on it in the same change. Proof is a completed
+   * run whose record an enrolled person signed: an unsigned record could have
+   * been written by the agent that ran in it, so it is taken in and the work
+   * is left for a person (`item` null).
+   */
+  takeDrivenBundle(
+    id: WorkId,
+    bundle: RunBundle,
+    note: string,
+    by?: string
+  ): {readonly verdict: BundleVerdict; readonly item: WorkItem | null} {
     const verdict = this.heldBundle(bundle);
+    if (verdict.completed && verdict.signed === 0) {
+      this.ctx.store.write(tx => {
+        // Taken in only where the work could have been closed on it: not work someone else came to hold.
+        assertClosable(tx, id, {by, agent: callerAgent(this.ctx.actor)});
+        this.noteImport(tx, bundle, verdict);
+      });
+      return {verdict, item: null};
+    }
+    return {verdict, item: this.closeOnBundle(id, bundle, verdict, note, by)};
+  }
+
+  private closeOnBundle(
+    id: WorkId,
+    bundle: RunBundle,
+    verdict: BundleVerdict,
+    note: string | undefined,
+    by: string | undefined
+  ): WorkItem {
     if (!verdict.completed) {
       throw new LilCaddieError(
         `Run ${bundle.run.id} is ${bundle.run.status} in that bundle, not completed: it has not done the work.`,

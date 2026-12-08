@@ -176,7 +176,12 @@ export function verifyBundle(
       }
     }
     if (HUMAN_EVENT_KINDS.some(kind => kind === event.kind)) {
-      const problem = signatureProblem(event, approvers);
+      // A bundle holds every event of its run but activity, so the one before is the run's own anchor.
+      const problem = signatureProblem(
+        event,
+        approvers,
+        previous?.hash ?? null
+      );
       if (problem === null) signed++;
       else {
         unsigned++;

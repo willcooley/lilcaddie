@@ -55,11 +55,14 @@ function sayIfStillEscalated(io: CliIo, engine: Engine): void {
 }
 
 // Said before anything is approved or a passphrase is asked for: the run that waits is whichever one this folder holds.
+const MAX_DECISIONS_SHOWN = 10;
+
+/** Says which run is approved and which held decisions go with it, and gives their ids: approving refuses any other that arrives meanwhile. */
 function sayWhatIsApproved(
   io: CliIo,
   engine: Engine,
   runId: RunId | undefined
-): void {
+): readonly string[] | undefined {
   const {run, phase} = engine.status();
   let named = run;
   if (runId !== undefined && run?.id !== runId) {
@@ -67,15 +70,30 @@ function sayWhatIsApproved(
       named = engine.getRun(runId);
     } catch {
       // No such run: approving it says so.
-      return;
+      return undefined;
     }
   }
-  if (named === null) return;
-  const held =
+  if (named === null) return undefined;
+  const at =
     named.id === run?.id && phase !== null ? `, at phase "${phase.id}"` : '';
   io.out(
-    `Approving run ${named.id} of "${named.loop}"${held}, in ${folderAsNamed(findProjectRoot(io.cwd))}${named.goal === null ? '' : `: ${oneLine(named.goal)}`}`
+    `Approving run ${named.id} of "${named.loop}"${at}, in ${folderAsNamed(findProjectRoot(io.cwd))}${named.goal === null ? '' : `: ${oneLine(named.goal)}`}`
   );
+  const held = engine.pendingDecisions(named.id);
+  if (held.length > 0) {
+    io.out(`With it you approve ${held.length} held decision(s):`);
+    for (const decision of held.slice(0, MAX_DECISIONS_SHOWN)) {
+      io.out(
+        `  ${decision.id}: ${oneLine(decision.question)} → ${oneLine(decision.chosen)}`
+      );
+    }
+    if (held.length > MAX_DECISIONS_SHOWN) {
+      io.out(
+        `  and ${held.length - MAX_DECISIONS_SHOWN} more: lilcaddie brief`
+      );
+    }
+  }
+  return held.map(decision => decision.id);
 }
 
 // The folder by its full name: Windows may hand over a short one (RUNNER~1), which is not what a person typed.
@@ -87,8 +105,6 @@ function folderAsNamed(where: string): string {
     return where;
   }
 }
-
-const MAX_DECISIONS_SHOWN = 10;
 
 function heldDecision(engine: Engine, id: DecisionId): DecisionRow {
   const {pendingDecisions} = engine.status();
@@ -268,8 +284,8 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
         return EXIT_OK;
       }
       const runId = target === undefined ? undefined : parseId('run', target);
-      sayWhatIsApproved(io, engine, runId);
-      const run = engine.approveRun(runId, action);
+      const decisions = sayWhatIsApproved(io, engine, runId);
+      const run = engine.approveRun(runId, {...action, decisions});
       io.out(`Approved run ${run.id}; it is ${run.status}.`);
       sayAppliedDecisions(io, engine, run.id);
       sayLedgerHead(io, engine);

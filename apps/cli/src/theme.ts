@@ -13,11 +13,28 @@ import {
 
 import {BANNER, isBannerLine} from './banner.js';
 
+export const NO_COLOR_FLAG = '--no-color';
+
+// The command line without --no-color, and whether it was there; words after `--` are left alone.
+export function takeColorFlag(argv: readonly string[]): {
+  readonly argv: readonly string[];
+  readonly noColor: boolean;
+} {
+  const end = argv.indexOf('--');
+  const before = end === -1 ? argv : argv.slice(0, end);
+  const after = end === -1 ? [] : argv.slice(end);
+  const kept = before.filter(word => word !== NO_COLOR_FLAG);
+  return {
+    argv: [...kept, ...after],
+    noColor: kept.length !== before.length,
+  };
+}
+
 export function colorWanted(isTerminal: boolean): boolean {
   if (readEnv(ENV.noColor) !== undefined) return false;
   const forced = readEnv(ENV.forceColor);
   if (forced !== undefined) return forced !== '0';
-  return isTerminal;
+  return isTerminal && readEnv(ENV.term) !== 'dumb';
 }
 
 export function terminalMode(): ThemeMode {

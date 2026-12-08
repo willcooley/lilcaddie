@@ -112,7 +112,7 @@ that forgets to return a result fails instead of passing.
 ## The policy
 
 `DEFAULT_POLICY` is retry 3, then escalate, at most 30 gate evaluations per
-run; decisions below 0.5 confidence or marked one-way wait for a human. Its
+run, counted from its last approval; decisions below 0.5 confidence or marked one-way wait for a human. Its
 breaker, `stallAfter`, is off: set, it escalates a phase that has failed that
 many times running with the same gates and the same messages. Its token
 budget, `maxTokens`, is off too: set, a failing phase escalates once the run

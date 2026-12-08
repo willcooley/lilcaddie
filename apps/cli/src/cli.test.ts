@@ -82,6 +82,63 @@ describe('help and usage', () => {
     expect((await lilcaddie('status')).out).toMatch(/No loop is running/);
   });
 
+  it('shows one command’s usage with -h, and with help <command>', async () => {
+    for (const argv of [
+      ['approve', '-h'],
+      ['help', 'approve'],
+      ['-h', 'approve'],
+    ]) {
+      const result = await lilcaddie(...argv);
+      expect(result.code).toBe(EXIT_OK);
+      expect(result.out).toMatch(/lilcaddie approve \[<run-id>/);
+      expect(result.out).not.toMatch(/Start here/);
+    }
+    const twoWords = await lilcaddie('help', 'work', 'add');
+    expect(twoWords.out).toMatch(/lilcaddie work add/);
+    expect((await lilcaddie('-h')).out).toMatch(/Start here/);
+  });
+
+  it('suggests the command a typo was likely meant to be', async () => {
+    const typo = await lilcaddie('statu');
+    expect(typo.code).toBe(EXIT_ERROR);
+    expect(typo.err).toMatch(/unknown command "statu"/);
+    expect(typo.err).toMatch(/Did you mean `lilcaddie status`/);
+
+    const help = await lilcaddie('help', 'aprove');
+    expect(help.code).toBe(EXIT_ERROR);
+    expect(help.err).toMatch(/Did you mean `lilcaddie approve`/);
+
+    const second = await lilcaddie('work', 'ad');
+    expect(second.err).toMatch(/unknown command "work ad"/);
+    expect(second.err).toMatch(/`lilcaddie work add`/);
+  });
+
+  it('lists the words a group of commands takes', async () => {
+    const result = await lilcaddie('work');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/"work" needs one more word: add, list/);
+  });
+
+  it('says options go after the command', async () => {
+    const result = await lilcaddie('--verbose', 'status');
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/unknown option "--verbose"/);
+    expect(result.err).toMatch(/Options go after the command/);
+  });
+
+  it('says what is wrong with an option in its own words', async () => {
+    writeProject();
+    const typo = await lilcaddie('start', 'release', '--gaol', 'typo');
+    expect(typo.err).toMatch(
+      /lilcaddie: this command has no option --gaol\. Did you mean `--goal`\?/
+    );
+    expect(typo.err).not.toMatch(/positional argument/);
+
+    const missing = await lilcaddie('start', 'release', '--goal');
+    expect(missing.code).toBe(EXIT_ERROR);
+    expect(missing.err).toMatch(/--goal needs a value/);
+  });
+
   it('says how to begin when there is no project', async () => {
     const result = await lilcaddie('status');
     expect(result.code).toBe(EXIT_ERROR);

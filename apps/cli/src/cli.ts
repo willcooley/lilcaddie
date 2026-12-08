@@ -36,11 +36,14 @@ import {
   requiresTrust,
   type CliIo,
   type Command,
+  type Options,
   type Parsed,
   whoami,
 } from './command.js';
 import {showBanner} from './banner.js';
 import {JSON_OPTION, JSON_OPTIONS, printJson} from './json.js';
+import {closest, didYouMean, optionProblem} from './suggest.js';
+import {NO_COLOR_FLAG} from './theme.js';
 import {PROJECT_COMMANDS} from './commands/project.js';
 import {INSTALL_COMMANDS} from './commands/install.js';
 import {SETUP_COMMANDS} from './commands/setup.js';
@@ -173,6 +176,8 @@ function opening(summary: string): string {
 
 const HELP_OPENING_CHARS = 28;
 
+const HELP_WORDS: ReadonlySet<string> = new Set(['help', '--help', '-h']);
+
 function cliVersion(): string {
   const manifest: unknown = JSON.parse(
     fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
@@ -228,11 +233,49 @@ function help(io: CliIo): void {
   }
   io.out('');
   io.out(
-    'lilcaddie <command> --help shows a command’s usage; lilcaddie --version, the version.'
+    'lilcaddie help <command> (or <command> --help, -h) shows a command’s usage; lilcaddie --version, the version.'
+  );
+  io.out(
+    `${NO_COLOR_FLAG} anywhere turns the colour off, as NO_COLOR and TERM=dumb do.`
   );
   io.out(
     'Exit codes: 0 ok · 1 error · 2 not yet (gates failing, not advanced).'
   );
+}
+
+function commandHelp(io: CliIo, command: Command): void {
+  io.out(`${command.summary}\n\n  ${command.usage}`);
+}
+
+// What to say when the words name no command: the nearest commands, or the words a group takes.
+function unknownCommand(argv: readonly string[]): readonly string[] {
+  const first = argv[0] ?? '';
+  if (first.startsWith('-')) {
+    return [
+      `unknown option "${first}".`,
+      `Options go after the command, as in \`lilcaddie status --json\`; before one, lilcaddie takes only --help, --version and ${NO_COLOR_FLAG}.`,
+    ];
+  }
+  const names = Object.keys(COMMANDS);
+  const group = names
+    .filter(name => name.startsWith(`${first} `))
+    .map(name => name.slice(first.length + 1));
+  const second = argv[1];
+  if (group.length > 0 && (second === undefined || second.startsWith('-'))) {
+    return [
+      `"${first}" needs one more word: ${group.join(', ')}.`,
+      `Run \`lilcaddie help ${first} ${group[0] ?? ''}\` for what one of them does.`,
+    ];
+  }
+  const typed = group.length > 0 ? `${first} ${second ?? ''}` : first;
+  const guess = didYouMean(
+    closest(typed, names).map(name => `lilcaddie ${name}`)
+  );
+  return [
+    `unknown command "${typed}".`,
+    ...(guess === undefined ? [] : [guess]),
+    'Run `lilcaddie help` for the list of commands.',
+  ];
 }
 
 function resolve(
@@ -261,8 +304,20 @@ export async function runCli(
   argv: readonly string[],
   io: CliIo
 ): Promise<number> {
-  if (argv.length === 0 || argv[0] === 'help' || argv[0] === '--help') {
-    help(io);
+  if (argv.length === 0 || HELP_WORDS.has(argv[0] ?? '')) {
+    const asked = argv.slice(1);
+    if (asked.length === 0) {
+      help(io);
+      return EXIT_OK;
+    }
+    const wanted = resolve(asked);
+    if (wanted === null) {
+      const [first, ...more] = unknownCommand(asked);
+      io.err(`lilcaddie: ${first ?? ''}`);
+      for (const line of more) io.err(line);
+      return EXIT_ERROR;
+    }
+    commandHelp(io, wanted.command);
     return EXIT_OK;
   }
   if (argv[0] === '--version' || argv[0] === 'version') {
@@ -273,9 +328,9 @@ export async function runCli(
   const startedAt = performance.now();
   let ended: Ended;
   if (found === null) {
-    const message = `unknown command "${argv.slice(0, 2).join(' ')}".`;
+    const [message = '', ...more] = unknownCommand(argv);
     io.err(`lilcaddie: ${message}`);
-    io.err('Run `lilcaddie help` for the list of commands.');
+    for (const line of more) io.err(line);
     ended = {
       code: EXIT_ERROR,
       failure: {errorCode: undefined, errorMessage: message},
@@ -480,24 +535,27 @@ async function execute(
   const {command} = found;
   let release: (() => void) | undefined;
   try {
+    const options = {
+      ...command.options,
+      ...(command.json === true ? JSON_OPTIONS : {}),
+      ...(command.kept === true ? {[KEPT_OPTION]: {type: 'string'}} : {}),
+      help: {type: 'boolean', short: 'h'},
+    } satisfies Options;
     let parsed: Parsed;
     try {
       parsed = parseArgs({
         args: found.rest,
-        options: {
-          ...command.options,
-          ...(command.json === true ? JSON_OPTIONS : {}),
-          ...(command.kept === true ? {[KEPT_OPTION]: {type: 'string'}} : {}),
-          help: {type: 'boolean'},
-        },
+        options,
         allowPositionals: true,
         strict: true,
       });
     } catch (error) {
-      throw new UsageError(errorChain(error));
+      throw new UsageError(
+        optionProblem(found.rest, options) ?? errorChain(error)
+      );
     }
     if (parsed.values['help'] === true) {
-      io.out(`${command.summary}\n\n  ${command.usage}`);
+      commandHelp(io, command);
       return {code: EXIT_OK, record: false};
     }
     if (isHumanOnly(command) && io.attended !== true) {

@@ -26,6 +26,8 @@ export interface Acting {
   readonly view: ActingView;
   /** Called once an action has been done, so the page reads again. */
   readonly done: () => void;
+  /** The held decisions of a run as the page last showed them: approving the run approves these and refuses any other. */
+  readonly held: (runId: string) => readonly string[];
 }
 
 const ACTING = createContext<Acting | null>(null);
@@ -73,6 +75,9 @@ function Ask({shown, command, acting, onClose}: AskProps): ReactElement {
       ...(signs ? {passphrase} : {}),
       ...(shown.action === 'trust' && acting.view.trust !== null
         ? {digest: acting.view.trust.digest}
+        : {}),
+      ...(shown.action === 'approve' && shown.target !== null
+        ? {decisions: [...acting.held(shown.target)]}
         : {}),
     })
       .then(() => {

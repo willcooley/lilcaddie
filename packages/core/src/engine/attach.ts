@@ -57,11 +57,10 @@ export function attachRun(ctx: EngineContext, runId: RunId): AttachedRun {
   const start = startCommit(ctx, runId);
   const commits =
     start === null ? [] : commitsSince(ctx.root, start, MAX_RUN_COMMITS);
-  ctx.store.write(tx => emit(ctx, tx, 'run.attached', {commits}, runId));
-  const ref = writeRecord(
-    ctx.root,
-    runId,
-    canonicalJson(exportBundle(ctx.store.db, runId))
-  );
+  // The record is written inside the transaction that says it was, so a record git would not take leaves no event saying it was attached.
+  const ref = ctx.store.write(tx => {
+    emit(ctx, tx, 'run.attached', {commits}, runId);
+    return writeRecord(ctx.root, runId, canonicalJson(exportBundle(tx, runId)));
+  });
   return {run: runId, ref, commits};
 }

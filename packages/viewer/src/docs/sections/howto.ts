@@ -232,7 +232,7 @@ export const HOWTO: DocSection = {
       'howto-policy',
       'Change how forgiving a step is',
       text(
-        'By default a phase may fail its gates 3 times and be retried; the fourth failure escalates the run to a person. A run stops after 30 gate evaluations in total. Change the defaults for the project:'
+        'By default a phase may fail its gates 3 times and be retried; the fourth failure escalates the run to a person. A run also stops after 30 gate evaluations, counted from its start or from the last time a person approved it, so approving a run that ran out gives it 30 more. Change the defaults for the project:'
       ),
       code(
         'json',

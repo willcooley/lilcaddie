@@ -12,6 +12,7 @@ import {
 } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import {and, desc, eq, lt, ne} from 'drizzle-orm';
 import {z} from 'zod';
 import {
   ENV,
@@ -32,7 +33,8 @@ import {
   type EventPayload,
   type LedgerEvent,
 } from '../store/ledger.js';
-import {type Tx} from '../store/store.js';
+import {events} from '../store/schema.js';
+import {type Conn, type Tx} from '../store/store.js';
 import {assertHuman, emit, type EngineContext} from './context.js';
 import {
   assertionProblem,
@@ -473,6 +475,44 @@ export function signedMessage(
   return canonicalJson({kind, run_id: runId, payload, after});
 }
 
+/** The hash of the run's latest event before `seq` (of all its events when null), activity aside; null when it has none. */
+export function runAnchorBefore(
+  conn: Conn,
+  runId: RunId,
+  seq: number | null
+): string | null {
+  return (
+    conn
+      .select({hash: events.hash})
+      .from(events)
+      .where(
+        and(
+          eq(events.runId, runId),
+          ne(events.kind, 'activity.recorded'),
+          seq === null ? undefined : lt(events.seq, seq)
+        )
+      )
+      .orderBy(desc(events.seq))
+      .limit(1)
+      .get()?.hash ?? null
+  );
+}
+
+/**
+ * The place in the ledger a person's signature is made for. An action on a
+ * run is anchored to the run's own latest event, activity aside, so what
+ * other sessions record while a person reads and signs does not void it. It
+ * still cannot be replayed: once it lands, it is the run's latest event. An
+ * action on no run is anchored to the ledger's tip.
+ */
+export function signingAnchor(conn: Conn, runId: RunId | null): string {
+  return (
+    (runId === null ? null : runAnchorBefore(conn, runId, null)) ??
+    ledgerTip(conn)?.hash ??
+    GENESIS_HASH
+  );
+}
+
 export function emitHuman(
   ctx: EngineContext,
   tx: Tx,
@@ -493,7 +533,7 @@ export function emitHuman(
     }
     return emit(ctx, tx, kind, payload, runId);
   }
-  const after = ledgerTip(tx)?.hash ?? GENESIS_HASH;
+  const after = signingAnchor(tx, runId);
   const value = signer.sign(signedMessage(kind, runId, payload, after));
   const signature: EventSignature = {
     key: signer.keyId,
@@ -512,7 +552,9 @@ export function signatureProblem(
     readonly prevHash: string;
     readonly createdAt: string;
   },
-  approvers: readonly Approver[]
+  approvers: readonly Approver[],
+  /** The hash of the run's latest event before this one, activity aside (`runAnchorBefore`); null for an event on no run. */
+  runAnchor: string | null
 ): string | null {
   const {signature: raw, ...payload} = event.payload;
   if (raw === undefined) return 'is not signed';
@@ -529,7 +571,11 @@ export function signatureProblem(
   if (Date.parse(event.createdAt) < Date.parse(approver.since)) {
     return `is signed by ${approver.name}, who was enrolled only later`;
   }
-  if (signature.after !== event.prevHash) {
+  // Made for the place it stands: the event before it, or, for an action on a run, the run's own event before it (`signingAnchor`).
+  if (
+    signature.after !== event.prevHash &&
+    (event.runId === null || signature.after !== runAnchor)
+  ) {
     return 'carries a signature made for another place in the ledger';
   }
   const {webauthn, ...signed} = signature;

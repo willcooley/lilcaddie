@@ -767,9 +767,10 @@ against a real CLI. Three points are known to be uncertain:
 - **A hook always exits 0 and fails open.** No project, a broken definition, a
   payload it cannot read, an unknown harness or event: the hook does nothing,
   says why on stderr, and where there is a project records the failure.
-- **The stop hook cannot hold an agent forever.** Each refusal spends the
-  run's attempt and iteration budget; when it is spent the run escalates and
-  the agent is released.
+- **The stop hook cannot hold an agent forever.** It holds a session's stop
+  once while the gates fail, and lets the next through until the run is
+  judged again. It spends none of the run's attempts or gate evaluations:
+  a stop is a pause, and only `loop_advance` counts a failure.
 - **The stop hook judges a run only for a session that works on it.** A
   session joins a run when it calls one of lilcaddie's tools that change the
   run or have it judged (`loop_start`, `loop_advance`, `evidence_add`,

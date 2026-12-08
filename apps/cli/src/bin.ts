@@ -2,7 +2,7 @@
 import {runCli} from './cli.js';
 import {runLilCaddieInSandbox} from './commands/sandbox.js';
 import {readSecret} from './secret.js';
-import {colorWanted, paint, terminalMode} from './theme.js';
+import {colorWanted, paint, takeColorFlag, terminalMode} from './theme.js';
 
 const MAX_STDIN_BYTES = 4 * 1024 * 1024;
 
@@ -27,9 +27,11 @@ for (const stream of [process.stdout, process.stderr]) {
   });
 }
 const mode = terminalMode();
+const {argv, noColor} = takeColorFlag(process.argv.slice(2));
 const write = (stream: NodeJS.WriteStream, text: string): void => {
   if (closed) return;
-  stream.write(`${colorWanted(stream.isTTY) ? paint(text, mode) : text}\n`);
+  const colored = !noColor && colorWanted(stream.isTTY);
+  stream.write(`${colored ? paint(text, mode) : text}\n`);
 };
 
 function untilStopped(): Promise<void> {
@@ -42,7 +44,7 @@ function untilStopped(): Promise<void> {
   });
 }
 
-process.exitCode = await runCli(process.argv.slice(2), {
+process.exitCode = await runCli(argv, {
   cwd: process.cwd(),
   out: text => {
     write(process.stdout, text);

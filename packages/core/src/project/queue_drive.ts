@@ -36,6 +36,7 @@ export const QUEUE_OUTCOMES = [
   'no-room',
   'problem',
   'taken',
+  'unproven',
   'waits',
 ] as const;
 export type QueueOutcome = (typeof QUEUE_OUTCOMES)[number];
@@ -139,6 +140,8 @@ export async function driveQueue(
   const results: QueueResult[] = [];
   const seen = new Set<WorkId>();
   const completed = new Set<WorkId>();
+  // Driven to a completed run whose record nobody enrolled signed: taken in, and left for a person.
+  const unproven = new Set<WorkId>();
   const tell = (result: QueueResult): void => {
     results.push(result);
     options.onResult?.(result);
@@ -215,11 +218,19 @@ export async function driveQueue(
     const note = `Driven from the queue in the sandbox; its run completed. Its work is on the branch ${piece.branch}, not merged.`;
     const {bundle} = driving;
     try {
-      withEngine(engine =>
-        bundle === null
-          ? engine.finishWork(piece.id, {note, by: options.by})
-          : engine.finishWorkOnBundle(piece.id, bundle, note, options.by)
-      );
+      if (bundle === null) {
+        withEngine(engine =>
+          engine.finishWork(piece.id, {note, by: options.by})
+        );
+      } else {
+        const taken = withEngine(engine =>
+          engine.takeDrivenBundle(piece.id, bundle, note, options.by)
+        );
+        if (taken.item === null) {
+          unproven.add(piece.id);
+          return null;
+        }
+      }
     } catch (error) {
       if (bundle === null) throw error;
       return `Its run’s record was not taken as proof that it completed: ${told(error)}`;
@@ -238,6 +249,9 @@ export async function driveQueue(
       return `Driven from the queue in the sandbox. ${refused} What it left is on the branch ${piece.branch}.`;
     }
     if (problem !== null) return `Its driving could not be started: ${problem}`;
+    if (unproven.has(piece.id)) {
+      return `Driven from the queue in the sandbox, and its run reports that it completed, but nobody enrolled signed its record: the agent that ran could have written it. Look at what it left on the branch ${piece.branch}, and mark it done if it is (lilcaddie work done ${piece.id}), or it is driven again.`;
+    }
     return typeof driving.kept === 'string'
       ? `Driven from the queue in the sandbox, and its run ${driving.kept} stopped and waits for a person, on a record of its own. It is not taken again until that run is answered or ended: lilcaddie status --kept ${driving.kept}. What it left is on the branch ${piece.branch}.`
       : `Driven from the queue in the sandbox, and its run did not complete. What it left is on the branch ${piece.branch}, if it committed anything.`;
@@ -303,7 +317,9 @@ export async function driveQueue(
         ? 'done'
         : typeof driving.kept === 'string'
           ? 'waits'
-          : 'given-back',
+          : unproven.has(piece.id)
+            ? 'unproven'
+            : 'given-back',
       branch: piece.branch,
       ...(wrong === null ? {} : {problem: wrong}),
     });

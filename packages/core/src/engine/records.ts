@@ -1,6 +1,5 @@
 import {eq} from 'drizzle-orm';
 import {
-  GENESIS_HASH,
   LilCaddieError,
   canonicalJson,
   newId,
@@ -22,7 +21,7 @@ import {
   type DecisionRow,
   type RunRow,
 } from '../store/schema.js';
-import {ledgerTip, type EventPayload} from '../store/ledger.js';
+import {type EventPayload} from '../store/ledger.js';
 import {type Tx} from '../store/store.js';
 import {
   MAX_CHOICE_CHARS,
@@ -49,8 +48,13 @@ import {
 import {keepLearning} from './learning.js';
 import {retireOnApproval} from './retirement.js';
 import {freshnessFingerprint} from './observe.js';
-import {assertRunAsRead, setRunStatus, snapshotPhase} from './runs.js';
-import {emitHuman, signedMessage} from './signing.js';
+import {
+  assertRunAsRead,
+  phaseEnteredSeq,
+  setRunStatus,
+  snapshotPhase,
+} from './runs.js';
+import {emitHuman, signedMessage, signingAnchor} from './signing.js';
 import {assertTurn} from './roles.js';
 
 export function addEvidence(
@@ -64,13 +68,14 @@ export function addEvidence(
   const phase =
     loop?.hash === run.loopHash ? loop.phases[run.phaseIndex] : undefined;
   if (phase !== undefined) assertTurn(ctx, run, phase);
+  const entered = phaseEnteredSeq(ctx.store.db, run.id);
   const summary = truncate(withoutSecrets(parsed.summary), MAX_SUMMARY_CHARS);
   const data =
     parsed.data === undefined
       ? null
       : truncate(withoutSecrets(parsed.data), MAX_EVIDENCE_DATA_CHARS);
   return ctx.store.write(tx => {
-    assertRunAsRead(tx, run);
+    assertRunAsRead(tx, run, entered);
     const event = emit(
       ctx,
       tx,
@@ -103,6 +108,7 @@ export function setOutput(
   const run = requireActive(ctx, runId);
   const {loop, phase} = positionOf(ctx, run);
   assertTurn(ctx, run, phase);
+  const entered = phaseEnteredSeq(ctx.store.db, run.id);
   const spec = Object.hasOwn(phase.outputs, key)
     ? phase.outputs[key]
     : undefined;
@@ -129,7 +135,7 @@ export function setOutput(
     });
   }
   ctx.store.write(tx => {
-    assertRunAsRead(tx, run);
+    assertRunAsRead(tx, run, entered);
     const event = emit(
       ctx,
       tx,
@@ -160,6 +166,7 @@ export function recordDecision(
   const run = requireActive(ctx, runId);
   const {phase} = positionOf(ctx, run);
   assertTurn(ctx, run, phase);
+  const entered = phaseEnteredSeq(ctx.store.db, run.id);
   const classified = classifyDecision(
     parsed,
     ctx.policy,
@@ -167,7 +174,7 @@ export function recordDecision(
   );
   const id = newId('decision');
   ctx.store.write(tx => {
-    assertRunAsRead(tx, run);
+    assertRunAsRead(tx, run, entered);
     const event = emit(
       ctx,
       tx,
@@ -267,7 +274,7 @@ export function approvalToSign(
     action.by ?? 'human',
     action.note ?? null
   );
-  const after = ledgerTip(ctx.store.db)?.hash ?? GENESIS_HASH;
+  const after = signingAnchor(ctx.store.db, run.id);
   return {run, message: signedMessage(APPROVAL_KIND, run.id, payload, after)};
 }
 
@@ -295,6 +302,7 @@ export function approveRun(
   }
   const by = action.by ?? 'human';
   const note = action.note ?? null;
+  const entered = phaseEnteredSeq(ctx.store.db, run.id);
   const payload = approvalPayload(ctx, run, by, note);
   // Letting a held run go on accepts its protected files as they stand now: a merge that changed one would otherwise fail `unchanged` for good.
   const retaken =
@@ -302,8 +310,12 @@ export function approveRun(
       ? snapshotPhase(ctx, positionOf(ctx, run).phase).snapshots
       : {};
   ctx.store.write(tx => {
-    assertRunAsRead(tx, run);
-    for (const decision of pendingDecisionsIn(tx, run.id)) {
+    assertRunAsRead(tx, run, entered);
+    const pending = pendingDecisionsIn(tx, run.id);
+    if (action.decisions !== undefined) {
+      assertDecisionsShown(run, pending, action.decisions);
+    }
+    for (const decision of pending) {
       settleDecision(ctx, tx, decision, 'approved', note, by);
     }
     const event = emitHuman(ctx, tx, APPROVAL_KIND, payload, run.id);
@@ -335,6 +347,24 @@ export function approveRun(
     }
   });
   return getRun(ctx, run.id);
+}
+
+/** Refuses to approve a run with a held decision the person was not shown: approving the run would approve it unread. */
+function assertDecisionsShown(
+  run: RunRow,
+  pending: readonly DecisionRow[],
+  shown: readonly string[]
+): void {
+  const seen = new Set(shown);
+  const unseen = pending.filter(decision => !seen.has(decision.id));
+  if (unseen.length === 0) return;
+  throw new LilCaddieError(
+    `Run ${run.id} holds ${unseen.length} decision(s) that were not shown with it (${unseen.map(decision => decision.id).join(', ')}), and approving the run would approve them too. Nothing was approved.`,
+    {
+      code: 'E_CONCURRENT',
+      hint: 'They were recorded after what you approved was shown. Read what waits again (`lilcaddie brief`, or reload the page) and approve what it shows then.',
+    }
+  );
 }
 
 export function resolveDecision(
