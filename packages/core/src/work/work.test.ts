@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLilCaddieError, parseId} from '@lilcaddie/shared';
+import {ENV, isLilCaddieError, parseId, type RunId} from '@lilcaddie/shared';
 import {allowLongTests, clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {Engine} from '../engine/engine.js';
@@ -150,8 +150,9 @@ describe('the work queue', () => {
   it('lets an agent mark work done on a run of this record that completed, and on no other', async () => {
     const engine = engineAs('cli:chris');
     const item = engine.addWork({goal: 'Do it'});
-    const run = engine.startRun('work');
     vi.stubEnv('CLAUDECODE', '1');
+    engine.claimWork(item.id, 'checkout-a');
+    const run = engine.startRun('work');
 
     const early = refusal(() => engine.finishWork(item.id, {runId: run.id}));
     expect(isLilCaddieError(early, 'E_INVALID_INPUT')).toBe(true);
@@ -367,6 +368,78 @@ describe('starting work in a worktree of its own', () => {
 
     expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
     expect(engine.listWork()[0]).toMatchObject({status: 'open', ready: true});
+  });
+});
+
+describe('an agent and the work another agent holds', () => {
+  async function completedRun(engine: Engine): Promise<RunId> {
+    const run = engine.startRun('work');
+    await engine.advance();
+    return run.id;
+  }
+
+  it('cannot release another agent’s claim, or mark that work done', async () => {
+    const person = engineAs('cli:chris');
+    const item = person.addWork({goal: 'One piece'});
+    const claude = engineAs('mcp:claude');
+    const codex = engineAs('mcp:codex');
+    claude.claimWork(item.id, 'checkout-a');
+    const run = await completedRun(codex);
+
+    const released = refusal(() => codex.releaseWork(item.id, 'Mine now.'));
+    const closed = refusal(() => codex.finishWork(item.id, {runId: run}));
+    const taken = refusal(() => codex.claimWork(item.id, 'checkout-a'));
+
+    for (const refused of [released, closed, taken]) {
+      expect(isLilCaddieError(refused, 'E_LEASED')).toBe(true);
+    }
+    expect(person.listWork()[0]).toMatchObject({
+      status: 'claimed',
+      claimedBy: 'checkout-a',
+      claimedAgent: 'claude',
+    });
+    expect(claude.releaseWork(item.id, 'Stopping.')).toMatchObject({
+      status: 'open',
+      claimedAgent: null,
+    });
+  });
+
+  it('cannot mark done work it filed and nobody accepted, whatever run it names', async () => {
+    const claude = engineAs('mcp:claude');
+    const proposed = claude.addWork({goal: 'Something I thought of'});
+    const run = await completedRun(claude);
+
+    const closed = refusal(() => claude.finishWork(proposed.id, {runId: run}));
+
+    expect(isLilCaddieError(closed, 'E_INVALID_INPUT')).toBe(true);
+    expect(claude.listWork()[0]).toMatchObject({status: 'proposed'});
+  });
+
+  it('cannot name a run that started before its claim, or one that did other work', async () => {
+    vi.stubEnv(ENV.now, '2026-01-01T00:00:00.000Z');
+    const person = engineAs('cli:chris');
+    const first = person.addWork({goal: 'First'});
+    const second = person.addWork({goal: 'Second'});
+    const claude = engineAs('mcp:claude');
+    const earlier = await completedRun(claude);
+
+    vi.stubEnv(ENV.now, '2026-01-01T00:05:00.000Z');
+    claude.claimWork(first.id, 'checkout-a');
+    claude.claimWork(second.id, 'checkout-b');
+    const borrowed = refusal(() =>
+      claude.finishWork(first.id, {runId: earlier})
+    );
+    const run = await completedRun(claude);
+    const done = claude.finishWork(first.id, {runId: run});
+    const twice = refusal(() => claude.finishWork(second.id, {runId: run}));
+
+    expect(isLilCaddieError(borrowed, 'E_INVALID_INPUT')).toBe(true);
+    expect(done).toMatchObject({status: 'done', runId: run});
+    expect(isLilCaddieError(twice, 'E_INVALID_INPUT')).toBe(true);
+    expect(person.listWork()[0]).toMatchObject({
+      id: second.id,
+      status: 'claimed',
+    });
   });
 });
 

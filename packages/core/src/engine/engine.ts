@@ -19,6 +19,7 @@ import {
   type ActivityInput,
   type ActivityQuery,
 } from '../activity/activity.js';
+import {sessionsSharingName, type FleetSession} from '../activity/fleet.js';
 import {type ArtifactTemplate} from '../artifact/artifact.js';
 import {
   affectedBy,
@@ -168,8 +169,10 @@ import {
 } from './history.js';
 import {
   joinLiveRun,
+  runLeaseHolder,
   runSessionStanding,
   type RunSessionInput,
+  type RunLease,
   type RunSessionStanding,
 } from './run_sessions.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
@@ -427,6 +430,7 @@ export class Engine {
         actor: this.ctx.actor,
         sourceRun,
         files: coveredFiles(tx, parsed.scope),
+        mustNameReplaced: callerAgent(this.ctx.actor) !== null,
       })
     );
   }
@@ -511,6 +515,8 @@ export class Engine {
         outcome: 'done',
         note: `${note === undefined ? '' : `${note} `}On run ${bundle.run.id}, bundle ${verdict.digest.slice(0, 16)}.`,
         by,
+        agent: callerAgent(this.ctx.actor),
+        vouched: verdict.signed > 0,
       });
       return getWork(tx, id);
     });
@@ -573,6 +579,7 @@ export class Engine {
       claimWork(tx, id, {
         actor: this.ctx.actor,
         by,
+        agent: callerAgent(this.ctx.actor),
         minutes,
         limit: this.ctx.maxClaimed,
       });
@@ -584,9 +591,19 @@ export class Engine {
     return claimRoom(this.ctx.store.db, this.ctx.maxClaimed);
   }
 
+  /** Other sessions heard from lately that go by this agent name, and so share what is held by name. */
+  sessionsSharingName(agent: string, session: string): FleetSession[] {
+    return sessionsSharingName(this.ctx.store.db, agent, session);
+  }
+
   /** How a harness session stands to a run: whether it, others or nobody has worked on it. */
   runSessionStanding(runId: RunId, session: string): RunSessionStanding {
     return runSessionStanding(this.ctx.store.db, runId, session);
+  }
+
+  /** The session that holds the run's current phase, where one does and has not gone quiet. */
+  runLeaseHolder(runId: RunId): RunLease | null {
+    return runLeaseHolder(this.ctx.store.db, runId);
   }
 
   joinLiveRun(input: RunSessionInput): RunId | null {
@@ -665,7 +682,12 @@ export class Engine {
 
   releaseWork(id: WorkId, note?: string, by?: string): WorkItem {
     return this.ctx.store.write(tx => {
-      releaseWork(tx, id, {actor: this.ctx.actor, note, by});
+      releaseWork(tx, id, {
+        actor: this.ctx.actor,
+        note,
+        by,
+        agent: callerAgent(this.ctx.actor),
+      });
       return getWork(tx, id);
     });
   }
@@ -683,6 +705,7 @@ export class Engine {
         runId: options.runId,
         note: options.note,
         by: options.by,
+        agent: callerAgent(this.ctx.actor),
       });
       return getWork(tx, id);
     });
@@ -691,7 +714,12 @@ export class Engine {
   dropWork(id: WorkId, note?: string): WorkItem {
     assertHuman('drop work from the queue');
     return this.ctx.store.write(tx => {
-      closeWork(tx, id, {actor: this.ctx.actor, outcome: 'dropped', note});
+      closeWork(tx, id, {
+        actor: this.ctx.actor,
+        outcome: 'dropped',
+        note,
+        agent: null,
+      });
       return getWork(tx, id);
     });
   }

@@ -7,11 +7,15 @@ export const promptRecordSchema = z.object({
   prompt: z.string(),
   chars: z.number(),
   session: z.string().nullable(),
+  /** The name the session went by; missing from records made before it was kept. */
+  agent: z.string().optional(),
 });
 export type PromptRecord = z.infer<typeof promptRecordSchema>;
 
 export const tokenReadingSchema = z.object({
   session: z.string(),
+  /** The name the session went by; missing from records made before it was kept. */
+  agent: z.string().optional(),
   input: z.number(),
   output: z.number(),
   cacheRead: z.number(),

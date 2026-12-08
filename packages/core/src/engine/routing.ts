@@ -199,6 +199,7 @@ export function routingFacts(
     changes: () => null,
     memories: prefix => keyedMemories(ctx.store.db, prefix, null),
     instructions: () => null,
+    wrote: () => undefined,
   };
   return {
     runs: epochRuns.map(run => ({loop: run.loop, status: run.status})),

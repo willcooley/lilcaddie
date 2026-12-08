@@ -88,20 +88,7 @@ export function claimCheckout(
   const row = rowOf(tx);
   if (row !== null && holds(row, now)) {
     if (row.session !== session) return {yours: false, holder: toClaim(row)};
-    const sinceKept = Date.parse(now) - Date.parse(row.renewedAt);
-    if (sinceKept < CHECKOUT_RENEW_MINUTES * 60_000) {
-      return {yours: true, holder: toClaim(row)};
-    }
-    const kept = appendEvent(tx, {
-      kind: 'checkout.renewed',
-      actor: context.actor,
-      payload: {session},
-    });
-    tx.update(checkoutClaims)
-      .set({renewedAt: now, eventSeq: kept.seq})
-      .where(eq(checkoutClaims.id, CHECKOUT))
-      .run();
-    return {yours: true, holder: toClaim({...row, renewedAt: now})};
+    return {yours: true, holder: renew(tx, row, context.actor, now)};
   }
   if (row !== null) {
     appendEvent(tx, {
@@ -126,6 +113,42 @@ export function claimCheckout(
   };
   tx.insert(checkoutClaims).values(fresh).run();
   return {yours: true, holder: toClaim(fresh)};
+}
+
+/** Renews the holder's claim, at most every few minutes, so that a session still at work keeps the checkout. */
+function renew(
+  tx: Tx,
+  row: CheckoutClaimRow,
+  actor: string,
+  now: string
+): CheckoutClaim {
+  const sinceKept = Date.parse(now) - Date.parse(row.renewedAt);
+  if (sinceKept < CHECKOUT_RENEW_MINUTES * 60_000) return toClaim(row);
+  const kept = appendEvent(tx, {
+    kind: 'checkout.renewed',
+    actor,
+    payload: {session: row.session},
+  });
+  tx.update(checkoutClaims)
+    .set({renewedAt: now, eventSeq: kept.seq})
+    .where(eq(checkoutClaims.id, CHECKOUT))
+    .run();
+  return toClaim({...row, renewedAt: now});
+}
+
+/**
+ * Keeps the checkout for the session that holds it, whatever it did: a session that reads, runs tests or waits on
+ * a tool is still at work. It takes no claim; only a write does.
+ */
+export function keepCheckout(
+  tx: Tx,
+  context: {readonly actor: string; readonly session: string}
+): void {
+  const now = nowIso();
+  const row = rowOf(tx);
+  if (row === null || !holds(row, now)) return;
+  if (row.session !== context.session.trim()) return;
+  renew(tx, row, context.actor, now);
 }
 
 export function releaseCheckout(

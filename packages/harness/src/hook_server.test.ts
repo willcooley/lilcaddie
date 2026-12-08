@@ -1,9 +1,10 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {Worker} from 'node:worker_threads';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, startCommandRunner} from '@lilcaddie/core';
+import {openProject} from '@lilcaddie/core';
 import {ENV, isLilCaddieError} from '@lilcaddie/shared';
 import {
   clearLilCaddieEnv,
@@ -65,6 +66,36 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   fs.rmSync(root, {recursive: true, force: true});
 });
+
+interface ThreadRunner {
+  readonly localAddress: string;
+  close(): Promise<number>;
+}
+
+/**
+ * A command runner on a thread of its own, as the caller's runner is in a process of its own: lilcaddie asks
+ * git through a runner and waits for the answer, which a runner on the asking thread could never give.
+ */
+async function runnerInThread(directory: string): Promise<ThreadRunner> {
+  const worker = new Worker(
+    `
+    const {parentPort, workerData} = require('node:worker_threads');
+    import('@lilcaddie/core').then(async ({startCommandRunner}) => {
+      const runner = await startCommandRunner(workerData.directory);
+      parentPort.postMessage(runner.localAddress);
+    });
+    `,
+    {eval: true, workerData: {directory}}
+  );
+  const localAddress = await new Promise<unknown>((resolve, reject) => {
+    worker.once('message', resolve);
+    worker.once('error', reject);
+  });
+  if (typeof localAddress !== 'string') {
+    throw new Error(`The runner's thread answered ${String(localAddress)}.`);
+  }
+  return {localAddress, close: () => worker.terminate()};
+}
 
 const ask = (request: Partial<HookRequest> = {}, at = address) =>
   askHookServer(
@@ -137,7 +168,7 @@ describe('the hook server', () => {
   it('sends the commands a stop hook runs to the caller’s runner', async () => {
     standInSandbox();
     const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-else-'));
-    const runner = await startCommandRunner(elsewhere);
+    const runner = await runnerInThread(elsewhere);
     try {
       writeFixture(root, '.lilcaddie/loops/work.json', {
         name: 'work',

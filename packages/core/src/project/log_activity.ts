@@ -1,7 +1,12 @@
 import {errorChain, firstLine, isLilCaddieError} from '@lilcaddie/shared';
 
 import {recordActivity, type ActivityInput} from '../activity/activity.js';
-import {joinLiveRun, type RunSessionInput} from '../engine/run_sessions.js';
+import {
+  joinLiveRun,
+  keepRunLease,
+  type SessionAtWork,
+} from '../engine/run_sessions.js';
+import {keepCheckout} from '../work/checkout.js';
 import {openStore} from '../store/store.js';
 import {findProjectRoot, resolveStoreFile} from './locate.js';
 
@@ -16,14 +21,14 @@ export type LogOutcome =
     };
 
 /**
- * Records a call in the activity log. Where `joins` names a session, it is also noted, in the same change,
- * as having worked on the live run.
+ * Records a call in the activity log. Where `heard` names a session, in the same change it is noted as having
+ * worked on the live run where its call did, and the leases it holds on the run and the checkout are kept.
  */
 export function logActivity(
   start: string,
   input: ActivityInput,
   actor: string,
-  joins?: RunSessionInput
+  heard?: SessionAtWork
 ): LogOutcome {
   let storeFile: string;
   try {
@@ -40,7 +45,10 @@ export function logActivity(
     try {
       store.write(tx => {
         recordActivity(tx, input, actor);
-        if (joins !== undefined) joinLiveRun(tx, joins, actor);
+        if (heard === undefined) return;
+        if (heard.works) joinLiveRun(tx, heard, actor);
+        keepRunLease(tx, heard, actor);
+        keepCheckout(tx, {actor, session: heard.session});
       });
     } finally {
       store.close();

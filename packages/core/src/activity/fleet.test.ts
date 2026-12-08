@@ -76,6 +76,36 @@ function fleet(
   }
 }
 
+describe('the sessions that share a name', () => {
+  it('are the others heard from in the last half hour under it, by the name each recorded', () => {
+    heard('claude', 'quiet', '2026-11-30T08:00:00.000Z', {prompt: 'Long ago'});
+    heard('claude', 'mine', '2026-11-30T09:00:00.000Z', {prompt: 'Me'});
+    heard('claude', 'other', '2026-11-30T09:10:00.000Z', {prompt: 'Also me'});
+    heard('codex', 'codex', '2026-11-30T09:10:00.000Z', {prompt: 'Not me'});
+    vi.stubEnv(ENV.now, '2026-11-30T09:12:00.000Z');
+    const project = openProject(root, {actor: 'hook:claude'});
+    try {
+      project.engine.recordActivity({
+        source: 'harness',
+        name: PROMPT_ACTIVITY,
+        ok: true,
+        durationMs: 0,
+        args: {prompt: 'x', chars: 1, session: 'named', agent: 'reviewer'},
+      });
+      const sharing = (agent: string, session: string): string[] =>
+        project.engine
+          .sessionsSharingName(agent, session)
+          .map(one => one.session);
+
+      expect(sharing('claude', 'mine')).toEqual(['other']);
+      expect(sharing('reviewer', 'mine')).toEqual(['named']);
+      expect(sharing('claude', 'other')).toEqual(['mine']);
+    } finally {
+      project.close();
+    }
+  });
+});
+
 describe('the sessions heard from lately', () => {
   it('is one line per session of each harness, the latest first, with what each used', () => {
     heard('claude', 's1', '2026-11-30T09:00:00.000Z', {prompt: 'Fix it'});
@@ -90,6 +120,7 @@ describe('the sessions heard from lately', () => {
         {
           session: 's1',
           harness: 'claude',
+          agent: 'claude',
           firstAt: '2026-11-30T09:00:00.000Z',
           lastAt: '2026-11-30T09:21:00.000Z',
           prompts: 2,
@@ -99,6 +130,7 @@ describe('the sessions heard from lately', () => {
         {
           session: 's1',
           harness: 'codex',
+          agent: 'codex',
           firstAt: '2026-11-30T09:10:00.000Z',
           lastAt: '2026-11-30T09:10:00.000Z',
           prompts: 1,

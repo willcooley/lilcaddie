@@ -23,6 +23,8 @@ export function workFolder(context, gate) {
     ok: true,
     dir: path.join(context.root, 'docs', area, slug),
     rel: `docs/${area}/${slug}`,
+    // Tells lilcaddie a file here was written by the gate itself: such a change does not stop a pass being recorded.
+    wrote: file => context.wrote?.(file),
   };
 }
 

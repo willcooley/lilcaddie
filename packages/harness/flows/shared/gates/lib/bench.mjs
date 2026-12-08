@@ -259,6 +259,7 @@ export function readRecord(folder, ...parts) {
 
 export function writeRecord(folder, parts, body) {
   const file = path.join(folder.dir, ...parts);
+  folder.wrote(file);
   fs.mkdirSync(path.dirname(file), {recursive: true});
   fs.writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
 }
@@ -305,6 +306,7 @@ export async function measure(context, bench, spec) {
   const dir = path.join(bench.folder.dir, 'runs', spec.role);
   const rel = file => path.relative(context.root, file);
   const at = name => path.join(dir, name);
+  bench.folder.wrote(dir);
   fs.rmSync(dir, {recursive: true, force: true});
   fs.mkdirSync(dir, {recursive: true});
   const instructionsFile = at('instructions.md');

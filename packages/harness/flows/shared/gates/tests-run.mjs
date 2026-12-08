@@ -57,6 +57,7 @@ function record(folder, list, command, report, tests) {
   const names = [...new Set([...(lists[list]?.tests ?? []), ...tests])].sort();
   const body = {...lists, [list]: {command, report, tests: names}};
   const directory = path.join(folder.dir, 'proof');
+  folder.wrote(directory);
   fs.mkdirSync(directory, {recursive: true});
   fs.writeFileSync(
     path.join(directory, PROOF_FILE),
@@ -241,6 +242,7 @@ async function onReturnVisit(context, gate, skip) {
   if (!folder.ok) return {pass: false, message: folder.message};
   const where = reportPath(context, wanted);
   if (!where.ok) return {pass: false, message: where.message};
+  context.wrote?.(where.file);
   const cleared = clearReport(where.file, where.rel);
   if (!cleared.ok) return {pass: false, message: cleared.message};
   const result = await context.exec(command, {
@@ -306,6 +308,7 @@ export default async (context, gate) => {
   if (wanted !== '') {
     where = reportPath(context, wanted);
     if (!where.ok) return {pass: false, message: where.message};
+    context.wrote?.(where.file);
     const cleared = clearReport(where.file, where.rel);
     if (!cleared.ok) return {pass: false, message: cleared.message};
   }

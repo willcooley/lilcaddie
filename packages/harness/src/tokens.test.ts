@@ -175,6 +175,7 @@ describe('the prompt hook', () => {
       prompt: 'Fix the login bug.',
       chars: 18,
       session: 's1',
+      agent: 'claude',
     });
   });
 

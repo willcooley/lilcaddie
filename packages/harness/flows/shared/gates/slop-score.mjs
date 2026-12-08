@@ -78,6 +78,7 @@ async function runTool(context, tool, timeoutMs) {
   if (typeof tool.report === 'string' && tool.report.trim() !== '') {
     where = reportPath(context, tool.report);
     if (!where.ok) return {name, problem: `${name}: ${where.message}`};
+    context.wrote?.(where.file);
     fs.rmSync(where.file, {force: true});
   }
   const result = await context.exec(command, {timeoutMs});

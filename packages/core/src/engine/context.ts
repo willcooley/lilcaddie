@@ -263,6 +263,8 @@ export type AdvanceResult =
   | {
       readonly outcome: 'concurrent';
       readonly run: RunRow;
+      /** Why nothing was recorded: another process moved the run, or the files changed under the gates. */
+      readonly reason: string;
     };
 
 export interface RunStatusView {

@@ -3,6 +3,7 @@ import {asc, eq, inArray} from 'drizzle-orm';
 import {
   LilCaddieError,
   compileGlob,
+  globsOverlap,
   nowIso,
   toPosix,
   truncate,
@@ -49,6 +50,17 @@ export function liveReservations(conn: Conn): FileReservation[] {
     .all()
     .filter(row => Date.parse(row.expires) > now)
     .map(toReservation);
+}
+
+/** Whether one path could be covered by both globs; a glob that cannot be read counts as overlapping. */
+function overlaps(first: string, second: string): boolean {
+  try {
+    return globsOverlap(first, second, {
+      ignoreCase: process.platform === 'win32',
+    });
+  } catch {
+    return true;
+  }
 }
 
 function covers(glob: string, file: string): boolean {
@@ -158,12 +170,21 @@ export function reserveFiles(
       .run();
   }
   const live = tx.select().from(fileReservations).all();
-  const taken = live.find(
-    row => row.agent !== context.agent && globs.includes(row.glob)
-  );
-  if (taken !== undefined) {
+  let clash: {readonly glob: string; readonly held: FileReservationRow} | null =
+    null;
+  for (const row of live) {
+    if (row.agent === context.agent) continue;
+    const glob = globs.find(wanted => overlaps(wanted, row.glob));
+    if (glob !== undefined) {
+      clash = {glob, held: row};
+      break;
+    }
+  }
+  if (clash !== null) {
+    const {glob, held: taken} = clash;
+    const over = glob === taken.glob ? '' : `"${glob}" overlaps `;
     throw new LilCaddieError(
-      `"${taken.glob}" is reserved by ${taken.agent} until ${taken.expires}. Nothing was reserved.`,
+      `${over}"${taken.glob}", which is reserved by ${taken.agent} until ${taken.expires}. Nothing was reserved.`,
       {
         code: 'E_LEASED',
         hint: 'Work on other files, or ask that agent with agent_send. It runs out by itself; a person can end it with `lilcaddie files release`.',

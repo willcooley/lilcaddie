@@ -178,6 +178,7 @@ export function readRecord(folder, ...parts) {
 
 export function writeRecord(folder, parts, body) {
   const file = path.join(folder.dir, ...parts);
+  folder.wrote(file);
   fs.mkdirSync(path.dirname(file), {recursive: true});
   fs.writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
 }

@@ -9,6 +9,7 @@ import {parseLoop, type Loop} from '../loop/definition.js';
 import {queryEvents, verifyChain} from '../store/ledger.js';
 import {openStore, type Store} from '../store/store.js';
 import {Engine} from './engine.js';
+import {keepRunLease} from './run_sessions.js';
 
 let root: string;
 let store: Store;
@@ -66,6 +67,64 @@ describe('a session that works on a run', () => {
     expect(before).toBeNull();
     expect(unnamed).toBeNull();
     expect(joins()).toBe(0);
+  });
+});
+
+describe('the lease on a run', () => {
+  it('lasts for a phase: the session that works on the next one takes it', async () => {
+    // Arrange
+    const loop = parseLoop(
+      {name: 'two', phases: [{id: 'first'}, {id: 'second'}]},
+      'test'
+    );
+    const two = new Engine({
+      store,
+      root,
+      loops: new Map<string, Loop>([[loop.name, loop]]),
+      actor: 'test',
+    });
+    const run = two.startRun('two');
+    const works = (session: string): boolean =>
+      store.write(tx =>
+        keepRunLease(tx, {session, harness: 'claude', works: true}, 'test')
+      );
+
+    // Act
+    const first = works('session-a');
+    const blocked = works('session-b');
+    const held = two.runLeaseHolder(run.id)?.session;
+    await two.advance(run.id);
+    const freed = two.runLeaseHolder(run.id);
+    const next = works('session-b');
+
+    // Assert
+    expect([first, blocked, held]).toEqual([true, false, 'session-a']);
+    expect(freed).toBeNull();
+    expect(next).toBe(true);
+    expect(two.runLeaseHolder(run.id)?.session).toBe('session-b');
+    expect(verifyChain(store.db).ok).toBe(true);
+  });
+
+  it('is not taken by a session that only looked, nor on a run that is not active', () => {
+    // Arrange
+    const run = engine.startRun('work');
+    const heard = (works: boolean): boolean =>
+      store.write(tx =>
+        keepRunLease(
+          tx,
+          {session: 'session-a', harness: 'claude', works},
+          'test'
+        )
+      );
+
+    // Act
+    const looked = heard(false);
+    engine.pause(run.id);
+    const paused = heard(true);
+
+    // Assert
+    expect([looked, paused]).toEqual([false, false]);
+    expect(engine.runLeaseHolder(run.id)).toBeNull();
   });
 });
 

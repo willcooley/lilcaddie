@@ -121,6 +121,7 @@ export async function judgeFolder(
       changes: () => null,
       memories: () => [],
       instructions: () => null,
+      wrote: () => undefined,
     };
     const [result] = await evaluateGates(context, [gate]);
     if (result !== undefined) judged.push({phases, result});

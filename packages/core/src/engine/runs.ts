@@ -249,6 +249,8 @@ export function enterPhase(
       phaseIndex: index,
       phase: phase.id,
       attempt: 0,
+      leaseOwner: null,
+      leaseExpires: null,
       updatedAt: nowIso(),
     })
     .where(eq(runs.id, runId))
