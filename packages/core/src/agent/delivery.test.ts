@@ -6,9 +6,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ENV} from '@lilcaddie/shared';
 import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
+import {findProjectRoot, resolveStoreFile} from '../project/locate.js';
 import {postMessage, takeMessages} from '../project/message_log.js';
 import {openRecord} from '../project/record.js';
-import {DELIVERY_ACTIVITY, MAX_DELIVERED} from './delivery.js';
+import {openStore} from '../store/store.js';
+import {DELIVERY_ACTIVITY, MAX_DELIVERED, takeUndelivered} from './delivery.js';
+import {recordMessage} from './messages.js';
 import {sessionAgentName} from './identity.js';
 
 let root: string;
@@ -43,7 +46,7 @@ const take = (
 function deliveries(): number {
   const record = openRecord(root);
   try {
-    return record.activity({name: DELIVERY_ACTIVITY}).length;
+    return record.activity({name: DELIVERY_ACTIVITY, limit: 500}).length;
   } finally {
     record.close();
   }
@@ -122,6 +125,35 @@ describe('handing a session its messages', () => {
 
     send('codex', 'four');
     expect(take('codex', 's1', 'stop', 2)).toEqual(['four']);
+  });
+
+  it('finds where an agent got to however many deliveries to others came since', () => {
+    send('codex', 'old');
+    expect(take('codex', 'quiet')).toEqual(['old']);
+    const store = openStore(resolveStoreFile(findProjectRoot(root)));
+    try {
+      store.write(tx => {
+        for (let one = 0; one < 350; one++) {
+          recordMessage(
+            tx,
+            {from: 'orchestrator', to: 'claude', body: `busy ${one}`},
+            'test'
+          );
+          takeUndelivered(
+            tx,
+            {agent: 'claude', session: 'busy', via: 'post-tool'},
+            'test'
+          );
+        }
+      });
+    } finally {
+      store.close();
+    }
+    send('codex', 'new');
+
+    expect(take('codex', 'quiet')).toEqual(['new']);
+    expect(take('codex', 'another')).toEqual([]);
+    expect(deliveries()).toBe(352);
   });
 });
 

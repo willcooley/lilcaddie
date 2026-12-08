@@ -52,6 +52,7 @@ export interface GateDecisionInput {
   readonly pendingApprovals: number;
   readonly tokens?: number | undefined;
   readonly attempt: number;
+  /** Gate evaluations since the run started or was last approved, this one included. */
   readonly iteration: number;
   readonly hasNextPhase: boolean;
   readonly policy: Policy;
@@ -106,7 +107,7 @@ export function decideAfterGates(input: GateDecisionInput): GateDecision {
     return {
       action: 'escalate',
       rule: 'budget.maxIterations',
-      reason: `Iteration budget exhausted (${iteration}/${maxIterations}).`,
+      reason: `Gate evaluation budget used up (${iteration} of ${maxIterations} since the run started or was last approved).`,
     };
   }
   const tokens = input.tokens ?? 0;

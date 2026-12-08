@@ -303,6 +303,54 @@ describe('advance', () => {
     expect(engine.currentRun()).toMatchObject({status: 'escalated'});
   });
 
+  it('tells of a notice that could not be sent beside the outcome it followed, which stands', async () => {
+    const loop = parseLoop({name: 'once', phases: [{id: 'only'}]}, 'test');
+    const engine = new Engine({
+      store,
+      root,
+      loops: new Map([[loop.name, loop]]),
+      gates: registry,
+      actor: 'test',
+      notify: () => Promise.reject(new Error('the hook address is down')),
+    });
+    engine.startRun('once');
+
+    const advanced = await engine.advance();
+
+    expect(advanced).toMatchObject({
+      outcome: 'completed',
+      warnings: [expect.stringContaining('the hook address is down')],
+    });
+    expect(engine.currentRun()?.status).toBe('completed');
+  });
+
+  it('a run approved after its budget ran out is given a fresh one', async () => {
+    const engine = engineFor([
+      {
+        name: 'long',
+        budget: {maxIterations: 3},
+        phases: [{id: 'only', gates: [switchGate('done')], onFail: {retry: 9}}],
+      },
+    ]);
+    engine.startRun('long');
+    await engine.advance();
+    await engine.advance();
+    expect(await engine.advance()).toMatchObject({
+      outcome: 'escalated',
+      decision: {rule: 'budget.maxIterations'},
+    });
+    expect(engine.status().evaluations).toBe(3);
+
+    engine.approveRun(undefined, {by: 'chris'});
+    expect(engine.status().evaluations).toBe(0);
+    expect(await engine.advance()).toMatchObject({
+      outcome: 'retry',
+      decision: {rule: 'onFail.retry'},
+    });
+    expect(engine.status().evaluations).toBe(1);
+    expect(engine.currentRun()).toMatchObject({iteration: 4});
+  });
+
   it('fails the run when the policy is to abort', async () => {
     const engine = engineFor([
       {

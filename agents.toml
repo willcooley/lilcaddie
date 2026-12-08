@@ -1,0 +1,8 @@
+# Agent configuration. dotagents (github.com/getsentry/dotagents) reads
+# this file too; lilcaddie adds [lilcaddie] and [[commands]], which it ignores.
+version = 1
+agents = ["claude"]
+
+# Read by lilcaddie only; dotagents ignores this table.
+[lilcaddie]
+harnesses = ["claude"]

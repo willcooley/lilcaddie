@@ -132,7 +132,7 @@ export const FAQ: DocSection = {
       'faq-stuck',
       'The agent keeps being sent back. Will it loop forever?',
       text(
-        'No. Every loop has budgets. By default a phase may fail its gates 3 times and be retried; the fourth failure hands the run to a person. A run stops after 30 gate evaluations in total. A gate that could not be judged at all, because a tool is missing, skips the retries and goes straight to you.'
+        'No. Every loop has budgets. By default a phase may fail its gates 3 times and be retried; the fourth failure hands the run to a person. A run also stops after 30 gate evaluations, counted from its start or from the last time you approved it. A gate that could not be judged at all, because a tool is missing, skips the retries and goes straight to you.'
       ),
       text('To step in sooner:'),
       code(

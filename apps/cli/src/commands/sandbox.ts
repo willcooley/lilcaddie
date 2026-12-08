@@ -855,14 +855,7 @@ export function importOwnRecord(
     });
     try {
       if (work !== null && bundle.run.status === 'completed') {
-        session.engine.finishWorkOnBundle(
-          work,
-          bundle,
-          'Driven in the sandbox on a record of its own; its run completed after a person answered it.'
-        );
-        io.err(
-          `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, and ${work} is marked done on it.`
-        );
+        tellOfWork(io, session.engine, work, bundle);
         return;
       }
       session.engine.importBundle(bundle);
@@ -877,6 +870,38 @@ export function importOwnRecord(
       `lilcaddie: run ${bundle.run.id} was not noted in this repository’s record: ${errorChain(error)}`
     );
   }
+}
+
+/** Marks a kept run's work done where its record proves it, and otherwise notes the run and says what the person is to do. */
+function tellOfWork(
+  io: Pick<CliIo, 'err'>,
+  engine: Engine,
+  work: WorkId,
+  bundle: RunBundle
+): void {
+  let taken: ReturnType<Engine['takeDrivenBundle']>;
+  try {
+    taken = engine.takeDrivenBundle(
+      work,
+      bundle,
+      'Driven in the sandbox on a record of its own; its run completed after a person answered it.'
+    );
+  } catch (error) {
+    engine.importBundle(bundle);
+    io.err(
+      `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, as run.imported, and ${work} was not marked done on it: ${errorChain(error)}`
+    );
+    return;
+  }
+  if (taken.item !== null) {
+    io.err(
+      `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, and ${work} is marked done on it.`
+    );
+    return;
+  }
+  io.err(
+    `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, as run.imported. It reports that it completed, but nobody enrolled signed its record, so ${work} is not marked done on it: look at what it left, and mark it done with lilcaddie work done ${work}, or the queue will drive it again.`
+  );
 }
 
 function warnOfOpenNetwork(
@@ -1264,6 +1289,8 @@ const QUEUE_SAID: Readonly<Record<QueueOutcome, string>> = {
     'as many pieces of work are claimed as may be at once (work.maxClaimed in .lilcaddie/config.json), so it was not taken',
   problem: 'it was not taken',
   taken: 'someone else holds it, so it was not taken',
+  unproven:
+    'its run reports that it completed, but nobody enrolled signed its record, so it is back in the queue: look at its branch and mark it done with lilcaddie work done',
   waits:
     'a run of it has stopped on a record of its own and waits for you (lilcaddie sandbox kept), so it was not taken again',
 };

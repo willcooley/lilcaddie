@@ -17,6 +17,7 @@ import {
 } from './context.js';
 import {invariantView} from './invariants.js';
 import {turnOf} from './roles.js';
+import {evaluationsSinceApproval} from './runs.js';
 
 function currentResults(
   ctx: EngineContext,
@@ -80,6 +81,8 @@ export function readStatus(
     outputs: run === null ? {} : outputsFor(ctx, run.id),
     pendingDecisions: run === null ? [] : pendingDecisions(ctx, run.id),
     maxAttempts: (phase?.onFail?.retry ?? ctx.policy.retry) + 1,
+    evaluations:
+      run === null ? 0 : evaluationsSinceApproval(ctx.store.db, run.id),
     maxIterations: loop?.budget.maxIterations ?? ctx.policy.maxIterations,
     turn: run === null || phase === null ? null : turnOf(ctx, run, phase),
   };

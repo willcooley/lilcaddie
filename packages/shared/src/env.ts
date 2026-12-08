@@ -33,6 +33,7 @@ export const ENV = {
   noColor: 'NO_COLOR',
   forceColor: 'FORCE_COLOR',
   terminalColors: 'COLORFGBG',
+  term: 'TERM',
 } as const;
 
 export type EnvName = (typeof ENV)[keyof typeof ENV];

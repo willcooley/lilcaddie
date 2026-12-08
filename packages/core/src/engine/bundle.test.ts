@@ -271,6 +271,55 @@ describe('work done on a bundle', () => {
     expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
     expect(engine.listWork()[0]?.status).toBe('open');
   });
+
+  it('takes in nothing when the work cannot be closed on it', async () => {
+    const bundle = await completedBundle();
+    const engine = open(main);
+    const item = engine.addWork({goal: 'Not wanted'});
+    engine.dropWork(item.id);
+
+    const refused = thrownBy(() => engine.finishWorkOnBundle(item.id, bundle));
+
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(engine.queryLedger({kind: 'run.imported'}).events).toHaveLength(0);
+  });
+
+  it('takes in an unsigned bundle of driven work, and leaves the work for a person', async () => {
+    const bundle = await completedBundle();
+    const engine = open(main);
+    const item = engine.addWork({goal: 'Ship the thing'});
+    engine.claimWork(item.id, 'the driver', 30);
+
+    const taken = engine.takeDrivenBundle(
+      item.id,
+      bundle,
+      'Driven.',
+      'the driver'
+    );
+
+    expect(taken.item).toBeNull();
+    expect(taken.verdict).toMatchObject({completed: true, signed: 0});
+    expect(engine.listWork()[0]).toMatchObject({status: 'claimed'});
+    expect(engine.queryLedger({kind: 'run.imported'}).events).toHaveLength(1);
+  });
+
+  it('closes driven work on a bundle an enrolled person signed', async () => {
+    enrollInBoth();
+    const bundle = await completedBundle();
+    const engine = open(main);
+    const item = engine.addWork({goal: 'Ship the thing'});
+    engine.claimWork(item.id, 'the driver', 30);
+
+    const taken = engine.takeDrivenBundle(
+      item.id,
+      bundle,
+      'Driven.',
+      'the driver'
+    );
+
+    expect(taken.item?.status).toBe('done');
+    expect(taken.item?.note).toContain(bundle.run.id);
+  });
 });
 
 describe('freezeCase', () => {

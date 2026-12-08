@@ -7,11 +7,14 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   branchHead,
   copyRepository,
+  createSigningKey,
+  enrollApprover,
   openProject,
   type RunBundle,
 } from '@lilcaddie/core';
 import {keptRuns, noteKeptRun, sandboxRunStateVolume} from '@lilcaddie/harness';
 import {
+  ENV,
   isLilCaddieError,
   newId,
   type RunId,
@@ -366,15 +369,34 @@ describe('a branch for a run’s work', () => {
 });
 
 describe('a kept run that was driven on and has ended', () => {
-  async function completedRun(): Promise<{
+  /** A run of a claimed piece of work that completed; signed, a person enrolled here approved it on the way. */
+  async function completedRun(signed = false): Promise<{
     readonly bundle: RunBundle;
     readonly work: WorkId;
   }> {
+    if (signed) {
+      vi.stubEnv(ENV.keys, path.join(base, 'home-keys'));
+      enrollApprover(path.join(root, '.lilcaddie'), {
+        name: 'chris',
+        publicKey: createSigningKey().publicKey,
+      });
+      writeFixture(root, '.lilcaddie/loops/checked.json', {
+        name: 'checked',
+        phases: [{id: 'do', gates: [{type: 'approval'}]}],
+      });
+    }
     const session = openProject(root, {actor: 'test'});
     try {
       const work = session.engine.addWork({goal: 'Fix the retry test'}).id;
-      const run = session.engine.startRun('quick', {goal: 'Do it'});
+      session.engine.claimWork(work, 'lilcaddie run --from-queue', 30);
+      const run = session.engine.startRun(signed ? 'checked' : 'quick', {
+        goal: 'Do it',
+      });
       await session.engine.advance();
+      if (signed) {
+        session.engine.approveRun(undefined, {by: 'chris'});
+        await session.engine.advance();
+      }
       return {bundle: session.engine.exportBundle(run.id), work};
     } finally {
       session.close();
@@ -399,14 +421,25 @@ describe('a kept run that was driven on and has ended', () => {
     trustsDefinitions: true,
   });
 
-  it('marks its piece of work done where the driving ended well', async () => {
-    const {bundle, work} = await completedRun();
+  it('marks its piece of work done where the driving ended well and a person signed its record', async () => {
+    const {bundle, work} = await completedRun(true);
     const said: string[] = [];
 
     settleDrivenOn(io(said), root, {code: EXIT_OK, bundle, kept: null}, work);
 
     expect(statusOf(work)).toBe('done');
     expect(said.join(' ')).toContain(`${work} is marked done`);
+  });
+
+  it('leaves its piece of work for a person where nobody signed its record', async () => {
+    const {bundle, work} = await completedRun();
+    const said: string[] = [];
+
+    settleDrivenOn(io(said), root, {code: EXIT_OK, bundle, kept: null}, work);
+
+    expect(statusOf(work)).not.toBe('done');
+    expect(said.join(' ')).toContain('nobody enrolled signed its record');
+    expect(said.join(' ')).toContain(`lilcaddie work done ${work}`);
   });
 
   it('leaves its piece of work open, and says so, where its work was not brought back', async () => {

@@ -31,6 +31,7 @@ import {
   wantedRunIn,
   type Engine,
   type GateRegistry,
+  type RunRow,
 } from '@lilcaddie/core';
 import {
   AGENT_ENV_MARKERS,
@@ -87,6 +88,13 @@ const MAX_DELIVERED_CHARS = 2_000;
 const MAX_STOPS_HELD_BY_MESSAGES = 3;
 
 const MAP_POINTER = 'hook:pre-search';
+/** A stop held because the phase's gates do not pass: one to a session for each judgment that moved the run. */
+const STOP_HELD = 'hook:stop-held';
+const stopHeldSchema = z.object({
+  run: z.string(),
+  iteration: z.number(),
+  session: z.string().nullable(),
+});
 const MAX_MAP_POINTERS = 3;
 const MAP_QUIET_MS = 30 * 60 * 1000;
 const MAP_ACTIVITY_SCANNED = 200;
@@ -103,6 +111,8 @@ const payloadSchema = z.looseObject({
   transcript_path: z.string().optional(),
   session_id: z.string().optional(),
   tool_use_id: z.string().optional(),
+  /** Claude Code's word that this turn goes on because a stop hook refused the last stop. */
+  stop_hook_active: z.boolean().optional(),
 });
 type Payload = z.infer<typeof payloadSchema>;
 
@@ -450,6 +460,34 @@ function anotherSessionWrites(engine: Engine, payload: Payload): boolean {
   return holder !== null && holder.session !== session;
 }
 
+/** Whether this session's stop was held already on this run since it was last moved: a stop is held once, and the next is let through. */
+function heldBefore(
+  engine: Engine,
+  run: RunRow,
+  session: string | null
+): boolean {
+  const [last] = engine.activity({
+    name: STOP_HELD,
+    ...(session === null ? {} : {session}),
+    limit: 1,
+  });
+  if (last === undefined) return false;
+  let args: unknown;
+  try {
+    args = JSON.parse(last.args);
+  } catch {
+    // Written by this hook as JSON; a row that does not parse holds nothing.
+    return false;
+  }
+  const held = stopHeldSchema.safeParse(args);
+  return (
+    held.success &&
+    held.data.run === run.id &&
+    held.data.iteration === run.iteration &&
+    held.data.session === session
+  );
+}
+
 async function stop(
   harness: HarnessId,
   engine: Engine,
@@ -460,8 +498,34 @@ async function stop(
   if (engine.status().turn?.yours === false) return NOTHING;
   if (anotherSessionWrites(engine, payload)) return NOTHING;
   if (anotherSessionsRun(engine, run.id, payload)) return NOTHING;
-  const advanced = await engine.advance(run.id);
+  // A stop is a pause, not a claim that the phase is done: it moves the run only where that spends nothing.
+  const advanced = await engine.advanceOrHold(run.id);
   switch (advanced.outcome) {
+    case 'held': {
+      const named = payload.session_id?.trim() ?? '';
+      const session = named === '' ? null : named;
+      if (
+        payload.stop_hook_active === true ||
+        heldBefore(engine, advanced.run, session)
+      ) {
+        return NOTHING;
+      }
+      engine.recordActivity({
+        source: 'harness',
+        name: STOP_HELD,
+        args: {
+          run: advanced.run.id,
+          iteration: advanced.run.iteration,
+          session,
+        },
+        ok: true,
+        durationMs: 0,
+      });
+      return refuseStop(
+        harness,
+        `lilcaddie: this phase's gates do not pass yet. Stopping spent no attempt, and the run has not moved.\nIf the phase is not done, carry on with it, and call loop_advance when it is. If you are stopping to ask the person something, or this run is not yours, stop again: the next stop is let through.\n\n${await statusText(engine)}`
+      );
+    }
     case 'retry':
       return refuseStop(
         harness,
@@ -475,7 +539,20 @@ async function stop(
       );
     case 'completed':
     case 'failed': {
-      const routed = await engine.route();
+      let routed: Awaited<ReturnType<Engine['route']>>;
+      try {
+        routed = await engine.route();
+      } catch (error) {
+        // The run has ended whatever routing does; what stopped routing is recorded, and the session may stop.
+        engine.recordActivity({
+          source: 'harness',
+          name: 'hook:stop',
+          ok: false,
+          ...describeFailure(error),
+          durationMs: 0,
+        });
+        return NOTHING;
+      }
       if (routed.action !== 'start') return NOTHING;
       return refuseStop(
         harness,

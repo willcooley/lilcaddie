@@ -385,6 +385,9 @@ export function createMcpServer(
           case 'escalated':
           case 'failed':
             lines.push(`${advanced.outcome}: ${advanced.decision.reason}`);
+            for (const warning of advanced.warnings ?? []) {
+              lines.push(`note: ${warning}`);
+            }
             break;
         }
         // A driver takes one run to its end: a run the orchestrator started after it would be left live with nobody driving it.
@@ -393,10 +396,17 @@ export function createMcpServer(
           !driven &&
           (advanced.outcome === 'completed' || advanced.outcome === 'failed')
         ) {
-          const routed = await engine.route();
-          if (routed.action !== 'none') {
+          // The run has ended whatever routing does: a refusal from it is told after that, not instead of it.
+          try {
+            const routed = await engine.route();
+            if (routed.action !== 'none') {
+              lines.push(
+                `orchestrator: ${routed.action}${routed.to === null ? '' : ` → ${routed.to}`} (${routed.reason})`
+              );
+            }
+          } catch (error) {
             lines.push(
-              `orchestrator: ${routed.action}${routed.to === null ? '' : ` → ${routed.to}`} (${routed.reason})`
+              `note: the run ${advanced.outcome}, and nothing was started after it: ${errorChain(error)}`
             );
           }
         }

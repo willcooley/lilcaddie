@@ -1,10 +1,11 @@
 import * as path from 'node:path';
 
-import {and, asc, desc, eq, gt, max} from 'drizzle-orm';
+import {and, asc, desc, eq, gt} from 'drizzle-orm';
 import {
   LilCaddieError,
   assertNever,
   canonicalJson,
+  errorChain,
   newId,
   nowIso,
   sha256,
@@ -58,6 +59,7 @@ import {
   resolveRun,
   type AdvanceResult,
   type EngineContext,
+  type HeldAdvance,
 } from './context.js';
 import {syncCursorPhase} from './cursor.js';
 import {
@@ -68,9 +70,16 @@ import {
 import {proposeLearnings} from './learning.js';
 import {issuedThisVisit} from './instructions.js';
 import {freshnessFingerprint, withoutWritten, writtenPaths} from './observe.js';
-import {endRun, enterPhase, setRunStatus, snapshotPhase} from './runs.js';
+import {
+  endRun,
+  enterPhase,
+  evaluationsSinceApproval,
+  lastApprovalSeq,
+  setRunStatus,
+  snapshotPhase,
+} from './runs.js';
 import {renderPhaseArtifacts} from './run_artifacts.js';
-import {signatureProblem} from './signing.js';
+import {runAnchorBefore, signatureProblem} from './signing.js';
 
 interface Judgement {
   readonly results: readonly GateResult[];
@@ -235,16 +244,6 @@ function failureSignature(blocking: readonly GateResult[]): string {
   ).slice(0, 16);
 }
 
-function lastApproval(ctx: EngineContext, runId: RunId): number {
-  return (
-    ctx.store.db
-      .select({seq: max(approvals.eventSeq)})
-      .from(approvals)
-      .where(eq(approvals.runId, runId))
-      .get()?.seq ?? 0
-  );
-}
-
 function earlierRepeats(
   ctx: EngineContext,
   run: RunRow,
@@ -256,7 +255,7 @@ function earlierRepeats(
   const {db} = ctx.store;
   const since = Math.max(
     phaseEntry(ctx, run.id, phase.id).seq,
-    lastApproval(ctx, run.id)
+    lastApprovalSeq(ctx.store.db, run.id)
   );
   const recent = db
     .select({payload: events.payload})
@@ -284,6 +283,35 @@ export async function advance(
   runId?: RunId,
   behalf?: OnBehalf
 ): Promise<AdvanceResult> {
+  const advanced = await advanceRun(ctx, runId, behalf, true);
+  if (advanced.outcome === 'held') {
+    throw new LilCaddieError('A run advanced to spend was held.', {
+      code: 'E_INVARIANT',
+    });
+  }
+  return advanced;
+}
+
+/**
+ * Advances the run where its gates let it go on without counting a failure:
+ * all pass, or what fails waits on a person. A judgment that would count one
+ * (a retry, a step back, an end) is held instead: its results are recorded,
+ * and the run neither moves nor spends an attempt. For a pause the agent did
+ * not mean as the end of its phase, such as a harness's stop.
+ */
+export async function advanceOrHold(
+  ctx: EngineContext,
+  runId?: RunId
+): Promise<AdvanceResult | HeldAdvance> {
+  return advanceRun(ctx, runId, undefined, false);
+}
+
+async function advanceRun(
+  ctx: EngineContext,
+  runId: RunId | undefined,
+  behalf: OnBehalf | undefined,
+  spend: boolean
+): Promise<AdvanceResult | HeldAdvance> {
   const run = resolveRun(ctx, runId);
   if (run.status !== 'active') return {outcome: 'not-active', run};
   const {loop, phase} = positionOf(ctx, run);
@@ -312,6 +340,16 @@ export async function advance(
     blocking.every(result => !result.evaluated || needsHuman(result));
   const attempt =
     allPass || awaitingApproval || unjudged ? run.attempt : run.attempt + 1;
+  if (!spend && attempt !== run.attempt) {
+    ctx.store.write(tx => {
+      // As in checkGates: a run judged again or moved meanwhile has newer results.
+      const now = findRun(tx, run.id);
+      if (now?.iteration !== run.iteration || now.status !== run.status) return;
+      recordGateResults(ctx, tx, run, loop, phase, results);
+      if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
+    });
+    return {outcome: 'held', run: getRun(ctx, run.id), results};
+  }
   const signature = allPass ? null : failureSignature(blocking);
   const decision = decideAfterGates({
     allPass,
@@ -322,10 +360,14 @@ export async function advance(
     pendingApprovals: pendingDecisions(ctx, run.id).length,
     tokens:
       ctx.policy.maxTokens > 0 && !allPass
-        ? tokensUsed(ctx.store.db, run.id, lastApproval(ctx, run.id))
+        ? tokensUsed(
+            ctx.store.db,
+            run.id,
+            lastApprovalSeq(ctx.store.db, run.id)
+          )
         : undefined,
     attempt,
-    iteration,
+    iteration: evaluationsSinceApproval(ctx.store.db, run.id) + 1,
     hasNextPhase: run.phaseIndex < loop.phases.length - 1,
     policy: ctx.policy,
     onFail: phase.onFail,
@@ -401,8 +443,16 @@ export async function advance(
   if (!committed) {
     return {outcome: 'concurrent', run: getRun(ctx, run.id), reason: RUN_MOVED};
   }
+  // What follows the commit cannot undo it: a failure here is told beside the outcome, not in place of it.
+  const warnings: string[] = [];
   if (decision.action === 'complete' || decision.action === 'abort') {
-    renderPhaseArtifacts(ctx, getRun(ctx, run.id), phase);
+    try {
+      renderPhaseArtifacts(ctx, getRun(ctx, run.id), phase);
+    } catch (error) {
+      warnings.push(
+        `The run's artifacts could not be written: ${errorChain(error)}`
+      );
+    }
   }
   const after = getRun(ctx, run.id);
   const outcome = OUTCOME_OF[decision.action];
@@ -413,14 +463,25 @@ export async function advance(
         ? outcome
         : null;
   if (event !== null) {
-    await ctx.notify({
-      event,
-      project: path.basename(ctx.root),
-      loop: loop.name,
-      run: run.id,
-    });
+    try {
+      await ctx.notify({
+        event,
+        project: path.basename(ctx.root),
+        loop: loop.name,
+        run: run.id,
+      });
+    } catch (error) {
+      warnings.push(`No notice was sent: ${errorChain(error)}`);
+    }
   }
-  return {outcome, run: after, from: phase.id, decision, results};
+  return {
+    outcome,
+    run: after,
+    from: phase.id,
+    decision,
+    results,
+    ...(warnings.length === 0 ? {} : {warnings}),
+  };
 }
 
 export function destinationOf(
@@ -513,7 +574,11 @@ function judgedApprovals(
     const unsigned =
       ctx.approvers.length === 0
         ? null
-        : signatureProblem(event, ctx.approvers);
+        : signatureProblem(
+            event,
+            ctx.approvers,
+            runAnchorBefore(ctx.store.db, run.id, event.seq)
+          );
     if (unsigned !== null) {
       problems.push(
         `The approval by ${row.by} ${unsigned}, and this project accepts only approvals signed by an enrolled approver.`

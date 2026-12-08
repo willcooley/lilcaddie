@@ -356,6 +356,53 @@ describe('a message sent over A2A', () => {
     );
   });
 
+  it('is not passed on as a follow-up while its task still waits, and the task is not lost', async () => {
+    const started = await start();
+    const client = await clientFor(started, 'codex');
+
+    let followUp: Promise<Message | Task> | undefined;
+    let told = '';
+    let last: TaskState | undefined;
+    for await (const event of client.sendMessageStream(request('Slow one.'))) {
+      if (event.payload?.$case !== 'statusUpdate') continue;
+      const update = event.payload.value;
+      last = update.status?.state;
+      const text =
+        update.status?.message?.parts
+          .map(part =>
+            part.content?.$case === 'text' ? part.content.value : ''
+          )
+          .join('') ?? '';
+      if (last === TaskState.TASK_STATE_WORKING && followUp === undefined) {
+        followUp = client.sendMessage({
+          ...request('Follow-up.'),
+          message: {
+            ...says('Follow-up.'),
+            taskId: update.taskId,
+            contextId: update.contextId,
+          },
+        });
+      } else if (text.includes('was not passed on')) {
+        told = text;
+        await client.cancelTask({
+          tenant: '',
+          id: update.taskId,
+          metadata: undefined,
+        });
+      }
+    }
+
+    expect(told).toMatch(/still waits for codex’s answer/);
+    expect(last).toBe(TaskState.TASK_STATE_CANCELED);
+    expect(
+      asTask(await (followUp ?? Promise.reject(new Error('none'))))
+    ).toMatchObject({status: {state: TaskState.TASK_STATE_CANCELED}});
+    expect(readMessages(root, {to: 'codex'}).map(sent => sent.body)).toEqual([
+      'Slow one.',
+      expect.stringMatching(/cancelled this task/),
+    ]);
+  });
+
   it('is refused, and passed to nobody, when it carries no text', async () => {
     const started = await start();
     const client = await clientFor(started, 'codex');

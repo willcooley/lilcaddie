@@ -203,15 +203,82 @@ describe('session-start', () => {
 });
 
 describe('stop', () => {
-  it('sends the agent back when a gate fails, with the reason', async () => {
+  it('holds the agent once when a gate fails, saying what fails, and spends nothing', async () => {
     writeProject();
     withEngine(engine => engine.startRun('bugfix'));
     const reply = await hook('claude', 'stop');
     expect(reply.output).toMatchObject({decision: 'block'});
     const reason = String(reply.output?.['reason']);
-    expect(reason).toMatch(/^lilcaddie: you are not done/);
-    expect(reason).toContain('Why you are not done yet');
+    expect(reason).toMatch(/^lilcaddie: this phase's gates do not pass yet/);
+    expect(reason).toContain('Stopping spent no attempt');
     expect(reason).toMatch(/evidence:reproduction/);
+    expect(withEngine(engine => engine.currentRun())).toMatchObject({
+      status: 'active',
+      phase: 'reproduce',
+      attempt: 0,
+      iteration: 0,
+    });
+  });
+
+  it('lets the next stop through, and holds again only once the run has been judged to move', async () => {
+    writeProject();
+    withEngine(engine => engine.startRun('bugfix'));
+    const said: unknown[] = [];
+    for (let stop = 0; stop < 4; stop++) {
+      said.push((await hook('claude', 'stop')).output?.['decision'] ?? 'let');
+    }
+    expect(said).toEqual(['block', 'let', 'let', 'let']);
+    expect(withEngine(engine => engine.currentRun())).toMatchObject({
+      status: 'active',
+      attempt: 0,
+    });
+
+    const session = openProject(root, {actor: 'test'});
+    try {
+      await session.engine.advance();
+    } finally {
+      session.close();
+    }
+
+    expect((await hook('claude', 'stop')).output).toMatchObject({
+      decision: 'block',
+    });
+    expect((await hook('claude', 'stop')).output).toBeNull();
+    expect(withEngine(engine => engine.currentRun())).toMatchObject({
+      attempt: 1,
+      iteration: 1,
+    });
+  });
+
+  it('lets a stop through where the harness says the turn goes on because a stop hook held it', async () => {
+    writeProject();
+    withEngine(engine => engine.startRun('bugfix'));
+    expect(
+      (await hook('claude', 'stop', {stop_hook_active: true})).output
+    ).toBeNull();
+    expect(withEngine(engine => engine.currentRun()?.attempt)).toBe(0);
+  });
+
+  it('holds each session once on its own', async () => {
+    writeProject();
+    withEngine(engine => engine.startRun('bugfix'));
+    const decision = async (session: string): Promise<unknown> =>
+      (await hook('claude', 'stop', {session_id: session})).output?.[
+        'decision'
+      ] ?? 'let';
+    expect(await decision('one')).toBe('block');
+    expect(await decision('two')).toBe('block');
+    expect(await decision('one')).toBe('let');
+  });
+
+  it('hands a phase that waits on a person to the person, rather than holding', async () => {
+    write('.lilcaddie/loops/ship.json', {
+      name: 'ship',
+      phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+    });
+    withEngine(engine => engine.startRun('ship'));
+    expect((await hook('claude', 'stop')).output).toBeNull();
+    expect(withEngine(engine => engine.currentRun()?.status)).toBe('escalated');
   });
 
   it('judges the project the session was started in, not one the agent made and walked into', async () => {
@@ -273,21 +340,6 @@ describe('stop', () => {
 
   it('lets the agent stop when there is no active run', async () => {
     writeProject();
-    expect(await hook('claude', 'stop')).toEqual({output: null});
-  });
-
-  it('cannot hold the agent forever: the budget escalates and releases it', async () => {
-    writeProject();
-    write('.lilcaddie/config.json', {policy: {retry: 2}});
-    withEngine(engine => engine.startRun('bugfix'));
-    const decisions: unknown[] = [];
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const reply = await hook('claude', 'stop');
-      decisions.push(reply.output?.['decision'] ?? 'allowed');
-      if (reply.output === null) break;
-    }
-    expect(decisions).toEqual(['block', 'block', 'allowed']);
-    expect(withEngine(engine => engine.currentRun()?.status)).toBe('escalated');
     expect(await hook('claude', 'stop')).toEqual({output: null});
   });
 

@@ -3,7 +3,13 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {THEME, ansiColor} from '@lilcaddie/shared';
 import {clearLilCaddieEnv} from '@lilcaddie/testing';
 
-import {colorWanted, paint, paintLine, terminalMode} from './theme.js';
+import {
+  colorWanted,
+  paint,
+  paintLine,
+  takeColorFlag,
+  terminalMode,
+} from './theme.js';
 
 const {dark} = THEME;
 
@@ -12,6 +18,7 @@ beforeEach(() => {
   vi.stubEnv('NO_COLOR', '');
   vi.stubEnv('FORCE_COLOR', '');
   vi.stubEnv('COLORFGBG', '');
+  vi.stubEnv('TERM', '');
 });
 
 afterEach(() => {
@@ -110,6 +117,37 @@ describe('colorWanted', () => {
     vi.stubEnv('FORCE_COLOR', '1');
     vi.stubEnv('NO_COLOR', '1');
     expect(colorWanted(false)).toBe(false);
+  });
+
+  it('TERM=dumb switches it off for a terminal, unless FORCE_COLOR asks for it', () => {
+    vi.stubEnv('TERM', 'dumb');
+    expect(colorWanted(true)).toBe(false);
+    vi.stubEnv('FORCE_COLOR', '1');
+    expect(colorWanted(true)).toBe(true);
+  });
+});
+
+describe('takeColorFlag', () => {
+  it('takes --no-color out of the command line, wherever it is before --', () => {
+    expect(takeColorFlag(['status', '--no-color', '--json'])).toEqual({
+      argv: ['status', '--json'],
+      noColor: true,
+    });
+    expect(takeColorFlag(['--no-color', 'help'])).toEqual({
+      argv: ['help'],
+      noColor: true,
+    });
+  });
+
+  it('leaves the command line alone without it, and after --', () => {
+    expect(takeColorFlag(['status'])).toEqual({
+      argv: ['status'],
+      noColor: false,
+    });
+    expect(takeColorFlag(['observe', '--', 'echo', '--no-color'])).toEqual({
+      argv: ['observe', '--', 'echo', '--no-color'],
+      noColor: false,
+    });
   });
 });
 

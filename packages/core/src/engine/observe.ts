@@ -27,6 +27,7 @@ import {
   type ObserveInput,
 } from './context.js';
 import {assertTurn} from './roles.js';
+import {phaseEnteredSeq} from './runs.js';
 
 const MAX_WRITTEN_PATHS = 500;
 
@@ -120,6 +121,7 @@ export async function observe(
       }
     );
   }
+  const entered = phaseEnteredSeq(ctx.store.db, run.id);
   const result = await execCommand(ctx.root, parsed.command, {
     cwd: wanted.cwd,
     timeoutMs: parsed.timeoutMs,
@@ -154,9 +156,15 @@ export async function observe(
         }
       );
     }
-    if (phase.phaseIndex !== run.phaseIndex || phase.phase !== run.phase) {
+    if (
+      phase.phaseIndex !== run.phaseIndex ||
+      phase.phase !== run.phase ||
+      phaseEnteredSeq(tx, run.id) !== entered
+    ) {
       throw new LilCaddieError(
-        `Run ${run.id} moved from phase "${run.phase}" to "${phase.phase}" while \`${parsed.command}\` ran, so nothing was recorded.`,
+        phase.phase === run.phase
+          ? `Run ${run.id} left phase "${run.phase}" and entered it again while \`${parsed.command}\` ran, so nothing was recorded.`
+          : `Run ${run.id} moved from phase "${run.phase}" to "${phase.phase}" while \`${parsed.command}\` ran, so nothing was recorded.`,
         {
           code: 'E_CONCURRENT',
           hint: 'Another session advanced it first. Read the status, and run the command again if the new phase needs it.',

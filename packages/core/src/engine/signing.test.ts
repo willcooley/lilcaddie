@@ -79,6 +79,26 @@ async function awaitingApproval(): Promise<void> {
 const eventsOf = (kind: string): readonly LedgerEvent[] =>
   session().engine.queryLedger({kind}).events;
 
+/** The run's latest event before this one, activity aside: the place a signature on a run is made for. */
+function runAnchorOf(event: LedgerEvent): string | null {
+  if (event.runId === null) return null;
+  const before = session()
+    .engine.queryLedger({runId: event.runId, limit: 500})
+    .events.filter(
+      other => other.seq < event.seq && other.kind !== 'activity.recorded'
+    );
+  return before.at(-1)?.hash ?? null;
+}
+
+function recordSomeActivity(): void {
+  session().engine.recordActivity({
+    source: 'harness',
+    name: 'Read',
+    ok: true,
+    durationMs: 0,
+  });
+}
+
 const c09 = () =>
   session()
     .engine.conformance()
@@ -429,27 +449,49 @@ describe('a signature', () => {
 
   it('holds for the event it was made for', async () => {
     const {event, approvers} = await signedApproval();
-    expect(signatureProblem(event, approvers)).toBeNull();
+    expect(signatureProblem(event, approvers, runAnchorOf(event))).toBeNull();
   });
 
   it('does not hold if what was approved is changed', async () => {
     const {event, approvers} = await signedApproval();
     const altered = {...event, payload: {...event.payload, phase: 'other'}};
-    expect(signatureProblem(altered, approvers)).toContain('does not verify');
+    expect(signatureProblem(altered, approvers, runAnchorOf(event))).toContain(
+      'does not verify'
+    );
   });
 
   it('does not hold when copied to another place in the ledger', async () => {
     const {event, approvers} = await signedApproval();
     const moved = {...event, prevHash: 'f'.repeat(64)};
-    expect(signatureProblem(moved, approvers)).toContain(
+    expect(signatureProblem(moved, approvers, 'e'.repeat(64))).toContain(
       'made for another place in the ledger'
     );
+  });
+
+  it('holds when activity was recorded on the run before the action', async () => {
+    enrollMe();
+    await awaitingApproval();
+    recordSomeActivity();
+    const approved = session().engine.approveRun();
+    recordSomeActivity();
+    const [event] = eventsOf('approval.granted');
+    if (event === undefined) throw new Error('expected an approval event');
+    const anchor = runAnchorOf(event);
+    expect(event.payload['signature']).toMatchObject({after: anchor});
+    expect(anchor).not.toBe(event.prevHash);
+    expect(
+      signatureProblem(event, loadApprovers(projectDir()), anchor)
+    ).toBeNull();
+    const [judged] = await session().engine.checkGates(approved.id);
+    expect(judged?.pass).toBe(true);
   });
 
   it('does not hold for a run other than the one it names', async () => {
     const {event, approvers} = await signedApproval();
     const other = {...event, runId: 'r_someoneelse1'};
-    expect(signatureProblem(other, approvers)).toContain('does not verify');
+    expect(signatureProblem(other, approvers, runAnchorOf(event))).toContain(
+      'does not verify'
+    );
   });
 });
 

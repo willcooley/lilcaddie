@@ -130,6 +130,29 @@ describe('attachRun', () => {
     expect(refs()).toBe(`refs/heads/main\nrefs/lilcaddie/runs/${run.id}`);
   });
 
+  it('records no attachment when git will not take its record, and attaches it once git does', async () => {
+    // Arrange
+    const engine = open();
+    const run = engine.startRun('change', {goal: 'Change it'});
+    await complete(engine);
+    const lock = path.join(root, '.git', 'refs', 'lilcaddie', 'runs');
+    fs.mkdirSync(lock, {recursive: true});
+    fs.writeFileSync(path.join(lock, `${run.id}.lock`), '');
+
+    // Act
+    const refused = thrownBy(() => engine.attachRun(run.id));
+
+    // Assert
+    expect(isLilCaddieError(refused)).toBe(true);
+    expect(engine.queryLedger({kind: 'run.attached'}).events).toEqual([]);
+    fs.rmSync(path.join(lock, `${run.id}.lock`));
+    engine.attachRun(run.id);
+    expect(engine.queryLedger({kind: 'run.attached'}).events).toHaveLength(1);
+    expect(parseBundle(recordOf(run.id)).events.at(-1)?.kind).toBe(
+      'run.attached'
+    );
+  });
+
   it('names no commit for a run nothing was committed in', async () => {
     // Arrange
     const engine = open();

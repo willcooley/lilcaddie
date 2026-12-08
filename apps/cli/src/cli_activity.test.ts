@@ -70,7 +70,7 @@ describe('the activity record', () => {
     await lilcaddie('frobnicate', 'now');
     const errors = await lilcaddie('activity', '--errors');
     expect(errors.out).toMatch(/ERROR cli:unknown/);
-    expect(errors.out).toContain('unknown command "frobnicate now"');
+    expect(errors.out).toContain('unknown command "frobnicate"');
     expect(errors.out).toMatch(/ERROR cli:start/);
     expect(errors.out).toMatch(/gaol/);
   });

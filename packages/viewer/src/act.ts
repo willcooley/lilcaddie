@@ -82,7 +82,11 @@ function decide(
         engine.approveDecision(parseId('decision', id), {note, by});
         return `Approved decision ${id}.`;
       }
-      const run = engine.approveRun(parseId('run', id), {note, by});
+      const run = engine.approveRun(parseId('run', id), {
+        note,
+        by,
+        decisions: asked.decisions ?? [],
+      });
       return `Approved run ${run.id}; it is ${run.status}.`;
     }
     case 'reject':
