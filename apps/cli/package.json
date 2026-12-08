@@ -1,6 +1,6 @@
 {
   "name": "lilcaddie",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "lilcaddie command line: start and inspect loops, and the human-only commands that approve, reject and abort them.",
   "type": "module",
   "license": "MIT",
