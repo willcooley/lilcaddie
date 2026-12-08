@@ -42,6 +42,7 @@ import {
   assertTrusted,
   currentPins,
   emit,
+  findRun,
   getRun,
   keyedMemories,
   outputsFor,
@@ -163,6 +164,9 @@ export async function checkGates(
   const {loop, phase} = positionOf(ctx, run);
   const {results, acceptance} = await judge(ctx, run, phase);
   ctx.store.write(tx => {
+    // A run judged again or moved while these were judged has newer results, which these must not stand in front of.
+    const now = findRun(tx, run.id);
+    if (now?.iteration !== run.iteration || now.status !== run.status) return;
     recordGateResults(ctx, tx, run, loop, phase, results);
     if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
   });

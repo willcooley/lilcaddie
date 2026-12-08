@@ -81,8 +81,20 @@ advance()                                                    see below
 Step 5 is why two agents advancing the same run cannot both win, and why a
 crash between steps 3 and 5 leaves the run exactly where it was.
 
+The rest of what is written for a run is guarded the same way, against a run
+read before the transaction opened. Evidence, outputs, decisions and a
+person's approval check inside their transaction that the run is still in the
+phase and status it was read in (`assertRunAsRead` in `runs.ts`), and observed
+evidence that its command did not finish in a later phase than it started; a
+status change (`setRunStatus`, `endRun`) only moves the run from the status
+it was read with. Either way, if the run moved, nothing is written and the
+caller gets `E_CONCURRENT`. A retry of the same phase is not a move, so a
+record made while another process retried still lands.
+
 `checkGates` is steps 2 and 3, then records the gate results
-(`gates.evaluated`); it decides nothing and never moves the run.
+(`gates.evaluated`); it decides nothing and never moves the run. If the run
+was judged again or moved while it judged, it still answers but records
+nothing, so its older results never stand in front of newer ones.
 
 ## Rules
 

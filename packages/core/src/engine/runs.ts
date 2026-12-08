@@ -1,4 +1,4 @@
-import {eq} from 'drizzle-orm';
+import {and, eq} from 'drizzle-orm';
 import {
   LilCaddieError,
   canonicalJson,
@@ -256,6 +256,54 @@ export function enterPhase(
   emit(ctx, tx, 'phase.entered', {phase: phase.id, index, ...snapshot}, runId);
 }
 
+/**
+ * Refuses a change made from a run read before its transaction, when the run
+ * has since left that phase or that status: another process advanced,
+ * paused, approved or ended it in between, and what was decided from the old
+ * read no longer applies.
+ */
+export function assertRunAsRead(tx: Tx, run: RunRow): void {
+  const now = findRun(tx, run.id);
+  if (
+    now?.status === run.status &&
+    now.phaseIndex === run.phaseIndex &&
+    now.phase === run.phase
+  ) {
+    return;
+  }
+  throw runChanged(run, now);
+}
+
+function runChanged(run: RunRow, now: RunRow | undefined): LilCaddieError {
+  const where =
+    now === undefined
+      ? 'gone'
+      : now.status === run.status
+        ? `in phase "${now.phase}", not "${run.phase}"`
+        : `${now.status}, not ${run.status}`;
+  return new LilCaddieError(
+    `Run ${run.id} is now ${where}: it changed while this was being done, so nothing was changed.`,
+    {
+      code: 'E_CONCURRENT',
+      hint: 'Another session or person got there first. Read the status again (loop_status, or `lilcaddie status`) and do it again if it still applies.',
+    }
+  );
+}
+
+/** Moves a run's status from the one it was read with; refuses if that is no longer its status. */
+function swapStatus(
+  tx: Tx,
+  run: RunRow,
+  values: Partial<typeof runs.$inferInsert>
+): void {
+  const changed = tx
+    .update(runs)
+    .set(values)
+    .where(and(eq(runs.id, run.id), eq(runs.status, run.status)))
+    .run();
+  if (changed.changes !== 1) throw runChanged(run, findRun(tx, run.id));
+}
+
 export function setRunStatus(
   ctx: EngineContext,
   tx: Tx,
@@ -263,10 +311,7 @@ export function setRunStatus(
   status: RunStatus,
   reason: string
 ): void {
-  tx.update(runs)
-    .set({status, reason, updatedAt: nowIso()})
-    .where(eq(runs.id, run.id))
-    .run();
+  swapStatus(tx, run, {status, reason, updatedAt: nowIso()});
   emit(ctx, tx, RUN_STATUS_EVENT[status], {reason}, run.id);
 }
 
@@ -278,17 +323,14 @@ export function endRun(
   reason: string
 ): void {
   const now = nowIso();
-  tx.update(runs)
-    .set({
-      status,
-      reason,
-      endedAt: now,
-      updatedAt: now,
-      leaseOwner: null,
-      leaseExpires: null,
-    })
-    .where(eq(runs.id, run.id))
-    .run();
+  swapStatus(tx, run, {
+    status,
+    reason,
+    endedAt: now,
+    updatedAt: now,
+    leaseOwner: null,
+    leaseExpires: null,
+  });
   emit(ctx, tx, RUN_STATUS_EVENT[status], {reason}, run.id);
   const cursor = findCursor(tx, run.cursorId);
   if (cursor?.runId === run.id) {
