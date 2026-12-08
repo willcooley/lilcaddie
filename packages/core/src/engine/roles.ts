@@ -1,7 +1,12 @@
 import {and, desc, eq} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {LilCaddieError, readEnv, type RunId} from '@lilcaddie/shared';
+import {
+  HARNESS_ENV_MARKERS,
+  LilCaddieError,
+  readEnv,
+  type RunId,
+} from '@lilcaddie/shared';
 
 import {sessionAgentName} from '../agent/identity.js';
 import type {Loop, Phase} from '../loop/definition.js';
@@ -11,13 +16,6 @@ import {emit, type EngineContext} from './context.js';
 
 const AGENT_PREFIXES = ['mcp:', 'hook:', 'harness:'] as const;
 
-const HARNESS_MARKERS: ReadonlyArray<readonly [string, string]> = [
-  ['CLAUDECODE', 'claude'],
-  ['GEMINI_CLI', 'gemini'],
-  ['CODEX_SANDBOX', 'codex'],
-  ['OPENCODE', 'opencode'],
-];
-
 const MAX_PASSES_READ = 200;
 
 const passedSchema = z.looseObject({phase: z.string(), agent: z.string()});
@@ -25,7 +23,7 @@ const passedSchema = z.looseObject({phase: z.string(), agent: z.string()});
 export function callerAgent(actor: string): string | null {
   const prefix = AGENT_PREFIXES.find(known => actor.startsWith(known));
   if (prefix !== undefined) return sessionAgentName(actor.slice(prefix.length));
-  const harness = HARNESS_MARKERS.find(
+  const harness = HARNESS_ENV_MARKERS.find(
     ([marker]) => readEnv(marker) !== undefined
   );
   return harness === undefined ? null : sessionAgentName(harness[1]);

@@ -8,6 +8,7 @@ import {
   newId,
   nowIso,
   sha256,
+  toPosix,
   truncate,
   type RunId,
 } from '@lilcaddie/shared';
@@ -22,7 +23,11 @@ import {
   type GateResult,
 } from '../loop/gates.js';
 import {decideAfterGates, type GateDecision} from '../loop/policy.js';
-import {changedSince} from '../orchestrator/worktree.js';
+import {
+  changedSince,
+  worktreeState,
+  type WorktreeState,
+} from '../orchestrator/worktree.js';
 import {eventAt, parsePayload} from '../store/ledger.js';
 import {
   approvals,
@@ -42,6 +47,7 @@ import {
   assertTrusted,
   currentPins,
   emit,
+  findRun,
   getRun,
   keyedMemories,
   outputsFor,
@@ -61,7 +67,7 @@ import {
 } from './invariants.js';
 import {proposeLearnings} from './learning.js';
 import {issuedThisVisit} from './instructions.js';
-import {freshnessFingerprint, withoutWritten} from './observe.js';
+import {freshnessFingerprint, withoutWritten, writtenPaths} from './observe.js';
 import {endRun, enterPhase, setRunStatus, snapshotPhase} from './runs.js';
 import {renderPhaseArtifacts} from './run_artifacts.js';
 import {signatureProblem} from './signing.js';
@@ -69,6 +75,46 @@ import {signatureProblem} from './signing.js';
 interface Judgement {
   readonly results: readonly GateResult[];
   readonly acceptance: Acceptance | null;
+  /** The working tree as the gates were about to judge it; null outside git. */
+  readonly tree: WorktreeState | null;
+  /** The files the gates said they wrote while they judged. */
+  readonly wrote: ReadonlySet<string>;
+}
+
+const RUN_MOVED = 'Another process advanced this run first.';
+const MAX_MOVED_NAMED = 5;
+
+function treeMoved(moved: readonly string[]): string {
+  const more = moved.length - MAX_MOVED_NAMED;
+  const named = `${moved.slice(0, MAX_MOVED_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+  return `${named} changed while the gates ran, so the pass was not recorded: it would stand for files the gates did not judge. If another session is writing here, wait for it and advance again; if a command a gate runs writes files git does not ignore, ignore them.`;
+}
+
+/**
+ * The files that changed while the gates ran, other than those lilcaddie wrote and those the gates said they
+ * wrote; `HEAD` where the checked-out commit moved. Empty where git cannot say.
+ */
+function movedWhileJudged(
+  ctx: EngineContext,
+  before: WorktreeState | null,
+  wrote: ReadonlySet<string>
+): string[] {
+  if (before === null) return [];
+  const after = worktreeState(ctx.root);
+  if (after === null) return [];
+  if (after.head !== before.head) return ['HEAD'];
+  const excused = [...writtenPaths(ctx), ...wrote];
+  const excusedFile = (file: string): boolean =>
+    excused.some(own => file === own || file.startsWith(`${own}/`));
+  const files = new Set([
+    ...Object.keys(before.dirty),
+    ...Object.keys(after.dirty),
+  ]);
+  return [...files]
+    .filter(
+      file => before.dirty[file] !== after.dirty[file] && !excusedFile(file)
+    )
+    .sort();
 }
 
 async function judge(
@@ -78,23 +124,29 @@ async function judge(
 ): Promise<Judgement> {
   assertTrusted(ctx);
   renderPhaseArtifacts(ctx, run, phase);
+  const tree = worktreeState(ctx.root);
+  const wrote = new Set<string>();
   const before = await guardsOf(ctx, run, phase);
   const judged = await evaluateGates(
-    gateContext(ctx, run, phase),
+    gateContext(ctx, run, phase, wrote),
     phase.gates,
     ctx.gates
   );
   const results = judged.map(result => brokenBefore(before, result) ?? result);
   const invariants = evaluateInvariants(ctx, run);
-  if (invariants === null) return {results, acceptance: null};
+  if (invariants === null) return {results, acceptance: null, tree, wrote};
   const early =
     before.invariants === null
       ? null
       : brokenBefore([before.invariants.result], invariants.result);
-  if (early !== null) return {results: [...results, early], acceptance: null};
+  if (early !== null) {
+    return {results: [...results, early], acceptance: null, tree, wrote};
+  }
   return {
     results: [...results, invariants.result],
     acceptance: invariants.acceptance,
+    tree,
+    wrote,
   };
 }
 
@@ -163,6 +215,9 @@ export async function checkGates(
   const {loop, phase} = positionOf(ctx, run);
   const {results, acceptance} = await judge(ctx, run, phase);
   ctx.store.write(tx => {
+    // A run judged again or moved while these were judged has newer results, which these must not stand in front of.
+    const now = findRun(tx, run.id);
+    if (now?.iteration !== run.iteration || now.status !== run.status) return;
     recordGateResults(ctx, tx, run, loop, phase, results);
     if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
   });
@@ -233,9 +288,18 @@ export async function advance(
   if (run.status !== 'active') return {outcome: 'not-active', run};
   const {loop, phase} = positionOf(ctx, run);
   assertTurn(ctx, run, phase, behalf);
-  const {results, acceptance} = await judge(ctx, run, phase);
+  const {results, acceptance, tree, wrote} = await judge(ctx, run, phase);
   const blocking = results.filter(blocks);
   const allPass = blocking.length === 0;
+  // A pass stands for the files the gates judged: where they changed while the gates ran, it is not recorded.
+  const moved = allPass ? movedWhileJudged(ctx, tree, wrote) : [];
+  if (moved.length > 0) {
+    return {
+      outcome: 'concurrent',
+      run: getRun(ctx, run.id),
+      reason: treeMoved(moved),
+    };
+  }
   const iteration = run.iteration + 1;
   const approvalGates = new Set(
     phase.gates.filter(gate => gate.type === 'approval').map(gate => gate.id)
@@ -334,7 +398,9 @@ export async function advance(
     }
     return true;
   });
-  if (!committed) return {outcome: 'concurrent', run: getRun(ctx, run.id)};
+  if (!committed) {
+    return {outcome: 'concurrent', run: getRun(ctx, run.id), reason: RUN_MOVED};
+  }
   if (decision.action === 'complete' || decision.action === 'abort') {
     renderPhaseArtifacts(ctx, getRun(ctx, run.id), phase);
   }
@@ -472,7 +538,8 @@ function judgedApprovals(
 export function gateContext(
   ctx: EngineContext,
   run: RunRow,
-  phase: Phase
+  phase: Phase,
+  written?: Set<string>
 ): GateContext {
   const {db} = ctx.store;
   const root = ctx.root;
@@ -536,6 +603,9 @@ export function gateContext(
     },
     memories: prefix => keyedMemories(db, prefix, run.id),
     instructions: () => issuedThisVisit(ctx, run, phase),
+    wrote: file => {
+      written?.add(toPosix(path.relative(root, path.resolve(root, file))));
+    },
   };
 }
 

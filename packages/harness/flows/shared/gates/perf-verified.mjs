@@ -46,6 +46,7 @@ async function record(context, gate, perf, cases) {
   }
   const targetSha256 = fileSha256(perf.target.file);
   const original = `proof/original${path.extname(perf.target.file)}`;
+  perf.folder.wrote(path.join(perf.folder.dir, original));
   fs.mkdirSync(path.join(perf.folder.dir, 'proof'), {recursive: true});
   fs.copyFileSync(perf.target.file, path.join(perf.folder.dir, original));
   writeRecord(perf.folder, ['proof', BASELINE_FILE], {

@@ -292,7 +292,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie files reserve <glob>... [--minutes <n>] [--note <text>]`',
-          'Reserves files, for an hour unless you say (a day at most). An agent holds them under its own name, a person under `human`. A glob another agent holds is refused',
+          'Reserves files, for an hour unless you say (a day at most). An agent holds them under its own name, a person under `human`. A glob that overlaps one another agent holds is refused, however the two are written',
         ],
         [
           '`lilcaddie files release [<glob>...] [--of <agent>] [--note <text>]`',
@@ -775,7 +775,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`work_done`',
-          'Marks work done, on a run of this record that completed',
+          'Marks work done, on a run of this record that completed: under a claim the agent holds, on a run started after it claimed the work',
         ],
         [
           '`files_reserve`, `files_release`',

@@ -40,12 +40,26 @@ let root: string;
 let store: Store;
 
 let verdicts: Record<string, GateOutcome>;
+let meddled = 0;
 const registry: GateRegistry = {
   scripted: (_, gate) =>
     verdicts[String(gate.options['name'])] ?? {
       pass: false,
       message: 'This gate was given no verdict.',
     },
+  // Stands in for another session that writes a file while the gates run.
+  meddling: () => {
+    meddled += 1;
+    writeFixture(root, 'src/other.ts', `export const edit = ${meddled};\n`);
+    return {pass: true, message: 'Passed, on files that then changed.'};
+  },
+  // A gate that keeps a record of its own in the run's folder, and says so.
+  recording: context => {
+    meddled += 1;
+    writeFixture(root, 'docs/proof/record.json', `{"run": ${meddled}}\n`);
+    context.wrote('docs/proof');
+    return {pass: true, message: 'Passed, and kept a record.'};
+  },
 };
 const scripted = (name: string, extra: Record<string, unknown> = {}) => ({
   type: 'custom',
@@ -428,6 +442,76 @@ describe('what a phase’s own commands cannot undo', () => {
       'changed for the run\n'
     );
     expect(store.db.select().from(evidence).all()).toEqual([]);
+  });
+});
+
+describe('a pass judged on files that changed while the gates ran', () => {
+  function committedRepository(): void {
+    gitRepository();
+    write('src/app.ts', 'export const a = 1;\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'start');
+  }
+
+  it('is not recorded, and the run stays where it was', async () => {
+    committedRepository();
+    const engine = engineFor([
+      {
+        name: 'moving',
+        phases: [
+          {
+            id: 'work',
+            gates: [{type: 'custom', name: 'meddling', id: 'meddling'}],
+          },
+        ],
+      },
+    ]);
+    const run = engine.startRun('moving');
+
+    const advanced = await engine.advance(run.id);
+
+    expect(advanced.outcome).toBe('concurrent');
+    expect(advanced.outcome === 'concurrent' ? advanced.reason : '').toContain(
+      'src/other.ts changed while the gates ran'
+    );
+    expect(engine.currentRun()).toMatchObject({
+      status: 'active',
+      phase: 'work',
+      iteration: 0,
+    });
+  });
+
+  it('is recorded where the files stood still', async () => {
+    committedRepository();
+    verdicts['still'] = {pass: true, message: 'Passed.'};
+    const engine = engineFor([
+      {name: 'still', phases: [{id: 'work', gates: [scripted('still')]}]},
+    ]);
+    const run = engine.startRun('still');
+
+    const advanced = await engine.advance(run.id);
+
+    expect(advanced.outcome).toBe('completed');
+  });
+
+  it('is recorded where the only files that changed are those a gate said it wrote', async () => {
+    committedRepository();
+    const engine = engineFor([
+      {
+        name: 'recorded',
+        phases: [
+          {
+            id: 'work',
+            gates: [{type: 'custom', name: 'recording', id: 'recording'}],
+          },
+        ],
+      },
+    ]);
+    const run = engine.startRun('recorded');
+
+    const advanced = await engine.advance(run.id);
+
+    expect(advanced.outcome).toBe('completed');
   });
 });
 

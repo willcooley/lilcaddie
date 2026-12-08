@@ -62,6 +62,8 @@ export interface WorkItem {
   readonly ready: boolean;
   readonly addedBy: string;
   readonly claimedBy: string | null;
+  /** The agent that holds the claim; null where a person or the driver holds it. */
+  readonly claimedAgent: string | null;
   readonly claimExpires: string | null;
   readonly runId: RunId | null;
   readonly note: string | null;
@@ -119,6 +121,7 @@ function toItem(conn: Conn, row: WorkItemRow, now: string): WorkItem {
     ready: status === 'open' && blockedBy.length === 0,
     addedBy: row.addedBy,
     claimedBy: held ? row.claimedBy : null,
+    claimedAgent: held ? row.claimedAgent : null,
     claimExpires: held ? row.claimExpires : null,
     runId: row.runId,
     note: row.note,
@@ -231,19 +234,39 @@ function claimant(by: string): string {
   return truncate(by.trim(), MAX_CLAIMANT_CHARS);
 }
 
-/** Refuses where the work is held by someone other than the one who asks to release or close it. */
+/**
+ * Whether the claim on this row is the asking agent's. A claim made before claims named their agent
+ * (`claimedAt` is null) is taken as anyone's, as it was then.
+ */
+function agentHolds(row: WorkItemRow, agent: string | null): boolean {
+  return row.claimedAt === null || row.claimedAgent === agent;
+}
+
+function holderOf(row: WorkItemRow): string {
+  const by = row.claimedBy ?? 'someone';
+  return row.claimedAgent === null ? by : `${by} (agent ${row.claimedAgent})`;
+}
+
+/**
+ * Refuses where the work is held by someone other than the one who asks to release or close it:
+ * by another name where a name is given, or by another agent where an agent asks.
+ */
 function assertNotHeldByAnother(
   row: WorkItemRow,
-  by: string | undefined,
+  asking: {readonly by?: string | undefined; readonly agent: string | null},
   doing: string
 ): void {
-  if (by === undefined) return;
-  if (!claimHolds(row, nowIso()) || row.claimedBy === claimant(by)) return;
+  if (!claimHolds(row, nowIso())) return;
+  const otherName =
+    asking.by !== undefined && row.claimedBy !== claimant(asking.by);
+  const otherAgent = asking.agent !== null && !agentHolds(row, asking.agent);
+  if (!otherName && !otherAgent) return;
+  const who = asking.by === undefined ? asking.agent : claimant(asking.by);
   throw new LilCaddieError(
-    `Work ${row.id} is held by ${row.claimedBy ?? 'someone'} until ${row.claimExpires ?? 'later'}, so ${claimant(by)} cannot ${doing}.`,
+    `Work ${row.id} is held by ${holderOf(row)} until ${row.claimExpires ?? 'later'}, so ${who ?? 'this caller'} cannot ${doing}.`,
     {
       code: 'E_LEASED',
-      hint: 'The claim this was done under ran out and someone else took the work. See who holds what: `lilcaddie work list`. A person can release or close it there.',
+      hint: 'Only its holder releases or closes claimed work. Take other work (`lilcaddie work list --ready`), or tell the person, who can release or close it.',
     }
   );
 }
@@ -254,6 +277,8 @@ export function claimWork(
   context: {
     readonly actor: string;
     readonly by: string;
+    /** The agent that asks, by name; null for a person or the driver. */
+    readonly agent: string | null;
     readonly minutes?: number | undefined;
     readonly limit?: number | undefined;
   }
@@ -278,9 +303,11 @@ export function claimWork(
   }
   const now = nowIso();
   const row = requireWork(tx, id);
-  if (claimHolds(row, now) && row.claimedBy !== by) {
+  const sameHolder = row.claimedBy === by && agentHolds(row, context.agent);
+  const kept = claimHolds(row, now) && sameHolder;
+  if (claimHolds(row, now) && !sameHolder) {
     throw new LilCaddieError(
-      `Work ${id} is held by ${row.claimedBy ?? 'someone'} until ${row.claimExpires ?? 'later'}.`,
+      `Work ${id} is held by ${holderOf(row)} until ${row.claimExpires ?? 'later'}.`,
       {
         code: 'E_LEASED',
         hint: 'Take other work: `lilcaddie work list --ready`. A claim that runs out frees the work by itself.',
@@ -288,7 +315,7 @@ export function claimWork(
     );
   }
   const status = standing(row, now);
-  if (status !== 'open' && !(status === 'claimed' && row.claimedBy === by)) {
+  if (status !== 'open' && !kept) {
     throw new LilCaddieError(
       `Work ${id} is ${status}, so it cannot be claimed.`,
       {
@@ -329,7 +356,7 @@ export function claimWork(
   const claimExpires = new Date(
     Date.parse(now) + minutes * 60_000
   ).toISOString();
-  if (row.status === 'claimed' && row.claimedBy !== by) {
+  if (row.status === 'claimed' && !kept) {
     appendEvent(tx, {
       kind: 'work.released',
       actor: context.actor,
@@ -339,9 +366,15 @@ export function claimWork(
   appendEvent(tx, {
     kind: 'work.claimed',
     actor: context.actor,
-    payload: {id, by, claimExpires, minutes},
+    payload: {id, by, agent: context.agent, claimExpires, minutes},
   });
-  swap(tx, row, {status: 'claimed', claimedBy: by, claimExpires});
+  swap(tx, row, {
+    status: 'claimed',
+    claimedBy: by,
+    claimedAgent: context.agent,
+    claimedAt: kept ? (row.claimedAt ?? now) : now,
+    claimExpires,
+  });
   return {id, claimExpires};
 }
 
@@ -365,10 +398,12 @@ export function releaseWork(
     readonly note?: string | undefined;
     /** Who asks, where only the holder may: a claim held by someone else is then left alone. */
     readonly by?: string | undefined;
+    /** The agent that asks; an agent releases only a claim it holds. Null for a person. */
+    readonly agent: string | null;
   }
 ): void {
   const row = requireWork(tx, id);
-  assertNotHeldByAnother(row, context.by, 'release it');
+  assertNotHeldByAnother(row, context, 'release it');
   if (row.status !== 'claimed') {
     throw new LilCaddieError(`Work ${id} is ${row.status}, not claimed.`, {
       code: 'E_INVALID_INPUT',
@@ -384,7 +419,14 @@ export function releaseWork(
     actor: context.actor,
     payload: {id, by: row.claimedBy, note},
   });
-  swap(tx, row, {status: 'open', claimedBy: null, claimExpires: null, note});
+  swap(tx, row, {
+    status: 'open',
+    claimedBy: null,
+    claimedAgent: null,
+    claimedAt: null,
+    claimExpires: null,
+    note,
+  });
 }
 
 export function closeWork(
@@ -397,19 +439,26 @@ export function closeWork(
     readonly note?: string | undefined;
     /** Who asks, where only the holder may: work held by someone else is then left alone. */
     readonly by?: string | undefined;
+    /** The agent that asks; an agent closes only work it holds. Null for a person. */
+    readonly agent: string | null;
+    /** An enrolled person signed for the run that did it: an agent then brings their word, and needs no claim. */
+    readonly vouched?: boolean | undefined;
   }
 ): void {
   const row = requireWork(tx, id);
-  assertNotHeldByAnother(row, context.by, 'close it');
+  assertNotHeldByAnother(row, context, 'close it');
   if (row.status === 'done' || row.status === 'dropped') {
     throw new LilCaddieError(`Work ${id} is already ${row.status}.`, {
       code: 'E_INVALID_INPUT',
       hint: 'Nothing needs doing. See the queue: `lilcaddie work list --all`.',
     });
   }
+  if (context.agent !== null) {
+    assertAgentMayClose(row, context.agent, context.vouched === true);
+  }
   if (context.runId !== undefined) {
     const run = tx
-      .select({status: runs.status})
+      .select({status: runs.status, startedAt: runs.startedAt})
       .from(runs)
       .where(eq(runs.id, context.runId))
       .get();
@@ -428,6 +477,9 @@ export function closeWork(
         }
       );
     }
+    if (context.agent !== null) {
+      assertRunIsFor(tx, row, {id: context.runId, startedAt: run.startedAt});
+    }
   }
   const note =
     context.note === undefined
@@ -442,10 +494,78 @@ export function closeWork(
   swap(tx, row, {
     status: context.outcome,
     claimedBy: null,
+    claimedAgent: null,
+    claimedAt: null,
     claimExpires: null,
     runId,
     note,
   });
+}
+
+/**
+ * An agent closes work only under a live claim of its own, or on a run an enrolled person signed for: proposed
+ * work, and work it neither holds nor brings a person's word for, are not its to close.
+ */
+function assertAgentMayClose(
+  row: WorkItemRow,
+  agent: string,
+  vouched: boolean
+): void {
+  if (row.status === 'proposed') {
+    throw new LilCaddieError(
+      `Work ${row.id} is proposed: it waits for a person to accept it, so it is not done.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Tell the person it is there; `lilcaddie work accept` is theirs to run. Do not start on it before then.',
+      }
+    );
+  }
+  if (vouched) return;
+  if (claimHolds(row, nowIso()) && agentHolds(row, agent)) return;
+  throw new LilCaddieError(
+    `Work ${row.id} is not claimed by ${agent}, so ${agent} cannot mark it done.`,
+    {
+      code: 'E_LEASED',
+      hint: 'An agent marks done only work it holds a claim on. If your claim ran out, claim it again (work_claim) and finish; if someone else holds it now, it is theirs. A person can mark any work done.',
+    }
+  );
+}
+
+/**
+ * The run an agent names for its work must have been started under its claim and have done no other work:
+ * a run cannot be borrowed from earlier, or spent twice.
+ */
+function assertRunIsFor(
+  tx: Tx,
+  row: WorkItemRow,
+  run: {readonly id: RunId; readonly startedAt: string}
+): void {
+  if (
+    row.claimedAt !== null &&
+    Date.parse(run.startedAt) < Date.parse(row.claimedAt)
+  ) {
+    throw new LilCaddieError(
+      `Run ${run.id} started at ${run.startedAt}, before work ${row.id} was claimed at ${row.claimedAt}: it was not done for this work.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Name the run you started for this work, after claiming it. If there is none, start one (loop_start) and finish it.',
+      }
+    );
+  }
+  const spent = tx
+    .select({id: workItems.id})
+    .from(workItems)
+    .where(and(eq(workItems.runId, run.id), eq(workItems.status, 'done')))
+    .get();
+  if (spent !== undefined && spent.id !== row.id) {
+    throw new LilCaddieError(
+      `Run ${run.id} already marked work ${spent.id} done: one run does one piece of work.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Name the run you started for this work. If both were done in one run, tell the person, who can mark the other done.',
+      }
+    );
+  }
 }
 
 export interface WorkListOptions {

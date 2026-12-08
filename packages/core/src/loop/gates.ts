@@ -178,6 +178,11 @@ export interface GateContext {
   memories(prefix: string): readonly KeyedMemory[];
   /** The reviewer's instructions issued in this visit to the phase; null when none were. */
   instructions(): IssuedInstructions | null;
+  /**
+   * Says the gate wrote or deleted this file or folder, a path in the repository. A pass is recorded only for
+   * files that did not change while the gates ran; a change the gate made itself is its own and does not count.
+   */
+  wrote(file: string): void;
 }
 
 export interface IssuedInstructions {

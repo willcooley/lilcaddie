@@ -53,6 +53,7 @@ export const EVENT_KINDS = [
   'artifact.rendered',
   'cursor.moved',
   'lease.acquired',
+  'lease.renewed',
   'lease.released',
   'iteration.ended',
   'activity.recorded',

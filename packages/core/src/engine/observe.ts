@@ -154,6 +154,15 @@ export async function observe(
         }
       );
     }
+    if (phase.phaseIndex !== run.phaseIndex || phase.phase !== run.phase) {
+      throw new LilCaddieError(
+        `Run ${run.id} moved from phase "${run.phase}" to "${phase.phase}" while \`${parsed.command}\` ran, so nothing was recorded.`,
+        {
+          code: 'E_CONCURRENT',
+          hint: 'Another session advanced it first. Read the status, and run the command again if the new phase needs it.',
+        }
+      );
+    }
     const event = emit(
       ctx,
       tx,

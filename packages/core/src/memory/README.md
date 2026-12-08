@@ -27,6 +27,15 @@ writeMemory(tx, input)
 Nothing is deleted. A superseded memory stays in the table and in the ledger;
 it just stops being recalled.
 
+**An agent replaces a keyed memory only by naming the one it read.** Where
+an active memory already has the key, an agent's write must give its id as
+`replaces`, and is refused (`E_CONCURRENT`) when that is no longer the
+active one: someone else replaced it since the agent read it, and the agent
+reads again rather than overwrite what it has not seen. It is the
+conditional write of HTTP's `If-Match`. A person's write is not held to
+this (`Engine.writeMemory` sets `mustNameReplaced` for agents only), and
+`replaces` without a key is refused.
+
 An agent's decision becomes a memory when it takes effect: at once if it was
 applied autonomously, on approval if it was held, never if it was rejected.
 That happens in `../engine/records.ts`.

@@ -1811,6 +1811,15 @@ outputs and its observed commands there (`E_NOT_YOURS`). Nothing is
 recorded and no attempt is spent; its status says the phase is not its
 own and leaves the instructions out, and its stop hook lets it go.
 
+A session keeps the name it was started with: the pre-tool hook refuses a
+shell command that sets or clears `LILCADDIE_AGENT`, or one of the
+variables that mark an agent's process (`CLAUDECODE`, `AI_AGENT` and the
+like), or that starts a program with the environment cleared (`env -i`).
+Two sessions of one name share its reservations, messages, roles and
+claims, so when a session starts while another of its name was heard from
+in the last half hour, it is told so, and to ask you for names of their
+own.
+
 What it is worth: it keeps cooperating agents to their parts. A session is
 who it was started as, so this does not stop a process that sets out to
 pass for another, and it is not proof of who did the work. A person at a
@@ -2008,14 +2017,18 @@ overwrite each other. With it on, the first session to write a file holds
 the checkout, and the pre-tool hook refuses a second session's writes,
 telling it who holds the checkout and to do its work in one of its own
 (`lilcaddie work start`). A holder keeps the checkout while it goes on
-writing; 30 minutes without a write ends its claim. `lilcaddie checkout` says
-who holds it, and `lilcaddie checkout release`, which is yours and not an
-agent's, ends a claim at once.
+working, whatever its tools: 30 minutes in which it does nothing ends its
+claim. `lilcaddie checkout` says who holds it, and `lilcaddie checkout
+release`, which is yours and not an agent's, ends a claim at once. While
+another session holds the checkout, the hook also refuses a git command that
+throws working-tree changes away (`reset --hard`, `checkout --`, `restore`,
+`clean -f`, `stash`, `switch --discard-changes`).
 
 What it does not do: it sees only the file-writing tools a hook is called
-for, so a file written by a shell command is not refused; a session is who
-its harness says it is, and one its harness does not name is neither held
-back nor counted; and it holds nothing where the hooks are not installed.
+for, so a file written by any other shell command is not refused; a session
+is who its harness says it is, and one its harness does not name is neither
+held back nor counted; and it holds nothing where the hooks are not
+installed.
 
 `guard.mode` says what the pre-tool hook does when it would refuse a call:
 a write to a file the phase or the invariants protect, to a file another
@@ -2067,12 +2080,17 @@ the reservation runs out or is released, the pre-tool hook refuses another
 agent's write to them, saying who holds them and until when. It lasts an
 hour unless the holder says, a day at most. It is held under the agent's
 name (`LILCADDIE_AGENT`, else its harness), so two sessions under one name
-are one holder. Where two reservations cover one file, the earlier has it.
-An agent ends only its own; `lilcaddie files release --of <agent>` is how
-you end another's. It has the same limits as the checkout claim: only a
-hook's own file-writing tools are seen, and a harness with no hooks is
-held by nothing. It is kept in one checkout's record, so it does not
-reach another worktree.
+are one holder. A reservation that overlaps another agent's is refused,
+however the two globs are written (`src/billing/invoice.ts` inside
+`src/billing/**`). An agent ends only its own; `lilcaddie files release
+--of <agent>` is how you end another's. A shell command is not refused for
+the files it writes, but while another agent has files reserved, a git
+command that throws working-tree changes away is refused unless it names
+only files nobody reserved, and after any other shell command the agent is
+told which of the reserved files changed while it ran (and the activity
+record keeps a `guard:shell-touched-reserved` entry). A harness with no
+hooks is held by nothing. It is kept in one checkout's record, so it does
+not reach another worktree.
 It was tried with hook payloads in tests, not with two live sessions.
 
 ### Secrets and the record
@@ -2214,9 +2232,12 @@ What the queue is careful about:
   and a session that dies does not hold work for ever: when its claim runs
   out the work is open again. At most eight pieces are claimed at once.
 - **Done rests on something.** An agent marks work done by naming a run of
-  this record that completed, so the run's gates stand behind it. A run in
-  another worktree is in that worktree's record, which this one cannot
-  read: there, you say it is done.
+  this record that completed, so the run's gates stand behind it. It must
+  hold the claim on the work, the run must have started after it claimed
+  it, and one run marks one piece of work done; an agent cannot release or
+  close a claim another agent holds. A run in another worktree is in that
+  worktree's record, which this one cannot read: there, you say it is
+  done.
 - **A worktree does not ask for `lilcaddie trust` again** while its loops and
   gates are exactly the ones you agreed to, and your trusted repository's
   own git lists it as a worktree. Change a definition there and it asks. A
@@ -2855,7 +2876,7 @@ The agent then has thirty tools:
 | `evidence_observe`                | Has lilcaddie run a command and record the result it saw itself                                                                               |
 | `output_set`                      | Sets a declared output                                                                                                                        |
 | `decision_record`                 | Records a choice, with reversibility and confidence                                                                                           |
-| `memory_write`                    | Keeps a lesson for future sessions                                                                                                            |
+| `memory_write`                    | Keeps a lesson for future sessions; to replace a keyed one, name it (`replaces`), so a change made since you read it is not overwritten       |
 | `memory_recall`                   | Searches what earlier sessions learned, and what is attached to a file                                                                        |
 | `memory_retire_request`           | Asks for a memory to be retired; a person approves or turns it down                                                                           |
 | `map_search`                      | Finds where a class, function or type is defined                                                                                              |
@@ -2871,7 +2892,7 @@ The agent then has thirty tools:
 | `work_list`                       | The queue: what is ready to take, what waits, who holds what                                                                                  |
 | `work_propose`                    | Proposes a piece of work. It waits for a person to accept it                                                                                  |
 | `work_claim` / `work_release`     | Takes a piece of ready work for a time; gives it back                                                                                         |
-| `work_done`                       | Marks work done, on a run of this record that completed                                                                                       |
+| `work_done`                       | Marks work done, on a run of this record that completed: under a claim the agent holds, on a run started after it claimed the work            |
 | `files_reserve` / `files_release` | Reserves the files the agent is about to change, so another agent's write to them is refused; ends its own                                    |
 | `agent_send`                      | Sends a message to another agent, in any harness, under the session's own name                                                                |
 
@@ -3773,6 +3794,12 @@ The function receives a `context` and the gate as written in the loop:
 | `changes()`              | Files changed since the phase began, or null if unknowable    |
 | `memories(prefix)`       | Active repository memories whose key starts with `prefix`     |
 | `phaseSnapshot()`        | The hashes taken when the phase began, by `unchanged` gate id |
+| `wrote(file)`            | Says the gate itself wrote or deleted this file or folder     |
+
+A pass is recorded only for files that did not change while the gates ran, so
+another session's edit made mid-judgement does not ride on it. A gate that
+writes a file of its own, such as a record in the run's folder, says so with
+`context.wrote(file)`; that change is then its own and does not count.
 
 It returns `{pass, message}`, and may add an `evidence` object that is stored
 with the result. **The message is a prompt**: the agent reads it, so say what
@@ -4014,7 +4041,7 @@ understands JSON Schema:
 | Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML, Python, Go                                                                                                                                                     | Built, tested; used on this repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | MCP server, thirty tools                                                                                                                                                                                            | Built, tested; driven by a model in Claude Code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Hub (`lilcaddie hub`): agents' messages recorded, then handed at once to subscribers                                                                                                                                | Built, tested on Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Messages handed to a session by its hooks: at start, with a prompt, after a tool call, before it stops                                                                                                              | Built, tested with documented payloads; **not run in any harness**, and a session that is idle is not reached                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Messages handed to a session by its hooks: at start, with a prompt, after a tool call, before it stops; a message to a name goes to the first session of that name to ask                                           | Built, tested with documented payloads; **not run in any harness**, and a session that is idle is not reached                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Who a message is from: set by the interface, not by the agent, and recorded with which interface sent it                                                                                                            | Built, tested. A guardrail, **not a security boundary**: a process that can write the project's files can still forge a message                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | A2A server (`lilcaddie a2a`): each agent reachable over Agent2Agent v1.0 with `@a2a-js/sdk`                                                                                                                         | Built, tested with the SDK's own client on Windows; **no outside agent has called it**, v0.3 callers are refused, and tasks are kept in memory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | MCP with Codex, Gemini CLI, OpenCode, Copilot CLI                                                                                                                                                                   | Expected from the protocol; **not tried**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {ENV, agentEnvMarker, isLilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -92,6 +92,21 @@ describe('who a caller is', () => {
     expect(callerAgent('mcp:claude-code')).toBe('claude:reviewer');
   });
 
+  it('is an agent in a harness that marks its processes, whichever harness it is', () => {
+    for (const [variable, agent] of [
+      ['CURSOR_AGENT', 'cursor'],
+      ['CLINE_TASK_ID', 'cline'],
+      ['COPILOT_AGENT_SESSION_ID', 'copilot'],
+      ['AI_AGENT', 'agent'],
+      ['AGENT', 'agent'],
+    ] as const) {
+      clearLilCaddieEnv();
+      vi.stubEnv(variable, 'set');
+      expect(callerAgent('cli:chris')).toBe(agent);
+      expect(agentEnvMarker()).toBe(variable);
+    }
+  });
+
   it('fits a role that is its whole name or one part of it', () => {
     expect(fitsRole('codex', 'codex')).toBe(true);
     expect(fitsRole('claude:reviewer', 'reviewer')).toBe(true);
@@ -103,7 +118,7 @@ describe('who a caller is', () => {
 });
 
 describe('a phase that is for one agent', () => {
-  it('refuses another agent its advance, evidence and outputs, and records and spends nothing', async () => {
+  it('refuses another agent its advance, evidence, outputs and decisions, and records and spends nothing', async () => {
     writeFixture(root, '.lilcaddie/loops/ship.json', SHIP);
     const run = await as('mcp:claude-code', 'claude:builder', async engine => {
       const started = engine.startRun('ship', {goal: 'Ship it'});
@@ -120,6 +135,14 @@ describe('a phase that is for one agent', () => {
         () => {
           engine.setOutput('verdict', 'pass');
         },
+        () =>
+          engine.recordDecision({
+            question: 'Is the build good enough to ship?',
+            chosen: 'yes',
+            rationale: 'It built.',
+            reversibility: 'two-way',
+            confidence: 0.9,
+          }),
       ]) {
         const error = await refusal(attempt);
         expect(isLilCaddieError(error, 'E_NOT_YOURS')).toBe(true);
@@ -135,6 +158,7 @@ describe('a phase that is for one agent', () => {
       expect(text).not.toContain('Read the diff as a reviewer.');
     });
     expect(eventsOf('evidence.added')).toHaveLength(1);
+    expect(eventsOf('decision.recorded')).toEqual([]);
 
     await as('mcp:codex-cli', 'codex:reviewer', async engine => {
       const text = describeStatus(engine.status());

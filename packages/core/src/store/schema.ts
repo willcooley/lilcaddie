@@ -255,6 +255,10 @@ export const workItems = sqliteTable(
     status: text('status', {enum: WORK_STATUSES}).notNull(),
     addedBy: text('added_by').notNull(),
     claimedBy: text('claimed_by'),
+    /** The agent that holds the claim, by name; null where a person or the driver claimed it. */
+    claimedAgent: text('claimed_agent'),
+    /** When the holder first claimed it: a claim kept by claiming again keeps this. */
+    claimedAt: text('claimed_at'),
     claimExpires: text('claim_expires'),
     runId: text('run_id').$type<RunId>(),
     note: text('note'),

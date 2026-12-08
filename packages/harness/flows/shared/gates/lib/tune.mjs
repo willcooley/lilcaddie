@@ -375,6 +375,7 @@ function replayIn(output) {
 
 export async function measureAll(context, plan, spec) {
   const dir = path.join(plan.folder.dir, 'runs', spec.role);
+  plan.folder.wrote(dir);
   fs.rmSync(dir, {recursive: true, force: true});
   fs.mkdirSync(dir, {recursive: true});
   const {times, rounds, atOnce, roundTimeoutMs} = spec.settings;
@@ -532,6 +533,7 @@ export function readRecord(folder, ...parts) {
 
 export function writeRecord(folder, parts, body) {
   const file = path.join(folder.dir, ...parts);
+  folder.wrote(file);
   fs.mkdirSync(path.dirname(file), {recursive: true});
   fs.writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
 }

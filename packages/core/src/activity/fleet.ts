@@ -1,7 +1,8 @@
 import {and, desc, inArray, lt} from 'drizzle-orm';
 
-import {LilCaddieError, type RunId} from '@lilcaddie/shared';
+import {LilCaddieError, MINUTE_MS, nowIso, type RunId} from '@lilcaddie/shared';
 
+import {defaultAgentName} from '../agent/identity.js';
 import {activity} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 import {
@@ -16,10 +17,14 @@ const MAX_FLEET_RECORDS = 10_000;
 const FLEET_PAGE = 500;
 export const MAX_FLEET_SESSIONS = 50;
 const HOOK_ACTOR = /^hook:(.+)$/;
+/** How long after it was last heard from a session still counts as working here. */
+export const SESSION_QUIET_MINUTES = 30;
 
 export interface FleetSession {
   readonly session: string;
   readonly harness: string;
+  /** The name it went by, as last recorded; its harness's where none was. */
+  readonly agent: string;
   readonly firstAt: string;
   readonly lastAt: string;
   readonly prompts: number;
@@ -90,6 +95,11 @@ export function fleetSessions(conn: Conn, since: string): Fleet {
       found.set(key, {
         session,
         harness,
+        agent:
+          known?.agent ??
+          prompt?.agent ??
+          reading?.agent ??
+          defaultAgentName(harness),
         firstAt: row.createdAt,
         lastAt: known?.lastAt ?? row.createdAt,
         prompts: (known?.prompts ?? 0) + (prompt === null ? 0 : 1),
@@ -111,4 +121,21 @@ export function fleetSessions(conn: Conn, since: string): Fleet {
     ),
     truncated,
   };
+}
+
+/**
+ * Other sessions heard from lately that go by this name. Reservations, messages, roles and claims are
+ * held by name, so such a session shares them with this one.
+ */
+export function sessionsSharingName(
+  conn: Conn,
+  agent: string,
+  session: string
+): FleetSession[] {
+  const since = new Date(
+    Date.parse(nowIso()) - SESSION_QUIET_MINUTES * MINUTE_MS
+  ).toISOString();
+  return fleetSessions(conn, since).sessions.filter(
+    other => other.agent === agent && other.session !== session.trim()
+  );
 }

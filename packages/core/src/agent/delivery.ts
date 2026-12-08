@@ -57,8 +57,9 @@ export function undelivered(conn: Conn, input: DeliveryInput): AgentMessage[] {
   ) {
     return [];
   }
+  // One position per name, not per session: a message to a name is handed to the first session of that name that asks, once, and none is skipped.
   return messagesAfter(conn, {
-    after: (own[0] ?? earlier[0])?.upTo ?? 0,
+    after: earlier[0]?.upTo ?? 0,
     to: parsed.agent,
     limit: MAX_DELIVERED,
   });

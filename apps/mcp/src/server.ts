@@ -78,7 +78,7 @@ export type SendAgentMessage = (
 ) => Promise<Sent>;
 
 export const SERVER_NAME = 'lilcaddie';
-export const SERVER_VERSION = '0.1.3';
+export const SERVER_VERSION = '0.1.4';
 
 const MAX_RESULT_CHARS = 24_000;
 const MAX_EVENT_CHARS = 300;
@@ -375,7 +375,7 @@ export function createMcpServer(
             break;
           case 'concurrent':
             lines.push(
-              'Another process advanced this run first. Nothing was recorded; read the status below.'
+              `${advanced.reason} Nothing was recorded; read the status below.`
             );
             break;
           case 'advanced':
@@ -502,7 +502,7 @@ export function createMcpServer(
     'memory_write',
     {
       description:
-        'Keep a lesson for future sessions in any harness: a fact about this repository, a correction you were given, a pitfall. One self-contained sentence. Give it a key to replace an earlier memory with the same key.',
+        'Keep a lesson for future sessions in any harness: a fact about this repository, a correction you were given, a pitfall. One self-contained sentence. Give it a key to replace an earlier memory with the same key; when that key already holds a memory, set replaces to its id (memory_recall shows it), so that a note another session changed meanwhile is not overwritten unread.',
       inputSchema: memoryInputSchema.shape,
     },
     args =>
@@ -588,7 +588,7 @@ export function createMcpServer(
               ...memories.map(memory =>
                 memoryLine(
                   memory,
-                  `[${memory.id}] (${memory.kind}, ${memory.scope})`
+                  `[${memory.id}] (${memory.kind}, ${memory.scope}${memory.key === null ? '' : `, key ${memory.key}`})`
                 )
               ),
             ].join('\n');
@@ -837,7 +837,7 @@ export function createMcpServer(
     'work_release',
     {
       description:
-        'Give claimed work back to the queue, so that another may take it. Use it when you stop before the work is done, and say why.',
+        'Give claimed work back to the queue, so that another may take it. Use it when you stop before the work is done, and say why. Only the agent that holds a claim may release it.',
       inputSchema: {
         id: z.string().describe('The work id.'),
         note: z.string().optional().describe('Why it is given back.'),
@@ -854,7 +854,7 @@ export function createMcpServer(
     'work_done',
     {
       description:
-        'Mark a piece of work done, on the run that did it: a run of this record that completed, so its gates stand behind the claim. Without such a run only a person can mark work done.',
+        'Mark a piece of work done, on the run that did it: a run of this record that completed, so its gates stand behind the claim. You must hold the claim on the work, the run must have started after you claimed it, and one run marks one piece of work done. Without such a run only a person can mark work done.',
       inputSchema: {
         id: z.string().describe('The work id.'),
         run_id: z
@@ -944,7 +944,7 @@ export function createMcpServer(
     'files_reserve',
     {
       description:
-        'Reserve the files you are about to change, so that another agent working in this checkout is refused a write to them. Held under your session’s own name, for an hour unless you say (a day at most); reserve again to keep them, and release them when you are done. A glob another agent holds is refused, and nothing of the call is reserved: work on other files or ask that agent. Where two reservations cover one file, the earlier has it.',
+        'Reserve the files you are about to change, so that another agent working in this checkout is refused a write to them. Held under your session’s own name, for an hour unless you say (a day at most); reserve again to keep them, and release them when you are done. A glob that overlaps one another agent holds is refused, however the two are written (src/a.ts inside src/**, say), and nothing of the call is reserved: work on other files or ask that agent.',
       inputSchema: {
         globs: z
           .array(z.string())

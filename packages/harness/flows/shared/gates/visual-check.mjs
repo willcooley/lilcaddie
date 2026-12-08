@@ -71,6 +71,7 @@ export default async (context, gate) => {
     if (report !== '') {
       where = reportPath(context, report);
       if (!where.ok) return {pass: false, message: where.message};
+      context.wrote?.(where.file);
       const cleared = clearReport(where.file, where.rel);
       if (!cleared.ok) return {pass: false, message: cleared.message};
     }

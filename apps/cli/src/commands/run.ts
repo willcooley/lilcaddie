@@ -151,7 +151,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           );
           return EXIT_NOT_YET;
         case 'concurrent':
-          io.out('Another process advanced this run first. Nothing recorded.');
+          io.out(`${advanced.reason} Nothing recorded.`);
           return EXIT_NOT_YET;
         case 'advanced':
         case 'completed': {

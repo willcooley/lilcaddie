@@ -238,6 +238,25 @@ describe('work done on a bundle', () => {
     expect(engine.finishWorkOnBundle(item.id, bundle).status).toBe('done');
   });
 
+  it('does not let an agent close, on a signed bundle, work another agent holds', async () => {
+    enrollInBoth();
+    const bundle = await completedBundle();
+    const engine = open(main);
+    const item = engine.addWork({goal: 'Ship the thing'});
+    vi.stubEnv('CLAUDECODE', '1');
+    vi.stubEnv(ENV.agent, 'builder');
+    engine.claimWork(item.id, 'checkout-b');
+    vi.stubEnv(ENV.agent, 'courier');
+
+    const refused = thrownBy(() => engine.finishWorkOnBundle(item.id, bundle));
+
+    expect(isLilCaddieError(refused, 'E_LEASED')).toBe(true);
+    expect(engine.listWork()[0]).toMatchObject({
+      status: 'claimed',
+      claimedAgent: 'builder',
+    });
+  });
+
   it('refuses a bundle whose run did not complete', () => {
     const worktreeEngine = open(worktree);
     const run = worktreeEngine.startRun('ship');

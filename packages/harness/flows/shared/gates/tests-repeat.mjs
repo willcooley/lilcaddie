@@ -40,6 +40,7 @@ function readRecord(folder) {
 
 function writeRecord(folder, record) {
   const directory = path.join(folder.dir, 'proof');
+  folder.wrote(directory);
   fs.mkdirSync(directory, {recursive: true});
   fs.writeFileSync(
     path.join(directory, RECORD_FILE),
@@ -49,6 +50,7 @@ function writeRecord(folder, record) {
 
 async function runOnce(context, command, where, timeoutMs) {
   if (where !== null) {
+    context.wrote?.(where.file);
     const cleared = clearReport(where.file, where.rel);
     if (!cleared.ok) return {ok: false, message: cleared.message};
   }

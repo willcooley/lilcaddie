@@ -10,6 +10,7 @@ const HOUSEKEEPING: ReadonlySet<string> = new Set([
   'profile.refreshed',
   'cursor.moved',
   'lease.acquired',
+  'lease.renewed',
   'lease.released',
   'iteration.ended',
   'activity.recorded',
@@ -155,6 +156,8 @@ export function eventSentence(kind: string, payload: string): string {
       );
     case 'lease.acquired':
       return 'A session took hold of the run.';
+    case 'lease.renewed':
+      return 'The session that holds the run was still at work.';
     case 'lease.released':
       return 'A session let go of the run.';
     case 'iteration.ended':

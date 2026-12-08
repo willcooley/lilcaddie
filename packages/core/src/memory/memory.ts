@@ -15,6 +15,7 @@ import {
   LilCaddieError,
   canonicalJson,
   compileGlob,
+  isIdOf,
   oneLine,
   newId,
   nowIso,
@@ -86,6 +87,13 @@ export const memoryInputSchema = z.strictObject({
     .regex(KEY_PATTERN, 'must be lowercase-dashed, e.g. "test-command"')
     .optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(MAX_TAGS).default([]),
+  replaces: z
+    .string()
+    .refine(id => isIdOf('memory', id), 'must be a memory id')
+    .optional()
+    .describe(
+      'With a key: the id of the memory under that key that you read and mean to replace. The write is refused if that key now holds another.'
+    ),
 });
 export type MemoryInput = z.input<typeof memoryInputSchema>;
 export type ParsedMemoryInput = z.output<typeof memoryInputSchema>;
@@ -194,6 +202,35 @@ export function coveredFiles(
   return count === 0 ? null : covered;
 }
 
+function assertReplacing(
+  input: ParsedMemoryInput,
+  current: MemoryId | null,
+  mustName: boolean
+): void {
+  const named = input.replaces ?? null;
+  if (named !== null && input.key === undefined) {
+    throw new LilCaddieError('Only a memory with a key replaces another.', {
+      code: 'E_INVALID_INPUT',
+      hint: 'Give the key of the memory you mean to replace, or leave out replaces.',
+    });
+  }
+  if (named === current) return;
+  if (named === null && (!mustName || current === null)) return;
+  const now =
+    current === null
+      ? `no memory is kept under "${input.key ?? ''}" any more`
+      : `"${input.key ?? ''}" now holds ${current}`;
+  throw new LilCaddieError(
+    named === null
+      ? `"${input.key ?? ''}" already holds memory ${current ?? ''}, and this write does not say it replaces it.`
+      : `This write replaces ${named}, but ${now}. Nothing was written.`,
+    {
+      code: named === null ? 'E_INVALID_INPUT' : 'E_CONCURRENT',
+      hint: 'Recall it (memory_recall with the key’s words), read what it says now, and write again with replaces set to its id if yours should still take its place.',
+    }
+  );
+}
+
 export function writeMemory(
   tx: Tx,
   input: ParsedMemoryInput,
@@ -201,6 +238,8 @@ export function writeMemory(
     readonly actor: string;
     readonly sourceRun: RunId | null;
     readonly files?: Readonly<Record<string, string>> | null | undefined;
+    /** Refuse to replace a memory under the key unless `replaces` names it: what an agent must do, so it never overwrites a note it has not read. */
+    readonly mustNameReplaced?: boolean | undefined;
   }
 ): {id: MemoryId; supersedes: MemoryId | null} {
   const id = newId('memory');
@@ -222,6 +261,7 @@ export function writeMemory(
           )
           .get();
   const supersedes = previous?.id ?? null;
+  assertReplacing(input, supersedes, context.mustNameReplaced === true);
   const event = appendEvent(tx, {
     runId: context.sourceRun,
     kind: 'memory.written',

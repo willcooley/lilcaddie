@@ -73,13 +73,17 @@ describe('handing a session its messages', () => {
     expect(deliveries()).toBe(1);
   });
 
-  it('gives each session listening as the same name every message once', () => {
+  it('hands each message to one session of a name, the first that asks, so two do not both act on it', () => {
     send('codex', 'one');
     expect(take('codex', 's1')).toEqual(['one']);
 
     send('codex', 'two');
     expect(take('codex', 's2')).toEqual(['two']);
-    expect(take('codex', 's1')).toEqual(['two']);
+    expect(take('codex', 's1')).toEqual([]);
+
+    send('codex', 'three');
+    expect(take('codex', 's1')).toEqual(['three']);
+    expect(take('codex', 's2')).toEqual([]);
   });
 
   it('starts a new session where the last one of that name got to', () => {
