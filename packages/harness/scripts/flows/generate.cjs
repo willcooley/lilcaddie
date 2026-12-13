@@ -45,6 +45,7 @@ async function main(check, quiet = false) {
     require('./person.cjs');
     require('./quick.cjs');
     require('./pr-sync.cjs');
+    require('./agent-instructions.cjs');
 
     const config = await prettier.resolveConfig(
       path.join(PACKAGE, 'package.json')
