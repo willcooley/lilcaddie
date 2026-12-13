@@ -116,7 +116,7 @@
       "id": "write",
       "title": "Write",
       "skill": "lilcaddie-agent-instructions-write",
-      "instructions": "Write what design.md decided, and nothing it did not. Write or refine the instruction files it lists (AGENTS.md first), and in the run's folder write conventions.md, holding every R item as a rule an agent can follow, and decision-trees.md. Put scaffolding as templates under the run's folder. Change no source file: only AGENTS.md, CLAUDE.md, GEMINI.md, .github/copilot-instructions.md, .editorconfig and docs/** may change. If audit.md exists, the audit sent the work back: fix each finding in it first. Format what you wrote with the project's formatter if it has one, then run `__VERIFY_COMMAND__`. Set `summary` to one sentence saying what was written.",
+      "instructions": "Write what design.md decided, and nothing it did not. Write or refine the instruction files it lists (AGENTS.md first), and in the run's folder write conventions.md, holding every R item as a rule an agent can follow, and decision-trees.md. Put scaffolding as templates under the run's folder. Change no source file: only AGENTS.md, CLAUDE.md, GEMINI.md, .github/copilot-instructions.md, .editorconfig and docs/** may change. Never change design.md, research.md, survey.md or audit.md: they are protected here. If audit.md exists, the audit sent the work back: fix each finding in it first, and answer every A item by its id in rework.md. Format what you wrote with the project's formatter if it has one, then run `__VERIFY_COMMAND__`. Set `summary` to one sentence saying what was written.",
       "allow": [
         "AGENTS.md",
         "CLAUDE.md",
@@ -124,6 +124,12 @@
         ".github/copilot-instructions.md",
         ".editorconfig",
         "docs/**"
+      ],
+      "protect": [
+        "docs/agent-instructions/*/design.md",
+        "docs/agent-instructions/*/research.md",
+        "docs/agent-instructions/*/survey.md",
+        "docs/agent-instructions/*/audit.md"
       ],
       "outputs": {
         "summary": {
@@ -160,6 +166,23 @@
           }
         },
         {
+          "type": "custom",
+          "name": "ids-traced",
+          "id": "trace:A:audit>rework",
+          "options": {
+            "area": "agent-instructions",
+            "from": "audit",
+            "ids": "A",
+            "in": ["rework"],
+            "allowNone": true,
+            "optionalSource": true,
+            "onlyIf": {
+              "key": "audit_verdict",
+              "equals": "changes"
+            }
+          }
+        },
+        {
           "type": "command",
           "run": "__VERIFY_COMMAND__",
           "timeoutMs": 1200000
@@ -170,7 +193,7 @@
       "id": "audit",
       "title": "Audit",
       "skill": "lilcaddie-agent-instructions-audit",
-      "instructions": "Check what was written against design.md and research.md, changing none of it. For each R item: is it in the instruction files as written, does it trace to a source, and does it contradict another rule? Check the OWASP items from research.md are covered, and that no rule prefers custom code where the framework has a feature. Write audit.md, with each problem as a finding. Set `audit_verdict` to `pass` only if no Critical or Important finding is open; `changes` sends the work back to be rewritten.",
+      "instructions": "Check what was written against design.md and research.md, changing none of it. For each R item: is it in the instruction files as written, does it trace to a source, and does it contradict another rule? Check the OWASP items from research.md are covered, and that no rule prefers custom code where the framework has a feature. Write audit.md, with each problem as a finding numbered A-1, A-2, ..., and record the audit with evidence_add, kind `audit`, on every visit. Set `audit_verdict` to `pass` only if no Critical or Important finding is open; `changes` sends the work back to be rewritten.",
       "allow": ["docs/agent-instructions/**"],
       "protect": [
         "docs/agent-instructions/*/conventions.md",
@@ -215,11 +238,31 @@
         },
         {
           "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "agent-instructions",
+            "doc": "audit",
+            "sections": [],
+            "ids": "A",
+            "minIds": 1,
+            "onlyIf": {
+              "key": "audit_verdict",
+              "equals": "changes"
+            }
+          },
+          "id": "findings-numbered"
+        },
+        {
+          "type": "custom",
           "name": "output-equals",
           "options": {
             "key": "audit_verdict",
             "equals": "pass"
           }
+        },
+        {
+          "type": "evidence",
+          "kind": "audit"
         }
       ],
       "onFail": {

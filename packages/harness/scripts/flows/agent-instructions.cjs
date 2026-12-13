@@ -17,6 +17,9 @@ const WRITTEN_DOCS = [
   'research',
   'survey',
 ];
+const APPROVED_DOCS = ['design', 'research', 'survey'];
+const inRun = name => `docs/${FLOW}/*/${name}.md`;
+const SENT_BACK = {key: 'audit_verdict', equals: 'changes'};
 const MIN_FACTS = 5;
 const MIN_SOURCES = 5;
 const MIN_LINKS = 8;
@@ -322,8 +325,9 @@ ${headings(SECTIONS.design.slice(1))}
     id: 'write',
     description: `${use('write')}: writing the approved rules into the project's agent instruction files, a conventions document, decision trees and scaffolding templates, without changing any source code.`,
     loop: {
-      instructions: `Write what design.md decided, and nothing it did not. Write or refine the instruction files it lists (AGENTS.md first), and in the run's folder write conventions.md, holding every R item as a rule an agent can follow, and decision-trees.md. Put scaffolding as templates under the run's folder. Change no source file: only ${INSTRUCTION_FILES.join(', ')} and docs/** may change. If audit.md exists, the audit sent the work back: fix each finding in it first. Format what you wrote with the project's formatter if it has one, then run \`__VERIFY_COMMAND__\`. Set \`summary\` to one sentence saying what was written.`,
+      instructions: `Write what design.md decided, and nothing it did not. Write or refine the instruction files it lists (AGENTS.md first), and in the run's folder write conventions.md, holding every R item as a rule an agent can follow, and decision-trees.md. Put scaffolding as templates under the run's folder. Change no source file: only ${INSTRUCTION_FILES.join(', ')} and docs/** may change. Never change design.md, research.md, survey.md or audit.md: they are protected here. If audit.md exists, the audit sent the work back: fix each finding in it first, and answer every A item by its id in rework.md. Format what you wrote with the project's formatter if it has one, then run \`__VERIFY_COMMAND__\`. Set \`summary\` to one sentence saying what was written.`,
       allow: [...INSTRUCTION_FILES, 'docs/**'],
+      protect: [...APPROVED_DOCS, 'audit'].map(inRun),
       outputs: {
         summary: {description: 'One sentence: what was written.'},
       },
@@ -331,6 +335,20 @@ ${headings(SECTIONS.design.slice(1))}
         {type: 'file', path: 'AGENTS.md'},
         doc('decision-trees', {sections: SECTIONS.trees}),
         traced('conventions'),
+        {
+          type: 'custom',
+          name: 'ids-traced',
+          id: 'trace:A:audit>rework',
+          options: {
+            area: FLOW,
+            from: 'audit',
+            ids: 'A',
+            in: ['rework'],
+            allowNone: true,
+            optionalSource: true,
+            onlyIf: SENT_BACK,
+          },
+        },
         {type: 'command', run: '__VERIFY_COMMAND__', timeoutMs: 1_200_000},
       ],
     },
@@ -340,10 +358,10 @@ ${headings(SECTIONS.design.slice(1))}
         'Write what the design decided into the files agents read. The design was approved by a person; this phase adds no rule and drops none.',
       read: [
         `Read §${F}/design.md§. Its "Files to write" section is the list of what to write.`,
-        `If §${F}/audit.md§ exists, the audit sent the work back. Read its "Findings" and fix each one first; change nothing a finding does not name.`,
+        `If §${F}/audit.md§ exists, the audit sent the work back. Read its "Findings" and fix each one first; change nothing a finding does not name. Then write §${F}/rework.md§: one line for every §A-§ id in §audit.md§, saying what you changed for it and in which file, or why nothing was changed.`,
         'Read each instruction file you are about to change, in full.',
       ],
-      write: `The instruction files §design.md§ lists, of which §AGENTS.md§ is always one; §${F}/conventions.md§, with every §R-§ rule and its id; §${F}/decision-trees.md§, with the headings ${quoted(SECTIONS.trees)}; templates under §${F}/scaffold/§; and the §summary§ output. Only these paths may change: ${INSTRUCTION_FILES.map(file => `§${file}§`).join(', ')} and §docs/**§.`,
+      write: `The instruction files §design.md§ lists, of which §AGENTS.md§ is always one; §${F}/conventions.md§, with every §R-§ rule and its id; §${F}/decision-trees.md§, with the headings ${quoted(SECTIONS.trees)}; templates under §${F}/scaffold/§; §${F}/rework.md§ when the audit sent the work back; and the §summary§ output. Only these paths may change: ${INSTRUCTION_FILES.map(file => `§${file}§`).join(', ')} and §docs/**§.`,
       steps: [
         "Write §conventions.md§. One section per section of the design; under each, every rule with its §R-§ id, the reason in a few words, and where to see it done in this project's code. Where the design says how examples are given, follow the design.",
         'Write §decision-trees.md§. Copy each tree from the design as an indented list of questions; each branch ends in one action or one §R-§ id.',
@@ -371,8 +389,10 @@ ${headings(SECTIONS.design.slice(1))}
         'You MUST NOT write emphasis in capitals except where breaking the rule destroys work or data.',
         'You MUST NOT weaken, skip or delete a check, a test or a lint rule to make §__VERIFY_COMMAND__§ pass.',
         "You MUST NOT edit generated files, or another harness's own folder.",
+        'You MUST NOT change §design.md§, §research.md§, §survey.md§ or §audit.md§. A person approved the design, and the gate fails if any of them changes in this phase. Where a gate tells you to change §design.md§, cover the rule in §conventions.md§ instead.',
       ],
       stop: [
+        "A rule in §design.md§ cannot be written as approved, or a finding can only be met by changing §design.md§: the design is the person's to change.",
         '§design.md§ lists a file outside the paths this phase may change.',
         'An existing instruction and an approved rule contradict each other and the design does not say which wins.',
         '§__VERIFY_COMMAND__§ fails on something this run did not touch.',
@@ -382,10 +402,12 @@ ${headings(SECTIONS.design.slice(1))}
         `§${F}/decision-trees.md§ has the sections ${quoted(SECTIONS.trees)}, none empty.`,
         `Every §R-§ id in §design.md§ appears in §${F}/conventions.md§.`,
         '§__VERIFY_COMMAND__§ exits 0.',
+        '§design.md§, §research.md§, §survey.md§ and §audit.md§ are as they were when the phase began.',
+        'When the audit sent the work back: every §A-§ id in §audit.md§ appears in §rework.md§.',
         'Only the allowed paths changed, and §summary§ is set.',
       ],
       handoff:
-        'The audit reads these files against the design without changing them. If it finds a problem, the run comes back to this phase with §audit.md§ saying what to fix.',
+        'The audit reads these files against the design without changing them. If it finds a problem, the run comes back to this phase with §audit.md§ saying what to fix, and a gate then checks that §rework.md§ answers each finding by its id.',
     },
   },
   {
@@ -393,7 +415,7 @@ ${headings(SECTIONS.design.slice(1))}
     description: `${use('audit')}: checking written agent instructions against the approved design and the research, for missing rules, unsupported rules, contradictions and gaps in OWASP coverage, without changing them.`,
     loop: {
       instructions:
-        'Check what was written against design.md and research.md, changing none of it. For each R item: is it in the instruction files as written, does it trace to a source, and does it contradict another rule? Check the OWASP items from research.md are covered, and that no rule prefers custom code where the framework has a feature. Write audit.md, with each problem as a finding. Set `audit_verdict` to `pass` only if no Critical or Important finding is open; `changes` sends the work back to be rewritten.',
+        'Check what was written against design.md and research.md, changing none of it. For each R item: is it in the instruction files as written, does it trace to a source, and does it contradict another rule? Check the OWASP items from research.md are covered, and that no rule prefers custom code where the framework has a feature. Write audit.md, with each problem as a finding numbered A-1, A-2, ..., and record the audit with evidence_add, kind `audit`, on every visit. Set `audit_verdict` to `pass` only if no Critical or Important finding is open; `changes` sends the work back to be rewritten.',
       allow: [RUN_FOLDER],
       protect: WRITTEN_DOCS.map(name => `docs/${FLOW}/*/${name}.md`),
       outputs: {
@@ -406,10 +428,20 @@ ${headings(SECTIONS.design.slice(1))}
         doc('audit', {sections: SECTIONS.audit}),
         traced('audit'),
         {
+          ...doc('audit', {
+            sections: [],
+            ids: 'A',
+            minIds: 1,
+            onlyIf: SENT_BACK,
+          }),
+          id: 'findings-numbered',
+        },
+        {
           type: 'custom',
           name: 'output-equals',
           options: {key: 'audit_verdict', equals: 'pass'},
         },
+        {type: 'evidence', kind: 'audit'},
       ],
       onFail: {retry: 0, then: {goto: 'write'}},
     },
@@ -420,8 +452,9 @@ ${headings(SECTIONS.design.slice(1))}
       read: [
         `Read §survey.md§, §research.md§ and §design.md§ in §${F}/§.`,
         'Read every file the design\'s "Files to write" section lists, as written now, and §conventions.md§ and §decision-trees.md§.',
+        `If §${F}/audit.md§ exists, this is a return visit: the work was sent back and rewritten. Read §${F}/rework.md§ for what the writer says was done about each finding, and check each one yourself.`,
       ],
-      write: `Exactly one file: §${F}/audit.md§. And one output: §audit_verdict§.`,
+      write: `Exactly one file: §${F}/audit.md§. One output: §audit_verdict§. And one evidence record of kind §audit§, on every visit.`,
       template: `
 # <Project> — audit
 
@@ -451,8 +484,9 @@ ${headings(SECTIONS.design.slice(1))}
         'Framework first. For each built-in feature §research.md§ lists, check no written rule or example tells an agent to write its own. Check each "use <feature>" rule names a feature that exists in the version the survey found.',
         'Check every file path and command the instructions name: the path exists, the command is one §app_context§ lists. A dead path or an unknown command is a finding.',
         'Read §AGENTS.md§ once as an agent starting a session with nothing else. Anything it needs and cannot find, or any line that can be read two ways, is a finding.',
-        'Findings. Number each §A-1§, §A-2§, …, with a severity (Critical, Important, Minor), the file and the rule, and what must change. Write "None" plus one sentence if there are none.',
+        'Findings. Number each §A-1§, §A-2§, …, with a severity (Critical, Important, Minor), the file and the rule, and what must change. Write "None" plus one sentence if there are none. On a return visit, audit again from the start and rewrite §audit.md§: keep the id of a finding that is still open, say of each earlier one whether it is closed and by what, and number a new finding after the highest id already used.',
         'Verdict. Call §output_set§ with §audit_verdict§: §pass§ only if no Critical or Important finding is open; otherwise §changes§. Write the verdict and the reason under "Verdict". Where the session that wrote the instructions is the one auditing them, say so there.',
+        'Call §evidence_add§ with kind §audit§ and a summary of what you checked on this visit and how many findings are open. The gate asks for one made in this visit, so an audit from an earlier visit does not pass.',
         'Call §loop_advance§. On §changes§ the phase fails by design and the run goes back to the write phase.',
       ],
       must: [
@@ -470,7 +504,8 @@ ${headings(SECTIONS.design.slice(1))}
       done: [
         `§${F}/audit.md§ exists with the sections ${quoted(SECTIONS.audit)}, none empty.`,
         'Every §R-§ id in §design.md§ appears in §audit.md§.',
-        '§audit_verdict§ is §pass§.',
+        '§audit_verdict§ is §pass§. A verdict of §changes§ names at least one §A-<number>§ finding.',
+        'An evidence record of kind §audit§ was added in this visit to the phase.',
         'Nothing but §audit.md§ changed.',
       ],
       handoff:

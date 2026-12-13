@@ -3612,12 +3612,44 @@ describe('the agent-instructions flow, run', () => {
     run.setOutput('summary', 'AGENTS.md and the conventions were written.');
   }
 
+  function audited(
+    run: Engine,
+    verdict: 'pass' | 'changes',
+    findings = ''
+  ): void {
+    doc(A, 'audit', sections(AUDIT, `${RULES.join(' ')} ${findings}`));
+    run.addEvidence({kind: 'audit', summary: 'every rule checked'});
+    run.setOutput('audit_verdict', verdict);
+  }
+
+  async function sentBack(): Promise<Engine> {
+    const run = await toWrite();
+    written(run, RULES);
+    await advanceTo(run, 'audit');
+    audited(run, 'changes', 'A-1 A-2');
+    await run.advance();
+    expect(run.status().phase?.id).toBe('write');
+    return run;
+  }
+
+  async function failing(run: Engine): Promise<string[]> {
+    const advanced = await run.advance();
+    if (
+      advanced.outcome === 'concurrent' ||
+      advanced.outcome === 'not-active'
+    ) {
+      return [advanced.outcome];
+    }
+    return advanced.results
+      .filter(result => !result.pass)
+      .map(result => result.gate);
+  }
+
   it('takes a survey to instruction files a person approves twice', async () => {
     const run = await toWrite();
     written(run, RULES);
     await advanceTo(run, 'audit');
-    doc(A, 'audit', sections(AUDIT, RULES.join(' ')));
-    run.setOutput('audit_verdict', 'pass');
+    audited(run, 'pass');
     await advanceTo(run, 'approve');
 
     expect((await run.advance()).outcome).toBe('escalated');
@@ -3663,25 +3695,84 @@ describe('the agent-instructions flow, run', () => {
     expect(run.status().phase?.id).toBe('write');
   });
 
+  it('a write phase that drops a rule from the approved design does not pass', async () => {
+    const run = await toWrite();
+    written(run, RULES.slice(0, 9));
+    doc(A, 'design', sections(DESIGN, RULES.slice(0, 9).join(' ')));
+
+    expect(await refusal(run)).toMatch(
+      /protected in phase "write".*design\.md/
+    );
+    expect(run.status().phase?.id).toBe('write');
+  });
+
   it('an audit that asks for changes sends the work back to be rewritten', async () => {
+    const run = await sentBack();
+
+    expect(run.status().phase?.id).toBe('write');
+  });
+
+  it('an audit that asks for changes numbers what must change', async () => {
     const run = await toWrite();
     written(run, RULES);
     await advanceTo(run, 'audit');
-    doc(A, 'audit', sections(AUDIT, RULES.join(' ')));
-    run.setOutput('audit_verdict', 'changes');
+    audited(run, 'changes');
 
-    await run.advance();
+    expect(await failing(run)).toContain('findings-numbered');
+  });
+
+  it('work sent back does not pass until each finding is answered by its id', async () => {
+    const run = await sentBack();
+
+    const message = await refusal(run);
+    expect(message).toContain('rework.md');
+    expect(run.status().phase?.id).toBe('write');
+
+    doc(A, 'rework', '- A-1 the path was corrected in conventions.md\n');
+    const partly = await refusal(run);
+    expect(partly).toContain('A-2');
+    expect(partly).not.toContain('A-1,');
+
+    doc(
+      A,
+      'rework',
+      '- A-1 the path was corrected\n- A-2 the rule was added\n'
+    );
+    await advanceTo(run, 'audit');
+  });
+
+  it('work sent back may not rewrite the audit that sent it', async () => {
+    const run = await sentBack();
+    doc(A, 'audit', sections(AUDIT, RULES.join(' ')));
+    doc(A, 'rework', 'Nothing to answer.\n');
+
+    expect(await refusal(run)).toMatch(/protected in phase "write".*audit\.md/);
+  });
+
+  it('an audit from an earlier visit does not pass the next one', async () => {
+    const run = await sentBack();
+    doc(
+      A,
+      'rework',
+      '- A-1 the path was corrected\n- A-2 the rule was added\n'
+    );
+    await advanceTo(run, 'audit');
+    run.setOutput('audit_verdict', 'pass');
+
+    expect(await failing(run)).toEqual(['evidence:audit']);
 
     expect(run.status().phase?.id).toBe('write');
+    await advanceTo(run, 'audit');
+    audited(run, 'pass', 'A-1 closed, A-2 closed');
+    await advanceTo(run, 'approve');
   });
 
   it('an audit that edits what was written does not pass', async () => {
     const run = await toWrite();
     written(run, RULES);
     await advanceTo(run, 'audit');
-    doc(A, 'audit', sections(AUDIT, RULES.join(' ')));
+    audited(run, 'pass');
     doc(A, 'conventions', sections(['Rules'], `${RULES.join(' ')} R-11`));
-    run.setOutput('audit_verdict', 'pass');
 
     expect(await refusal(run)).toMatch(
       /protected in phase "audit".*conventions\.md/
