@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie spike run is in its impact analysis phase: wo
 
 Work out everything building this would touch and everything it could break, while it is still only a proposal. This is the part of a spike a person most often decides on: not whether it can be done, but what it would cost the rest of the system.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

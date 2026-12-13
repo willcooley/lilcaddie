@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie spike run is in its decide phase: showing a p
 
 Put the findings in front of the person who decides. A spike ends in a decision, not in code: build it, build it differently, drop it, or look further. You report; they decide.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

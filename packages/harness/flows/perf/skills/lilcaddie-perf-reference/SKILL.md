@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie perf run is in its reference phase: writing a
 
 Build the check before the thing it checks. A brute force that follows the definition word for word is slow and obviously right; a generator that respects every constraint feeds it. lilcaddie runs them against the algorithm as it stands, and from the next phase on they are frozen. A reference written after the candidate tends to agree with it.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

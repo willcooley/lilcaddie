@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie perf run is in its port phase: putting the ca
 
 Make the text that ships the text that was measured. Moving code is where an untested change slips in: a renamed export, a tidied loop, a helper swapped for a library call. One of those once made a whole function 1.6 times slower. So the target must end up byte for byte what was timed, and the application’s own tests must pass with it.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

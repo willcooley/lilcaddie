@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie security run is in its manual review phase: r
 
 Review the code by hand against every OWASP Top 10:2025 category, and against the ASVS 5.0 requirements for the chosen level. Scanners cannot see broken access control, flawed business logic or a missing check; a reviewer can.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 
