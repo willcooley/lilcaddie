@@ -45,5 +45,5 @@ An agent may record a waiver only for a gate `isWaivable` accepts (`packages/cor
 
 ## Unknowns
 
-- Whether `impeccable detect --sarif` writes SARIF 2.1.0 exactly as the gate will read it. It is not installed here and installing it is a person's choice. The gate will be tried against a report made by Semgrep, which is installed, and against hand-written reports; trying impeccable itself needs `npx impeccable`, which downloads a package.
+- Whether a user-interface detector writes SARIF 2.1.0 exactly as the gate will read it. It is not installed here and installing it is a person's choice. The gate will be tried against a report made by Semgrep, which is installed, and against hand-written reports; trying such a detector itself needs `npx`, which downloads a package.
 - Whether every shell lilcaddie runs gates in keeps a redirected report (`> file`) whole on Windows. The try with Semgrep's own `--sarif-output` option does not answer that; a detector that only prints would.

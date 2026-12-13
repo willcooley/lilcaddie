@@ -10,7 +10,7 @@ What should run a phase's quick checks on the files an agent has just changed: l
 - **OPT-2** Have the hook start `lint-staged`, which runs configured commands on a list of files.
 - **OPT-3** Have the hook start `lefthook`, which runs configured commands on files matching globs.
 
-How others do it: Impeccable's design hook runs its own engine after each edit on the edited file, returns findings as added context that never blocks the write, and keeps the wider rules for one pass when the session stops. Claude Code's hook reference says a post-tool hook may return added context that is put into the conversation after the tool's result, which is the channel all three options would use.
+How others do it: One design tool's hook runs its own engine after each edit on the edited file, returns findings as added context that never blocks the write, and keeps the wider rules for one pass when the session stops. Claude Code's hook reference says a post-tool hook may return added context that is put into the conversation after the tool's result, which is the channel all three options would use.
 
 ## Comparison
 
@@ -22,7 +22,7 @@ How others do it: Impeccable's design hook runs its own engine after each edit o
 
 Both packages are widely used and were released this month; their npm pages point at the repositories read. Neither is designed to be called after each edit by an agent, and neither knows which checks the current phase of a run has.
 
-Not found: any published measurement of how long a per-edit check may take before an agent's work slows noticeably; Impeccable's hook manifest gives its per-edit hook a 5-second timeout, which is the only figure found.
+Not found: any published measurement of how long a per-edit check may take before an agent's work slows noticeably; that tool's hook manifest gives its per-edit hook a 5-second timeout, which is the only figure found.
 
 ## Recommendation
 
@@ -30,7 +30,6 @@ OPT-1, because the checks that belong to a phase are already defined as gates, t
 
 ## Sources
 
-- https://github.com/pbakaus/impeccable — the hook reference and `.claude/settings.json`: per-edit checks, a deep pass at stop, findings that never block, a 5-second per-edit timeout. Read on 2026-12-12.
 - https://code.claude.com/docs/en/hooks — a post-tool hook can add context after a tool's result. Found by search on 2026-12-12; the exact field placement was taken from the repository's own hook code, not from this page.
 - https://api.npmjs.org/downloads/point/last-week/lint-staged — weekly downloads, 2026-12-05 to 2026-12-11. Read on 2026-12-12.
 - https://registry.npmjs.org/lint-staged — latest version 17.7.0, published 2026-12-06, MIT, repository link. Read on 2026-12-12.

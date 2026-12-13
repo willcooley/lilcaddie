@@ -14,7 +14,7 @@
 
 **What to tell a person to do.** `lilcaddie memory retire <id> --reason <text>` retires a memory and is for a person only (`humanOnly`). A keyed memory is corrected by writing one with the same key (`lilcaddie memory add … --key`, or `memory_write`), which replaces it; notes with an `app-` key are replaced through the onboard loop.
 
-**In this repository** (evidence #84): 33 memories are in force. Their text holds four paths that begin at the root (all exist), seven that do not begin at the root (`flows/shared/gates/lib/sarif.mjs`, `scripts/flows/lib.cjs`, `pbakaus/impeccable`, `@types/sarif` and so on), three bare file names (`engine.ts`, `lib.cjs`, `feature-specs.cjs`) and one single name between backticks (`replaces`, a field of a tool's input, not a symbol). Names of functions are written without backticks (`denyTool`, `writeMemory`).
+**In this repository** (evidence #84): 33 memories are in force. Their text holds four paths that begin at the root (all exist), seven that do not begin at the root (`flows/shared/gates/lib/sarif.mjs`, `scripts/flows/lib.cjs`, `@types/sarif` and so on), three bare file names (`engine.ts`, `lib.cjs`, `feature-specs.cjs`) and one single name between backticks (`replaces`, a field of a tool's input, not a symbol). Names of functions are written without backticks (`denyTool`, `writeMemory`).
 
 ## Relevant code
 

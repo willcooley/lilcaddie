@@ -27,7 +27,7 @@ What the specification says about the parts the gate must read, so that the hand
 - A location's file is `physicalLocation.artifactLocation.uri`, a relative reference (with a `uriBaseId`) or an absolute `file:` address; its line is `physicalLocation.region.startLine`, counted from 1 (sections 3.4 and 3.30).
 - GitHub's code scanning, the most used consumer of SARIF, reads the same properties and likewise takes a result's level over its rule's default.
 
-How others do it: GitHub's code scanning and Semgrep both treat the SARIF file as the record of findings and the exit code as a separate signal; Semgrep exits 0 with findings unless `--error` is given, and impeccable exits 2 with findings and 1 when it could not scan. No convention on exit codes is shared between tools, which is why the report, not the code, has to say what was found.
+How others do it: GitHub's code scanning and Semgrep both treat the SARIF file as the record of findings and the exit code as a separate signal; Semgrep exits 0 with findings unless `--error` is given, and another detector exits 2 with findings and 1 when it could not scan. No convention on exit codes is shared between tools, which is why the report, not the code, has to say what was found.
 
 ## Recommendation
 

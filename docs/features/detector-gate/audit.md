@@ -61,7 +61,7 @@ From the plan and the architecture:
 
 Not built, and said in the guide: no shipped loop names the gate; lilcaddie ships and installs no detector; the `scanner` gate and `security-scan` are unchanged and still read exit codes.
 
-Not tried: impeccable itself; a run a harness drove through its hooks; a redirected report on every shell lilcaddie supports; a person's waiver of one of the gate's findings typed at a terminal.
+Not tried: a user-interface detector; a run a harness drove through its hooks; a redirected report on every shell lilcaddie supports; a person's waiver of one of the gate's findings typed at a terminal.
 
 Review findings (`review.md`):
 

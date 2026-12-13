@@ -1,6 +1,6 @@
 # detector-gate — feature report
 
-**Goal:** An outside UI detector as gate evidence: a gate can run a deterministic outside detector that reports its findings as SARIF (for example `npx impeccable detect --sarif`), the way the security-scan gate runs Semgrep; one SARIF reader turns its report into the gate's findings; the gate fails on findings, says so separately when the detector could not scan, and adds no dependency to lilcaddie.
+**Goal:** An outside UI detector as gate evidence: a gate can run a deterministic outside detector that reports its findings as SARIF, the way the security-scan gate runs Semgrep; one SARIF reader turns its report into the gate's findings; the gate fails on findings, says so separately when the detector could not scan, and adds no dependency to lilcaddie.
 
 **Run:** r_mxkydh74a7cef0 · **Status:** completed · **Risk:** low
 
@@ -111,7 +111,7 @@
 - (policy, two-way, applied) After gates on "plan" (attempt 1) → advance — All exit gates passed.
 - (agent, two-way, applied) How does the detector gate read a SARIF report? → OPT-1: by hand in one library file, flows/shared/gates/lib/sarif.mjs, with no dependency — A gate file is copied into a repository's .lilcaddie/gates/ and can import only Node's own modules and ./lib/; node-sarif-builder writes SARIF and @types/sarif is types only.
 - (agent, two-way, applied) Is the detector a new gate or an option of an existing one? → A new shared custom gate named detector; security-scan, visual-check and every shipped loop are left as they are — A gate that hands over findings must fail for no other reason, and the existing gates' loops ship today; a separate gate changes nothing existing. No shipped loop names it because lilcaddie ships no detector.
-- (agent, two-way, applied) Where does the detector gate take its findings and its could-not-scan verdict from? → Findings from a SARIF file the command writes at the report path; the exit code only marks could-not-scan (non-zero with no counted finding, or a code listed in failedExit); printed output is never parsed — Printed output is cut at 64,000 characters and mixes two streams, and detectors disagree on exit codes (Semgrep 0 or 1, impeccable 2 for findings and 1 for failure).
+- (agent, two-way, applied) Where does the detector gate take its findings and its could-not-scan verdict from? → Findings from a SARIF file the command writes at the report path; the exit code only marks could-not-scan (non-zero with no counted finding, or a code listed in failedExit); printed output is never parsed — Printed output is cut at 64,000 characters and mixes two streams, and detectors disagree on exit codes (Semgrep 0 or 1, others 2 for findings and 1 for failure).
 - (policy, two-way, applied) After gates on "architecture" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "plan-audit" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "tests" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:doc-complete, trace:AC:spec>tests, evidence:test-run.
