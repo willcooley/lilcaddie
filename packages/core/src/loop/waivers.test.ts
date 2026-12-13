@@ -66,6 +66,17 @@ describe('covers', () => {
     expect(covered).toBe(true);
   });
 
+  it('lets a one-finding waiver cover a line whose text was cut on a space', () => {
+    // Arrange: a gate cuts a long line, and what a waiver names is trimmed when it is recorded.
+    const cut = {...FINDING, text: '// TODO later ', rule: ' TODO'};
+
+    // Act
+    const covered = covers(ONE_FINDING, 'no-todo', cut);
+
+    // Assert
+    expect(covered).toBe(true);
+  });
+
   it('follows the line text when the line number has moved', () => {
     // Arrange
     const moved: Finding = {...FINDING, line: 90};

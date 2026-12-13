@@ -163,7 +163,7 @@ export function residueLines(residue: Residue | null): string[] {
   if (residue === null) return [];
   if (residue.total === 0) {
     return [
-      'The checks set nothing aside in this run, and its evidence carries no caveat.',
+      'The checks set nothing aside in this run, and no evidence recorded before this carries a caveat.',
     ];
   }
   const more = residue.total - residue.entries.length;

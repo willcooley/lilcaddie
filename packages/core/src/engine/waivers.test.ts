@@ -8,6 +8,7 @@ import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
 import {queryEvents, verifyChain} from '../store/ledger.js';
+import {gateResults} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {Engine} from './engine.js';
 
@@ -727,6 +728,40 @@ describe('the list of waivers', () => {
 
     // Assert
     expect(waivers.map(waiver => waiver.unused)).toEqual([false]);
+  });
+
+  it('does not mark a waiver that covered more findings than a gate’s evidence holds whole', async () => {
+    // Arrange: 60 long lines waived and 60 left, which is more evidence than a row keeps.
+    const engine = agent();
+    engine.startRun('long', {goal: 'Tidy'});
+    const lines = (name: string): string =>
+      Array.from(
+        {length: 60},
+        (_, index) => `// TODO ${name} ${index} ${'x'.repeat(140)}`
+      ).join('\n');
+    write('src/legacy/a.ts', `${lines('waived')}\n`);
+    write('src/b.ts', `${lines('left')}\n`);
+    const waiver = person().recordHumanWaiver({
+      gate: 'no-todo',
+      scope: 'path',
+      path: 'src/legacy/**',
+      reason: REASON,
+    });
+    await engine.advance();
+    const stored = store.db
+      .select({evidence: gateResults.evidence})
+      .from(gateResults)
+      .all()
+      .map(row => row.evidence);
+
+    // Act
+    const {waivers} = engine.waivers();
+
+    // Assert
+    expect(stored).toEqual([
+      `{"cut":true,"waivedCount":60,"waivers":["${waiver.id}"]}`,
+    ]);
+    expect(waivers.map(listed => listed.unused)).toEqual([false]);
   });
 
   it('does not mark a waiver whose gate has never been judged', () => {

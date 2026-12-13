@@ -30,7 +30,13 @@ export interface WaiverMatch {
   readonly path: string | null;
 }
 
-/** Whether the waiver covers this finding of this gate. A one-finding waiver follows the line's text, not its number. */
+/**
+ * Whether the waiver covers this finding of this gate. A one-finding waiver
+ * follows the line's text, not its number. What a waiver names is trimmed
+ * when it is recorded, and a finding's text is a line cut at a length, which
+ * can end in a space: the finding is compared trimmed, or a waiver copied
+ * from the gate's own message would cover nothing.
+ */
 export function covers(
   waiver: WaiverMatch,
   gate: string,
@@ -41,12 +47,12 @@ export function covers(
   switch (waiver.scope) {
     case 'finding':
       return (
-        waiver.rule === finding.rule &&
-        waiver.file === finding.file &&
-        waiver.text === finding.text
+        waiver.rule === finding.rule.trim() &&
+        waiver.file === finding.file.trim() &&
+        waiver.text === finding.text.trim()
       );
     case 'file':
-      return waiver.file === finding.file;
+      return waiver.file === finding.file.trim();
     case 'path':
       return waiver.path !== null && compile(waiver.path).test(finding.file);
     case 'everywhere':

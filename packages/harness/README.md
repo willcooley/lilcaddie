@@ -229,7 +229,10 @@ judging. On a later visit the engine gives it the findings kept before
 verdict while one first kept as Critical or Important is answered open. It
 also fails on two rows with one id, a severity that is not one of the three,
 more than 200 findings, and a review that sends the work back with no finding
-row, since nothing would then be kept. Whether a finding is really closed is
+row, since nothing would then be kept. A review that fails for its table is
+still kept by the rows that can be read (a known severity, an id of at most
+20 characters, the first row of each id, up to 200), so that work sent back
+by a badly written review still leaves the next one findings to answer. Whether a finding is really closed is
 the reviewer's word; the gate does not check it. The review phase of the
 feature, bug, migration, security and tech-debt flows names it
 (`withRework` in `scripts/flows/lib.cjs`). It is tested in

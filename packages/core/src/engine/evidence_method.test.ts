@@ -342,7 +342,7 @@ describe('the checks’ residue given in answer to a review', () => {
     // Assert
     expect(recorded.residue).toEqual({entries: [], total: 0});
     expect(residueLines(recorded.residue)).toEqual([
-      'The checks set nothing aside in this run, and its evidence carries no caveat.',
+      'The checks set nothing aside in this run, and no evidence recorded before this carries a caveat.',
     ]);
   });
 

@@ -16,7 +16,7 @@ The gate, given a document and the earlier findings by hand (`packages/harness/s
 
 - AC-1 — "keeps each row of the findings table: its id, severity and problem"; "keeps no finding for a review that says there are none"; "reads the severity whatever its case or emphasis"; "takes the problem from the cells after the severity when no column is headed Problem"; "reads a cell that holds an escaped bar as one cell"; "reads a document with Windows line endings"; "keeps the first 300 characters of a problem"; "does not take an id in a sentence for a finding"; "does not take a table row inside a code block for a finding"; "fails when the review document is missing"; "fails when the document has no findings section"
 - AC-2 — "keeps the verdict the run has recorded, and whether it approves"
-- AC-5 — "fails on an id two rows have, naming it, and keeps nothing"
+- AC-5 — "fails on an id two rows have, naming it, and keeps the first row of each id"
 - AC-6 — "passes a review of 200 findings"; "fails a review of more than 200 findings, saying 200 is the most"
 - AC-8 — "asks for none when there is no earlier finding"; "asks for none when it is given no way to ask for earlier findings"
 - AC-9 — "passes when every earlier finding is answered, and keeps the answers"; "reads an answer written as a table row / bold and a colon / a numbered line"

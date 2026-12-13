@@ -2014,7 +2014,9 @@ an id no earlier finding had.
 The gate also refuses what would leave nothing to hold a later review to: two
 findings with one id, a severity that is not Critical, Important or Minor,
 more than 200 findings, and a review that sends the work back with no finding
-written as a row of the table.
+written as a row of the table. A review that is refused for one of these is
+still kept by the rows that could be read, so the next review has them to
+answer.
 
 The run's report lists each finding of a review that sent the work back with
 how it ended: `closed`, `open`, or not answered. It says so in one line when

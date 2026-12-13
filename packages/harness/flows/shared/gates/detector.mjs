@@ -157,7 +157,9 @@ export default async (context, gate) => {
         }
       : {
           ...notJudged(
-            `\`${command}\` exited ${result.code}, and its report lists nothing at level ${level} or above, so the code does not stand for findings: the detector could not scan, or failed in part. Nothing was judged. If this code is how the detector says it failed, a person can list it under failedExit in the loop file.\n${tail(result.output, 20)}`
+            read.below > 0
+              ? `\`${command}\` exited ${result.code}, and its report lists ${read.below} result(s), all below level ${level}. lilcaddie cannot tell whether the code stands for those or for a scan that failed in part, so nothing was judged. If the detector exits like this for results below the level, a person can lower the gate's level to count them, or have the command exit 0 for them. Do not list this code under failedExit: that would leave real findings unjudged too.\n${tail(result.output, 20)}`
+              : `\`${command}\` exited ${result.code}, and its report lists nothing at level ${level} or above, so the code does not stand for findings: the detector could not scan, or failed in part. Nothing was judged. If this code is how the detector says it failed, a person can list it under failedExit in the loop file.\n${tail(result.output, 20)}`
           ),
           evidence: read,
         };

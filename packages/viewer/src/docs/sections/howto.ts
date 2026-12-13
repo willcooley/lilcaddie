@@ -255,7 +255,7 @@ export const HOWTO: DocSection = {
         'The gate does not pass while a finding has no answer, and it names the ones that have none.',
         'It does not pass an approving verdict while a finding first kept as Critical or Important is answered `open`. A finding keeps the severity it was first given.',
         'A third review answers the findings of the first two again, since the work has changed again. A new finding takes an id no earlier finding had.',
-        'It also refuses two findings with one id, a severity that is not Critical, Important or Minor, more than 200 findings, and a review that sends the work back with no finding written as a row of the table.',
+        'It also refuses two findings with one id, a severity that is not Critical, Important or Minor, more than 200 findings, and a review that sends the work back with no finding written as a row of the table. A review refused for one of these is still kept by the rows that could be read.',
         'The run’s report lists each finding of a review that sent the work back with how it ended: `closed`, `open`, or not answered.'
       ),
       text(

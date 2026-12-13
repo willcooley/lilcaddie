@@ -115,7 +115,7 @@ describe('evidence_add with a method', () => {
       isError: false,
       text: [
         'Recorded "review" evidence #1, made by a separate session.',
-        'The checks set nothing aside in this run, and its evidence carries no caveat.',
+        'The checks set nothing aside in this run, and no evidence recorded before this carries a caveat.',
       ].join('\n'),
     });
     expect(methods()).toEqual(['separate']);

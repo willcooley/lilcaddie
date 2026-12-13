@@ -319,7 +319,7 @@ describe('findings-answered reads the findings of a review', () => {
     ]);
   });
 
-  it('fails on an id two rows have, naming it, and keeps nothing', async () => {
+  it('fails on an id two rows have, naming it, and keeps the first row of each id', async () => {
     // Arrange
     const text = review({
       findings: [
@@ -337,7 +337,10 @@ describe('findings-answered reads the findings of a review', () => {
     expect(outcome.pass).toBe(false);
     expect(outcome.message).toContain('R-2');
     expect(outcome.message).not.toContain('R-1');
-    expect(outcome.review).toBe(undefined);
+    expect(outcome.review?.findings).toEqual([
+      {id: 'R-1', severity: 'Minor', problem: 'A name is unclear'},
+      {id: 'R-2', severity: 'Minor', problem: 'Another'},
+    ]);
   });
 
   it('fails on a row whose severity is not one of the three, naming the row', async () => {
@@ -353,7 +356,53 @@ describe('findings-answered reads the findings of a review', () => {
     expect(outcome.pass).toBe(false);
     expect(outcome.message).toContain('R-3');
     expect(outcome.message).toContain('Critical');
-    expect(outcome.review).toBe(undefined);
+    expect(outcome.review?.findings).toEqual([]);
+  });
+
+  it('still keeps the rows it can read when another row has a severity it cannot', async () => {
+    // Arrange
+    const text = review({
+      findings: [
+        ...HEADER,
+        row('R-1', 'Important', 'No test'),
+        row('R-2', 'High', 'A comma breaks the row'),
+      ],
+    });
+
+    // Act
+    const outcome = await judge({text, verdict: 'changes'});
+
+    // Assert
+    expect(outcome.pass).toBe(false);
+    expect(outcome.review).toEqual({
+      verdict: 'changes',
+      approved: false,
+      findings: [{id: 'R-1', severity: 'Important', problem: 'No test'}],
+      answers: [],
+    });
+  });
+
+  it('fails on an id of more than 20 characters, naming it, and keeps the other rows', async () => {
+    // Arrange
+    const long = `R-${'1'.repeat(19)}`;
+    const text = review({
+      findings: [
+        ...HEADER,
+        row('R-1', 'Minor', 'A name is unclear'),
+        row(long, 'Minor', 'Too long an id'),
+      ],
+    });
+
+    // Act
+    const outcome = await judge({text, verdict: 'changes'});
+
+    // Assert
+    expect(outcome.pass).toBe(false);
+    expect(outcome.message).toContain(long);
+    expect(outcome.message).toContain('20 characters');
+    expect(outcome.review?.findings.map(finding => finding.id)).toEqual([
+      'R-1',
+    ]);
   });
 
   it('passes a review of 200 findings', async () => {
@@ -388,7 +437,27 @@ describe('findings-answered reads the findings of a review', () => {
     // Assert
     expect(outcome.pass).toBe(false);
     expect(outcome.message).toContain('200');
-    expect(outcome.review).toBe(undefined);
+    expect(outcome.review?.findings.length).toBe(200);
+    expect(outcome.review?.findings.at(-1)?.id).toBe('R-200');
+  });
+
+  it('takes no more than 200 findings whatever the loop file sets as the most', async () => {
+    // Arrange
+    const rows = Array.from({length: 201}, (_, index) =>
+      row(`R-${index + 1}`, 'Minor', 'A name is unclear')
+    );
+
+    // Act
+    const outcome = await judge({
+      text: review({findings: [...HEADER, ...rows]}),
+      verdict: 'changes',
+      options: {max: 500},
+    });
+
+    // Assert
+    expect(outcome.pass).toBe(false);
+    expect(outcome.message).toContain('200 is the most');
+    expect(outcome.review?.findings.length).toBe(200);
   });
 
   it.each([

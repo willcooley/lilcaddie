@@ -2,6 +2,8 @@ import {notApplicable, readDoc, sectionBody, withoutCode} from './lib/work.mjs';
 
 const DEFAULT_MAX = 200;
 const MAX_NAMED = 20;
+/** The longest id the engine keeps. A longer one would make it leave the whole review out. */
+const MAX_ID = 20;
 const MAX_PROBLEM = 300;
 const MAX_VERDICT = 40;
 const MAX_ANSWERS = 1000;
@@ -19,8 +21,30 @@ const SAYS_SOMETHING = /[A-Za-z0-9]/;
 const text = (value, fallback) =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : fallback;
 
+/** The most findings a review may hold: what the loop file sets, and never more than the engine keeps. */
 function limit(value) {
-  return Number.isInteger(value) && value > 0 ? value : DEFAULT_MAX;
+  return Number.isInteger(value) && value > 0
+    ? Math.min(value, DEFAULT_MAX)
+    : DEFAULT_MAX;
+}
+
+/**
+ * The rows the engine can keep: a known severity, an id short enough, each id
+ * once, up to the most a review may hold. A review that fails for the rest is
+ * still kept by these, so that sending the work back never leaves nothing for
+ * the next review to answer.
+ */
+function keepable(rows, max) {
+  const seen = new Set();
+  const kept = [];
+  for (const row of rows) {
+    if (row.severity === null || row.id.length > MAX_ID) continue;
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    kept.push({id: row.id, severity: row.severity, problem: row.problem});
+    if (kept.length >= max) break;
+  }
+  return kept;
 }
 
 /** The cells of a table row, or null for a line that is not one. A bar after a backslash is part of its cell. */
@@ -103,6 +127,7 @@ function answersIn(section, kind) {
     if (status !== 'closed' && status !== 'open') continue;
     const explanation = after.slice(word.index + word[0].length);
     if (!SAYS_SOMETHING.test(explanation)) continue;
+    if (first[0].length > MAX_ID) continue;
     if (answers.get(first[0]) !== 'open') answers.set(first[0], status);
   }
   return answers;
@@ -143,10 +168,35 @@ export default (context, gate) => {
   }
 
   const rows = findingsIn(section, kind);
+  const outputs = context.outputs();
+  const set = Object.hasOwn(outputs, key) && typeof outputs[key] === 'string';
+  const verdict = set ? outputs[key].slice(0, MAX_VERDICT) : '';
+  const approved = set && outputs[key] === approving;
+  const answersSection = sectionBody(doc.text, answersHeading);
+  const answers = answersIn(answersSection ?? '', kind);
+  // Kept whatever else is wrong with the table: see `keepable`.
+  const review = {
+    verdict,
+    approved,
+    findings: keepable(rows, max),
+    answers: [...answers]
+      .slice(0, MAX_ANSWERS)
+      .map(([id, status]) => ({id, status})),
+  };
+
   if (rows.length > max) {
     return {
       pass: false,
       message: `${doc.rel} lists ${rows.length} findings under "## ${findingsHeading}", and ${max} is the most one review may hold. Join findings that are one problem, or review the work in smaller pieces.`,
+      review,
+    };
+  }
+  const long = rows.filter(row => row.id.length > MAX_ID);
+  if (long.length > 0) {
+    return {
+      pass: false,
+      message: `${doc.rel}: ${long.length} finding(s) under "## ${findingsHeading}" have an id of more than ${MAX_ID} characters, which is the longest that is kept: ${named(long.map(row => row.id.slice(0, 40)))}. Number them shortly, as in ${kind}-1.`,
+      review,
     };
   }
   const unknown = rows.filter(row => row.severity === null);
@@ -154,6 +204,7 @@ export default (context, gate) => {
     return {
       pass: false,
       message: `${doc.rel}: ${unknown.length} finding(s) under "## ${findingsHeading}" have a severity that is not Critical, Important or Minor: ${named(unknown.map(row => `${row.id} (${JSON.stringify(row.said.slice(0, 40))})`))}. Give each one of the three in its second column.`,
+      review,
     };
   }
   const seen = new Set();
@@ -163,23 +214,9 @@ export default (context, gate) => {
     return {
       pass: false,
       message: `${doc.rel} gives one id to more than one finding under "## ${findingsHeading}": ${named([...twice])}. Give every finding an id of its own, so a later review can answer it.`,
+      review,
     };
   }
-
-  const outputs = context.outputs();
-  const set = Object.hasOwn(outputs, key) && typeof outputs[key] === 'string';
-  const verdict = set ? outputs[key].slice(0, MAX_VERDICT) : '';
-  const approved = set && outputs[key] === approving;
-  const answersSection = sectionBody(doc.text, answersHeading);
-  const answers = answersIn(answersSection ?? '', kind);
-  const review = {
-    verdict,
-    approved,
-    findings: rows.map(({id, severity, problem}) => ({id, severity, problem})),
-    answers: [...answers]
-      .slice(0, MAX_ANSWERS)
-      .map(([id, status]) => ({id, status})),
-  };
 
   const problems = [];
   if (set && !approved && rows.length === 0) {

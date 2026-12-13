@@ -376,7 +376,10 @@ most 200) and its answers to earlier findings. `recordGateResults` writes it
 into that gate's entry of the `gates.evaluated` event, so it is under the
 ledger's chain; no table, no event kind and no migration was added, and an
 older event reads as keeping nothing. The row in `gate_results` is not used
-for it: a row can be edited and its evidence is cut.
+for it: a row can be edited and its evidence is cut. (Where a gate's evidence
+is too long to keep whole and names the waivers it used, the row keeps those
+ids and their count in place of the cut text, since the list of waivers and a
+review's residue read them from the row.)
 
 Reading back groups a run's `gates.evaluated` and `phase.entered` events by
 visit to a phase (the newest 5,000), each visit standing as the last review

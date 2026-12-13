@@ -688,6 +688,27 @@ export function gateContext(
   };
 }
 
+/**
+ * A gate's evidence as its row keeps it. Evidence too long to keep whole is
+ * cut, and what is left is no longer JSON. The list of waivers and a review's
+ * residue read the waivers a gate used from this row, so where the evidence
+ * names them, those and their count are kept in place of the cut text.
+ */
+function storedEvidence(evidence: GateResult['evidence']): string {
+  const whole = canonicalJson(evidence);
+  if (whole.length <= MAX_GATE_EVIDENCE_CHARS) return whole;
+  const used = evidence['waivers'];
+  if (Array.isArray(used)) {
+    const short = canonicalJson({
+      cut: true,
+      waivedCount: evidence['waivedCount'] ?? used.length,
+      waivers: used,
+    });
+    if (short.length <= MAX_GATE_EVIDENCE_CHARS) return short;
+  }
+  return truncate(whole, MAX_GATE_EVIDENCE_CHARS);
+}
+
 export function recordGateResults(
   ctx: EngineContext,
   tx: Tx,
@@ -726,10 +747,7 @@ export function recordGateResults(
         evaluated: result.evaluated,
         enforced: result.enforced,
         message: truncate(result.message, MAX_MESSAGE_CHARS),
-        evidence: truncate(
-          canonicalJson(result.evidence),
-          MAX_GATE_EVIDENCE_CHARS
-        ),
+        evidence: storedEvidence(result.evidence),
         eventSeq: event.seq,
         createdAt: event.createdAt,
       })

@@ -673,6 +673,32 @@ describe('detector: could not scan', () => {
     expect(outcome.findings).toBe(undefined);
   });
 
+  it('says, when the detector exits non-zero with results only below the level, that the level can be lowered and failedExit is not the place', async () => {
+    // Arrange
+    detectorWrites(sarif(run([found('a-note', 'a.css', 1, {level: 'note'})])));
+
+    // Act
+    const outcome = await judgeWith(2, {level: 'error'});
+
+    // Assert
+    expect(outcome.evaluated).toBe(false);
+    expect(outcome.message).toContain('1 result(s), all below level error');
+    expect(outcome.message).toContain('lower the gate');
+    expect(outcome.message).toContain('Do not list this code under failedExit');
+  });
+
+  it('says, when the detector exits non-zero and the report lists no result at all, that the code may be listed under failedExit', async () => {
+    // Arrange
+    detectorWrites(sarif(run([])));
+
+    // Act
+    const outcome = await judgeWith(3);
+
+    // Assert
+    expect(outcome.evaluated).toBe(false);
+    expect(outcome.message).toContain('list it under failedExit');
+  });
+
   it('is not judged on an exit code the loop file lists as could-not-scan, whatever the report lists', async () => {
     // Arrange
     detectorWrites(sarif(run([found('side-tab', 'src/a.css', 3)])));

@@ -74,7 +74,7 @@ describe('lilcaddie evidence add --method', () => {
     expect(result.code).toBe(EXIT_OK);
     expect(result.out.trimEnd().split('\n')).toEqual([
       'Recorded "review" evidence #1, made by a separate session.',
-      'The checks set nothing aside in this run, and its evidence carries no caveat.',
+      'The checks set nothing aside in this run, and no evidence recorded before this carries a caveat.',
     ]);
     expect(methods()).toEqual(['separate']);
   });
