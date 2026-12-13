@@ -136,6 +136,14 @@ export function otherSessionsHeardLately(
   );
 }
 
+/** Those of the sessions given that go by this name. */
+export function sharingName(
+  sessions: readonly FleetSession[],
+  agent: string
+): FleetSession[] {
+  return sessions.filter(other => other.agent === agent);
+}
+
 /**
  * Other sessions heard from lately that go by this name. Reservations, messages, roles and claims are
  * held by name, so such a session shares them with this one.
@@ -145,7 +153,5 @@ export function sessionsSharingName(
   agent: string,
   session: string
 ): FleetSession[] {
-  return otherSessionsHeardLately(conn, session).filter(
-    other => other.agent === agent
-  );
+  return sharingName(otherSessionsHeardLately(conn, session), agent);
 }

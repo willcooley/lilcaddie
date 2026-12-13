@@ -218,6 +218,26 @@ function memoryLines(memories: readonly Memory[]): string[] {
   ];
 }
 
+/**
+ * What a session is given as it starts beside a run that may be another session's: the notice in place of
+ * the phase, with what is known of the application and the memory as any session gets them.
+ */
+export function describeRunBeside(
+  notice: string,
+  memories: readonly Memory[] = [],
+  application: readonly string[] = [],
+  faded = 0
+): string {
+  const lines = [
+    notice,
+    '',
+    ...application,
+    ...memoryLines(memories),
+    ...fadedLines(faded),
+  ];
+  return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
+}
+
 /** What the builder is told once instructions are issued, by the tool and the command alike. */
 export function describeIssued(issued: Instructions): string {
   return [

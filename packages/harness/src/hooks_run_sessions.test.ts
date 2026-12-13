@@ -223,8 +223,22 @@ describe('a run nobody is known to have worked on', () => {
   });
 });
 
+describe('a session that holds the checkout', () => {
+  it('is held to a run nobody is known to have worked on, even while another session is at work here', async () => {
+    // Arrange
+    withEngine(engine => engine.claimCheckout('session-b', 'claude'));
+    await prompts('session-a');
+
+    // Act
+    const reply = await stops('session-b');
+
+    // Assert
+    expect(reply.output).toMatchObject({decision: 'block'});
+  });
+});
+
 describe('a session that starts beside a run', () => {
-  it('is told only that the run is there, where another session works on it', async () => {
+  it('is told the run is there and how to take it up, not given the phase, where another session holds its phase', async () => {
     // Arrange
     await calls('session-a', 'mcp__lilcaddie__evidence_add', {kind: 'note'});
 
@@ -232,12 +246,13 @@ describe('a session that starts beside a run', () => {
     const started = await starts('session-b');
 
     // Assert
-    expect(started).toContain('it is not this session’s');
+    expect(started).toContain('It may be another session’s');
     expect(started).toContain('another session holds its current phase');
+    expect(started).toContain('call loop_status');
     expect(started).not.toContain('Exit gates');
   });
 
-  it('is told only that the run is there, where others are at work and none is known to work on it', async () => {
+  it('is told the same where others are at work and none is known to work on the run', async () => {
     // Arrange
     await prompts('session-a');
 
@@ -245,8 +260,39 @@ describe('a session that starts beside a run', () => {
     const started = await starts('session-b');
 
     // Assert
-    expect(started).toContain('it is not this session’s');
+    expect(started).toContain('It may be another session’s');
     expect(started).not.toContain('Exit gates');
+  });
+
+  it('is still shown the memory, where it is not given the phase', async () => {
+    // Arrange
+    withEngine(engine =>
+      engine.writeMemory({content: 'Run the migration before deploying.'})
+    );
+    await prompts('session-a');
+
+    // Act
+    const started = await starts('session-b');
+
+    // Assert
+    expect(started).toContain('It may be another session’s');
+    expect(started).toContain('Run the migration before deploying.');
+  });
+
+  it('is given the phase of a run others worked on, once none of them is at work: it takes the run up', async () => {
+    // Arrange
+    vi.stubEnv(ENV.now, '2026-12-01T09:00:00.000Z');
+    await prompts('session-a');
+    await calls('session-a', 'mcp__lilcaddie__evidence_add', {kind: 'note'});
+    vi.stubEnv(ENV.now, '2026-12-01T09:31:00.000Z');
+
+    // Act
+    const started = await starts('session-b');
+
+    // Assert
+    expect(standing('session-b')).toBe('others');
+    expect(started).toContain('Exit gates');
+    expect(started).not.toContain('It may be another session’s');
   });
 
   it('is given the phase where it is the session that works on the run', async () => {
@@ -259,7 +305,7 @@ describe('a session that starts beside a run', () => {
 
     // Assert
     expect(started).toContain('Exit gates');
-    expect(started).not.toContain('it is not this session’s');
+    expect(started).not.toContain('It may be another session’s');
   });
 
   it('is given the phase where no other session is at work here', async () => {

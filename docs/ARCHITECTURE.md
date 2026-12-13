@@ -788,11 +788,20 @@ against a real CLI. Three points are known to be uncertain:
   nothing then records a join; a lone session is judged as before, and so is
   a session whose harness gives no session id. `loop_advance` judges the run
   whoever calls it.
-- **Session start gives the phase only to a session the run may be.** Where
-  the stop hook would let a session go for one of the reasons above, the
-  session-start hook tells it in one line that a run is in progress and why
-  it is not this session's, with the application's summary, and leaves out
-  the phase's instructions and gates; `loop_status` still shows them.
+- **Session start gives the phase unless the run may be another session's.**
+  A session that starts is given a notice in place of the phase where another
+  session holds the checkout or the run's current phase, or where it has not
+  worked on the run and another session has been heard from in the last 30
+  minutes. The notice says a run is in progress, why it may be another
+  session's, and that the session calls `loop_status` and carries on if the
+  person asks it to; the application's summary and the memory follow as
+  usual. A run others worked on, with none of them at work now, is given in
+  full: the session that starts is taking it up.
+- **A session id does not say whether its session is still open.** A session
+  that was restarted, and one working on another run that records to the
+  same store, count as another session for 30 minutes after they were last
+  heard from. In that time, where nothing records who works on the run, a
+  restarted session gets the notice at its start and its stops are not held.
 - **One session holds a run's phase.** The first session to work on the run
   in a phase takes its lease (`runs.lease_owner`, `lease_expires`, with a
   `lease.acquired` event); anything it does keeps it, renewed at most every
