@@ -1,0 +1,12 @@
+{
+  "name": "agent-instructions",
+  "description": "Write the instructions coding agents work from: survey the project, research the official sources for the versions it uses, have a person approve the rules, write AGENTS.md with conventions and decision trees, audit them, and have a person approve the result. No source code is changed.",
+  "include": ["../shared"],
+  "variables": {
+    "verify_command": {
+      "description": "The command that must pass before work in this project is called done: its tests, or its whole check. Exit 0 means it passes. The write phase runs it after the instruction files are written.",
+      "default": "npm test"
+    }
+  },
+  "next": "Start it with: lilcaddie start agent-instructions --goal \"<the project, or the part of it>\"  (or /lilcaddie-agent-instructions in your harness)"
+}

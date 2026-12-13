@@ -217,6 +217,11 @@ export const USE: DocSection = {
           'A pull request with review comments, conflicts or both: the base merged in and each conflict resolved, each comment investigated and fixed or answered. Nothing is pushed or posted until you approve',
         ],
         [
+          '`agent-instructions`',
+          '`/lilcaddie-agent-instructions <the project>`',
+          'Writing or refining the instructions coding agents work from: the project surveyed, official sources for the versions it uses, rules and decision trees you approve, then `AGENTS.md`, conventions and templates, audited against those rules. It changes no source code',
+        ],
+        [
           '`quick`',
           '`/lilcaddie-quick <the change>`',
           'A small change: a one-page plan, the change and its tests, the scanners, approval. A gate measures that it stays small (ten files; no dependency, migration, deployment or secret) and stops the run for you when it does not',

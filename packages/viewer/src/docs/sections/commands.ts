@@ -646,6 +646,10 @@ export const COMMANDS: DocSection = {
           'Starts the `pr-sync` flow for the pull request of the branch checked out',
         ],
         [
+          '`/lilcaddie-agent-instructions <the project>`',
+          'Starts the `agent-instructions` flow for a project whose agent instructions are to be written or refined',
+        ],
+        [
           '`/lilcaddie-quick <the change>`',
           'Starts the `quick` flow for a small change',
         ],
