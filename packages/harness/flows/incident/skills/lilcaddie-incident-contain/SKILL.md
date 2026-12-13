@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie incident run is in its contain phase: stoppin
 
 Stop the harm before understanding it. While people are being hurt, the fastest safe step is the one that puts things back as they were when they worked, not the one that fixes the cause: the cause is not known yet, and a fix written under pressure for a cause that was guessed makes a second incident. This phase stands down when nothing is happening any more.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

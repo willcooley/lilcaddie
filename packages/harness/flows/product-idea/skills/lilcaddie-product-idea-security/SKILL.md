@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie product-idea run is in its security phase: li
 
 Work out, before anything is built, what the product would be trusted with and how it could be abused. A product that cannot be made safe at a reasonable cost should stop here, not after it is built.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie quick run is in its check phase: running the 
 
 Look at the change once more before a person does. The short flow drops the written reviews, not the checks: the scanners still run, the tests still run, and you read the diff as a reviewer would.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

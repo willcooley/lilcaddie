@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie perf run is in its ship phase: writing down w
 
 Keep what this run found out, and put the result in front of a person. The rule that made this algorithm faster will apply to the next one; the candidate that lost is worth as much, because it says what not to try. Then a person decides.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie agent-instructions run is in its design phase
 
 Decide the rules before writing them down as instructions. A person approves this document, so it must be short enough to read and exact enough to disagree with.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

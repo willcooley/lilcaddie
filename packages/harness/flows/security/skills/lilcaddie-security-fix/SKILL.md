@@ -7,14 +7,15 @@ description: 'Use when a lilcaddie security run is in its fix phase: fixing the 
 
 Remove each vulnerability at its cause, one work unit at a time, until its regression test passes.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 
 1. Call `loop_status`. Confirm the phase is `fix`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/security/<slug>/plan.md` and `docs/security/<slug>/tests.md`.
-3. If `docs/security/<slug>/review.md` exists, this is a rework: read its Findings and fix every Critical and Important one, in the unit that owns the file.
 
 ## 2. Write
 
@@ -30,7 +31,7 @@ The fixes. Ticks in `docs/security/<slug>/plan.md`. And one output: `summary`.
 6. MODE A, continued. When a subagent finishes: list the files that changed. If it changed any file that is not in its unit's `Files:`, undo those changes and send that unit back. Then run the tests that cover the unit and read the output.
 7. MODE B, alone. Take the first unit with unticked tasks. Do its tasks in order, changing ONLY the files in its `Files:`. Run the tests that cover it and read the output.
 8. For each task whose work is done and whose tests you have seen pass, tick it: change `- [ ]` to `- [x]` on that one line. Only YOU tick tasks; a subagent never does.
-9. Repeat from step 3 (Mode A) or step 5 (Mode B) until no task is unticked.
+9. Repeat from step 5 (Mode A) or step 7 (Mode B) until no task is unticked.
 10. Call `output_set` with key `summary` and one sentence saying what was fixed.
 11. Call `loop_advance`.
 

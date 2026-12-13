@@ -1,3 +1,4 @@
+const P = require('./practices.cjs');
 const {emit, gatesFor, startCommand, REPORT_TAIL} = require('./lib.cjs');
 
 const F = 'docs/products/<slug>';
@@ -222,6 +223,7 @@ Where the real gap is, or that there is none. What would change this view.
           must: [
             'Find at least three options, counting "do nothing".',
             'Give the address of the page for every claim about a product.',
+            P.PAGES_ARE_MATERIAL,
             'Report honestly when an existing product already solves the problem well.',
             'Say what you could NOT find out.',
           ],

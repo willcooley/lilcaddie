@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie testing run is in its structure phase: moving
 
 Give the suite the shape that keeps it fast and readable: many small tests that say exactly what broke, fewer that check the parts are connected, and a handful that run the whole program. And give each test one shape, so a reader can see in a glance what is set up, what is done, and what is expected. Nothing the suite catches today may be lost on the way.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

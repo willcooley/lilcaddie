@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie tech-debt run is in its mutation phase: provi
 
 Prove the safety net works. Mutation testing makes small deliberate mistakes in the code, one at a time, and checks the tests catch each one. Tests that pass whatever you do to the code will also pass when this run breaks it.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 
@@ -49,7 +51,7 @@ The tool, the exact command, and the files it mutated. Or: "By hand", with the l
 4. Run it. Record the total, the number killed and the number that survived.
 5. For EVERY surviving mutant: decide whether a test should catch it. If yes, write that test, in the same three-part form, and confirm it passes on the unmutated code and FAILS on the mutant.
 6. A survivor that cannot change behaviour (an equivalent mutant) is recorded as such, with the reason. It is not counted against the score.
-7. Run the mutation testing again. Repeat from step 4 until the score is at least 80.
+7. Run the mutation testing again. Repeat from step 5 until the score is at least 80.
 8. Confirm the working tree holds NO mutant: every deliberate mistake is undone, and the whole suite passes.
 9. Call `output_set` with key `mutation_score` and the score as a number from 0 to 100. Pass a number, not text.
 10. Call `evidence_add` with kind `mutation`, a summary with the three counts, and the tool's real output in `data`.

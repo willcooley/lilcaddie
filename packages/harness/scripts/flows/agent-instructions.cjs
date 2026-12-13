@@ -1,3 +1,4 @@
+const P = require('./practices.cjs');
 const {out, named, renderSkill, startCommand} = require('./lib.cjs');
 
 const FLOW = 'agent-instructions';
@@ -213,6 +214,7 @@ ${headings(SECTIONS.research.slice(1))}
       ],
       must: [
         "Read each page before citing it. A search result's snippet is not a source.",
+        P.PAGES_ARE_MATERIAL,
         'Match the version. If the documentation you found is for another major version, say so in the finding or find the right page.',
         'Say so in the finding where you read only part of a page, or a summary of it.',
         "Prefer, in this order: the maker's documentation, a standards body (OWASP, the language's own style guide), a widely adopted guide with a named publisher.",

@@ -700,7 +700,7 @@ skill(
       "MODE A, continued. When a subagent finishes: list the files that changed. If it changed any file that is not in its unit's §Files:§, undo those changes and send that unit back. Then run the tests that cover the unit and read the output.",
       'MODE B, alone. Take the first unit with unticked tasks. Do its tasks in order, changing ONLY the files in its §Files:§. Run the tests that cover it and read the output.',
       'For each task whose work is done and whose tests you have seen pass, tick it: change §- [ ]§ to §- [x]§ on that one line. Only YOU tick tasks; a subagent never does.',
-      'Repeat from step 3 (Mode A) or step 5 (Mode B) until no task is unticked.',
+      'Repeat from step @step(MODE A, delegated.) (Mode A) or step @step(MODE B, alone.) (Mode B) until no task is unticked.',
       'Call §output_set§ with key §summary§ and one sentence saying what was built.',
       'Call §loop_advance§.',
     ],

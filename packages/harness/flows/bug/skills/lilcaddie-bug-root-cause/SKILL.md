@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie bug run is in its root-cause phase: finding w
 
 Find WHY the bug happens. A fix aimed at the symptom leaves the cause in place to fail somewhere else.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 
@@ -68,7 +70,7 @@ What else calls the code that must change, and what a fix could break.
 ## 5. You MUST NOT
 
 - You MUST NOT leave a fix, or part of one, in the code. The fix has its own phase.
-- You MUST NOT name a cause you have not confirmed by the temporary change in step 4.
+- You MUST NOT name a cause you have not confirmed by the temporary change in step 5.
 - You MUST NOT stop at the first plausible explanation.
 - You MUST NOT edit any test.
 - You MUST NOT declare this phase finished. Only `loop_advance` decides that.

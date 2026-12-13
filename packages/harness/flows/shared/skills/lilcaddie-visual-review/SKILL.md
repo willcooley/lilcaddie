@@ -11,8 +11,10 @@ widths people meet it in, and hold every picture to the rules below. Each
 rule is something you can see or measure. A rule you did not check is
 reported as not checked, never as passed.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Find a way to take the pictures
 

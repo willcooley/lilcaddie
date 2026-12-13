@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie perf run is in its benchmark phase: having li
 
 Let the measurement decide. The same code timed twice gives two numbers, so the original is also timed against itself: that shows how large a difference chance alone makes on this machine, and the candidate has to be clear of it. lilcaddie runs every trial; you change nothing.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie teach run is in its teach phase: rewriting an
 
 Close the gap between the student and the teacher by changing only the instructions. A stronger model fills in what instructions leave out: the order to work in, what a term means, when a rule gives way, what the answer should look like. A weaker model does what it is told and little more. Each round you find one thing the teacher did without being told, and you tell the student.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

@@ -71,7 +71,23 @@ const ALWAYS_NOT = [
   'You MUST NOT approve, reject or abort a run. Those belong to a human.',
 ];
 
+/** Each `@step(<how the step begins>)` replaced by that step's number, so a step added in front of the others moves no reference. */
+function withStepNumbers(text, steps) {
+  return text.replace(/@step\(([^)]+)\)/g, (_, start) => {
+    const at = steps.findIndex(step => step.startsWith(start));
+    if (at === -1) throw new Error(`no step begins "${start}"`);
+    return String(at + 1);
+  });
+}
+
 function renderSkill(flow, id, description, spec) {
+  return withStepNumbers(
+    renderedSkill(flow, id, description, spec),
+    spec.steps
+  );
+}
+
+function renderedSkill(flow, id, description, spec) {
   return `
 ---
 name: ${named(`${flow}-${id}`)}
@@ -82,8 +98,10 @@ description: ${JSON.stringify(description)}
 
 ${spec.purpose}
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 
@@ -395,6 +413,9 @@ function reworkRoute(phases) {
   return {testsAt, buildAt, reviewAt};
 }
 
+/** What a build phase's "Read first" says of a rework; the return-visit step says it where there is one, and it is said once. */
+const REWORK_READ = 'this is a rework';
+
 function returnStep(route, index, phase, F, phases) {
   if (route === null || index < route.testsAt || index > route.buildAt) {
     return null;
@@ -582,6 +603,9 @@ function emit(cfg) {
     const first = returnStep(route, index, phase, F, cfg.phases);
     if (first !== null) {
       spec.steps = [first, ...spec.steps];
+      if (index === route.buildAt) {
+        spec.read = spec.read.filter(line => !line.includes(REWORK_READ));
+      }
       if (index !== route.buildAt) {
         spec.done = [
           ...spec.done,
