@@ -19,6 +19,7 @@ import {
   outputs,
   runs,
   type DecisionRow,
+  type EvidenceMethod,
   type RunRow,
 } from '../store/schema.js';
 import {type EventPayload} from '../store/ledger.js';
@@ -46,6 +47,13 @@ import {
   type HumanAction,
 } from './context.js';
 import {keepLearning} from './learning.js';
+import {
+  REVIEW_KIND,
+  caveatOf,
+  checksResidue,
+  residueShownThisVisit,
+  type Residue,
+} from './residue.js';
 import {retireOnApproval} from './retirement.js';
 import {freshnessFingerprint} from './observe.js';
 import {
@@ -57,11 +65,25 @@ import {
 import {emitHuman, signedMessage, signingAnchor} from './signing.js';
 import {assertTurn} from './roles.js';
 
+/** What recording a piece of evidence answers with. */
+export interface EvidenceAdded {
+  readonly id: number;
+  readonly seq: number;
+  /** How the recorder says it was made, or null when they did not say. */
+  readonly method: EvidenceMethod | null;
+  /** The caveat the record carries for its method, or null. */
+  readonly caveat: string | null;
+  /** What the checks let through, for a review that states its method; null otherwise. */
+  readonly residue: Residue | null;
+  /** Whether the residue had already answered a review in this visit to the phase. */
+  readonly afterResidue: boolean;
+}
+
 export function addEvidence(
   ctx: EngineContext,
   input: EvidenceInput,
   runId?: RunId
-): {id: number; seq: number} {
+): EvidenceAdded {
   const parsed = parseInput(evidenceInputSchema, input, 'evidence');
   const run = requireActive(ctx, runId);
   const loop = ctx.loops.get(run.loop);
@@ -74,13 +96,28 @@ export function addEvidence(
     parsed.data === undefined
       ? null
       : truncate(withoutSecrets(parsed.data), MAX_EVIDENCE_DATA_CHARS);
+  const method = parsed.method ?? null;
+  const caveat = caveatOf(parsed.method);
+  const answered = method !== null && parsed.kind === REVIEW_KIND;
   return ctx.store.write(tx => {
     assertRunAsRead(tx, run, entered);
+    const afterResidue = answered && residueShownThisVisit(tx, run.id, entered);
+    const residue = answered ? checksResidue(tx, run.id) : null;
     const event = emit(
       ctx,
       tx,
       'evidence.added',
-      {kind: parsed.kind, summary, data, phase: run.phase},
+      {
+        kind: parsed.kind,
+        summary,
+        data,
+        phase: run.phase,
+        ...(method === null ? {} : {method}),
+        ...(caveat === null ? {} : {weak: caveat}),
+        ...(residue === null
+          ? {}
+          : {residueShown: residue.total, afterResidue}),
+      },
       run.id
     );
     const inserted = tx
@@ -91,11 +128,22 @@ export function addEvidence(
         kind: parsed.kind,
         summary,
         data,
+        weak: caveat,
+        method,
+        residueShown: residue === null ? null : residue.total,
+        afterResidue: residue === null ? null : afterResidue,
         eventSeq: event.seq,
         createdAt: event.createdAt,
       })
       .run();
-    return {id: Number(inserted.lastInsertRowid), seq: event.seq};
+    return {
+      id: Number(inserted.lastInsertRowid),
+      seq: event.seq,
+      method,
+      caveat,
+      residue,
+      afterResidue,
+    };
   });
 }
 

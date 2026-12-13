@@ -18,7 +18,7 @@ const {
   auditLoop,
   VARIABLES,
   MUTATION_VARIABLE,
-  REPORT_TAIL,
+  REVIEWED_REPORT_TAIL,
   APP_CONTEXT_STEP,
   out,
 } = G;
@@ -435,7 +435,7 @@ const fresh = (description, spec) => ({description, spec});
 | Code review | {{outputs.review_verdict}} |
 | Security    | {{outputs.security_verdict}} |
 | Final audit | {{outputs.audit_verdict}}  |
-${REPORT_TAIL}`,
+${REVIEWED_REPORT_TAIL}`,
     commands: [
       [
         'bug',
@@ -940,7 +940,7 @@ function preserving(cfg) {
 | Code review             | {{outputs.review_verdict}}         |
 | Security                | {{outputs.security_verdict}}       |
 | Final audit             | {{outputs.audit_verdict}}          |
-${REPORT_TAIL}`,
+${REVIEWED_REPORT_TAIL}`,
     commands: [
       [
         cfg.command,

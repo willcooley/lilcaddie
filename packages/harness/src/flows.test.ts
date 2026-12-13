@@ -358,7 +358,9 @@ describe('the flows lilcaddie ships', () => {
       'change-size',
       'context-written',
       'criteria-verifiable',
+      'detector',
       'doc-complete',
+      'findings-answered',
       'ids-traced',
       'mutation-score',
       'output-equals',
@@ -928,7 +930,11 @@ function reviewed(run: Engine, verdict: 'approve' | 'changes'): string {
 ${instructionsLine(issued.fingerprint)}
 `
   );
-  run.addEvidence({kind: 'review', summary: 'read the diff'});
+  run.addEvidence({
+    kind: 'review',
+    summary: 'read the diff',
+    method: 'separate',
+  });
   run.setOutput('review_verdict', verdict);
   return issued.path;
 }
@@ -1466,7 +1472,11 @@ describe('the feature flow, run', () => {
         sections(['Code quality', 'Findings', 'Verdict']),
       ].join('\n')
     );
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
 
     // Act
@@ -1499,7 +1509,11 @@ describe('the feature flow, run', () => {
         sections(['Findings', 'Verdict']),
       ].join('\n')
     );
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
 
     // Act
@@ -1760,7 +1774,11 @@ describe('the feature flow’s reviewer', () => {
     const run = engine();
     await featureToReview(run);
     doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
 
     // Act
@@ -2001,7 +2019,11 @@ describe('the bug flow, run', () => {
     run.addEvidence({kind: 'test-run', summary: 'all pass'});
     await advanceTo(run, 'review');
     doc(B, 'review', reviewText(['AC-1', 'AC-2']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
     await secure(run, B, 'verify');
@@ -2127,7 +2149,11 @@ describe('the migration flow, run', () => {
     await advanceTo(run, 'review');
 
     doc(M, 'review', reviewText(['B-1', 'B-2']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
     await secure(run, M, 'verify');
@@ -2751,7 +2777,11 @@ describe('the security flow, run', () => {
 
   async function finish(run: Engine, auditExtra: string): Promise<string> {
     doc(S, 'review', sections(['Scope', 'Findings', 'Verdict']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'audit');
     doc(
@@ -3109,7 +3139,11 @@ describe('proof that the tests ran, from the report they write', () => {
     write('SOURCE', junit(fixed));
     await advanceTo(run, 'review');
     doc(B, 'review', reviewText(['AC-1']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'changes');
     expect(await refusal(run)).toMatch(/number the items R-1, R-2/);
     doc(
@@ -3117,7 +3151,11 @@ describe('proof that the tests ran, from the report they write', () => {
       'review',
       `${reviewText(['AC-1'])}\n| R-1 | Important | test/cart.test.js | nothing pins 849 | add a test |\n`
     );
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'changes');
     await refusal(run);
     expect(run.status().phase?.id).toBe('reproduce');
@@ -3148,7 +3186,11 @@ describe('proof that the tests ran, from the report they write', () => {
       redThenGreen: 2,
       addedGreen: 4,
     });
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
   });
@@ -3166,7 +3208,11 @@ describe('proof that the tests ran, from the report they write', () => {
     );
     await advanceTo(run, 'review');
     doc(B, 'review', reviewText(['AC-1']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'changes');
     await refusal(run);
     await refusal(run);

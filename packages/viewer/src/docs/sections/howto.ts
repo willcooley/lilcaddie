@@ -207,6 +207,62 @@ export const HOWTO: DocSection = {
       )
     ),
     topic(
+      'howto-review-method',
+      'Say how a review was made, and require it',
+      text(
+        'A review is evidence an agent reports, and the weakest kind is a review by the session that wrote the work. A record can say which kind it is:'
+      ),
+      code(
+        'sh',
+        'lilcaddie evidence add review "Read the diff against the spec; approve" --method separate'
+      ),
+      bullets(
+        '**`separate`**: a session that did not write the work made it.',
+        '**`author`**: the session that wrote the work made it. The record carries a caveat, which the gate that counts it states, the answer to recording it states, and the run’s report states.',
+        'The method is what the recorder says. lilcaddie does not observe which session wrote a review: it keeps the word in the ledger with the record, where it cannot be changed afterwards, and it marks `author`. An agent does the same with the `method` field of the `evidence_add` tool. Evidence of any kind may state a method.'
+      ),
+      code(
+        'json',
+        '{"type": "evidence", "kind": "review", "needsMethod": true}',
+        'A gate'
+      ),
+      bullets(
+        '`"needsMethod": true` counts only the records that state a method. A record that does not is left out, and the gate says how many were.',
+        '`"rejectWeak": true` leaves out every record that carries a caveat, so with both set only a `separate` review passes the phase.',
+        'Without either, the gate counts records as it always has, and states the caveat of any it counted.',
+        'The code review phase of the shipped `feature`, `bug`, `migration`, `security` and `tech-debt` flows sets `needsMethod`. It accepts an `author` review and its report says, under the verdicts, that the review was the weaker kind. A loop installed before this keeps the gate it has until its flow is installed again.'
+      ),
+      text(
+        'A review that states its method is answered with **what the checks of the run let through**: each waiver that set a finding aside, with its gate, scope and reason, and each caveat on the run’s evidence. At most 50 are listed, with the total. The list comes in the answer, so the verdict is on the record before the reviewer is shown what the checks did not confirm. If the list changes a finding, the review is corrected and recorded again; a second review recorded in the same visit to the phase is marked as made after the list was shown, and the report says which each was.'
+      )
+    ),
+    topic(
+      'howto-review-findings',
+      'Hold a later review to the findings of an earlier one',
+      text(
+        'When a code review sends the work back, its document is rewritten by the next review, and a finding can vanish in the rewrite without anyone deciding it was fixed. So lilcaddie keeps the findings: at every judging of a review phase the gate `findings-answered` reads the table under "Findings" and puts each row’s id, severity and the first 300 characters of its problem, with the verdict, into the ledger.'
+      ),
+      text(
+        'On the next visit the status lists the earlier findings, and so do the instructions a feature run’s reviewer is given. The review answers each one under a heading of its own:'
+      ),
+      code(
+        'markdown',
+        '## Earlier findings\n\n- R-1 closed — every field is quoted now (src/orders/export.ts:40).\n- R-2 open — the name is unchanged; it stays Minor.',
+        'review.md'
+      ),
+      bullets(
+        'A line is an answer when it starts with the id, says `closed` or `open` as its next word, and goes on to say why.',
+        'The gate does not pass while a finding has no answer, and it names the ones that have none.',
+        'It does not pass an approving verdict while a finding first kept as Critical or Important is answered `open`. A finding keeps the severity it was first given.',
+        'A third review answers the findings of the first two again, since the work has changed again. A new finding takes an id no earlier finding had.',
+        'It also refuses two findings with one id, a severity that is not Critical, Important or Minor, more than 200 findings, and a review that sends the work back with no finding written as a row of the table.',
+        'The run’s report lists each finding of a review that sent the work back with how it ended: `closed`, `open`, or not answered.'
+      ),
+      text(
+        '**What this does not do.** `closed` is the reviewer’s word: lilcaddie makes sure every finding is answered and that the answer is on the record, and does not check that the problem is gone. The review phase of the shipped `feature`, `bug`, `migration`, `security` and `tech-debt` flows has the gate; a loop installed before this keeps the gates it has until its flow is installed again.'
+      )
+    ),
+    topic(
       'howto-invariants',
       'Keep every run away from a file',
       text(
@@ -397,6 +453,68 @@ export const HOWTO: DocSection = {
       )
     ),
     topic(
+      'howto-detector-gate',
+      'Hold a phase to an outside detector’s report',
+      text(
+        'One custom gate ships with every flow for a check that is an outside program reporting what it found: `detector`. It runs the command you name, then reads the report that command wrote in SARIF 2.1.0, the format scanners and linters share. lilcaddie ships no detector and installs none.'
+      ),
+      code(
+        'json',
+        [
+          '{',
+          '  "type": "custom",',
+          '  "name": "detector",',
+          '  "id": "ui-detector",',
+          '  "options": {',
+          '    "command": "npx impeccable detect --sarif > reports/ui.sarif",',
+          '    "report": "reports/ui.sarif",',
+          '    "level": "warning",',
+          '    "failedExit": [1],',
+          '    "onlyIf": {"key": "has_ui", "equals": true}',
+          '  }',
+          '}',
+        ].join('\n'),
+        'A gate that runs a user-interface detector'
+      ),
+      table(
+        ['Option', 'Means'],
+        [
+          '`command`',
+          'The detector, run through the shell in the repository’s root. Required',
+        ],
+        [
+          '`report`',
+          'The file inside the repository the command writes its SARIF report to. Required',
+        ],
+        [
+          '`level`',
+          'The lowest level that counts: `error`, `warning` or `note`. `warning` unless set',
+        ],
+        [
+          '`failedExit`',
+          'Exit codes that mean the detector could not scan, as a list. None unless set',
+        ],
+        ['`timeoutMs`', 'How long the detector may run. 20 minutes unless set'],
+        [
+          '`onlyIf`',
+          'An output and the value it must have for the gate to apply',
+        ]
+      ),
+      text(
+        'The command is run as you wrote it. A command such as `npx <name>` downloads and runs whichever version is newest that day: have the detector installed as one of the project’s own dependencies, or name its version in the command (`npx <name>@<version>`), so that what runs is what you agreed to.'
+      ),
+      bullets(
+        '**Findings come from the report, never from the exit code.** Detectors do not agree on exit codes. A result counts when it is at or above `level`, is not suppressed in the report, and is a problem found (its `kind` is `fail` or unset).',
+        '**It fails on any counted finding**, naming the first 50 as `file:line: [rule] message` and saying how many there are.',
+        '**“Could not scan” is not judged.** The command cannot start, writes no report, writes one that is not SARIF 2.1.0, lists no run or is over 20 MB, exits with a code in `failedExit`, exits non-zero with nothing counted, or the report says a run did not succeed: the run goes to a person instead of spending retries.',
+        '**The report is read from the file, not from what the command prints.** A detector that only prints its report is run with the shell’s redirection, as above, and the folder it redirects into must already exist. An earlier report is deleted before the command starts; a file at that path that is not a report is never deleted.',
+        '**Its findings can be waived, by a person**, with `lilcaddie waive ui-detector --scope finding …`, up to 2,000 findings. An agent’s `waiver_record` is refused for this gate.'
+      ),
+      note(
+        'Tried against a stand-in detector in the tests, and by hand on Windows with Semgrep 1.187 as the detector, in a throwaway project whose one phase the engine judged: findings failed the phase, a project with none moved on, and a missing program, a missing rules file and a time limit were each “not judged” or a failure. On Windows, Semgrep stops with an encoding error while writing its report unless `PYTHONUTF8=1` is set, and leaves an empty file; the gate said nothing was judged. Not tried: impeccable itself, a run a harness drove, a redirected report on every shell lilcaddie supports.'
+      )
+    ),
+    topic(
       'howto-signoff',
       'Require a person’s sign-off',
       text(
@@ -555,6 +673,12 @@ export const HOWTO: DocSection = {
       ),
       text(
         'An agent does the same with `memory_write` and `memory_recall`. Kinds are `fact`, `correction`, `decision`, `learning`, `preference` and `warning`. Writing under a `--key` that exists replaces that memory.'
+      ),
+      text(
+        'A note outlives the code it was written about. `lilcaddie doctor` reads every note a session would be shown and lists the ones that name something that is gone: a path from the repository’s root that is not on disk, a file name such as `engine.ts` that no file in the code map has, or a name written as code between backticks (`writeMemory`, `refresh()`, the last part of `Engine.advance` when the map holds other members of `Engine`) that the code map does not define. Correct a note by writing it again under its key; retire one that no longer holds with `lilcaddie memory retire <id> --reason <text>`, which a person runs. The check changes nothing and is never a failure.'
+      ),
+      text(
+        'It asks only whether the place exists, never whether what the note says of it is still true, and it does not see a function named without backticks. A plain word between backticks, a name in capitals, a path with a wildcard, an ignored path, a web address and a product written like a file (`Node.js`) are left alone. A name the code map defines nowhere is reported even if it was never this repository’s, which is why the line says “the code map does not define it”. Doctor says when there is no code map, or when files have changed since it was built: `lilcaddie index` brings it up to date.'
       )
     ),
     topic(

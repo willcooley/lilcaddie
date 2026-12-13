@@ -1,8 +1,11 @@
 import {
+  EVIDENCE_METHODS,
   MEMORY_KINDS,
   REVERSIBILITY,
   describeIssued,
+  evidenceAddedLines,
   staleNote,
+  type EvidenceMethod,
 } from '@lilcaddie/core';
 import {oneLine, parseId} from '@lilcaddie/shared';
 import {
@@ -14,14 +17,29 @@ import {
   text,
   whole,
   type Command,
+  type Parsed,
 } from '../command.js';
 import {agentText, printJson, wantsJson} from '../json.js';
 
+function methodAsked(args: Parsed): EvidenceMethod | undefined {
+  const raw = text(args, 'method');
+  if (raw === undefined) return undefined;
+  const method = EVIDENCE_METHODS.find(known => known === raw);
+  if (method === undefined) {
+    throw new UsageError(
+      `--method must be one of ${EVIDENCE_METHODS.join(', ')}, got "${raw}".`
+    );
+  }
+  return method;
+}
+
 export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
   'evidence add': {
-    usage: 'lilcaddie evidence add <kind> <summary> [--data <text>]',
-    summary: 'Record evidence for the current phase.',
-    options: {data: {type: 'string'}},
+    usage:
+      'lilcaddie evidence add <kind> <summary> [--data <text>] [--method <separate|author>]',
+    summary:
+      'Record evidence for the current phase; for a review, say how it was made.',
+    options: {data: {type: 'string'}, method: {type: 'string'}},
     needs: 'project',
     run: ({io, args, engine}) => {
       const kind = required(args, 0, 'the evidence kind');
@@ -29,8 +47,9 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
         kind,
         summary: required(args, 1, 'the summary'),
         data: text(args, 'data'),
+        method: methodAsked(args),
       });
-      io.out(`Recorded "${kind}" evidence #${recorded.id}.`);
+      for (const line of evidenceAddedLines(kind, recorded)) io.out(line);
       return EXIT_OK;
     },
   },

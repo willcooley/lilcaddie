@@ -78,6 +78,7 @@ import {GATE_COMMANDS} from './commands/gate.js';
 import {CHECKOUT_COMMANDS} from './commands/checkout.js';
 import {CLAIM_COMMANDS} from './commands/claim.js';
 import {GUARD_COMMANDS} from './commands/guard.js';
+import {WAIVER_COMMANDS} from './commands/waiver.js';
 import {DEVICE_COMMANDS} from './commands/device.js';
 import {FILES_COMMANDS} from './commands/files.js';
 import {WORK_COMMANDS} from './commands/work.js';
@@ -117,6 +118,7 @@ const GROUPS: ReadonlyArray<
       ...CHECKOUT_COMMANDS,
       ...FILES_COMMANDS,
       ...GUARD_COMMANDS,
+      ...WAIVER_COMMANDS,
     },
   ],
   ['What only a person decides', {...APPROVAL_COMMANDS, ...DEVICE_COMMANDS}],

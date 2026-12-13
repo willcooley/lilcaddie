@@ -1,0 +1,59 @@
+# Review findings keep their ids — security review
+
+## Threat model
+
+What is protected: the record of what a review found, which a later review is held to; the ledger it is kept in; the reviewer's instructions, which carry text from an earlier review; and the person's terminal, which the status prints to.
+
+Who might attack it, and how:
+
+- **An agent that wants its own work approved, through the review document.** The session that writes review.md can be the session that wrote the work. Five things follow:
+  - _Dropping a finding._ A finding is kept in the ledger at the judging that sends the work back, so rewriting the document later removes nothing. The gate names every earlier finding that has no answer. Tests: "does not pass with a document rewritten without the earlier findings"; "fails when an earlier finding has no answer, naming it and showing the line to write".
+  - _Renumbering or reusing an id._ An earlier id given to another finding is still the earlier id and must be answered; two rows with one id fail. Test: "does not pass by giving an earlier id to another finding".
+  - _Downgrading a finding to get an approval._ The severity that counts is the one first kept. Test: "judges a finding by the severity it was kept with, not the one the document gives it now".
+  - _Sending the work back with nothing kept._ A verdict that is not the approving one with no finding row fails the gate, so a review cannot be written in prose to leave a later review nothing to answer.
+  - _Answering `closed` without closing._ Not held. `closed` is the reviewer's word, and the guide and the architecture document say so (SEC-1).
+- **An earlier reviewer, through the text of a finding.** The problem of a finding is printed later in three places. In the status it goes through `oneLine` and is cut to 120 characters. In the reviewer's instructions it is printed inside a tag, and its angle brackets are replaced so it cannot close that tag (review R-3; test "print an earlier problem without angle brackets"). In the report it is printed by the report's template as any kept text is. The text is still an agent's words shown to an agent: the instructions present it as material to answer, not as instructions, and it is at most 300 characters on one line (SEC-2).
+- **A gate script that hands back a false review.** A gate is a file in `.lilcaddie/gates/`, trusted by a person (`lilcaddie trust`) like every other gate; what it returns under `review` is parsed against a schema and left out when it does not fit. A gate a person trusted can already pass or fail a phase, so this adds nothing to what it can do.
+- **Whoever can write the database file.** The findings are in the payload of `gates.evaluated` events, under the ledger's chain of hashes; `lilcaddie ledger verify` shows an edited event. Rows of `gate_results` are not read for them.
+
+Entry points added: none that takes input from outside the repository. No command, no tool and no option of either was added. The gate reads one document of the run, through the helper every shipped gate reads documents with (`readDoc`), which holds the path to the run's folder.
+
+Trust boundaries: unchanged. The write happens inside the judging, which requires the definitions to be trusted and the caller's turn, as before.
+
+## OWASP Top 10
+
+| Category                                  | Applies? | What I checked                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A01 Broken Access Control                 | yes      | Nothing new can be called. A review is kept only by a judging (`recordGateResults`), which `assertTrusted` and `assertTurn` come before; reading the findings back is open to whoever can read the status, which already shows the gates' messages. The gate holds the document's path to the run's folder (`readDoc`).                                   |
+| A02 Security Misconfiguration             | yes      | The gate's options have defaults and limits: `max` is 1 to 200, a kind of id is letters and digits; a bad option fails the gate with a message and does not pass. A loop installed earlier has no such gate and behaves as before, and the guide says so.                                                                                                 |
+| A03 Software Supply Chain Failures        | no       | No dependency was added: no `package.json`, `pnpm-lock.yaml` or `pnpm-workspace.yaml` is changed by this work. The gate script imports only `./lib/work.mjs`.                                                                                                                                                                                             |
+| A04 Cryptographic Failures                | no       | Nothing is hashed, signed or encrypted by this work. The event that holds the findings is chained by the ledger as every event is.                                                                                                                                                                                                                        |
+| A05 Injection                             | yes      | SQL: the read is built by Drizzle with bound values; `json_extract` is given a fixed path. Regular expressions: the gate builds none from input (a test of the shipped gates forbids `new RegExp`), and its patterns have no nested repetition. Prompt: SEC-2. Terminal: `oneLine` on every problem printed. Template: values are printed, not evaluated. |
+| A06 Insecure Design                       | yes      | Limits: 200 findings and 1,000 answers kept per review, 300 characters of a problem, 20 of an id, 40 of a verdict; 50 earlier findings shown with the total; 20 unanswered ids named with the total; the newest 5,000 events of a run read. Design limit: SEC-1.                                                                                          |
+| A07 Authentication Failures               | no       | No sign-in, session or identity is involved.                                                                                                                                                                                                                                                                                                              |
+| A08 Software or Data Integrity Failures   | yes      | The findings are read from events, never from the document or from a row, so the record of a review cannot be changed after the judging without breaking the chain. What a gate returns is parsed (`keptReviewSchema`), not cast; so is each event's payload when read back.                                                                              |
+| A09 Security Logging & Alerting Failures  | yes      | This work adds to the record: what each review found and how each later review answered it are in the ledger, and the report lists each finding with how it ended.                                                                                                                                                                                        |
+| A10 Mishandling of Exceptional Conditions | yes      | No document, no section, a bad option: the gate fails with a message and throws nothing. A review that does not fit: left out, and the gate's verdict stands. A payload that does not parse when read back: that judging keeps nothing. No run behind the judging: the gate is given no earlier findings and reads that as none.                          |
+
+## Scans
+
+| Tool                    | Command                                                                                                       | Exit code | Findings |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------- | --------- | -------- |
+| semgrep                 | `semgrep scan --config p/default --error --metrics=off .`                                                     | 0         | none     |
+| semgrep (the new files) | `semgrep scan --config p/default --error --metrics=off --no-git-ignore` and the untracked files of the branch | 0         | none     |
+| trivy                   | `trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress .`            | 0         | none     |
+| gitleaks                | `gitleaks dir .`                                                                                              | 0         | none     |
+
+The first Semgrep command reads only files git tracks (265 rules on 1,297 files), and this work's new files are not yet tracked, so the untracked files were scanned again by name (213 rules on 117 files; they include `kept_review.ts`, `review_findings.ts`, `findings-answered.mjs` and the new test files). Gitleaks read 184 MB and found no leaks.
+
+## Findings
+
+| ID    | Severity | OWASP | CWE     | Where                                                       | Problem                                                                                                                                                                                                                           | Recommendation                                                                                                           |
+| ----- | -------- | ----- | ------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| SEC-1 | Low      | A06   | CWE-345 | `packages/harness/flows/shared/gates/findings-answered.mjs` | An answer of `closed` is taken at the reviewer's word. A reviewer that is also the author can close a finding it did not fix; the record then shows who said so and when, and nothing more.                                       | Accepted: stated in the guide and the architecture document. A `separate` review (`rejectWeak`) is the stronger measure. |
+| SEC-2 | Low      | A05   | CWE-74  | `packages/core/src/engine/instructions.ts`, `describe.ts`   | Up to 300 characters of an earlier reviewer's words are shown to a later reviewer and in the status. They cannot close the tag they are printed in or break a line, but they are still text an agent wrote, read by an agent.     | Accepted: the same holds for every gate message and note the status shows; the text is bounded and marked as findings.   |
+| SEC-3 | Low      | A06   | CWE-770 | `packages/core/src/engine/review_findings.ts` (`read`)      | Each status of a review phase reads the run's judging events again. It is bounded at 5,000 events and measured at nine visits of 200 findings within 500 ms; beyond the bound the oldest visits are not read and nothing says so. | Accepted: a run's budget of gate evaluations stops it long before.                                                       |
+
+## Verdict
+
+pass: no Critical or High finding; the three findings are Low and accepted with their reasons.

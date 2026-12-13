@@ -145,7 +145,7 @@ afterEach(async () => {
 });
 
 describe('the tool surface', () => {
-  it('offers twenty-nine tools, each with a description and a schema', async () => {
+  it('offers thirty-one tools, each with a description and a schema', async () => {
     const {tools} = await client.listTools();
     expect(tools.map(tool => tool.name).sort()).toEqual([
       'app_context',
@@ -172,6 +172,8 @@ describe('the tool surface', () => {
       'memory_retire_request',
       'memory_write',
       'output_set',
+      'waiver_list',
+      'waiver_record',
       'work_claim',
       'work_done',
       'work_list',
@@ -195,6 +197,7 @@ describe('the tool surface', () => {
       'ledger_query',
       'loop_status',
       'memory_recall',
+      'waiver_list',
       'work_list',
     ]);
   });

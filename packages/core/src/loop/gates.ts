@@ -25,7 +25,12 @@ import {
   whyUnread,
 } from '@lilcaddie/shared';
 
-import type {EvidenceSource} from '../store/schema.js';
+import type {EvidenceMethod, EvidenceSource} from '../store/schema.js';
+import {
+  keptReviewSchema,
+  type KeptFinding,
+  type KeptReview,
+} from './kept_review.js';
 import {commandRunner, execOnRunner} from './remote_exec.js';
 import {
   DEFAULT_GATE_TIMEOUT_MS,
@@ -37,8 +42,18 @@ import {
   type GateType,
   type Phase,
 } from './definition.js';
+import {
+  MAX_WAIVER_FIELD_CHARS,
+  findingSchema,
+  setAside,
+  type Finding,
+  type WaiverMatch,
+} from './waivers.js';
 
-const MAX_REPORTED = 50;
+/** The most matches, files or records a gate's message and evidence name. */
+export const MAX_REPORTED = 50;
+/** The most findings a gate may hand over for waivers to be applied: past it, not every finding was seen, and none is set aside. */
+export const MAX_WAIVABLE_FINDINGS = 2_000;
 /** The largest file a gate reads: one it searches, or a reviewer's document. */
 const MAX_FILE_READ_BYTES = 2 * 1024 * 1024;
 const MAX_GREP_LINE_CHARS = 10_000;
@@ -127,6 +142,15 @@ export interface GateOutcome {
   readonly message: string;
   readonly evidence?: Readonly<Record<string, unknown>> | undefined;
   readonly evaluated?: boolean | undefined;
+  /**
+   * What a failing gate found, one by one, so that a waiver can cover one. The list must hold every reason the gate
+   * failed: a gate whose every finding is waived passes. A gate that fails for another reason as well leaves it out.
+   */
+  readonly findings?: readonly Finding[] | undefined;
+  /** True when there were more findings than the gate handed over. */
+  readonly findingsCut?: boolean | undefined;
+  /** What a gate that read a review document kept of it, for the record of the judging. */
+  readonly review?: KeptReview | undefined;
 }
 
 export interface GateResult {
@@ -137,6 +161,8 @@ export interface GateResult {
   readonly enforced: boolean;
   readonly message: string;
   readonly evidence: Readonly<Record<string, unknown>>;
+  /** What the gate kept of the review document it read. It goes into the event of the judging. */
+  readonly review?: KeptReview | undefined;
 }
 
 export function blocks(result: {
@@ -159,6 +185,8 @@ export interface EvidenceRecord {
   readonly exitCode?: number | null | undefined;
   readonly fingerprint?: string | null | undefined;
   readonly weak?: string | null | undefined;
+  /** How whoever recorded it says it was made; null or absent when they did not say. */
+  readonly method?: EvidenceMethod | null | undefined;
 }
 
 export type FileHashes = Readonly<Record<string, string>>;
@@ -183,6 +211,13 @@ export interface GateContext {
    * files that did not change while the gates ran; a change the gate made itself is its own and does not count.
    */
   wrote(file: string): void;
+  /** The waivers in force for this judging. Without any, every finding counts. */
+  readonly waivers?: readonly WaiverMatch[] | undefined;
+  /**
+   * The findings that reviews kept on earlier visits to this phase, each with the severity and problem it was
+   * first kept with. Absent where there is no run behind the judging; a gate reads that as none.
+   */
+  earlierFindings?(): readonly KeptFinding[];
 }
 
 export interface IssuedInstructions {
@@ -220,7 +255,11 @@ const gateOutcomeSchema = z.object({
   message: z.string().min(1),
   evidence: z.record(z.string(), z.unknown()).optional(),
   evaluated: z.boolean().optional(),
+  findings: z.unknown().optional(),
+  review: z.unknown().optional(),
 });
+
+const findingsSchema = z.array(findingSchema).max(MAX_WAIVABLE_FINDINGS);
 
 function unjudged(
   message: string,
@@ -441,28 +480,94 @@ function fileGate(ctx: GateContext, gate: GateOf<'file'>): GateOutcome {
   };
 }
 
-function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
+export interface GrepMatches {
+  /** Each matching line as `file:line: text`, up to the number asked for. */
+  readonly hits: readonly string[];
+  /** The same matches, one finding each. */
+  readonly findings: readonly Finding[];
+  /** Files too large to read. */
+  readonly skipped: readonly string[];
+  /** False when `goOn` said to stop before every file was read. */
+  readonly finished: boolean;
+}
+
+/** Reads the given files of the repository for a grep gate's pattern, asking `goOn` before each file. */
+export function grepLines(
+  root: string,
+  gate: GateOf<'grep'>,
+  files: readonly string[],
+  goOn: () => boolean = () => true,
+  most: number = MAX_REPORTED
+): GrepMatches {
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const pattern = new RegExp(gate.pattern, gate.flags);
-  const hits: string[] = [];
+  const findings: Finding[] = [];
   const skipped: string[] = [];
-  for (const file of matchFiles(ctx.root, gate.path)) {
-    const absolute = path.join(ctx.root, file);
+  const matches = (finished: boolean): GrepMatches => ({
+    hits: findings.map(findingLine),
+    findings,
+    skipped,
+    finished,
+  });
+  for (const file of files) {
+    if (!goOn()) return matches(false);
+    const absolute = path.join(root, file);
     if (fs.statSync(absolute).size > MAX_FILE_READ_BYTES) {
       skipped.push(file);
       continue;
     }
     const lines = fs.readFileSync(absolute, 'utf8').split(/\r?\n/);
     for (const [index, line] of lines.entries()) {
-      if (hits.length >= MAX_REPORTED) break;
+      if (findings.length >= most) break;
       if (pattern.test(line.slice(0, MAX_GREP_LINE_CHARS))) {
-        hits.push(`${file}:${index + 1}: ${line.trim().slice(0, 160)}`);
+        findings.push({
+          rule: gate.pattern.slice(0, MAX_WAIVER_FIELD_CHARS),
+          file,
+          line: index + 1,
+          text: line.trim().slice(0, 160),
+        });
       }
     }
   }
+  return matches(true);
+}
+
+/** A finding as a gate's message shows it: `file:line: text`. */
+export function findingLine(finding: Finding): string {
+  const where =
+    finding.line === undefined
+      ? finding.file
+      : `${finding.file}:${finding.line}`;
+  return `${where}: ${finding.text}`;
+}
+
+/** What a grep gate that wants its pattern absent says when it is found. */
+export function grepFoundMessage(
+  gate: GateOf<'grep'>,
+  hits: readonly string[]
+): string {
+  return (
+    gate.message ??
+    `Remove these matches of /${gate.pattern}/:\n${hits.join('\n')}`
+  );
+}
+
+function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
+  // One more than can be waived is asked for, so that a list that was cut is known to be.
+  const found = grepLines(
+    ctx.root,
+    gate,
+    matchFiles(ctx.root, gate.path),
+    undefined,
+    gate.absent ? MAX_WAIVABLE_FINDINGS + 1 : MAX_REPORTED
+  );
+  const hits = found.hits.slice(0, MAX_REPORTED);
   const globs = gate.path.join(', ');
   const pass = gate.absent ? hits.length === 0 : hits.length > 0;
-  const evidence = {hits, skippedLargeFiles: skipped.slice(0, MAX_REPORTED)};
+  const evidence = {
+    hits,
+    skippedLargeFiles: found.skipped.slice(0, MAX_REPORTED),
+  };
   if (pass) {
     return {
       pass,
@@ -470,39 +575,87 @@ function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
       evidence,
     };
   }
+  if (!gate.absent) {
+    return {
+      pass,
+      message:
+        gate.message ??
+        `Expected /${gate.pattern}/ somewhere in ${globs}; none found.`,
+      evidence,
+    };
+  }
+  const findingsCut = found.findings.length > MAX_WAIVABLE_FINDINGS;
   return {
     pass,
-    message:
-      gate.message ??
-      (gate.absent
-        ? `Remove these matches of /${gate.pattern}/:\n${hits.join('\n')}`
-        : `Expected /${gate.pattern}/ somewhere in ${globs}; none found.`),
+    message: grepFoundMessage(gate, hits),
     evidence,
+    findings: found.findings.slice(0, MAX_WAIVABLE_FINDINGS),
+    findingsCut,
   };
 }
+
+const STATE_THE_METHOD =
+  'Record it again and state the method: "separate" when a session that did not write the work made it, "author" when the session that wrote the work did.';
 
 export const SELF_REPORTED =
   'as the agent reported them: lilcaddie did not observe what they describe';
 
 function evidenceGate(ctx: GateContext, gate: GateOf<'evidence'>): GateOutcome {
   if (gate.observed === true) return observedEvidenceGate(ctx, gate);
-  const records = ctx.evidence(gate.kind, gate.scope);
+  const found = ctx.evidence(gate.kind, gate.scope);
+  const records: EvidenceRecord[] = [];
+  const refused = new Set<string>();
+  let noMethod = 0;
+  let tooWeak = 0;
+  for (const record of found) {
+    if (gate.needsMethod === true && record.method == null) noMethod++;
+    else if (gate.rejectWeak === true && record.weak != null) {
+      tooWeak++;
+      refused.add(record.weak);
+    } else records.push(record);
+  }
   const pass = records.length >= gate.min;
   const evidence = {ids: records.map(r => r.id).slice(0, MAX_REPORTED)};
   if (pass) {
+    const caveats = [
+      ...new Set(
+        records.flatMap(record => (record.weak == null ? [] : [record.weak]))
+      ),
+    ];
     return {
       pass,
-      message: `${records.length} "${gate.kind}" evidence record(s), ${SELF_REPORTED}.`,
+      message:
+        `${records.length} "${gate.kind}" evidence record(s), ${SELF_REPORTED}.` +
+        (caveats.length > 0 ? ` Caveat: ${caveats.join(' ')}` : ''),
       evidence: {...evidence, selfReported: true},
     };
   }
   const where = gate.scope === 'phase' ? ' in this phase' : ' in this run';
+  if (noMethod === 0 && tooWeak === 0) {
+    return {
+      pass,
+      message:
+        gate.message ??
+        `Found ${records.length} "${gate.kind}" evidence record(s)${where}; ${gate.min} required. Do the work, then record what you observed with the evidence_add tool (kind "${gate.kind}"), including the actual output.`,
+      evidence,
+    };
+  }
+  const reasons = [
+    noMethod > 0 ? `${noMethod} did not say how it was made` : '',
+    tooWeak > 0
+      ? `${tooWeak} carry a caveat this gate does not accept (${[...refused].join(' ')})`
+      : '',
+  ].filter(reason => reason !== '');
+  const advice = [
+    noMethod > 0 ? STATE_THE_METHOD : '',
+    tooWeak > 0 ? 'Record one that does not carry it.' : '',
+  ].filter(line => line !== '');
   return {
     pass,
     message:
       gate.message ??
-      `Found ${records.length} "${gate.kind}" evidence record(s)${where}; ${gate.min} required. Do the work, then record what you observed with the evidence_add tool (kind "${gate.kind}"), including the actual output.`,
-    evidence,
+      `Counted ${records.length} of ${found.length} "${gate.kind}" evidence record(s)${where}; ${gate.min} required: ${reasons.join('; ')}. ${advice.join(' ')}`,
+    evidence: {...evidence, noMethod, tooWeak},
   };
 }
 
@@ -820,7 +973,58 @@ async function customGate(
       message: `Custom gate "${gate.name}" returned ${truncate(describeValue(returned), 200)} instead of { pass: boolean, message: string }. Fix the gate so it reports a result.`,
     };
   }
-  return parsed.data;
+  const {findings, review, ...said} = parsed.data;
+  // A review that does not fit is left out, as a list that is not a list of findings is: the gate's own verdict stands.
+  const kept = keptReviewSchema.safeParse(review);
+  const outcome = kept.success ? {...said, review: kept.data} : said;
+  // Nothing of a list that is left out can be set aside.
+  const listed = findingsSchema.safeParse(findings);
+  return listed.success ? {...outcome, findings: listed.data} : outcome;
+}
+
+/** The outcome after the waivers in force are applied: a failing gate whose every finding is covered passes. */
+function afterWaivers(
+  ctx: GateContext,
+  gate: string,
+  outcome: GateOutcome
+): GateOutcome {
+  const {findings, findingsCut, ...rest} = outcome;
+  const waivers = ctx.waivers ?? [];
+  if (
+    rest.pass ||
+    rest.evaluated === false ||
+    findings === undefined ||
+    findingsCut === true ||
+    waivers.length === 0
+  ) {
+    return rest;
+  }
+  const {left, waived} = setAside(findings, gate, waivers);
+  if (waived.length === 0) return rest;
+  const ids = [...new Set(waived.map(one => one.waiver))].sort();
+  const evidence = {
+    ...rest.evidence,
+    waived: waived
+      .slice(0, MAX_REPORTED)
+      .map(one => ({...one.finding, waiver: one.waiver})),
+    waivedCount: waived.length,
+    waivers: ids,
+  };
+  const by = `waiver(s) ${ids.join(', ')}`;
+  if (left.length === 0) {
+    return {
+      pass: true,
+      message: `Passes: ${waived.length} finding(s) set aside by ${by}.`,
+      evidence,
+      ...(rest.review === undefined ? {} : {review: rest.review}),
+    };
+  }
+  const shown = left.slice(0, MAX_REPORTED).map(findingLine).join('\n');
+  return {
+    ...rest,
+    message: `${rest.message}\nSet aside by ${by}: ${waived.length} finding(s). Not waived: ${left.length} finding(s):\n${shown}`,
+    evidence,
+  };
 }
 
 async function runGate(
@@ -873,7 +1077,14 @@ export async function evaluateGates(
         evidence: {error: errorChain(error)},
       };
     }
-    results.push(toResult(gate.id, gate.type, isEnforced(gate), outcome));
+    results.push(
+      toResult(
+        gate.id,
+        gate.type,
+        isEnforced(gate),
+        afterWaivers(ctx, gate.id, outcome)
+      )
+    );
   }
   return results;
 }
@@ -899,5 +1110,6 @@ export function toResult(
     enforced,
     message: outcome.message,
     evidence,
+    ...(outcome.review === undefined ? {} : {review: outcome.review}),
   };
 }

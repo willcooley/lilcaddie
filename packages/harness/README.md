@@ -206,6 +206,37 @@ in any other loop a person adds the phase. Its tests (`src/gate_pr_ready.test.ts
 answers, and set the pause between looks with an `intervalMs` option that
 exists for them: a loop file has no reason to set it.
 
+`detector.mjs` runs an outside detector the loop file names and judges the
+SARIF 2.1.0 report it writes to a file. `lib/sarif.mjs` is the one SARIF
+reader (`readSarif`, `looksLikeSarif`): it checks every shape by hand,
+because a gate file is copied into a repository and can import nothing but
+Node's own modules and `./lib/`, and gives back plain results with their
+levels. A gate that needs SARIF uses it; none parses a report itself. The
+gate hands its findings to the engine one by one, so waivers apply to them,
+and anything that is not a finding (no report, an unreadable one, a
+detector that says it failed) is not judged. It is tested in
+`src/gate_detector.test.ts`, against a script that stands in for a
+detector, and in `src/gate_detector_engine.test.ts`, judged by the engine
+with waivers. No shipped loop names it.
+
+`findings-answered.mjs` reads a review document for the engine to remember.
+It takes the findings from the table rows of the "Findings" section (id
+first, severity second, the problem from the column headed "Problem") and
+hands them back as `review`, which the engine keeps in the event of the
+judging. On a later visit the engine gives it the findings kept before
+(`context.earlierFindings()`), and it fails until each has a line under
+"Earlier findings" saying `closed` or `open` and why, and fails an approving
+verdict while one first kept as Critical or Important is answered open. It
+also fails on two rows with one id, a severity that is not one of the three,
+more than 200 findings, and a review that sends the work back with no finding
+row, since nothing would then be kept. Whether a finding is really closed is
+the reviewer's word; the gate does not check it. The review phase of the
+feature, bug, migration, security and tech-debt flows names it
+(`withRework` in `scripts/flows/lib.cjs`). It is tested in
+`src/gate_findings_answered.test.ts`, with the earlier findings given by
+hand, in `src/gate_findings_answered_engine.test.ts`, judged by the engine
+through two and three visits, and in `src/flows_finding_ids.test.ts`.
+
 A gate that blocks correct work is worse than one that misses a fault: it
 sends the agent to fix what is right, and people stop trusting it.
 `fixtures/false-blocks/` holds work that was correct and that a shared flow

@@ -40,6 +40,7 @@ import {
   type LedgerEvent,
 } from '../store/ledger.js';
 import {
+  EVIDENCE_METHODS,
   LIVE_STATUSES,
   REVERSIBILITY,
   cursors,
@@ -53,6 +54,7 @@ import {
   type RunStatus,
 } from '../store/schema.js';
 import {type Conn, type Store, type Tx} from '../store/store.js';
+import type {EarlierFindings} from './review_findings.js';
 import type {Turn} from './roles.js';
 
 const MAX_GATE_MEMORIES = 50;
@@ -118,6 +120,11 @@ export const evidenceInputSchema = z.strictObject({
     .regex(NAME_PATTERN, 'must be lowercase-dashed, e.g. "reproduction"'),
   summary: z.string().trim().min(1, 'say what you observed'),
   data: z.string().optional(),
+  method: z
+    .enum(EVIDENCE_METHODS, {
+      error: `must be one of: ${EVIDENCE_METHODS.join(', ')}`,
+    })
+    .optional(),
 });
 export type EvidenceInput = z.input<typeof evidenceInputSchema>;
 
@@ -288,6 +295,8 @@ export interface RunStatusView {
   readonly loop: Loop | null;
   readonly phase: Phase | null;
   readonly lastResults: readonly LastResult[];
+  /** The findings earlier reviews of the current phase kept, which this visit's review must answer. */
+  readonly earlierFindings: EarlierFindings;
   readonly drift: string | null;
   readonly invariants: {
     readonly protect: readonly string[];

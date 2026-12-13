@@ -496,8 +496,17 @@
           }
         },
         {
+          "type": "custom",
+          "name": "findings-answered",
+          "options": {
+            "area": "migrations",
+            "doc": "review"
+          }
+        },
+        {
           "type": "evidence",
-          "kind": "review"
+          "kind": "review",
+          "needsMethod": true
         }
       ],
       "onFail": {

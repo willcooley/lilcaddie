@@ -593,8 +593,17 @@
           }
         },
         {
+          "type": "custom",
+          "name": "findings-answered",
+          "options": {
+            "area": "features",
+            "doc": "review"
+          }
+        },
+        {
           "type": "evidence",
-          "kind": "review"
+          "kind": "review",
+          "needsMethod": true
         }
       ],
       "onFail": {

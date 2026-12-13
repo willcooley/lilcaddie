@@ -52,6 +52,21 @@ is 0. `"always"` keeps everything. `newestRuns(conn)` is the one query: the
 loop and start time of the newest 200 runs. Nothing is written, so recall
 and the list return a faded memory as they return any other.
 
+## Notes that no longer match the code
+
+`drift.ts` answers one read-only question for `lilcaddie doctor`: which
+memories in force name something that is gone. `namedIn(scope, text)` is
+pure: the one file a `path:` scope without a wildcard names, the paths and
+bare file names in the text, and the names written as code between
+backticks. `noteDrift(conn, root)` looks them up: a path on disk (and, when
+missing, whether git would ignore it), a bare file name among the mapped
+files, a symbol in `code_symbols` by exact name (the last part of a dotted
+name only when some symbol has the first part as its container). It returns data with no
+words in it (`DriftReport`); the words are in
+`apps/cli/src/commands/note_drift.ts`. It writes nothing and does not
+refresh the map. To make it see more or less, change one of the predicates
+at the top of the file and add both sides to `drift.test.ts`.
+
 ## Recalling
 
 ```

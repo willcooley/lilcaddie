@@ -374,6 +374,51 @@ describe('instructions for a reviewer', () => {
     }
   });
 
+  it('hold no waiver, no caveat and no earlier review of the run', async () => {
+    // Arrange
+    const engine = await atReview(
+      reviewing({
+        gates: [
+          {type: 'instructed'},
+          {
+            id: 'no-todo',
+            type: 'grep',
+            path: 'src/**',
+            pattern: 'TODO',
+            absent: true,
+          },
+        ],
+      })
+    );
+    engine.recordWaiver({
+      gate: 'no-todo',
+      scope: 'file',
+      file: 'src/app.txt',
+      reason: 'WAIVER-MARK-6 the builder says this is fine.',
+    });
+    const earlier = engine.addEvidence({
+      kind: 'review',
+      summary: 'REVIEW-MARK-7 the builder read its own change',
+      method: 'author',
+    });
+
+    // Act
+    const issued = engine.issueInstructions();
+
+    // Assert
+    const text = read(issued.path);
+    expect(earlier.caveat).toContain('the session that wrote the work');
+    for (const mark of [
+      'WAIVER-MARK-6',
+      'REVIEW-MARK-7',
+      'the session that wrote the work',
+      'caveat',
+      'waiver',
+    ]) {
+      expect(text).not.toContain(mark);
+    }
+  });
+
   it('are recorded with the phase, the visit and the fingerprint', async () => {
     // Arrange
     const engine = await atReview();

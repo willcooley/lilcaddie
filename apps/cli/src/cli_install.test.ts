@@ -280,6 +280,8 @@ describe('install --add-to-path', () => {
   });
 
   it('where the folder is not on the PATH, doctor names the flag that puts it there', async () => {
+    vi.stubEnv('PATH', home);
+
     const result = await lilcaddie('doctor');
     expect(result.out).toMatch(/→ lilcaddie install --add-to-path/);
   });
