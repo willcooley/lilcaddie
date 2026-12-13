@@ -14,12 +14,12 @@ or MUST NOT, there is no exception and no judgement call.
 
 1. Call `loop_status`. Confirm the phase is `write`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/agent-instructions/<slug>/design.md`. Its "Files to write" section is the list of what to write.
-3. If `docs/agent-instructions/<slug>/audit.md` exists, the audit sent the work back. Read its "Findings" and fix each one first; change nothing a finding does not name.
+3. If `docs/agent-instructions/<slug>/audit.md` exists, the audit sent the work back. Read its "Findings" and fix each one first; change nothing a finding does not name. Then write `docs/agent-instructions/<slug>/rework.md`: one line for every `A-` id in `audit.md`, saying what you changed for it and in which file, or why nothing was changed.
 4. Read each instruction file you are about to change, in full.
 
 ## 2. Write
 
-The instruction files `design.md` lists, of which `AGENTS.md` is always one; `docs/agent-instructions/<slug>/conventions.md`, with every `R-` rule and its id; `docs/agent-instructions/<slug>/decision-trees.md`, with the headings "Before writing code", "Framework or custom", "Worktree"; templates under `docs/agent-instructions/<slug>/scaffold/`; and the `summary` output. Only these paths may change: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.editorconfig` and `docs/**`.
+The instruction files `design.md` lists, of which `AGENTS.md` is always one; `docs/agent-instructions/<slug>/conventions.md`, with every `R-` rule and its id; `docs/agent-instructions/<slug>/decision-trees.md`, with the headings "Before writing code", "Framework or custom", "Worktree"; templates under `docs/agent-instructions/<slug>/scaffold/`; `docs/agent-instructions/<slug>/rework.md` when the audit sent the work back; and the `summary` output. Only these paths may change: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.editorconfig` and `docs/**`.
 
 ## 3. Steps
 
@@ -51,6 +51,7 @@ The instruction files `design.md` lists, of which `AGENTS.md` is always one; `do
 - You MUST NOT write emphasis in capitals except where breaking the rule destroys work or data.
 - You MUST NOT weaken, skip or delete a check, a test or a lint rule to make `__VERIFY_COMMAND__` pass.
 - You MUST NOT edit generated files, or another harness's own folder.
+- You MUST NOT change `design.md`, `research.md`, `survey.md` or `audit.md`. A person approved the design, and the gate fails if any of them changes in this phase. Where a gate tells you to change `design.md`, cover the rule in `conventions.md` instead.
 - You MUST NOT declare this phase finished. Only `loop_advance` decides that.
 - You MUST NOT do the work of a later phase. Finish this one and advance.
 - You MUST NOT change the wording of a gate, a loop file, or anything under `.lilcaddie/`.
@@ -58,6 +59,7 @@ The instruction files `design.md` lists, of which `AGENTS.md` is always one; `do
 
 ## 6. STOP and ask the user when
 
+- A rule in `design.md` cannot be written as approved, or a finding can only be met by changing `design.md`: the design is the person's to change.
 - `design.md` lists a file outside the paths this phase may change.
 - An existing instruction and an approved rule contradict each other and the design does not say which wins.
 - `__VERIFY_COMMAND__` fails on something this run did not touch.
@@ -73,6 +75,8 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - `docs/agent-instructions/<slug>/decision-trees.md` has the sections "Before writing code", "Framework or custom", "Worktree", none empty.
 - Every `R-` id in `design.md` appears in `docs/agent-instructions/<slug>/conventions.md`.
 - `__VERIFY_COMMAND__` exits 0.
+- `design.md`, `research.md`, `survey.md` and `audit.md` are as they were when the phase began.
+- When the audit sent the work back: every `A-` id in `audit.md` appears in `rework.md`.
 - Only the allowed paths changed, and `summary` is set.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
@@ -81,4 +85,4 @@ another phase, call `loop_status` and use that phase's skill.
 
 ## Handoff
 
-The audit reads these files against the design without changing them. If it finds a problem, the run comes back to this phase with `audit.md` saying what to fix.
+The audit reads these files against the design without changing them. If it finds a problem, the run comes back to this phase with `audit.md` saying what to fix, and a gate then checks that `rework.md` answers each finding by its id.
