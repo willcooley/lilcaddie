@@ -4081,7 +4081,7 @@ A gate that holds a phase to a user-interface detector:
   "name": "detector",
   "id": "ui-detector",
   "options": {
-    "command": "npx impeccable detect --sarif > reports/ui.sarif",
+    "command": "your-detector --sarif > reports/ui.sarif",
     "report": "reports/ui.sarif",
     "level": "warning",
     "failedExit": [1],
@@ -4140,7 +4140,7 @@ on, and a missing program, a missing rules file and a time limit were each
 "not judged" or a failure. That trial met one thing worth knowing: on Windows
 Semgrep stops with an encoding error while writing its report unless
 `PYTHONUTF8=1` is set, and leaves an empty file; the gate said nothing was
-judged. It has not been run against impeccable itself, in a run a harness
+judged. It has not been run against a user-interface detector, in a run a harness
 drove, or with a redirected report on every shell lilcaddie supports.
 
 ### Skills and commands for every harness

@@ -466,7 +466,7 @@ export const HOWTO: DocSection = {
           '  "name": "detector",',
           '  "id": "ui-detector",',
           '  "options": {',
-          '    "command": "npx impeccable detect --sarif > reports/ui.sarif",',
+          '    "command": "your-detector --sarif > reports/ui.sarif",',
           '    "report": "reports/ui.sarif",',
           '    "level": "warning",',
           '    "failedExit": [1],',
@@ -511,7 +511,7 @@ export const HOWTO: DocSection = {
         '**Its findings can be waived, by a person**, with `lilcaddie waive ui-detector --scope finding …`, up to 2,000 findings. An agent’s `waiver_record` is refused for this gate.'
       ),
       note(
-        'Tried against a stand-in detector in the tests, and by hand on Windows with Semgrep 1.187 as the detector, in a throwaway project whose one phase the engine judged: findings failed the phase, a project with none moved on, and a missing program, a missing rules file and a time limit were each “not judged” or a failure. On Windows, Semgrep stops with an encoding error while writing its report unless `PYTHONUTF8=1` is set, and leaves an empty file; the gate said nothing was judged. Not tried: impeccable itself, a run a harness drove, a redirected report on every shell lilcaddie supports.'
+        'Tried against a stand-in detector in the tests, and by hand on Windows with Semgrep 1.187 as the detector, in a throwaway project whose one phase the engine judged: findings failed the phase, a project with none moved on, and a missing program, a missing rules file and a time limit were each “not judged” or a failure. On Windows, Semgrep stops with an encoding error while writing its report unless `PYTHONUTF8=1` is set, and leaves an empty file; the gate said nothing was judged. Not tried: a user-interface detector, a run a harness drove, a redirected report on every shell lilcaddie supports.'
       )
     ),
     topic(

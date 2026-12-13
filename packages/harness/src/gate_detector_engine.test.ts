@@ -81,7 +81,7 @@ function detectorFinds(count: number, more: object = {}): void {
     'source.sarif',
     JSON.stringify({
       version: '2.1.0',
-      runs: [{tool: {driver: {name: 'impeccable'}}, results, ...more}],
+      runs: [{tool: {driver: {name: 'ui-detector'}}, results, ...more}],
     })
   );
 }
@@ -240,7 +240,7 @@ describe('the detector gate judged by the engine', () => {
         version: '2.1.0',
         runs: [
           {
-            tool: {driver: {name: 'impeccable'}},
+            tool: {driver: {name: 'ui-detector'}},
             results: [
               {
                 ruleId: long,

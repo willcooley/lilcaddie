@@ -97,7 +97,7 @@ function run(
   results: readonly Result[],
   more: Readonly<Record<string, unknown>> = {}
 ): Record<string, unknown> {
-  return {tool: {driver: {name: 'impeccable'}}, results, ...more};
+  return {tool: {driver: {name: 'ui-detector'}}, results, ...more};
 }
 
 function sarif(...runs: ReadonlyArray<Record<string, unknown>>): unknown {
@@ -161,7 +161,7 @@ describe('detector: passing and failing on what the report lists', () => {
 
     // Assert
     expect(outcome.pass).toBe(true);
-    expect(outcome.message).toContain('impeccable');
+    expect(outcome.message).toContain('ui-detector');
     expect(outcome.findings).toBe(undefined);
   });
 
@@ -337,7 +337,7 @@ describe('detector: which results count', () => {
             },
             {ruleId: 'loud', message: {text: 'by id'}, locations: at('b.css')},
           ],
-          {tool: {driver: {name: 'impeccable', rules}}}
+          {tool: {driver: {name: 'ui-detector', rules}}}
         )
       )
     );
@@ -482,7 +482,7 @@ describe('detector: what a finding says', () => {
 
     // Assert
     expect(outcome.findings).toEqual([
-      {rule: 'whole-site', file: 'impeccable', text: 'no landmark'},
+      {rule: 'whole-site', file: 'ui-detector', text: 'no landmark'},
     ]);
   });
 
@@ -636,7 +636,7 @@ describe('detector: could not scan', () => {
 
   it('reads a run that has no results', async () => {
     // Arrange
-    detectorWrites(sarif({tool: {driver: {name: 'impeccable'}}}));
+    detectorWrites(sarif({tool: {driver: {name: 'ui-detector'}}}));
 
     // Act
     const outcome = await judgeWith(0);
@@ -901,7 +901,7 @@ describe('detector: text and rules that come from outside', () => {
       sarif(
         run(
           [{ruleIndex: 1, message: {text: 'second'}, locations: at('a.css')}],
-          {tool: {driver: {name: 'impeccable', rules}}}
+          {tool: {driver: {name: 'ui-detector', rules}}}
         )
       )
     );
@@ -925,7 +925,7 @@ describe('detector: text and rules that come from outside', () => {
       sarif(
         run(
           [{ruleId: 'twice', message: {text: 'named'}, locations: at('a.css')}],
-          {tool: {driver: {name: 'impeccable', rules}}}
+          {tool: {driver: {name: 'ui-detector', rules}}}
         )
       )
     );
@@ -947,7 +947,7 @@ describe('detector: text and rules that come from outside', () => {
             {ruleIndex: -1, message: {text: 'before'}, locations: at('a.css')},
             {ruleIndex: 1, message: {text: 'after'}, locations: at('a.css')},
           ],
-          {tool: {driver: {name: 'impeccable', rules}}}
+          {tool: {driver: {name: 'ui-detector', rules}}}
         )
       )
     );
