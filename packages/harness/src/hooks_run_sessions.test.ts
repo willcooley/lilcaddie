@@ -61,6 +61,26 @@ const stops = (session: string) =>
     {cwd: root}
   );
 
+const prompts = (session: string) =>
+  handleHook(
+    'claude',
+    'prompt',
+    JSON.stringify({cwd: root, session_id: session, prompt: 'Carry on.'}),
+    {cwd: root}
+  );
+
+const starts = async (session: string): Promise<string> =>
+  JSON.stringify(
+    (
+      await handleHook(
+        'claude',
+        'session-start',
+        JSON.stringify({cwd: root, session_id: session}),
+        {cwd: root}
+      )
+    ).output
+  );
+
 const attempts = (): number =>
   withEngine(engine => {
     const run = engine.currentRun();
@@ -168,13 +188,86 @@ describe('the session that works on a run', () => {
 });
 
 describe('a run nobody is known to have worked on', () => {
-  it('is judged at any session’s stop, as before', async () => {
+  it('is judged at a session’s stop where no other session is at work here', async () => {
     // Act
     const reply = await stops('session-b');
 
     // Assert
     expect(reply.output).toMatchObject({decision: 'block'});
     expect(attempts()).toBe(1);
+  });
+
+  it('is left alone at a session’s stop while another session is at work here: whose it is is not known', async () => {
+    // Arrange
+    await prompts('session-a');
+
+    // Act
+    const reply = await stops('session-b');
+
+    // Assert
+    expect(reply.output).toBeNull();
+    expect(attempts()).toBe(0);
+  });
+
+  it('is judged again once the other session has gone quiet', async () => {
+    // Arrange
+    vi.stubEnv(ENV.now, '2026-12-01T09:00:00.000Z');
+    await prompts('session-a');
+    vi.stubEnv(ENV.now, '2026-12-01T09:31:00.000Z');
+
+    // Act
+    const reply = await stops('session-b');
+
+    // Assert
+    expect(reply.output).toMatchObject({decision: 'block'});
+  });
+});
+
+describe('a session that starts beside a run', () => {
+  it('is told only that the run is there, where another session works on it', async () => {
+    // Arrange
+    await calls('session-a', 'mcp__lilcaddie__evidence_add', {kind: 'note'});
+
+    // Act
+    const started = await starts('session-b');
+
+    // Assert
+    expect(started).toContain('it is not this session’s');
+    expect(started).toContain('another session holds its current phase');
+    expect(started).not.toContain('Exit gates');
+  });
+
+  it('is told only that the run is there, where others are at work and none is known to work on it', async () => {
+    // Arrange
+    await prompts('session-a');
+
+    // Act
+    const started = await starts('session-b');
+
+    // Assert
+    expect(started).toContain('it is not this session’s');
+    expect(started).not.toContain('Exit gates');
+  });
+
+  it('is given the phase where it is the session that works on the run', async () => {
+    // Arrange
+    await calls('session-a', 'mcp__lilcaddie__evidence_add', {kind: 'note'});
+    await prompts('session-b');
+
+    // Act
+    const started = await starts('session-a');
+
+    // Assert
+    expect(started).toContain('Exit gates');
+    expect(started).not.toContain('it is not this session’s');
+  });
+
+  it('is given the phase where no other session is at work here', async () => {
+    // Act
+    const started = await starts('session-b');
+
+    // Assert
+    expect(started).toContain('Exit gates');
   });
 });
 

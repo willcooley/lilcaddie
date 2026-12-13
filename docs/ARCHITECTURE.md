@@ -779,9 +779,20 @@ against a real CLI. Three points are known to be uncertain:
   `run_sessions`, together (`packages/core/src/engine/run_sessions.ts`).
   Reading where a run stands does not join. When a session ends its turn and
   other sessions have joined the run and it has not, the hook lets it go and
-  spends no attempt. A run nobody has joined, and a session whose harness
-  gives no session id, are judged as before; so is every run where the
-  per-tool-call hooks are not installed, since nothing then records a join.
+  spends no attempt. A run nobody has joined is judged at a session's stop
+  only while no other session has been heard from in the last 30 minutes
+  (a prompt or a token reading, which the hooks that are always installed
+  record): with several sessions at work and none seen working on the run,
+  whose it is is not known, and the hook lets each of them go. That is also
+  what happens where the per-tool-call hooks are not installed, since
+  nothing then records a join; a lone session is judged as before, and so is
+  a session whose harness gives no session id. `loop_advance` judges the run
+  whoever calls it.
+- **Session start gives the phase only to a session the run may be.** Where
+  the stop hook would let a session go for one of the reasons above, the
+  session-start hook tells it in one line that a run is in progress and why
+  it is not this session's, with the application's summary, and leaves out
+  the phase's instructions and gates; `loop_status` still shows them.
 - **One session holds a run's phase.** The first session to work on the run
   in a phase takes its lease (`runs.lease_owner`, `lease_expires`, with a
   `lease.acquired` event); anything it does keeps it, renewed at most every

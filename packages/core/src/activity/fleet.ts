@@ -123,6 +123,19 @@ export function fleetSessions(conn: Conn, since: string): Fleet {
   };
 }
 
+/** Other sessions heard from lately in this repository, whatever name they go by. */
+export function otherSessionsHeardLately(
+  conn: Conn,
+  session: string
+): FleetSession[] {
+  const since = new Date(
+    Date.parse(nowIso()) - SESSION_QUIET_MINUTES * MINUTE_MS
+  ).toISOString();
+  return fleetSessions(conn, since).sessions.filter(
+    other => other.session !== session.trim()
+  );
+}
+
 /**
  * Other sessions heard from lately that go by this name. Reservations, messages, roles and claims are
  * held by name, so such a session shares them with this one.
@@ -132,10 +145,7 @@ export function sessionsSharingName(
   agent: string,
   session: string
 ): FleetSession[] {
-  const since = new Date(
-    Date.parse(nowIso()) - SESSION_QUIET_MINUTES * MINUTE_MS
-  ).toISOString();
-  return fleetSessions(conn, since).sessions.filter(
-    other => other.agent === agent && other.session !== session.trim()
+  return otherSessionsHeardLately(conn, session).filter(
+    other => other.agent === agent
   );
 }

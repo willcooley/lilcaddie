@@ -19,7 +19,11 @@ import {
   type ActivityInput,
   type ActivityQuery,
 } from '../activity/activity.js';
-import {sessionsSharingName, type FleetSession} from '../activity/fleet.js';
+import {
+  otherSessionsHeardLately,
+  sessionsSharingName,
+  type FleetSession,
+} from '../activity/fleet.js';
 import {type ArtifactTemplate} from '../artifact/artifact.js';
 import {
   affectedBy,
@@ -638,6 +642,11 @@ export class Engine {
   /** Other sessions heard from lately that go by this agent name, and so share what is held by name. */
   sessionsSharingName(agent: string, session: string): FleetSession[] {
     return sessionsSharingName(this.ctx.store.db, agent, session);
+  }
+
+  /** Other sessions heard from lately in this repository, whatever name they go by. */
+  otherSessionsHeardLately(session: string): FleetSession[] {
+    return otherSessionsHeardLately(this.ctx.store.db, session);
   }
 
   /** How a harness session stands to a run: whether it, others or nobody has worked on it. */

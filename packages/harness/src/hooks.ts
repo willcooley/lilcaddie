@@ -327,11 +327,22 @@ async function sessionStart(
 ): Promise<string | null> {
   const shared = sharedName(harness, engine, payload);
   const view = engine.status();
-  const {memories, faded} = shownMemories(engine, view);
   const application = describeAppBrief(
     engine.appContext(),
     isOnboarding(view.run)
   );
+  const notMine =
+    view.run?.status === 'active'
+      ? anotherSessionsRun(engine, view.run.id, payload)
+      : null;
+  if (view.run !== null && notMine !== null) {
+    // The phase's instructions are for the session that works on the run: this one is told only that it is there.
+    const notice = `lilcaddie: a "${oneLine(view.run.loop)}" run is in progress in this repository (phase "${oneLine(view.run.phase)}"), and it is not this session’s: ${notMine}. Do none of its work and record nothing for it unless the user asks this session to; loop_status shows where it stands.`;
+    return [shared, notice, application.join('\n').trimEnd()]
+      .filter(part => part !== null && part !== '')
+      .join('\n\n');
+  }
+  const {memories, faded} = shownMemories(engine, view);
   if (view.run === null && memories.length === 0 && application.length === 0) {
     return shared;
   }
@@ -436,28 +447,42 @@ function worksOnRun(payload: Payload): boolean {
 }
 
 /**
- * Whether this run is another session's to be judged on: another session holds its current phase, or other
- * sessions have worked on it and this one has not. A run nobody is known to have worked on, and a session with
- * no name, are judged as before.
+ * Why this run is not this session's to be held to or told to work on, or null where it is. It is another
+ * session's where another session holds the checkout or the run's current phase, or others have worked on
+ * the run and this one has not. Where nobody is known to have worked on it, it is this session's only while
+ * no other session has been heard from lately: with several at work and none seen working on the run, whose
+ * it is is not known, and a session asked about something else must not be held to it. A session with no
+ * name is judged as before.
  */
 function anotherSessionsRun(
   engine: Engine,
   run: RunId,
   payload: Payload
-): boolean {
+): string | null {
   const session = payload.session_id?.trim() ?? '';
-  if (session === '') return false;
+  if (session === '') return null;
+  const writer = engine.checkoutHolder();
+  if (writer !== null && writer.session !== session) {
+    return 'another session holds this checkout';
+  }
   const holder = engine.runLeaseHolder(run);
-  if (holder !== null) return holder.session !== session;
-  return engine.runSessionStanding(run, session) === 'others';
-}
-
-/** Whether another session holds the checkout: the run being worked in it is then that session’s, not this one’s. */
-function anotherSessionWrites(engine: Engine, payload: Payload): boolean {
-  const session = payload.session_id?.trim() ?? '';
-  if (session === '') return false;
-  const holder = engine.checkoutHolder();
-  return holder !== null && holder.session !== session;
+  if (holder !== null) {
+    return holder.session === session
+      ? null
+      : 'another session holds its current phase';
+  }
+  const standing = engine.runSessionStanding(run, session);
+  switch (standing) {
+    case 'joined':
+      return null;
+    case 'others':
+      return 'other sessions have worked on it and this one has not';
+    case 'nobody':
+      return writer !== null ||
+        engine.otherSessionsHeardLately(session).length === 0
+        ? null
+        : 'other sessions are at work in this repository, and none of them is known to have worked on it';
+  }
 }
 
 /** Whether this session's stop was held already on this run since it was last moved: a stop is held once, and the next is let through. */
@@ -496,8 +521,7 @@ async function stop(
   const run = engine.currentRun();
   if (run?.status !== 'active') return NOTHING;
   if (engine.status().turn?.yours === false) return NOTHING;
-  if (anotherSessionWrites(engine, payload)) return NOTHING;
-  if (anotherSessionsRun(engine, run.id, payload)) return NOTHING;
+  if (anotherSessionsRun(engine, run.id, payload) !== null) return NOTHING;
   // A stop is a pause, not a claim that the phase is done: it moves the run only where that spends nothing.
   const advanced = await engine.advanceOrHold(run.id);
   switch (advanced.outcome) {
