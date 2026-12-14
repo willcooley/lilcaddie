@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie migration run is in its plan audit phase: che
 
 Check that the scope, the safety net and the plan agree, before any code is changed. In this phase you are an auditor, not an author.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

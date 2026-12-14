@@ -145,7 +145,7 @@ afterEach(async () => {
 });
 
 describe('the tool surface', () => {
-  it('offers twenty-nine tools, each with a description and a schema', async () => {
+  it('offers thirty-one tools, each with a description and a schema', async () => {
     const {tools} = await client.listTools();
     expect(tools.map(tool => tool.name).sort()).toEqual([
       'app_context',
@@ -172,6 +172,8 @@ describe('the tool surface', () => {
       'memory_retire_request',
       'memory_write',
       'output_set',
+      'waiver_list',
+      'waiver_record',
       'work_claim',
       'work_done',
       'work_list',
@@ -195,6 +197,7 @@ describe('the tool surface', () => {
       'ledger_query',
       'loop_status',
       'memory_recall',
+      'waiver_list',
       'work_list',
     ]);
   });
@@ -861,6 +864,74 @@ describe('the work queue, through the tools', () => {
     const lines = (await call('work_list')).text.split('\n');
 
     expect(lines.filter(line => line.startsWith('- ['))).toHaveLength(1);
+  });
+
+  function takenInFromAnIssue(goal: string): string {
+    const session = openProject(root, {actor: 'cli:chris'});
+    try {
+      return session.engine.addLinkedWork(
+        {goal},
+        {source: 'github', external: 'acme/app#12', seenHash: 'a'.repeat(64)}
+      ).id;
+    } finally {
+      session.close();
+    }
+  }
+
+  it('says, for a linked piece, the issue it names (AC-17)', async () => {
+    // Arrange
+    const linked = takenInFromAnIssue('Fix the login form');
+
+    // Act
+    const listed = await call('work_list');
+
+    // Assert
+    expect(listed.text.split('\n')).toContain(
+      `- [${linked}] proposed; waits for a person to accept it · from acme/app#12 — Fix the login form`
+    );
+  });
+
+  it('shows a local piece as it was shown before, beside a linked one (AC-19)', async () => {
+    // Arrange
+    const local = filedByAPerson('Add CSV export');
+    const linked = takenInFromAnIssue('Fix the login form');
+
+    // Act
+    const listed = await call('work_list');
+
+    // Assert
+    const lines = listed.text.split('\n');
+    expect(lines).toContain(`- [${local}] ready — Add CSV export`);
+    expect(lines.filter(line => line.includes(' · from '))).toEqual([
+      `- [${linked}] proposed; waits for a person to accept it · from acme/app#12 — Fix the login form`,
+    ]);
+  });
+
+  it('gives an agent proposing a piece no way to name an issue for it (AC-24)', async () => {
+    // Arrange
+    filedByAPerson('Add CSV export');
+
+    // Act
+    await call('work_propose', {
+      goal: 'Fix the login form',
+      external: 'acme/app#12',
+      source: 'github',
+      seenHash: 'a'.repeat(64),
+    });
+
+    // Assert
+    const session = openProject(root, {actor: 'cli:chris'});
+    try {
+      const sources = session.engine
+        .listWork({show: 'all'})
+        .map(item => [item.source, item.external]);
+      expect(sources).toEqual([
+        ['local', null],
+        ['local', null],
+      ]);
+    } finally {
+      session.close();
+    }
   });
 });
 

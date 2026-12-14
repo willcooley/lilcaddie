@@ -19,7 +19,11 @@ import {
   type ActivityInput,
   type ActivityQuery,
 } from '../activity/activity.js';
-import {sessionsSharingName, type FleetSession} from '../activity/fleet.js';
+import {
+  otherSessionsHeardLately,
+  sessionsSharingName,
+  type FleetSession,
+} from '../activity/fleet.js';
 import {type ArtifactTemplate} from '../artifact/artifact.js';
 import {
   affectedBy,
@@ -94,8 +98,10 @@ import {
   listWork,
   releaseWork,
   workInputSchema,
+  workLinkSchema,
   type WorkInput,
   type WorkItem,
+  type WorkLink,
   type WorkListOptions,
 } from '../work/work.js';
 import {
@@ -177,6 +183,15 @@ import {
   type RunSessionStanding,
 } from './run_sessions.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
+import {
+  listWaivers,
+  recordHumanWaiver,
+  recordWaiver,
+  settleWaiver,
+  waiversInForce,
+  type WaiverList,
+} from './waivers.js';
+import type {WaiverMatch} from '../loop/waivers.js';
 import {
   NO_TRACK_RECORD,
   trackRecord,
@@ -610,6 +625,23 @@ export class Engine {
     });
   }
 
+  /**
+   * Adds a piece taken in from an issue. It is always proposed, because an issue's text may be a
+   * stranger's.
+   */
+  addLinkedWork(input: WorkInput, link: WorkLink): WorkItem {
+    const parsed = parseInput(workInputSchema, input, 'work');
+    const parsedLink = parseInput(workLinkSchema, link, 'work link');
+    return this.ctx.store.write(tx => {
+      const added = addWork(tx, parsed, {
+        actor: this.ctx.actor,
+        proposed: true,
+        link: parsedLink,
+      });
+      return getWork(tx, added.id);
+    });
+  }
+
   acceptWork(id: WorkId): WorkItem {
     assertHuman('accept proposed work');
     return this.ctx.store.write(tx => {
@@ -638,6 +670,11 @@ export class Engine {
   /** Other sessions heard from lately that go by this agent name, and so share what is held by name. */
   sessionsSharingName(agent: string, session: string): FleetSession[] {
     return sessionsSharingName(this.ctx.store.db, agent, session);
+  }
+
+  /** Other sessions heard from lately in this repository, whatever name they go by. */
+  otherSessionsHeardLately(session: string): FleetSession[] {
+    return otherSessionsHeardLately(this.ctx.store.db, session);
   }
 
   /** How a harness session stands to a run: whether it, others or nobody has worked on it. */
@@ -722,6 +759,24 @@ export class Engine {
 
   wouldRefusalsSince(since: string | null): number {
     return countWouldRefusalsSince(this.ctx.store.db, since);
+  }
+
+  readonly recordWaiver: Bound<typeof recordWaiver> = (...args) =>
+    recordWaiver(this.ctx, ...args);
+
+  readonly recordHumanWaiver: Bound<typeof recordHumanWaiver> = (...args) =>
+    recordHumanWaiver(this.ctx, ...args);
+
+  readonly settleWaiver: Bound<typeof settleWaiver> = (...args) =>
+    settleWaiver(this.ctx, ...args);
+
+  waivers(): WaiverList {
+    return listWaivers(this.ctx.store.db);
+  }
+
+  /** The waivers a judging of this run counts. */
+  waiversInForce(runId: RunId | null): WaiverMatch[] {
+    return waiversInForce(this.ctx.store.db, runId);
   }
 
   releaseWork(id: WorkId, note?: string, by?: string): WorkItem {

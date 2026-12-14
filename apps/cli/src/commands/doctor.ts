@@ -9,6 +9,7 @@ import {
   resolveStoreFile,
   type GuardMode,
   type Project,
+  type ProjectRecord,
 } from '@lilcaddie/core';
 import {
   detectHarnesses,
@@ -34,6 +35,7 @@ import {
 
 import {EXIT_ERROR, EXIT_OK, type CliIo, type Command} from '../command.js';
 import {printJson, wantsJson} from '../json.js';
+import {driftFindings} from './note_drift.js';
 import {awayFindings, printFindings, type Finding} from './readiness.js';
 
 const NODE_MAJOR = 22;
@@ -159,6 +161,34 @@ function recordFinding(root: string): Finding {
       text: `The record cannot be opened: ${firstLine(errorChain(error), MAX_PROBLEM_CHARS)}`,
       fix: 'Close whatever else has it open and try again. `lilcaddie ledger verify` checks it once it opens.',
     };
+  }
+}
+
+/**
+ * The notes checked against the code, where there is a record to hold any.
+ * It only reads. A record that cannot be opened is `recordFinding`'s to
+ * report, so this then says nothing; a check that fails once the record is
+ * open says so and leaves the other findings standing.
+ */
+function noteFindings(root: string): Finding[] {
+  if (!fs.existsSync(resolveStoreFile(root))) return [];
+  let record: ProjectRecord;
+  try {
+    record = openRecord(root);
+  } catch {
+    return [];
+  }
+  try {
+    return driftFindings(record.noteDrift());
+  } catch (error) {
+    return [
+      {
+        verdict: 'note',
+        text: `The notes could not be checked against the code: ${firstLine(errorChain(error), MAX_PROBLEM_CHARS)}`,
+      },
+    ];
+  } finally {
+    record.close();
   }
 }
 
@@ -319,6 +349,7 @@ function examine(io: CliIo, away: boolean): Examination {
     });
   }
   findings.push(recordFinding(root));
+  findings.push(...noteFindings(root));
   if (listGitWorktrees(root) === null) {
     findings.push({
       verdict: 'note',

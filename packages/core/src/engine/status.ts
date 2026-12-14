@@ -16,6 +16,7 @@ import {
   type RunStatusView,
 } from './context.js';
 import {invariantView} from './invariants.js';
+import {earlierFindingsShown, NO_EARLIER_FINDINGS} from './review_findings.js';
 import {turnOf} from './roles.js';
 import {evaluationsSinceApproval} from './runs.js';
 
@@ -78,6 +79,10 @@ export function readStatus(
     invariants: invariantView(ctx, run),
     lastResults:
       run === null || phase === null ? [] : currentResults(ctx, run, phase),
+    earlierFindings:
+      run === null || phase === null
+        ? NO_EARLIER_FINDINGS
+        : earlierFindingsShown(ctx.store.db, run.id, phase.id),
     outputs: run === null ? {} : outputsFor(ctx, run.id),
     pendingDecisions: run === null ? [] : pendingDecisions(ctx, run.id),
     maxAttempts: (phase?.onFail?.retry ?? ctx.policy.retry) + 1,

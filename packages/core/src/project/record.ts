@@ -28,6 +28,7 @@ import {
 import type {ActivityRow} from '../store/schema.js';
 import {ledgerHead} from '../engine/history.js';
 import {tuneReport, tuningWon, type TuneReport} from '../engine/tuning.js';
+import {noteDrift, type DriftReport} from '../memory/drift.js';
 import {openStore} from '../store/store.js';
 import {checkoutHolder, type CheckoutClaim} from '../work/checkout.js';
 import {findProjectRoot, resolveStoreFile} from './locate.js';
@@ -46,6 +47,8 @@ export interface ProjectRecord {
   usageByHour(until: string, hours: number): UsageByHour;
   fleet(since: string): Fleet;
   checkoutHolder(): CheckoutClaim | null;
+  /** Which notes in force name a file or a symbol that is gone. Reads only. */
+  noteDrift(): DriftReport;
   close(): void;
 }
 
@@ -55,7 +58,8 @@ export function openRecord(
     readonly createStore?: boolean | undefined;
   } = {}
 ): ProjectRecord {
-  const file = resolveStoreFile(findProjectRoot(start));
+  const root = findProjectRoot(start);
+  const file = resolveStoreFile(root);
   const store = openStore(
     options.createStore === false && !fs.existsSync(file) ? ':memory:' : file
   );
@@ -73,6 +77,7 @@ export function openRecord(
     usageByHour: (until, hours) => usageByHour(store.db, until, hours),
     fleet: since => fleetSessions(store.db, since),
     checkoutHolder: () => checkoutHolder(store.db),
+    noteDrift: () => noteDrift(store.db, root),
     close: () => {
       store.close();
     },

@@ -26,6 +26,7 @@ export const SAFE_GIT_OPTIONS: readonly string[] = [
 ];
 
 const GIT_QUESTIONS: ReadonlySet<string> = new Set([
+  'check-ignore',
   'ls-files',
   'diff',
   'rev-parse',
@@ -285,6 +286,58 @@ export function listWorktreeFiles(root: string): string[] | null {
   ]);
   if (listed === null) return null;
   return [...new Set(splitZ(listed))].sort();
+}
+
+const MAX_IGNORE_QUESTION_CHARS = 20_000;
+const MAX_IGNORE_QUESTION_PATHS = 1_000;
+
+/**
+ * Which of these paths the repository's ignore rules leave out, whether or
+ * not they exist. Empty where git cannot answer (no git, not a repository):
+ * then nothing is known to be ignored. The paths go after `--`, so one that
+ * begins with a hyphen is still a path, and in calls small enough for a
+ * command line. git prints one path to a line and quotes a path with
+ * unusual characters, so only a line that is exactly a path that was asked
+ * about counts: a caller with such paths learns nothing about them.
+ */
+export function ignoredPaths(
+  root: string,
+  paths: readonly string[]
+): Set<string> {
+  const ignored = new Set<string>();
+  const asked = new Set(paths);
+  let batch: string[] = [];
+  let chars = 0;
+  const ask = (): void => {
+    if (batch.length === 0) return;
+    const args = ['check-ignore', '--', ...batch];
+    const runner = commandRunner();
+    // git exits 1 when none of the paths is ignored, which is an answer, so
+    // what it printed is read whatever its exit code.
+    const out =
+      runner === undefined
+        ? (runGit(root, args)?.out ?? null)
+        : gitOnRunner(runner, args);
+    for (const line of (out ?? '').split('\n')) {
+      const file = line.trimEnd();
+      if (asked.has(file)) ignored.add(file);
+    }
+    batch = [];
+    chars = 0;
+  };
+  for (const file of paths) {
+    if (/[\0\r\n]/.test(file)) continue;
+    batch.push(file);
+    chars += file.length + 1;
+    if (
+      chars >= MAX_IGNORE_QUESTION_CHARS ||
+      batch.length >= MAX_IGNORE_QUESTION_PATHS
+    ) {
+      ask();
+    }
+  }
+  ask();
+  return ignored;
 }
 
 export function changedWorktreeFiles(root: string): string[] | null {

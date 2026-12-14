@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie pr-sync run is in its sync phase: merging the
 
 Bring the branch up to date with its base, by a merge, and resolve what conflicts. A conflict means two people changed the same lines for two reasons; the resolution has to keep both reasons. lilcaddie reads git to see that the base is in and nothing is unresolved, and runs the tests itself.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

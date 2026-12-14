@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie incident run is in its fix phase: making the 
 
 Remove the cause, and nothing else. A fix made after an incident is read by people who want to know exactly what changed and why, and is the change most likely to be reverted in a hurry. Keep it small enough to read in one sitting, and let the tests written before it say that it works.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

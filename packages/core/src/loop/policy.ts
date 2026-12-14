@@ -50,6 +50,8 @@ export interface GateDecisionInput {
   readonly unjudged?: boolean | undefined;
   readonly repeats?: number | undefined;
   readonly pendingApprovals: number;
+  /** The ids of the waivers an agent recorded in this run that no person has confirmed or refused. */
+  readonly unconfirmedWaivers?: readonly string[] | undefined;
   readonly tokens?: number | undefined;
   readonly attempt: number;
   /** Gate evaluations since the run started or was last approved, this one included. */
@@ -66,6 +68,14 @@ function times(count: number): string {
 
 export function decideAfterGates(input: GateDecisionInput): GateDecision {
   const {allPass, pendingApprovals, attempt, iteration, policy} = input;
+  const unconfirmed = input.unconfirmedWaivers ?? [];
+  if (allPass && pendingApprovals === 0 && unconfirmed.length > 0) {
+    return {
+      action: 'escalate',
+      rule: 'waivers.unconfirmed',
+      reason: `Gates pass, but ${unconfirmed.length} waiver(s) an agent recorded wait for a person: ${unconfirmed.join(', ')}. Confirm or refuse each with \`lilcaddie waiver confirm <id>\` or \`lilcaddie waiver refuse <id>\`, then approve the run.`,
+    };
+  }
   if (allPass && pendingApprovals === 0) {
     return input.hasNextPhase
       ? {

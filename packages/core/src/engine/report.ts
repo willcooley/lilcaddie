@@ -311,9 +311,18 @@ export function insightsReport(
       );
     }
   }
-  if (queue.proposed > 0) {
+  const fromIssues = work.filter(
+    item => item.status === 'proposed' && item.external !== null
+  ).length;
+  const byAgents = queue.proposed - fromIssues;
+  if (byAgents > 0) {
     worthALook.push(
-      `${plural(queue.proposed, 'piece')} of work an agent proposed ${queue.proposed === 1 ? 'waits' : 'wait'} for you to accept: \`lilcaddie work list\`.`
+      `${plural(byAgents, 'piece')} of work an agent proposed ${byAgents === 1 ? 'waits' : 'wait'} for you to accept: \`lilcaddie work list\`.`
+    );
+  }
+  if (fromIssues > 0) {
+    worthALook.push(
+      `${plural(fromIssues, 'piece')} of work taken in from issues ${fromIssues === 1 ? 'waits' : 'wait'} for you to accept: \`lilcaddie work list\`.`
     );
   }
   const uncounted = [...byHarness.values()].filter(

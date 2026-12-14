@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie incident run is in its hypotheses phase: writ
 
 Do not fall for the first explanation. Write several, make each say what would be seen if it were true and the others false, and run the test that tells them apart. The explanation that survives a test which could have killed it is worth far more than the one that merely fits.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

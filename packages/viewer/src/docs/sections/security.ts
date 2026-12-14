@@ -242,7 +242,7 @@ export const SECURITY: DocSection = {
         [
           'lilcaddie ledger verify                          # the chain is intact; prints the head',
           'lilcaddie ledger verify --expect-head 9f2c…e41a  # and still holds the head you kept',
-          'lilcaddie conformance                            # nine numbered checks',
+          'lilcaddie conformance                            # ten numbered checks',
         ].join('\n')
       ),
       table(
@@ -276,7 +276,8 @@ export const SECURITY: DocSection = {
         [
           '`C09`',
           'Every human-only action since an approver was enrolled is validly signed',
-        ]
+        ],
+        ['`C10`', 'Every piece of work has the source its ledger event gave it']
       ),
       note(
         'The chain shows the events agree with each other. It cannot show they are the events you had last week: someone who can write the file can rebuild the whole chain. Keep a head hash somewhere the store’s writers cannot reach (a commit message, a ticket, a report in git) and check it with `--expect-head`.'

@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie feature run is in its final audit phase: havi
 
 Have the finished work audited, criterion by criterion, by a session that did not build it, from instructions lilcaddie writes, and bring the design up to what was built. This is the last check before a human is asked to approve.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie testing run is in its survey phase: choosing 
 
 Decide which tests this run improves, and write down what is there now: how many tests at each level, how long they take, and what is already known to be wrong. Everything later is measured against this page, so it holds counts, not impressions.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

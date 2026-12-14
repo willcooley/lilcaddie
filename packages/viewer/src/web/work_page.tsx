@@ -18,7 +18,13 @@ import {
   Section,
   StandingMark,
 } from './kit.js';
-import {runTitle, statusWords, whenWords} from './plain.js';
+import {
+  issueWords,
+  queueWords,
+  runTitle,
+  statusWords,
+  whenWords,
+} from './plain.js';
 import {Badge, ButtonLink, cx, type BadgeVariant} from './ui/index.js';
 import {STANDING_ICON, STANDING_TONE, standingOf} from './workflows.js';
 
@@ -217,13 +223,6 @@ const QUEUE_ORDER: readonly QueueState[] = [
   'waiting',
 ];
 
-const QUEUE_WORDS: Readonly<Record<QueueState, string>> = {
-  proposed: 'Proposed by an agent',
-  ready: 'Ready to take',
-  claimed: 'Taken',
-  waiting: 'Waiting on other work',
-};
-
 const QUEUE_COLOR: Readonly<Record<QueueState, BadgeVariant>> = {
   proposed: 'warning',
   ready: 'success',
@@ -260,13 +259,19 @@ function QueueItem({
   readonly item: QueueItemView;
   readonly now: string;
 }): ReactElement {
+  const issue = issueWords(item.external);
   return (
     <li className={cx(CARD_FRAME, 'flex min-w-0 flex-col gap-3 p-4 sm:p-5')}>
       <span className="flex max-w-full flex-wrap items-center gap-2">
         <Badge variant={QUEUE_COLOR[item.state]}>
-          {QUEUE_WORDS[item.state]}
+          {queueWords(item.state, item.external)}
         </Badge>
         {item.loop !== null && <Badge>{kindWords(item.loop)}</Badge>}
+        {issue !== null && (
+          <Badge className="h-auto max-w-full shrink justify-start rounded-xl text-left break-all whitespace-normal">
+            {issue}
+          </Badge>
+        )}
       </span>
       <p className="max-w-3xl text-md font-medium break-words text-foreground">
         {item.goal}
@@ -300,7 +305,7 @@ function Queue({
       <p className="max-w-3xl text-sm text-secondary-foreground">
         Work filed for later, oldest first within each kind.
         {proposed > 0 &&
-          ` ${proposed} ${proposed === 1 ? 'piece was' : 'pieces were'} filed by an agent and cannot be taken until you accept ${proposed === 1 ? 'it' : 'them'}: a goal is what the next session is told to do.`}
+          ` ${proposed} ${proposed === 1 ? 'piece was' : 'pieces were'} proposed and cannot be taken until you accept ${proposed === 1 ? 'it' : 'them'}: a goal is what the next session is told to do.`}
       </p>
       <ul className="flex min-w-0 flex-col gap-4">
         {ordered.map(item => (

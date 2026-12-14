@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie incident run is in its evidence phase: collec
 
 Gather what is true before deciding what it means. Two questions find most causes: what changed just before it began, and what differs between a case that works and one that fails. Each fact is written with its source, so that a later phase can tell what was seen from what was assumed.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

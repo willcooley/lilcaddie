@@ -1,0 +1,295 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "agent-instructions",
+  "description": "Design and write the instructions coding agents work from in this project: survey the project, research the official sources for the versions it uses, decide the rules and strategy trees, write the instruction files and conventions, audit them, and hand them to a person. Every phase leaves a document in docs/agent-instructions/<slug>/. Existing source code is never changed.",
+  "budget": {
+    "maxIterations": 60
+  },
+  "phases": [
+    {
+      "id": "survey",
+      "title": "Survey",
+      "skill": "lilcaddie-agent-instructions-survey",
+      "instructions": "Establish what this project is, from the project itself. Choose a slug and set it as the `slug` output first: every document of this run lives in docs/agent-instructions/<slug>/. Read the manifests and lockfiles for the exact language, runtime and framework versions; establish the design paradigm, the system design, the worktree and branch workflow, and the agent instructions already here. Write survey.md there. Set `mode` to `new` if the project has no agent instructions yet, `refine` if it has. Change nothing outside that folder.",
+      "allow": ["docs/agent-instructions/**"],
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for this run, e.g. baseline-2026. It names the run's folder."
+        },
+        "mode": {
+          "enum": ["new", "refine"],
+          "description": "new if the project has no agent instructions yet, refine if it has."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "agent-instructions",
+            "doc": "survey",
+            "sections": [
+              "Languages and runtimes",
+              "Frameworks and libraries",
+              "Design paradigm",
+              "System design",
+              "Worktree and workflow",
+              "Existing agent instructions",
+              "Not established"
+            ],
+            "ids": "F",
+            "minIds": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Research",
+      "skill": "lilcaddie-agent-instructions-research",
+      "instructions": "Look outside the repository, for the exact versions survey.md found: the official documentation of each language and framework, the official MCP servers of the providers this project uses, current best practice, and the OWASP guidance that applies to this kind of system. Write research.md, numbering each finding SRC-1, SRC-2, ... with the page it comes from. Record what you searched and found with evidence_add, kind `research`. Change nothing outside the run's folder.",
+      "allow": ["docs/agent-instructions/**"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "agent-instructions",
+            "doc": "research",
+            "sections": [
+              "Languages and runtimes",
+              "Frameworks and libraries",
+              "Official MCP servers",
+              "Security",
+              "Best practices",
+              "Sources"
+            ],
+            "ids": "SRC",
+            "minIds": 5,
+            "links": 8,
+            "mentions": ["OWASP"]
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "research"
+        }
+      ]
+    },
+    {
+      "id": "design",
+      "title": "Design",
+      "skill": "lilcaddie-agent-instructions-design",
+      "instructions": "Decide the rules before writing any instruction file. Write design.md: each rule numbered R-1, R-2, ..., one sentence, naming the SRC or F item it rests on. Cover: a framework or language feature before custom code, defensive programming, one source of truth per fact, naming, where files go, the worktree and branch workflow, which MCP servers to use, and security. Draw the decision and strategy trees an agent follows. List every file the next phase will write. Change nothing outside the run's folder. Then show the person the rules and end your turn: only a human approves the design.",
+      "allow": ["docs/agent-instructions/**"],
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "agent-instructions",
+            "doc": "design",
+            "sections": [
+              "Rules",
+              "Framework first",
+              "Defensive programming",
+              "Naming and layout",
+              "Worktree and workflow",
+              "MCP servers",
+              "Security",
+              "Decision trees",
+              "Files to write",
+              "Open questions"
+            ],
+            "ids": "R",
+            "minIds": 10,
+            "forbid": ["NEEDS CLARIFICATION"]
+          }
+        },
+        {
+          "type": "approval"
+        }
+      ]
+    },
+    {
+      "id": "write",
+      "title": "Write",
+      "skill": "lilcaddie-agent-instructions-write",
+      "instructions": "Write what design.md decided, and nothing it did not. Write or refine the instruction files it lists (AGENTS.md first), and in the run's folder write conventions.md, holding every R item as a rule an agent can follow, and decision-trees.md. Put scaffolding as templates under the run's folder. Change no source file: only AGENTS.md, CLAUDE.md, GEMINI.md, .github/copilot-instructions.md, .editorconfig and docs/** may change. Never change design.md, research.md, survey.md or audit.md: they are protected here. If audit.md exists, the audit sent the work back: fix each finding in it first, and answer every A item by its id in rework.md. Format what you wrote with the project's formatter if it has one, then run `__VERIFY_COMMAND__`. Set `summary` to one sentence saying what was written.",
+      "allow": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "GEMINI.md",
+        ".github/copilot-instructions.md",
+        ".editorconfig",
+        "docs/**"
+      ],
+      "protect": [
+        "docs/agent-instructions/*/design.md",
+        "docs/agent-instructions/*/research.md",
+        "docs/agent-instructions/*/survey.md",
+        "docs/agent-instructions/*/audit.md"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what was written."
+        }
+      },
+      "gates": [
+        {
+          "type": "file",
+          "path": "AGENTS.md"
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "agent-instructions",
+            "doc": "decision-trees",
+            "sections": [
+              "Before writing code",
+              "Framework or custom",
+              "Worktree"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "id": "trace:R:design>conventions",
+          "options": {
+            "area": "agent-instructions",
+            "from": "design",
+            "ids": "R",
+            "in": ["conventions"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "id": "trace:A:audit>rework",
+          "options": {
+            "area": "agent-instructions",
+            "from": "audit",
+            "ids": "A",
+            "in": ["rework"],
+            "allowNone": true,
+            "optionalSource": true,
+            "onlyIf": {
+              "key": "audit_verdict",
+              "equals": "changes"
+            }
+          }
+        },
+        {
+          "type": "command",
+          "run": "__VERIFY_COMMAND__",
+          "timeoutMs": 1200000
+        }
+      ]
+    },
+    {
+      "id": "audit",
+      "title": "Audit",
+      "skill": "lilcaddie-agent-instructions-audit",
+      "instructions": "Check what was written against design.md and research.md, changing none of it. For each R item: is it in the instruction files as written, does it trace to a source, and does it contradict another rule? Check the OWASP items from research.md are covered, and that no rule prefers custom code where the framework has a feature. Write audit.md, with each problem as a finding numbered A-1, A-2, ..., and record the audit with evidence_add, kind `audit`, on every visit. Set `audit_verdict` to `pass` only if no Critical or Important finding is open; `changes` sends the work back to be rewritten.",
+      "allow": ["docs/agent-instructions/**"],
+      "protect": [
+        "docs/agent-instructions/*/conventions.md",
+        "docs/agent-instructions/*/decision-trees.md",
+        "docs/agent-instructions/*/design.md",
+        "docs/agent-instructions/*/research.md",
+        "docs/agent-instructions/*/survey.md"
+      ],
+      "outputs": {
+        "audit_verdict": {
+          "enum": ["pass", "changes"],
+          "description": "pass only if no Critical or Important finding is open."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "agent-instructions",
+            "doc": "audit",
+            "sections": [
+              "Traceability",
+              "OWASP coverage",
+              "Contradictions",
+              "Framework first",
+              "Findings",
+              "Verdict"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "id": "trace:R:design>audit",
+          "options": {
+            "area": "agent-instructions",
+            "from": "design",
+            "ids": "R",
+            "in": ["audit"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "agent-instructions",
+            "doc": "audit",
+            "sections": [],
+            "ids": "A",
+            "minIds": 1,
+            "onlyIf": {
+              "key": "audit_verdict",
+              "equals": "changes"
+            }
+          },
+          "id": "findings-numbered"
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "audit_verdict",
+            "equals": "pass"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "audit"
+        }
+      ],
+      "onFail": {
+        "retry": 0,
+        "then": {
+          "goto": "write"
+        }
+      }
+    },
+    {
+      "id": "approve",
+      "title": "Approve",
+      "skill": "lilcaddie-agent-instructions-approve",
+      "instructions": "The instructions are written and audited. Show the person each file that was written or changed, the rules you are least sure of and why, and anything survey.md lists as not established. Change no file. End your turn: only a human approves, because every later session will work from these.",
+      "protect": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "GEMINI.md",
+        ".github/copilot-instructions.md",
+        ".editorconfig",
+        "docs/agent-instructions/**"
+      ],
+      "gates": [
+        {
+          "type": "approval"
+        }
+      ]
+    }
+  ]
+}

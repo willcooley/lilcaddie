@@ -119,13 +119,13 @@ harness
 
 The tools are workflow-shaped, not CRUD: `loop_status`, `loop_route`,
 `loop_start`, `gate_check`, `loop_advance`, `evidence_add`, `evidence_observe`, `output_set`,
-`decision_record`, `memory_write`, `memory_recall`, `memory_retire_request`, `artifact_render`,
+`decision_record`, `waiver_record`, `waiver_list`, `memory_write`, `memory_recall`, `memory_retire_request`, `artifact_render`,
 `instructions_issue`, `ledger_query`, and the code map's `map_search`, `map_file`, `map_refs`,
 `map_affected` and `map_refresh`, and `app_context`, which says what the
 application is. `instructions_issue` writes a reviewer's instructions from the
 specification and the change alone, so the session that built the work cannot
 word its own review; it answers with the file's path and fingerprint, not the
-text, which can be longer than a tool's answer. `agent_send` sends a message to another agent, under the session's own
+text, which can be longer than a tool's answer. `evidence_add` takes an optional `method`, `separate` or `author`, saying whether a session that did not write the work made the evidence; a review that states one is answered with what the run's checks let through, its waivers used and the caveats on its evidence. `agent_send` sends a message to another agent, under the session's own
 name and never one the agent picks, through the
 hub; it opens no engine, so it works while a definition is broken, and it is
 offered only when the server is given a way to send. The map tools and `app_context` refresh the map before they

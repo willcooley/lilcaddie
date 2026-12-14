@@ -1,7 +1,7 @@
 {
   "name": "lilcaddie",
-  "version": "0.1.5",
-  "description": "lilcaddie command line: start and inspect loops, and the human-only commands that approve, reject and abort them.",
+  "version": "0.1.6",
+  "description": "Control plane for AI coding agents. The lilcaddie command line starts and inspects agent loops, and holds the human-only commands that approve, reject and abort them.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -9,10 +9,21 @@
     "url": "git+https://github.com/willcooley/lilcaddie.git",
     "directory": "apps/cli"
   },
-  "homepage": "https://github.com/willcooley/lilcaddie#readme",
+  "homepage": "https://willcooley.github.io/lilcaddie/",
   "bugs": {
     "url": "https://github.com/willcooley/lilcaddie/issues"
   },
+  "keywords": [
+    "ai-agents",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "opencode",
+    "gemini-cli",
+    "agent-loop",
+    "cli",
+    "mcp"
+  ],
   "bin": {
     "lilcaddie": "dist/lilcaddie.js",
     "lilcaddie-mcp": "dist/lilcaddie-mcp.js"

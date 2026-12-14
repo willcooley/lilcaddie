@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie pr-sync run is in its survey phase: reading a
 
 Write down everything that stands between this pull request and a merge: what reviewers asked, what conflicts with the base branch, and which checks fail. Nothing is changed yet. The list is what every later phase answers to, and lilcaddie reads the open review threads itself to see that none was left off.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

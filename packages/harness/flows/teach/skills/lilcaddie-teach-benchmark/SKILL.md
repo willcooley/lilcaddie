@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie teach run is in its benchmark phase: agreeing
 
 Write the benchmark: the instruction file being taught, and the tasks that show whether a model follows it well. Everything after this phase is measured against it, so a benchmark that does not look like the real work teaches the wrong thing. A person approves it before any model is run.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

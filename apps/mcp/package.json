@@ -1,6 +1,6 @@
 {
   "name": "@lilcaddie/mcp",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "lilcaddie MCP server: loop state, gates, routing and memory exposed to any MCP-capable agent harness over stdio.",
   "type": "module",
   "license": "MIT",
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/willcooley/lilcaddie.git",
     "directory": "apps/mcp"
   },
-  "homepage": "https://github.com/willcooley/lilcaddie#readme",
+  "homepage": "https://willcooley.github.io/lilcaddie/",
   "bugs": {
     "url": "https://github.com/willcooley/lilcaddie/issues"
   },
