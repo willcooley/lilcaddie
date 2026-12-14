@@ -3093,7 +3093,9 @@ There is deliberately no tool for approving anything.
 
 MCP tools rely on the agent choosing to call them. Hooks make the harness
 call lilcaddie: the status is injected when a session starts, the agent is sent
-back if it tries to stop while gates fail, an edit to a protected file is
+back if it tries to stop while gates fail (neither for a session beside a run
+that may be another session's, which is told only that the run is there), an
+edit to a protected file is
 refused before it happens, and a command a gate wants observed is sent
 through `lilcaddie observe` instead of running where lilcaddie cannot see it.
 Each prompt is recorded, with how many tokens the session has used so far
