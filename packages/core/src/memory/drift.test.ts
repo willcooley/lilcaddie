@@ -757,13 +757,18 @@ describe('noteDrift, at size', () => {
         )
         .run();
     }
-    const started = performance.now();
+    // The time this process spent working, not the time on the clock: the
+    // suites run side by side, and a busy machine stretched the clock to 3.6 s
+    // with nothing slower in the code. It leaves out the one git question,
+    // which is a process of its own.
+    const started = process.cpuUsage();
 
     // Act
     const report = noteDrift(store.db, root);
 
     // Assert
-    const took = performance.now() - started;
+    const used = process.cpuUsage(started);
+    const took = (used.user + used.system) / 1_000;
     expect(report.checked).toBe(NOTES);
     expect(report.driftedTotal).toBe(NOTES);
     expect(report.drifted[0]?.gone).toEqual([
