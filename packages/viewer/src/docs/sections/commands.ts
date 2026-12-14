@@ -203,8 +203,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie evidence add <kind> <summary> [--data <text>]`',
-          'Records evidence for the current phase',
+          '`lilcaddie evidence add <kind> <summary> [--data <text>] [--method <separate|author>]`',
+          'Records evidence for the current phase; for a review, how it was made',
         ],
         [
           '`lilcaddie observe --kind <kind> [--cwd <dir>] [--timeout-ms <n>] -- <command>`',
@@ -285,6 +285,18 @@ export const COMMANDS: DocSection = {
         [
           '`lilcaddie guard [--hours <n>]`',
           'Says whether the guard on an agent’s actions refuses or only records (`"guard": {"mode": "monitor"}` in `.lilcaddie/config.json`), and lists what it would have refused in monitor mode, newest first: 24 hours unless told, 672 at most',
+        ],
+        [
+          '`lilcaddie waivers`',
+          'Lists the waivers, newest first: each one’s state, gate, what it covers, who recorded it, when and why. One in force that covered nothing the last time its gate was judged is marked',
+        ],
+        [
+          '`lilcaddie waive <gate> --scope <finding|file|path|everywhere> --reason <why>`',
+          '**Human only.** Records that findings of a gate may stand, in every run from now on: one finding (`--rule`, `--file`, `--line`), one file (`--file`), the files a pattern matches (`--path`), or everywhere. Only a gate that reports its findings one by one is affected',
+        ],
+        [
+          '`lilcaddie waiver <confirm|refuse|revoke> <id>`',
+          '**Human only.** Confirms a waiver an agent recorded, so that it counts in every run; refuses it, so that it covers nothing; or revokes one that is in force',
         ],
         [
           '`lilcaddie files`',
@@ -721,7 +733,10 @@ export const COMMANDS: DocSection = {
           'Lets the orchestrator choose the next loop (`dry_run` to preview)',
         ],
         ['`gate_check`', 'Evaluates the gates without moving the run'],
-        ['`evidence_add`', 'Records something observed'],
+        [
+          '`evidence_add`',
+          'Records something observed; for a review, how it was made',
+        ],
         [
           '`evidence_observe`',
           'Has lilcaddie run a command and record the result it saw itself',

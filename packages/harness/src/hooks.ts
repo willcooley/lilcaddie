@@ -6,6 +6,8 @@ import {
   codeMapBriefing,
   describeAppBrief,
   isOnboarding,
+  isQuickCheck,
+  runQuickChecks,
   describeFailure,
   describeReferences,
   describeStatus,
@@ -389,18 +391,25 @@ const CLEARS_ENVIRONMENT =
 
 /** The ways a shell command sets or clears a variable. Reading one (`$NAME`, `$env:NAME`) is none of them. */
 function changesVariable(line: string, name: string): boolean {
+  // Every name given here is a constant of the code (`ENV.agent`, `AGENT_ENV_MARKERS`), never text from a command.
   const forms = [
     // NAME=… as a prefix, or after export, declare or env: case matters in these shells.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(String.raw`(?:^|[\s;(\x60'"])${name}=`),
     // cmd's set NAME=…, and PowerShell's $env:NAME = …: names are not case-sensitive there.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(String.raw`\bset\s+["']?${name}=`, 'i'),
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(String.raw`\$env:${name}\s*=(?!=)`, 'i'),
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(
       String.raw`\b(?:Remove-Item|ri|rm|del|erase|Set-Item|si|New-Item|ni|Clear-Item|cli|Rename-Item|rni)\s+(?:-\w+\s+)*["']?env:\\?${name}\b`,
       'i'
     ),
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(String.raw`SetEnvironmentVariable\(\s*["']${name}["']`, 'i'),
     // unset NAME, env -u NAME, env --unset=NAME.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(
       String.raw`(?:\bunset\s+(?:-[a-z]+\s+)*|\s-u\s*|--unset[=\s])${name}\b`
     ),
@@ -917,11 +926,107 @@ function failureText(payload: Payload): string {
   return 'The harness reported that this tool call failed.';
 }
 
+/** The activity a hook records when a quick check found something in the files a tool call changed. */
+const QUICK_CHECK_ACTIVITY = 'gate:quick-check';
+const MAX_QUICK_CHECK_CHARS = 4_000;
+const QUICK_CHECK_HEADER =
+  'lilcaddie: quick checks ran on what you just changed. Nothing was refused and no attempt was used; the phase’s gates are judged in full when you stop or advance.';
+
+/**
+ * What the current phase's quick checks say about the files a tool call changed; null when there is nothing to
+ * say. It judges no gate on the record and moves no run. A failure of its own says nothing to the agent and is
+ * recorded, so that checks which have stopped running can be seen.
+ */
+function quickChecks(
+  harness: HarnessId,
+  payload: Payload,
+  cwd: string,
+  calledFrom: string,
+  options: HookOptions
+): string | null {
+  if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
+    return null;
+  }
+  let changed: readonly string[] = [];
+  try {
+    changed = targetPaths(payload.tool_input, findProjectRoot(cwd), calledFrom);
+    if (changed.length === 0) return null;
+    const session = openProject(cwd, {
+      actor: `hook:${harness}`,
+      gates: options.gates,
+      requireTrust: options.requireTrust,
+    });
+    let report: ReturnType<typeof runQuickChecks>;
+    try {
+      const view = session.engine.status();
+      if (view.run?.status !== 'active' || view.phase === null) return null;
+      if (!view.phase.gates.some(isQuickCheck)) return null;
+      report = runQuickChecks(session.project.root, view.phase.gates, changed, {
+        waivers: session.engine.waiversInForce(view.run.id),
+      });
+    } finally {
+      session.close();
+    }
+    const {findings, leftOut} = report;
+    if (findings.length === 0 && leftOut === 0) return null;
+    for (const finding of findings) {
+      logActivity(
+        cwd,
+        {
+          source: 'harness',
+          name: QUICK_CHECK_ACTIVITY,
+          args: {
+            gate: finding.gate,
+            files: finding.files,
+            found: finding.message,
+          },
+          ok: false,
+          errorMessage: firstLine(finding.message, MAX_ERROR_CHARS),
+          durationMs: 0,
+        },
+        `harness:${harness}`
+      );
+    }
+    return truncate(
+      [
+        QUICK_CHECK_HEADER,
+        ...findings.map(finding => `[${finding.gate}] ${finding.message}`),
+        ...(leftOut === 0
+          ? []
+          : [`${leftOut} more changed file(s) were not checked.`]),
+      ].join('\n\n'),
+      MAX_QUICK_CHECK_CHARS
+    );
+  } catch (error) {
+    // A quick check is a courtesy: the tool call's reply goes out without it.
+    if (changed.length > 0) {
+      logActivity(
+        cwd,
+        {
+          source: 'harness',
+          name: QUICK_CHECK_ACTIVITY,
+          args: {files: changed},
+          ok: false,
+          errorMessage: firstLine(
+            `Quick checks could not run: ${errorChain(error)}`,
+            MAX_ERROR_CHARS
+          ),
+          durationMs: 0,
+        },
+        `harness:${harness}`
+      );
+    }
+    return null;
+  }
+}
+
 function postTool(
   harness: HarnessId,
   payload: Payload,
   cwd: string,
-  failed: boolean
+  failed: boolean,
+  calledFrom: string,
+  options: HookOptions
 ): HookReply {
   if (payload.tool_name === undefined || payload.tool_name === '') {
     return {output: null, note: 'lilcaddie: the payload named no tool.'};
@@ -968,7 +1073,10 @@ function postTool(
   const messages = failed
     ? null
     : newMessages(harness, 'post-tool', payload, cwd);
-  const context = [touched, messages].filter(part => part !== null);
+  const quick = failed
+    ? null
+    : quickChecks(harness, payload, cwd, calledFrom, options);
+  const context = [touched, quick, messages].filter(part => part !== null);
   return {
     ...(context.length === 0
       ? NOTHING
@@ -1177,7 +1285,14 @@ export async function handleHook(
   const cwd = projectDirectory(calledFrom, options.sessionRoot);
   try {
     if (event === 'post-tool' || event === 'post-tool-failure') {
-      return postTool(harness, payload, cwd, event === 'post-tool-failure');
+      return postTool(
+        harness,
+        payload,
+        cwd,
+        event === 'post-tool-failure',
+        calledFrom,
+        options
+      );
     }
     if (event === 'prompt') {
       return await prompt(

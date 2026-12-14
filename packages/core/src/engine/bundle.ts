@@ -31,6 +31,9 @@ export const HUMAN_EVENT_KINDS: readonly EventKind[] = [
   'decision.rejected',
   'invariant.break-glass',
   'run.repinned',
+  'waiver.confirmed',
+  'waiver.refused',
+  'waiver.revoked',
 ];
 
 const bundledEventSchema = z.strictObject({

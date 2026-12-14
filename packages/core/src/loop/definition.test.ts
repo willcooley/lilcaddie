@@ -491,3 +491,52 @@ describe('checkOutput', () => {
     expect(checkOutput(specs['done']!, undefined)).toMatch(/must be a boolean/);
   });
 });
+
+describe('a gate marked as a quick check', () => {
+  const marked = (gate: Record<string, unknown>) => ({
+    name: 'x',
+    phases: [{id: 'build', gates: [{id: 'marked', quick: true, ...gate}]}],
+  });
+
+  it('is accepted on a grep gate that wants its pattern absent', () => {
+    // Arrange
+    const input = marked({
+      type: 'grep',
+      path: 'src/**',
+      pattern: 'TODO',
+      absent: true,
+    });
+
+    // Act
+    const loop = parseLoop(input, 'test.json');
+
+    // Assert
+    expect(loop.phases[0]!.gates[0]).toMatchObject({id: 'marked', quick: true});
+  });
+
+  it('is refused on a grep gate that wants its pattern present, naming the gate', () => {
+    // Arrange
+    const input = marked({type: 'grep', path: 'src/**', pattern: 'TODO'});
+
+    // Act
+    const message = rejection(input);
+
+    // Assert
+    expect(message).toContain(
+      'gate "marked" of phase "build" is marked quick, but only a grep gate with "absent": true can be judged from a list of files.'
+    );
+  });
+
+  it('is refused on a command gate, naming the gate', () => {
+    // Arrange
+    const input = marked({type: 'command', run: 'npm test'});
+
+    // Act
+    const message = rejection(input);
+
+    // Assert
+    expect(message).toContain(
+      'gate "marked" of phase "build" is marked quick, but only a grep gate with "absent": true can be judged from a list of files.'
+    );
+  });
+});

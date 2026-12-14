@@ -69,6 +69,7 @@ import {
 } from './invariants.js';
 import {proposeLearnings} from './learning.js';
 import {issuedThisVisit} from './instructions.js';
+import {earlierFindings} from './review_findings.js';
 import {freshnessFingerprint, withoutWritten, writtenPaths} from './observe.js';
 import {
   endRun,
@@ -80,6 +81,7 @@ import {
 } from './runs.js';
 import {renderPhaseArtifacts} from './run_artifacts.js';
 import {runAnchorBefore, signatureProblem} from './signing.js';
+import {unconfirmedWaivers, waiversInForce} from './waivers.js';
 
 interface Judgement {
   readonly results: readonly GateResult[];
@@ -358,6 +360,7 @@ async function advanceRun(
     repeats:
       signature === null ? 0 : 1 + earlierRepeats(ctx, run, phase, signature),
     pendingApprovals: pendingDecisions(ctx, run.id).length,
+    unconfirmedWaivers: unconfirmedWaivers(ctx.store.db, run.id),
     tokens:
       ctx.policy.maxTokens > 0 && !allPass
         ? tokensUsed(
@@ -511,6 +514,8 @@ function evidenceIsRecorded(
     readonly command: string | null;
     readonly exitCode: number | null;
     readonly fingerprint: string | null;
+    readonly weak: string | null;
+    readonly method: string | null;
     readonly eventSeq: number;
   }
 ): boolean {
@@ -524,7 +529,12 @@ function evidenceIsRecorded(
   }
   const source = event.payload['source'] ?? 'reported';
   if (source !== row.source) return false;
-  if (row.source !== 'observed') return true;
+  if (row.source !== 'observed') {
+    return (
+      (event.payload['method'] ?? null) === row.method &&
+      (event.payload['weak'] ?? null) === row.weak
+    );
+  }
   return (
     event.payload['command'] === row.command &&
     event.payload['exitCode'] === row.exitCode &&
@@ -613,6 +623,7 @@ export function gateContext(
   return {
     root,
     phase,
+    waivers: waiversInForce(db, run.id),
     exec: (command, options) => execCommand(root, command, options),
     evidence: (kind, scope) =>
       db
@@ -623,6 +634,7 @@ export function gateContext(
           exitCode: evidence.exitCode,
           fingerprint: evidence.fingerprint,
           weak: evidence.weak,
+          method: evidence.method,
           eventSeq: evidence.eventSeq,
         })
         .from(evidence)
@@ -643,6 +655,7 @@ export function gateContext(
           exitCode: row.exitCode,
           fingerprint: row.fingerprint,
           weak: row.weak,
+          method: row.method,
         })),
     outputs: () => outputsFor(ctx, run.id),
     approvals: () => judgedApprovals(ctx, run, phase, entry.seq).counted,
@@ -668,10 +681,32 @@ export function gateContext(
     },
     memories: prefix => keyedMemories(db, prefix, run.id),
     instructions: () => issuedThisVisit(ctx, run, phase),
+    earlierFindings: () => earlierFindings(db, run.id, phase.id),
     wrote: file => {
       written?.add(toPosix(path.relative(root, path.resolve(root, file))));
     },
   };
+}
+
+/**
+ * A gate's evidence as its row keeps it. Evidence too long to keep whole is
+ * cut, and what is left is no longer JSON. The list of waivers and a review's
+ * residue read the waivers a gate used from this row, so where the evidence
+ * names them, those and their count are kept in place of the cut text.
+ */
+function storedEvidence(evidence: GateResult['evidence']): string {
+  const whole = canonicalJson(evidence);
+  if (whole.length <= MAX_GATE_EVIDENCE_CHARS) return whole;
+  const used = evidence['waivers'];
+  if (Array.isArray(used)) {
+    const short = canonicalJson({
+      cut: true,
+      waivedCount: evidence['waivedCount'] ?? used.length,
+      waivers: used,
+    });
+    if (short.length <= MAX_GATE_EVIDENCE_CHARS) return short;
+  }
+  return truncate(whole, MAX_GATE_EVIDENCE_CHARS);
 }
 
 export function recordGateResults(
@@ -695,6 +730,8 @@ export function recordGateResults(
         pass: r.pass,
         evaluated: r.evaluated,
         enforced: r.enforced,
+        // What a gate kept of a review document: a later visit is held to it, so it is in the ledger.
+        ...(r.review === undefined ? {} : {review: r.review}),
       })),
     },
     run.id
@@ -710,10 +747,7 @@ export function recordGateResults(
         evaluated: result.evaluated,
         enforced: result.enforced,
         message: truncate(result.message, MAX_MESSAGE_CHARS),
-        evidence: truncate(
-          canonicalJson(result.evidence),
-          MAX_GATE_EVIDENCE_CHARS
-        ),
+        evidence: storedEvidence(result.evidence),
         eventSeq: event.seq,
         createdAt: event.createdAt,
       })

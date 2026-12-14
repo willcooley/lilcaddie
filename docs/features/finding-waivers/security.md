@@ -1,0 +1,51 @@
+# Finding waivers — security review
+
+## Threat model
+
+The change lets a recorded waiver make a failing gate pass. That is a way round a check, so the question throughout is who can make one count, and how far.
+
+Inputs it reads, and who controls each:
+
+- The input of the `waiver_record` tool: gate, scope, rule, file, line, the line's text and a reason. An agent controls all of it. The engine parses it again with `waiverInputSchema`; each field is at most 500 characters, and the reason is at least 20 and has secrets taken out before it is stored.
+- The arguments of `lilcaddie waive` and `lilcaddie waiver confirm|refuse|revoke`. A person at a terminal controls them. The commands are refused inside an agent process, and the engine refuses an agent actor again.
+- A gate's findings. For a grep gate they are lines of files in the repository, which the agent writes. For a custom gate they are what the gate's own program returns; the loop file that names that program is trusted only after the owner types `trust`.
+- The `waivers` table, written only through the engine, each row with a ledger event in the same transaction.
+
+What an attacker (a misbehaving agent, or text an agent was fed) would want: to waive its way past a gate without a person knowing, to waive widely, or to have a waiver outlive the run. Against each: an agent's waiver is of one finding or one file only, for a gate of the current phase of its own live run, counts in that run only, and holds the run at the first phase whose gates pass until a person confirms or refuses it; a refused waiver covers nothing, so the gate fails again. An agent may record 20 in a run. Path-wide and everywhere waivers, and any waiver that counts in other runs, are a person's.
+
+Trust boundary crossed: agent to control plane, through one new tool that writes. What it writes cannot complete a run without a person.
+
+## OWASP Top 10
+
+| Category                                  | Applies? | What I checked                                                                                                                                                                                                                                                                           | Result                                                                                                         |
+| ----------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| A01 Broken Access Control                 | yes      | Who may record, confirm, refuse and revoke: `recordWaiver` refuses a wide scope from an agent (`E_HUMAN_ONLY`), a gate that is not of the current phase, and a session with no live run; `recordHumanWaiver` and `settleWaiver` refuse an agent actor; the CLI commands are `humanOnly`. | Holds; tests cover each refusal and that nothing is kept. An agent's waiver holds its run for a person.        |
+| A02 Security Misconfiguration             | yes      | The default: with no waiver recorded every gate judges as before, and an agent's waiver is `awaiting`, never in force for another run.                                                                                                                                                   | Nothing is waived until someone records a waiver, and nothing an agent records counts outside its own run.     |
+| A03 Software Supply Chain Failures        | no       | The change adds no dependency; the `package.json` files and the lock file are untouched.                                                                                                                                                                                                 | Cannot arise.                                                                                                  |
+| A04 Cryptographic Failures                | yes      | Whether a secret can be stored through the reason: it passes through `withoutSecrets` before the event and the row are written. Ids come from `newId()`. No key or hash is made or compared by this change.                                                                              | A secret pasted into a reason is not kept.                                                                     |
+| A05 Injection                             | yes      | The tool's text reaches SQL only through Drizzle's bound values; a path waiver's pattern goes through `compileGlob`, which builds no expression from raw text; text an agent wrote is wrapped as untrusted in `lilcaddie waivers --json` and put on one line in tool replies.            | No query, shell, path or HTML is built from the input.                                                         |
+| A06 Insecure Design                       | yes      | Limits on what an agent can repeat or enlarge: 20 waivers a run, 500 characters a field, 2,000 findings a gate hands over (past that nothing is set aside), 200 waivers listed, 1,000 read for a judging.                                                                                | Each has a test, except the 1,000 read limit, which is a constant in the query.                                |
+| A07 Authentication Failures               | no       | No sign-in, session or identity is added. Who acted is the actor the engine already holds.                                                                                                                                                                                               | Cannot arise.                                                                                                  |
+| A08 Software or Data Integrity Failures   | yes      | Every change to a waiver is one transaction of a ledger event and the row; a person's confirm, refuse and revoke are written with `emitHuman` and are in `HUMAN_EVENT_KINDS`, so a bundle checks their signature.                                                                        | Holds. A person's `waiver.recorded` is not signature-checked in a bundle; a bundle carries no waivers (SEC-2). |
+| A09 Security Logging & Alerting Failures  | yes      | Each waiver has four event kinds on the ledger with who acted; a gate result that set findings aside names the waiver ids and up to 50 findings in its evidence; `lilcaddie waivers` marks the unused.                                                                                   | What was waived, by whom and for which gate result can be read afterwards.                                     |
+| A10 Mishandling of Exceptional Conditions | yes      | Failure paths: a refused input throws before the transaction, so nothing is half-written; a custom gate's findings that do not parse are left out and the gate's own verdict stands; an unknown id is `E_NOT_FOUND`, a wrong state `E_INVALID_INPUT`.                                    | A failure leaves the gate failing, never passing.                                                              |
+
+## Scans
+
+| Tool     | Command                                                                                            | Exit code | Findings                       |
+| -------- | -------------------------------------------------------------------------------------------------- | --------- | ------------------------------ |
+| semgrep  | `semgrep scan --config p/default --error --metrics=off .`                                          | 0         | none: 265 rules on 1,215 files |
+| trivy    | `trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress .` | 0         | none                           |
+| gitleaks | `gitleaks dir .`                                                                                   | 0         | none                           |
+
+## Findings
+
+| ID    | Severity | OWASP | CWE | Where                                     | Problem                                                                                                                                                                                             | Resolution                                                                                                                             |
+| ----- | -------- | ----- | --- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| SEC-1 | Medium   | A01   | 841 | `packages/core/src/loop/policy.ts:72`     | A run was held for an agent's unconfirmed waiver only at its final phase, so a person's refusal came after the gate had passed on the finding and changed nothing. Found by the code review as R-1. | Fixed in this change: the run is held at the first phase whose gates pass, and a refusal makes the gate fail again; two tests hold it. |
+| SEC-2 | Low      | A08   | 345 | `packages/core/src/engine/bundle.ts:36`   | A bundle does not check the signature of a `waiver.recorded` event a person wrote, because an agent writes that kind too. A bundle does not recreate waivers in the store that reads it.            | Open, accepted: nothing is granted by the event. The guide says so.                                                                    |
+| SEC-3 | Low      | A01   | 863 | `packages/core/src/engine/waivers.ts:439` | A waiver names its gate by id alone, so a person's waiver for a gate id counts for every loop that has a gate of that id.                                                                           | Open, accepted: only a person can record one that counts outside a run. The guide says so.                                             |
+
+## Verdict
+
+pass: no Critical or High finding is open, and Semgrep, Trivy and Gitleaks each exit 0.

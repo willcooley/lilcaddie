@@ -3,7 +3,7 @@ const {
   gatesFor,
   startCommand,
   adapt,
-  REPORT_TAIL,
+  REVIEWED_REPORT_TAIL,
   VARIABLES: SHARED_VARIABLES,
 } = require('./lib.cjs');
 const {SPECS, SINGLE_STAGE_REVIEW} = require('./feature-specs.cjs');
@@ -132,7 +132,7 @@ emit({
 | ----------- | ---------------------------- |
 | Code review | {{outputs.review_verdict}} |
 | Final audit | {{outputs.audit_verdict}}  |
-${REPORT_TAIL}`,
+${REVIEWED_REPORT_TAIL}`,
   commands: [
     [
       'security',

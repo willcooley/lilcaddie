@@ -69,8 +69,9 @@ approve or changes, and the reason in one sentence.
 14. Write one row per problem, with an id `R-1`, `R-2`, … If there are none, write "No findings" under the table.
 15. Give each a severity: `Critical` (wrong behaviour, data loss, a security hole, a criterion not met), `Important` (a real problem soon, changed behaviour with no test, or anything passes 5 to 10 found in code this work added), `Minor` (style or naming).
 16. Call `output_set` with key `review_verdict`: `approve` if no Critical and no Important finding exists, otherwise `changes`.
-17. Record the review: call `evidence_add` with kind `review` and one line saying what you read and the verdict. A record counts only for the visit it was made in. If a later phase sends the work back and it reaches this phase again, the code has changed: review it again from step 1, update `review.md`, and record again. You MUST NOT pass a second visit on the first visit's verdict.
-18. Call `loop_advance`.
+17. If this work was reviewed before and sent back, lilcaddie has kept the findings of those reviews, and `loop_status` lists them under "Earlier findings to answer". For each one, read the code as it is now and decide whether the problem is gone. Answer every one in `review.md`, under a heading `## Earlier findings` placed before "Findings", one line each: the id, then `closed` or `open`, then what closed it or why it is still open, for example `- R-1 closed — every field is quoted now (src/orders/export.ts:40)`. `closed` is a judgement that the problem is gone, and it is kept on the record of the run with the answer; lilcaddie does not check it. A finding is held to the severity it was first given: the verdict cannot be `approve` while an earlier Critical or Important finding is `open`. New findings take ids no earlier finding had. With the verdict `changes`, every finding is a row of the table under "Findings", id first and severity second: a finding written any other way is not kept, and the next review is not asked about it.
+18. Record the review: call `evidence_add` with kind `review` and one line saying what you read and the verdict. State how the review was made, with `method`: `author` when you, the session reviewing, also wrote any of the change, `separate` when you wrote none of it. A review marked `author` is the weaker kind: it carries a caveat in the report and wherever it is shown, and a loop may refuse it. The answer lists what the checks of this run let through: each waiver that set a finding aside, and each caveat on its evidence. Read that list only now, with your verdict on the record. If the list changes a finding, correct the review document and record the review again. A record counts only for the visit it was made in. If a later phase sends the work back and it reaches this phase again, the code has changed: review it again from step 1, update `review.md`, and record again. You MUST NOT pass a second visit on the first visit's verdict.
+19. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -92,6 +93,9 @@ approve or changes, and the reason in one sentence.
 - You MUST NOT review from a summary of the changes. Read the diff.
 - You MUST NOT write `met` for a criterion whose code you did not find and read.
 - You MUST NOT write "Not reviewed" under "Code quality" when every criterion is met: then the code quality stage is due.
+- You MUST NOT state `separate` for a review made by the session that wrote the change.
+- You MUST NOT give a new finding the id of an earlier one.
+- You MUST NOT answer an earlier finding `closed` without reading the code that closes it.
 - You MUST NOT declare this phase finished. Only `loop_advance` decides that.
 - You MUST NOT do the work of a later phase. Finish this one and advance.
 - You MUST NOT change the wording of a gate, a loop file, or anything under `.lilcaddie/`.
@@ -113,7 +117,9 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - Every acceptance criterion of `bug.md` has a line under "Spec compliance" saying `met`, and no other id of its kind is answered there. A criterion not met fails this phase, which is the intended outcome: the work goes back.
 - Once every criterion is met, "Code quality" does not begin with "Not reviewed".
 - The `review_verdict` output is `approve`. With `changes`, this phase does not pass: after it fails twice, the run is sent back to be changed, which is the intended outcome.
-- At least one evidence record of kind `review` was made during this visit to the phase.
+- At least one evidence record of kind `review` that states its `method` was made during this visit to the phase.
+- Every finding an earlier review of this work kept is answered `closed` or `open`, with an explanation, under "Earlier findings" in `review.md`; with the verdict `approve`, no earlier Critical or Important finding is answered `open`.
+- No two findings share an id, each has the severity Critical, Important or Minor, and there are at most 200; with the verdict `changes`, at least one is a row of the table under "Findings".
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

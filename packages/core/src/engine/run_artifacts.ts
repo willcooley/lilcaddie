@@ -10,7 +10,9 @@ import {
   decisions,
   events,
   evidence,
+  EVIDENCE_METHODS,
   type ArtifactRow,
+  type EvidenceMethod,
   type RunRow,
 } from '../store/schema.js';
 import {
@@ -23,6 +25,63 @@ import {
   type ArtifactCheck,
   type EngineContext,
 } from './context.js';
+import {REVIEW_KIND, madeBy} from './residue.js';
+import {findingEndings} from './review_findings.js';
+
+type ResidueOrder = 'before' | 'after';
+
+/** Whether a record came before or after the checks' residue was shown, where that was kept. */
+function orderOf(
+  method: EvidenceMethod | null,
+  afterResidue: boolean | null
+): ResidueOrder | null {
+  if (method === null || afterResidue === null) return null;
+  return afterResidue ? 'after' : 'before';
+}
+
+/** How a record was made and when, as a report prints it; empty when it did not say. */
+function madeOf(
+  method: EvidenceMethod | null,
+  afterResidue: boolean | null
+): string {
+  if (method === null) return '';
+  const order = orderOf(method, afterResidue);
+  return order === null
+    ? madeBy(method)
+    : `${madeBy(method)}, and recorded ${order} the checks’ residue was shown`;
+}
+
+interface Stated {
+  readonly method: EvidenceMethod | null;
+  readonly afterResidue: boolean | null;
+}
+
+const NOT_STATED: Stated = {method: null, afterResidue: null};
+
+/**
+ * How each piece of the run's evidence was made, as the ledger says, by the
+ * place of its event. A report tells a person whether a review was made by
+ * the session that wrote the work, so it takes that from the event and not
+ * from the row, which can be edited where the ledger cannot.
+ */
+function statedInLedger(ctx: EngineContext, run: RunRow): Map<number, Stated> {
+  const stated = new Map<number, Stated>();
+  const added = ctx.store.db
+    .select({seq: events.seq, payload: events.payload})
+    .from(events)
+    .where(and(eq(events.runId, run.id), eq(events.kind, 'evidence.added')))
+    .all();
+  for (const event of added) {
+    const payload = parsePayload(event.payload);
+    const after = payload['afterResidue'];
+    stated.set(event.seq, {
+      method:
+        EVIDENCE_METHODS.find(known => known === payload['method']) ?? null,
+      afterResidue: typeof after === 'boolean' ? after : null,
+    });
+  }
+  return stated;
+}
 
 export function renderRunArtifact(
   ctx: EngineContext,
@@ -200,6 +259,26 @@ export function artifactData(
   const loop = ctx.loops.get(run.loop);
   const usable = loop?.hash === run.loopHash ? loop : undefined;
   const tip = ledgerTip(db);
+  const recorded = db
+    .select({
+      id: evidence.id,
+      phase: evidence.phase,
+      kind: evidence.kind,
+      summary: evidence.summary,
+      source: evidence.source,
+      eventSeq: evidence.eventSeq,
+    })
+    .from(evidence)
+    .where(eq(evidence.runId, run.id))
+    .orderBy(asc(evidence.id))
+    .all();
+  const stated = statedInLedger(ctx, run);
+  const made = recorded.map(({eventSeq, ...row}) => ({
+    ...row,
+    ...(stated.get(eventSeq) ?? NOT_STATED),
+  }));
+  const reviewed =
+    made.findLast(row => row.kind === REVIEW_KIND)?.method ?? null;
   return {
     ledger: {seq: tip?.seq ?? 0, head: tip?.hash ?? null},
     run: {
@@ -253,18 +332,13 @@ export function artifactData(
       .where(eq(decisions.runId, run.id))
       .orderBy(asc(decisions.eventSeq))
       .all(),
-    evidence: db
-      .select({
-        id: evidence.id,
-        phase: evidence.phase,
-        kind: evidence.kind,
-        summary: evidence.summary,
-        source: evidence.source,
-      })
-      .from(evidence)
-      .where(eq(evidence.runId, run.id))
-      .orderBy(asc(evidence.id))
-      .all(),
+    evidence: made.map(({afterResidue, ...row}) => ({
+      ...row,
+      order: orderOf(row.method, afterResidue),
+      made: madeOf(row.method, afterResidue),
+    })),
+    review: {method: reviewed, author: reviewed === 'author'},
+    findings: findingEndings(db, run.id),
     outputs: outputsFor(ctx, run.id),
   };
 }

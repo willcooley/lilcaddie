@@ -171,7 +171,8 @@ function statFile(absolute: string): fs.Stats | null {
   }
 }
 
-function chunks<T>(items: readonly T[]): T[][] {
+/** The items in groups small enough for one statement's bound values. */
+export function chunks<T>(items: readonly T[]): T[][] {
   const out: T[][] = [];
   for (let at = 0; at < items.length; at += CHUNK) {
     out.push(items.slice(at, at + CHUNK));
