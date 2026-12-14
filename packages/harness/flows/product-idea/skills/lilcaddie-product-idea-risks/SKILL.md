@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie product-idea run is in its risks phase: decid
 
 For every belief the idea rests on, decide the cheapest way to find out whether it is true, and what answer would mean stopping. Decide this before building, while stopping is still cheap.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

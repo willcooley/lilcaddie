@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie tune run is in its ship phase: showing a pers
 
 Put the result in front of the person who owns the definitions: the one change, what the agent scored without it and with it, and what that does and does not show. They decide whether it replaces the text as it stands, and they put it in place themselves.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

@@ -57,6 +57,7 @@ const exists = (relative: string): boolean =>
   fs.existsSync(path.join(root, relative));
 
 const FLOWS = [
+  'agent-instructions',
   'bug',
   'feature',
   'incident',
@@ -268,7 +269,7 @@ const RESEARCH = sections(
 );
 
 describe('the flows lilcaddie ships', () => {
-  it('are these fifteen; the shared gates are not a flow', () => {
+  it('are these sixteen; the shared gates are not a flow', () => {
     expect(listFlows().map(flow => flow.manifest.name)).toEqual(FLOWS);
     expect(listFlows().every(flow => flow.builtIn)).toBe(true);
   });
@@ -345,7 +346,7 @@ describe('the flows lilcaddie ships', () => {
     }
   );
 
-  it('all fifteen install side by side: they share their gates and commands', () => {
+  it('all sixteen install side by side: they share their gates and commands', () => {
     for (const name of FLOWS) install(name);
     const project = loadProject(root);
     expect([...project.loops.keys()].sort()).toEqual(FLOWS);
@@ -358,7 +359,9 @@ describe('the flows lilcaddie ships', () => {
       'change-size',
       'context-written',
       'criteria-verifiable',
+      'detector',
       'doc-complete',
+      'findings-answered',
       'ids-traced',
       'mutation-score',
       'output-equals',
@@ -385,9 +388,10 @@ describe('the flows lilcaddie ships', () => {
     ]);
     const synced = syncHarnesses(root);
     expect(synced.skills).toHaveLength(
-      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2 + 4 + 9 + 7 + 7 + 5 + 9
+      17 + 12 + 16 + 16 + 10 + 12 + 3 + 5 + 4 + 2 + 4 + 9 + 7 + 7 + 5 + 9 + 6
     );
     expect(synced.commands).toEqual([
+      'lilcaddie-agent-instructions',
       'lilcaddie-audit',
       'lilcaddie-brief',
       'lilcaddie-bug',
@@ -430,7 +434,7 @@ describe('the flows lilcaddie ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.lilcaddie', 'commands'));
 
-    expect(commands).toHaveLength(26);
+    expect(commands).toHaveLength(27);
     for (const command of commands) {
       expect(read(`.lilcaddie/commands/${command}`), command).toContain(
         'Call `app_context`.'
@@ -660,7 +664,9 @@ describe('the flows lilcaddie ships', () => {
 
     const missing = thrownBy(() => findFlow('nope', root));
     expect(isLilCaddieError(missing, 'E_NOT_FOUND')).toBe(true);
-    expect(String(missing)).toMatch(/Built-in flows: bug, feature/);
+    expect(String(missing)).toMatch(
+      /Built-in flows: agent-instructions, bug, feature/
+    );
   });
 });
 
@@ -928,7 +934,11 @@ function reviewed(run: Engine, verdict: 'approve' | 'changes'): string {
 ${instructionsLine(issued.fingerprint)}
 `
   );
-  run.addEvidence({kind: 'review', summary: 'read the diff'});
+  run.addEvidence({
+    kind: 'review',
+    summary: 'read the diff',
+    method: 'separate',
+  });
   run.setOutput('review_verdict', verdict);
   return issued.path;
 }
@@ -1466,7 +1476,11 @@ describe('the feature flow, run', () => {
         sections(['Code quality', 'Findings', 'Verdict']),
       ].join('\n')
     );
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
 
     // Act
@@ -1499,7 +1513,11 @@ describe('the feature flow, run', () => {
         sections(['Findings', 'Verdict']),
       ].join('\n')
     );
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
 
     // Act
@@ -1760,7 +1778,11 @@ describe('the feature flow’s reviewer', () => {
     const run = engine();
     await featureToReview(run);
     doc(F, 'review', sections(['Scope', 'Findings', 'Verdict']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
 
     // Act
@@ -2001,7 +2023,11 @@ describe('the bug flow, run', () => {
     run.addEvidence({kind: 'test-run', summary: 'all pass'});
     await advanceTo(run, 'review');
     doc(B, 'review', reviewText(['AC-1', 'AC-2']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
     await secure(run, B, 'verify');
@@ -2127,7 +2153,11 @@ describe('the migration flow, run', () => {
     await advanceTo(run, 'review');
 
     doc(M, 'review', reviewText(['B-1', 'B-2']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
     await secure(run, M, 'verify');
@@ -2751,7 +2781,11 @@ describe('the security flow, run', () => {
 
   async function finish(run: Engine, auditExtra: string): Promise<string> {
     doc(S, 'review', sections(['Scope', 'Findings', 'Verdict']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'audit');
     doc(
@@ -3109,7 +3143,11 @@ describe('proof that the tests ran, from the report they write', () => {
     write('SOURCE', junit(fixed));
     await advanceTo(run, 'review');
     doc(B, 'review', reviewText(['AC-1']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'changes');
     expect(await refusal(run)).toMatch(/number the items R-1, R-2/);
     doc(
@@ -3117,7 +3155,11 @@ describe('proof that the tests ran, from the report they write', () => {
       'review',
       `${reviewText(['AC-1'])}\n| R-1 | Important | test/cart.test.js | nothing pins 849 | add a test |\n`
     );
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'changes');
     await refusal(run);
     expect(run.status().phase?.id).toBe('reproduce');
@@ -3148,7 +3190,11 @@ describe('proof that the tests ran, from the report they write', () => {
       redThenGreen: 2,
       addedGreen: 4,
     });
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
   });
@@ -3166,7 +3212,11 @@ describe('proof that the tests ran, from the report they write', () => {
     );
     await advanceTo(run, 'review');
     doc(B, 'review', reviewText(['AC-1']));
-    run.addEvidence({kind: 'review', summary: 'read the diff'});
+    run.addEvidence({
+      kind: 'review',
+      summary: 'read the diff',
+      method: 'separate',
+    });
     run.setOutput('review_verdict', 'changes');
     await refusal(run);
     await refusal(run);
@@ -3523,6 +3573,256 @@ describe('missingPrograms', () => {
     for (const variable of SCANNER_VARIABLES) {
       expect(declared.has(variable), variable).toBe(true);
     }
+  });
+});
+
+describe('the agent-instructions flow, run', () => {
+  const A = 'agent-instructions';
+  const RULES = Array.from({length: 10}, (_, index) => `R-${index + 1}`);
+  const SURVEY = [
+    'Languages and runtimes',
+    'Frameworks and libraries',
+    'Design paradigm',
+    'System design',
+    'Worktree and workflow',
+    'Existing agent instructions',
+    'Not established',
+  ];
+  const RESEARCHED = [
+    'Languages and runtimes',
+    'Frameworks and libraries',
+    'Official MCP servers',
+    'Security',
+    'Best practices',
+    'Sources',
+  ];
+  const DESIGN = [
+    'Rules',
+    'Framework first',
+    'Defensive programming',
+    'Naming and layout',
+    'Worktree and workflow',
+    'MCP servers',
+    'Security',
+    'Decision trees',
+    'Files to write',
+    'Open questions',
+  ];
+  const TREES = ['Before writing code', 'Framework or custom', 'Worktree'];
+  const AUDIT = [
+    'Traceability',
+    'OWASP coverage',
+    'Contradictions',
+    'Framework first',
+    'Findings',
+    'Verdict',
+  ];
+  const PAGES = Array.from(
+    {length: 8},
+    (_, index) => `https://example.com/page-${index + 1}`
+  ).join(' ');
+
+  async function toDesign(): Promise<Engine> {
+    install(A);
+    write('GREEN', 'done\n');
+    committed();
+    const run = engine();
+    run.startRun(A, {goal: 'Write the agent instructions for this project'});
+    run.setOutput('slug', SLUG);
+    run.setOutput('mode', 'new');
+    doc(A, 'survey', sections(SURVEY, 'F-1 F-2 F-3 F-4 F-5'));
+    await advanceTo(run, 'research');
+    doc(
+      A,
+      'research',
+      sections(RESEARCHED, `SRC-1 SRC-2 SRC-3 SRC-4 SRC-5 OWASP ${PAGES}`)
+    );
+    run.addEvidence({kind: 'research', summary: 'eight pages read'});
+    await advanceTo(run, 'design');
+    return run;
+  }
+
+  async function toWrite(): Promise<Engine> {
+    const run = await toDesign();
+    doc(A, 'design', sections(DESIGN, RULES.join(' ')));
+    expect((await run.advance()).outcome).toBe('escalated');
+    run.approveRun(undefined, {by: 'chris'});
+    await advanceTo(run, 'write');
+    return run;
+  }
+
+  function written(run: Engine, rules: readonly string[]): void {
+    write('AGENTS.md', '# Agents\n\nRead docs before the first edit.\n');
+    doc(A, 'conventions', sections(['Rules'], rules.join(' ')));
+    doc(A, 'decision-trees', sections(TREES));
+    run.setOutput('summary', 'AGENTS.md and the conventions were written.');
+  }
+
+  function audited(
+    run: Engine,
+    verdict: 'pass' | 'changes',
+    findings = ''
+  ): void {
+    doc(A, 'audit', sections(AUDIT, `${RULES.join(' ')} ${findings}`));
+    run.addEvidence({kind: 'audit', summary: 'every rule checked'});
+    run.setOutput('audit_verdict', verdict);
+  }
+
+  async function sentBack(): Promise<Engine> {
+    const run = await toWrite();
+    written(run, RULES);
+    await advanceTo(run, 'audit');
+    audited(run, 'changes', 'A-1 A-2');
+    await run.advance();
+    expect(run.status().phase?.id).toBe('write');
+    return run;
+  }
+
+  async function failing(run: Engine): Promise<string[]> {
+    const advanced = await run.advance();
+    if (
+      advanced.outcome === 'concurrent' ||
+      advanced.outcome === 'not-active'
+    ) {
+      return [advanced.outcome];
+    }
+    return advanced.results
+      .filter(result => !result.pass)
+      .map(result => result.gate);
+  }
+
+  it('takes a survey to instruction files a person approves twice', async () => {
+    const run = await toWrite();
+    written(run, RULES);
+    await advanceTo(run, 'audit');
+    audited(run, 'pass');
+    await advanceTo(run, 'approve');
+
+    expect((await run.advance()).outcome).toBe('escalated');
+    run.approveRun(undefined, {by: 'chris'});
+    expect((await run.advance()).outcome).toBe('completed');
+    expect(run.verifyLedger().ok).toBe(true);
+  });
+
+  it('a survey that changes a source file does not pass', async () => {
+    install(A);
+    committed();
+    const run = engine();
+    run.startRun(A, {goal: 'Write the agent instructions for this project'});
+    run.setOutput('slug', SLUG);
+    run.setOutput('mode', 'new');
+    doc(A, 'survey', sections(SURVEY, 'F-1 F-2 F-3 F-4 F-5'));
+    write('src/export.js', 'export const rows = [];\n');
+
+    expect(await refusal(run)).toContain('src/export.js');
+    expect(run.status().phase?.id).toBe('survey');
+  });
+
+  it('a design with a question left open does not reach the person', async () => {
+    const run = await toDesign();
+    doc(
+      A,
+      'design',
+      sections(DESIGN, `${RULES.join(' ')} NEEDS CLARIFICATION`)
+    );
+
+    expect(await refusal(run)).toContain('NEEDS CLARIFICATION');
+    expect(run.status().phase?.id).toBe('design');
+  });
+
+  it('names each approved rule the conventions leave out', async () => {
+    const run = await toWrite();
+    written(run, RULES.slice(0, 9));
+
+    const message = await refusal(run);
+
+    expect(message).toContain('R-10');
+    expect(message).not.toContain('R-9');
+    expect(run.status().phase?.id).toBe('write');
+  });
+
+  it('a write phase that drops a rule from the approved design does not pass', async () => {
+    const run = await toWrite();
+    written(run, RULES.slice(0, 9));
+    doc(A, 'design', sections(DESIGN, RULES.slice(0, 9).join(' ')));
+
+    expect(await refusal(run)).toMatch(
+      /protected in phase "write".*design\.md/
+    );
+    expect(run.status().phase?.id).toBe('write');
+  });
+
+  it('an audit that asks for changes sends the work back to be rewritten', async () => {
+    const run = await sentBack();
+
+    expect(run.status().phase?.id).toBe('write');
+  });
+
+  it('an audit that asks for changes numbers what must change', async () => {
+    const run = await toWrite();
+    written(run, RULES);
+    await advanceTo(run, 'audit');
+    audited(run, 'changes');
+
+    expect(await failing(run)).toContain('findings-numbered');
+  });
+
+  it('work sent back does not pass until each finding is answered by its id', async () => {
+    const run = await sentBack();
+
+    const message = await refusal(run);
+    expect(message).toContain('rework.md');
+    expect(run.status().phase?.id).toBe('write');
+
+    doc(A, 'rework', '- A-1 the path was corrected in conventions.md\n');
+    const partly = await refusal(run);
+    expect(partly).toContain('A-2');
+    expect(partly).not.toContain('A-1,');
+
+    doc(
+      A,
+      'rework',
+      '- A-1 the path was corrected\n- A-2 the rule was added\n'
+    );
+    await advanceTo(run, 'audit');
+  });
+
+  it('work sent back may not rewrite the audit that sent it', async () => {
+    const run = await sentBack();
+    doc(A, 'audit', sections(AUDIT, RULES.join(' ')));
+    doc(A, 'rework', 'Nothing to answer.\n');
+
+    expect(await refusal(run)).toMatch(/protected in phase "write".*audit\.md/);
+  });
+
+  it('an audit from an earlier visit does not pass the next one', async () => {
+    const run = await sentBack();
+    doc(
+      A,
+      'rework',
+      '- A-1 the path was corrected\n- A-2 the rule was added\n'
+    );
+    await advanceTo(run, 'audit');
+    run.setOutput('audit_verdict', 'pass');
+
+    expect(await failing(run)).toEqual(['evidence:audit']);
+
+    expect(run.status().phase?.id).toBe('write');
+    await advanceTo(run, 'audit');
+    audited(run, 'pass', 'A-1 closed, A-2 closed');
+    await advanceTo(run, 'approve');
+  });
+
+  it('an audit that edits what was written does not pass', async () => {
+    const run = await toWrite();
+    written(run, RULES);
+    await advanceTo(run, 'audit');
+    audited(run, 'pass');
+    doc(A, 'conventions', sections(['Rules'], `${RULES.join(' ')} R-11`));
+
+    expect(await refusal(run)).toMatch(
+      /protected in phase "audit".*conventions\.md/
+    );
   });
 });
 

@@ -59,7 +59,8 @@ const MAX_LISTED = 500;
 export const MEMORY_STATES = ['active', 'superseded', 'retired'] as const;
 export type MemoryState = (typeof MEMORY_STATES)[number];
 
-const IS_ACTIVE = and(
+/** The one condition for a memory in force: not replaced, not retired. */
+export const IS_ACTIVE = and(
   isNull(memories.supersededBy),
   isNull(memories.retiredAt)
 );

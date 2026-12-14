@@ -18,7 +18,7 @@ const {
   auditLoop,
   VARIABLES,
   MUTATION_VARIABLE,
-  REPORT_TAIL,
+  REVIEWED_REPORT_TAIL,
   APP_CONTEXT_STEP,
   out,
 } = G;
@@ -435,7 +435,7 @@ const fresh = (description, spec) => ({description, spec});
 | Code review | {{outputs.review_verdict}} |
 | Security    | {{outputs.security_verdict}} |
 | Final audit | {{outputs.audit_verdict}}  |
-${REPORT_TAIL}`,
+${REVIEWED_REPORT_TAIL}`,
     commands: [
       [
         'bug',
@@ -673,7 +673,7 @@ What else calls the code that must change, and what a fix could break.
             ],
             mustNot: [
               'You MUST NOT leave a fix, or part of one, in the code. The fix has its own phase.',
-              'You MUST NOT name a cause you have not confirmed by the temporary change in step 4.',
+              'You MUST NOT name a cause you have not confirmed by the temporary change in step @step(Confirm the cause).',
               'You MUST NOT stop at the first plausible explanation.',
               'You MUST NOT edit any test.',
             ],
@@ -940,7 +940,7 @@ function preserving(cfg) {
 | Code review             | {{outputs.review_verdict}}         |
 | Security                | {{outputs.security_verdict}}       |
 | Final audit             | {{outputs.audit_verdict}}          |
-${REPORT_TAIL}`,
+${REVIEWED_REPORT_TAIL}`,
     commands: [
       [
         cfg.command,
@@ -1148,7 +1148,7 @@ The tool, the exact command, and the files it mutated. Or: "By hand", with the l
               'Run it. Record the total, the number killed and the number that survived.',
               'For EVERY surviving mutant: decide whether a test should catch it. If yes, write that test, in the same three-part form, and confirm it passes on the unmutated code and FAILS on the mutant.',
               'A survivor that cannot change behaviour (an equivalent mutant) is recorded as such, with the reason. It is not counted against the score.',
-              'Run the mutation testing again. Repeat from step 4 until the score is at least 80.',
+              'Run the mutation testing again. Repeat from step @step(For EVERY surviving mutant) until the score is at least 80.',
               'Confirm the working tree holds NO mutant: every deliberate mistake is undone, and the whole suite passes.',
               'Call §output_set§ with key §mutation_score§ and the score as a number from 0 to 100. Pass a number, not text.',
               "Call §evidence_add§ with kind §mutation§, a summary with the three counts, and the tool's real output in §data§.",

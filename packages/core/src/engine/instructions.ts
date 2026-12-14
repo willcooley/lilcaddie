@@ -37,6 +37,7 @@ import {
   type EngineContext,
 } from './context.js';
 import {writtenPaths} from './observe.js';
+import {earlierFindings} from './review_findings.js';
 import {assertTurn} from './roles.js';
 import {artifactTemplate, recordRendered} from './run_artifacts.js';
 
@@ -108,6 +109,15 @@ const issuedDataSchema = z.object({
     unlisted: z.number(),
     text: z.string().nullable(),
   }),
+  // Absent from instructions issued before earlier findings were given.
+  earlier: z
+    .object({
+      findings: z.array(
+        z.object({id: z.string(), severity: z.string(), problem: z.string()})
+      ),
+      total: z.number(),
+    })
+    .optional(),
 });
 
 function reviewerOf(ctx: EngineContext, loop: Loop, phase: Phase): Reviewer {
@@ -320,6 +330,15 @@ export function issueInstructions(
   }
   const {material} = gathered;
   const listed = material.change.files.slice(0, MAX_LISTED_FILES);
+  // Printed inside a tag: a problem that held the closing tag would end the
+  // material early, so its angle brackets are replaced here. The record and
+  // the status keep the problem as it was written.
+  const earlier = earlierFindings(ctx.store.db, run.id, phase.id).map(
+    finding => ({
+      ...finding,
+      problem: finding.problem.replaceAll('<', '‹').replaceAll('>', '›'),
+    })
+  );
   // Typed by the schema it is read back through, so the two cannot drift.
   const data: z.infer<typeof issuedDataSchema> = {
     run: {id: run.id},
@@ -334,6 +353,8 @@ export function issueInstructions(
       unlisted: material.change.files.length - listed.length,
       text: material.change.text,
     },
+    // What earlier reviews of this phase found, for the reviewer to answer. Not part of the fingerprint.
+    earlier: {findings: earlier, total: earlier.length},
   };
   // The visit is in the data and not in the text: a new visit is recorded anew.
   const recorded = recordRendered(ctx, run.id, material.template, data, true);

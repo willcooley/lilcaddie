@@ -418,9 +418,9 @@ describe('a queue recorded before a piece named its source', () => {
   const journalSchema = z.looseObject({
     entries: z.array(z.looseObject({idx: z.number(), tag: z.string()})),
   });
-  const LAST_BEFORE = 12;
+  const LAST_BEFORE = 14;
 
-  /** A database as the build before this change left it: migrations 0000 to 0012, and one piece. */
+  /** A database as the build before this change left it: migrations 0000 to 0014, and one piece. */
   function storeFromBefore(file: string): void {
     const shipped = path.join(
       path.dirname(fileURLToPath(import.meta.url)),

@@ -19,7 +19,11 @@ import {
   type ActivityInput,
   type ActivityQuery,
 } from '../activity/activity.js';
-import {sessionsSharingName, type FleetSession} from '../activity/fleet.js';
+import {
+  otherSessionsHeardLately,
+  sessionsSharingName,
+  type FleetSession,
+} from '../activity/fleet.js';
 import {type ArtifactTemplate} from '../artifact/artifact.js';
 import {
   affectedBy,
@@ -179,6 +183,15 @@ import {
   type RunSessionStanding,
 } from './run_sessions.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
+import {
+  listWaivers,
+  recordHumanWaiver,
+  recordWaiver,
+  settleWaiver,
+  waiversInForce,
+  type WaiverList,
+} from './waivers.js';
+import type {WaiverMatch} from '../loop/waivers.js';
 import {
   NO_TRACK_RECORD,
   trackRecord,
@@ -659,6 +672,11 @@ export class Engine {
     return sessionsSharingName(this.ctx.store.db, agent, session);
   }
 
+  /** Other sessions heard from lately in this repository, whatever name they go by. */
+  otherSessionsHeardLately(session: string): FleetSession[] {
+    return otherSessionsHeardLately(this.ctx.store.db, session);
+  }
+
   /** How a harness session stands to a run: whether it, others or nobody has worked on it. */
   runSessionStanding(runId: RunId, session: string): RunSessionStanding {
     return runSessionStanding(this.ctx.store.db, runId, session);
@@ -741,6 +759,24 @@ export class Engine {
 
   wouldRefusalsSince(since: string | null): number {
     return countWouldRefusalsSince(this.ctx.store.db, since);
+  }
+
+  readonly recordWaiver: Bound<typeof recordWaiver> = (...args) =>
+    recordWaiver(this.ctx, ...args);
+
+  readonly recordHumanWaiver: Bound<typeof recordHumanWaiver> = (...args) =>
+    recordHumanWaiver(this.ctx, ...args);
+
+  readonly settleWaiver: Bound<typeof settleWaiver> = (...args) =>
+    settleWaiver(this.ctx, ...args);
+
+  waivers(): WaiverList {
+    return listWaivers(this.ctx.store.db);
+  }
+
+  /** The waivers a judging of this run counts. */
+  waiversInForce(runId: RunId | null): WaiverMatch[] {
+    return waiversInForce(this.ctx.store.db, runId);
   }
 
   releaseWork(id: WorkId, note?: string, by?: string): WorkItem {

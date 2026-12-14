@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie bug run is in its accessibility phase: checki
 
 Check that everyone can use what this change shows on a screen: people who cannot use a mouse, cannot see the screen, need it enlarged, or cannot tell colours apart. The standard is WCAG 2.2 at level AA. A tool finds the violations a program can find; you find the rest by using the interface with the keyboard and reading what it tells a screen reader. This phase checks the screens THIS change touches, not the whole application. If the work has no user interface, there is nothing to check, and step 1 says what to do.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

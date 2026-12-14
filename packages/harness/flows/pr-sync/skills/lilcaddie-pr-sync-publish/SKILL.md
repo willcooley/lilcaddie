@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie pr-sync run is in its publish phase: showing 
 
 Put the whole of it in front of the person, and send it out only once they approve. A push and a reply are read by other people and cannot be taken back; the person decides whether they go out, and in what words. lilcaddie then reads the pull request itself: the checks have to pass, the conflict has to be gone, and each thread has to hold an answer.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

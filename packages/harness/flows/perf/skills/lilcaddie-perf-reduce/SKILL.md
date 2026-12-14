@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie perf run is in its reduce phase: proving the 
 
 Turn the problem into one with a faster known answer, and show that the two are the same problem. The effort goes into the exact condition: a reduction that is almost right passes the examples and fails on the input nobody tried. Then write it, and write a second candidate that differs in kind, because the textbook answer often loses when measured.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

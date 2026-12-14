@@ -1,0 +1,15 @@
+{
+  "gate": "detector",
+  "why": "The detector exits 0 and its report lists nothing a person has to fix: one result is suppressed in the source, one is a check that passed (kind pass), one is informational, and one is a note, which is below the gate's default level of warning. The report also starts with a byte-order mark, as tools on Windows commonly write, and gives its files as a file: address and with a backslash.",
+  "seen": "seed",
+  "options": {
+    "command": "node detect.mjs",
+    "report": "reports/ui.sarif"
+  },
+  "outputs": {
+    "slug": "csv-export"
+  },
+  "files": {
+    "detect.mjs": "// Stands in for a detector that found nothing to fix.\nimport * as fs from 'node:fs';\n\nconst results = [\n  {\n    ruleId: 'side-tab',\n    level: 'error',\n    message: {text: 'A side tab border.'},\n    locations: [{physicalLocation: {artifactLocation: {uri: 'src\\\\a.css'}, region: {startLine: 3}}}],\n    suppressions: [{kind: 'inSource'}],\n  },\n  {ruleId: 'contrast', kind: 'pass', level: 'none', message: {text: 'Contrast is enough.'}},\n  {ruleId: 'fonts', kind: 'informational', message: {text: 'Two font families are used.'}},\n  {ruleId: 'spacing', level: 'note', message: {text: 'Spacing differs by 1px.'}},\n];\nfs.mkdirSync('reports', {recursive: true});\nfs.writeFileSync(\n  'reports/ui.sarif',\n  '\\uFEFF' +\n    JSON.stringify({\n      version: '2.1.0',\n      runs: [\n        {\n          tool: {driver: {name: 'ui-detector'}},\n          invocations: [{executionSuccessful: true}],\n          results,\n        },\n      ],\n    })\n);\n"
+  }
+}

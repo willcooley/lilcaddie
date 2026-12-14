@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie testing run is in its flaky diagnosis phase: 
 
 Find every test that does not give the same answer on every run, and find out why, before touching any of them. A flaky test is fixed by removing its cause. A fix made before the cause is known is a guess, and the usual guess (run it again, wait longer) hides a real fault in the test or in the application.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

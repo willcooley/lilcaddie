@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie spike run is in its experiment phase: answeri
 
 Replace opinion with something that was run. For each question still open, do the smallest thing that could prove the answer wrong: often one command, sometimes thirty lines of throwaway code. The prototype is not the start of the build. It lives in the spike’s folder, proves one point, and is never moved into the application.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

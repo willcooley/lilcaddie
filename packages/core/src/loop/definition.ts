@@ -49,6 +49,8 @@ const gateBase = {
   id: z.string().min(1).max(120).optional(),
   message: z.string().min(1).optional(),
   mode: z.enum(GATE_MODES).optional(),
+  /** Run after an edit as well, on the files just changed; the gate is still judged in full when the phase is. */
+  quick: z.boolean().optional(),
 };
 
 const commandGateSchema = z.strictObject({
@@ -106,6 +108,7 @@ const gateSchema = z.discriminatedUnion('type', [
     expectExit: z.number().int().optional(),
     fresh: z.boolean().optional(),
     rejectWeak: z.boolean().optional(),
+    needsMethod: z.boolean().optional(),
     commands: z.array(z.string().trim().min(1)).min(1).optional(),
     cwd: z.string().min(1).optional(),
   }),
@@ -238,6 +241,11 @@ export interface Loop extends Readonly<Omit<LoopSpec, 'phases' | '$schema'>> {
   readonly phases: readonly Phase[];
   readonly hash: string;
   readonly source: string;
+}
+
+/** Whether a gate is run after an edit, on the files just changed. */
+export function isQuickCheck(gate: Gate): gate is GateOf<'grep'> {
+  return gate.quick === true && gate.type === 'grep' && gate.absent;
 }
 
 export const PROTECT_GATE_ID = 'protect';
@@ -450,14 +458,24 @@ function normalizePhase(spec: PhaseSpec, source: string): Phase {
       gate.observed !== true &&
       (gate.expectExit !== undefined ||
         gate.fresh !== undefined ||
-        gate.rejectWeak !== undefined ||
         gate.commands !== undefined ||
         gate.cwd !== undefined)
     ) {
       definitionError(
         where,
-        `evidence gate "${gate.id}" sets expectExit, fresh, rejectWeak, commands or cwd without "observed": true.`,
+        `evidence gate "${gate.id}" sets expectExit, fresh, commands or cwd without "observed": true.`,
         'Those options describe a command lilcaddie ran. Add "observed": true, or remove them.'
+      );
+    }
+    if (
+      gate.type === 'evidence' &&
+      gate.observed === true &&
+      gate.needsMethod !== undefined
+    ) {
+      definitionError(
+        where,
+        `evidence gate "${gate.id}" sets needsMethod with "observed": true.`,
+        'needsMethod asks how a record an agent reports was made: by a separate session, or by the one that wrote the work. A command lilcaddie ran itself has no such method. Remove needsMethod, or remove "observed": true.'
       );
     }
     if (
@@ -554,6 +572,17 @@ export function parseLoop(input: unknown, source: string, text?: string): Loop {
     }
   }
   const phases = spec.phases.map(phase => normalizePhase(phase, source));
+  for (const phase of phases) {
+    for (const gate of phase.gates) {
+      if (gate.quick === true && !isQuickCheck(gate)) {
+        definitionError(
+          source,
+          `gate "${gate.id}" of phase "${phase.id}" is marked quick, but only a grep gate with "absent": true can be judged from a list of files.`,
+          'Remove `quick` from this gate, or make it a grep gate that wants its pattern absent.'
+        );
+      }
+    }
+  }
   const behaviour = {
     name: spec.name,
     version: spec.version,

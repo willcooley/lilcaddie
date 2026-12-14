@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie quick run is in its plan phase: writing one p
 
 Write down, on one page, what this change is and how anyone will know it is done. It is the whole of the paperwork in this flow, so it has to be exact: the tests are written against it and the person approves against it.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

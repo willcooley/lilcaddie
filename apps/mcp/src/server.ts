@@ -10,7 +10,15 @@ import {
   SYMBOL_KINDS,
   codeMapBriefing,
   coverageNotes,
+  AGENT_WAIVER_SCOPES,
+  MAX_WAIVERS_LISTED,
+  MAX_WAIVER_REASON_CHARS,
+  MIN_WAIVER_REASON_CHARS,
+  UNUSED_WAIVER_NOTE,
+  WAIVER_SCOPES,
   decisionInputSchema,
+  waiverStateLabel,
+  waiverTarget,
   describeAffected,
   describeOutline,
   describeReferences,
@@ -21,6 +29,7 @@ import {
   describeIssued,
   describeStatus,
   describeSymbols,
+  evidenceAddedLines,
   evidenceInputSchema,
   gatesPass,
   memoryInputSchema,
@@ -421,14 +430,18 @@ export function createMcpServer(
     'evidence_add',
     {
       description:
-        'Record evidence for the current phase: a failing test run, a measurement, a log excerpt. Evidence gates look for it. Put the actual output in data, not a paraphrase.',
-      inputSchema: evidenceInputSchema.shape,
+        'Record evidence for the current phase: a failing test run, a measurement, a log excerpt. Evidence gates look for it. Put the actual output in data, not a paraphrase. For a review, state how it was made with method; the answer then lists what the checks of the run let through.',
+      inputSchema: {
+        ...evidenceInputSchema.shape,
+        method: evidenceInputSchema.shape.method.describe(
+          'How it was made: "separate" when a session that did not write the work made it, "author" when the session that wrote the work did. A record marked "author" carries a caveat.'
+        ),
+      },
     },
     args =>
-      run(engine => {
-        const recorded = engine.addEvidence(args);
-        return `Recorded "${args.kind}" evidence #${recorded.id}.`;
-      })
+      run(engine =>
+        evidenceAddedLines(args.kind, engine.addEvidence(args)).join('\n')
+      )
   );
 
   server.registerTool(
@@ -507,6 +520,74 @@ export function createMcpServer(
         return decided.status === 'applied'
           ? `Decision ${decided.id} applied (${decided.rule}). Proceed.`
           : `Decision ${decided.id} needs human approval (${decided.rule}). Do work that does not depend on it, or end your turn. The run cannot complete until a human approves it.`;
+      })
+  );
+
+  server.registerTool(
+    'waiver_record',
+    {
+      description:
+        'Record that one finding, or one file, of a gate of the current phase may stand, with the reason. Only for a finding that is right as it is, never to get past one that should be fixed. It counts in this run at once, and the run is held when this phase’s gates pass until a person confirms or refuses it, so record one only when you would rather wait for a person than change the code. Wider waivers (a path, everywhere) are a person’s to record.',
+      inputSchema: {
+        gate: z
+          .string()
+          .describe(
+            'The id of the gate, as loop_status shows it. It must report its findings one by one: a grep gate that wants its pattern absent.'
+          ),
+        scope: z
+          .enum(WAIVER_SCOPES)
+          .describe(
+            `"finding": one line, named by rule, file and text. "file": every finding in one file. An agent may record only ${AGENT_WAIVER_SCOPES.join(' and ')}.`
+          ),
+        rule: z
+          .string()
+          .optional()
+          .describe('For "finding": the rule; for a grep gate, its pattern.'),
+        file: z
+          .string()
+          .optional()
+          .describe('The file, as the gate’s message shows it.'),
+        text: z
+          .string()
+          .optional()
+          .describe(
+            'For "finding": the text of the line as the gate’s message shows it, after `file:line: `.'
+          ),
+        path: z.string().optional(),
+        reason: z
+          .string()
+          .describe(
+            `Why the finding may stand, in ${MIN_WAIVER_REASON_CHARS} to ${MAX_WAIVER_REASON_CHARS} characters. A person reads it to decide.`
+          ),
+      },
+    },
+    args =>
+      run(engine => {
+        const waiver = engine.recordWaiver(args);
+        return `Waiver ${waiver.id} recorded for the gate "${oneLine(waiver.gate)}", ${oneLine(waiverTarget(waiver))}. It counts in this run now. The run cannot complete until a person confirms or refuses it, and is held for them when this phase’s gates pass: tell the user to run \`lilcaddie waiver confirm ${waiver.id}\` or \`lilcaddie waiver refuse ${waiver.id}\` in their own terminal, and why you recorded it.`;
+      })
+  );
+
+  server.registerTool(
+    'waiver_list',
+    {
+      description:
+        'The waivers recorded here, newest first: the gate, what each covers, its state (awaiting a person, in force, refused, revoked), who recorded it and why. One in force that covered nothing the last time its gate was judged is marked.',
+      inputSchema: {},
+      annotations: {readOnlyHint: true},
+    },
+    () =>
+      run(engine => {
+        const {waivers, more} = engine.waivers();
+        if (waivers.length === 0) return 'No waiver is recorded.';
+        const lines = waivers.map(
+          waiver =>
+            `- [${waiver.id}] ${waiverStateLabel(waiver.state)} · ${oneLine(waiver.gate)} · ${oneLine(waiverTarget(waiver))} · ${oneLine(waiver.by)} at ${waiver.createdAt} — ${oneLine(waiver.reason)}${waiver.unused ? ` ${UNUSED_WAIVER_NOTE}` : ''}`
+        );
+        const rest = more
+          ? `\nThere are more: only the newest ${MAX_WAIVERS_LISTED} are listed.`
+          : '';
+        return `${lines.join('\n')}${rest}`;
       })
   );
 

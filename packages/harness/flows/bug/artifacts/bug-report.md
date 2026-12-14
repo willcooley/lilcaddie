@@ -12,6 +12,15 @@
 | Security    | {{outputs.security_verdict}} |
 | Final audit | {{outputs.audit_verdict}}    |
 
+{{#if review.method}}**How the code review was made:** {{#if review.author}}by the session that wrote the work. This is the weaker kind of review: no session that did not write the change has reviewed it.{{else}}by a separate session, as the session that recorded it states. lilcaddie does not observe which session wrote a review.{{/if}}
+
+{{/if}}## Findings that sent the work back
+
+{{#each findings}}- {{id}} ({{severity}}, found in {{phase}}): {{problem}} — {{ending}}
+{{else}}No review sent the work back.
+{{/each}}
+Each is a finding a code review made before it sent the work back, with what a later review answered: closed and open are that reviewer's judgement, which lilcaddie does not check.
+
 ## Phases
 
 {{#each phases}}- [{{state}}] {{title}}
@@ -25,7 +34,7 @@
 {{/each}}
 ## Evidence
 
-{{#each evidence}}- {{phase}} · {{kind}}: {{summary}}
+{{#each evidence}}- {{phase}} · {{kind}}: {{summary}}{{#if method}} ({{made}}){{/if}}
 {{else}}None recorded.
 {{/each}}
 This report is rendered from lilcaddie's record of the run. Do not edit it: an

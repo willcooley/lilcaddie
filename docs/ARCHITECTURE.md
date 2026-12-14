@@ -343,6 +343,59 @@ token budget (`policy.maxTokens`) escalates a failing phase once the run has
 used that many tokens by the hooks' own readings; it is a brake on cost, and
 since the readings come from a file the agent can write, no more than that.
 
+### The method of a review — BUILT
+
+`packages/core/src/engine/residue.ts`, `addEvidence` in `records.ts`,
+`evidenceGate` in `loop/gates.ts`. A piece of evidence may state how it was
+made: `separate`, by a session that did not write the work, or `author`, by
+the one that did. The word is in the `evidence.added` event and in the row,
+and a gate counts a reported row only when its method and its caveat are the
+event's. An `author` record carries a caveat, the same one an observed run
+that proves little carries, so `"rejectWeak": true` refuses it and a passing
+gate states it. `"needsMethod": true` counts only records that state a method.
+
+A record of kind `review` that states a method is answered with the checks'
+residue: the waivers the run's gate results name as used, and the caveats on
+its evidence, at most 50. Only its size is kept, in the same event, with
+whether an earlier review of the same visit had already been answered.
+
+**What this does not do.** The method is stated, not observed: nothing here
+shows that a review marked `separate` was written by another session, and the
+session that records a review in the shipped flows is the one that built the
+work. Nor can lilcaddie know what a session read before it recorded; the order
+it reports is only that of its own answers. The viewer does not show the
+method yet.
+
+### Review findings that keep their ids — BUILT
+
+`packages/core/src/loop/kept_review.ts`, `packages/core/src/engine/review_findings.ts`,
+and the shipped gate `findings-answered.mjs`. A custom gate may return, with
+its verdict, what it read of a review document: the review's verdict, whether
+that approves, its findings (id, severity, 300 characters of the problem, at
+most 200) and its answers to earlier findings. `recordGateResults` writes it
+into that gate's entry of the `gates.evaluated` event, so it is under the
+ledger's chain; no table, no event kind and no migration was added, and an
+older event reads as keeping nothing. The row in `gate_results` is not used
+for it: a row can be edited and its evidence is cut. (Where a gate's evidence
+is too long to keep whole and names the waivers it used, the row keeps those
+ids and their count in place of the cut text, since the list of waivers and a
+review's residue read them from the row.)
+
+Reading back groups a run's `gates.evaluated` and `phase.entered` events by
+visit to a phase (the newest 5,000), each visit standing as the last review
+kept in it. A gate is given the findings of every visit before the current
+one, each id once as first kept; the status and the reviewer's instructions
+list them; the report gives each finding of a visit that did not approve with
+the answer of the last later visit that answered it. The engine never reads
+the review document and the gate never reads the ledger.
+
+**What this does not do.** Nothing verifies that a finding answered `closed`
+is closed. A reviewer may reword a finding or reuse an id for another; only
+the id and its first severity are held. A finding written outside the table
+is not seen, which is why a review that sends work back with no row fails.
+Findings of other phases and of other runs are not kept. The viewer does not
+show them yet.
+
 ### Measures against passing a gate without the work — BUILT
 
 `packages/core/src/engine/observe.ts`, `invariants.ts`, and `currentPins` in
@@ -595,6 +648,19 @@ hash changed, and writes one `index.refreshed` event. A link is either an
 import resolved to a file, which is reliable, or a call or supertype matched
 by name, which is reported as a guess.
 
+**Notes checked against the code** (`packages/core/src/memory/drift.ts`) is
+a question `lilcaddie doctor` asks through `ProjectRecord`: which
+memories in force name a path that is not on disk, a file name no mapped
+file has, or a backticked name the map does not define (for a dotted name,
+only when the map holds other members of its first part). `namedIn` takes
+the names from a note's scope and text and looks nothing up; `noteDrift`
+asks the disk, the map's two tables and, for a missing path, git
+(`check-ignore`, the one question added to those the git helper may ask).
+It writes nothing and does not refresh the map; it says instead when the
+map was never built or mapped files differ on disk. It is a note in the
+health check, never a failure. BUILT. Not built: marking a drifted note
+where a session is shown it, and seeing a name written without backticks.
+
 **The application context** (`packages/core/src/profile`) is what a session
 is told about the application before it reads a file. Two kinds of fact are
 kept apart. Derived facts — packages, entry points, the commands that build
@@ -779,9 +845,29 @@ against a real CLI. Three points are known to be uncertain:
   `run_sessions`, together (`packages/core/src/engine/run_sessions.ts`).
   Reading where a run stands does not join. When a session ends its turn and
   other sessions have joined the run and it has not, the hook lets it go and
-  spends no attempt. A run nobody has joined, and a session whose harness
-  gives no session id, are judged as before; so is every run where the
-  per-tool-call hooks are not installed, since nothing then records a join.
+  spends no attempt. A run nobody has joined is judged at a session's stop
+  only while no other session has been heard from in the last 30 minutes
+  (a prompt or a token reading, which the hooks that are always installed
+  record): with several sessions at work and none seen working on the run,
+  whose it is is not known, and the hook lets each of them go. That is also
+  what happens where the per-tool-call hooks are not installed, since
+  nothing then records a join; a lone session is judged as before, and so is
+  a session whose harness gives no session id. `loop_advance` judges the run
+  whoever calls it.
+- **Session start gives the phase unless the run may be another session's.**
+  A session that starts is given a notice in place of the phase where another
+  session holds the checkout or the run's current phase, or where it has not
+  worked on the run and another session has been heard from in the last 30
+  minutes. The notice says a run is in progress, why it may be another
+  session's, and that the session calls `loop_status` and carries on if the
+  person asks it to; the application's summary and the memory follow as
+  usual. A run others worked on, with none of them at work now, is given in
+  full: the session that starts is taking it up.
+- **A session id does not say whether its session is still open.** A session
+  that was restarted, and one working on another run that records to the
+  same store, count as another session for 30 minutes after they were last
+  heard from. In that time, where nothing records who works on the run, a
+  restarted session gets the notice at its start and its stops are not held.
 - **One session holds a run's phase.** The first session to work on the run
   in a phase takes its lease (`runs.lease_owner`, `lease_expires`, with a
   `lease.acquired` event); anything it does keeps it, renewed at most every
@@ -846,6 +932,16 @@ false` in `config.json` keeps a prompt's length and none of its text. Token coun
   `.lilcaddie/config.json`, so an agent cannot switch the mode; a shell
   command that writes it is not seen, and the trust check then stops every
   later call. Gates are untouched by the mode.
+- **Waivers** are records too: a row in `waivers` with a `waiver.recorded`
+  event, and `waiver.confirmed`, `waiver.refused` or `waiver.revoked` when a
+  person settles one, each written together
+  (`packages/core/src/engine/waivers.ts`). A gate hands its findings to
+  `evaluateGates`, which sets aside those a waiver in force covers
+  (`packages/core/src/loop/waivers.ts`) before the result is recorded; the
+  result's evidence names the waivers used, and the list works out from the
+  latest result which waivers had no use. An agent's waiver is in force only
+  in its own run, and the policy escalates a run whose gates pass while
+  one is unsettled (`waivers.unconfirmed`).
 - `lilcaddie hooks config <harness>` prints the settings to add, and
   `lilcaddie hooks install <harness>` merges them into the harness's settings
   file, keeping everything else in it; `uninstall` removes exactly what was
@@ -1044,8 +1140,8 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Fifteen ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
-`security`, `onboard`, `teach`, `tune`, `perf`, `spike`, `testing` and `pr-sync`. They `include` `flows/shared`, which holds the gates they all
+Sixteen ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
+`security`, `onboard`, `teach`, `tune`, `perf`, `spike`, `testing`, `pr-sync` and `agent-instructions`. They `include` `flows/shared`, which holds the gates they all
 use:
 
 | Gate                  | Passes when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1053,6 +1149,7 @@ use:
 | `doc-complete`        | A run document exists with every required section non-empty, numbered ids, cited URLs, named terms (`A01`…`A10`), drawn Mermaid diagrams (`diagrams`), and no open markers                                                                                                                                                                                                                                                                                                                                                                |
 | `criteria-verifiable` | Every acceptance criterion in spec.md has a `Verified by test:`, `Verified by command:` or `Verified by hand:` line that says more than a stock phrase, uses no word of taste outside quotation or code marks, and is not verified by hand when it makes a technical claim; at most 200 criteria. The word lists come from the loop file (used by `feature`, phase `spec`)                                                                                                                                                                |
 | `spec-compliance`     | Every criterion of the run's source document (`AC-` in spec.md or bug.md, `B-` in scope.md) has a line under "Spec compliance" in review.md answering `met`; none is unanswered, `not met`, or an id the source does not hold; and once all are met, "Code quality" does not begin with "Not reviewed"; at most 200 criteria. The source, the id kind and the section names come from the loop file (used by `feature`, `bug`, `migration` and `tech-debt`, phase `review`)                                                               |
+| `findings-answered`   | The review document's findings are rows of its table with distinct ids and a severity of Critical, Important or Minor, at most 200; every finding an earlier review of the same work kept has a line under "Earlier findings" answering `closed` or `open` with a reason; an approving verdict leaves no earlier Critical or Important finding open. Hands the findings back for the ledger                                                                                                                                               |
 | `ids-traced`          | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `spec-clarified`      | A feature's specification has its record of what was checked and asked: every category named as clear, asked or assumed, every question answered, or a statement that nothing needed asking                                                                                                                                                                                                                                                                                                                                               |
 | `units-isolated`      | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones; with `placed`, every file the plan creates is named in the section that says where it goes                                                                                                                                                                                                                                                                                                                                       |
@@ -1060,6 +1157,7 @@ use:
 | `tests-run`           | The test command passes — or, for test-first, fails. With a report (JUnit, CTRF, Jest/Vitest, Playwright) it counts the tests, refuses a crash or an empty suite, and requires each test recorded as failing earlier (`proof/tests.json`) to pass by name                                                                                                                                                                                                                                                                                 |
 | `mutation-score`      | The recorded mutation score meets a floor and has not dropped; optionally a mutation command exits 0                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `security-scan`       | Each scanner the loop file sets ran (`ran`) or found nothing (`clean`); a missing tool fails                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `detector`            | An outside detector the loop file names ran and the SARIF 2.1.0 report it wrote lists no result at or above the gate's level (`warning` unless set) that is not suppressed. Findings come from the report, read by `lib/sarif.mjs`, and are handed over one by one, so a person's waiver can cover them; a detector that could not start, wrote no readable report, exited with a code the loop file lists as failure, or exited non-zero with nothing counted is not judged. No shipped loop names it                                    |
 | `slop-score`          | The share of the lines a phase added that are flagged is at most `max`: copies (jscpd) and unused code (knip) where the loop file sets those tools, and by its own rules a catch that does nothing, `as any`, a switched-off check, debug output, an unowned TODO, and a comment that restates the code or narrates the change. With no `max` it measures and passes. In `quick` it is in observe mode with no tools set. It has read the reports of jscpd 5.4.3 (run with `--absolute`) and knip 6.51.1 by hand on Windows, not in a run |
 | `visual-check`        | Work with a user interface has real screenshots: each is opened and must be an image of a minimum size that is not one flat colour. With a command, the gate runs it, reads its report, and counts only images written during that run                                                                                                                                                                                                                                                                                                    |
 | `accessibility-check` | Work with a user interface is checked by an accessibility tool: with a command in the loop file the gate runs it and requires exit 0, and a missing tool fails; without one it passes, saying the check rests on the agent. Work with no interface passes                                                                                                                                                                                                                                                                                 |

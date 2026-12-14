@@ -452,7 +452,7 @@ context, the phase, the gates, the budget, and the record.
 - [Setting up a repository](#setting-up-a-repository)
 - [Your first loop](#your-first-loop)
 - [How it works](#how-it-works)
-- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune, perf, spike, testing, pr-sync
+- [Flows](#flows): feature, bug, incident, migration, tech-debt, product-idea, security, onboard, teach, tune, perf, spike, testing, pr-sync, agent-instructions
 - [Writing loops](#writing-loops)
 - [Runs beside each other](#runs-beside-each-other): `lilcaddie start --worktree`, and one page for them all
 - [The queue](#the-queue-more-than-one-piece-of-work): `lilcaddie work`
@@ -912,23 +912,24 @@ lilcaddie flow list
 lilcaddie flow install bug --set test_command="pnpm test"
 ```
 
-| Flow           | For                                                                                   | Phases                                                                                                                                                                                                                                                                                                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `feature`      | Building something new, from an idea                                                  | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                                                        |
-| `bug`          | Fixing something broken                                                               | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                                                                                           |
-| `incident`     | An outage, or a failure nobody can explain yet                                        | triage → contain (only while it is still happening) → evidence → hypotheses, tested until one is left → reproduce (a failing test) → root cause → fix → verify → postmortem and approval                                                                                                                                                                                          |
-| `migration`    | Moving to another library, framework or version, behaviour unchanged                  | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → accessibility → parity check → audit → shipping approval                                                                                                                                                                  |
-| `tech-debt`    | Restructuring code, behaviour unchanged                                               | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                                                                                                                                                                                                              |
-| `product-idea` | Deciding whether an idea is worth building                                            | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                                                                                                                                                                                                           |
-| `security`     | Assessing a codebase by OWASP standards                                               | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                                                                                                                                                                                                        |
-| `onboard`      | Recording what the application is, for every later session                            | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                                                                                                                                                                                                         |
-| `teach`        | Making a cheaper model follow an instruction file as well as a stronger one           | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                                                                                                                                                                                                    |
-| `tune`         | Making a loop's instructions or a skill better, by measurement                        | cases, approved by a person → an agent does them again with the text as it stands → one proposed change at a time, each measured → approval, and you put the change in place                                                                                                                                                                                                      |
-| `perf`         | Making one algorithm faster, by measurement                                           | constraints written down → a brute-force reference, checked against the code as it stands and then frozen → a proven reduction, written as a candidate beside the original → worst cases → lilcaddie times the two in paired trials, with the original against itself as the control → the candidate put in place exactly as timed → approval                                     |
-| `spike`        | Finding out whether new work can be done, and what it would cost, before building it  | numbered questions → how the code works today → research → experiments with real output → impact analysis → findings with a verdict → you decide. Changes no application code                                                                                                                                                                                                     |
-| `testing`      | A test suite that is flaky, slow, badly shaped or not trusted                         | counted by level → flaky tests found by repeated runs and diagnosed → each cause fixed, and lilcaddie runs the suite five times → the pyramid and Arrange, Act, Assert → tests from real-world scenarios that look for unknown defects → an adversarial review that breaks the code on purpose → each hole closed → five steady runs → approval. Fixes tests, not the application |
-| `pr-sync`      | A pull request with review comments, conflicts, or both                               | every comment and conflict listed → the base merged in and each conflict resolved → each comment investigated → fixes, and a reply drafted for each → your approval → push, replies posted, checks seen through                                                                                                                                                                   |
-| `quick`        | A small change: at most ten files, and no dependency, migration, deployment or secret | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                                                                                                                                                                                        |
+| Flow                 | For                                                                                              | Phases                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `feature`            | Building something new, from an idea                                                             | idea → spec → investigate → research → impact → plan → architecture → plan audit → tests → build → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                                                        |
+| `bug`                | Fixing something broken                                                                          | report → reproduce (a failing test) → root cause → plan → fix → run tests → code review → security → accessibility → verify → audit → shipping approval                                                                                                                                                                                                                           |
+| `incident`           | An outage, or a failure nobody can explain yet                                                   | triage → contain (only while it is still happening) → evidence → hypotheses, tested until one is left → reproduce (a failing test) → root cause → fix → verify → postmortem and approval                                                                                                                                                                                          |
+| `migration`          | Moving to another library, framework or version, behaviour unchanged                             | scope → investigate → research → impact → safety net → mutation testing → plan → plan audit → migrate → re-test and re-score → code review → security → accessibility → parity check → audit → shipping approval                                                                                                                                                                  |
+| `tech-debt`          | Restructuring code, behaviour unchanged                                                          | the same as `migration`, with a refactor phase and a measured "done"                                                                                                                                                                                                                                                                                                              |
+| `product-idea`       | Deciding whether an idea is worth building                                                       | idea → problem → market research → solution → first version → risks → security and privacy → brief → audit → go / no-go                                                                                                                                                                                                                                                           |
+| `security`           | Assessing a codebase by OWASP standards                                                          | scope and ASVS level → threat model → scans → manual OWASP Top 10 review → findings → remediation plan → regression tests → fix → re-scan → code review → audit → sign-off                                                                                                                                                                                                        |
+| `onboard`            | Recording what the application is, for every later session                                       | survey → write the five notes → a person confirms. Writes memory, no file                                                                                                                                                                                                                                                                                                         |
+| `teach`              | Making a cheaper model follow an instruction file as well as a stronger one                      | benchmark, approved by a person → the teacher model is measured → rewrite the instructions until the student model scores the same → measured again → approval                                                                                                                                                                                                                    |
+| `tune`               | Making a loop's instructions or a skill better, by measurement                                   | cases, approved by a person → an agent does them again with the text as it stands → one proposed change at a time, each measured → approval, and you put the change in place                                                                                                                                                                                                      |
+| `perf`               | Making one algorithm faster, by measurement                                                      | constraints written down → a brute-force reference, checked against the code as it stands and then frozen → a proven reduction, written as a candidate beside the original → worst cases → lilcaddie times the two in paired trials, with the original against itself as the control → the candidate put in place exactly as timed → approval                                     |
+| `spike`              | Finding out whether new work can be done, and what it would cost, before building it             | numbered questions → how the code works today → research → experiments with real output → impact analysis → findings with a verdict → you decide. Changes no application code                                                                                                                                                                                                     |
+| `testing`            | A test suite that is flaky, slow, badly shaped or not trusted                                    | counted by level → flaky tests found by repeated runs and diagnosed → each cause fixed, and lilcaddie runs the suite five times → the pyramid and Arrange, Act, Assert → tests from real-world scenarios that look for unknown defects → an adversarial review that breaks the code on purpose → each hole closed → five steady runs → approval. Fixes tests, not the application |
+| `pr-sync`            | A pull request with review comments, conflicts, or both                                          | every comment and conflict listed → the base merged in and each conflict resolved → each comment investigated → fixes, and a reply drafted for each → your approval → push, replies posted, checks seen through                                                                                                                                                                   |
+| `agent-instructions` | Writing or refining the instructions coding agents work from (`AGENTS.md` and what it points to) | the project surveyed → official sources for the versions it uses → numbered rules and decision trees → your approval → the instruction files, conventions and templates written, and the verify command run → an audit against the approved rules → approval. Changes no source code                                                                                              |
+| `quick`              | A small change: at most ten files, and no dependency, migration, deployment or secret            | a one-page plan → the change and its tests → scanners and a re-read of the diff → approval                                                                                                                                                                                                                                                                                        |
 
 The specification phase of `feature` includes a clarifying step. The agent
 reads its draft once for each of eight things (behaviour in scope, terms and
@@ -994,7 +995,7 @@ audits are made by the building agent itself.
 Start one from the terminal, `lilcaddie start bug --goal "<what is wrong>"`, or
 from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
 `/lilcaddie-feature-clarify`, to ask more questions about a specification already written), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
-`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-testing`, `/lilcaddie-pr-sync`, `/lilcaddie-quick`. `/lilcaddie-next`,
+`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-testing`, `/lilcaddie-pr-sync`, `/lilcaddie-agent-instructions`, `/lilcaddie-quick`. `/lilcaddie-next`,
 `/lilcaddie-status` and `/lilcaddie-audit` work with any of them, `/lilcaddie-visual`
 reviews a screen from screenshots with or without a run, and `/lilcaddie-create`
 helps you write a loop of your own. `/lilcaddie-view` opens the dashboard in your
@@ -1771,6 +1772,51 @@ A `command` gate also takes `timeoutMs`, `cwd` and `tailLines`; `evidence`
 takes `"scope": "run"` to count the whole run. Any gate takes a `message` to
 replace the text shown to the agent when it fails.
 
+**A quick check speaks after an edit.** A `grep` gate with `"absent": true`
+may also carry `"quick": true`. After an agent's file tool changes files, the
+post-tool hook runs that gate on the changed files alone and adds what it
+found to the tool call's reply, in the words the gate uses when it fails.
+Nothing is refused, no attempt is used and no gate evaluation is counted; the
+finding is kept in the run's activity as `gate:quick-check`. A quick check
+that passes proves nothing: the gate is still judged in full, with the
+phase's others, when the session stops and when the agent advances. One round
+reads at most 50 changed files, gives a check 5 seconds, and adds at most
+4,000 characters. The clock is read between files and after the last: one
+file's read is not cut short, and a check that ran past its 5 seconds is
+reported as not finished. A round of checks that could not run at all says
+nothing to the agent and is kept in the activity as a failed
+`gate:quick-check`. Files a shell command changed are not seen. No other kind
+of gate may be marked: a loop that marks one is refused when it is loaded.
+The tests call the hook as a harness does; it has not been tried in a real
+harness session.
+
+**A finding can be waived, on the record.** A gate that reports its findings
+one by one (a `grep` gate with `"absent": true`, and the `detector` gate under [Custom gates](#custom-gates)) is judged without the
+findings a waiver covers, and passes when none is left. Its result says how
+many were set aside and by which waivers. A waiver names a gate, what it
+covers, a reason of 20 to 500 characters, and who recorded it. An agent may
+record only the two narrowest kinds, with the `waiver_record` tool: one
+finding (the rule, the file and the text of the line, so that it still
+matches when the line moves) or one file, of a gate of its run's current
+phase, at most 20 a run, and only of a `grep` gate. Such a waiver counts in that run at once and in no
+other, and the run goes no further while one waits: when the phase's gates
+next pass it is handed to a person, who runs `lilcaddie waiver confirm <id>`
+or `lilcaddie waiver refuse <id>` and then `lilcaddie approve`. A refused
+waiver covers nothing, so the gate fails again on the finding. A person records any kind with
+`lilcaddie waive <gate> --scope <finding|file|path|everywhere> --reason <why>`,
+in force in every run at once, and takes one back with
+`lilcaddie waiver revoke <id>`. `lilcaddie waivers` lists them, and marks one
+in force that covered nothing the last time its gate was judged, so that it
+can be revoked. When several waivers cover a finding the narrowest counts.
+Past 2,000 findings a gate sets nothing aside, because not every finding was
+seen. A quick check after an edit leaves a waived finding out as well. What
+this does not cover: the scanner gate, which reads its tools' exit
+codes and so has no finding to match; `lilcaddie ci`, which judges without
+waivers and still reports a waived finding; and a bundle, which carries a run's waiver events but not the
+waivers themselves, and checks the signature of a waiver's settling but not
+of its recording. A waiver names its gate by id alone: loops whose gates
+share an id share its waivers. It has not been tried in a real harness session.
+
 **A gate fails closed.** A command that times out or crashes, a gate that
 throws: all are failures. Nothing unevaluated ever counts as passed.
 
@@ -1893,6 +1939,107 @@ Only a run of exactly `npm test` counts: not `true`, and not
 line to run instead, so the run is not made twice. Nothing is ever recorded
 from the agent's own shell: lilcaddie does not see how a command there exited,
 and anyone can write a hook payload that says it passed.
+
+### How a review was made
+
+A review is evidence an agent reports, and the weakest kind is a review by
+the session that wrote the work. A record can say which kind it is:
+
+```sh
+lilcaddie evidence add review "Read the diff against the spec; approve" --method separate
+```
+
+- **`separate`**: a session that did not write the work made it.
+- **`author`**: the session that wrote the work made it. The record carries
+  a caveat, which the gate that counts it states, the answer to recording it
+  states, and the run's report states.
+
+The method is what the recorder says. lilcaddie does not observe which
+session wrote a review: it keeps the word in the ledger with the record,
+where it cannot be changed afterwards, and it marks `author`. An agent does
+the same with the `method` field of the `evidence_add` tool. Evidence of
+any kind may state a method.
+
+A gate can ask for it:
+
+```json
+{"type": "evidence", "kind": "review", "needsMethod": true}
+```
+
+- `"needsMethod": true` counts only the records that state a method. A
+  record that does not is left out, and the gate says how many were.
+- `"rejectWeak": true` leaves out every record that carries a caveat, so
+  with both set only a `separate` review passes the phase.
+- Without either, the gate counts records as it always has, and states the
+  caveat of any it counted.
+
+The code review phase of the shipped `feature`, `bug`, `migration`,
+`security` and `tech-debt` flows sets `needsMethod`. It accepts an
+`author` review and its report says, under the verdicts, that the review was
+the weaker kind. A loop installed before this keeps the gate it has until its
+flow is installed again.
+
+A review that states its method is answered with **what the checks of the run
+let through**: each waiver that set a finding aside, with its gate, scope and
+reason, and each caveat on the run's evidence. At most 50 are listed, with
+the total. The list comes in the answer, so the verdict is on the record
+before the reviewer is shown what the checks did not confirm. If the list
+changes a finding, the review is corrected and recorded again; a second review
+recorded in the same visit to the phase is marked as made after the list was
+shown, and the report says which each was.
+
+### Findings that outlive a review
+
+When a code review sends the work back, its document is rewritten by the next
+review, and a finding can vanish in the rewrite without anyone deciding it was
+fixed. So lilcaddie keeps the findings. At every judging of a review phase the
+gate `findings-answered` reads the table under "Findings" and puts each row's
+id, severity and the first 300 characters of its problem, with the verdict,
+into the ledger with the judging. What is kept is what the review said when
+the visit ended, whatever the document says later.
+
+On the next visit to the phase the review is held to them. The status
+(`lilcaddie status`, `loop_status`) lists the earlier findings, and so do the
+instructions a feature run's reviewer is given. The review answers each one
+under a heading of its own:
+
+```markdown
+## Earlier findings
+
+- R-1 closed — every field is quoted now (`src/orders/export.ts:40`).
+- R-2 open — the name is unchanged; it stays Minor.
+```
+
+A line is an answer when it starts with the id, says `closed` or `open` as
+its next word, and goes on to say why. The gate does not pass while a finding
+has no answer, and it names the ones that have none. It does not pass an
+approving verdict while a finding first kept as Critical or Important is
+answered `open`: a finding keeps the severity it was first given, so writing
+it down as Minor later changes nothing. A third review answers the findings
+of the first two again, since the work has changed again. A new finding takes
+an id no earlier finding had.
+
+The gate also refuses what would leave nothing to hold a later review to: two
+findings with one id, a severity that is not Critical, Important or Minor,
+more than 200 findings, and a review that sends the work back with no finding
+written as a row of the table. A review that is refused for one of these is
+still kept by the rows that could be read, so the next review has them to
+answer.
+
+The run's report lists each finding of a review that sent the work back with
+how it ended: `closed`, `open`, or not answered. It says so in one line when
+no review sent the work back.
+
+**What this does not do.** `closed` is the reviewer's word. lilcaddie makes
+sure every finding is answered and that the answer is on the record; it does
+not check that the problem is gone. The findings of a security review, a plan
+audit and a final audit are not kept this way, and nothing is carried from
+one run to the next.
+
+The review phase of the shipped `feature`, `bug`, `migration`, `security`
+and `tech-debt` flows has the gate. A loop installed before this keeps the
+gates it has until its flow is installed again (`lilcaddie update`), and a
+run already started is held to the loop it started with.
 
 ### Trying a gate before trusting it
 
@@ -2086,6 +2233,43 @@ together, so where one loop runs far more often than another, a decision of
 the rarer loop can be shown for longer than its number says. Three rests on
 one trial of four runs; how often an old decision helps a later run has not
 been measured.
+
+**Notes that no longer match the code.** A note outlives the code it was
+written about. `lilcaddie doctor` reads every note a session would be shown
+(each memory that is neither replaced nor retired, the approved notes about
+the application among them) and lists the ones that name something that is
+gone:
+
+- a path from the repository's root, such as `packages/core/src/store.ts`,
+  or the one file a `path:` scope names, that is not on disk;
+- a file name without a folder, such as `engine.ts`, that no file in the
+  code map has;
+- a name written as code between backticks that the code map does not
+  define: `writeMemory`, `refresh()`, or the last part of
+  `Engine.advance` when the map holds other members of `Engine`. (It
+  holds a class's methods, and not the fields of an interface or the
+  properties of an object, so `Finding.verdict` is never reported.)
+
+Each line gives the note's key or the start of its text, its id, and what
+it names. Correct a note by writing it again under its key
+(`lilcaddie memory add <text> --key <key>`); retire one that no longer
+holds with `lilcaddie memory retire <id> --reason <text>`, which a person
+runs. Nothing is changed by the check, and it is never a failure: doctor
+ends as it would without it.
+
+What it does not do. It asks only whether the place exists, never whether
+what the note says of it is still true. A function named without backticks
+is not seen, so "none names a file or a symbol that is gone" says the notes
+were checked, not that they are right. A plain word between backticks
+(`main`, `replaces`), a name in capitals (`E_NOT_FOUND`), a path with a
+wildcard, a path the ignore rules leave out, a web address, and a product
+written like a file (`Node.js`) are left alone. A symbol is reported when
+the map defines it nowhere, which is also true of a name that was never
+this repository's; the line says "the code map does not define it" for
+that reason. Symbols and bare file names are asked of the code map, so
+doctor says when there is no map, or when files have changed since it was
+built (`lilcaddie index` brings it up to date; doctor does not, because
+that writes to the record).
 
 **Reserving files** is the finer tool, for agents meant to work side by
 side in one checkout. An agent says which files it is about to change
@@ -2920,7 +3104,7 @@ The agent then has thirty tools:
 | `loop_start`                      | Starts a named loop; with `worktree`, in a new checkout beside the repository, which the session's tools then answer from until that run ends |
 | `gate_check`                      | Evaluates the gates without moving the run                                                                                                    |
 | `loop_advance`                    | Declares the phase finished; lilcaddie judges and decides                                                                                     |
-| `evidence_add`                    | Records something observed                                                                                                                    |
+| `evidence_add`                    | Records something observed; for a review, how it was made                                                                                     |
 | `evidence_observe`                | Has lilcaddie run a command and record the result it saw itself                                                                               |
 | `output_set`                      | Sets a declared output                                                                                                                        |
 | `decision_record`                 | Records a choice, with reversibility and confidence                                                                                           |
@@ -2950,7 +3134,9 @@ There is deliberately no tool for approving anything.
 
 MCP tools rely on the agent choosing to call them. Hooks make the harness
 call lilcaddie: the status is injected when a session starts, the agent is sent
-back if it tries to stop while gates fail, an edit to a protected file is
+back if it tries to stop while gates fail (neither for a session beside a run
+that may be another session's, which is told only that the run is there), an
+edit to a protected file is
 refused before it happens, and a command a gate wants observed is sent
 through `lilcaddie observe` instead of running where lilcaddie cannot see it.
 Each prompt is recorded, with how many tokens the session has used so far
@@ -3590,7 +3776,7 @@ the other three programs are from their documentation.
 | `lilcaddie reject <decision-id> [--note] [--by]`                                                                                                                                                                                  | **Human only.** Rejects a pending decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `lilcaddie break-glass --reason <text> [<run-id>]`                                                                                                                                                                                | **Human only.** Allows a change to an invariant file: one run, limited time (`--path`, `--minutes`, `--by`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `lilcaddie repin [<run-id>] [--note] [--by]`                                                                                                                                                                                      | **Human only.** Accepts, for one run, a change to the policy, invariants or a custom gate                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `lilcaddie evidence add <kind> <summary> [--data]`                                                                                                                                                                                | Records evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `lilcaddie evidence add <kind> <summary> [--data] [--method <separate\|author>]`                                                                                                                                                  | Records evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `lilcaddie observe --kind <kind> [--cwd] [--timeout-ms] -- <command>`                                                                                                                                                             | Runs a command and records what it did: evidence lilcaddie saw itself                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie output set <key> <value>`                                                                                                                                                                                              | Sets an output                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lilcaddie decide <question> ...`                                                                                                                                                                                                 | Records a decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -3925,6 +4111,84 @@ never the command line, and case files are among the definitions
 `lilcaddie trust` covers, because some gates run a command taken from their
 options.
 
+#### A detector's report as a gate
+
+One custom gate ships with every flow for the case where the check is an
+outside program that reports what it found: `detector`. It runs the command
+you name, then reads the report that command wrote in SARIF 2.1.0, the format
+scanners and linters share. lilcaddie ships no detector and installs none; you
+choose one and have it on the machine.
+
+A gate that holds a phase to a user-interface detector:
+
+```json
+{
+  "type": "custom",
+  "name": "detector",
+  "id": "ui-detector",
+  "options": {
+    "command": "your-detector --sarif > reports/ui.sarif",
+    "report": "reports/ui.sarif",
+    "level": "warning",
+    "failedExit": [1],
+    "onlyIf": {"key": "has_ui", "equals": true}
+  }
+}
+```
+
+| Option       | Means                                                                                     |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| `command`    | The detector, run through the shell in the repository's root. Required                    |
+| `report`     | The file inside the repository the command writes its SARIF report to. Required           |
+| `level`      | The lowest level that counts: `error`, `warning` or `note`. `warning` unless set          |
+| `failedExit` | Exit codes that mean the detector could not scan, as a list. None unless set              |
+| `timeoutMs`  | How long the detector may run. 20 minutes unless set                                      |
+| `onlyIf`     | An output and the value it must have for the gate to apply, as other shared gates take it |
+
+The command is run as you wrote it. A command such as `npx <name>` downloads
+and runs whichever version is newest that day: have the detector installed as
+one of the project's own dependencies, or name its version in the command
+(`npx <name>@<version>`), so that what runs is what you agreed to.
+
+What it decides, and from what:
+
+- **Findings come from the report, never from the exit code.** Detectors do
+  not agree on exit codes: one exits 1 when it finds something, another 2. A
+  result counts when it is at or above `level`, is not suppressed in the
+  report, and is a problem found (its `kind` is `fail` or unset). A result
+  with no level takes its rule's default, or `warning`.
+- **It fails on any counted finding**, naming the first 50 as
+  `file:line: [rule] message` and saying how many there are.
+- **"Could not scan" is not "found nothing" and not "found something".** The
+  gate is not judged (`evaluated: false`, so the run goes to a person
+  instead of spending retries) when the command cannot start, writes no
+  report, writes one that is not SARIF 2.1.0, lists no run or is over 20 MB, exits with a
+  code in `failedExit`, exits non-zero with nothing counted in its report, or
+  when the report itself says a run did not succeed.
+- **The report is read from the file, not from what the command prints**:
+  printed output is kept only up to 64,000 characters and mixes both streams.
+  A detector that only prints its report is run with the shell's redirection,
+  as above, and the folder it redirects into must already exist. A report left by an earlier run is deleted before the command
+  starts; a file at that path that is not a report is never deleted, and the
+  gate stops for a person.
+- **Its findings can be waived, by a person.** Up to 2,000 findings are
+  handed over one by one, so `lilcaddie waive ui-detector --scope finding …`
+  (or `file`, `path`, `everywhere`) covers them as it covers a `grep` gate's.
+  An agent's `waiver_record` is refused for this gate.
+
+The command is code from the loop file, so it runs only after a person has
+run `lilcaddie trust`, like every gate command. What was tried: the gate's
+tests run it against a stand-in detector, and it was run by hand, on Windows,
+with Semgrep 1.187 as the detector (`semgrep scan … --sarif --output
+reports/semgrep.sarif src`), in a throwaway project whose one phase the
+engine judged: three findings failed the phase, a project with none moved
+on, and a missing program, a missing rules file and a time limit were each
+"not judged" or a failure. That trial met one thing worth knowing: on Windows
+Semgrep stops with an encoding error while writing its report unless
+`PYTHONUTF8=1` is set, and leaves an empty file; the gate said nothing was
+judged. It has not been run against a user-interface detector, in a run a harness
+drove, or with a redirected report on every shell lilcaddie supports.
+
 ### Skills and commands for every harness
 
 Each harness reads skills and custom commands from its own folders, in its
@@ -4101,6 +4365,7 @@ understands JSON Schema:
 | Commands from `agents.toml` (shared with dotagents)                                                                                                                                                                 | Built, tested against local and `file://` git sources; not against GitHub                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Six flows: feature, bug, migration, tech-debt, product-idea, security                                                                                                                                               | Built; each driven end to end in tests with stand-in tools                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `pr-sync` flow, and its `pr-synced` and `pr-threads` gates                                                                                                                                                          | Built; driven end to end in tests, in a real git repository with a local remote and recorded answers standing in for `gh`. **Not run by a model, and not on a real pull request**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `agent-instructions` flow                                                                                                                                                                                           | Built; driven end to end in tests with a stand-in command, in a real git repository. The loop it was made from was run once by Claude Code, on this repository; **the flow as shipped has not been run by a model**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `quick` flow, and its `change-size` gate                                                                                                                                                                            | Built; driven end to end in tests with stand-in commands, in a real git repository. **Not run by a model**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `testing` flow, and its `tests-repeat` gate: flaky tests, the pyramid, Arrange-Act-Assert, scenarios and an adversarial review                                                                                      | Built; driven end to end in tests, with a script standing in for a test runner. **Not run by a model, and not on a real suite**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `spike` flow: an investigation of new work that ends in findings and a verdict                                                                                                                                      | Built; driven end to end in tests with written documents standing in for the investigation, in a real git repository. **Not run by a model**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -4117,7 +4382,7 @@ understands JSON Schema:
 | `lilcaddie run --waits`: wait and start every harness again                                                                                                                                                         | Built, tested with stand-in agents. **No harness has been waited for at a real usage limit**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `lilcaddie run --retries` and `--stall-minutes`: try a failed round again, stop a quiet one                                                                                                                         | Built, tested with stand-in agents and a real command. **No harness has been retried or stopped for quiet**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `lilcaddie run --from-queue`: accepted work driven from the queue                                                                                                                                                   | Built, tested with a stand-in for the sandbox. One piece has been driven in a real container, with Claude Code on Windows: a one-phase loop in a throwaway repository, which came back on its branch and was marked done. **Not tried: more than one piece, a piece that does not complete, or any other harness**, and no bundle comes back from a container                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| The team board, step 1: a piece of work names where it came from, local or a GitHub issue                                                                                                                           | Built, tested with real stores in temporary folders, with a database built from migrations 0000 to 0012 and then opened by the new build, and once with a store the released 0.1.5 had made: the new build migrated it and read its pieces as local, and 0.1.5 could still open it afterwards, showing a linked piece without its issue. `work list`, its `--json`, the agent's `work_list` and the dashboard's Work page show the issue a linked piece names; one issue has one piece; `conformance` holds a piece's source to the event that added it. No command and no tool makes a linked piece: only a test has. The badge on the Work page was seen in a browser at five widths, with a long name wrapping at the narrowest. **Not tried: any build older than 0.1.5 on a migrated store; a linked piece that has been accepted, taken or finished. Not built: anything that reads GitHub, `lilcaddie work sync` and the five steps after this one** |
+| The team board, step 1: a piece of work names where it came from, local or a GitHub issue                                                                                                                           | Built, tested with real stores in temporary folders, with a database built from migrations 0000 to 0014 and then opened by the new build, and once with a store the released 0.1.5 had made: the new build migrated it and read its pieces as local, and 0.1.5 could still open it afterwards, showing a linked piece without its issue. `work list`, its `--json`, the agent's `work_list` and the dashboard's Work page show the issue a linked piece names; one issue has one piece; `conformance` holds a piece's source to the event that added it. No command and no tool makes a linked piece: only a test has. The badge on the Work page was seen in a browser at five widths, with a long name wrapping at the narrowest. **Not tried: any build older than 0.1.5 on a migrated store; a linked piece that has been accepted, taken or finished. Not built: anything that reads GitHub, `lilcaddie work sync` and the five steps after this one** |
 | `--own-record` and `lilcaddie run --from-queue --at-once`: runs of one repository beside each other in the sandbox                                                                                                  | Built, tested with stand-ins for Docker and for the driving. `sandbox run --own-record` was run twice at once in real containers on Windows, with a shell script as the agent: both runs completed, each came back as a branch with its bundle, and their records were removed; a third that did not complete kept its record. **Not tried: `--at-once` itself (it is a person's command), any harness, or two harnesses on one login.**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `--kept`: reading, answering and driving on a run that stopped on a record of its own; `lilcaddie sandbox kept`                                                                                                     | Built, tested with stand-ins for Docker. In real containers on Windows, with a shell script as the agent: a run stopped for approval on a record of its own, its record and branch were kept, and `sandbox kept` and `status --kept` read it from a copy of its branch. The owner then typed `approve --kept`, which approved the run on its own record, and `run --kept`, which judged it before any agent was started: it completed in no rounds with its branch unchanged. Settling the record afterwards failed at that terminal, because the question of where the run stood was asked with the run's terminal option; that is fixed, and typing `run --kept` again at that terminal settled it: the bundle was kept, the run noted here, and its volume and note removed. **Not tried: `abort --kept`; a run that goes on to more work after its approval; any harness.**                                                                             |
 | `lilcaddie device listen`: an approval page that stays open                                                                                                                                                         | Built, tested with a passkey made in software. **Not used with a real phone, and not run in a container**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |

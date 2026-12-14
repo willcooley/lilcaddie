@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie testing run is in its scenarios phase: writin
 
 Find defects the developer does not know about. Tests written by the person who wrote the code check what that person thought of. This phase starts from the other end: what really happens to the software, in the hands of real users with real data, and what it promised to do then. Each scenario’s expected result is decided before the code is run, so the test can disagree with the code. A scenario that fails has done its job.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

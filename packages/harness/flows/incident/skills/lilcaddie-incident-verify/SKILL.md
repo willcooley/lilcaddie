@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie incident run is in its verify phase: checking
 
 Check the thing that was reported, not the thing that was fixed. The tests show that the cause is gone; this phase shows that the symptom people saw is gone with it, and that the temporary step taken to contain it is not left in place by accident.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

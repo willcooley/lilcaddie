@@ -245,6 +245,96 @@ describe('classifyDecision', () => {
     );
   });
 
+  it('holds a run at its end while an agent’s waivers wait for a person, naming them', () => {
+    // Arrange
+    const input: GateDecisionInput = {
+      ...base,
+      allPass: true,
+      hasNextPhase: false,
+      unconfirmedWaivers: ['w_a', 'w_b'],
+    };
+
+    // Act
+    const decision = decideAfterGates(input);
+
+    // Assert
+    expect(decision).toEqual({
+      action: 'escalate',
+      rule: 'waivers.unconfirmed',
+      reason:
+        'Gates pass, but 2 waiver(s) an agent recorded wait for a person: w_a, w_b. Confirm or refuse each with `lilcaddie waiver confirm <id>` or `lilcaddie waiver refuse <id>`, then approve the run.',
+    });
+  });
+
+  it('holds a run with an unconfirmed waiver before it moves to a later phase', () => {
+    // Arrange
+    const input: GateDecisionInput = {
+      ...base,
+      allPass: true,
+      hasNextPhase: true,
+      unconfirmedWaivers: ['w_a'],
+    };
+
+    // Act
+    const decision = decideAfterGates(input);
+
+    // Assert
+    expect(decision).toMatchObject({
+      action: 'escalate',
+      rule: 'waivers.unconfirmed',
+    });
+  });
+
+  it('lets a run with no unconfirmed waiver move on to a later phase', () => {
+    // Arrange
+    const input: GateDecisionInput = {
+      ...base,
+      allPass: true,
+      hasNextPhase: true,
+      unconfirmedWaivers: [],
+    };
+
+    // Act
+    const decision = decideAfterGates(input);
+
+    // Assert
+    expect(decision).toMatchObject({action: 'advance', rule: 'gates.pass'});
+  });
+
+  it('retries a failing phase as before while a waiver is unconfirmed', () => {
+    // Arrange
+    const input: GateDecisionInput = {
+      ...base,
+      allPass: false,
+      unconfirmedWaivers: ['w_a'],
+    };
+
+    // Act
+    const decision = decideAfterGates(input);
+
+    // Assert
+    expect(decision.action).toBe('retry');
+  });
+
+  it('completes a run at its end when no waiver waits for a person', () => {
+    // Arrange
+    const input: GateDecisionInput = {
+      ...base,
+      allPass: true,
+      hasNextPhase: false,
+      unconfirmedWaivers: [],
+    };
+
+    // Act
+    const decision = decideAfterGates(input);
+
+    // Assert
+    expect(decision).toMatchObject({
+      action: 'complete',
+      rule: 'gates.pass.final',
+    });
+  });
+
   it('lets a policy opt out of one-way approval, but not out of confidence', () => {
     const lenient = {...DEFAULT_POLICY, oneWayRequiresApproval: false};
     expect(

@@ -1,4 +1,10 @@
-import type {DecisionId, MemoryId, RunId, WorkId} from '@lilcaddie/shared';
+import type {
+  DecisionId,
+  MemoryId,
+  RunId,
+  WaiverId,
+  WorkId,
+} from '@lilcaddie/shared';
 import {
   index,
   integer,
@@ -45,6 +51,14 @@ export type Reversibility = (typeof REVERSIBILITY)[number];
 
 export const EVIDENCE_SOURCES = ['reported', 'observed'] as const;
 export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number];
+
+/**
+ * How a piece of evidence was made, as whoever recorded it states: by a
+ * session that did not write the work, or by the one that did. lilcaddie does
+ * not observe which; it keeps the word and marks `author` with a caveat.
+ */
+export const EVIDENCE_METHODS = ['separate', 'author'] as const;
+export type EvidenceMethod = (typeof EVIDENCE_METHODS)[number];
 
 export const events = sqliteTable(
   'events',
@@ -180,6 +194,11 @@ export const evidence = sqliteTable(
     exitCode: integer('exit_code'),
     fingerprint: text('fingerprint'),
     weak: text('weak'),
+    method: text('method', {enum: EVIDENCE_METHODS}),
+    /** How many entries the checks' residue had when it answered this record. */
+    residueShown: integer('residue_shown'),
+    /** Whether the residue had already answered a record in this visit to the phase. */
+    afterResidue: integer('after_residue', {mode: 'boolean'}),
     eventSeq: integer('event_seq').notNull(),
     createdAt: text('created_at').notNull(),
   },
@@ -320,6 +339,43 @@ export const wouldBeRefusals = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   t => [index('would_be_refusals_created').on(t.createdAt, t.id)]
+);
+
+/** What a waiver may cover, narrowest first. */
+export const WAIVER_SCOPES = ['finding', 'file', 'path', 'everywhere'] as const;
+export type WaiverScope = (typeof WAIVER_SCOPES)[number];
+
+/** What a waiver is now: waiting for a person, counted, turned down, or taken back. */
+export const WAIVER_STATES = [
+  'awaiting',
+  'in-force',
+  'refused',
+  'revoked',
+] as const;
+export type WaiverState = (typeof WAIVER_STATES)[number];
+
+/** Findings of a gate that someone decided may stand, each with the reason and who decided. */
+export const waivers = sqliteTable(
+  'waivers',
+  {
+    id: text('id').primaryKey().$type<WaiverId>(),
+    gate: text('gate').notNull(),
+    scope: text('scope', {enum: WAIVER_SCOPES}).notNull(),
+    rule: text('rule'),
+    file: text('file'),
+    text: text('line_text'),
+    path: text('path'),
+    reason: text('reason').notNull(),
+    by: text('by').notNull(),
+    agent: integer('agent', {mode: 'boolean'}).notNull(),
+    runId: text('run_id').$type<RunId>(),
+    state: text('state', {enum: WAIVER_STATES}).notNull(),
+    settledBy: text('settled_by'),
+    settledAt: text('settled_at'),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('waivers_state').on(t.state, t.runId)]
 );
 
 /** The harness sessions that have worked on a run: a session's stop judges only a run it is one of. */
@@ -478,6 +534,7 @@ export type WorkItemRow = typeof workItems.$inferSelect;
 export type CheckoutClaimRow = typeof checkoutClaims.$inferSelect;
 export type FileReservationRow = typeof fileReservations.$inferSelect;
 export type WouldBeRefusalRow = typeof wouldBeRefusals.$inferSelect;
+export type WaiverRow = typeof waivers.$inferSelect;
 export type RunSessionRow = typeof runSessions.$inferSelect;
 export type EvidenceRow = typeof evidence.$inferSelect;
 export type BreakGlassRow = typeof breakGlass.$inferSelect;

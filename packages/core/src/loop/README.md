@@ -8,6 +8,7 @@ the engine supplies the data they need.
 | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `definition.ts`  | The zod schema for a loop file; `parseLoop` normalizes it                                                        |
 | `gates.ts`       | `evaluateGates`: one function per gate type, plus `execCommand`                                                  |
+| `kept_review.ts` | `keptReviewSchema`: what a gate may keep of a review document it read, for the record of the judging             |
 | `policy.ts`      | `decideAfterGates`, `classifyDecision`: bounded autonomy                                                         |
 | `remote_exec.ts` | The asking side: `withCommandRunner`, `execOnRunner`, `gitOnRunner` send a command or a git question to a runner |
 | `runner.ts`      | The answering side: `startCommandRunner` runs them on the host, for lilcaddie in the sandbox                     |
@@ -108,6 +109,16 @@ A `custom` gate names a function in the `GateRegistry` handed to
 `../project/custom_gates.ts` builds it from `.lilcaddie/gates/*.mjs`. What a
 gate returns is parsed against `gateOutcomeSchema`, never trusted, so a gate
 that forgets to return a result fails instead of passing.
+
+A gate that reads a review document may also return `review`: the verdict,
+whether it approves, the findings (id, severity, the first 300 characters of
+the problem) and the answers it gives to earlier findings. It is parsed
+against `keptReviewSchema`; one that does not fit is left out and the gate's
+own verdict stands. The engine writes it into the event of the judging, and
+on a later visit to the phase gives the gate the findings kept before, through
+`earlierFindings()` on its context. That member is absent where no run is
+behind the judging (`gate test`, a rehearsal, CI), and a gate reads its
+absence as none.
 
 ## The policy
 

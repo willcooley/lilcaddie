@@ -6,8 +6,11 @@ import {
   codeMapBriefing,
   describeAppBrief,
   isOnboarding,
+  isQuickCheck,
+  runQuickChecks,
   describeFailure,
   describeReferences,
+  describeRunBeside,
   describeStatus,
   describeSymbols,
   findProjectRoot,
@@ -18,6 +21,7 @@ import {
   loadProject,
   logActivity,
   sessionAgentName,
+  sharingName,
   takeMessages,
   type AgentMessage,
   openProject,
@@ -30,6 +34,7 @@ import {
   shownMemories,
   wantedRunIn,
   type Engine,
+  type FleetSession,
   type GateRegistry,
   type RunRow,
 } from '@lilcaddie/core';
@@ -325,7 +330,9 @@ async function sessionStart(
   engine: Engine,
   payload: Payload
 ): Promise<string | null> {
-  const shared = sharedName(harness, engine, payload);
+  const session = payload.session_id?.trim() ?? '';
+  const others = session === '' ? [] : engine.otherSessionsHeardLately(session);
+  const shared = sharedName(harness, others);
   const view = engine.status();
   const {memories, faded} = shownMemories(engine, view);
   const application = describeAppBrief(
@@ -336,26 +343,42 @@ async function sessionStart(
     return shared;
   }
   recordExposure(engine, view, memories, 'harness');
-  const status = describeStatus(
-    view,
-    memories,
-    await codeMapBriefing(engine, view),
-    application,
-    faded
-  );
+  const mayBeAnothers =
+    view.run?.status === 'active'
+      ? anotherSessionsRun(
+          engine,
+          view.run.id,
+          payload,
+          'starting',
+          () => others
+        )
+      : null;
+  const status =
+    view.run === null || mayBeAnothers === null
+      ? describeStatus(
+          view,
+          memories,
+          await codeMapBriefing(engine, view),
+          application,
+          faded
+        )
+      : // The phase is for the session that works on the run: this one is told the run is there, and how to take it up.
+        describeRunBeside(
+          `lilcaddie: a "${oneLine(view.run.loop)}" run is in progress in this repository (phase "${oneLine(view.run.phase)}"). It may be another session’s: ${mayBeAnothers}. If the user asks this session to carry that run on, call loop_status, which says what to do now; otherwise do none of its work and record nothing for it.`,
+          memories,
+          application,
+          faded
+        );
   return shared === null ? status : `${shared}\n\n${status}`;
 }
 
 /** A warning where another session heard from lately goes by this session's name, and so shares what is held by name. */
 function sharedName(
   harness: HarnessId,
-  engine: Engine,
-  payload: Payload
+  heardLately: readonly FleetSession[]
 ): string | null {
-  const session = payload.session_id?.trim() ?? '';
-  if (session === '') return null;
   const agent = sessionAgentName(harness);
-  const others = engine.sessionsSharingName(agent, session);
+  const others = sharingName(heardLately, agent);
   const [latest] = others;
   if (latest === undefined) return null;
   const more = others.length > 1 ? `, and ${others.length - 1} more` : '';
@@ -442,29 +465,49 @@ function worksOnRun(payload: Payload): boolean {
   return line !== null && RUN_WORK_COMMAND.test(line);
 }
 
+/** When a hook asks whose a run is: as a session starts, or as it ends its turn. */
+type RunAsk = 'starting' | 'stopping';
+
 /**
- * Whether this run is another session's to be judged on: another session holds its current phase, or other
- * sessions have worked on it and this one has not. A run nobody is known to have worked on, and a session with
- * no name, are judged as before.
+ * Why this run may be another session's, or null where it is taken to be this one's. It is another's where
+ * another session holds the checkout or the run's current phase. A session that has worked on the run has it.
+ * Otherwise, at a stop the run is another's where others have worked on it: only a session that works on a
+ * run is held to it. At a start no session has worked on anything yet, so a run others worked on is given to
+ * the session that takes it up, as is a run nobody is known to have worked on, unless another session has
+ * been heard from lately: with several at work and this one not seen working on the run, whose it is is not
+ * known, and a session asked about something else must not be held to it or told to do it. A session id says
+ * nothing of whether its session is still open, so one that was restarted counts for a while as another.
+ * A session with no name is judged as before.
  */
 function anotherSessionsRun(
   engine: Engine,
   run: RunId,
-  payload: Payload
-): boolean {
+  payload: Payload,
+  asking: RunAsk,
+  heardLately: () => readonly FleetSession[]
+): string | null {
   const session = payload.session_id?.trim() ?? '';
-  if (session === '') return false;
+  if (session === '') return null;
+  const writer = engine.checkoutHolder();
+  if (writer !== null && writer.session !== session) {
+    return 'another session holds this checkout';
+  }
   const holder = engine.runLeaseHolder(run);
-  if (holder !== null) return holder.session !== session;
-  return engine.runSessionStanding(run, session) === 'others';
-}
-
-/** Whether another session holds the checkout: the run being worked in it is then that session’s, not this one’s. */
-function anotherSessionWrites(engine: Engine, payload: Payload): boolean {
-  const session = payload.session_id?.trim() ?? '';
-  if (session === '') return false;
-  const holder = engine.checkoutHolder();
-  return holder !== null && holder.session !== session;
+  if (holder !== null) {
+    return holder.session === session
+      ? null
+      : 'another session holds its current phase';
+  }
+  const standing = engine.runSessionStanding(run, session);
+  if (standing === 'joined') return null;
+  if (standing === 'others' && asking === 'stopping') {
+    return 'other sessions have worked on it and this one has not';
+  }
+  // This session holds the checkout: the run worked in it is this session's.
+  if (writer !== null) return null;
+  return heardLately().length === 0
+    ? null
+    : 'another session has been heard from in this repository lately, and this one is not known to have worked on the run';
 }
 
 /** Whether this session's stop was held already on this run since it was last moved: a stop is held once, and the next is let through. */
@@ -503,8 +546,10 @@ async function stop(
   const run = engine.currentRun();
   if (run?.status !== 'active') return NOTHING;
   if (engine.status().turn?.yours === false) return NOTHING;
-  if (anotherSessionWrites(engine, payload)) return NOTHING;
-  if (anotherSessionsRun(engine, run.id, payload)) return NOTHING;
+  const whose = anotherSessionsRun(engine, run.id, payload, 'stopping', () =>
+    engine.otherSessionsHeardLately(payload.session_id ?? '')
+  );
+  if (whose !== null) return NOTHING;
   // A stop is a pause, not a claim that the phase is done: it moves the run only where that spends nothing.
   const advanced = await engine.advanceOrHold(run.id);
   switch (advanced.outcome) {
@@ -924,11 +969,107 @@ function failureText(payload: Payload): string {
   return 'The harness reported that this tool call failed.';
 }
 
+/** The activity a hook records when a quick check found something in the files a tool call changed. */
+const QUICK_CHECK_ACTIVITY = 'gate:quick-check';
+const MAX_QUICK_CHECK_CHARS = 4_000;
+const QUICK_CHECK_HEADER =
+  'lilcaddie: quick checks ran on what you just changed. Nothing was refused and no attempt was used; the phase’s gates are judged in full when you stop or advance.';
+
+/**
+ * What the current phase's quick checks say about the files a tool call changed; null when there is nothing to
+ * say. It judges no gate on the record and moves no run. A failure of its own says nothing to the agent and is
+ * recorded, so that checks which have stopped running can be seen.
+ */
+function quickChecks(
+  harness: HarnessId,
+  payload: Payload,
+  cwd: string,
+  calledFrom: string,
+  options: HookOptions
+): string | null {
+  if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
+    return null;
+  }
+  let changed: readonly string[] = [];
+  try {
+    changed = targetPaths(payload.tool_input, findProjectRoot(cwd), calledFrom);
+    if (changed.length === 0) return null;
+    const session = openProject(cwd, {
+      actor: `hook:${harness}`,
+      gates: options.gates,
+      requireTrust: options.requireTrust,
+    });
+    let report: ReturnType<typeof runQuickChecks>;
+    try {
+      const view = session.engine.status();
+      if (view.run?.status !== 'active' || view.phase === null) return null;
+      if (!view.phase.gates.some(isQuickCheck)) return null;
+      report = runQuickChecks(session.project.root, view.phase.gates, changed, {
+        waivers: session.engine.waiversInForce(view.run.id),
+      });
+    } finally {
+      session.close();
+    }
+    const {findings, leftOut} = report;
+    if (findings.length === 0 && leftOut === 0) return null;
+    for (const finding of findings) {
+      logActivity(
+        cwd,
+        {
+          source: 'harness',
+          name: QUICK_CHECK_ACTIVITY,
+          args: {
+            gate: finding.gate,
+            files: finding.files,
+            found: finding.message,
+          },
+          ok: false,
+          errorMessage: firstLine(finding.message, MAX_ERROR_CHARS),
+          durationMs: 0,
+        },
+        `harness:${harness}`
+      );
+    }
+    return truncate(
+      [
+        QUICK_CHECK_HEADER,
+        ...findings.map(finding => `[${finding.gate}] ${finding.message}`),
+        ...(leftOut === 0
+          ? []
+          : [`${leftOut} more changed file(s) were not checked.`]),
+      ].join('\n\n'),
+      MAX_QUICK_CHECK_CHARS
+    );
+  } catch (error) {
+    // A quick check is a courtesy: the tool call's reply goes out without it.
+    if (changed.length > 0) {
+      logActivity(
+        cwd,
+        {
+          source: 'harness',
+          name: QUICK_CHECK_ACTIVITY,
+          args: {files: changed},
+          ok: false,
+          errorMessage: firstLine(
+            `Quick checks could not run: ${errorChain(error)}`,
+            MAX_ERROR_CHARS
+          ),
+          durationMs: 0,
+        },
+        `harness:${harness}`
+      );
+    }
+    return null;
+  }
+}
+
 function postTool(
   harness: HarnessId,
   payload: Payload,
   cwd: string,
-  failed: boolean
+  failed: boolean,
+  calledFrom: string,
+  options: HookOptions
 ): HookReply {
   if (payload.tool_name === undefined || payload.tool_name === '') {
     return {output: null, note: 'lilcaddie: the payload named no tool.'};
@@ -975,7 +1116,10 @@ function postTool(
   const messages = failed
     ? null
     : newMessages(harness, 'post-tool', payload, cwd);
-  const context = [touched, messages].filter(part => part !== null);
+  const quick = failed
+    ? null
+    : quickChecks(harness, payload, cwd, calledFrom, options);
+  const context = [touched, quick, messages].filter(part => part !== null);
   return {
     ...(context.length === 0
       ? NOTHING
@@ -1184,7 +1328,14 @@ export async function handleHook(
   const cwd = projectDirectory(calledFrom, options.sessionRoot);
   try {
     if (event === 'post-tool' || event === 'post-tool-failure') {
-      return postTool(harness, payload, cwd, event === 'post-tool-failure');
+      return postTool(
+        harness,
+        payload,
+        cwd,
+        event === 'post-tool-failure',
+        calledFrom,
+        options
+      );
     }
     if (event === 'prompt') {
       return await prompt(

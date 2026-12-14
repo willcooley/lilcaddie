@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie tune run is in its propose phase: proposing o
 
 Find the one thing the text does not say that cost the agent a failed check, say it, and let the measurement decide. You are not the agent being measured: you read what went wrong for it and change what it is told. One change at a time, because two changes measured together cannot be told apart, and a rewrite drifts toward short, general wording that loses what earlier runs taught.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 

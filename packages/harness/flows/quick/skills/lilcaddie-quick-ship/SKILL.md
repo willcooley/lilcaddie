@@ -7,8 +7,10 @@ description: 'Use when a lilcaddie quick run is in its ship phase: showing a per
 
 Put the finished change in front of a person. A short flow still ends with someone deciding.
 
-These instructions are exact. Follow every step in order. Where they say MUST
-or MUST NOT, there is no exception and no judgement call.
+Follow every step in order. A gate checks the result as written, and the later
+phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
+no exception. Where one seems wrong for the case in front of you, stop and say
+so; do not work around it.
 
 ## 1. Read first
 
