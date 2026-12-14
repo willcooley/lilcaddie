@@ -1,4 +1,4 @@
-import {and, asc, eq, inArray, sql, type SQL} from 'drizzle-orm';
+import {and, asc, eq, gt, inArray, sql, type SQL} from 'drizzle-orm';
 import type {SQLiteTable} from 'drizzle-orm/sqlite-core';
 import {errorChain} from '@lilcaddie/shared';
 import {parsePayload, verifyChain, type EventKind} from '../store/ledger.js';
@@ -15,6 +15,7 @@ import {
   runs,
 } from '../store/schema.js';
 import {type Conn} from '../store/store.js';
+import {workAddedSchema} from '../work/work.js';
 import {isAgentActor, pinDrift, type EngineContext} from './context.js';
 import {verifyArtifacts} from './run_artifacts.js';
 import {runAnchorBefore, signatureProblem} from './signing.js';
@@ -27,6 +28,8 @@ export interface ConformanceCheck {
 }
 
 const MAX_NAMED = 5;
+/** How many pieces of work the check of their source reads at a time. */
+const WORK_PAGE = 10_000;
 
 const HUMAN_ONLY: readonly EventKind[] = [
   'approval.granted',
@@ -88,11 +91,9 @@ const PROJECTIONS: readonly Projection[] = [
   },
 ];
 
-function named(items: readonly string[]): string {
+function named(items: readonly string[], total = items.length): string {
   const shown = items.slice(0, MAX_NAMED).join(', ');
-  return items.length > MAX_NAMED
-    ? `${shown} and ${items.length - MAX_NAMED} more`
-    : shown;
+  return total > MAX_NAMED ? `${shown} and ${total - MAX_NAMED} more` : shown;
 }
 
 function count(conn: Conn, query: SQL): number {
@@ -413,6 +414,89 @@ function humanActionsAreSigned(
       };
 }
 
+interface SourcedPiece {
+  readonly id: string;
+  readonly source: string;
+  readonly external: string | null;
+  readonly seenHash: string | null;
+  /** Null where the piece's event is not in the ledger. */
+  readonly payload: string | null;
+}
+
+/** Only what the check compares, so an event that differs elsewhere is not blamed for its source. */
+const sourceOfAddedSchema = workAddedSchema.pick({
+  id: true,
+  source: true,
+  external: true,
+  seenHash: true,
+});
+
+function sourceMatchesEvent(piece: SourcedPiece): boolean {
+  if (piece.payload === null) return false;
+  let payload: unknown;
+  try {
+    payload = parsePayload(piece.payload);
+  } catch {
+    return false;
+  }
+  const added = sourceOfAddedSchema.safeParse(payload);
+  return (
+    added.success &&
+    added.data.id === piece.id &&
+    added.data.source === piece.source &&
+    added.data.external === piece.external &&
+    added.data.seenHash === piece.seenHash
+  );
+}
+
+function workSourcesMatch(ctx: EngineContext): Omit<ConformanceCheck, 'id'> {
+  const title = 'Every piece of work has the source its ledger event gave it.';
+  const differing: string[] = [];
+  let differ = 0;
+  let compared = 0;
+  let after: (typeof workItems.$inferSelect)['id'] | undefined;
+  for (;;) {
+    const page = ctx.store.db
+      .select({
+        id: workItems.id,
+        source: workItems.source,
+        external: workItems.external,
+        seenHash: workItems.seenHash,
+        payload: events.payload,
+      })
+      .from(workItems)
+      .leftJoin(events, eq(events.seq, workItems.eventSeq))
+      .where(after === undefined ? undefined : gt(workItems.id, after))
+      .orderBy(asc(workItems.id))
+      .limit(WORK_PAGE)
+      .all();
+    for (const piece of page) {
+      if (sourceMatchesEvent(piece)) continue;
+      differ++;
+      if (differing.length < MAX_NAMED) differing.push(piece.id);
+    }
+    compared += page.length;
+    const last = page.at(-1);
+    if (page.length < WORK_PAGE || last === undefined) break;
+    after = last.id;
+  }
+  if (differ > 0) {
+    return {
+      title,
+      pass: false,
+      detail: `${differ} of ${compared} pieces do not match the event that added them: ${named(differing, differ)}.`,
+    };
+  }
+  return {
+    title,
+    pass: true,
+    detail:
+      compared === 1
+        ? '1 piece agrees with the ledger.'
+        : `${compared} pieces agree with the ledger.`,
+  };
+}
+
 const CHECKS: ReadonlyArray<
   (ctx: EngineContext) => Omit<ConformanceCheck, 'id'>
 > = [
@@ -425,6 +509,7 @@ const CHECKS: ReadonlyArray<
   liveRunsArePinned,
   acceptancesWereAuthorised,
   humanActionsAreSigned,
+  workSourcesMatch,
 ];
 
 export function runConformance(ctx: EngineContext): ConformanceCheck[] {

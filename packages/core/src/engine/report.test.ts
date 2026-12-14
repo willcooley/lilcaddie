@@ -175,6 +175,33 @@ describe('the report', () => {
     expect(describeReport(found)).toBe(page);
   });
 
+  it('counts work taken in from issues apart from work an agent proposed', async () => {
+    // Arrange
+    await withEngine('mcp:claude', engine => {
+      engine.addWork({goal: 'Ship it'});
+    });
+    await withEngine('test', engine => {
+      engine.addLinkedWork(
+        {goal: 'Fix the login form'},
+        {source: 'github', external: 'acme/app#12', seenHash: 'a'.repeat(64)}
+      );
+      engine.addLinkedWork(
+        {goal: 'Avatar upload fails'},
+        {source: 'github', external: 'acme/app#13', seenHash: 'b'.repeat(64)}
+      );
+    });
+
+    // Act
+    const found = await report();
+
+    // Assert
+    expect(found.queue).toEqual({proposed: 3, ready: 0, claimed: 0});
+    expect(found.worthALook).toEqual([
+      '1 piece of work an agent proposed waits for you to accept: `lilcaddie work list`.',
+      '2 pieces of work taken in from issues wait for you to accept: `lilcaddie work list`.',
+    ]);
+  });
+
   it('says who worked, by harness, and when tokens were not counted for one', async () => {
     const heard = (
       harness: string,

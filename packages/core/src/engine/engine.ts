@@ -98,8 +98,10 @@ import {
   listWork,
   releaseWork,
   workInputSchema,
+  workLinkSchema,
   type WorkInput,
   type WorkItem,
+  type WorkLink,
   type WorkListOptions,
 } from '../work/work.js';
 import {
@@ -619,6 +621,23 @@ export class Engine {
       isAgentActor(this.ctx.actor) || agentEnvMarker() !== undefined;
     return this.ctx.store.write(tx => {
       const added = addWork(tx, parsed, {actor: this.ctx.actor, proposed});
+      return getWork(tx, added.id);
+    });
+  }
+
+  /**
+   * Adds a piece taken in from an issue. It is always proposed, because an issue's text may be a
+   * stranger's.
+   */
+  addLinkedWork(input: WorkInput, link: WorkLink): WorkItem {
+    const parsed = parseInput(workInputSchema, input, 'work');
+    const parsedLink = parseInput(workLinkSchema, link, 'work link');
+    return this.ctx.store.write(tx => {
+      const added = addWork(tx, parsed, {
+        actor: this.ctx.actor,
+        proposed: true,
+        link: parsedLink,
+      });
       return getWork(tx, added.id);
     });
   }

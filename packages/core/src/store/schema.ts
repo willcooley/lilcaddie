@@ -264,6 +264,9 @@ export const WORK_STATUSES = [
 ] as const;
 export type WorkStatus = (typeof WORK_STATUSES)[number];
 
+export const WORK_SOURCES = ['local', 'github'] as const;
+export type WorkSource = (typeof WORK_SOURCES)[number];
+
 export const workItems = sqliteTable(
   'work_items',
   {
@@ -281,12 +284,21 @@ export const workItems = sqliteTable(
     claimExpires: text('claim_expires'),
     runId: text('run_id').$type<RunId>(),
     note: text('note'),
+    /** Where the piece came from; every piece filed on this machine is local. */
+    source: text('source', {enum: WORK_SOURCES}).notNull().default('local'),
+    /** The issue a linked piece names, as owner/name#number; null for a local piece. */
+    external: text('external'),
+    /** The SHA-256 of the issue's title and body as taken in; null for a local piece. */
+    seenHash: text('seen_hash'),
     version: integer('version').notNull().default(0),
     eventSeq: integer('event_seq').notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  t => [index('work_items_status').on(t.status, t.createdAt)]
+  t => [
+    index('work_items_status').on(t.status, t.createdAt),
+    uniqueIndex('work_items_external').on(t.external),
+  ]
 );
 
 export const checkoutClaims = sqliteTable('checkout_claims', {

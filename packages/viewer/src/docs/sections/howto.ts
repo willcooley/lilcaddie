@@ -689,7 +689,7 @@ export const HOWTO: DocSection = {
         [
           'lilcaddie ledger verify                        # no event was edited; prints the head hash',
           'lilcaddie ledger verify --expect-head 9f2c…e41a  # and it is still the history you kept',
-          'lilcaddie conformance                          # nine numbered checks; exits 2 if any fails',
+          'lilcaddie conformance                          # ten numbered checks; exits 2 if any fails',
         ].join('\n')
       ),
       text(

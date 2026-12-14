@@ -48,6 +48,7 @@ import {
   MAX_REPORT_HOURS,
   MAX_RESERVATION_MINUTES,
   describeReport,
+  fromIssue,
   MAX_RESERVED_GLOBS,
   LIVE_STATUSES,
   startRunBeside,
@@ -124,7 +125,8 @@ function workLine(item: WorkItem): string {
         : item.status === 'proposed'
           ? 'proposed; waits for a person to accept it'
           : item.status;
-  return `- [${item.id}] ${standing}${item.loop === null ? '' : ` · ${item.loop}`} — ${oneLine(item.goal)}`;
+  const loop = item.loop === null ? '' : ` · ${item.loop}`;
+  return `- [${item.id}] ${standing}${loop}${fromIssue(item)} — ${oneLine(item.goal)}`;
 }
 
 function apartNote(where: string, ended: boolean): string {

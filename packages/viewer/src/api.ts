@@ -533,6 +533,7 @@ const queueItemSchema = z.object({
   state: z.enum(QUEUE_STATES),
   blockedBy: z.array(z.string()),
   addedBy: z.string(),
+  external: z.string().nullable(),
   claimedBy: z.string().nullable(),
   claimExpires: z.string().nullable(),
   createdAt: z.string(),

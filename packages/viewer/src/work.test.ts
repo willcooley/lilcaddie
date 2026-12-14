@@ -297,4 +297,34 @@ describe('the queue in a work view', () => {
     expect(queue[2]).toMatchObject({loop: 'bugfix', blockedBy: [queue[1]?.id]});
     expect(workView(root, root, null).queue).toEqual([]);
   });
+
+  it('gives, for a linked piece, the issue it names, and null for a local piece (AC-18, AC-19)', () => {
+    // Arrange
+    clearLilCaddieEnv();
+    const person = openProject(fix, {actor: 'test'});
+    try {
+      person.engine.addWork({goal: 'Tidy the changelog.'});
+      person.engine.addLinkedWork(
+        {goal: 'Fix the avatar upload.'},
+        {source: 'github', external: 'acme/app#12', seenHash: 'a'.repeat(64)}
+      );
+    } finally {
+      person.close();
+    }
+
+    // Act
+    const {queue} = workSchema.parse(workView(root, fix, null));
+
+    // Assert
+    expect(
+      queue
+        .filter(item =>
+          ['Tidy the changelog.', 'Fix the avatar upload.'].includes(item.goal)
+        )
+        .map(item => [item.goal, item.state, item.external])
+    ).toEqual([
+      ['Tidy the changelog.', 'ready', null],
+      ['Fix the avatar upload.', 'proposed', 'acme/app#12'],
+    ]);
+  });
 });

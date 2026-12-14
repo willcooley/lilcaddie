@@ -417,7 +417,8 @@ describe('conformance', () => {
     expect(result.code).toBe(EXIT_OK);
     expect(result.out).toMatch(/^✓ C01 The ledger is intact/m);
     expect(result.out).toMatch(/^✓ C09 /m);
-    expect(result.out).toContain('conformant: 9 of 9 checks pass.');
+    expect(result.out).toMatch(/^✓ C10 /m);
+    expect(result.out).toContain('conformant: 10 of 10 checks pass.');
   });
 
   it('exits "not yet" and names the check when the record does not hold', async () => {
@@ -437,7 +438,7 @@ describe('conformance', () => {
     expect(result.code).toBe(EXIT_NOT_YET);
     expect(result.out).toMatch(/^✗ C06 /m);
     expect(result.out).toContain('docs/report.md (modified)');
-    expect(result.out).toContain('not conformant: 1 of 9 checks fail.');
+    expect(result.out).toContain('not conformant: 1 of 10 checks fail.');
   });
 });
 

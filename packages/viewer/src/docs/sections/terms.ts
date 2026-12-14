@@ -152,7 +152,7 @@ export const TERMS: DocSection = {
         ],
         [
           '**Conformance**',
-          'Nine numbered checks that the record backs what it claims',
+          'Ten numbered checks that the record backs what it claims',
         ]
       )
     ),

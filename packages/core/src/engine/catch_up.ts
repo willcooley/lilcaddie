@@ -4,6 +4,7 @@ import {parseId, type RunId} from '@lilcaddie/shared';
 
 import {blocks} from '../loop/gates.js';
 import type {DecisionRow, RunRow} from '../store/schema.js';
+import {fromIssue} from '../work/work.js';
 import type {Engine} from './engine.js';
 
 export const BRIEF_ACTIVITY = 'brief';
@@ -160,7 +161,10 @@ export function catchUp(engine: Engine): Brief {
   const work = engine.listWork({show: 'live'});
   for (const item of work.filter(found => found.status === 'proposed')) {
     needsYou.push({
-      what: `An agent proposed work: ${item.goal}`,
+      what:
+        item.external === null
+          ? `An agent proposed work: ${item.goal}`
+          : `Work was proposed${fromIssue(item)}: ${item.goal}`,
       command: `lilcaddie work accept ${item.id}`,
     });
   }
