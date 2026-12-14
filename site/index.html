@@ -18,6 +18,8 @@
       content="lilcaddie is the control plane for coding agents. It plugs into Claude Code, Codex, OpenCode, Gemini CLI or GitHub Copilot CLI through MCP, hooks, skills and commands, and keeps the work in one SQLite file outside the harness."
     />
     <meta name="lilcaddie:repo" content="" />
+    <!-- A canonical link names an address; the browser fetches nothing from it. -->
+    <!-- nosemgrep: html.security.audit.missing-integrity.missing-integrity -->
     <link rel="canonical" href="https://willcooley.github.io/lilcaddie/" />
     <!-- Prove to Google Search Console and Bing Webmaster Tools that the owner runs this site. Keep them. -->
     <meta
@@ -3974,7 +3976,7 @@ lilcaddie start bugfix --goal "Login fails for emails with a plus sign"</code></
             store cannot be written from, and
             <code>lilcaddie ledger verify --expect-head &lt;hash&gt;</code>
             later checks that the history still ends where yours did.
-            <code>lilcaddie conformance</code> runs nine numbered checks: the
+            <code>lilcaddie conformance</code> runs ten numbered checks: the
             chain is intact, nothing advanced past a failing gate, no agent
             recorded what only a person may, the tables agree with the ledger.
             With a key from <code>lilcaddie key init</code>, enrolled with

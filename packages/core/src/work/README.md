@@ -36,17 +36,45 @@ proposed ──accept (a person)──► open ──claim──► claimed ─�
                                   └──release──────┘      drop (a person) ► dropped
 ```
 
-| Status     | Means                                                           |
-| ---------- | --------------------------------------------------------------- |
-| `proposed` | Filed by an agent. Nobody can take it until a person accepts it |
-| `open`     | May be taken, once everything it waits on is done (`ready`)     |
-| `claimed`  | Someone holds it, until they release it or the claim runs out   |
-| `done`     | Finished                                                        |
-| `dropped`  | A person decided it will not be done                            |
+| Status     | Means                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| `proposed` | Filed by an agent, or taken in from an issue. Nobody can take it until a person accepts it |
+| `open`     | May be taken, once everything it waits on is done (`ready`)                                |
+| `claimed`  | Someone holds it, until they release it or the claim runs out                              |
+| `done`     | Finished                                                                                   |
+| `dropped`  | A person decided it will not be done                                                       |
 
 Each change is one `work.*` event and the row's change in one transaction.
 Nothing is deleted. A row's `event_seq` is that of its `work.added` event,
 which is what `conformance` checks the table against.
+
+## Where a piece came from
+
+A piece is `local`, filed on this machine, or `github`: a **linked piece**,
+taken in from an issue. A linked piece keeps the issue's name
+(`external`, as `owner/name#number`, in lower case, since GitHub reads
+an owner and a name without regard to case) and the hash of the issue's title and
+body as taken in (`seen_hash`); the `work.added` event carries the same.
+`workLinkSchema` is the shape a link is checked by, and `workAddedSchema`
+the shape the event is read by: an event from before has no source and
+reads as local.
+
+- **Only the engine adds a linked piece.** `Engine.addLinkedWork` is the one
+  way in. No command and no MCP tool calls it, and `workInputSchema`, which
+  `work add` and `work_propose` parse, takes no issue name; the board's sync
+  will be its first caller.
+- **A linked piece is always proposed.** An issue's text can be anyone's, so
+  a person accepts it like any work an agent filed.
+- **One issue has one piece.** `addWork` refuses a second, naming the piece
+  that has it, and a unique index on `external` refuses any other writer the same
+  name. The index compares the name as written, so it is `addWork` that
+  keeps names in lower case; a row that differs from its event is what
+  `conformance` reports.
+
+`work.synced` is the event for a linked piece looked at again and its issue
+found changed, closed or reopened (`workSyncedSchema`). Nothing writes it
+yet. `conformance` checks each piece's three columns against its
+`work.added` event.
 
 ## Rules
 

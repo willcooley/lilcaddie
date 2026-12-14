@@ -228,7 +228,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie work list [--ready] [--all]`',
-          'The queue, oldest first: what is ready to take, what waits on what, and who holds what',
+          'The queue, oldest first: what is ready to take, what waits on what, and who holds what. A piece taken in from a GitHub issue names it, as `from owner/name#number` in its line and as `source` and `external` in `--json`',
         ],
         [
           '`lilcaddie work claim <work-id> [--by <name>] [--minutes <n>]`',
@@ -304,7 +304,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie work accept <work-id>...`',
-          '**Human only.** Accepts work an agent proposed, so that it may be taken; several ids accept several at once. Read each goal first: it is what the next session is told to do',
+          '**Human only.** Accepts proposed work, so that it may be taken; several ids accept several at once. Read each goal first: it is what the next session is told to do',
         ],
         [
           '`lilcaddie brief`',
@@ -466,7 +466,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie conformance`',
-          'Checks the record backs what it claims: nine numbered checks',
+          'Checks the record backs what it claims: ten numbered checks',
         ],
         [
           '`lilcaddie artifact render <name>`',

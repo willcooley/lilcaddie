@@ -389,18 +389,25 @@ const CLEARS_ENVIRONMENT =
 
 /** The ways a shell command sets or clears a variable. Reading one (`$NAME`, `$env:NAME`) is none of them. */
 function changesVariable(line: string, name: string): boolean {
+  // Every name given here is a constant of the code (`ENV.agent`, `AGENT_ENV_MARKERS`), never text from a command.
   const forms = [
     // NAME=… as a prefix, or after export, declare or env: case matters in these shells.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(String.raw`(?:^|[\s;(\x60'"])${name}=`),
     // cmd's set NAME=…, and PowerShell's $env:NAME = …: names are not case-sensitive there.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(String.raw`\bset\s+["']?${name}=`, 'i'),
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(String.raw`\$env:${name}\s*=(?!=)`, 'i'),
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(
       String.raw`\b(?:Remove-Item|ri|rm|del|erase|Set-Item|si|New-Item|ni|Clear-Item|cli|Rename-Item|rni)\s+(?:-\w+\s+)*["']?env:\\?${name}\b`,
       'i'
     ),
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(String.raw`SetEnvironmentVariable\(\s*["']${name}["']`, 'i'),
     // unset NAME, env -u NAME, env --unset=NAME.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     new RegExp(
       String.raw`(?:\bunset\s+(?:-[a-z]+\s+)*|\s-u\s*|--unset[=\s])${name}\b`
     ),

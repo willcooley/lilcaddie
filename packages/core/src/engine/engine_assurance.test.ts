@@ -1324,6 +1324,7 @@ describe('conformance', () => {
       'C07',
       'C08',
       'C09',
+      'C10',
     ]);
     expect(checks.filter(check => !check.pass)).toEqual([]);
   });

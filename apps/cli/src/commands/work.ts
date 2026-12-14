@@ -1,6 +1,7 @@
 import {
   DEFAULT_CLAIM_MINUTES,
   MAX_CLAIM_MINUTES,
+  fromIssue,
   type WorkItem,
 } from '@lilcaddie/core';
 import {oneLine, parseId} from '@lilcaddie/shared';
@@ -29,6 +30,8 @@ function workJson(item: WorkItem): Readonly<Record<string, unknown>> {
     dependsOn: item.dependsOn,
     blockedBy: item.blockedBy,
     addedBy: item.addedBy,
+    source: item.source,
+    external: item.external,
     claimedBy: item.claimedBy,
     claimExpires: item.claimExpires,
     runId: item.runId,
@@ -47,9 +50,10 @@ function workLine(item: WorkItem): string {
           ? 'ready'
           : `waits on ${item.blockedBy.join(', ')}`
         : item.status === 'proposed'
-          ? 'proposed by an agent; waits for a person to accept it'
+          ? `proposed${item.external === null ? ' by an agent' : ''}; waits for a person to accept it`
           : item.status;
-  return `[${item.id}] ${standing}${item.loop === null ? '' : ` · ${item.loop}`} — ${oneLine(item.goal)}`;
+  const loop = item.loop === null ? '' : ` · ${item.loop}`;
+  return `[${item.id}] ${standing}${loop}${fromIssue(item)} — ${oneLine(item.goal)}`;
 }
 
 function report(
@@ -139,7 +143,7 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
   'work accept': {
     usage: 'lilcaddie work accept <work-id>...',
     summary:
-      'Human only. Accept work an agent proposed, so that it may be taken; several ids accept several at once. Read each goal first: it is what the next session is told to do.',
+      'Human only. Accept proposed work, so that it may be taken; several ids accept several at once. Read each goal first: it is what the next session is told to do.',
     needs: 'project',
     humanOnly: true,
     json: true,

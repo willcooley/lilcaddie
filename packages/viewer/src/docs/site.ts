@@ -358,6 +358,8 @@ export function renderSiteDocs(sections: readonly DocSection[]): string {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${DOCS_TITLE}</title>
 <meta name="description" content="${DOCS_DESCRIPTION}" />
+<!-- A canonical link names an address; the browser fetches nothing from it. -->
+<!-- nosemgrep: html.security.audit.missing-integrity.missing-integrity -->
 <link rel="canonical" href="${SITE_URL}docs.html" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="LilCaddie" />

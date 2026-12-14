@@ -1,4 +1,4 @@
-import type {PhaseView} from '../api.js';
+import type {PhaseView, QueueState} from '../api.js';
 
 const STATUS_WORDS: Readonly<Record<string, string>> = {
   active: 'Working',
@@ -227,4 +227,22 @@ export function familyWords(family: string): string {
   return Object.hasOwn(FAMILY_WORDS, family)
     ? (FAMILY_WORDS[family] ?? family)
     : family;
+}
+
+const QUEUE_WORDS: Readonly<Record<QueueState, string>> = {
+  proposed: 'Proposed by an agent',
+  ready: 'Ready to take',
+  claimed: 'Taken',
+  waiting: 'Waiting on other work',
+};
+
+/** A piece taken in from an issue is proposed, and no agent filed it. */
+export function queueWords(state: QueueState, external: string | null): string {
+  return state === 'proposed' && external !== null
+    ? 'Proposed'
+    : QUEUE_WORDS[state];
+}
+
+export function issueWords(external: string | null): string | null {
+  return external === null ? null : `from ${external}`;
 }

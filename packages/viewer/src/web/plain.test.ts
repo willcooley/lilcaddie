@@ -4,9 +4,11 @@ import type {PhaseView} from '../api.js';
 import {
   dayWords,
   familyWords,
+  issueWords,
   plainCheck,
   plainFailing,
   producedBy,
+  queueWords,
   runTitle,
   statusWords,
   whenWords,
@@ -221,5 +223,30 @@ describe('familyWords', () => {
     expect(familyWords('gates')).toBe('Checks');
     expect(familyWords('memory')).toBe('Notes kept');
     expect(familyWords('novel')).toBe('novel');
+  });
+});
+
+describe('queueWords', () => {
+  it('says a local proposed piece was proposed by an agent', () => {
+    expect(queueWords('proposed', null)).toBe('Proposed by an agent');
+  });
+
+  it('says only that a piece taken in from an issue is proposed', () => {
+    expect(queueWords('proposed', 'acme/app#12')).toBe('Proposed');
+  });
+
+  it('says the same of a linked piece as of a local one once it is ready', () => {
+    expect(queueWords('ready', 'acme/app#12')).toBe('Ready to take');
+    expect(queueWords('ready', null)).toBe('Ready to take');
+  });
+});
+
+describe('issueWords', () => {
+  it('names the issue a linked piece names (AC-18)', () => {
+    expect(issueWords('acme/app#12')).toBe('from acme/app#12');
+  });
+
+  it('has nothing to say of a local piece (AC-19)', () => {
+    expect(issueWords(null)).toBeNull();
   });
 });

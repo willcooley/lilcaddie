@@ -41,6 +41,7 @@ export const EVENT_KINDS = [
   'work.claimed',
   'work.released',
   'work.closed',
+  'work.synced',
   'checkout.claimed',
   'checkout.renewed',
   'checkout.released',
