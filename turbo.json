@@ -10,6 +10,21 @@
       "dependsOn": ["^build", "@lilcaddie/mcp#build"],
       "outputs": ["dist/**"]
     },
+    "@lilcaddie/clubhouse-api#build": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["JAVA_HOME", "GRADLE_USER_HOME"],
+      "outputs": ["build/libs/**"]
+    },
+    "@lilcaddie/clubhouse-api#typecheck": {
+      "dependsOn": ["build"],
+      "passThroughEnv": ["JAVA_HOME", "GRADLE_USER_HOME"],
+      "outputs": []
+    },
+    "@lilcaddie/clubhouse-api#test": {
+      "dependsOn": ["build"],
+      "passThroughEnv": ["JAVA_HOME", "GRADLE_USER_HOME", "DOCKER_HOST"],
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^build"],
       "outputs": []

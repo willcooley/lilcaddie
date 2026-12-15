@@ -1,0 +1,43 @@
+{
+  "name": "@lilcaddie/clubhouse-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Clubhouse page: shows the checkouts linked to a Clubhouse server, their runs, and what each record proves.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0 || >=26"
+  },
+  "scripts": {
+    "build": "ng build",
+    "typecheck": "ngc -p tsconfig.json --noEmit",
+    "lint": "oxlint src && lilcaddie-no-inline-config src",
+    "test": "ng test --no-watch"
+  },
+  "dependencies": {
+    "@angular/cdk": "22.3.2",
+    "@angular/common": "22.3.2",
+    "@angular/compiler": "22.3.2",
+    "@angular/core": "22.3.2",
+    "@angular/forms": "22.3.2",
+    "@angular/material": "22.3.2",
+    "@angular/platform-browser": "22.3.2",
+    "@angular/router": "22.3.2",
+    "rxjs": "7.8.2",
+    "tslib": "^2.8.1",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.0",
+    "@angular/cli": "22.3.0",
+    "@angular/compiler-cli": "22.3.2",
+    "@lilcaddie/oxlint-config": "workspace:*",
+    "@lilcaddie/typescript-config": "workspace:*",
+    "axe-core": "4.14.1",
+    "jsdom": "31.0.1",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -2,6 +2,12 @@ node_modules/
 dist/
 # Collected from the grammar packages by the core build.
 packages/core/grammars/
+# Built by Gradle.
+apps/clubhouse-api/.gradle/
+apps/clubhouse-api/.kotlin/
+apps/clubhouse-api/build/
+# Kept by Angular's build between runs.
+apps/clubhouse-web/.angular/
 # The viewer's page, bundled by its build.
 packages/viewer/web/
 .turbo/

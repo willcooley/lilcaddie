@@ -16,6 +16,8 @@
 # (packages/harness/src/mise.test.ts): Node to `engines`, pnpm to
 # `packageManager`.
 node = "22.23.5"
+# For the Clubhouse server only (apps/clubhouse-api).
+java = "temurin-25.0.5.1"
 pnpm = "10.34.9"
 
 [tasks.setup]

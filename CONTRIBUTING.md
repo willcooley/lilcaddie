@@ -10,13 +10,14 @@ One command, with [mise](https://mise.jdx.dev) installed:
 mise run setup   # pnpm, a Node for the build, the dependencies, the build, and `lilcaddie demo` as a check
 ```
 
-[`mise.toml`](mise.toml) names the two tools and three tasks (`setup`,
+[`mise.toml`](mise.toml) names the three tools and three tasks (`setup`,
 `update`, `verify`), and nothing else. mise runs them without asking first,
 as `pnpm install` would. An agent asked to set the repository up does what
 [`AGENTS.md`](AGENTS.md) says, and leaves installing mise to you.
 
-Without mise, you need Node 22.18 or newer and pnpm 10. No C++ toolchain is
-needed.
+Without mise, you need pnpm 10, JDK 25 (`JAVA_HOME`, or on the `PATH`) and Node
+22.22.3 or newer, 24.15 or newer, or 26 or newer: Angular, which builds the
+Clubhouse page, starts on nothing older. No C++ toolchain is needed.
 
 ```sh
 pnpm install

@@ -55,7 +55,8 @@ applies, at its root:
    mise run setup        # installs pnpm and a Node for the build, the dependencies, builds, and runs the demo as a check
    ```
 
-2. **No mise, but Node 22.18 or newer and pnpm 10 are on the `PATH`**:
+2. **No mise, but pnpm 10, JDK 25 and Node 22.22.3 or newer (24.15 or newer
+   of 24) are on the `PATH`**:
 
    ```sh
    pnpm install --frozen-lockfile && pnpm build
@@ -159,6 +160,8 @@ pnpm --filter @lilcaddie/core db:generate   # after editing src/store/schema.ts
 ```
 apps/mcp                     the MCP server (`lilcaddie-mcp`), built on the official SDK
 apps/cli                     the command line (`lilcaddie`); the human-only commands live here
+apps/clubhouse-api           the Clubhouse server, in Kotlin and Spring Boot: an empty application so far
+apps/clubhouse-web           the Clubhouse page, in Angular: an empty page so far
 packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env, text, the theme
 packages/core                the engine: store, loops, gates, orchestrator, memory, artifacts
 packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode, Copilot CLI; sync, setup, flows

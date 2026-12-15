@@ -17,11 +17,19 @@ docs/features/*/report.md
 docs/bugs/*/report.md
 # And the report a security run renders beside its own.
 docs/security/*/report.md
+# And the report a product-idea run renders beside its brief.
+docs/products/*/report.md
 # Claude Code writes this machine-local file; git ignores it and so does Prettier.
 .claude/settings.local.json
 # Built by the viewer's bundle step.
 packages/viewer/web
 packages/core/grammars
+# Built by Gradle, or written by it.
+apps/clubhouse-api/.gradle
+apps/clubhouse-api/.kotlin
+apps/clubhouse-api/build
+# Kept by Angular's build between runs.
+apps/clubhouse-web/.angular
 # Compiled by Tailwind on the way to the viewer's bundle.
 packages/viewer/.tailwind
 # Written by packages/viewer/scripts/site_docs.mjs; a test holds it to the guide.
