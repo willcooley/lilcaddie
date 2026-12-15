@@ -147,7 +147,20 @@ const verifyVerdictDone = back =>
 const VISUAL_REVIEW_STEP =
   'If §has_ui§ is §true§: use the §lilcaddie-visual-review§ skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in §lilcaddie view§. Under "Visual checks", write each finding it gives beside the screenshot it was found in.';
 
+const OUTSIDE_STEP =
+  'Find what depends on this from OUTSIDE the repository, which no search of it can show: another repository, a scheduled job, a deployment or configuration file kept elsewhere, a person\'s script, a saved address. Look for what the change alters that such a thing could hold on to: a command, a route, a file path, a file format, a setting, a published name. If it alters one, ask the user what outside the repository uses it, and add a row to "Files and modules touched" for each answer, marked "outside the repository". If nobody can answer, add a row under "Risks" saying so. If it alters none, write that in one line under the table, with what you checked.';
+const NOT_TOUCHED_STEP =
+  'Below that table, write one line that begins "Does not touch:" and names the nearest thing a reader would expect this change to affect and that it does not, with the reason.';
+const CITES_MUST =
+  'Write each place in a file as its path from the repository root and its line, in code marks: §src/orders/export.ts:40§. Open the file to take the line number; never give one from memory. For code that has since been removed, write the path with no line.';
+const CITES_DONE = document =>
+  `Every place §${document}§ cites as §path:line§ is there: the file has that line, or is one this repository has since deleted.`;
+
 module.exports = {
+  OUTSIDE_STEP,
+  NOT_TOUCHED_STEP,
+  CITES_MUST,
+  CITES_DONE,
   VERIFY_VERDICT_STEP,
   verifyVerdictDone,
   VISUAL_REVIEW_STEP,

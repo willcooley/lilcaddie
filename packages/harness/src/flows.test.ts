@@ -39,6 +39,8 @@ const sessions: OpenProject[] = [];
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-flow-'));
+  // The file the reviews and investigations below cite, two lines long.
+  write('src/export.js', 'export const rows = [];\nexport const total = 0;\n');
   clearLilCaddieEnv();
   fs.mkdirSync(path.join(root, '.lilcaddie'));
 });
@@ -357,6 +359,7 @@ describe('the flows lilcaddie ships', () => {
       'bench-kept',
       'bench-met',
       'change-size',
+      'citations-resolve',
       'context-written',
       'criteria-verifiable',
       'detector',
