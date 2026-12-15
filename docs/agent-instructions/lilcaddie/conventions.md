@@ -273,8 +273,8 @@ How each rule below is laid out: the rule, **Why** in a few words, and
 - **R-34** Never run a command that is a person's: `lilcaddie install`,
   `trust`, `approve`, `reject`, `abort`, `reset`, `repin`, `break-glass`,
   `land`, `key …`, `device …`, `work accept`, `work start`, `work drop`,
-  `checkout release`, `memory retire`, `start --worktree`, nor
-  `mise run update` or a push of a `release/v*` branch; when one is refused
+  `checkout release`, `memory retire`, `bundle enroll`, `start --worktree`,
+  nor `mise run update` or a push of a `release/v*` branch; when one is refused
   with `E_HUMAN_ONLY`, say what waits and end your turn.
   **Why:** these are how a person approves, and what keeps an agent from
   approving its own work. **See:** `isHumanOnly` in

@@ -25,6 +25,7 @@ knows where files live; everything below it is handed parsed values.
   .lilcaddie/
     config.json             optional: policy overrides and invariants
     approvers.json          optional: the public keys whose approvals count
+    origins.json            optional: the public keys of the checkouts whose seals are known
     loops/<name>.json       loop definitions
     orchestrator.json       optional: routes between loops
     artifacts/<name>.json   { "output": "...", "template": "<file>" }
@@ -34,6 +35,7 @@ knows where files live; everything below it is handed parsed values.
     schema/                 JSON Schemas for editors (generated)
     sync.lock.json, commands.lock.json   what sync and commands install wrote
     state/lilcaddie.db        the store, created on first use (not committed)
+    state/checkout.key      this checkout's own private key, made on first use (not committed)
 ```
 
 `~/.lilcaddie` is not a project. It holds what belongs to a person and not to

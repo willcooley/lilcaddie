@@ -99,6 +99,10 @@ export const SECURITY: DocSection = {
         ],
         ['Retire a memory', '`lilcaddie memory retire`'],
         [
+          'Enroll a checkout whose sealed bundles are known by name',
+          '`lilcaddie bundle enroll`',
+        ],
+        [
           'Start an unattended run, or replay a case',
           '`lilcaddie run`, `lilcaddie case replay`',
         ]
@@ -137,7 +141,7 @@ export const SECURITY: DocSection = {
         'Read the list. It is the same decision as running a script someone sent you. Until you have agreed, `advance`, `check`, `observe`, `route`, `artifact render`, the agent’s tools and the stop hook refuse, saying so, and run nothing. What only reads (`status`, the ledger, the code map, a dry-run route) works as always.'
       ),
       bullets(
-        'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `orchestrator.json`, `config.json` and `approvers.json`.',
+        'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `orchestrator.json`, `config.json`, `approvers.json` and `origins.json`.',
         'It is kept in your own lilcaddie directory (`~/.lilcaddie/trusted.json`), by repository, and never in the repository.',
         '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `lilcaddie trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
         '`trust` is human-only, like `approve`: it needs a terminal, or the button of a dashboard you started at one. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'

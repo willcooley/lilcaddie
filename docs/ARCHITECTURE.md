@@ -58,6 +58,12 @@ hash(n) = sha256(hash(n-1) + "\n" + canonical({seq, run_id, kind, actor, payload
   the hash of the event before it, which is meant to keep it from being altered or moved. The
   `events` table is unchanged. Verification trusts only the public keys in
   `.lilcaddie/approvers.json`, which is in git and is part of what a run pins.
+  Such an action on a run also records `runHistory` in its payload
+  (`withRunHistory`): the SHA-256 of the hashes, in order, of every event of
+  the run before it, activity aside. It is recorded signed or not, and
+  inside what a signature covers, so an earlier event of the run cannot be
+  left out or changed without the action no longer standing where it was
+  made. Events recorded before this carry none, and are read as before.
   Signing is opt-in, and a key that exists but cannot be used stops the
   action rather than letting it go unsigned. The key file is readable by
   any process running as that user, an agent included, so what a signature
@@ -122,12 +128,69 @@ the ledger events of one run, each with its hash and the one before it,
 without the activity record. `verifyBundle` recomputes every hash with the
 ledger's own `eventHash`, checks the order and the run's outcome, and checks
 each human action's signature against the approvers of the project that is
-reading, never the bundle's. An import is one `run.imported` event with the
-bundle's digest; the run's events are not copied into this chain, which
-could not hold them. A bundle shows its events agree with each other, not
+reading, never the bundle's. A human action is an event of a kind in
+`HUMAN_EVENT_KINDS` (`engine/signing.ts`, the only kinds `emitHuman`
+writes); `waiver.recorded`, which an agent records too, is one unless its
+payload says `agent: true`, so one that says neither is asked for a
+signature. Of that payload only `agent` is looked at, not its state: one
+that says `agent: true` is asked for no signature in any state, also a
+state the engine never writes for an agent. It holds the run's loop, loop hash, goal
+and start time to the run's first event (the start may be up to a minute
+before it, never after), and the ledger head the bundle names to its last
+event where the two share a number. The run's status is checked in one
+respect, that it is `completed` exactly when a `run.completed` event is
+there; its end time is not checked. For each human action that carries
+`runHistory` it compares the digest with a running one of the hashes of the
+bundle's events before it (`runningHistory`), which are the same events,
+since a bundle leaves out only activity: a difference means an event before
+it is missing or changed. An action from before `runHistory` carries none
+and is not a problem by that alone.
+
+A bundle may carry `origin`, a seal (`engine/origin.ts`): the id and public
+key of the checkout that exported it, and that key's Ed25519 signature over
+a labelled message: the canonical JSON of `{seals: "lilcaddie.bundle",
+digest}`, where the digest is the SHA-256 of the canonical JSON of the
+bundle without `origin`, so the signature stands for nothing else. A
+checkout's key is made on first use and kept beside its store, in the
+folder the store's file is in (`state/checkout.key`, written with mode
+0600; Windows ignores the mode, so there the folder's own permissions are
+what protect it). `Engine.exportBundle`
+seals only when asked, as the `bundle export` command does; a record kept in
+git (`attachRun`) is not sealed, so its bytes are what they were. A seal
+that does not verify is always a problem. One that verifies is reported in
+the verdict as `origin`: the checkout's id, and the name this project
+enrolled its key under in `.lilcaddie/origins.json`, or null.
+`Engine.verifyBundle` reads that file only for a bundle that is sealed or
+where `requireOrigin` is set, so a malformed one is refused
+(`E_INVALID_DEFINITION`) and one that cannot be read is refused (`E_STORE`)
+there, and neither stops any other verification; a missing file is no
+checkouts known. The seal
+covers what `runHistory` cannot: events after the last human action, and a
+bundle with none. Those are covered by nothing else, and only where the
+reader requires the seal: taking a bundle in (`importBundle`,
+`finishWorkOnBundle`, `takeDrivenBundle`) verifies with no requirement. It
+is the checkout's word, made by whatever runs there, and not a person's. `bundleSchema` is strict, so a lilcaddie from before
+`origin` refuses a sealed bundle.
+
+The verdict says what holding proved (`proved`): `approvals` when this
+project enrolls an approver, the bundle holds at least one human action and
+an enrolled key signed every one; otherwise `consistency`, which anyone can
+produce. Where the bundle does not hold, `proved` is null. An unsigned bundle still holds where no approver is enrolled;
+`verifyBundle` takes `requireSigned`, which makes each human action no
+enrolled key signed a problem there too, and `requireOrigin`, which makes a
+bundle with no seal, or one sealed by a checkout this project does not
+know, a problem. `parseBundle` refuses, as `E_INVALID_INPUT`, text larger
+than `MAX_BUNDLE_BYTES` (33,554,432 bytes as UTF-8), and, by a walk that
+does not recurse, made before anything that does reads the value: a value
+more than 64 levels deep, any object with a `__proto__` key, and a number
+that is not finite (JSON's `1e400` is read as infinity).
+
+An import is one `run.imported` event with the bundle's digest; the run's
+events are not copied into this chain, which could not hold them. A bundle shows its events agree with each other, not
 that they happened: that is why work is closed on one by an agent only
 where an enrolled person's signature is in it. BUILT; no bundle has crossed
-machines.
+machines, and no seal has been checked on a machine other than the one that
+made it.
 
 **A run's record can travel in git** (`orchestrator/git_record.ts`,
 `engine/attach.ts`, `engine/claims.ts`). Three parts, each behind a command
@@ -737,11 +800,13 @@ repository:
   skills/<name>/SKILL.md  skills, written out per harness by sync
   commands/<name>.md      commands, written out per harness by sync
   approvers.json          optional: the public keys whose approvals count
+  origins.json            optional: the checkouts whose sealed bundles this project knows by name
   sandbox.json            optional: keep this repository's record in the sandbox (§9)
   schema/*.schema.json    JSON Schemas for editors (generated)
   sync.lock.json          what sync wrote (generated)
   commands.lock.json      what commands install fetched (generated)
   state/lilcaddie.db        the store, created on first use
+  state/checkout.key      this checkout's own key, which seals the bundles it exports; made on first use
 ```
 
 **Custom gates are the one place a project holds code.** A gate is a file,

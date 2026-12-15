@@ -141,6 +141,7 @@ describe('what a repository defines', () => {
       ['.lilcaddie/commands/x.md', 'Do x.\n'],
       ['.lilcaddie/config.json', {policy: {retry: 9}}],
       ['.lilcaddie/approvers.json', {approvers: []}],
+      ['.lilcaddie/origins.json', {origins: []}],
       ['.lilcaddie/orchestrator.json', {routes: [{id: 'go', to: 'build'}]}],
     ] as const) {
       const digest = readDefinitions(root).digest;

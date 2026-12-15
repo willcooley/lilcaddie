@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   runGraph,
@@ -6,6 +7,7 @@ import {
 } from '../activity/run_graph.js';
 import {
   LilCaddieError,
+  PROJECT_DIR,
   agentEnvMarker,
   type MemoryId,
   type RunId,
@@ -53,10 +55,13 @@ import {attachRun, type AttachedRun} from './attach.js';
 import {verifyClaims, type ClaimsReport} from './claims.js';
 import {
   exportBundle,
+  sealBundle,
   verifyBundle,
+  type BundleRequirements,
   type BundleVerdict,
   type RunBundle,
 } from './bundle.js';
+import {checkoutSigner, enrollOrigin, loadOrigins} from './origin.js';
 import {
   APP_MEMORY_PREFIX,
   readAppContext,
@@ -257,6 +262,7 @@ export {
   signingKeyLocked,
 } from './signing.js';
 export type {Approver, Signer} from './signing.js';
+export {ORIGINS_FILE} from './origin.js';
 export * from './passkey.js';
 export type {ApprovalToSign} from './records.js';
 export type {Observation} from './observe.js';
@@ -458,12 +464,57 @@ export class Engine {
     );
   }
 
-  exportBundle(runId: RunId): RunBundle {
-    return exportBundle(this.ctx.store.db, runId);
+  exportBundle(
+    runId: RunId,
+    options: {readonly seal?: boolean} = {}
+  ): RunBundle {
+    const bundle = exportBundle(this.ctx.store.db, runId);
+    return options.seal === true
+      ? sealBundle(this.stateDirectory(), bundle)
+      : bundle;
   }
 
-  verifyBundle(bundle: RunBundle): BundleVerdict {
-    return verifyBundle(bundle, this.ctx.approvers);
+  /** The known checkouts are read only for a sealed bundle or where one is required, so a list that cannot be read stops no other verification. */
+  verifyBundle(
+    bundle: RunBundle,
+    requirements: BundleRequirements = {}
+  ): BundleVerdict {
+    const needsOrigins =
+      bundle.origin !== undefined || requirements.requireOrigin === true;
+    return verifyBundle(bundle, this.ctx.approvers, {
+      ...requirements,
+      origins: needsOrigins ? loadOrigins(this.projectDirectory()) : [],
+    });
+  }
+
+  /** This checkout as a sealed bundle names it. Its key is made on first use. */
+  origin(): {readonly checkout: string; readonly publicKey: string} {
+    const {checkout, publicKey} = checkoutSigner(this.stateDirectory());
+    return {checkout, publicKey};
+  }
+
+  /** False when that key is already enrolled. */
+  enrollOrigin(name: string, publicKey: string): boolean {
+    return enrollOrigin(this.projectDirectory(), {name, publicKey});
+  }
+
+  /** The folder this checkout's store is in, where its own key is kept beside it. Refused for a store with no file on disk, which has no such folder. */
+  private stateDirectory(): string {
+    const {file} = this.ctx.store;
+    if (!fs.existsSync(file)) {
+      throw new LilCaddieError(
+        'This store is not a file on disk, so there is no folder to keep a checkout’s key in.',
+        {
+          code: 'E_STORE',
+          hint: 'Open the project from its folder, so that its store is the file in its state folder, and run this again. Nothing was written.',
+        }
+      );
+    }
+    return path.dirname(file);
+  }
+
+  private projectDirectory(): string {
+    return path.join(this.ctx.root, PROJECT_DIR);
   }
 
   attachRun(runId: RunId): AttachedRun {

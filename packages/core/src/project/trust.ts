@@ -17,6 +17,7 @@ import {
   writeFileWhole,
 } from '@lilcaddie/shared';
 
+import {ORIGINS_FILE} from '../engine/origin.js';
 import {listGitWorktrees} from '../orchestrator/worktree.js';
 
 const TRUST_FILE = 'trusted.json';
@@ -36,6 +37,7 @@ const TRUSTED_FILES: readonly string[] = [
   'config.json',
   'orchestrator.json',
   'approvers.json',
+  ORIGINS_FILE,
 ];
 
 export const DEFINITION_PATHS: readonly string[] = [

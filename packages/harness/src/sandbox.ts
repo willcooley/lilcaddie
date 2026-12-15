@@ -114,6 +114,7 @@ export const SANDBOX_PROTECTED_PATHS: readonly string[] = [
   `${PROJECT_DIR}/config.json`,
   `${PROJECT_DIR}/orchestrator.json`,
   `${PROJECT_DIR}/approvers.json`,
+  `${PROJECT_DIR}/origins.json`,
   `${PROJECT_DIR}/sandbox.json`,
   `${PROJECT_DIR}/skills`,
   `${PROJECT_DIR}/commands`,

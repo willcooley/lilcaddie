@@ -931,6 +931,7 @@ describe('a held decision approved with a choice', () => {
         by: 'human',
         chosen: 'no, archive it first',
         recommended: 'yes',
+        runHistory: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
       },
     ]);
     expect(engine.decisions(run.id)).toMatchObject([
@@ -954,13 +955,19 @@ describe('a held decision approved with a choice', () => {
 
     // Assert
     expect(approvals()).toEqual([
-      {id: first.id, note: null, by: 'human'},
+      {
+        id: first.id,
+        note: null,
+        by: 'human',
+        runHistory: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
+      },
       {
         id: second.id,
         note: null,
         by: 'human',
         chosen: 'no',
         recommended: 'yes',
+        runHistory: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
       },
     ]);
   });

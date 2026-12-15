@@ -1,6 +1,7 @@
 import {eq} from 'drizzle-orm';
 import {
   LilCaddieError,
+  UNCHECKED_TEXT,
   canonicalJson,
   newId,
   nowIso,
@@ -62,7 +63,12 @@ import {
   setRunStatus,
   snapshotPhase,
 } from './runs.js';
-import {emitHuman, signedMessage, signingAnchor} from './signing.js';
+import {
+  emitHuman,
+  signedMessage,
+  signingAnchor,
+  withRunHistory,
+} from './signing.js';
 import {assertTurn} from './roles.js';
 
 /** What recording a piece of evidence answers with. */
@@ -182,6 +188,13 @@ export function setOutput(
           : `Pass a ${spec.type}, not a ${typeof value}. Values are never converted.`,
     });
   }
+  const refusal = typeof value === 'string' ? secretRefusal(key, value) : null;
+  if (refusal !== null) {
+    throw new LilCaddieError(refusal.message, {
+      code: 'E_INVALID_INPUT',
+      hint: `${refusal.hint} An output is routed on and shown, so it is never cleaned silently.`,
+    });
+  }
   ctx.store.write(tx => {
     assertRunAsRead(tx, run, entered);
     const event = emit(
@@ -205,12 +218,72 @@ export function setOutput(
   });
 }
 
+/** The mark the secret check leaves where it removed something, capturing the kind of secret. */
+const REDACTION_MARKER = /\[redacted:([a-z-]+)\]/g;
+
+function markerCounts(text: string): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const [, kind = ''] of text.matchAll(REDACTION_MARKER)) {
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** The kinds of secret the check removed: those marked more often in the cleaned text than in the text as written. */
+function kindsRemoved(written: string, cleaned: string): readonly string[] {
+  const before = markerCounts(written);
+  return [...markerCounts(cleaned)]
+    .filter(([kind, count]) => count > (before.get(kind) ?? 0))
+    .map(([kind]) => kind)
+    .sort();
+}
+
+interface SecretRefusal {
+  readonly message: string;
+  readonly hint: string;
+}
+
+/**
+ * Why a string output cannot be recorded as written, or null where the secret check leaves it unchanged.
+ * The check changes a text in three ways only: it marks each secret with its kind, it cuts a text too long
+ * to check, and it answers with `UNCHECKED_TEXT` where it failed. The value is never repeated.
+ */
+function secretRefusal(key: string, value: string): SecretRefusal | null {
+  const cleaned = withoutSecrets(value);
+  if (cleaned === value) return null;
+  if (cleaned === UNCHECKED_TEXT) {
+    return {
+      message: `Output "${key}" could not be checked for secrets.`,
+      hint: 'Record it again, shorter and in plain words if it fails a second time.',
+    };
+  }
+  const kinds = kindsRemoved(value, cleaned);
+  if (kinds.length === 0) {
+    return {
+      message: `Output "${key}" is too long to check for secrets, at ${value.length.toLocaleString('en-US')} characters.`,
+      hint: 'Shorten it and record it again: say where the full text is kept and record only what the next phase needs.',
+    };
+  }
+  const named = kinds.join(', ');
+  return {
+    message: `Output "${key}" looks like it holds a secret (${named}).`,
+    hint: `Reword or leave out the part that reads as ${named}, and record the output again without it.`,
+  };
+}
+
 export function recordDecision(
   ctx: EngineContext,
   input: DecisionInput,
   runId?: RunId
 ): DecisionClass & {id: DecisionId} {
-  const parsed = parseInput(decisionInputSchema, input, 'decision');
+  const given = parseInput(decisionInputSchema, input, 'decision');
+  const parsed = {
+    ...given,
+    question: withoutSecrets(given.question),
+    chosen: withoutSecrets(given.chosen),
+    options: given.options.map(option => withoutSecrets(option)),
+    rationale: withoutSecrets(given.rationale),
+  };
   const run = requireActive(ctx, runId);
   const {phase} = positionOf(ctx, run);
   assertTurn(ctx, run, phase);
@@ -316,11 +389,10 @@ export function approvalToSign(
       }
     );
   }
-  const payload = approvalPayload(
-    ctx,
-    run,
-    action.by ?? 'human',
-    action.note ?? null
+  const payload = withRunHistory(
+    ctx.store.db,
+    run.id,
+    approvalPayload(ctx, run, action.by ?? 'human', action.note ?? null)
   );
   const after = signingAnchor(ctx.store.db, run.id);
   return {run, message: signedMessage(APPROVAL_KIND, run.id, payload, after)};

@@ -240,11 +240,19 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie bundle export <run-id> [--out <file>]`',
-          'Writes one run’s record to a file: its ledger events, each with its hash, without tool calls and prompts',
+          'Writes one run’s record to a file: its ledger events, each with its hash, without tool calls and prompts. The file is sealed with this checkout’s key, so a change to it afterwards shows. A lilcaddie from before seals refuses a sealed bundle',
         ],
         [
-          '`lilcaddie bundle verify <file>`',
-          'Checks a bundle and changes nothing: every event as it was hashed, and a person’s actions signed by a key this project enrolls. Exit `2` if it does not hold. A bundle shows its events agree; it is not proof they happened',
+          '`lilcaddie bundle verify <file> [--require-signed] [--require-origin]`',
+          'Checks a bundle and changes nothing, and says what that proved: `consistency`, that its events agree with each other, which anyone can write; or `approvals`, that a key this project enrolls also signed every action of a person. A bundle that does not hold proved nothing: only its problems are printed, and `proved` is `null` with `--json`. It names the checkout that sealed the bundle, and says whether this project knows it. `--require-signed` fails on an action of a person that no enrolled key signed, also where no key is enrolled; `--require-origin` fails unless a checkout this project knows sealed it. Exit `2` if it does not hold',
+        ],
+        [
+          '`lilcaddie bundle origin`',
+          'Prints this checkout’s id and public key: what `bundle export` seals with. The key is made the first time it is needed and kept beside the store in `.lilcaddie/state/`, outside git',
+        ],
+        [
+          '`lilcaddie bundle enroll <name> -- <key>`',
+          '**Human only.** Enrolls another checkout in `.lilcaddie/origins.json` under a name, by the public key `bundle origin` prints there, given whole and in quotes. A bundle that checkout sealed is then said to come from it. Commit the file and agree to it with `lilcaddie trust`. A list that cannot be read stops only the verification that needs it: of a sealed bundle, or with `--require-origin`',
         ],
         [
           '`lilcaddie bundle import <file>`',

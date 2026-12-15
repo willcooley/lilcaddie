@@ -2440,26 +2440,117 @@ A store belongs to one checkout. A bundle is one run's record as a file:
 every ledger event of the run, each with its hash and the hash before it.
 Tool calls and prompts are left out.
 
-| Command                          | Does                                                                      |
-| -------------------------------- | ------------------------------------------------------------------------- |
-| `bundle export <run-id>`         | Writes the run's record to `.lilcaddie/bundles/<run-id>.json`, or `--out` |
-| `bundle verify <file>`           | Checks it and changes nothing. Exit `2` if it does not hold               |
-| `bundle import <file>`           | Records here, as one event, that a bundle that holds was shown            |
-| `work done <id> --bundle <file>` | Closes work on it: the bundle must hold and its run must have completed   |
+| Command                          | Does                                                                                         |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| `bundle export <run-id>`         | Writes the run's record to `.lilcaddie/bundles/<run-id>.json`, or `--out`, sealed            |
+| `bundle verify <file>`           | Checks it, says what that proved, and changes nothing. Exit `2` if it does not hold          |
+| `bundle import <file>`           | Records here, as one event, that a bundle that holds was shown                               |
+| `work done <id> --bundle <file>` | Closes work on it: the bundle must hold and its run must have completed                      |
+| `bundle origin`                  | Prints this checkout's id and public key: what `bundle export` seals with                    |
+| `bundle enroll <name> -- <key>`  | **Human only.** Enrolls another checkout's key in `.lilcaddie/origins.json`, under that name |
 
 What a bundle is worth, said plainly:
 
 - **Each event is as it was hashed.** Change a gate's result in the file and
-  `verify` names the event.
+  `verify` names the event. The run's loop, the hash of that loop, its goal
+  and its start time must be those of its first event, and the ledger head
+  the bundle names must not contradict its last event. Of the status the
+  bundle gives its run, one thing is checked: it says `completed` exactly
+  when the events hold the run being completed. Its end time is not checked.
 - **It is not proof the run happened.** Whoever writes the file can write
   all of it. Hashes show the events agree with each other, no more.
 - **A signature is what nobody else can make.** A person's approval signed
   with a key enrolled in **this** project's `approvers.json` is checked;
   what the bundle says about itself is not believed.
 
-So an agent may close work on a bundle only when it carries such a
-signature. Without one a bundle is its maker's own account, and closing work
-on it is yours to do.
+#### What a verified bundle proves
+
+`bundle verify` says one of two things about a bundle that holds, as
+`proved` in its `--json` output and in words otherwise. A bundle that does
+not hold proved nothing: `proved` is `null` there, and only its problems
+are printed.
+
+- **`consistency`**: its events agree with each other. Anyone can write
+  events that agree, an agent included, so this does not show that a person
+  approved anything. It is all that can be said where this project enrolls no
+  approver, or where no person acted in the run.
+- **`approvals`**: the events agree, the run holds at least one action of a
+  person, and a key enrolled in this project's `approvers.json` signed every
+  one of them.
+
+A project with no approver enrolled still verifies an unsigned bundle, as
+`consistency`. To refuse one, ask for more:
+
+```sh
+lilcaddie bundle verify run.json --require-signed   # fails on an action of a person no enrolled key signed
+lilcaddie bundle verify run.json --require-origin   # fails unless a checkout this project knows sealed it
+```
+
+**An event cannot be left out before a person's action.** When a person
+acts on a run (an approval, an answer to a decision, a break-glass, a
+re-pin, a waiver a person recorded, or one confirmed, refused or revoked),
+the event records
+`runHistory`: a digest of every event of the
+run before it. It is inside what the signature covers. `verify` works it out
+again from the events in the bundle, so removing or changing an earlier
+event shows, signed or not: unsigned it is a check of consistency like the
+hashes, and whoever rewrites the events can rewrite it too. Two limits: an
+event after the run's last action of a person is not covered by it, and a
+record made by a lilcaddie from before this carries no `runHistory` and
+verifies as it did, with nothing said about what might be missing.
+
+**Events after a person's last action are covered only by a seal.** Nothing
+a person signed or recorded reaches past their last action: someone holding
+the file can add a `run.completed` after the last approval, hashed as the
+ledger hashes it, and the bundle still verifies, as `approvals` where the
+approval was signed. Only a seal covers those events, and only where it is
+asked for: without `--require-origin` a seal can be taken off the file and
+nothing is said. Taking work in from another checkout does not ask for one
+today: `work done <id> --bundle <file>`, `bundle import` and the bundle a
+driven run hands back are all checked with no requirement, so a bundle
+changed in that way is taken as held, signed and completed. Where that
+matters, check the file yourself first, with `--require-signed` and
+`--require-origin`.
+
+A waiver an agent recorded is not a person's action and asks for no
+signature; the person's confirming or refusing of it is one. A recorded
+waiver counts as an agent's only where its event says so: one that does
+not say who recorded it is held to be a person's, and asked for a
+signature.
+
+**A seal says which checkout wrote the file.** Each checkout has a key of
+its own, made the first time it is needed and kept beside its store, outside
+git. `bundle export` signs the whole bundle with it, and the bundle carries
+the checkout's id, its public key and the signature as `origin`. `verify`
+then says one of three things:
+
+- not sealed: nothing says where the file came from;
+- sealed by a checkout this project does not know: the file is as that
+  checkout wrote it, events after the last action of a person included, but
+  anyone can make a key, so this says nothing about whose checkout it is;
+- sealed by a checkout this project knows by name.
+
+A seal that does not match the bundle always fails: the file was changed
+after it was sealed. To know a checkout, print its key there with
+`lilcaddie bundle origin` and enroll it here, as a person:
+
+```sh
+lilcaddie bundle enroll laptop -- "<the key, whole>"
+```
+
+That writes `.lilcaddie/origins.json`. Commit it, and agree to it with
+`lilcaddie trust`: it is one of the files that need your agreement. A list
+that cannot be read stops only the verification that needs it: of a sealed
+bundle, or with `--require-origin`. A seal
+is the checkout's word, not a person's: anything running in that checkout
+can export a sealed bundle. It shows where a record came from and that it
+arrived whole, and it does not show that a person approved what is in it.
+A lilcaddie from before seals refuses a sealed bundle, because it reads no
+field it does not know: update the one that reads.
+
+So an agent may close work on a bundle only when it carries a signature by
+an enrolled person. Without one a bundle is its maker's own account, and
+closing work on it is yours to do.
 
 ### A run's record, carried with its commits
 
@@ -2752,7 +2843,8 @@ route) works as always.
 
 What you agreed to is a hash of the files that decide what is run or told
 to an agent: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`,
-`commands/`, `orchestrator.json`, `config.json` and `approvers.json`. Skills
+`commands/`, `orchestrator.json`, `config.json`, `approvers.json` and
+`origins.json`. Skills
 and commands are among them because `lilcaddie sync` copies them into each
 harness, where they become what every session is told: until you have
 agreed, `sync` refuses to write them out, and `setup` and `update` leave
@@ -3718,7 +3810,8 @@ the other three programs are from their documentation.
 | `lilcaddie work done <work-id> [--run <run-id>]`                                                                                                                                                                                  | Marks it done: on a completed run of this record, or by a person                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `lilcaddie work accept <work-id>...` / `drop`                                                                                                                                                                                     | **Human only.** Accepts an agent's proposals, one or several; takes work off the queue                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `lilcaddie work start <work-id> [--minutes]`                                                                                                                                                                                      | **Human only.** Claims ready work and makes a git worktree for it beside the repository, on branch `work/<work-id>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `lilcaddie bundle export <run-id> [--out]` / `verify <file>` / `import <file>`                                                                                                                                                    | Writes one run's record to a file; checks one; records here that one that holds was shown                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `lilcaddie bundle export <run-id> [--out]` / `verify <file> [--require-signed] [--require-origin]` / `import <file>`                                                                                                              | Writes one run's record to a file, sealed with this checkout's key; checks one and says what that proved, `consistency` or `approvals`, and which checkout sealed it; records here that one that holds was shown                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `lilcaddie bundle origin` / `lilcaddie bundle enroll <name> -- <key>`                                                                                                                                                             | Prints this checkout's id and public key, which `bundle export` seals with. **Human only:** `enroll` adds another checkout's key to `.lilcaddie/origins.json` under a name, so that a bundle it sealed is said to come from it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lilcaddie bundle attach <run-id>`                                                                                                                                                                                                | **Human only.** Keeps a completed run's record in the repository's history under `refs/lilcaddie/runs/<run-id>`, naming its commits. Changes no branch, pushes nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `lilcaddie bundle check <range> [--strict]`                                                                                                                                                                                       | For each commit in the range that claims a run: `verified`, `missing`, `invalid` or `unnamed`. Exit `2` on missing or invalid, and on unnamed with `--strict`. Changes nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lilcaddie claim on [--command]` / `claim off`                                                                                                                                                                                    | **Human only.** Makes each commit made while a run is live name that run, through git's own `prepare-commit-msg` step; takes it out again                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -4348,7 +4441,7 @@ understands JSON Schema:
 | `work accept` with several ids                                                                                                                                                                                      | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | The work queue (`lilcaddie work`), and a trusted repository vouching for its worktrees                                                                                                                              | Built, tested with real git worktrees on Windows. **No agent has taken work from it**, there is no MCP tool for it, and nothing creates the worktree or carries its record back                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | MCP tools for the queue; a server that refuses once lilcaddie is rebuilt under it                                                                                                                                   | Built, tested. The refusal was seen with a stand-in build folder, **not yet in a harness session**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `work start`, run bundles (`lilcaddie bundle`), `case freeze`                                                                                                                                                       | Built, tested with real git worktrees and signed approvals on Windows. **No bundle has crossed machines**; `case replay` has been run with stand-in commands only, and before 2026-12-03 it failed in any project with a loop that renders a report                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `work start`, run bundles (`lilcaddie bundle`), `case freeze`                                                                                                                                                       | Built, tested with real git worktrees and signed approvals on Windows. Seals and known checkouts are built. **No bundle has crossed machines**, and no seal has been checked on a machine other than the one that made it; `case replay` has been run with stand-in commands only, and before 2026-12-03 it failed in any project with a loop that renders a report                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | A run's record carried with its commits (`claim on`, `bundle attach`, `bundle check`)                                                                                                                               | Built, tested with real git repositories and real commits on Windows. **No record has been pushed to or fetched from a remote**, no code host's squash has been seen, and it has not run in a CI job                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Application profile, `app_context`, context-file block                                                                                                                                                              | Built, tested; used on this repository. Block seen loaded by Claude Code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `onboard` flow                                                                                                                                                                                                      | Built, tested; run once from `/lilcaddie-onboard` in Claude Code; approved by a person                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

@@ -10,31 +10,44 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 
-import {
-  eventHash,
-  ledgerTip,
-  parsePayload,
-  type EventKind,
-} from '../store/ledger.js';
+import {eventHash, ledgerTip, parsePayload} from '../store/ledger.js';
 import {events, runs} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
-import {signatureProblem, type Approver} from './signing.js';
+import {
+  originSealSchema,
+  originStanding,
+  sealDigest,
+  type KnownOrigin,
+} from './origin.js';
+import {
+  HUMAN_EVENT_KINDS,
+  RUN_HISTORY_FIELD,
+  runningHistory,
+  signatureProblem,
+  type Approver,
+} from './signing.js';
+
+export {HUMAN_EVENT_KINDS} from './signing.js';
 
 export const BUNDLE_FORMAT = 'lilcaddie.bundle/1';
 const MAX_BUNDLE_EVENTS = 20_000;
 export const MAX_BUNDLE_BYTES = 32 * 1024 * 1024;
 const MAX_PROBLEMS = 20;
-
-export const HUMAN_EVENT_KINDS: readonly EventKind[] = [
-  'approval.granted',
-  'decision.approved',
-  'decision.rejected',
-  'invariant.break-glass',
-  'run.repinned',
-  'waiver.confirmed',
-  'waiver.refused',
-  'waiver.revoked',
-];
+/** How many values deep a bundle may go, the bundle itself being the first: its events' payloads are the only part without a fixed shape. */
+const MAX_BUNDLE_DEPTH = 64;
+/** A run's start is read from the clock just before its first event is written. */
+const MAX_START_LEAD_MS = 60_000;
+const PROTOTYPE_KEY = '__proto__';
+/** What a bundle says of its run that the run's first event also records: the field of each, and what a problem calls it. */
+const STARTED_WITH = [
+  {described: 'loop', started: 'loop', name: 'loop'},
+  {described: 'loopHash', started: 'hash', name: 'loop hash'},
+  {described: 'goal', started: 'goal', name: 'goal'},
+] as const;
+/** The waiver kind an agent records too: a person's unless its payload says `agent: true`, so one that says neither is asked for a signature. */
+const WAIVER_RECORDED = 'waiver.recorded';
+const BUNDLE_PROOFS = ['consistency', 'approvals'] as const;
+export type BundleProof = (typeof BUNDLE_PROOFS)[number];
 
 const bundledEventSchema = z.strictObject({
   seq: z.number().int().positive(),
@@ -60,8 +73,26 @@ export const bundleSchema = z.strictObject({
   }),
   head: z.strictObject({seq: z.number().int().positive(), hash: z.string()}),
   events: z.array(bundledEventSchema).min(1).max(MAX_BUNDLE_EVENTS),
+  origin: originSealSchema.optional(),
 });
 export type RunBundle = z.infer<typeof bundleSchema>;
+
+export interface BundleOrigin {
+  readonly checkout: string;
+  /** The name this project enrolled that checkout under, or null. */
+  readonly known: string | null;
+}
+
+export interface BundleRequirements {
+  /** An action of a person that no enrolled key signed is a problem, also where no approver is enrolled. */
+  readonly requireSigned?: boolean;
+  /** A bundle that no checkout this project knows sealed is a problem. */
+  readonly requireOrigin?: boolean;
+}
+
+export interface BundleChecks extends BundleRequirements {
+  readonly origins?: readonly KnownOrigin[];
+}
 
 export interface BundleVerdict {
   readonly ok: boolean;
@@ -71,6 +102,10 @@ export interface BundleVerdict {
   readonly signed: number;
   readonly unsigned: number;
   readonly digest: string;
+  /** What `ok` shows: that the events agree with each other, or also that an enrolled person signed every action of a person. Null where `ok` is false: nothing was proved. */
+  readonly proved: BundleProof | null;
+  /** The checkout whose seal verifies over the bundle; null where there is no seal, or it does not verify. */
+  readonly origin: BundleOrigin | null;
 }
 
 export function exportBundle(conn: Conn, runId: RunId): RunBundle {
@@ -114,21 +149,71 @@ export function exportBundle(conn: Conn, runId: RunId): RunBundle {
   };
 }
 
+/** What a seal signs: the bundle without its seal. */
+function sealedDigest(bundle: RunBundle): string {
+  return sha256(canonicalJson({...bundle, origin: undefined}));
+}
+
+/** The bundle with the seal of the checkout whose state folder is `stateDirectory` over everything else in it. */
+export function sealBundle(
+  stateDirectory: string,
+  bundle: RunBundle
+): RunBundle {
+  return {...bundle, origin: sealDigest(stateDirectory, sealedDigest(bundle))};
+}
+
+function valueProblem(json: unknown): string | null {
+  const open: Array<Iterator<unknown>> = [[json].values()];
+  for (let inner = open.at(-1); inner !== undefined; inner = open.at(-1)) {
+    const next = inner.next();
+    if (next.done === true) {
+      open.pop();
+      continue;
+    }
+    if (open.length > MAX_BUNDLE_DEPTH) {
+      return `it holds a value more than ${MAX_BUNDLE_DEPTH} levels deep`;
+    }
+    const value: unknown = next.value;
+    // JSON has no such number: a literal too large for one is read as infinity, which cannot be hashed.
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+      return 'it holds a number too large to be one';
+    }
+    if (typeof value !== 'object' || value === null) continue;
+    // Such a key is dropped when the value is copied, so two different files would read as one bundle.
+    if (Object.hasOwn(value, PROTOTYPE_KEY)) {
+      return `it holds a "${PROTOTYPE_KEY}" key`;
+    }
+    open.push(Object.values(value).values());
+  }
+  return null;
+}
+
+function notABundle(problem: string, cause?: unknown): LilCaddieError {
+  return new LilCaddieError(`That is not a bundle: ${problem}.`, {
+    code: 'E_INVALID_INPUT',
+    hint: 'A bundle is the file `lilcaddie bundle export <run-id>` writes. Export it again where the run was done.',
+    cause,
+  });
+}
+
 export function parseBundle(text: string): RunBundle {
+  if (Buffer.byteLength(text, 'utf8') > MAX_BUNDLE_BYTES) {
+    throw notABundle(`it is larger than ${MAX_BUNDLE_BYTES} bytes`);
+  }
   let json: unknown;
   try {
     json = JSON.parse(stripBom(text));
   } catch (error) {
-    throw new LilCaddieError(
-      `That is not a bundle: it is not JSON (${errorChain(error)}).`,
-      {
-        code: 'E_INVALID_INPUT',
-        hint: 'A bundle is the file `lilcaddie bundle export <run-id>` writes.',
-        cause: error,
-      }
-    );
+    throw notABundle(`it is not JSON (${errorChain(error)})`, error);
   }
-  const parsed = bundleSchema.safeParse(json);
+  let parsed: ReturnType<typeof bundleSchema.safeParse> | string;
+  try {
+    // The walk comes before anything that recurses reads the value.
+    parsed = valueProblem(json) ?? bundleSchema.safeParse(json);
+  } catch (error) {
+    throw notABundle(`it could not be read (${errorChain(error)})`, error);
+  }
+  if (typeof parsed === 'string') throw notABundle(parsed);
   if (!parsed.success) {
     throw new LilCaddieError(
       `That is not a bundle this lilcaddie reads.\n${z.prettifyError(parsed.error)}`,
@@ -141,9 +226,88 @@ export function parseBundle(text: string): RunBundle {
   return parsed.data;
 }
 
+function descriptionProblems(bundle: RunBundle): string[] {
+  const problems: string[] = [];
+  const first = bundle.events[0];
+  if (first?.kind === 'run.started') {
+    for (const field of STARTED_WITH) {
+      if (first.payload[field.started] !== bundle.run[field.described]) {
+        problems.push(
+          `The run’s ${field.name} is not the one the run was started with.`
+        );
+      }
+    }
+  }
+  if (first !== undefined) {
+    const lead = Date.parse(first.createdAt) - Date.parse(bundle.run.startedAt);
+    if (!(lead >= 0 && lead <= MAX_START_LEAD_MS)) {
+      problems.push('The run’s start time is not that of its first event.');
+    }
+  }
+  const last = bundle.events.at(-1);
+  if (last !== undefined && last.seq > bundle.head.seq) {
+    problems.push(
+      'The bundle holds an event newer than the ledger head it names.'
+    );
+  }
+  if (
+    last !== undefined &&
+    last.seq === bundle.head.seq &&
+    last.hash !== bundle.head.hash
+  ) {
+    problems.push(
+      'The ledger head the bundle names has the number of its last event and another hash: the head it names is not its last event.'
+    );
+  }
+  return problems;
+}
+
+function sealOf(
+  bundle: RunBundle,
+  checks: BundleChecks
+): {readonly origin: BundleOrigin | null; readonly problem: string | null} {
+  const seal = bundle.origin;
+  if (seal === undefined) {
+    return {
+      origin: null,
+      problem:
+        checks.requireOrigin === true
+          ? 'The bundle is not sealed, so nothing says which checkout it came from. `lilcaddie bundle export` seals what it writes.'
+          : null,
+    };
+  }
+  const standing = originStanding(
+    seal,
+    sealedDigest(bundle),
+    checks.origins ?? []
+  );
+  if (!standing.valid) {
+    return {
+      origin: null,
+      problem:
+        'The bundle was changed after it was sealed, or its seal is not one the checkout it names made.',
+    };
+  }
+  return {
+    origin: {checkout: seal.checkout, known: standing.known},
+    problem:
+      checks.requireOrigin === true && standing.known === null
+        ? `The bundle is sealed by a checkout this project does not know (${seal.checkout}). A person enrolls one with \`lilcaddie bundle enroll\`.`
+        : null,
+  };
+}
+
+function isHumanAction(event: RunBundle['events'][number]): boolean {
+  return (
+    HUMAN_EVENT_KINDS.some(kind => kind === event.kind) &&
+    (event.kind !== WAIVER_RECORDED || event.payload['agent'] !== true)
+  );
+}
+
 export function verifyBundle(
   bundle: RunBundle,
-  approvers: readonly Approver[]
+  approvers: readonly Approver[],
+  checks: BundleChecks = {}
 ): BundleVerdict {
   const problems: string[] = [];
   const note = (problem: string): void => {
@@ -151,6 +315,7 @@ export function verifyBundle(
   };
   let signed = 0;
   let unsigned = 0;
+  const before = runningHistory();
   let previous: RunBundle['events'][number] | undefined;
   for (const event of bundle.events) {
     const at = `event #${event.seq} (${event.kind})`;
@@ -178,7 +343,7 @@ export function verifyBundle(
         note(`${at} does not follow the event before it.`);
       }
     }
-    if (HUMAN_EVENT_KINDS.some(kind => kind === event.kind)) {
+    if (isHumanAction(event)) {
       // A bundle holds every event of its run but activity, so the one before is the run's own anchor.
       const problem = signatureProblem(
         event,
@@ -188,9 +353,18 @@ export function verifyBundle(
       if (problem === null) signed++;
       else {
         unsigned++;
-        if (approvers.length > 0) note(`${at} ${problem}.`);
+        if (approvers.length > 0 || checks.requireSigned === true) {
+          note(`${at} ${problem}.`);
+        }
+      }
+      const recorded = event.payload[RUN_HISTORY_FIELD];
+      if (recorded !== undefined && recorded !== before.digest()) {
+        note(
+          `${at} does not stand where it was made: an event before it is missing or changed.`
+        );
       }
     }
+    before.add(event.hash);
     previous = event;
   }
   const first = bundle.events[0];
@@ -203,17 +377,20 @@ export function verifyBundle(
       `The bundle says the run is ${bundle.run.status}, and its events say otherwise.`
     );
   }
-  const last = bundle.events.at(-1);
-  if (last !== undefined && last.seq > bundle.head.seq) {
-    note('The bundle holds an event newer than the ledger head it names.');
-  }
+  for (const problem of descriptionProblems(bundle)) note(problem);
+  const {origin, problem: originNote} = sealOf(bundle, checks);
+  if (originNote !== null) note(originNote);
+  const ok = problems.length === 0;
+  const allSigned = approvers.length > 0 && signed > 0 && unsigned === 0;
   return {
-    ok: problems.length === 0,
+    ok,
     problems,
     events: bundle.events.length,
     completed,
     signed,
     unsigned,
     digest: sha256(canonicalJson(bundle)),
+    proved: ok ? (allSigned ? 'approvals' : 'consistency') : null,
+    origin,
   };
 }
