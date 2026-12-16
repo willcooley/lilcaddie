@@ -219,6 +219,16 @@ detector that says it failed) is not judged. It is tested in
 detector, and in `src/gate_detector_engine.test.ts`, judged by the engine
 with waivers. No shipped loop names it.
 
+`citations-resolve.mjs` holds a document to the places it cites. It reads each
+`path:line` in code marks outside code blocks (ranges, lists of lines and
+columns too) and fails when the file has no such line, or when git has never
+held the file. It runs git only for a path that is not there as written, to
+find a shortened path or a deleted file, and is not judged when git cannot run.
+A finding whose code has since been removed is cited by its path with no line.
+The review phases (`withRework` in `scripts/flows/lib.cjs`), the investigations
+of the feature, migration, tech-debt and spike flows and the security findings
+name it. It is tested in `src/gate_citations_resolve.test.ts`.
+
 `findings-answered.mjs` reads a review document for the engine to remember.
 It takes the findings from the table rows of the "Findings" section (id
 first, severity second, the problem from the column headed "Problem") and

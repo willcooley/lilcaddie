@@ -94,6 +94,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - `docs/spikes/<slug>/investigation.md` exists.
 - It has the sections "How it works today", "Relevant code", "Constraints", "Unknowns", and none is empty.
 - At least one evidence record of kind `investigation` was added in this phase.
+- Every place `investigation.md` cites as `path:line` is there: the file has that line, or is one this repository has since deleted.
 - `question.md` is unchanged, and nothing outside `docs/spikes/` was changed.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

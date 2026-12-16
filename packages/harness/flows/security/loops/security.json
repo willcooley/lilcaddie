@@ -183,6 +183,14 @@
             "in": ["findings"]
           },
           "id": "trace:TM:threat-model>findings"
+        },
+        {
+          "type": "custom",
+          "name": "citations-resolve",
+          "options": {
+            "area": "security",
+            "doc": "findings"
+          }
         }
       ]
     },
@@ -474,6 +482,14 @@
         {
           "type": "custom",
           "name": "findings-answered",
+          "options": {
+            "area": "security",
+            "doc": "review"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "citations-resolve",
           "options": {
             "area": "security",
             "doc": "review"

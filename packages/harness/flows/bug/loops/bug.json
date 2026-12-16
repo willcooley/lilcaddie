@@ -331,6 +331,14 @@
           }
         },
         {
+          "type": "custom",
+          "name": "citations-resolve",
+          "options": {
+            "area": "bugs",
+            "doc": "review"
+          }
+        },
+        {
           "type": "evidence",
           "kind": "review",
           "needsMethod": true

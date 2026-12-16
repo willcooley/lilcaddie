@@ -60,6 +60,14 @@
           }
         },
         {
+          "type": "custom",
+          "name": "citations-resolve",
+          "options": {
+            "area": "spikes",
+            "doc": "investigation"
+          }
+        },
+        {
           "type": "evidence",
           "kind": "investigation"
         }
