@@ -2139,7 +2139,8 @@ it, so approving a run that ran out gives it 30 more. Change the defaults for a 
   "work": {"maxClaimed": 8},
   "checkout": {"oneWriter": false},
   "guard": {"mode": "enforce"},
-  "memory": {"decisionRuns": 3}
+  "memory": {"decisionRuns": 3},
+  "worktree": {"setup": [], "copy": [], "minutes": 15}
 }
 ```
 
@@ -2190,6 +2191,42 @@ for, so a file written by any other shell command is not refused; a session
 is who its harness says it is, and one its harness does not name is neither
 held back nor counted; and it holds nothing where the hooks are not
 installed.
+
+`worktree` says how to make a new checkout ready to work in, for the
+checkouts lilcaddie makes itself: `lilcaddie work start`,
+`lilcaddie start --worktree` and an agent's `loop_start` with `worktree`.
+`setup` is up to 10 commands, each at most 1,000 characters, run one at a
+time in the new checkout, in order, stopping at the first that fails;
+`minutes` (1 to 60, 15 unless you say) is the limit for them all together.
+`copy` names up to 20 files, as paths inside the repository, copied from
+this checkout to the same path in the new one before the commands run.
+Only a file git ignores is copied, and not a folder, a link or a file over
+1 MiB; one that is missing or refused is named and the rest go on:
+
+```json
+{
+  "worktree": {
+    "setup": ["pnpm install --frozen-lockfile", "pnpm build"],
+    "copy": [".env.local"]
+  }
+}
+```
+
+The commands are part of what `lilcaddie trust` shows you, and a change to
+them is a change to the definitions: nothing in the section runs until you
+agree to it again. The new checkout keeps a record of the preparation in
+its own `.lilcaddie/`: each command, its exit code and how long it took,
+and the paths copied, never a command's output or a file's contents. When
+a command fails or runs out of time, the checkout and its branch are kept
+for you to look into, the last 20 lines of the command's output are
+printed for you only, no run is started in it, and `lilcaddie status`
+there (and an agent's `loop_status`) says the checkout is not ready and to
+stop and tell you, until a run is started there. Preparing it again is
+yours to do by hand. An agent's `loop_start` waits for the preparation; a
+harness that gives up on a tool sooner than the limit stops waiting first,
+and the checkout is still prepared and recorded. To take this back out
+after an upgrade is undone, remove the `worktree` section: an older
+lilcaddie refuses a section it does not know.
 
 `guard.mode` says what the pre-tool hook does when it would refuse a call:
 a write to a file the phase or the invariants protect, to a file another
@@ -2342,9 +2379,14 @@ That makes a git worktree in a folder beside the repository
 (`<repository>.plus-sign`), on a new branch `run/plus-sign` from the commit
 you are on, gives it the definitions this repository has (also where git
 ignores `.lilcaddie/`, as a new worktree then has none), and starts the run
-there. It prints the folder, the branch and the run's id. Work on that run
-in that folder; the one here goes on untouched. If the run cannot be
-started, the folder and the branch are taken away again.
+there. Where `.lilcaddie/config.json` says how to prepare a checkout
+(`worktree`, under [What happens when gates fail](#what-happens-when-gates-fail)), it prepares this
+one first, and starts the run only when that worked. It prints the folder,
+the branch, each preparation command with its seconds, and the run's id.
+Work on that run in that folder; the one here goes on untouched. If the
+run cannot be started, the folder and the branch are taken away again; if
+the preparation fails, they are kept for you, with no run in them, and the
+command exits 2.
 
 From the command line only a person makes one: it puts a folder and a
 branch beside your repository. An agent can ask for one through the MCP
@@ -2390,8 +2432,14 @@ lilcaddie work start w_mf3k2a1b9c
 ```
 
 That claims the piece and makes a git worktree for it in a new folder beside
-the repository, on a new branch `work/w_mf3k2a1b9c`, and says what to run
-there. It is yours to run, not an agent's: a checkout on your machine is
+the repository, on a new branch `work/w_mf3k2a1b9c`, gives it this
+repository's definitions (so the worktree keeps a record of its own, also
+where git ignores `.lilcaddie/`), prepares it where `.lilcaddie/config.json`
+says how (`worktree`, under [What happens when gates fail](#what-happens-when-gates-fail)), and says
+what to run there. A preparation that fails leaves the worktree, its branch
+and your claim in place for you to look into, and the command exits 2. Where
+git tracks `.lilcaddie/`, the definitions copied in are the ones in this
+checkout, with any change you have not committed. It is yours to run, not an agent's: a checkout on your machine is
 your decision. An agent takes work with `work claim` and makes the worktree
 with git itself.
 
@@ -3015,7 +3063,10 @@ terminal. What it does:
 2. Makes a scratch worktree of the base under the system's temporary folder,
    and works only there. `--prepare` runs once in it, before anything is
    judged: a new worktree has no installed dependencies, so name the command
-   that installs them. It is your own command, run as you wrote it.
+   that installs them. It is your own command, run as you wrote it. Without
+   `--prepare`, the `setup` commands of the `worktree` setting run there
+   instead, under its time limit; with it, only `--prepare` runs. Either
+   failing stops the landing with nothing landed.
 3. Judges the base alone, with the `command`, `file` and `grep` gates of the
    loop, as `lilcaddie ci` does. If the base does not pass, it stops.
 4. Merges the candidates in the order given. One that conflicts with the

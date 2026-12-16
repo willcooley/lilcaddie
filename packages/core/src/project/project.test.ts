@@ -345,3 +345,175 @@ describe('the number of later runs a decision is shown to', () => {
     expect(refused.code).toBe('E_INVALID_DEFINITION');
   });
 });
+
+describe('the statement of how a new checkout is prepared', () => {
+  const commands = (count: number): string[] =>
+    Array.from({length: count}, (_, i) => `echo ${i + 1}`);
+  const files = (count: number): string[] =>
+    Array.from({length: count}, (_, i) => `.env.${i + 1}`);
+
+  it('is empty, with a limit of 15 minutes, where the settings give none', () => {
+    // Arrange
+    write('.lilcaddie/loops/a.json', loop('work'));
+
+    // Act
+    const project = loadProject(root);
+
+    // Assert
+    expect(project.preparation).toEqual({setup: [], copy: [], minutes: 15});
+  });
+
+  it('carries the commands, the files and the limit the settings give', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {
+      worktree: {setup: ['pnpm install'], copy: ['.env.local'], minutes: 20},
+    });
+
+    // Act
+    const project = loadProject(root);
+
+    // Assert
+    expect(project.preparation).toEqual({
+      setup: ['pnpm install'],
+      copy: ['.env.local'],
+      minutes: 20,
+    });
+  });
+
+  it('is refused with a field it does not know, naming the field', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {worktree: {setpu: ['pnpm install']}});
+
+    // Act
+    const refused = failure(() => loadProject(root));
+
+    // Assert
+    expect(refused.code).toBe('E_INVALID_DEFINITION');
+    expect(refused.message).toContain('setpu');
+  });
+
+  it('is refused with commands given as one string, naming the field', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {worktree: {setup: 'pnpm install'}});
+
+    // Act
+    const refused = failure(() => loadProject(root));
+
+    // Assert
+    expect(refused.code).toBe('E_INVALID_DEFINITION');
+    expect(refused.message).toContain('setup');
+  });
+
+  it('takes exactly 10 commands', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {worktree: {setup: commands(10)}});
+
+    // Act
+    const project = loadProject(root);
+
+    // Assert
+    expect(project.preparation.setup).toHaveLength(10);
+  });
+
+  it('is refused 11 commands, giving the limit', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {worktree: {setup: commands(11)}});
+
+    // Act
+    const refused = failure(() => loadProject(root));
+
+    // Assert
+    expect(refused.code).toBe('E_INVALID_DEFINITION');
+    expect(refused.message).toContain('at most 10 commands');
+  });
+
+  it('takes a command of exactly 1,000 characters', () => {
+    // Arrange
+    const command = `echo ${'x'.repeat(995)}`;
+    write('.lilcaddie/config.json', {worktree: {setup: [command]}});
+
+    // Act
+    const project = loadProject(root);
+
+    // Assert
+    expect(project.preparation.setup).toEqual([command]);
+  });
+
+  it('is refused a command of 1,001 characters, giving the limit', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {
+      worktree: {setup: [`echo ${'x'.repeat(996)}`]},
+    });
+
+    // Act
+    const refused = failure(() => loadProject(root));
+
+    // Assert
+    expect(refused.code).toBe('E_INVALID_DEFINITION');
+    expect(refused.message).toContain('at most 1000 characters');
+  });
+
+  it('takes exactly 20 files to copy', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {worktree: {copy: files(20)}});
+
+    // Act
+    const project = loadProject(root);
+
+    // Assert
+    expect(project.preparation.copy).toHaveLength(20);
+  });
+
+  it('is refused 21 files to copy, giving the limit', () => {
+    // Arrange
+    write('.lilcaddie/config.json', {worktree: {copy: files(21)}});
+
+    // Act
+    const refused = failure(() => loadProject(root));
+
+    // Assert
+    expect(refused.code).toBe('E_INVALID_DEFINITION');
+    expect(refused.message).toContain('at most 20 files');
+  });
+
+  it.each(['../secrets.env', 'config/../../secrets.env', '/etc/passwd'])(
+    'is refused the file %s, which is not inside the repository, naming it',
+    file => {
+      // Arrange
+      write('.lilcaddie/config.json', {worktree: {copy: [file]}});
+
+      // Act
+      const refused = failure(() => loadProject(root));
+
+      // Assert
+      expect(refused.code).toBe('E_INVALID_DEFINITION');
+      expect(refused.message).toContain(file);
+    }
+  );
+
+  it.each([1, 60])('takes a limit of %s minutes', minutes => {
+    // Arrange
+    write('.lilcaddie/config.json', {worktree: {minutes}});
+
+    // Act
+    const project = loadProject(root);
+
+    // Assert
+    expect(project.preparation.minutes).toBe(minutes);
+  });
+
+  it.each([0, 61])(
+    'is refused a limit of %s minutes, giving the range',
+    minutes => {
+      // Arrange
+      write('.lilcaddie/config.json', {worktree: {minutes}});
+
+      // Act
+      const refused = failure(() => loadProject(root));
+
+      // Assert
+      expect(refused.code).toBe('E_INVALID_DEFINITION');
+      expect(refused.message).toContain('from 1 to 60 minutes');
+    }
+  );
+});

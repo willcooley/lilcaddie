@@ -45,6 +45,7 @@ export const EVENT_KINDS = [
   'checkout.claimed',
   'checkout.renewed',
   'checkout.released',
+  'checkout.prepared',
   'files.reserved',
   'files.released',
   'guard.would-refuse',

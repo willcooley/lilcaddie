@@ -596,3 +596,82 @@ describe('removeScratchWorktree', () => {
     expect(worktrees()).toBe(1);
   });
 });
+
+describe('a landing in a repository that says how to prepare a checkout', () => {
+  it('runs the stated preparation commands in the place it works in when no preparing command is named', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [writeToFile('bad.txt', 'prepared')]},
+    });
+    git('add', '.');
+    git('commit', '-q', '-m', 'preparation');
+    recordTrust(root);
+    branch('one', {'one.txt': '1\n'});
+
+    // Act
+    const landing = await land(['one']);
+
+    // Assert
+    expect(landing.outcome).toBe('base-fails');
+  });
+
+  it('runs only the preparing command named, not the stated ones', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [writeToFile('bad.txt', 'prepared')]},
+    });
+    git('add', '.');
+    git('commit', '-q', '-m', 'preparation');
+    recordTrust(root);
+    branch('one', {'one.txt': '1\n'});
+
+    // Act
+    const landing = await land(['one'], {
+      prepare: writeToFile('ran.txt', 'ran'),
+    });
+
+    // Assert
+    expect(landing.outcome).toBe('landed');
+  });
+
+  it('runs the preparing command named in place of the stated ones', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [writeToFile('stated.txt', 'stated')]},
+    });
+    git('add', '.');
+    git('commit', '-q', '-m', 'preparation');
+    recordTrust(root);
+    branch('one', {'one.txt': '1\n'});
+
+    // Act
+    const landing = await land(['one'], {prepare: exitWith(3)});
+
+    // Assert
+    expect([landing.outcome, landingBranches()]).toEqual([
+      'prepare-failed',
+      '',
+    ]);
+  });
+
+  it('stops with nothing landed when a stated preparation command fails', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [exitWith(3)]},
+    });
+    git('add', '.');
+    git('commit', '-q', '-m', 'preparation');
+    recordTrust(root);
+    branch('one', {'one.txt': '1\n'});
+
+    // Act
+    const landing = await land(['one']);
+
+    // Assert
+    expect([landing.outcome, landing.branch, landingBranches()]).toEqual([
+      'prepare-failed',
+      null,
+      '',
+    ]);
+  });
+});

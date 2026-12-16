@@ -344,3 +344,49 @@ describe('describeStatus', () => {
     expect(text).not.toContain('no longer shown');
   });
 });
+
+describe('a status in a checkout whose preparation failed', () => {
+  const NOT_READY = {command: 'pnpm install', code: 1, timedOut: false};
+
+  it('says the checkout is not ready, naming the failed command, where no run has started', () => {
+    // Arrange
+    const engine = project();
+
+    // Act
+    const text = describeStatus({...engine.status(), notReady: NOT_READY});
+
+    // Assert
+    expect(text).toContain(
+      'This checkout is not ready: `pnpm install` failed with exit code 1.'
+    );
+  });
+
+  it('tells the agent to stop and report to the person', () => {
+    // Arrange
+    const engine = project();
+
+    // Act
+    const text = describeStatus({...engine.status(), notReady: NOT_READY});
+
+    // Assert
+    expect(text).toContain(
+      'Stop and tell the person: preparing this checkout failed, and it needs them before any work starts here.'
+    );
+  });
+
+  it('says a command that ran past the limit timed out', () => {
+    // Arrange
+    const engine = project();
+
+    // Act
+    const text = describeStatus({
+      ...engine.status(),
+      notReady: {command: 'pnpm install', code: 124, timedOut: true},
+    });
+
+    // Assert
+    expect(text).toContain(
+      'This checkout is not ready: `pnpm install` timed out.'
+    );
+  });
+});
