@@ -143,6 +143,7 @@ What this spike will not look into, and when it stops: e.g. at most one prototyp
       protect: [doc('question')],
       gates: [
         g.doc('investigation', SECTIONS.investigation),
+        g.cites('investigation'),
         g.evidence('investigation'),
       ],
     },
@@ -205,6 +206,7 @@ What you could not establish, and what it would take to find out.
         `§${F}/investigation.md§ exists.`,
         `It has the sections ${quoted(SECTIONS.investigation)}, and none is empty.`,
         'At least one evidence record of kind §investigation§ was added in this phase.',
+        P.CITES_DONE('investigation.md'),
         `§question.md§ is unchanged, and nothing outside §docs/${AREA}/§ was changed.`,
       ],
       handoff:
@@ -439,6 +441,8 @@ How this would be undone after it had shipped.
         'Take the option the experiments and the research favour. Say in the first line of "Files and modules touched" which one the analysis assumes.',
         'For each file under "Relevant code" in the investigation, call §map_affected§: list everything that imports it, calls it, or reads what it writes.',
         'Fill in "Files and modules touched", one row per file.',
+        P.OUTSIDE_STEP,
+        P.NOT_TOUCHED_STEP,
         'Write "Behaviour that changes". If the work would only add, write "Nothing existing changes" and say how you know.',
         'Write at least one row under "Risks". For each, say how it would be caught. If the option needs a new dependency, add a row for the risk of depending on it. Add a row for each thing an experiment did not show.',
         'Write "Data and migrations" and "Rollback". Write "None" plus one sentence if there is nothing.',

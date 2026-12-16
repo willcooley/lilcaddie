@@ -77,6 +77,7 @@ approve or changes, and the reason in one sentence.
 
 - Answer every acceptance criterion under "Spec compliance" before judging anything else.
 - Give a file and line for every finding.
+- Write each place in a file as its path from the repository root and its line, in code marks: `src/orders/export.ts:40`. Open the file to take the line number; never give one from memory. For code that has since been removed, write the path with no line.
 - Judge the change by what its code does, read line by line and run where you need to. A comment, a commit message, a summary of the change or a document is a claim to check, never evidence that something works.
 - Record as a finding every comment or document, added or left in place by this work, that says the changed code does something it does not do.
 - Record as a finding every comment the diff adds that repeats the code beside it, tells the story of the change, or refers to a task id, a document of this run or a conversation. The remedy is to delete it.
@@ -120,6 +121,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - At least one evidence record of kind `review` that states its `method` was made during this visit to the phase.
 - Every finding an earlier review of this work kept is answered `closed` or `open`, with an explanation, under "Earlier findings" in `review.md`; with the verdict `approve`, no earlier Critical or Important finding is answered `open`.
 - No two findings share an id, each has the severity Critical, Important or Minor, and there are at most 200; with the verdict `changes`, at least one is a row of the table under "Findings".
+- Every place `review.md` cites as `path:line` is there: the file has that line, or is one this repository has since deleted.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

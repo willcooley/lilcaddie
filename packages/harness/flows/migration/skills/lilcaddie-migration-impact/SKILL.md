@@ -53,11 +53,13 @@ How this is undone after it has shipped.
 
 1. For each file under "Relevant code" in the investigation, search for everything that imports it, calls it, or reads what it writes.
 2. Fill in "Files and modules touched", one row per file.
-3. Write "Behaviour that changes". If the change only adds, write "Nothing existing changes" and say how you know.
-4. Write at least one row under "Risks". For each, say how it will be caught. If the research recommends a new dependency, add a row for the risk of depending on it.
-5. Write "Data and migrations" and "Rollback". Write "None" plus one sentence if there is nothing.
-6. Call `output_set` with key `risk` and exactly one of `low`, `medium`, `high`.
-7. Call `loop_advance`.
+3. Find what depends on this from OUTSIDE the repository, which no search of it can show: another repository, a scheduled job, a deployment or configuration file kept elsewhere, a person's script, a saved address. Look for what the change alters that such a thing could hold on to: a command, a route, a file path, a file format, a setting, a published name. If it alters one, ask the user what outside the repository uses it, and add a row to "Files and modules touched" for each answer, marked "outside the repository". If nobody can answer, add a row under "Risks" saying so. If it alters none, write that in one line under the table, with what you checked.
+4. Below that table, write one line that begins "Does not touch:" and names the nearest thing a reader would expect this change to affect and that it does not, with the reason.
+5. Write "Behaviour that changes". If the change only adds, write "Nothing existing changes" and say how you know.
+6. Write at least one row under "Risks". For each, say how it will be caught. If the research recommends a new dependency, add a row for the risk of depending on it.
+7. Write "Data and migrations" and "Rollback". Write "None" plus one sentence if there is nothing.
+8. Call `output_set` with key `risk` and exactly one of `low`, `medium`, `high`.
+9. Call `loop_advance`.
 
 ## 4. You MUST
 

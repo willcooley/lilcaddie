@@ -356,7 +356,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie report [--hours <n>] [--out <file.md>]`',
-          'What happened here over the last day (or `--hours`), as one page to read in a chat: what is worth a look, how the runs came out, which checks failed, who worked and what it used, what was refused. Counted from the record. `--out` also writes it to a Markdown file in the repository, over an earlier report and nothing else',
+          'What happened here over the last day (or `--hours`), as one page to read in a chat: what is worth a look, how the runs came out, which checks failed, which were judged in five runs or more and never failed (ask for more hours to see these, up to `--hours 672`), who worked and what it used, what was refused. Counted from the record. `--out` also writes it to a Markdown file in the repository, over an earlier report and nothing else',
         ],
         [
           '`lilcaddie work done <work-id> [--run <run-id> | --bundle <file>]`',
