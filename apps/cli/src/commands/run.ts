@@ -1,5 +1,5 @@
 import {LilCaddieError, parseId} from '@lilcaddie/shared';
-import {gatesPass, startBeside} from '@lilcaddie/core';
+import {describePrepared, gatesPass, startBeside} from '@lilcaddie/core';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
@@ -53,13 +53,24 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
             }
           );
         }
-        const started = startBeside(io.cwd, {
+        const started = await startBeside(io.cwd, {
           loop: required(args, 0, 'the loop name'),
           goal: nonEmpty(args, 'goal'),
           name: beside,
           requireTrust: requiresTrust(io),
         });
         io.out(`Made ${started.path} on branch ${started.branch}.`);
+        if (started.prepared !== null) {
+          for (const line of describePrepared(started.prepared, true)) {
+            io.out(line);
+          }
+        }
+        if (started.runId === null) {
+          io.out(
+            'No run was started there. The checkout and its branch are kept for you to look into; when it is put right, start the run in that folder.'
+          );
+          return EXIT_NOT_YET;
+        }
         io.out(
           `Started ${started.runId} there. It runs beside whatever is going here; work on it in that folder: lilcaddie status`
         );

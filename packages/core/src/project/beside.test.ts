@@ -63,9 +63,9 @@ const beside = (options: Partial<BesideOptions> = {}) =>
 
 const made = (): string => path.join(base, 'app.second');
 
-function codeOf(act: () => unknown): ErrorCode | null {
+async function codeOf(act: () => unknown): Promise<ErrorCode | null> {
   try {
-    act();
+    await act();
   } catch (error) {
     return isLilCaddieError(error) ? error.code : null;
   }
@@ -78,12 +78,12 @@ const nothingMade = (): {folder: boolean; branch: string} => ({
 });
 
 describe('a workflow started in a checkout of its own', () => {
-  it('makes a new checkout of the repository in a folder beside it, on a new branch', () => {
+  it('makes a new checkout of the repository in a folder beside it, on a new branch', async () => {
     // Arrange
     const before = git('rev-parse', 'HEAD');
 
     // Act
-    beside();
+    await beside();
 
     // Assert
     // git writes a text file out with the line endings this machine is set to.
@@ -98,23 +98,23 @@ describe('a workflow started in a checkout of its own', () => {
     );
   });
 
-  it('gives the new checkout the definitions the repository has, though git does not track them', () => {
+  it('gives the new checkout the definitions the repository has, though git does not track them', async () => {
     // Arrange
     const here = readDefinitions(root).digest;
 
     // Act
-    beside();
+    await beside();
 
     // Assert
     expect(readDefinitions(made()).digest).toBe(here);
   });
 
-  it('starts a run of that workflow in the new checkout with the goal given', () => {
+  it('starts a run of that workflow in the new checkout with the goal given', async () => {
     // Arrange
     const goal = 'Write the notes';
 
     // Act
-    beside({goal});
+    await beside({goal});
 
     // Assert
     const session = openProject(made(), {actor: 'test'});
@@ -131,24 +131,24 @@ describe('a workflow started in a checkout of its own', () => {
     expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
   });
 
-  it('starts the run where a person has agreed to run the repository’s definitions, and is not asked again for the new checkout', () => {
+  it('starts the run where a person has agreed to run the repository’s definitions, and is not asked again for the new checkout', async () => {
     // Arrange
     recordTrust(root);
 
     // Act
-    const started = beside({requireTrust: true});
+    const started = await beside({requireTrust: true});
 
     // Assert
     expect(started.branch).toBe('run/second');
     expect(readDefinitions(made()).digest).toBe(readDefinitions(root).digest);
   });
 
-  it('says the new checkout’s folder, its branch and the run’s id', () => {
+  it('says the new checkout’s folder, its branch and the run’s id', async () => {
     // Arrange
     const folder = made();
 
     // Act
-    const started = beside();
+    const started = await beside();
 
     // Assert
     expect(fs.realpathSync.native(started.path)).toBe(
@@ -158,12 +158,12 @@ describe('a workflow started in a checkout of its own', () => {
     expect(started.runId).toMatch(/^r_[a-z0-9]{8,32}$/);
   });
 
-  it('takes a goal of exactly 2,000 characters', () => {
+  it('takes a goal of exactly 2,000 characters', async () => {
     // Arrange
     const goal = 'g'.repeat(2_000);
 
     // Act
-    const started = beside({goal});
+    const started = await beside({goal});
 
     // Assert
     expect(MAX_GOAL_CHARS).toBe(2_000);
@@ -172,12 +172,12 @@ describe('a workflow started in a checkout of its own', () => {
 });
 
 describe('a workflow that is not started in a checkout of its own', () => {
-  it('is started for an agent by the entry that does not ask who it is, under the harness given', () => {
+  it('is started for an agent by the entry that does not ask who it is, under the harness given', async () => {
     // Arrange
     vi.stubEnv('CLAUDECODE', '1');
 
     // Act
-    const started = startRunBeside(root, {
+    const started = await startRunBeside(root, {
       loop: 'notes',
       name: 'second',
       harness: 'some-harness',
@@ -193,48 +193,48 @@ describe('a workflow that is not started in a checkout of its own', () => {
     expect(started.branch).toBe('run/second');
   });
 
-  it('is refused to an agent, making no checkout and no branch', () => {
+  it('is refused to an agent, making no checkout and no branch', async () => {
     // Arrange
     vi.stubEnv('CLAUDECODE', '1');
 
     // Act
-    const code = codeOf(() => beside());
+    const code = await codeOf(() => beside());
 
     // Assert
     expect(code).toBe('E_HUMAN_ONLY');
     expect(nothingMade()).toEqual({folder: false, branch: ''});
   });
 
-  it('is refused where the definitions are not ones a person has agreed to run, making no checkout and no branch', () => {
+  it('is refused where the definitions are not ones a person has agreed to run, making no checkout and no branch', async () => {
     // Arrange
     const requireTrust = true;
 
     // Act
-    const code = codeOf(() => beside({requireTrust}));
+    const code = await codeOf(() => beside({requireTrust}));
 
     // Assert
     expect(code).toBe('E_UNTRUSTED');
     expect(nothingMade()).toEqual({folder: false, branch: ''});
   });
 
-  it('is refused a goal of 2,001 characters, making no checkout and no branch', () => {
+  it('is refused a goal of 2,001 characters, making no checkout and no branch', async () => {
     // Arrange
     const goal = 'g'.repeat(2_001);
 
     // Act
-    const code = codeOf(() => beside({goal}));
+    const code = await codeOf(() => beside({goal}));
 
     // Assert
     expect(code).toBe('E_INVALID_INPUT');
     expect(nothingMade()).toEqual({folder: false, branch: ''});
   });
 
-  it('is refused where the folder already exists, and leaves what is in it', () => {
+  it('is refused where the folder already exists, and leaves what is in it', async () => {
     // Arrange
     writeFixture(made(), 'mine.txt', 'kept\n');
 
     // Act
-    const code = codeOf(() => beside());
+    const code = await codeOf(() => beside());
 
     // Assert
     expect(code).toBe('E_INVALID_INPUT');
@@ -242,13 +242,13 @@ describe('a workflow that is not started in a checkout of its own', () => {
     expect(git('branch', '--list', 'run/second')).toBe('');
   });
 
-  it('is refused where the branch already exists, and leaves the branch where it was', () => {
+  it('is refused where the branch already exists, and leaves the branch where it was', async () => {
     // Arrange
     git('branch', 'run/second');
     const before = git('rev-parse', 'run/second');
 
     // Act
-    const code = codeOf(() => beside());
+    const code = await codeOf(() => beside());
 
     // Assert
     expect(code).toBe('E_INVALID_INPUT');
@@ -256,31 +256,31 @@ describe('a workflow that is not started in a checkout of its own', () => {
     expect(fs.existsSync(made())).toBe(false);
   });
 
-  it('is refused where the folder is not a git repository with a commit', () => {
+  it('is refused where the folder is not a git repository with a commit', async () => {
     // Arrange
     fs.rmSync(path.join(root, '.git'), {recursive: true, force: true});
 
     // Act
-    const code = codeOf(() => beside());
+    const code = await codeOf(() => beside());
 
     // Assert
     expect(code).toBe('E_INVALID_INPUT');
     expect(fs.existsSync(made())).toBe(false);
   });
 
-  it('is refused a name that could not name a folder and a branch', () => {
+  it('is refused a name that could not name a folder and a branch', async () => {
     // Arrange
     const name = '../Second One';
 
     // Act
-    const code = codeOf(() => beside({name}));
+    const code = await codeOf(() => beside({name}));
 
     // Assert
     expect(code).toBe('E_INVALID_INPUT');
     expect(fs.readdirSync(base)).toEqual(['app']);
   });
 
-  it('takes the checkout and the branch away again when the run cannot be started in it', () => {
+  it('takes the checkout and the branch away again when the run cannot be started in it', async () => {
     // Arrange
     writeFixture(root, '.lilcaddie/loops/reported.json', {
       name: 'reported',
@@ -288,10 +288,120 @@ describe('a workflow that is not started in a checkout of its own', () => {
     });
 
     // Act
-    const code = codeOf(() => beside());
+    const code = await codeOf(() => beside());
 
     // Assert
     expect(code).toBe('E_INVALID_DEFINITION');
+    expect(nothingMade()).toEqual({folder: false, branch: ''});
+  });
+});
+
+describe('a run started in a checkout the repository says how to prepare', () => {
+  const WRITE_PREPARED = `node -e "require('fs').writeFileSync('prepared.txt','yes')"`;
+  const FAIL_WITH_3 = `node -e "process.exit(3)"`;
+
+  it('runs the preparation commands in the new checkout', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [WRITE_PREPARED]},
+    });
+    recordTrust(root);
+
+    // Act
+    await beside({requireTrust: true});
+
+    // Assert
+    expect(fs.readFileSync(path.join(made(), 'prepared.txt'), 'utf8')).toBe(
+      'yes'
+    );
+  });
+
+  it('keeps the checkout and its branch, and starts no run, when a preparation command fails', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [FAIL_WITH_3]},
+    });
+    recordTrust(root);
+
+    // Act
+    const started = await beside({requireTrust: true});
+
+    // Assert
+    expect(started.runId).toBe(null);
+    expect(fs.existsSync(made())).toBe(true);
+    expect(git('rev-parse', 'run/second')).toBe(git('rev-parse', 'main'));
+  });
+
+  it('tells an agent in that checkout that it is not ready, naming the failed command', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [FAIL_WITH_3]},
+    });
+    recordTrust(root);
+    await beside({requireTrust: true});
+
+    // Act
+    const there = openProject(made(), {actor: 'test'});
+    let notReady: unknown;
+    try {
+      notReady = there.engine.status().notReady;
+    } finally {
+      there.close();
+    }
+
+    // Assert
+    expect(notReady).toEqual({command: FAIL_WITH_3, code: 3, timedOut: false});
+  });
+
+  it('no longer says the checkout is not ready once a run is started there', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [FAIL_WITH_3]},
+    });
+    recordTrust(root);
+    await beside({requireTrust: true});
+    const there = openProject(made(), {actor: 'cli:chris'});
+
+    // Act
+    there.engine.startRun('notes', {goal: 'Write the notes'});
+
+    // Assert
+    try {
+      expect(there.engine.status().notReady).toBe(null);
+    } finally {
+      there.close();
+    }
+  });
+
+  it('is refused, making no checkout and no branch, where the statement changed since a person agreed to it', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [WRITE_PREPARED]},
+    });
+    recordTrust(root);
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [WRITE_PREPARED, FAIL_WITH_3]},
+    });
+
+    // Act
+    const code = await codeOf(() => beside({requireTrust: true}));
+
+    // Assert
+    expect(code).toBe('E_UNTRUSTED');
+    expect(nothingMade()).toEqual({folder: false, branch: ''});
+  });
+
+  it('is refused where there is a statement nobody agreed to, even when the caller does not ask for trust', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [WRITE_PREPARED]},
+    });
+
+    // Act
+    const code = await codeOf(() => beside({requireTrust: false}));
+
+    // Assert
+    expect(code).toBe('E_UNTRUSTED');
     expect(nothingMade()).toEqual({folder: false, branch: ''});
   });
 });

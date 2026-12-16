@@ -284,6 +284,18 @@ export function describeStatus(
   const {cursor, run, loop, phase} = view;
   const lines: string[] = [];
 
+  if (view.notReady !== null) {
+    const {command, code, timedOut} = view.notReady;
+    return [
+      '# lilcaddie — this checkout is not ready',
+      '',
+      timedOut
+        ? `This checkout is not ready: \`${command}\` timed out.`
+        : `This checkout is not ready: \`${command}\` failed with exit code ${code}.`,
+      'Stop and tell the person: preparing this checkout failed, and it needs them before any work starts here.',
+    ].join('\n');
+  }
+
   if (run === null) {
     lines.push(
       '# lilcaddie — no run',

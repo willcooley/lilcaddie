@@ -1,12 +1,16 @@
 import {
   DEFAULT_CLAIM_MINUTES,
   MAX_CLAIM_MINUTES,
+  describePrepared,
+  type Prepared,
   fromIssue,
+  startWorkCheckout,
   type WorkItem,
 } from '@lilcaddie/core';
 import {oneLine, parseId} from '@lilcaddie/shared';
 
 import {
+  EXIT_NOT_YET,
   EXIT_OK,
   UsageError,
   nonEmpty,
@@ -196,18 +200,33 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'project',
     humanOnly: true,
     json: true,
-    run: ({io, args, engine}) => {
-      const started = engine.startWork(workId(args), whole(args, 'minutes'));
+    run: async ({io, args}) => {
+      const started = await startWorkCheckout(io.cwd, workId(args), {
+        minutes: whole(args, 'minutes'),
+        actor: `cli:${whoami()}`,
+      });
       if (wantsJson(args)) {
         printJson(io, 'work', {
           work: [workJson(started.item)],
           worktree: started.path,
           branch: started.branch,
+          prepared: preparedJson(started.prepared),
         });
-        return EXIT_OK;
+        return started.prepared?.ready === false ? EXIT_NOT_YET : EXIT_OK;
       }
       io.out(`Made ${started.path} on branch ${started.branch}.`);
       io.out(workLine(started.item));
+      if (started.prepared !== null) {
+        for (const line of describePrepared(started.prepared, true)) {
+          io.out(line);
+        }
+        if (!started.prepared.ready) {
+          io.out(
+            `The checkout and the claim are kept for you to look into. When it is put right there, start the run: lilcaddie start ${started.item.loop ?? '<loop>'} --goal "<its goal>"`
+          );
+          return EXIT_NOT_YET;
+        }
+      }
       io.out(
         `There: lilcaddie start ${started.item.loop ?? '<loop>'} --goal "<its goal>". Its loops and gates are the ones you agreed to here, so it does not ask for \`lilcaddie trust\` again.`
       );
@@ -298,3 +317,12 @@ export const WORK_COMMANDS: Readonly<Record<string, Command>> = {
       ),
   },
 };
+
+/** What preparing the checkout did, for JSON: never the command's output. */
+function preparedJson(
+  prepared: Prepared | null
+): Readonly<Record<string, unknown>> | null {
+  if (prepared === null) return null;
+  const {lastLines: _output, ...recorded} = prepared;
+  return recorded;
+}

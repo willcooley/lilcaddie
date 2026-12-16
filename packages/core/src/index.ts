@@ -70,6 +70,8 @@ export * from './project/queue_drive.js';
 export * from './project/rehearse.js';
 export * from './project/replay.js';
 export * from './project/beside.js';
+export {describePrepared, type Prepared} from './project/prepare.js';
+export * from './project/work_checkout.js';
 export * from './project/tune.js';
 export * from './project/trust.js';
 export * from './project/watch.js';
