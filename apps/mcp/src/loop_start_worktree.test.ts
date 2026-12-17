@@ -6,11 +6,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject} from '@lilcaddie/core';
+import {openProject, recordTrust} from '@lilcaddie/core';
 import {LilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  stubHome,
   writeFixture,
 } from '@lilcaddie/testing';
 
@@ -309,5 +310,44 @@ describe('loop_start with a worktree named', () => {
     expect(started.text).toContain('Leave `worktree` out');
     expect(besides()).toEqual([]);
     expect(statusAt(root)).toBeUndefined();
+  });
+});
+
+describe('loop_start with a worktree whose preparation fails', () => {
+  const FAIL_WITH_3 = `node -e "process.exit(3)"`;
+  let home: string;
+
+  beforeEach(() => {
+    home = stubHome();
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [FAIL_WITH_3]},
+    });
+    recordTrust(root);
+  });
+
+  afterEach(() => {
+    fs.rmSync(home, {recursive: true, force: true});
+  });
+
+  it('starts no run there, keeps the checkout, and tells the agent to stop and tell the person', async () => {
+    // Arrange
+    await connect(apartFromRoot());
+
+    // Act
+    const started = await call('loop_start', {
+      loop: 'note',
+      goal: 'Write it',
+      worktree: 'login-fix',
+    });
+
+    // Assert
+    expect([
+      besides(),
+      statusAt(path.join(base, 'app.login-fix')),
+      started.text.includes(
+        `The checkout is not ready: \`${FAIL_WITH_3}\` exited with code 3.`
+      ),
+      started.text.includes('Stop and tell the person'),
+    ]).toEqual([['app.login-fix'], undefined, true, true]);
   });
 });

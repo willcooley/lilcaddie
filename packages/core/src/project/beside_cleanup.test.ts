@@ -68,9 +68,9 @@ afterEach(() => {
   fs.rmSync(home, {recursive: true, force: true});
 });
 
-function failureOf(act: () => unknown): LilCaddieError {
+async function failureOf(act: () => unknown): Promise<LilCaddieError> {
   try {
-    act();
+    await act();
   } catch (error) {
     if (isLilCaddieError(error)) return error;
     throw error;
@@ -79,24 +79,24 @@ function failureOf(act: () => unknown): LilCaddieError {
 }
 
 describe('a checkout that cannot be taken away again', () => {
-  it('still says why the run could not be started, not why the folder could not be removed', () => {
+  it('still says why the run could not be started, not why the folder could not be removed', async () => {
     // Arrange
     const options = {loop: 'notes', goal: 'Write the notes', name: 'second'};
 
     // Act
-    const failure = failureOf(() => startBeside(root, options));
+    const failure = await failureOf(() => startBeside(root, options));
 
     // Assert
     expect(failure.code).toBe('E_INVALID_DEFINITION');
     expect(failure.message).not.toContain('The folder is in use.');
   });
 
-  it('says which folder and which branch were left, and how to remove them', () => {
+  it('says which folder and which branch were left, and how to remove them', async () => {
     // Arrange
     const options = {loop: 'notes', goal: 'Write the notes', name: 'second'};
 
     // Act
-    const failure = failureOf(() => startBeside(root, options));
+    const failure = await failureOf(() => startBeside(root, options));
 
     // Assert
     expect(failure.message).toContain('app.second');

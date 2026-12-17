@@ -20,6 +20,7 @@ import {
   holdingCandidates,
   landingJudgementLimit,
 } from './landing_plan.js';
+import {runPreparation} from './prepare.js';
 import {loadProject} from './project.js';
 import {DEFINITION_PATHS, trustProblem} from './trust.js';
 
@@ -263,6 +264,9 @@ export async function landBranches(
     if (options.prepare !== undefined) {
       const prepared = await execCommandHere(scratch.path, options.prepare);
       if (prepared.code !== 0) return result('prepare-failed', null);
+    } else if (project.preparation.setup.length > 0) {
+      const prepared = await runPreparation(scratch.path, project.preparation);
+      if (!prepared.ready) return result('prepare-failed', null);
     }
     const base = await judgeFolder(loop, scratch.path);
     if (!told([], base.pass)) {

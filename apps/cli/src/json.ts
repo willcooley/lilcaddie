@@ -106,6 +106,7 @@ export function statusJson(engine: Engine): Readonly<Record<string, unknown>> {
   const {cursor, run, phase} = view;
   const shown = shownMemories(engine, view);
   return {
+    notReady: view.notReady,
     cursor: {
       id: cursor.id,
       epoch: cursor.epoch,

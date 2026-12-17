@@ -1,6 +1,17 @@
 import * as path from 'node:path';
 
-import {and, desc, eq, gt, inArray, or} from 'drizzle-orm';
+import {
+  and,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  gt,
+  inArray,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import {
   HOUR_MS,
@@ -12,6 +23,7 @@ import {
 } from '@lilcaddie/shared';
 
 import {fleetSessions} from '../activity/fleet.js';
+import {PROTECT_GATE_ID} from '../loop/definition.js';
 import {LIVE_STATUSES, activity, gateResults, runs} from '../store/schema.js';
 import {listWork} from '../work/work.js';
 import {checkoutHolder} from '../work/checkout.js';
@@ -27,6 +39,7 @@ const MAX_TEXT_CHARS = 160;
 
 const REPEATED_FAILURES = 3;
 const REPEATED_IN_RUNS = 2;
+const NEVER_FAILED_IN_RUNS = 5;
 const LONG_WAIT_HOURS = 4;
 const REPEATED_REFUSALS = 3;
 
@@ -49,6 +62,14 @@ export interface ReportCheck {
   readonly failures: number;
   readonly runs: number;
   readonly lastMessage: string;
+}
+
+export interface ReportQuietCheck {
+  readonly loop: string;
+  readonly phase: string;
+  readonly gate: string;
+  readonly judged: number;
+  readonly runs: number;
 }
 
 export interface ReportHarness {
@@ -75,6 +96,8 @@ export interface InsightsReport {
   readonly runsMore: number;
   readonly byStatus: Readonly<Record<string, number>>;
   readonly checks: readonly ReportCheck[];
+  readonly neverFailed: readonly ReportQuietCheck[];
+  readonly neverFailedMore: number;
   readonly harnesses: readonly ReportHarness[];
   readonly refusals: readonly ReportRefusal[];
   readonly queue: {
@@ -216,6 +239,35 @@ export function insightsReport(
         : b.failures - a.failures
     );
 
+  const judgedRuns = countDistinct(gateResults.runId);
+  const neverFailed = db
+    .select({
+      loop: runs.loop,
+      phase: gateResults.phase,
+      gate: gateResults.gate,
+      judged: count(),
+      runs: judgedRuns,
+    })
+    .from(gateResults)
+    .innerJoin(runs, eq(runs.id, gateResults.runId))
+    .where(
+      and(
+        gt(gateResults.createdAt, since),
+        eq(gateResults.enforced, true),
+        ne(gateResults.gate, PROTECT_GATE_ID)
+      )
+    )
+    .groupBy(runs.loop, gateResults.phase, gateResults.gate)
+    .having(
+      and(
+        eq(sql`min(${gateResults.pass})`, 1),
+        sql`${judgedRuns} >= ${NEVER_FAILED_IN_RUNS}`
+      )
+    )
+    .orderBy(desc(judgedRuns), runs.loop, gateResults.phase, gateResults.gate)
+    .limit(MAX_ROWS)
+    .all();
+
   const fleet = fleetSessions(db, since);
   truncated ||= fleet.truncated;
   const byHarness = new Map<string, ReportHarness>();
@@ -343,6 +395,8 @@ export function insightsReport(
     runsMore: Math.max(0, recent.length - MAX_RUNS_LISTED),
     byStatus,
     checks: allChecks.slice(0, MAX_LISTED),
+    neverFailed: neverFailed.slice(0, MAX_LISTED),
+    neverFailedMore: Math.max(0, neverFailed.length - MAX_LISTED),
     harnesses: [...byHarness.values()].slice(0, MAX_LISTED),
     refusals: allRefusals.slice(0, MAX_LISTED),
     queue,
@@ -419,6 +473,26 @@ export function describeReport(report: InsightsReport): string {
       lines.push(
         `| ${cell(line(check.gate))} | ${cell(check.phase)} | ${check.failures}× | ${plural(check.runs, 'run')} | ${cell(check.lastMessage)} |`
       );
+    }
+    lines.push('');
+  }
+
+  if (report.neverFailed.length > 0) {
+    lines.push(
+      '## Checks that never failed',
+      '',
+      `Judged in ${NEVER_FAILED_IN_RUNS} runs or more in this span and passed every time. Such a check may be guarding something that has not gone wrong, or may catch nothing; a pass also counts where a check said it did not apply.`,
+      '',
+      '| Check | Workflow | Phase | Judged | In |',
+      '| --- | --- | --- | --- | --- |'
+    );
+    for (const check of report.neverFailed) {
+      lines.push(
+        `| ${cell(line(check.gate))} | ${cell(check.loop)} | ${cell(check.phase)} | ${check.judged}× | ${plural(check.runs, 'run')} |`
+      );
+    }
+    if (report.neverFailedMore > 0) {
+      lines.push('', `And ${report.neverFailedMore} more, not listed.`);
     }
     lines.push('');
   }

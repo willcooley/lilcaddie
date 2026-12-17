@@ -40,7 +40,7 @@ function candidateLine(candidate: LandedCandidate): string {
 
 function noBranchReason(landing: Landing): string {
   if (landing.outcome === 'prepare-failed') {
-    return 'the command given as --prepare failed in the place the landing works in';
+    return 'the preparing command (--prepare, or else the preparation in .lilcaddie/config.json) failed in the place the landing works in';
   }
   if (landing.outcome === 'base-fails') {
     return `"${landing.base}" itself does not pass (${landing.failed.join(', ')}). If its gates need installed dependencies, name the command that installs them with --prepare`;

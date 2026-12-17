@@ -54,11 +54,13 @@ How this would be undone after it had shipped.
 1. Take the option the experiments and the research favour. Say in the first line of "Files and modules touched" which one the analysis assumes.
 2. For each file under "Relevant code" in the investigation, call `map_affected`: list everything that imports it, calls it, or reads what it writes.
 3. Fill in "Files and modules touched", one row per file.
-4. Write "Behaviour that changes". If the work would only add, write "Nothing existing changes" and say how you know.
-5. Write at least one row under "Risks". For each, say how it would be caught. If the option needs a new dependency, add a row for the risk of depending on it. Add a row for each thing an experiment did not show.
-6. Write "Data and migrations" and "Rollback". Write "None" plus one sentence if there is nothing.
-7. Call `output_set` with key `risk` and exactly one of `low`, `medium`, `high`.
-8. Call `loop_advance`.
+4. Find what depends on this from OUTSIDE the repository, which no search of it can show: another repository, a scheduled job, a deployment or configuration file kept elsewhere, a person's script, a saved address. Look for what the change alters that such a thing could hold on to: a command, a route, a file path, a file format, a setting, a published name. If it alters one, ask the user what outside the repository uses it, and add a row to "Files and modules touched" for each answer, marked "outside the repository". If nobody can answer, add a row under "Risks" saying so. If it alters none, write that in one line under the table, with what you checked.
+5. Below that table, write one line that begins "Does not touch:" and names the nearest thing a reader would expect this change to affect and that it does not, with the reason.
+6. Write "Behaviour that changes". If the work would only add, write "Nothing existing changes" and say how you know.
+7. Write at least one row under "Risks". For each, say how it would be caught. If the option needs a new dependency, add a row for the risk of depending on it. Add a row for each thing an experiment did not show.
+8. Write "Data and migrations" and "Rollback". Write "None" plus one sentence if there is nothing.
+9. Call `output_set` with key `risk` and exactly one of `low`, `medium`, `high`.
+10. Call `loop_advance`.
 
 ## 4. You MUST
 

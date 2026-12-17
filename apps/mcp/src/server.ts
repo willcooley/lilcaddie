@@ -51,6 +51,7 @@ import {
   fromIssue,
   MAX_RESERVED_GLOBS,
   LIVE_STATUSES,
+  describePrepared,
   startRunBeside,
 } from '@lilcaddie/core';
 import {
@@ -88,7 +89,7 @@ export type SendAgentMessage = (
 ) => Promise<Sent>;
 
 export const SERVER_NAME = 'lilcaddie';
-export const SERVER_VERSION = '0.1.6';
+export const SERVER_VERSION = '0.1.7';
 
 const MAX_RESULT_CHARS = 24_000;
 const MAX_EVENT_CHARS = 300;
@@ -193,7 +194,7 @@ export function createMcpServer(
       );
     }
     const actor = `mcp:${clientName()}`;
-    const made = startRunBeside(apart.cwd, {
+    const made = await startRunBeside(apart.cwd, {
       loop,
       goal,
       name,
@@ -201,11 +202,21 @@ export function createMcpServer(
       actor,
       harness: clientName(),
     });
+    const prepared =
+      made.prepared === null ? [] : describePrepared(made.prepared, false);
+    if (made.runId === null) {
+      return [
+        `No run was started: the checkout made for it at ${made.path}, on the branch ${made.branch}, is not ready.`,
+        ...prepared,
+        'Stop and tell the person: preparing the checkout failed, and it needs them before any work starts there.',
+      ].join('\n');
+    }
     followed = made.path;
     const there = apart.openAt(made.path, actor);
     try {
       return [
         `Started ${made.runId} (${loop}) in a checkout of its own: ${made.path}, on the branch ${made.branch}.`,
+        ...prepared,
         '',
         await status(there.engine),
         '',

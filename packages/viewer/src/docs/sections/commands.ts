@@ -113,7 +113,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie start <loop> [--goal <text>] [--force] [--worktree <name>]`',
-          'Starts a loop. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions. Only a person may make one',
+          'Starts a loop. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
         ],
         [
           '`lilcaddie check`',
@@ -236,7 +236,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie work start <work-id> [--minutes <n>]`',
-          '**Human only.** Claims a piece of ready work and makes a git worktree for it in a new folder beside the repository, on a new branch `work/<work-id>`, with the repository’s hooks switched off',
+          '**Human only.** Claims a piece of ready work and makes a git worktree for it in a new folder beside the repository, on a new branch `work/<work-id>`, with the repository’s hooks switched off. Copies in the repository’s definitions, then prepares the worktree where `.lilcaddie/config.json` says how (`worktree`: commands to run, ignored files to copy); a preparation that fails keeps the worktree and the claim for you, and exits `2`',
         ],
         [
           '`lilcaddie bundle export <run-id> [--out <file>]`',
@@ -356,7 +356,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie report [--hours <n>] [--out <file.md>]`',
-          'What happened here over the last day (or `--hours`), as one page to read in a chat: what is worth a look, how the runs came out, which checks failed, who worked and what it used, what was refused. Counted from the record. `--out` also writes it to a Markdown file in the repository, over an earlier report and nothing else',
+          'What happened here over the last day (or `--hours`), as one page to read in a chat: what is worth a look, how the runs came out, which checks failed, which were judged in five runs or more and never failed (ask for more hours to see these, up to `--hours 672`), who worked and what it used, what was refused. Counted from the record. `--out` also writes it to a Markdown file in the repository, over an earlier report and nothing else',
         ],
         [
           '`lilcaddie work done <work-id> [--run <run-id> | --bundle <file>]`',
@@ -388,7 +388,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie land (<branch>... | --from-queue) --onto <base> --loop <loop> [--prepare <command>]`',
-          'Human only. Combines finished branches (`sandbox/<work id>`, `work/<work id>`) on a base in a scratch worktree, judges the combination with a loop’s `command`, `file` and `grep` gates, judges halves of a combination that fails to find which branch breaks it, and leaves one new branch `landing/<time>` of the ones that pass together. Moves no branch: you take it with `git merge --ff-only`. `--prepare` runs a command once in the scratch worktree first, such as the one that installs dependencies; `--from-queue` takes the finished work in the queue, 12 at most. Exits `1` when a branch is left out',
+          'Human only. Combines finished branches (`sandbox/<work id>`, `work/<work id>`) on a base in a scratch worktree, judges the combination with a loop’s `command`, `file` and `grep` gates, judges halves of a combination that fails to find which branch breaks it, and leaves one new branch `landing/<time>` of the ones that pass together. Moves no branch: you take it with `git merge --ff-only`. `--prepare` runs a command once in the scratch worktree first, such as the one that installs dependencies, and without it the `worktree` setting’s `setup` commands run there; `--from-queue` takes the finished work in the queue, 12 at most. Exits `1` when a branch is left out',
         ],
         [
           '`lilcaddie memory list [--all] [--stale] [--limit <n>]`',

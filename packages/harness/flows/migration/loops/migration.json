@@ -62,6 +62,14 @@
           }
         },
         {
+          "type": "custom",
+          "name": "citations-resolve",
+          "options": {
+            "area": "migrations",
+            "doc": "investigation"
+          }
+        },
+        {
           "type": "evidence",
           "kind": "investigation"
         }
@@ -498,6 +506,14 @@
         {
           "type": "custom",
           "name": "findings-answered",
+          "options": {
+            "area": "migrations",
+            "doc": "review"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "citations-resolve",
           "options": {
             "area": "migrations",
             "doc": "review"

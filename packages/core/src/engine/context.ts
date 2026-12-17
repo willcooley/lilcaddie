@@ -289,6 +289,35 @@ export interface HeldAdvance {
   readonly results: readonly GateResult[];
 }
 
+/** What a `checkout.prepared` event says, as written by preparing a checkout and read back by the status. */
+export const checkoutPreparedSchema = z.strictObject({
+  ready: z.boolean(),
+  commands: z.array(
+    z.strictObject({
+      command: z.string(),
+      code: z.number().int(),
+      seconds: z.number().int().min(0),
+    })
+  ),
+  copied: z.array(z.string()),
+  notCopied: z.array(
+    z.strictObject({
+      path: z.string(),
+      why: z.enum(['missing', 'folder', 'link', 'tracked', 'too-large']),
+    })
+  ),
+  failed: z
+    .strictObject({command: z.string(), code: z.number().int()})
+    .nullable(),
+  timedOut: z.boolean(),
+});
+export type CheckoutPrepared = Readonly<z.infer<typeof checkoutPreparedSchema>>;
+
+/** The failed command of a checkout whose preparation did not finish. */
+export type NotReady = Readonly<
+  NonNullable<CheckoutPrepared['failed']> & Pick<CheckoutPrepared, 'timedOut'>
+>;
+
 export interface RunStatusView {
   readonly cursor: CursorRow;
   readonly run: RunRow | null;
@@ -298,6 +327,8 @@ export interface RunStatusView {
   /** The findings earlier reviews of the current phase kept, which this visit's review must answer. */
   readonly earlierFindings: EarlierFindings;
   readonly drift: string | null;
+  /** Set while this checkout's last preparation failed and no run has started since. */
+  readonly notReady: NotReady | null;
   readonly invariants: {
     readonly protect: readonly string[];
     readonly excused: readonly string[];

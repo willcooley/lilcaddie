@@ -30,6 +30,16 @@ export function whatWouldRun(
       }
     }
   }
+  for (const command of project.preparation.setup) {
+    lines.push(
+      `${PROJECT_DIR}/config.json: runs \`${command}\` in each new checkout lilcaddie makes`
+    );
+  }
+  for (const file of project.preparation.copy) {
+    lines.push(
+      `${PROJECT_DIR}/config.json: copies ${file} from this checkout into each new checkout lilcaddie makes`
+    );
+  }
   if (lines.length === 0) {
     lines.push(
       'no command and no custom gate. Its loops check files, evidence and approvals only.'

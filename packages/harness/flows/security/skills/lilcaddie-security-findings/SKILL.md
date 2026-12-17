@@ -95,6 +95,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - `docs/security/<slug>/findings.md` exists, with the sections "Summary", "Findings", "Threats", "False positives", "Accepted risks", none empty.
 - Every `TM-<number>` id in `threat-model.md` appears in `findings.md`.
 - The `has_findings` output is set to a boolean.
+- Every place `findings.md` cites as `path:line` is there: the file has that line, or is one this repository has since deleted.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

@@ -294,6 +294,7 @@ function gatesFor(area) {
         expect,
         report: command.replace('_COMMAND__', '_REPORT__'),
       }),
+    cites: doc => custom('citations-resolve', {doc}),
     equals: (key, equals) => ({
       type: 'custom',
       name: 'output-equals',
@@ -524,6 +525,11 @@ function withRework(phases, route) {
           name: 'findings-answered',
           options: {area, doc: 'review'},
         },
+        {
+          type: 'custom',
+          name: 'citations-resolve',
+          options: {area, doc: 'review'},
+        },
       ];
       return {
         ...phase,
@@ -672,6 +678,7 @@ function emit(cfg) {
         'At least one evidence record of kind §review§ that states its §method§ was made during this visit to the phase.',
         'Every finding an earlier review of this work kept is answered §closed§ or §open§, with an explanation, under "Earlier findings" in §review.md§; with the verdict §approve§, no earlier Critical or Important finding is answered §open§.',
         'No two findings share an id, each has the severity Critical, Important or Minor, and there are at most 200; with the verdict §changes§, at least one is a row of the table under "Findings".',
+        P.CITES_DONE('review.md'),
       ];
       spec.handoff = `On §approve§, the §${next}§ phase begins. On §changes§, call §loop_advance§ again: after this phase has failed twice the run returns to the §${tests}§ phase, which is the intended outcome. There a test is added or corrected for each finding that needs one; the phases after it are passed through again, and the §${build}§ phase fixes every Critical and Important finding. The suite and this review then run again.`;
     }
@@ -1304,6 +1311,7 @@ Rules:
               'Constraints',
               'Unknowns',
             ]),
+            g.cites('investigation'),
             g.evidence('investigation'),
           ],
         },

@@ -1,3 +1,4 @@
+const P = require('./practices.cjs');
 const {
   emit,
   gatesFor,
@@ -518,6 +519,7 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
             `§${F}/findings.md§ exists, with the sections "Summary", "Findings", "Threats", "False positives", "Accepted risks", none empty.`,
             'Every §TM-<number>§ id in §threat-model.md§ appears in §findings.md§.',
             'The §has_findings§ output is set to a boolean.',
+            P.CITES_DONE('findings.md'),
           ],
           handoff:
             'If there are findings to fix, the plan turns each §SEC-§ id into tasks. If not, the run goes straight through to the re-scan and the audit.',
@@ -542,6 +544,7 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
             'Accepted risks',
           ]),
           g.trace('threat-model', 'TM', ['findings']),
+          g.cites('findings'),
         ],
       },
     },
