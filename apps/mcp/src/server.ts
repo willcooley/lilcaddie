@@ -89,7 +89,7 @@ export type SendAgentMessage = (
 ) => Promise<Sent>;
 
 export const SERVER_NAME = 'lilcaddie';
-export const SERVER_VERSION = '0.1.6';
+export const SERVER_VERSION = '0.1.7';
 
 const MAX_RESULT_CHARS = 24_000;
 const MAX_EVENT_CHARS = 300;
