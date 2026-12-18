@@ -13,7 +13,12 @@ import {
   writeFixture,
 } from '@lilcaddie/testing';
 
-import {describePrepared, prepareCheckout, type Prepared} from './prepare.js';
+import {
+  describePrepared,
+  prepareCheckout,
+  runPreparation,
+  type Prepared,
+} from './prepare.js';
 import {openRecord} from './record.js';
 import {recordTrust} from './trust.js';
 import {copyDefinitions} from './tune.js';
@@ -419,6 +424,55 @@ describe('copying the files the statement names', () => {
     expect(fs.existsSync(path.join(checkout, 'notes.txt'))).toBe(false);
   });
 
+  it('copies an ignored file whose name git would print in quotes', async () => {
+    // Arrange
+    fs.appendFileSync(path.join(root, '.gitignore'), '*.env\n');
+    writeFixture(root, 'señales.env', 'A=1\n');
+    stated({copy: ['señales.env']});
+
+    // Act
+    const prepared = await prepareCheckout(root, checkout);
+
+    // Assert
+    expect([prepared?.copied, prepared?.notCopied]).toEqual([
+      ['señales.env'],
+      [],
+    ]);
+  });
+
+  it('copies an ignored file named with this machine’s own separator', async () => {
+    // Arrange
+    writeFixture(root, 'cache/local.txt', '1\n');
+    const named = ['cache', 'local.txt'].join(path.sep);
+    stated({copy: [named]});
+
+    // Act
+    const prepared = await prepareCheckout(root, checkout);
+
+    // Assert
+    expect(prepared?.copied).toEqual([named]);
+    expect(fs.existsSync(path.join(checkout, 'cache', 'local.txt'))).toBe(true);
+  });
+
+  it('names a file that cannot be written into the checkout as not copied, and still copies the others and runs the commands', async () => {
+    // Arrange
+    writeFixture(root, 'cache/one.txt', '1\n');
+    writeFixture(root, '.env.other', 'B=2\n');
+    stated({setup: [WRITE_PREPARED], copy: ['cache/one.txt', '.env.other']});
+    // A file where the folder would go: nothing can be written under it.
+    writeFixture(checkout, 'cache', 'not a folder\n');
+
+    // Act
+    const prepared = await prepareCheckout(root, checkout);
+
+    // Assert
+    expect(prepared?.notCopied).toEqual([
+      {path: 'cache/one.txt', why: 'failed'},
+    ]);
+    expect(prepared?.copied).toEqual(['.env.other']);
+    expect(fs.existsSync(path.join(checkout, 'prepared.txt'))).toBe(true);
+  });
+
   it('copies a file of exactly 1 MiB', async () => {
     // Arrange
     fs.writeFileSync(path.join(root, 'big.bin'), Buffer.alloc(MIB));
@@ -463,6 +517,23 @@ describe('who may prepare a checkout', () => {
     expect(fs.existsSync(path.join(checkout, 'prepared.txt'))).toBe(false);
   });
 
+  it('is refused where the record is kept somewhere other than the checkout, running no command and writing nothing there', async () => {
+    // Arrange
+    stated({setup: [WRITE_PREPARED]});
+    const elsewhere = path.join(base, 'elsewhere.db');
+    vi.stubEnv(ENV.db, elsewhere);
+
+    // Act
+    const code = await codeOf(() => prepareCheckout(root, checkout));
+
+    // Assert
+    expect(code).toBe('E_INVALID_INPUT');
+    expect([
+      fs.existsSync(path.join(checkout, 'prepared.txt')),
+      fs.existsSync(elsewhere),
+    ]).toEqual([false, false]);
+  });
+
   it('runs nothing of a statement changed since a person agreed to it', async () => {
     // Arrange
     stated({setup: [WRITE_PREPARED]});
@@ -476,6 +547,26 @@ describe('who may prepare a checkout', () => {
     // Assert
     expect(code).toBe('E_UNTRUSTED');
     expect(fs.existsSync(path.join(checkout, 'prepared.txt'))).toBe(false);
+  });
+});
+
+describe('the commands of a preparation', () => {
+  it('are not told where this process keeps its record', async () => {
+    // Arrange
+    vi.stubEnv(ENV.db, path.join(base, 'elsewhere.db'));
+    const failsWhenTold = `node -e "process.exit(process.env.${ENV.db}?7:0)"`;
+
+    // Act
+    const ran = await runPreparation(root, {
+      setup: [failsWhenTold],
+      copy: [],
+      minutes: 1,
+    });
+
+    // Assert
+    expect(ran.commands).toEqual([
+      {command: failsWhenTold, code: 0, seconds: 0},
+    ]);
   });
 });
 
@@ -525,6 +616,7 @@ describe('saying what preparing a checkout did', () => {
         {path: 'linked', why: 'link'},
         {path: 'README.md', why: 'tracked'},
         {path: 'big.bin', why: 'too-large'},
+        {path: 'locked.env', why: 'failed'},
       ],
     };
 
@@ -538,6 +630,7 @@ describe('saying what preparing a checkout did', () => {
       'Did not copy linked: it is a link.',
       'Did not copy README.md: git does not ignore it.',
       'Did not copy big.bin: it is larger than 1 MiB.',
+      'Did not copy locked.env: it could not be read, or could not be written there.',
     ]);
   });
 

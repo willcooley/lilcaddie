@@ -223,7 +223,11 @@ with waivers. No shipped loop names it.
 `path:line` in code marks outside code blocks (ranges, lists of lines and
 columns too) and fails when the file has no such line, or when git has never
 held the file. It runs git only for a path that is not there as written, to
-find a shortened path or a deleted file, and is not judged when git cannot run.
+find a shortened path or a deleted file, and is not judged when git cannot
+run, fails or takes longer than a minute: it then names the paths it was
+looking for. Where there is no git repository it judges by the disk alone. A
+path whose first folder is a host name (`registry.local/app.web:2`) and no
+folder here is not held against the work.
 A finding whose code has since been removed is cited by its path with no line.
 The review phases (`withRework` in `scripts/flows/lib.cjs`), the investigations
 of the feature, migration, tech-debt and spike flows and the security findings

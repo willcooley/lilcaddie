@@ -23,6 +23,7 @@ import {
   MAIN_CURSOR,
   RUN_STATUS_EVENT,
   assertHuman,
+  assertReadyOrHuman,
   currentPins,
   emit,
   findCursor,
@@ -61,6 +62,7 @@ export function beginRun(
   options: StartRunOptions,
   routed: RoutedStart | null
 ): RunRow {
+  assertReadyOrHuman(ctx);
   const cursorId = options.cursorId ?? MAIN_CURSOR;
   readCursor(ctx, cursorId);
   const first = phaseAt(loop, 0);

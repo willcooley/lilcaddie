@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {recordTrust} from '@lilcaddie/core';
+import {openRecord, recordTrust} from '@lilcaddie/core';
 import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -135,6 +135,35 @@ describe('lilcaddie start --worktree where the preparation fails', () => {
       EXIT_NOT_YET,
       true,
     ]);
+  });
+});
+
+describe('lilcaddie start --worktree where the repository says how to prepare', () => {
+  it('records the preparation as done by the person who ran the command', async () => {
+    // Arrange
+    vi.stubEnv(ENV.user, 'chris');
+
+    // Act
+    await lilcaddie(
+      'start',
+      'notes',
+      '--goal',
+      'Write the notes',
+      '--worktree',
+      'second'
+    );
+
+    // Assert
+    const record = openRecord(`${root}.second`);
+    try {
+      expect(
+        record
+          .queryLedger({kind: 'checkout.prepared'})
+          .events.map(event => event.actor)
+      ).toEqual(['cli:chris']);
+    } finally {
+      record.close();
+    }
   });
 });
 

@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {couldNotStart} from './lib/commands.mjs';
+import {couldNotStart, tail} from './lib/commands.mjs';
 import {notApplicable, readDoc, withoutCode} from './lib/work.mjs';
 
 const MAX_PATH = 200;
@@ -16,6 +16,10 @@ const CITATION =
   /^([^\s:*?"<>|]+):(\d+(?:[-–]\d+)?(?:, ?\d+(?:[-–]\d+)?)*)(?::\d+)?$/;
 const HAS_EXTENSION = /[^/]\.[A-Za-z0-9]+$/;
 const SAFE_PATH = /^[A-Za-z0-9_@+.,=()[\]/-]+$/;
+// `registry.local`, `ghcr.io`: labels joined by dots, the last one letters.
+const HOST_NAME = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+const NOT_A_REPOSITORY = /not a git repository/i;
+const MAX_SAID = 200;
 
 /** The distinct citations of a text that name a file inside the repository. */
 function citationsIn(text) {
@@ -44,8 +48,12 @@ function lineCount(root, file) {
 const holds = (count, lines) =>
   lines.every(line => line >= 1 && (count === undefined || line <= count));
 
+/**
+ * The paths git lists for these files, or why git gave no answer. Outside a
+ * git repository there is nothing to list, which is an answer.
+ */
 async function gitPaths(context, command, files, pathspec) {
-  const listed = [];
+  const paths = [];
   for (let at = 0; at < files.length; at += BATCH) {
     const named = files
       .slice(at, at + BATCH)
@@ -57,19 +65,37 @@ async function gitPaths(context, command, files, pathspec) {
         timeoutMs: A_MINUTE,
       }
     );
-    if (result.timedOut || couldNotStart(result)) return null;
-    // Outside a git repository there is no history to look in.
-    if (result.code === 0) listed.push(...result.output.split(/\r?\n/));
+    if (result.timedOut) return {problem: 'git took longer than a minute'};
+    if (couldNotStart(result)) return {problem: 'git could not be run'};
+    if (result.code === 0) {
+      paths.push(...result.output.split(/\r?\n/));
+    } else if (!NOT_A_REPOSITORY.test(result.output)) {
+      return {
+        problem: `git failed (${tail(result.output, 1).slice(0, MAX_SAID)})`,
+      };
+    }
   }
-  return listed.map(line => line.trim()).filter(line => line !== '');
+  return {paths: paths.map(line => line.trim()).filter(line => line !== '')};
 }
 
 const anyChar = file => file.replaceAll(/[[\]]/g, '?');
 const endsWithPath = (known, file) =>
   known === file || known.endsWith(`/${file}`);
 
-function unjudged(message) {
-  return {pass: false, evaluated: false, message};
+/** Whether the path begins with a host name that is no folder here: an address, not a file of this repository. */
+function namesAHost(root, file) {
+  const [first] = file.split('/');
+  return HOST_NAME.test(first) && !fs.existsSync(path.join(root, first));
+}
+
+function unjudged(doc, files, problem) {
+  const more =
+    files.length > MAX_NAMED ? `, and ${files.length - MAX_NAMED} more` : '';
+  return {
+    pass: false,
+    evaluated: false,
+    message: `${doc.rel} cites ${files.length} file(s) that are not here under the path it gives (${files.slice(0, MAX_NAMED).join(', ')}${more}), and ${problem} when asked to look for them. For code that has since been removed, write the path with no line; otherwise make sure git answers in this repository, then try again.`,
+  };
 }
 
 export default async (context, gate) => {
@@ -95,29 +121,28 @@ export default async (context, gate) => {
       absent.map(({file}) => file).filter(file => SAFE_PATH.test(file))
     ),
   ];
-  const listed = await gitPaths(
+  const pathspec = file => `"${anyChar(file)}" "*/${anyChar(file)}"`;
+  const now = await gitPaths(
     context,
     'ls-files --cached --others --exclude-standard',
     wanted,
-    file => `"${anyChar(file)}" "*/${anyChar(file)}"`
+    pathspec
   );
+  if (now.problem !== undefined) return unjudged(doc, wanted, now.problem);
+  const listed = now.paths;
   const unlisted = wanted.filter(
-    file => !(listed ?? []).some(known => endsWithPath(known, file))
+    file => !listed.some(known => endsWithPath(known, file))
   );
-  const added =
-    listed === null
-      ? null
-      : await gitPaths(
-          context,
-          'log --all --no-renames --diff-filter=A --format= --name-only',
-          unlisted,
-          file => `"${anyChar(file)}" "*/${anyChar(file)}"`
-        );
-  if (listed === null || added === null) {
-    return unjudged(
-      `${doc.rel} cites ${absent.length} file(s) that are not here under the path it gives, and git could not be run to look for them. Make sure git runs in this repository, then try again.`
-    );
+  const before = await gitPaths(
+    context,
+    'log --all --no-renames --diff-filter=A --format= --name-only',
+    unlisted,
+    pathspec
+  );
+  if (before.problem !== undefined) {
+    return unjudged(doc, unlisted, before.problem);
   }
+  const added = before.paths;
 
   for (const citation of absent) {
     const {file, lines, written} = citation;
@@ -135,6 +160,7 @@ export default async (context, gate) => {
       !SAFE_PATH.test(file) ||
       !file.includes('/') ||
       !HAS_EXTENSION.test(file) ||
+      namesAHost(context.root, file) ||
       [...listed, ...added].some(known => endsWithPath(known, file))
     ) {
       notChecked.push(written);
