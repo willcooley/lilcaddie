@@ -922,7 +922,7 @@ describe('hookConfig', () => {
     ]);
     expect(hooks['PreToolUse']).toEqual([
       {
-        matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash',
+        matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell',
         hooks: [{type: 'command', command: 'lilcaddie hook claude pre-tool'}],
       },
       {
@@ -930,6 +930,35 @@ describe('hookConfig', () => {
         hooks: [{type: 'command', command: 'lilcaddie hook claude pre-search'}],
       },
     ]);
+  });
+
+  it('without the recorders, still hears Claude Code call the lilcaddie tools that work on a run', () => {
+    const hooks = hookConfig('claude', 'lilcaddie', {perToolCall: false})
+      ?.content['hooks'] as Record<string, Array<{matcher?: string}>>;
+    expect(Object.keys(hooks)).not.toContain('PostToolUseFailure');
+    expect(hooks['PostToolUse']).toHaveLength(1);
+    const heard = new RegExp(hooks['PostToolUse']?.[0]?.matcher ?? '^$');
+
+    expect(heard.test('mcp__lilcaddie__loop_advance')).toBe(true);
+    expect(heard.test('mcp__plugin_lilcaddie_lilcaddie__evidence_add')).toBe(
+      true
+    );
+    expect(heard.test('mcp__lilcaddie__loop_status')).toBe(false);
+    expect(heard.test('mcp__other__loop_advance')).toBe(false);
+    expect(heard.test('Bash')).toBe(false);
+  });
+
+  it('gives a stop the same ten minutes where a harness would cut it off sooner', () => {
+    expect(hookConfig('copilot', 'lilcaddie')?.content['hooks']).toMatchObject({
+      agentStop: [{command: 'lilcaddie hook copilot stop', timeoutSec: 600}],
+    });
+    expect(hookConfig('gemini', 'lilcaddie')?.content['hooks']).toMatchObject({
+      AfterAgent: [
+        {
+          hooks: [{command: 'lilcaddie hook gemini stop', timeout: 600_000}],
+        },
+      ],
+    });
   });
 
   it('uses each harness’s own event names and the given command', () => {

@@ -46,14 +46,52 @@ export function phaseAt(
   let found: string | null = null;
   let latest = -Infinity;
   for (const phase of phases) {
-    if (phase.enteredAt === null) continue;
-    const entered = Date.parse(phase.enteredAt);
-    if (entered <= moment && entered >= latest) {
-      latest = entered;
-      found = phase.id;
+    for (const visit of phase.visits) {
+      const entered = Date.parse(visit.enteredAt);
+      if (entered <= moment && entered >= latest) {
+        latest = entered;
+        found = phase.id;
+      }
     }
   }
   return found;
+}
+
+/** The time spent inside a phase over all its visits, with a visit still open ending at `until`. */
+export function timeSpent(
+  phase: PhaseView,
+  until: string | null
+): number | null {
+  let spent: number | null = null;
+  for (const visit of phase.visits) {
+    const end = visit.leftAt ?? until;
+    if (end !== null) spent = (spent ?? 0) + between(visit.enteredAt, end);
+  }
+  return spent;
+}
+
+export interface PhaseSpan {
+  readonly phase: PhaseView;
+  readonly enteredAt: string;
+  readonly spent: number;
+  readonly visit: number;
+}
+
+/** One span for each visit to each phase, in the order they happened. */
+export function phaseSpans(
+  phases: readonly PhaseView[],
+  until: string
+): PhaseSpan[] {
+  return phases
+    .flatMap(phase =>
+      phase.visits.map((visit, index) => ({
+        phase,
+        enteredAt: visit.enteredAt,
+        spent: between(visit.enteredAt, visit.leftAt ?? until),
+        visit: index + 1,
+      }))
+    )
+    .sort((a, b) => Date.parse(a.enteredAt) - Date.parse(b.enteredAt));
 }
 
 const rulingSchema = z.object({

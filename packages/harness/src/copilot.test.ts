@@ -89,7 +89,13 @@ describe('hookConfig for Copilot CLI', () => {
         userPromptSubmitted: [
           {type: 'command', command: 'lilcaddie hook copilot prompt'},
         ],
-        agentStop: [{type: 'command', command: 'lilcaddie hook copilot stop'}],
+        agentStop: [
+          {
+            type: 'command',
+            command: 'lilcaddie hook copilot stop',
+            timeoutSec: 600,
+          },
+        ],
         preToolUse: [
           {
             type: 'command',

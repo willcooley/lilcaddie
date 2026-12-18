@@ -30,6 +30,7 @@ export function askCommands(
       summary:
         'Answer a question about using lilcaddie from its guide: the section that fits, and the commands that go with it. --more prints sections whole.',
       options: {more: {type: 'boolean'}},
+      joinsWords: true,
       needs: 'nothing',
       unrecorded: true,
       run: ({io, args}) => {
