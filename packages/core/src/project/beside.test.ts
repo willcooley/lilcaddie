@@ -373,6 +373,53 @@ describe('a run started in a checkout the repository says how to prepare', () =>
     }
   });
 
+  it('refuses a run started there from inside an agent process, and still says the checkout is not ready', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [FAIL_WITH_3]},
+    });
+    recordTrust(root);
+    await beside({requireTrust: true});
+    const there = openProject(made(), {actor: 'cli:chris'});
+    vi.stubEnv('CLAUDECODE', '1');
+
+    // Act
+    const code = await codeOf(() =>
+      there.engine.startRun('notes', {goal: 'Write the notes'})
+    );
+
+    // Assert
+    try {
+      expect(code).toBe('E_HUMAN_ONLY');
+      expect(there.engine.status().notReady).toEqual({
+        command: FAIL_WITH_3,
+        code: 3,
+        timedOut: false,
+      });
+    } finally {
+      there.close();
+    }
+  });
+
+  it('refuses a run an agent starts there through the MCP server', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/config.json', {
+      worktree: {setup: [FAIL_WITH_3]},
+    });
+    recordTrust(root);
+    await beside({requireTrust: true});
+    const there = openProject(made(), {actor: 'mcp:claude-code'});
+
+    // Act
+    const code = await codeOf(() =>
+      there.engine.startRun('notes', {goal: 'Write the notes'})
+    );
+
+    // Assert
+    there.close();
+    expect(code).toBe('E_HUMAN_ONLY');
+  });
+
   it('is refused, making no checkout and no branch, where the statement changed since a person agreed to it', async () => {
     // Arrange
     writeFixture(root, '.lilcaddie/config.json', {

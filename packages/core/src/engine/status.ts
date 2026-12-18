@@ -1,58 +1,25 @@
 import {and, desc, eq, gt} from 'drizzle-orm';
 
 import {type Phase} from '../loop/definition.js';
-import {parsePayload} from '../store/ledger.js';
-import {approvals, events, type RunRow} from '../store/schema.js';
+import {approvals, type RunRow} from '../store/schema.js';
 
 import {
   MAIN_CURSOR,
-  checkoutPreparedSchema,
   findRun,
   lastResults,
+  notReadyHere,
   outputsFor,
   pendingDecisions,
   phaseEntry,
   pinDrift,
   readCursor,
   type EngineContext,
-  type NotReady,
   type RunStatusView,
 } from './context.js';
 import {invariantView} from './invariants.js';
 import {earlierFindingsShown, NO_EARLIER_FINDINGS} from './review_findings.js';
 import {turnOf} from './roles.js';
 import {evaluationsSinceApproval} from './runs.js';
-
-/**
- * The failure of this checkout's last preparation, while no run has started
- * after it. A record that cannot be read says nothing.
- */
-function notReadyHere(ctx: EngineContext): NotReady | null {
-  const last = ctx.store.db
-    .select({seq: events.seq, payload: events.payload})
-    .from(events)
-    .where(eq(events.kind, 'checkout.prepared'))
-    .orderBy(desc(events.seq))
-    .limit(1)
-    .get();
-  if (last === undefined) return null;
-  const parsed = checkoutPreparedSchema.safeParse(parsePayload(last.payload));
-  if (!parsed.success || parsed.data.ready || parsed.data.failed === null) {
-    return null;
-  }
-  const startedSince = ctx.store.db
-    .select({seq: events.seq})
-    .from(events)
-    .where(and(eq(events.kind, 'run.started'), gt(events.seq, last.seq)))
-    .limit(1)
-    .get();
-  if (startedSince !== undefined) return null;
-  return {
-    command: parsed.data.failed.command,
-    code: parsed.data.failed.code,
-    timedOut: parsed.data.timedOut,
-  };
-}
 
 function currentResults(
   ctx: EngineContext,

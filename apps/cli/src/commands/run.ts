@@ -10,6 +10,7 @@ import {
   requiresTrust,
   resultLine,
   text,
+  whoami,
   type Command,
 } from '../command.js';
 import {evaluatedGateJson, printJson, wantsJson} from '../json.js';
@@ -58,6 +59,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           goal: nonEmpty(args, 'goal'),
           name: beside,
           requireTrust: requiresTrust(io),
+          actor: `cli:${whoami()}`,
         });
         io.out(`Made ${started.path} on branch ${started.branch}.`);
         if (started.prepared !== null) {

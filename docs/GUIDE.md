@@ -1999,8 +1999,11 @@ says what is claimed of it: that stays the reader's judgement.
 
 It accepts a path shortened to its last folders, and a file git knows was
 deleted. It leaves alone a path outside the repository, a bare file name that
-nothing matches, and anything inside a code block. For code that has been
-removed from a file that is still there, cite the path with no line. A
+nothing matches, an address that begins with a host name
+(`registry.local/app.web:2`), and anything inside a code block. For code that
+has been removed from a file that is still there, cite the path with no line.
+Where git fails or takes longer than a minute the gate is not judged, and
+names the paths it was looking for. A
 repository that installed a flow earlier has the gate once the flow is
 installed again.
 
@@ -2217,7 +2220,9 @@ time in the new checkout, in order, stopping at the first that fails;
 `copy` names up to 20 files, as paths inside the repository, copied from
 this checkout to the same path in the new one before the commands run.
 Only a file git ignores is copied, and not a folder, a link or a file over
-1 MiB; one that is missing or refused is named and the rest go on:
+1 MiB; one that is missing, refused or cannot be copied is named and the
+rest go on. Nothing is prepared while `LILCADDIE_DB` or `LILCADDIE_ROOT` is
+set, since the new checkout keeps a record of its own:
 
 ```json
 {
@@ -2237,7 +2242,8 @@ a command fails or runs out of time, the checkout and its branch are kept
 for you to look into, the last 20 lines of the command's output are
 printed for you only, no run is started in it, and `lilcaddie status`
 there (and an agent's `loop_status`) says the checkout is not ready and to
-stop and tell you, until a run is started there. Preparing it again is
+stop and tell you, until a run is started there. Starting that run is yours:
+an agent's is refused while the checkout is not ready. Preparing it again is
 yours to do by hand. An agent's `loop_start` waits for the preparation; a
 harness that gives up on a tool sooner than the limit stops waiting first,
 and the checkout is still prepared and recorded. To take this back out

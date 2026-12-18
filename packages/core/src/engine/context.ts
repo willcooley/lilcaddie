@@ -35,6 +35,7 @@ import {type Orchestrator, type RouteTrace} from '../orchestrator/routes.js';
 import {
   appendEvent,
   latestEventWhere,
+  parsePayload,
   type EventKind,
   type EventPayload,
   type LedgerEvent,
@@ -45,6 +46,7 @@ import {
   REVERSIBILITY,
   cursors,
   decisions,
+  events,
   gateResults,
   outputs,
   runs,
@@ -303,7 +305,14 @@ export const checkoutPreparedSchema = z.strictObject({
   notCopied: z.array(
     z.strictObject({
       path: z.string(),
-      why: z.enum(['missing', 'folder', 'link', 'tracked', 'too-large']),
+      why: z.enum([
+        'missing',
+        'folder',
+        'link',
+        'tracked',
+        'too-large',
+        'failed',
+      ]),
     })
   ),
   failed: z
@@ -400,6 +409,56 @@ const AGENT_ACTORS = ['mcp:', 'hook:', 'harness:'] as const;
 
 export function isAgentActor(actor: string): boolean {
   return AGENT_ACTORS.some(prefix => actor.startsWith(prefix));
+}
+
+/**
+ * The failure of this checkout's last preparation, while no run has started
+ * after it. A record that cannot be read says nothing.
+ */
+export function notReadyHere(ctx: EngineContext): NotReady | null {
+  const last = ctx.store.db
+    .select({seq: events.seq, payload: events.payload})
+    .from(events)
+    .where(eq(events.kind, 'checkout.prepared'))
+    .orderBy(desc(events.seq))
+    .limit(1)
+    .get();
+  if (last === undefined) return null;
+  const parsed = checkoutPreparedSchema.safeParse(parsePayload(last.payload));
+  if (!parsed.success || parsed.data.ready || parsed.data.failed === null) {
+    return null;
+  }
+  const startedSince = ctx.store.db
+    .select({seq: events.seq})
+    .from(events)
+    .where(and(eq(events.kind, 'run.started'), gt(events.seq, last.seq)))
+    .limit(1)
+    .get();
+  if (startedSince !== undefined) return null;
+  return {
+    command: parsed.data.failed.command,
+    code: parsed.data.failed.code,
+    timedOut: parsed.data.timedOut,
+  };
+}
+
+/**
+ * Refuses an agent a run in a checkout whose preparation failed. A run
+ * started there ends "not ready", so starting one is how the person says the
+ * checkout is put right.
+ */
+export function assertReadyOrHuman(ctx: EngineContext): void {
+  const notReady = notReadyHere(ctx);
+  if (notReady === null) return;
+  if (agentEnvMarker() === undefined && !isAgentActor(ctx.actor)) return;
+  const {command, code, timedOut} = notReady;
+  throw new LilCaddieError(
+    `No run was started: this checkout is not ready. \`${command}\` ${timedOut ? 'timed out' : `failed with exit code ${code}`} when it was prepared.`,
+    {
+      code: 'E_HUMAN_ONLY',
+      hint: 'Stop and tell the person: preparing this checkout failed, and only they start a run in it, once it is put right.',
+    }
+  );
 }
 
 export function parseInput<S extends z.ZodType>(
