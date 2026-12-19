@@ -713,7 +713,7 @@ export const COMMANDS: DocSection = {
     topic(
       'commands-tools',
       'The agent’s tools',
-      text('Over MCP, an agent in any harness has thirty tools:'),
+      text('Over MCP, an agent in any harness has thirty-two tools:'),
       table(
         ['Tool', 'Does'],
         [
@@ -745,6 +745,14 @@ export const COMMANDS: DocSection = {
         [
           '`decision_record`',
           'Records a choice, with reversibility and confidence',
+        ],
+        [
+          '`waiver_record`',
+          'Records that one finding, or one file, of a gate may stand, with the reason. It counts at once, and the run is held until a person confirms or refuses it',
+        ],
+        [
+          '`waiver_list`',
+          'The waivers recorded here and the state of each: awaiting a person, in force, refused or revoked',
         ],
         ['`memory_write`', 'Keeps a lesson for future sessions'],
         [

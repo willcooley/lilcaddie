@@ -2629,7 +2629,7 @@ Recorded "done" evidence #1.
               <svg
                 viewBox="0 0 620 306"
                 role="img"
-                aria-label="Three interfaces at the top: the lilcaddie command line, the lilcaddie-mcp server with thirty tools, and the lilcaddie hook adapters. All three lead into one engine, which leads to one SQLite file, .lilcaddie/state/lilcaddie.db."
+                aria-label="Three interfaces at the top: the lilcaddie command line, the lilcaddie-mcp server with thirty-two tools, and the lilcaddie hook adapters. All three lead into one engine, which leads to one SQLite file, .lilcaddie/state/lilcaddie.db."
               >
                 <g class="ink">
                   <path class="wire" d="M100 66C100 110 310 90 310 132" />
@@ -2700,7 +2700,7 @@ Recorded "done" evidence #1.
                 <text class="small" x="24" y="52">You, in a terminal</text>
                 <text class="mono" x="234" y="34">lilcaddie-mcp</text>
                 <text class="small" x="234" y="52">
-                  An agent calls its thirty tools
+                  An agent calls its thirty-two tools
                 </text>
                 <text class="mono" x="444" y="34">lilcaddie hook</text>
                 <text class="small" x="444" y="52">
@@ -2939,7 +2939,7 @@ Recorded "done" evidence #1.
           <p>
             A flow is a loop, the gates that judge each phase, one skill per
             phase telling the agent exactly what to do, the commands that start
-            it, and a report template. lilcaddie ships nine.
+            it, and a report template. lilcaddie ships sixteen.
             <code>lilcaddie init</code> installs <code>feature</code> and
             <code>onboard</code>; install the others when you want them.
           </p>
@@ -4075,7 +4075,7 @@ lilcaddie route             # take it</code></pre>
             <pre><code>lilcaddie mcp config claude --command node --arg /path/to/lilcaddie/apps/mcp/dist/bin.js</code></pre>
           </div>
 
-          <p>The agent then has thirty tools:</p>
+          <p>The agent then has thirty-two tools:</p>
           <div class="table">
             <table>
               <thead>
@@ -4128,6 +4128,21 @@ lilcaddie route             # take it</code></pre>
                 <tr>
                   <td><code>decision_record</code></td>
                   <td>Records a choice, with reversibility and confidence</td>
+                </tr>
+                <tr>
+                  <td><code>waiver_record</code></td>
+                  <td>
+                    Records that one finding, or one file, of a gate may stand,
+                    with the reason. It counts at once, and the run is held
+                    until a person confirms or refuses it
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>waiver_list</code></td>
+                  <td>
+                    The waivers recorded here and the state of each: awaiting a
+                    person, in force, refused or revoked
+                  </td>
                 </tr>
                 <tr>
                   <td><code>memory_write</code></td>
@@ -4188,6 +4203,21 @@ lilcaddie route             # take it</code></pre>
                   <td>Reads the history</td>
                 </tr>
                 <tr>
+                  <td><code>instructions_issue</code></td>
+                  <td>
+                    Writes a reviewer's instructions from the specification and
+                    the change alone; answers with their path and fingerprint
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>insights_report</code></td>
+                  <td>
+                    What happened over the last day, as one page for the person:
+                    what is worth a look, the runs, failed checks, who worked,
+                    refusals
+                  </td>
+                </tr>
+                <tr>
                   <td><code>agent_send</code></td>
                   <td>
                     Sends a message to another agent, in any harness, under the
@@ -4219,6 +4249,17 @@ lilcaddie route             # take it</code></pre>
                   <td>
                     Marks work done, on a run of this record that completed
                   </td>
+                </tr>
+                <tr>
+                  <td><code>files_reserve</code></td>
+                  <td>
+                    Reserves the files the agent is about to change, so another
+                    agent's write to them is refused
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>files_release</code></td>
+                  <td>Ends the agent's own reservations</td>
                 </tr>
               </tbody>
             </table>
@@ -4348,7 +4389,7 @@ lilcaddie route             # take it</code></pre>
                   </td>
                 </tr>
                 <tr data-tone="proceed">
-                  <td>MCP server, thirty tools</td>
+                  <td>MCP server, thirty-two tools</td>
                   <td>
                     <span class="state-yes">Built, tested</span>; driven by a
                     model in Claude Code
@@ -4535,8 +4576,9 @@ lilcaddie route             # take it</code></pre>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    Viewer (<code>lilcaddie view</code>): twelve pages, live,
-                    read-only, on 127.0.0.1
+                    Viewer (<code>lilcaddie view</code>): a workbench of five
+                    areas, live, on 127.0.0.1; buttons that approve, reject, end
+                    a run and agree to definitions
                   </td>
                   <td>
                     <span class="state-yes">Built, tested</span>; used on this
