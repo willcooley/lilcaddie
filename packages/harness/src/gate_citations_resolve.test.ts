@@ -254,6 +254,20 @@ describe('citations-resolve passes correct work', () => {
     expect(outcome.pass).toBe(true);
   });
 
+  it('that names something at a host whose name ends as a file’s does', async () => {
+    writeFixture(root, 'src/export.ts', THREE_LINES);
+    await commitAll();
+
+    const outcome = await judge(
+      'It runs from `registry.local/team/api.server:2`.\n'
+    );
+
+    expect(outcome).toMatchObject({
+      pass: true,
+      evidence: {notChecked: ['`registry.local/team/api.server:2`']},
+    });
+  });
+
   it('that names a shortened file without a line, as the refusal says to', async () => {
     writeFixture(root, 'src/card.ts', THREE_LINES);
 
@@ -294,6 +308,47 @@ describe('citations-resolve says when it could not judge', () => {
     });
 
     expect(outcome).toMatchObject({pass: false, evaluated: false});
+  });
+
+  it('naming the files it was looking for, and that git took too long', async () => {
+    const outcome = await judge('See `src/gone.ts:2`.\n', {
+      exec: () => Promise.resolve({code: 1, output: '', timedOut: true}),
+    });
+
+    expect(outcome.message).toContain('(src/gone.ts)');
+    expect(outcome.message).toContain('git took longer than a minute');
+  });
+
+  it('when git fails in a repository, saying what git said', async () => {
+    const outcome = await judge('See `src/gone.ts:2`.\n', {
+      exec: () =>
+        Promise.resolve({
+          code: 128,
+          output:
+            "fatal: detected dubious ownership in repository at '/workspace'",
+          timedOut: false,
+        }),
+    });
+
+    expect(outcome).toMatchObject({pass: false, evaluated: false});
+    expect(outcome.message).toContain('detected dubious ownership');
+  });
+
+  it('but judges where there is no git repository to ask', async () => {
+    const outcome = await judge('See `src/gone.ts:2`.\n', {
+      exec: () =>
+        Promise.resolve({
+          code: 128,
+          output:
+            'fatal: not a git repository (or any of the parent directories): .git',
+          timedOut: false,
+        }),
+    });
+
+    expect(outcome.evaluated).toBe(undefined);
+    expect(outcome.evidence?.problems).toEqual([
+      '`src/gone.ts:2`: this repository has no such file, now or in its history',
+    ]);
   });
 
   it('runs no command when every cited file is there', async () => {

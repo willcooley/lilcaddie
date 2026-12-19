@@ -748,11 +748,11 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`waiver_record`',
-          'Records that one finding, or one file, of a gate may stand, with the reason. It counts at once, and the run is held until a person confirms or refuses it',
+          'Records that one finding, or one file, of a gate of the current phase may stand, with the reason. It counts in this run at once, and the run is held when the phase’s gates pass until a person confirms or refuses it',
         ],
         [
           '`waiver_list`',
-          'The waivers recorded here and the state of each: awaiting a person, in force, refused or revoked',
+          'The waivers recorded here, newest first: what each covers, its state, who recorded it and why',
         ],
         ['`memory_write`', 'Keeps a lesson for future sessions'],
         [

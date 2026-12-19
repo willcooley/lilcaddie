@@ -111,6 +111,17 @@ export function RunGraph({
           </Button>
         ) : (
           <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setStill(true);
+                setReplaying(false);
+                setPaused(false);
+              }}
+            >
+              Hold it still
+            </Button>
             {replaying && (
               <Button
                 variant="outline"

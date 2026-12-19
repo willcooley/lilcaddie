@@ -343,6 +343,52 @@ describe('describeStatus', () => {
     // Assert
     expect(text).not.toContain('no longer shown');
   });
+
+  it('cuts long notes to fit, so what to do next is never pushed out', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    for (let note = 0; note < MAX_SHOWN - 1; note++) {
+      tick();
+      engine.writeMemory({
+        content: `Lesson ${note}: ${'long '.repeat(390)}end.`,
+      });
+    }
+    tick();
+    engine.writeMemory({content: 'A short lesson, shown whole.'});
+    const view = engine.status();
+    const memories = relevantMemories(engine, view);
+
+    // Act
+    const text = describeStatus(view, memories);
+
+    // Assert
+    expect(memories).toHaveLength(MAX_SHOWN);
+    expect(text).toContain('## How to proceed');
+    expect(text).toContain('call loop_advance');
+    expect(text).not.toContain('[truncated');
+    expect(text).toContain('A short lesson, shown whole.');
+    for (let note = 0; note < MAX_SHOWN - 1; note++) {
+      expect(text).toContain(`Lesson ${note}: long`);
+    }
+    expect(text).toContain('memory_recall shows the whole note');
+  });
+
+  it('shows every note whole where they fit', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    tick();
+    engine.writeMemory({content: 'The build needs Node 22.'});
+    const view = engine.status();
+
+    // Act
+    const text = describeStatus(view, relevantMemories(engine, view));
+
+    // Assert
+    expect(text).toContain('The build needs Node 22.');
+    expect(text).not.toContain('memory_recall shows the whole note');
+  });
 });
 
 describe('a status in a checkout whose preparation failed', () => {

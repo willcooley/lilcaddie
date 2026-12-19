@@ -160,7 +160,7 @@ out(
   `
 ---
 name: lilcaddie-help
-description: Use when someone asks how to use lilcaddie itself: which command does something, how to write or change a loop, a gate or a flow, how to set a repository up, what a lilcaddie term or error means, or why a run is stuck.
+description: 'Use when someone asks how to use lilcaddie itself: which command does something, how to write or change a loop, a gate or a flow, how to set a repository up, what a lilcaddie term or error means, or why a run is stuck.'
 ---
 
 # Answering a question about lilcaddie

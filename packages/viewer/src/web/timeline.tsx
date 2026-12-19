@@ -2,7 +2,6 @@ import {useMemo, useRef, useState, type ReactElement} from 'react';
 
 import type {
   DecisionView,
-  PhaseView,
   PhaseState,
   PromptView,
   RunDetailView,
@@ -17,6 +16,7 @@ import {
   latestInstant,
 } from './format.js';
 import {Details, Section} from './kit.js';
+import {phaseSpans, type PhaseSpan} from './story.js';
 import {
   Table,
   TableBody,
@@ -68,11 +68,15 @@ function latest(instants: readonly string[]): string {
   return instants.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
 }
 
-interface Span {
-  readonly phase: PhaseView;
+interface Span extends PhaseSpan {
   readonly left: number;
   readonly width: number;
-  readonly spent: number;
+}
+
+function spanTitle(span: Span): string {
+  const visits = span.phase.visits.length;
+  const which = visits > 1 ? `, visit ${span.visit} of ${visits}` : '';
+  return `${span.phase.title}: ${PHASE_WORDS[span.phase.state]}, ${duration(span.spent)}${which}`;
 }
 
 interface Hover {
@@ -107,18 +111,11 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
 
   const spans: Span[] = useMemo(
     () =>
-      (run.phases ?? []).flatMap(phase => {
-        if (phase.enteredAt === null) return [];
-        const spent = between(phase.enteredAt, phase.leftAt ?? end);
-        return [
-          {
-            phase,
-            left: (between(run.startedAt, phase.enteredAt) / total) * 100,
-            width: Math.max(MIN_BAR_PERCENT, (spent / total) * 100),
-            spent,
-          },
-        ];
-      }),
+      phaseSpans(run.phases ?? [], end).map(span => ({
+        ...span,
+        left: (between(run.startedAt, span.enteredAt) / total) * 100,
+        width: Math.max(MIN_BAR_PERCENT, (span.spent / total) * 100),
+      })),
     [end, run.phases, run.startedAt, total]
   );
   const used = readings.reduce((sum, reading) => sum + reading.delta, 0);
@@ -216,10 +213,10 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
             <div className="relative h-6 rounded-sm bg-background">
               {spans.map(span => (
                 <span
-                  key={span.phase.id}
+                  key={`${span.phase.id} ${span.enteredAt}`}
                   className="absolute inset-y-0 pr-0.5"
                   style={{left: `${span.left}%`, width: `${span.width}%`}}
-                  title={`${span.phase.title}: ${PHASE_WORDS[span.phase.state]}, ${duration(span.spent)}`}
+                  title={spanTitle(span)}
                 >
                   <span
                     className={cx(
