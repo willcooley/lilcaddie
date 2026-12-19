@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {blocks, judgeChange, type CiVerdict} from '@lilcaddie/core';
-import {lf, truncate} from '@lilcaddie/shared';
+import {blocks, headCommit, judgeChange, type CiVerdict} from '@lilcaddie/core';
+import {LilCaddieError, lf, truncate, withoutSecrets} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -10,18 +10,31 @@ import {
   UsageError,
   nonEmpty,
   resultLine,
+  type CliIo,
   type Command,
+  type Parsed,
 } from '../command.js';
 import {evaluatedGateJson, printJson, wantsJson} from '../json.js';
+import {
+  MAX_STATUS_DESCRIPTION_CHARS,
+  STATUS_CONTEXT,
+  ghRunner,
+  putStatus,
+  type CommitStatus,
+} from './github.js';
 
-const MAX_SUMMARY_MESSAGE_CHARS = 4_000;
+/** The most a summary shows of what one gate said. */
+export const MAX_SUMMARY_MESSAGE_CHARS = 4_000;
 const MAX_SUMMARY_ROWS = 100;
+const MAX_STATUS_LOOP_CHARS = 60;
 
-function span(text: string): string {
+/** Text as one Markdown code span: nothing in it can end the span, break a table row or run on. */
+export function span(text: string): string {
   return `\`${text.replace(/[`|\r\n]/g, ' ').slice(0, 200)}\``;
 }
 
-function fenced(text: string): string {
+/** Text as a fenced block whose fence is longer than any run of backticks in it, so nothing in it can close the block. */
+export function fenced(text: string): string {
   const longest = Math.max(
     0,
     ...(text.match(/`+/g) ?? []).map(run => run.length)
@@ -33,6 +46,101 @@ function fenced(text: string): string {
 function verdictWord(verdict: CiVerdict): string {
   if (verdict.outcome === 'definitions-changed') return 'not judged';
   return verdict.pass ? 'passed' : 'failed';
+}
+
+/**
+ * A verdict as the commit status a branch rule can require: `failure` where a
+ * gate that was judged failed; else `error` where the change did not pass
+ * (the definitions changed, or a gate could not be judged); `success` only
+ * for a verdict that passed.
+ */
+export function ciStatus(verdict: CiVerdict): CommitStatus {
+  const loop = `"${withoutSecrets(verdict.loop).slice(0, MAX_STATUS_LOOP_CHARS)}"`;
+  const status = (
+    state: CommitStatus['state'],
+    description: string
+  ): CommitStatus => ({
+    state,
+    description: withoutSecrets(description).slice(
+      0,
+      MAX_STATUS_DESCRIPTION_CHARS
+    ),
+  });
+  if (verdict.outcome === 'definitions-changed') {
+    return status(
+      'error',
+      `Not judged: the change alters what would judge ${loop}.`
+    );
+  }
+  const failed = verdict.judged.filter(
+    ({result}) => blocks(result) && result.evaluated
+  ).length;
+  if (failed > 0) {
+    return status('failure', `${failed} gate(s) of ${loop} failed.`);
+  }
+  if (!verdict.pass) {
+    return status('error', `${loop} could not be judged in full.`);
+  }
+  return status('success', `Every repository-only gate of ${loop} passed.`);
+}
+
+function printVerdict(io: CliIo, args: Parsed, verdict: CiVerdict): void {
+  if (wantsJson(args)) {
+    printJson(
+      io,
+      'ci',
+      verdict.outcome === 'definitions-changed'
+        ? {...verdict, pass: false}
+        : {
+            outcome: verdict.outcome,
+            loop: verdict.loop,
+            base: verdict.base,
+            pass: verdict.pass,
+            gates: verdict.judged.map(({phases, result}) => ({
+              ...evaluatedGateJson(result),
+              phases,
+            })),
+            unjudged: verdict.unjudged,
+          }
+    );
+    return;
+  }
+  if (verdict.outcome === 'definitions-changed') {
+    io.out(
+      `not judged: this change alters what would judge it. These are not as ${verdict.base} has them:`
+    );
+    for (const file of verdict.changed) io.out(`  ${file}`);
+    io.out(
+      'Nothing was run. A person reads those files; once they are in the base, the change is judged.'
+    );
+    return;
+  }
+  for (const {result} of verdict.judged) io.out(resultLine(result));
+  if (verdict.unjudged.length > 0) {
+    io.out(
+      `· ${verdict.unjudged.length} gate(s) not judged here: they read a run’s record, which a CI job does not have.`
+    );
+  }
+  io.out(
+    verdict.pass
+      ? `passed: every repository-only gate of "${verdict.loop}", as ${verdict.base} defines them.`
+      : `failed: a gate of "${verdict.loop}" does not pass on this checkout.`
+  );
+}
+
+/** The commit a status is to be set on: the checkout's, read before anything is judged. */
+function commitToMark(io: CliIo): string {
+  const commit = headCommit(io.cwd);
+  if (commit === null) {
+    throw new LilCaddieError(
+      'This checkout has no commit to set a status on.',
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Run `lilcaddie ci --status` in a git checkout of the commit to be judged. Nothing was run.',
+      }
+    );
+  }
+  return commit;
 }
 
 export function ciSummary(verdict: CiVerdict): string {
@@ -89,14 +197,14 @@ export function ciSummary(verdict: CiVerdict): string {
 export const CI_COMMANDS: Readonly<Record<string, Command>> = {
   ci: {
     usage:
-      'lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>]',
-    summary:
-      'For a CI job. Judge this checkout by a loop’s repository-only gates, if its definitions are exactly those of the branch it is going into.',
+      'lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>] [--status]',
+    summary: `For a CI job. Judge this checkout by a loop’s repository-only gates, if its definitions are exactly those of the branch it is going into. With --status, set the commit status ${STATUS_CONTEXT} on the checkout’s commit through \`gh\`: success, failure, or error where the change could not be judged.`,
     options: {
       loop: {type: 'string'},
       base: {type: 'string'},
       'trust-base': {type: 'boolean'},
       summary: {type: 'string'},
+      status: {type: 'boolean'},
     },
     needs: 'nothing',
     unrecorded: true,
@@ -109,6 +217,8 @@ export const CI_COMMANDS: Readonly<Record<string, Command>> = {
           'Say which loop and what it is going into: --loop <loop> --base <ref>, e.g. --base origin/main.'
         );
       }
+      const commit =
+        args.values['status'] === true ? commitToMark(io) : undefined;
       const verdict = await judgeChange(io.cwd, {
         loop,
         base,
@@ -121,50 +231,13 @@ export const CI_COMMANDS: Readonly<Record<string, Command>> = {
           ciSummary(verdict)
         );
       }
-      const code =
-        verdict.outcome === 'judged' && verdict.pass ? EXIT_OK : EXIT_NOT_YET;
-      if (wantsJson(args)) {
-        printJson(
-          io,
-          'ci',
-          verdict.outcome === 'definitions-changed'
-            ? {...verdict, pass: false}
-            : {
-                outcome: verdict.outcome,
-                loop: verdict.loop,
-                base: verdict.base,
-                pass: verdict.pass,
-                gates: verdict.judged.map(({phases, result}) => ({
-                  ...evaluatedGateJson(result),
-                  phases,
-                })),
-                unjudged: verdict.unjudged,
-              }
-        );
-        return code;
+      printVerdict(io, args, verdict);
+      if (commit !== undefined) {
+        putStatus(io.gh ?? ghRunner(io.cwd), commit, ciStatus(verdict));
       }
-      if (verdict.outcome === 'definitions-changed') {
-        io.out(
-          `not judged: this change alters what would judge it. These are not as ${verdict.base} has them:`
-        );
-        for (const file of verdict.changed) io.out(`  ${file}`);
-        io.out(
-          'Nothing was run. A person reads those files; once they are in the base, the change is judged.'
-        );
-        return code;
-      }
-      for (const {result} of verdict.judged) io.out(resultLine(result));
-      if (verdict.unjudged.length > 0) {
-        io.out(
-          `· ${verdict.unjudged.length} gate(s) not judged here: they read a run’s record, which a CI job does not have.`
-        );
-      }
-      io.out(
-        verdict.pass
-          ? `passed: every repository-only gate of "${verdict.loop}", as ${verdict.base} defines them.`
-          : `failed: a gate of "${verdict.loop}" does not pass on this checkout.`
-      );
-      return code;
+      return verdict.outcome === 'judged' && verdict.pass
+        ? EXIT_OK
+        : EXIT_NOT_YET;
     },
   },
 };

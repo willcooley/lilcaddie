@@ -182,6 +182,7 @@ import {
   type RunLease,
   type RunSessionStanding,
 } from './run_sessions.js';
+import {runEvidence} from './run_evidence.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
 import {
   listWaivers,
@@ -214,6 +215,7 @@ import {
   approvalToSign,
   approveRun,
   recordDecision,
+  recordPrComment,
   rejectDecision,
   setOutput,
 } from './records.js';
@@ -276,6 +278,8 @@ export type {
   HumanAction,
   AdvanceResult,
   HeldAdvance,
+  JudgedTree,
+  PrCommented,
   RunStatusView,
 } from './context.js';
 
@@ -411,6 +415,12 @@ export class Engine {
 
   readonly approvalToSign: Bound<typeof approvalToSign> = (...args) =>
     approvalToSign(this.ctx, ...args);
+
+  readonly runEvidence: Bound<typeof runEvidence> = (...args) =>
+    runEvidence(this.ctx, ...args);
+
+  readonly recordPrComment: Bound<typeof recordPrComment> = (...args) =>
+    recordPrComment(this.ctx, ...args);
 
   readonly renderArtifact: Bound<typeof renderRunArtifact> = (...args) =>
     renderRunArtifact(this.ctx, ...args);

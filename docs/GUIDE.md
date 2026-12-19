@@ -461,7 +461,7 @@ context, the phase, the gates, the budget, and the record.
 - [Artifacts](#artifacts)
 - [Checking the record](#checking-the-record): the ledger's head, and `conformance`
 - [Security at a glance](#security-at-a-glance): each shortcut an agent could take, and the measure aimed at it
-- [In a CI job](#in-a-ci-job): `lilcaddie ci`
+- [In a CI job](#in-a-ci-job): `lilcaddie ci`, a commit status, and a run's evidence on the pull request
 - [Landing finished branches](#landing-finished-branches): `lilcaddie land`
 - [Connecting an agent](#connecting-an-agent)
 - [Command reference](#command-reference)
@@ -3190,7 +3190,159 @@ you would any file that decides what runs.
 
 To tie a CI run to the record on your machine, keep the ledger's head:
 `lilcaddie ledger verify --json` prints it, and `--expect-head` checks it
-later. Nothing yet carries a run's record into a pull request.
+later. A run's record is not carried into a pull request; a summary of it
+can be posted there as a comment, which the last part of this section
+describes.
+
+### A status a branch rule can require
+
+With `--status`, the job also sets a commit status when it has its verdict:
+
+```sh
+lilcaddie ci --loop change --base origin/main --trust-base --status
+```
+
+- **One name, `lilcaddie/gates`,** for every loop and every job, set on the
+  commit that is checked out when the job judges.
+- **Three states.** `success` when every gate that was judged passed;
+  `failure` when a gate failed; `error` when the change could not be judged:
+  it alters what would judge it, or a gate could not be judged. A job that
+  stops before it has a verdict sets no status.
+- **It is sent through the `gh` program,** as `gh api` with the request on
+  standard input. `gh` is on GitHub's hosted runners; elsewhere, install it.
+  The job gives it a token in `GH_TOKEN` and needs the `statuses: write`
+  permission.
+- **If the status cannot be set, the job fails:** the verdict is printed, then
+  what GitHub answered and what to do, and the exit code is `1` whatever the
+  verdict was.
+- Without `--status` nothing is sent to GitHub, as before.
+
+```yaml
+name: lilcaddie
+on:
+  pull_request:
+permissions:
+  contents: read
+  statuses: write # to set lilcaddie/gates, and for nothing else
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6 # pin to a commit in your own workflow
+        with:
+          fetch-depth: 0 # the base branch must be there to compare with
+          ref: ${{ github.event.pull_request.head.sha }} # the commit the pull request shows
+      # … install your toolchain and lilcaddie …
+      - run: lilcaddie ci --loop change --base "origin/${{ github.base_ref }}" --trust-base --summary "$GITHUB_STEP_SUMMARY" --status
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+**Check out the pull request's head commit**, as the `ref` line does. The
+status is set on the commit the job judged. Left to itself, `actions/checkout`
+checks out a merge of the pull request into its base, a commit the pull
+request does not show, and a status set there is seen by nobody and
+satisfies no rule. The cost is that the job then judges the branch as it is,
+not as it would be once merged.
+
+To make the status count, add `lilcaddie/gates` to the required status
+checks of a branch protection rule or a ruleset for the base branch. A
+required status that has not been reported blocks the merge, so a pull
+request whose head commit no job has judged cannot be merged under that
+rule. If you later drop `--status`, remove the rule too: that is the
+repository owner's to do, and until it is done every pull request waits for
+a status nothing sets.
+
+What this does not do:
+
+- **A pull request from a fork gets no status.** GitHub gives such a job a
+  read-only token whatever the workflow asks for, so the request is refused
+  and the job fails. Do not move to `pull_request_target` to get a token
+  that can write: that runs unreviewed code with it.
+- **A status once set cannot be removed.** A later job on the same commit
+  replaces it; nothing deletes it.
+- **It says what the CI job judged,** the repository-only gates, and nothing
+  of a run's record: evidence, approvals and waivers are not in it.
+
+### Evidence on the pull request
+
+The record of a run stays on the machine that made it. What a reviewer can
+be shown of it is a summary, written from that record and posted as one
+comment on the branch's pull request:
+
+```sh
+lilcaddie pr evidence                 # print the summary; nothing is sent
+lilcaddie pr evidence --post          # make it lilcaddie's comment on the open pull request of this branch
+lilcaddie pr evidence --run <run-id>  # of a run you name; else the run being worked on, else the newest
+```
+
+The comment holds, for one run:
+
+- **the judged commit**: the commit the working tree was at when the run's
+  gates were last judged, and a line saying so if the tree then held
+  uncommitted changes. Each judging records both from now on; for a run
+  judged before that, it says the judged commit is not known;
+- **whether the pull request has moved on**: if its head commit is not the
+  judged commit, the comment says the evidence is for an earlier commit and
+  names both;
+- **each gate judged, with its last result**: passed, failed, or could not
+  be judged, and what a gate that did not pass said;
+- **the waivers in force that those judgings used**: what each covers, its
+  reason, who recorded it and who confirmed it, and a count of the waivers
+  used that are not in force;
+- **who approved**, by the name the record holds. It says "signed with key"
+  only where a key signed the approval; otherwise the name is as it was
+  given, and nothing checked it. An approval still waited for is said not
+  to have been given;
+- **the phases the run has not passed**, so what nothing has checked yet is
+  in front of the reader;
+- **the head of the ledger** when the summary was written, with its
+  sequence number, to compare with `lilcaddie ledger verify`.
+
+How it is posted:
+
+- **Nothing is sent without `--post`,** each time. There is no setting that
+  turns posting on.
+- **It is posted from the machine that holds the record,** by a person, in
+  the checkout of the branch. A CI job has no record to summarize.
+- **One comment for a pull request.** lilcaddie knows its own by a hidden
+  first line together with its author being the signed-in account, and
+  replaces its text on a later post. It reads at most 1,000 comments to find
+  it, and posts nothing if none of them is its own and more may follow. Two
+  posts at the same moment can each add a comment; the next post then warns
+  how many extra there are, for you to delete, and replaces the oldest.
+- **It sets no status.** The comment is what a run's record says; the status
+  is what a CI job judged. They are asked for separately, and a repository
+  can have one without the other.
+- **Posting is kept in the record** as a `pr.commented` event: the pull
+  request, the comment, the judged commit, the head commit and the ledger
+  head it quoted. A post that fails records nothing, and posting changes
+  nothing else of the run.
+- **Secrets are taken out first.** Every value with the shape of a known
+  secret is replaced by a marker before the text is written, as in
+  [Secrets and the record](#secrets-and-the-record). What a gate or a person
+  wrote is placed as code, never as Markdown.
+- **It is kept to 60,000 characters,** under GitHub's limit for a comment.
+  A longer one has its longest list shortened, and says for each list how
+  many entries were left out.
+
+What posting needs:
+
+- **`gh`, installed and signed in** (`gh auth login`). lilcaddie installs
+  nothing; where `gh` is missing or not signed in, it says so and exits `1`.
+- **A person or a CI job to ask.** An agent's process is refused, for the
+  comment and for the status, before `gh` is started.
+- **To be run outside the sandbox.** The sandbox holds no sign-in for
+  GitHub, by design; post from your own terminal.
+- **An open pull request for the branch that is checked out.** With none, or
+  one that is closed or merged, nothing is posted and the exit code is `1`.
+
+The summary is evidence of what lilcaddie's record holds, read by a person.
+It is not a signed statement, and a reviewer who must be sure checks the
+record itself: the comment gives the ledger head to check it against.
+
+Both `--status` and `pr evidence --post` are tested against recorded answers
+standing in for `gh`. **Neither has been run against a real pull request.**
 
 ## Landing finished branches
 
@@ -4016,7 +4168,8 @@ the other three programs are from their documentation.
 | `lilcaddie ledger query`                                                                                                                                                                                                          | Reads the history (`--kind`, `--run`, `--text`, `--after`, `--limit`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie ledger verify [--expect-head <h>]`                                                                                                                                                                                     | Checks the ledger has not been altered, and still holds a head hash you kept                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `lilcaddie conformance`                                                                                                                                                                                                           | Checks the record backs what it claims: nine numbered checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>]`                                                                                                                                                       | For a CI job: judges the checkout by a loop's repository-only gates, if its definitions are exactly those of `<ref>`. Records nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>] [--status]`                                                                                                                                            | For a CI job: judges the checkout by a loop's repository-only gates, if its definitions are exactly those of `<ref>`. Records nothing. `--status` sets the commit status `lilcaddie/gates` on the checkout's commit, through `gh`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `lilcaddie pr evidence [--run <run-id>] [--post]`                                                                                                                                                                                 | Prints a run's gate evidence as Markdown: the judged commit, each gate's last result, the waivers used, who approved, the phases not passed, the ledger's head. `--post` makes it lilcaddie's one comment on the branch's open pull request, through `gh`, and records that. Nothing is sent without `--post`; an agent's process is refused                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `lilcaddie land (<branch>... \| --from-queue) --onto <base> --loop <loop> [--prepare <command>]`                                                                                                                                  | Human only. Combines finished branches on a base in a scratch worktree, judges the combination with a loop's repository-only gates, finds which branch breaks it, and leaves a branch `landing/<time>` of those that pass together. Moves no branch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `lilcaddie key init [--no-passphrase]` / `enroll`                                                                                                                                                                                 | **Human only.** Your signing key: create it, enroll it in this repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `lilcaddie key protect`                                                                                                                                                                                                           | **Human only.** Give your signing key a passphrase, or change it. Needs a terminal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -4076,7 +4229,7 @@ the terminal.
 
 `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`,
 `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`,
-`memory list`, `gate test`, `ci`, `bundle check` and the `work` commands take `--json`. The command then prints one JSON document on standard output and
+`memory list`, `gate test`, `ci`, `pr evidence`, `bundle check` and the `work` commands take `--json`. The command then prints one JSON document on standard output and
 nothing else there; the exit code is the same as without it.
 
 ```sh
@@ -4614,6 +4767,7 @@ understands JSON Schema:
 | Secrets taken out of prompts, recorded calls, memories, goals and evidence                                                                                                                                          | Built, tested. By shape and by your environment's own values only: **a secret of no known shape is kept**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `memory list`, `memory retire`                                                                                                                                                                                      | Built, tested. Retiring is human-only and is not signed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `lilcaddie ci`                                                                                                                                                                                                      | Built, tested against real git repositories on Windows. **Never run in a CI job**; the workflow in this page is written from GitHub's documentation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `lilcaddie ci --status`, `lilcaddie pr evidence`                                                                                                                                                                    | Built; tested against recorded answers standing in for `gh`, in real git repositories with a real record. **Never run against a real pull request**, and `gh` itself has never been started by either                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie land`                                                                                                                                                                                                    | Built, tested against real git repositories on Windows. **Has not landed real work** brought back by `lilcaddie run`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `gate test`, and `gate.d.ts`                                                                                                                                                                                        | Built, tested. No editor has been pointed at the types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `lilcaddie usage`: tokens by run and by phase                                                                                                                                                                       | Built, tested with recorded readings. Tokens are still read for Claude Code only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
