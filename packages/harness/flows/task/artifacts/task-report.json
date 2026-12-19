@@ -1,0 +1,6 @@
+{
+  "$schema": "../schema/artifact.schema.json",
+  "output": "docs/tasks/{{outputs.slug}}/report.md",
+  "template": "task-report.md",
+  "description": "What a task run did, phase by phase, rendered from the ledger."
+}

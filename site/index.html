@@ -2939,9 +2939,15 @@ Recorded "done" evidence #1.
           <p>
             A flow is a loop, the gates that judge each phase, one skill per
             phase telling the agent exactly what to do, the commands that start
-            it, and a report template. lilcaddie ships nine.
-            <code>lilcaddie init</code> installs <code>feature</code> and
-            <code>onboard</code>; install the others when you want them.
+            it, and a report template. lilcaddie ships seventeen.
+            <code>lilcaddie init</code> installs <code>quick</code>,
+            <code>feature</code> and <code>onboard</code>; install the others
+            when you want them. The first three in the table are sized to the
+            change. With no flow named,
+            <code>lilcaddie start --goal "…"</code> starts <code>quick</code>.
+            lilcaddie does not move a run from one flow to a larger one: when a
+            change outgrows its flow a gate stops the run, and you end that run
+            and start the larger flow.
           </p>
           <figure class="fig">
             <div class="fig-scroll">
@@ -3007,8 +3013,25 @@ Recorded "done" evidence #1.
               </thead>
               <tbody>
                 <tr>
+                  <td><code>quick</code></td>
+                  <td>
+                    A small change: at most ten files, and no dependency,
+                    migration, deployment or secret file
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>task</code></td>
+                  <td>
+                    A change too large for <code>quick</code> that does not need
+                    <code>feature</code>: at most 25 files, and none of the
+                    files <code>quick</code> refuses
+                  </td>
+                </tr>
+                <tr>
                   <td><code>feature</code></td>
-                  <td>Building something new, from an idea</td>
+                  <td>
+                    Building something new, from an idea. No limit on its size
+                  </td>
                 </tr>
                 <tr>
                   <td><code>bug</code></td>
@@ -3093,13 +3116,6 @@ Recorded "done" evidence #1.
                   <td>
                     Writing the instructions coding agents work from: surveyed,
                     researched, approved as rules, written and audited
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>quick</code></td>
-                  <td>
-                    A small change: at most ten files, and no dependency,
-                    migration, deployment or secret
                   </td>
                 </tr>
               </tbody>
@@ -3761,13 +3777,37 @@ lilcaddie run --kept &lt;run-id&gt;           # drive it on from where it stoppe
         <div class="wrap">
           <h2>How to use it</h2>
           <p class="intro">
-            Run your first loop by hand. An agent does the same thing through
-            MCP tools: it reads the status, does the phase, records what it
-            observed, and asks to advance.
+            Start your first run with a goal, then run a loop by hand. An agent
+            does the same thing through MCP tools: it reads the status, does the
+            phase, records what it observed, and asks to advance.
+          </p>
+
+          <h3>Your first run</h3>
+          <p>
+            Once the repository is set up and you have run
+            <code>lilcaddie trust</code>, say what you want changed. You do not
+            name a flow:
+          </p>
+          <div class="code">
+            <pre><code>lilcaddie start --goal "Emails with a plus sign cannot log in"</code></pre>
+          </div>
+          <p>
+            With no loop named, <code>start</code> begins <code>quick</code> and
+            says so. Then open the repository in your harness and run
+            <code>/lilcaddie-next</code>: the agent does each phase and asks
+            lilcaddie to advance. The last phase waits for
+            <code>lilcaddie approve</code>, which only you can type.
+            <code>quick</code> is for a change of at most ten files. For a
+            change of at most 25 files, install <code>task</code> and start it
+            by name: <code>lilcaddie start task --goal "…"</code>. For larger
+            work, <code>lilcaddie start feature --goal "…"</code>.
           </p>
 
           <h3>Your first loop</h3>
-          <p>In the repository you want to work in:</p>
+          <p>
+            To see how a gate judges a phase, run the example loop by hand, in
+            the repository you want to work in:
+          </p>
           <div class="code">
             <pre><code>lilcaddie init
 lilcaddie start example --goal "Try lilcaddie"
@@ -3779,8 +3819,9 @@ lilcaddie advance</code></pre>
             whose exit gate is "evidence of kind <code>done</code> was
             recorded". Nothing has been recorded, so
             <code>advance</code> answers "not yet" and exits with code 2.
-            <code>init</code> also installs the <code>feature</code> and
-            <code>onboard</code> flows. Record the evidence and advance again:
+            <code>init</code> also installs the <code>quick</code>,
+            <code>feature</code> and <code>onboard</code> flows. Record the
+            evidence and advance again:
           </p>
           <div class="code">
             <pre><code>lilcaddie evidence add done "Ran the example by hand"
@@ -4554,8 +4595,9 @@ lilcaddie route             # take it</code></pre>
                 <tr data-tone="caution">
                   <td>
                     <code>incident</code>, <code>quick</code>,
-                    <code>spike</code>, <code>testing</code> and
-                    <code>pr-sync</code> flows, and the gates they add
+                    <code>task</code>, <code>spike</code>,
+                    <code>testing</code> and <code>pr-sync</code> flows, and the
+                    gates they add
                   </td>
                   <td>
                     <span class="state-yes">Built</span>; each driven end to end

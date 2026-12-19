@@ -58,7 +58,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - Each scanner the project has set ran and found nothing.
 - One evidence record of kind `checked` was made in this phase.
-- The tests still pass and the change is still within its size.
+- The tests still pass, and the run still changed at most 10 files since it began, a fix made in this phase included.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

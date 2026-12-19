@@ -125,6 +125,7 @@ async function judge(
     phaseSnapshot: () => ({}),
     fingerprint: () => null,
     changes: () => null,
+    runChanges: () => null,
     memories: () => [],
     instructions: () => null,
     wrote: () => undefined,
