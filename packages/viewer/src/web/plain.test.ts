@@ -24,9 +24,7 @@ function phase(gates: PhaseView['gates']): PhaseView {
     retries: 3,
     onFail: 'escalate',
     goto: null,
-    enteredAt: null,
-    leftAt: null,
-    visits: 1,
+    visits: [],
   };
 }
 
