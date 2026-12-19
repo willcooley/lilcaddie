@@ -128,6 +128,29 @@ describe('the size gate, told to count the run', () => {
     expect(outcome.message).toContain('This change touches package.json');
   });
 
+  it('says that what a merge brought in is counted, when the run is too large or reaches a sensitive file', async () => {
+    // Arrange
+    const options = {since: 'run', maxFiles: 10};
+
+    // Act
+    const tooMany = await judged({phase: [], run: files(11)}, options);
+    const sensitive = await judged(
+      {phase: [], run: ['pnpm-lock.yaml']},
+      options
+    );
+    const fits = await judged({phase: [], run: files(2)}, options);
+
+    // Assert
+    for (const outcome of [tooMany, sensitive]) {
+      expect(outcome.pass).toBe(false);
+      expect(outcome.message).toContain(
+        'those that a merge or rebase of another branch brought into this one included'
+      );
+      expect(outcome.message).toContain('Do not undo the merge yourself.');
+    }
+    expect(fits.message).not.toContain('merge');
+  });
+
   it('is not judged, and does not pass, when what the run changed cannot be told', async () => {
     // Arrange
     const told = {phase: files(1), run: null};

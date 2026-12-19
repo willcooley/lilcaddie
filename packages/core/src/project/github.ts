@@ -47,3 +47,14 @@ export const ghStatusSchema = z.object({
   context: z.string().min(1),
 });
 export type GhStatus = Readonly<z.infer<typeof ghStatusSchema>>;
+
+/** A commit's statuses, the latest of each name, as `gh api repos/{owner}/{repo}/commits/<commit>/status` gives them. Another tool's status may be `pending`. */
+export const ghCombinedStatusSchema = z.object({
+  statuses: z.array(
+    z.object({
+      context: z.string(),
+      state: z.string(),
+      description: z.string().nullable(),
+    })
+  ),
+});

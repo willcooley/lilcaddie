@@ -283,6 +283,24 @@ describe('the task flow, as it is installed', () => {
     });
   });
 
+  it('counts the size of the whole run again in the check phase, as in the build phase', () => {
+    const sizes = loopFile()
+      .phases.filter(phase =>
+        phase.gates.some(gate => gate.name === 'change-size')
+      )
+      .map(phase => phase.id);
+    const check = loopFile()
+      .phases.find(phase => phase.id === 'check')
+      ?.gates.find(gate => gate.name === 'change-size');
+
+    expect(sizes).toEqual(['build', 'check']);
+    expect(check?.options).toEqual({
+      maxFiles: 25,
+      since: 'run',
+      ignore: ['docs/tasks/', '.lilcaddie/reports/'],
+    });
+  });
+
   it('has its review made from instructions lilcaddie issues (AC-32)', () => {
     const review = loopFile().phases.find(phase => phase.id === 'review');
 
@@ -538,6 +556,26 @@ describe('the task flow, run', () => {
     // Assert
     expect(afterTwo).toBe('check');
     expect(afterThree).toBe('build');
+  });
+
+  it('refuses a dependency file changed in the check phase, though the scanners and integration tests pass', async () => {
+    // Arrange
+    const run = engine();
+    await toCheck(run);
+    write('CLEAN', 'no findings\n');
+    write('INTEGRATED', 'integration tests pass\n');
+    write('package.json', '{"dependencies": {"left-pad": "1.3.0"}}\n');
+
+    // Act
+    const advanced = await run.advance();
+
+    // Assert
+    const failed =
+      advanced.outcome === 'retry'
+        ? advanced.results.filter(result => !result.pass).map(r => r.gate)
+        : [];
+    expect(failed).toEqual(['custom:change-size']);
+    expect(run.status().phase?.id).toBe('check');
   });
 
   it('runs the integration tests itself and refuses a failure (AC-35)', async () => {

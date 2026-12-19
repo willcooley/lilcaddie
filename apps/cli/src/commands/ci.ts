@@ -2,7 +2,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {blocks, headCommit, judgeChange, type CiVerdict} from '@lilcaddie/core';
-import {LilCaddieError, lf, truncate, withoutSecrets} from '@lilcaddie/shared';
+import {
+  LilCaddieError,
+  lf,
+  truncate,
+  withGitHubTokensWithheld,
+  withoutSecrets,
+} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -19,14 +25,18 @@ import {
   MAX_STATUS_DESCRIPTION_CHARS,
   STATUS_CONTEXT,
   ghRunner,
+  heldStatus,
   putStatus,
   type CommitStatus,
+  type HeldStatus,
 } from './github.js';
 
 /** The most a summary shows of what one gate said. */
 export const MAX_SUMMARY_MESSAGE_CHARS = 4_000;
 const MAX_SUMMARY_ROWS = 100;
 const MAX_STATUS_LOOP_CHARS = 60;
+/** What a change to the definitions waits for, under a rule that requires the status: it can never be judged before it is in the base. */
+const PERSON_MERGES = 'A person reviews it and merges it.';
 
 /** Text as one Markdown code span: nothing in it can end the span, break a table row or run on. */
 export function span(text: string): string {
@@ -48,6 +58,32 @@ function verdictWord(verdict: CiVerdict): string {
   return verdict.pass ? 'passed' : 'failed';
 }
 
+/** A loop's name as every status description of it quotes it: the mark by which a status is known to be that loop's. */
+function statusLoopName(loop: string): string {
+  return `"${withoutSecrets(loop).slice(0, MAX_STATUS_LOOP_CHARS)}"`;
+}
+
+const NOT_PASSED: ReadonlySet<string> = new Set(['failure', 'error']);
+
+/**
+ * Whether a status already held for the commit stands, and this one is not
+ * sent: one name serves every loop, so a loop's success does not replace
+ * another loop's `failure` or `error`. A loop replaces its own status, and
+ * a status that did not pass replaces any.
+ */
+export function heldStatusStands(
+  held: HeldStatus | null,
+  next: CommitStatus,
+  loop: string
+): boolean {
+  return (
+    held !== null &&
+    next.state === 'success' &&
+    NOT_PASSED.has(held.state) &&
+    !held.description.includes(statusLoopName(loop))
+  );
+}
+
 /**
  * A verdict as the commit status a branch rule can require: `failure` where a
  * gate that was judged failed; else `error` where the change did not pass
@@ -55,7 +91,7 @@ function verdictWord(verdict: CiVerdict): string {
  * for a verdict that passed.
  */
 export function ciStatus(verdict: CiVerdict): CommitStatus {
-  const loop = `"${withoutSecrets(verdict.loop).slice(0, MAX_STATUS_LOOP_CHARS)}"`;
+  const loop = statusLoopName(verdict.loop);
   const status = (
     state: CommitStatus['state'],
     description: string
@@ -69,7 +105,7 @@ export function ciStatus(verdict: CiVerdict): CommitStatus {
   if (verdict.outcome === 'definitions-changed') {
     return status(
       'error',
-      `Not judged: the change alters what would judge ${loop}.`
+      `Not judged: it changes what judges ${loop}. ${PERSON_MERGES}`
     );
   }
   const failed = verdict.judged.filter(
@@ -219,11 +255,14 @@ export const CI_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const commit =
         args.values['status'] === true ? commitToMark(io) : undefined;
-      const verdict = await judgeChange(io.cwd, {
-        loop,
-        base,
-        trustBase: args.values['trust-base'] === true,
-      });
+      // The commands the gates run are the change's own code: they get no token that can write to GitHub.
+      const verdict = await withGitHubTokensWithheld(() =>
+        judgeChange(io.cwd, {
+          loop,
+          base,
+          trustBase: args.values['trust-base'] === true,
+        })
+      );
       const summaryFile = nonEmpty(args, 'summary');
       if (summaryFile !== undefined) {
         fs.appendFileSync(
@@ -233,7 +272,16 @@ export const CI_COMMANDS: Readonly<Record<string, Command>> = {
       }
       printVerdict(io, args, verdict);
       if (commit !== undefined) {
-        putStatus(io.gh ?? ghRunner(io.cwd), commit, ciStatus(verdict));
+        const gh = io.gh ?? ghRunner(io.cwd);
+        const next = ciStatus(verdict);
+        const held = heldStatus(gh, commit);
+        if (heldStatusStands(held, next, verdict.loop)) {
+          io.err(
+            `The status ${STATUS_CONTEXT} on ${commit} stays ${held?.state ?? ''}: a judging of another loop set it, and it did not pass. This judging passed; the status was not changed.`
+          );
+        } else {
+          putStatus(gh, commit, next);
+        }
       }
       return verdict.outcome === 'judged' && verdict.pass
         ? EXIT_OK

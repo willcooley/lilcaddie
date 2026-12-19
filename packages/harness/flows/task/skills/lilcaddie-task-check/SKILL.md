@@ -70,6 +70,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - If `has_ui` is `true`: at least one real screenshot exists in `docs/tasks/<slug>/screenshots/`: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.
 - If `has_ui` is `true` and the loop file sets an accessibility command: lilcaddie runs it, and it exits with code 0. A tool that is not installed fails this check.
 - No test file was added, changed or removed since the phase began.
+- The run still changed at most 25 files since it began, the documents in `docs/tasks/<slug>/` not counted, and none of them is a dependency manifest, a lockfile, a migration, a deployment file, a secret file or a file under `.lilcaddie/` or `.github/`.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

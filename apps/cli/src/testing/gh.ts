@@ -13,7 +13,7 @@ export interface GhComment {
   readonly body: string;
 }
 
-interface GhStatus {
+export interface GhStatus {
   readonly commit: string;
   readonly state: unknown;
   readonly context: unknown;
@@ -27,6 +27,8 @@ interface GitHubOptions {
   readonly pullRequest?: GhPullRequestState;
   readonly head?: string;
   readonly comments?: readonly GhComment[];
+  /** Statuses the commits already have, as earlier jobs set them. */
+  readonly statuses?: readonly GhStatus[];
   /** Answers a call in place of the stand-in when it gives one: for a failure, or an answer that cannot be read. */
   readonly answer?: (call: GhCall) => GhAnswer | undefined;
 }
@@ -110,6 +112,7 @@ export function fakeGitHub(options: GitHubOptions = {}): FakeGitHub {
   const calls: GhCall[] = [];
   const comments: GhComment[] = [...(options.comments ?? [])];
   const statuses: GhStatus[] = [];
+  const earlier: readonly GhStatus[] = options.statuses ?? [];
   let nextId = FIRST_NEW_COMMENT;
 
   function api(call: GhCall): GhAnswer {
@@ -161,6 +164,24 @@ export function fakeGitHub(options: GitHubOptions = {}): FakeGitHub {
         description: body['description'],
       });
       return printed({id: 1, state: body['state'], context: body['context']});
+    }
+    const combined =
+      /^repos\/[^/]+\/[^/]+\/commits\/([^/?]+)\/status(?:\?.*)?$/.exec(
+        endpoint
+      );
+    if (combined !== null && method === 'GET') {
+      const latest = new Map<unknown, GhStatus>();
+      for (const held of [...earlier, ...statuses]) {
+        if (held.commit === combined[1]) latest.set(held.context, held);
+      }
+      return printed({
+        state: 'success',
+        statuses: [...latest.values()].map(held => ({
+          context: held.context,
+          state: held.state,
+          description: held.description,
+        })),
+      });
     }
     return failed(1, `gh: the stand-in has no answer for ${endpoint}`);
   }

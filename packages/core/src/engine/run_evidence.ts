@@ -50,6 +50,8 @@ const judgedGateSchema = z.object({
   /** How the gate came out the last time it was judged. */
   result: z.enum(JUDGED_RESULTS),
   message: z.string(),
+  /** The commit and the state of the tree that last judging was of: a gate of an earlier phase was last judged at an earlier commit. */
+  judged: judgedTreeSchema,
 });
 
 const waiverUsedSchema = z.object({
@@ -139,6 +141,19 @@ function lastJudgings(conn: Conn, runId: RunId): GateEvaluation[] {
   return [...last.values()];
 }
 
+/** What a `gates.evaluated` payload says of the tree it judged; not known where it says nothing readable. */
+function treeIn(payload: string): JudgedTree {
+  let stored: unknown;
+  try {
+    stored = JSON.parse(payload);
+  } catch {
+    // A payload that is not JSON names no commit: the judged tree is not known.
+    return NOT_KNOWN;
+  }
+  const parsed = judgedTreeSchema.safeParse(stored);
+  return parsed.success ? parsed.data : NOT_KNOWN;
+}
+
 function lastJudgedTree(conn: Conn, runId: RunId): JudgedTree {
   const row = conn
     .select({payload: events.payload})
@@ -147,16 +162,33 @@ function lastJudgedTree(conn: Conn, runId: RunId): JudgedTree {
     .orderBy(desc(events.seq))
     .limit(1)
     .get();
-  if (row === undefined) return NOT_KNOWN;
-  let stored: unknown;
-  try {
-    stored = JSON.parse(row.payload);
-  } catch {
-    // A payload that is not JSON names no commit: the judged tree is not known.
-    return NOT_KNOWN;
+  return row === undefined ? NOT_KNOWN : treeIn(row.payload);
+}
+
+/** The tree each of these judgings was of, by the sequence number of the event that recorded it. */
+function treesOf(
+  conn: Conn,
+  runId: RunId,
+  judgings: readonly GateEvaluation[]
+): ReadonlyMap<number, JudgedTree> {
+  const seqs = [...new Set(judgings.map(row => row.eventSeq))];
+  const trees = new Map<number, JudgedTree>();
+  for (const part of chunks(seqs)) {
+    for (const row of conn
+      .select({seq: events.seq, payload: events.payload})
+      .from(events)
+      .where(
+        and(
+          eq(events.runId, runId),
+          eq(events.kind, 'gates.evaluated'),
+          inArray(events.seq, part)
+        )
+      )
+      .all()) {
+      trees.set(row.seq, treeIn(row.payload));
+    }
   }
-  const parsed = judgedTreeSchema.safeParse(stored);
-  return parsed.success ? parsed.data : NOT_KNOWN;
+  return trees;
 }
 
 function waiversOf(
@@ -288,6 +320,7 @@ export function runEvidence(ctx: EngineContext, runId?: RunId): RunEvidence {
   const run = runToReport(ctx, runId);
   const {db} = ctx.store;
   const judgings = lastJudgings(db, run.id);
+  const trees = treesOf(db, run.id, judgings);
   const ledger = ledgerTip(db);
   if (ledger === null) {
     throw new LilCaddieError(`Run ${run.id} has no event in the ledger.`, {
@@ -303,6 +336,7 @@ export function runEvidence(ctx: EngineContext, runId?: RunId): RunEvidence {
       gate: row.gate,
       result: outcomeOf(row),
       message: row.message,
+      judged: trees.get(row.eventSeq) ?? NOT_KNOWN,
     })),
     ...waiversOf(db, judgings),
     ...approvalsOf(ctx, run.id),

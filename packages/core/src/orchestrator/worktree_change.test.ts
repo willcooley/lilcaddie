@@ -7,7 +7,7 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {allowLongTests} from '@lilcaddie/testing';
 
-import {changeSince, headCommit, quotedPath} from './worktree.js';
+import {changeSince, headCommit, holdsCommit, quotedPath} from './worktree.js';
 
 allowLongTests();
 
@@ -578,5 +578,59 @@ describe('quotedPath', () => {
 
     // Assert
     expect(quoted).toBe('"say \\"hi\\"\\\\\\t\\001.txt"');
+  });
+});
+
+describe('holdsCommit', () => {
+  /** Commits a change to a.txt and gives the new commit. */
+  function another(text: string): string {
+    write('a.txt', text);
+    git('commit', '-q', '-am', text);
+    const head = headCommit(root);
+    if (head === null) throw new Error('the test repository has no commit');
+    return head;
+  }
+
+  it('says yes for the commit itself and for one in its history', () => {
+    // Arrange
+    const first = committed();
+    const later = another('later\n');
+
+    // Act
+    const itself = holdsCommit(root, later, later);
+    const earlier = holdsCommit(root, later, first);
+
+    // Assert
+    expect(itself).toBe(true);
+    expect(earlier).toBe(true);
+  });
+
+  it('says no for a later commit, and for one on a branch that shares no history', () => {
+    // Arrange
+    const first = committed();
+    const later = another('later\n');
+    git('checkout', '-q', '--orphan', 'elsewhere');
+    const unrelated = another('unrelated\n');
+
+    // Act
+    const descendant = holdsCommit(root, first, later);
+    const apart = holdsCommit(root, later, unrelated);
+
+    // Assert
+    expect(descendant).toBe(false);
+    expect(apart).toBe(false);
+  });
+
+  it('cannot say where the repository lacks a commit or a name is not a commit’s', () => {
+    // Arrange
+    const first = committed();
+
+    // Act
+    const missing = holdsCommit(root, 'f'.repeat(40), first);
+    const notAName = holdsCommit(root, first, 'HEAD~1');
+
+    // Assert
+    expect(missing).toBeNull();
+    expect(notAName).toBeNull();
   });
 });

@@ -447,8 +447,9 @@ Depends on: U-1
       id: 'check',
       loop: {
         instructions:
-          'Run the security scanners the project has set and the integration tests: the gate runs both itself and requires them clean. If the work has a user interface (`has_ui` is true), take screenshots of each state a user sees into the screenshots/ folder of the run folder, and run the accessibility tool. Write no document. A failure sends the work back.',
+          'Run the security scanners the project has set and the integration tests: the gate runs both itself and requires them clean. If the work has a user interface (`has_ui` is true), take screenshots of each state a user sees into the screenshots/ folder of the run folder, and run the accessibility tool. Write no document. The gate also counts again every file the run changed since it began. A failure sends the work back.',
         gates: [
+          SIZE,
           g.security({tools: TOOLS, mode: 'clean'}),
           g.tests('__INTEGRATION_COMMAND__', 'pass'),
           g.shots(),
@@ -522,6 +523,7 @@ Depends on: U-1
               'If §has_ui§ is §true§ and the loop file sets an accessibility command'
             ),
             TESTS_UNTOUCHED,
+            `The run still changed at most ${MAX_FILES} files since it began, the documents in §${F}/§ not counted, and none of them is ${SENSITIVE}.`,
           ],
           handoff: `The last phase waits for a person to approve the change. If this phase fails three times, the run returns to the §${BUILD}§ phase, and the review is made again on what is changed there.`,
         }

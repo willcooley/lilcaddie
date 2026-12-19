@@ -2,6 +2,7 @@ import {spawnSync} from 'node:child_process';
 
 import {
   COMMIT_NAME,
+  ghCombinedStatusSchema,
   ghCommentSchema,
   ghCommentsPageSchema,
   ghPullRequestSchema,
@@ -47,6 +48,8 @@ const NO_PULL_REQUEST = /no pull requests found/i;
 const OPEN = 'OPEN';
 const COMMENTS_PER_PAGE = 100;
 const MAX_COMMENT_PAGES = 10;
+/** The most statuses GitHub gives in one page: the latest of each name a commit has. */
+const STATUSES_PER_PAGE = 100;
 const THIS_REPOSITORY = 'repos/{owner}/{repo}';
 const BODY_ON_STANDARD_INPUT = ['--input', '-'] as const;
 
@@ -348,13 +351,7 @@ export function putComment(
   };
 }
 
-/** Sets the status named `lilcaddie/gates` on one commit, given by its full name, and gives the status GitHub then holds. */
-export function putStatus(
-  run: GhRun,
-  commit: string,
-  status: CommitStatus
-): GhStatus {
-  assertMayAsk('set a commit status');
+function assertCommitName(commit: string): void {
   if (!COMMIT_NAME.test(commit)) {
     throw new LilCaddieError(
       `"${truncate(commit, MAX_STATUS_DESCRIPTION_CHARS)}" is not a full commit name.`,
@@ -364,6 +361,45 @@ export function putStatus(
       }
     );
   }
+}
+
+/** What GitHub holds under one status name; its state may be one lilcaddie does not set, such as `pending`. */
+export interface HeldStatus {
+  readonly state: string;
+  readonly description: string;
+}
+
+/** The status named `lilcaddie/gates` that GitHub holds for one commit, given by its full name; null where it holds none. */
+export function heldStatus(run: GhRun, commit: string): HeldStatus | null {
+  assertMayAsk('read a commit status');
+  assertCommitName(commit);
+  const combined = ask(
+    run,
+    'reading the commit status',
+    ghCombinedStatusSchema,
+    [
+      'api',
+      '--method',
+      'GET',
+      `${THIS_REPOSITORY}/commits/${commit}/status?per_page=${STATUSES_PER_PAGE}`,
+    ]
+  );
+  const held = combined.statuses.find(
+    status => status.context === STATUS_CONTEXT
+  );
+  return held === undefined
+    ? null
+    : {state: held.state, description: held.description ?? ''};
+}
+
+/** Sets the status named `lilcaddie/gates` on one commit, given by its full name, and gives the status GitHub then holds. */
+export function putStatus(
+  run: GhRun,
+  commit: string,
+  status: CommitStatus
+): GhStatus {
+  assertMayAsk('set a commit status');
+  assertCommitName(commit);
   if (status.description.length > MAX_STATUS_DESCRIPTION_CHARS) {
     throw new LilCaddieError(
       `A status description of ${status.description.length} characters is longer than GitHub keeps.`,

@@ -1145,7 +1145,14 @@ process would say "low risk". So a person chooses this flow, and a gate
 measures the change from git (`change-size`): more than ten files, or any
 file of a kind that calls for the full process, and the run stops for you.
 The gate counts every file changed since the run began, in every phase, not
-the files of one phase.
+the files of one phase. A merge or rebase counts too: merge the base branch
+into the run's branch while the run is live, and every file the merge brings
+in is counted as the run's. git cannot tell a base branch merged in by you
+from a branch an agent made to hide an edit, so the gate does not try. Merge
+the base branch in after the approval, or, if you merged it during the run,
+take the merge back out or end the run and start another from the branch as
+it then is. The gate's message says the same, and tells the agent not to
+undo a merge itself.
 
 | Stops a quick run                                   | Because                                |
 | --------------------------------------------------- | -------------------------------------- |
@@ -1176,23 +1183,25 @@ lilcaddie flow install task --set test_command="pnpm test"
 lilcaddie start task --goal "Export the orders table as CSV"   # or /lilcaddie-task <the change>
 ```
 
-| Phase    | What happens                                                                      | What the gate checks                                                                                                          |
-| -------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `spec`   | `docs/tasks/<slug>/spec.md`: what must be true when it is done                    | The required sections, numbered criteria (`AC-1`), and nothing left to clarify                                                |
-| `plan`   | `plan.md`: tasks grouped into work units, each owning its files                   | Every criterion is in the plan; no two units share a file                                                                     |
-| `tests`  | The tests for the criteria, written before the change                             | lilcaddie runs the tests itself, and they fail                                                                                |
-| `build`  | The change. From here on the test files are protected: the agent cannot edit them | At most 25 files since the run began, none of them sensitive; every task done; lilcaddie runs the tests, and they pass        |
-| `review` | A separate session writes `review.md` from instructions lilcaddie issues          | Every criterion answered `met`; the verdict is `approve`; the review names the instructions issued for the work as it is      |
-| `check`  | The scanners and the integration tests are run                                    | The scanners come back clean; the integration tests pass; for work with a user interface, its visual and accessibility checks |
-| `ship`   | The agent shows what was done, with a report                                      | A person's approval                                                                                                           |
+| Phase    | What happens                                                                      | What the gate checks                                                                                                                                                                      |
+| -------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spec`   | `docs/tasks/<slug>/spec.md`: what must be true when it is done                    | The required sections, numbered criteria (`AC-1`), and nothing left to clarify                                                                                                            |
+| `plan`   | `plan.md`: tasks grouped into work units, each owning its files                   | Every criterion is in the plan; no two units share a file                                                                                                                                 |
+| `tests`  | The tests for the criteria, written before the change                             | lilcaddie runs the tests itself, and they fail                                                                                                                                            |
+| `build`  | The change. From here on the test files are protected: the agent cannot edit them | At most 25 files since the run began, none of them sensitive; every task done; lilcaddie runs the tests, and they pass                                                                    |
+| `review` | A separate session writes `review.md` from instructions lilcaddie issues          | Every criterion answered `met`; the verdict is `approve`; the review names the instructions issued for the work as it is                                                                  |
+| `check`  | The scanners and the integration tests are run                                    | Still at most 25 files since the run began, none sensitive; the scanners come back clean; the integration tests pass; for work with a user interface, its visual and accessibility checks |
+| `ship`   | The agent shows what was done, with a report                                      | A person's approval                                                                                                                                                                       |
 
 It writes three documents, the spec, the plan and the review, where `feature`
 writes more. A review that does not approve sends the work back to the
 `tests` phase, and from there to `build`.
 
 The `change-size` gate is the one `quick` has, with a limit of 25 files. It
-counts every file changed since the run began, and it refuses the same kinds
-of file as the table above. The run's own documents in `docs/tasks/` are not
+counts every file changed since the run began, in `build` and again in
+`check`, so a file changed after the review is counted too, and it refuses
+the same kinds of file as the table above. A merge of the base branch during
+the run is counted as in `quick`. The run's own documents in `docs/tasks/` are not
 counted. When the work outgrows `task`, the gate stops the run. lilcaddie does
 not move it to `feature`: you end the run and start `feature` or `bug`.
 Change the limit in `.lilcaddie/loops/task.json` (`maxFiles`). The gate's
@@ -3203,7 +3212,16 @@ lilcaddie ci --loop change --base origin/main --trust-base --status
 ```
 
 - **One name, `lilcaddie/gates`,** for every loop and every job, set on the
-  commit that is checked out when the job judges.
+  commit that is checked out when the job judges. Where several jobs judge
+  one commit by different loops, a `success` does not replace another
+  loop's `failure` or `error`: the job reads the status first, leaves it,
+  says so, and exits as its own verdict says. A loop's own earlier status
+  is replaced, and a status that did not pass replaces any. One name cannot
+  hold two loops' verdicts, so two gaps remain: two jobs that set it at the
+  same moment can both read it before either sets it, and a loop that
+  failed, replaced another loop's failure, and then passes on a rerun sets
+  `success`. Where a commit is judged by several loops, judge them as steps
+  of one job, one after another, and rerun the whole job.
 - **Three states.** `success` when every gate that was judged passed;
   `failure` when a gate failed; `error` when the change could not be judged:
   it alters what would judge it, or a gate could not be judged. A job that
@@ -3212,6 +3230,13 @@ lilcaddie ci --loop change --base origin/main --trust-base --status
   standard input. `gh` is on GitHub's hosted runners; elsewhere, install it.
   The job gives it a token in `GH_TOKEN` and needs the `statuses: write`
   permission.
+- **The token is not given to the gates.** The commands the gates run are the
+  change's own code, so `lilcaddie ci` keeps `GH_TOKEN`, `GITHUB_TOKEN`,
+  `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` from them, with or
+  without `--status`; only `gh` has the token, once the verdict is in. Set
+  `persist-credentials: false` on the checkout step, as below: otherwise
+  `actions/checkout` leaves the job's token in the repository's git settings,
+  where a gate's command can read it and set the status itself.
 - **If the status cannot be set, the job fails:** the verdict is printed, then
   what GitHub answered and what to do, and the exit code is `1` whatever the
   verdict was.
@@ -3232,6 +3257,7 @@ jobs:
         with:
           fetch-depth: 0 # the base branch must be there to compare with
           ref: ${{ github.event.pull_request.head.sha }} # the commit the pull request shows
+          persist-credentials: false # leave no token where a gate's command can read it
       # … install your toolchain and lilcaddie …
       - run: lilcaddie ci --loop change --base "origin/${{ github.base_ref }}" --trust-base --summary "$GITHUB_STEP_SUMMARY" --status
         env:
@@ -3249,7 +3275,17 @@ To make the status count, add `lilcaddie/gates` to the required status
 checks of a branch protection rule or a ruleset for the base branch. A
 required status that has not been reported blocks the merge, so a pull
 request whose head commit no job has judged cannot be merged under that
-rule. If you later drop `--status`, remove the rule too: that is the
+rule.
+
+A pull request that changes what would judge it (a loop, a custom gate, a
+report template, the policy or the approvers) is never judged: its status is
+`error`, "Not judged: it changes what judges … A person reviews it and merges
+it.", and under that rule it cannot be merged on the rule's own terms. That
+is meant. A person reads the files `lilcaddie ci` names and merges it past the
+rule, as someone the rule lets bypass it: a ruleset's bypass list, or an
+administrator where branch protection allows that. Give that bypass only to
+the people who own `.lilcaddie/`. Once the change is in the base branch, the
+pull requests after it are judged by it. If you later drop `--status`, remove the rule too: that is the
 repository owner's to do, and until it is done every pull request waits for
 a status nothing sets.
 
@@ -3260,7 +3296,7 @@ What this does not do:
   and the job fails. Do not move to `pull_request_target` to get a token
   that can write: that runs unreviewed code with it.
 - **A status once set cannot be removed.** A later job on the same commit
-  replaces it; nothing deletes it.
+  replaces it, as above; nothing deletes it.
 - **It says what the CI job judged,** the repository-only gates, and nothing
   of a run's record: evidence, approvals and waivers are not in it.
 
@@ -3283,10 +3319,18 @@ The comment holds, for one run:
   uncommitted changes. Each judging records both from now on; for a run
   judged before that, it says the judged commit is not known;
 - **whether the pull request has moved on**: if its head commit is not the
-  judged commit, the comment says the evidence is for an earlier commit and
-  names both;
-- **each gate judged, with its last result**: passed, failed, or could not
-  be judged, and what a gate that did not pass said;
+  judged commit but holds it in its history, the comment says the evidence
+  is for an earlier commit and names both. If its history does not hold the
+  judged commit, the run is not one of this pull request's, and nothing is
+  posted unless you named the run with `--run`; then the comment says the
+  evidence is not of this pull request. Where git in the checkout does not
+  have both commits, it says whether the pull request holds the judged
+  commit is not known;
+- **each gate judged, with its last result and where it was judged**:
+  passed, failed, or could not be judged, the commit that judging was of,
+  and what a gate that did not pass said. A gate of an earlier phase was
+  last judged at an earlier commit; where any gate was, the comment says
+  how many, since what changed after that commit was not judged by them;
 - **the waivers in force that those judgings used**: what each covers, its
   reason, who recorded it and who confirmed it, and a count of the waivers
   used that are not in force;
@@ -3332,8 +3376,13 @@ What posting needs:
   nothing; where `gh` is missing or not signed in, it says so and exits `1`.
 - **A person or a CI job to ask.** An agent's process is refused, for the
   comment and for the status, before `gh` is started.
-- **To be run outside the sandbox.** The sandbox holds no sign-in for
-  GitHub, by design; post from your own terminal.
+- **A record kept outside the sandbox.** The sandbox holds no sign-in for
+  GitHub, by design, and a project whose record is kept in the sandbox has
+  its commands run there, so `--post` is refused there before anything is
+  sent. Print the summary and post it with `gh` from your own terminal:
+  `lilcaddie pr evidence > evidence.md`, then
+  `gh pr comment --body-file evidence.md`. A comment posted that way is not
+  kept in the run's record.
 - **An open pull request for the branch that is checked out.** With none, or
   one that is closed or merged, nothing is posted and the exit code is `1`.
 
