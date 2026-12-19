@@ -288,8 +288,17 @@
       "id": "check",
       "title": "Check",
       "skill": "lilcaddie-task-check",
-      "instructions": "Run the security scanners the project has set and the integration tests: the gate runs both itself and requires them clean. If the work has a user interface (`has_ui` is true), take screenshots of each state a user sees into the screenshots/ folder of the run folder, and run the accessibility tool. Write no document. A failure sends the work back.",
+      "instructions": "Run the security scanners the project has set and the integration tests: the gate runs both itself and requires them clean. If the work has a user interface (`has_ui` is true), take screenshots of each state a user sees into the screenshots/ folder of the run folder, and run the accessibility tool. Write no document. The gate also counts again every file the run changed since it began. A failure sends the work back.",
       "gates": [
+        {
+          "type": "custom",
+          "name": "change-size",
+          "options": {
+            "maxFiles": 25,
+            "since": "run",
+            "ignore": ["docs/tasks/", ".lilcaddie/reports/"]
+          }
+        },
         {
           "type": "custom",
           "name": "security-scan",

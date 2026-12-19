@@ -211,6 +211,21 @@ describe('lilcaddie ci', () => {
     expect(fs.existsSync(marker)).toBe(false);
   });
 
+  it('gives the commands the gates run no GitHub token, though the job holds one', async () => {
+    // Arrange
+    writeProject(
+      'node -e "process.exit(process.env.GH_TOKEN || process.env.GITHUB_TOKEN ? 3 : 0)"'
+    );
+    vi.stubEnv('GH_TOKEN', 'token-for-gh-only');
+    vi.stubEnv('GITHUB_TOKEN', 'token-for-gh-only');
+
+    // Act
+    const result = await ci('--trust-base');
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+  });
+
   it('starts no record: a CI checkout is left without a store', async () => {
     writeProject(exitWith(0));
 
@@ -451,7 +466,7 @@ describe('the status of a CI judging', () => {
         base: 'main',
         changed: ['.lilcaddie/loops/change.json'],
       } as const,
-      'Not judged: the change alters what would judge "change".',
+      'Not judged: it changes what judges "change". A person reviews it and merges it.',
     ],
   ])('says in its description that %s', (_what, verdict, description) => {
     // Arrange: the verdict of this row.
@@ -516,6 +531,25 @@ describe('the status of a CI judging', () => {
     // Assert
     expect(status.description.length <= 140).toBe(true);
     expect(status.description.length > 0).toBe(true);
+  });
+
+  it('keeps in full, whatever the loop is called, that a person merges a change to what judges it', () => {
+    // Arrange
+    const verdict = {
+      outcome: 'definitions-changed',
+      loop: 'a-loop-with-a-long-name-'.repeat(20),
+      base: 'main',
+      changed: ['.lilcaddie/loops/change.json'],
+    } as const;
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.description.length <= 140).toBe(true);
+    expect(
+      status.description.endsWith('A person reviews it and merges it.')
+    ).toBe(true);
   });
 });
 
@@ -693,6 +727,76 @@ describe('lilcaddie ci --status', () => {
     );
     expect(result.out).toBe('');
     expect(github.calls).toEqual([]);
+  });
+
+  it('leaves another loop’s failed status in place when this loop passes, saying so, and exits 0', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    const github = fakeGitHub({
+      statuses: [
+        {
+          commit: head(),
+          context: 'lilcaddie/gates',
+          state: 'failure',
+          description: '1 gate(s) of "security" failed.',
+        },
+      ],
+    });
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(github.writes()).toEqual([]);
+    expect(result.err).toContain('stays failure');
+  });
+
+  it('replaces its own loop’s failed status when the loop now passes', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    const github = fakeGitHub({
+      statuses: [
+        {
+          commit: head(),
+          context: 'lilcaddie/gates',
+          state: 'failure',
+          description: '1 gate(s) of "change" failed.',
+        },
+      ],
+    });
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(github.statuses.map(status => status.state)).toEqual(['success']);
+  });
+
+  it('replaces another loop’s success with this loop’s failure', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    write('src/b.txt', 'FIXME later\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'change');
+    const github = fakeGitHub({
+      statuses: [
+        {
+          commit: head(),
+          context: 'lilcaddie/gates',
+          state: 'success',
+          description: 'Every repository-only gate of "security" passed.',
+        },
+      ],
+    });
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_NOT_YET);
+    expect(github.statuses.map(status => status.state)).toEqual(['failure']);
   });
 
   it('prints the verdict, then says what failed and exits 1 where GitHub refuses the status, though every gate passed (AC-20)', async () => {

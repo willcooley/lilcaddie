@@ -344,6 +344,7 @@ describe('a run’s evidence, its gates', () => {
         gate: 'scan',
         result: 'could not be judged',
         message: 'The scanner is not installed.',
+        judged: {head: null, dirty: null},
       },
     ]);
   });
@@ -380,6 +381,31 @@ describe('a run’s evidence, its gates', () => {
       'build/no-todo: passed',
       'review/signed-off: failed',
     ]);
+  });
+
+  it('names for each gate the commit it was last judged at, an earlier phase’s gates at an earlier commit', async () => {
+    // Arrange
+    const built = repository();
+    const engine = agent();
+    await inReview(engine);
+    write('src/after.ts', 'export const after = 1;\n');
+    const reviewed = commit('after the build');
+    await engine.checkGates();
+
+    // Act
+    const evidence = engine.runEvidence();
+
+    // Assert
+    expect(
+      evidence.gates
+        .map(gate => `${gate.gate}: ${gate.judged.head ?? 'not known'}`)
+        .sort()
+    ).toEqual([
+      `has-readme: ${built}`,
+      `no-todo: ${built}`,
+      `signed-off: ${reviewed}`,
+    ]);
+    expect(evidence.judged).toEqual({head: reviewed, dirty: false});
   });
 });
 

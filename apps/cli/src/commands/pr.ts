@@ -1,6 +1,11 @@
-import {runEvidenceSchema, type RunEvidence} from '@lilcaddie/core';
+import {
+  holdsCommit,
+  runEvidenceSchema,
+  type RunEvidence,
+} from '@lilcaddie/core';
 import {
   LilCaddieError,
+  inSandbox,
   isLilCaddieError,
   lf,
   parseId,
@@ -21,6 +26,11 @@ import {
 
 /** The longest summary written: under the 65,536 characters GitHub takes for a comment. */
 const MAX_SUMMARY_CHARS = 60_000;
+
+/** The pull request a summary is written for, and whether the commit the gates were last judged at is in its history; null where git could not say. */
+export interface PostedTo extends OpenPullRequest {
+  readonly holdsJudged: boolean | null;
+}
 
 type JudgedGate = RunEvidence['gates'][number];
 type WaiverUsed = RunEvidence['waivers'][number];
@@ -47,6 +57,16 @@ function leftOut(list: ListName, total: number, kept: number): string[] {
     : [];
 }
 
+/** As many characters of a commit's name as a reader needs to tell it from another. */
+const SHORT_COMMIT_CHARS = 12;
+
+/** Where a judging was made, for a cell of the gates' table. */
+function judgedAt(tree: JudgedGate['judged']): string {
+  if (tree.head === null) return 'not known';
+  const commit = span(tree.head.slice(0, SHORT_COMMIT_CHARS));
+  return tree.dirty === true ? `${commit}, with uncommitted changes` : commit;
+}
+
 /** Each function below gives the blocks of one part of the summary; a blank line goes between two blocks. */
 function gateBlocks(gates: readonly JudgedGate[], kept: number): string[] {
   const heading = '### Gates';
@@ -55,10 +75,11 @@ function gateBlocks(gates: readonly JudgedGate[], kept: number): string[] {
   }
   const shown = gates.slice(0, kept);
   const table = [
-    '| Gate | Phase | Last result |',
-    '| --- | --- | --- |',
+    '| Gate | Phase | Last result | Judged at |',
+    '| --- | --- | --- | --- |',
     ...shown.map(
-      gate => `| ${span(gate.gate)} | ${span(gate.phase)} | ${gate.result} |`
+      gate =>
+        `| ${span(gate.gate)} | ${span(gate.phase)} | ${gate.result} | ${judgedAt(gate.judged)} |`
     ),
   ].join('\n');
   return [
@@ -143,10 +164,30 @@ function phaseBlocks(
   ];
 }
 
+/** What is said of where the gates were last judged, against the head commit of the pull request. */
+function againstPullRequest(
+  judged: string | null,
+  pullRequest: PostedTo
+): string {
+  const head = span(pullRequest.headCommit);
+  if (judged === null) {
+    return `Whether this evidence is of the pull request’s head commit, ${head}, is therefore not known either.`;
+  }
+  const at = span(judged);
+  if (pullRequest.holdsJudged === true) {
+    return `**This evidence is for an earlier commit.** The gates were last judged at ${at}, and the head commit of the pull request is ${head}.`;
+  }
+  if (pullRequest.holdsJudged === false) {
+    return `**This evidence is not of this pull request.** The gates were last judged at ${at}, which is not in the history of the pull request’s head commit, ${head}.`;
+  }
+  return `The gates were last judged at ${at}, and the head commit of the pull request is ${head}. Whether ${at} is in the pull request’s history is not known: git here does not have both commits.`;
+}
+
 function commitBlocks(
-  judged: RunEvidence['judged'],
-  pullRequest: OpenPullRequest | null
+  evidence: RunEvidence,
+  pullRequest: PostedTo | null
 ): string[] {
+  const {judged, gates} = evidence;
   const blocks = [
     judged.head === null
       ? 'Judged commit: not known. The record holds no commit for the last judging of this run.'
@@ -157,15 +198,16 @@ function commitBlocks(
       'The working tree held uncommitted changes when it was judged, so the gates judged more than that commit holds.'
     );
   }
+  const elsewhere = gates.filter(gate => gate.judged.head !== judged.head);
+  if (judged.head !== null && elsewhere.length > 0) {
+    blocks.push(
+      `**Not every gate was last judged at that commit.** ${elsewhere.length} gate(s) were last judged at another commit, or at one the record does not name, as the table below shows: what changed after it was not judged by them.`
+    );
+  }
   if (pullRequest === null || pullRequest.headCommit === judged.head) {
     return blocks;
   }
-  return [
-    ...blocks,
-    judged.head === null
-      ? `Whether this evidence is of the pull request’s head commit, ${span(pullRequest.headCommit)}, is therefore not known either.`
-      : `**This evidence is for an earlier commit.** The gates were last judged at ${span(judged.head)}, and the head commit of the pull request is ${span(pullRequest.headCommit)}.`,
-  ];
+  return [...blocks, againstPullRequest(judged.head, pullRequest)];
 }
 
 const BETWEEN_BLOCKS = '\n\n';
@@ -186,7 +228,7 @@ interface Section {
 
 function sections(
   evidence: RunEvidence,
-  pullRequest: OpenPullRequest | null,
+  pullRequest: PostedTo | null,
   kept: Kept
 ): Section[] {
   const {run, ledger} = evidence;
@@ -198,7 +240,7 @@ function sections(
     section(null, [
       `${EVIDENCE_MARKER}\n## lilcaddie: gate evidence of run ${span(run.id)}`,
       `Loop ${span(run.loop)}; the run is ${run.status}, in phase ${span(run.phase)}. This is what the run’s record holds: lilcaddie judged the gates itself, and the names of people are as the record has them.`,
-      ...commitBlocks(evidence.judged, pullRequest),
+      ...commitBlocks(evidence, pullRequest),
     ]),
     section('gates', gateBlocks(evidence.gates, kept.gates)),
     section('waivers', waiverBlocks(evidence, kept.waivers)),
@@ -237,7 +279,7 @@ function withoutSecretValues(evidence: RunEvidence): RunEvidence {
  */
 export function evidenceSummary(
   evidence: RunEvidence,
-  pullRequest: OpenPullRequest | null
+  pullRequest: PostedTo | null
 ): string {
   const safe = withoutSecretValues(evidence);
   let kept: Kept = {
@@ -270,6 +312,9 @@ export function evidenceSummary(
 const NO_PULL_REQUEST =
   'No open pull request was found for this branch, so nothing was posted.';
 
+const IN_THE_SANDBOX =
+  'This project’s record is kept in the sandbox, which holds no sign-in for GitHub, so its evidence cannot be posted from here.';
+
 export const PR_COMMANDS: Readonly<Record<string, Command>> = {
   'pr evidence': {
     usage: 'lilcaddie pr evidence [--run <run-id>] [--post]',
@@ -283,6 +328,12 @@ export const PR_COMMANDS: Readonly<Record<string, Command>> = {
     json: true,
     run: ({io, args, engine}) => {
       const named = nonEmpty(args, 'run');
+      if (args.values['post'] === true && inSandbox()) {
+        throw new LilCaddieError(IN_THE_SANDBOX, {
+          code: 'E_INVALID_INPUT',
+          hint: 'Print the summary and post it with `gh` yourself: `lilcaddie pr evidence > evidence.md`, then `gh pr comment --body-file evidence.md`. A comment posted that way is not kept in the run’s record. Nothing was sent.',
+        });
+      }
       const evidence = engine.runEvidence(
         named === undefined ? undefined : parseId('run', named)
       );
@@ -308,7 +359,24 @@ export const PR_COMMANDS: Readonly<Record<string, Command>> = {
           hint: 'Open one for the branch that is checked out here (`gh pr create`), or run this in the checkout of the branch that has one. A closed or merged pull request is not posted to.',
         });
       }
-      const summary = evidenceSummary(evidence, pullRequest);
+      const judgedCommit = evidence.judged.head;
+      const postedTo: PostedTo = {
+        ...pullRequest,
+        holdsJudged:
+          judgedCommit === null
+            ? null
+            : holdsCommit(io.cwd, pullRequest.headCommit, judgedCommit),
+      };
+      if (postedTo.holdsJudged === false && named === undefined) {
+        throw new LilCaddieError(
+          `Run ${evidence.run.id} was last judged at commit ${judgedCommit ?? ''}, which is not in the history of pull request #${pullRequest.number}, so its evidence was not posted.`,
+          {
+            code: 'E_INVALID_INPUT',
+            hint: 'It is the run being worked on here, or the newest in the record, and not one of this branch’s. Name the run whose evidence belongs on this pull request: `lilcaddie pr evidence --run <run-id> --post`. Nothing was sent.',
+          }
+        );
+      }
+      const summary = evidenceSummary(evidence, postedTo);
       const posted = putComment(gh, pullRequest.number, summary);
       // Only once the comment is there: a send that failed leaves nothing in the record.
       try {

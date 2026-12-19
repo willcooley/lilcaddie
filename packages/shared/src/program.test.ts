@@ -3,7 +3,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, childEnv, inSandbox, setSandboxProbeForTests} from './env.js';
+import {
+  ENV,
+  GITHUB_TOKEN_ENV,
+  childEnv,
+  inSandbox,
+  setSandboxProbeForTests,
+  withGitHubTokensWithheld,
+} from './env.js';
 import {resolveProgram} from './program.js';
 
 const fileOf = (name: string): string =>
@@ -101,6 +108,40 @@ describe('childEnv', () => {
       expect(env[name], name).toBeUndefined();
     }
     expect(childEnv({[ENV.runner]: 'given'})[ENV.runner]).toBe('given');
+  });
+
+  it('keeps every GitHub token from a child while they are withheld, and passes them on again after', async () => {
+    // Arrange
+    for (const name of GITHUB_TOKEN_ENV) vi.stubEnv(name, `value-of-${name}`);
+
+    // Act
+    const during = await withGitHubTokensWithheld(() =>
+      Promise.resolve(childEnv())
+    );
+    const after = childEnv();
+
+    // Assert
+    for (const name of GITHUB_TOKEN_ENV) {
+      expect(during[name], name).toBeUndefined();
+      expect(after[name], name).toBe(`value-of-${name}`);
+    }
+    expect(Object.keys(during).map(name => name.toUpperCase())).not.toContain(
+      ENV.ghToken
+    );
+  });
+
+  it('passes the GitHub tokens on again when the work it withheld them for fails', async () => {
+    // Arrange
+    vi.stubEnv(ENV.ghToken, 'kept-for-gh');
+
+    // Act
+    const failing = withGitHubTokensWithheld(() =>
+      Promise.reject(new Error('judging failed'))
+    );
+
+    // Assert
+    await expect(failing).rejects.toThrow('judging failed');
+    expect(childEnv()[ENV.ghToken]).toBe('kept-for-gh');
   });
 
   it('tells a Windows shell not to look for programs in the working directory', () => {

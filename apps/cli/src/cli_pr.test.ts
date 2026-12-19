@@ -9,6 +9,7 @@ import {ENV, parseId} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  standInSandbox,
   writeFixture,
 } from '@lilcaddie/testing';
 
@@ -37,6 +38,9 @@ const FACE = '\u{1F600}';
 const HALF_A_CHARACTER =
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
+/** Where the run was last judged, and so where a gate judged in that judging was. */
+const AT_JUDGED_COMMIT = {head: JUDGED, dirty: false} as const;
+
 const EVIDENCE: RunEvidence = {
   run: {
     id: parseId('run', 'r_mf3k2a1b9c'),
@@ -51,18 +55,21 @@ const EVIDENCE: RunEvidence = {
       gate: 'no-todo',
       result: 'failed',
       message: 'Found the marker in src/a.ts, line 3.',
+      judged: AT_JUDGED_COMMIT,
     },
     {
       phase: 'build',
       gate: 'has-readme',
       result: 'passed',
       message: 'README.md exists.',
+      judged: AT_JUDGED_COMMIT,
     },
     {
       phase: 'check',
       gate: 'scan',
       result: 'could not be judged',
       message: 'The scanner is not installed.',
+      judged: AT_JUDGED_COMMIT,
     },
   ],
   waivers: [
@@ -84,11 +91,17 @@ const EVIDENCE: RunEvidence = {
   ledger: {seq: 42, hash: LEDGER_HEAD},
 };
 
-const AT_JUDGED = {number: 7, url: PULL_REQUEST_URL, headCommit: JUDGED};
+const AT_JUDGED = {
+  number: 7,
+  url: PULL_REQUEST_URL,
+  headCommit: JUDGED,
+  holdsJudged: true,
+};
 const MOVED_ON = {
   number: 7,
   url: PULL_REQUEST_URL,
   headCommit: PULL_REQUEST_HEAD,
+  holdsJudged: true,
 };
 
 /** The lines of a summary that hold every one of the parts. */
@@ -142,6 +155,7 @@ describe('the summary', () => {
           gate: 'command:npm test | `x`',
           result: 'failed',
           message: hostile,
+          judged: AT_JUDGED_COMMIT,
         },
       ],
     };
@@ -405,6 +419,65 @@ describe('the summary', () => {
     expect(summary.includes('null')).toBe(false);
   });
 
+  it('says the evidence is not of the pull request, and not that it is for an earlier commit, where its history does not hold the judged commit', () => {
+    // Arrange
+    const apart = {...MOVED_ON, holdsJudged: false};
+
+    // Act
+    const summary = evidenceSummary(EVIDENCE, apart);
+
+    // Assert
+    expect(says(summary, /not of this pull request/)).toBe(true);
+    expect(says(summary, /earlier commit/)).toBe(false);
+  });
+
+  it('says it is not known whether the pull request holds the judged commit, where git could not tell', () => {
+    // Arrange
+    const unknown = {...MOVED_ON, holdsJudged: null};
+
+    // Act
+    const summary = evidenceSummary(EVIDENCE, unknown);
+
+    // Assert
+    expect(
+      linesWith(summary, JUDGED, PULL_REQUEST_HEAD, 'not known')
+    ).toHaveLength(1);
+    expect(says(summary, /earlier commit/)).toBe(false);
+  });
+
+  it('gives each gate the commit it was last judged at, and says not every gate was judged at the judged commit', () => {
+    // Arrange
+    const earlier = 'd'.repeat(40);
+    const evidence: RunEvidence = {
+      ...EVIDENCE,
+      gates: EVIDENCE.gates.map(gate =>
+        gate.phase === 'build'
+          ? {...gate, judged: {head: earlier, dirty: true}}
+          : gate
+      ),
+    };
+
+    // Act
+    const summary = evidenceSummary(evidence, null);
+
+    // Assert
+    expect(
+      linesWith(summary, '`no-todo`', '`dddddddddddd`', 'uncommitted')
+    ).toHaveLength(1);
+    expect(linesWith(summary, '`scan`', '`aaaaaaaaaaaa`')).toHaveLength(1);
+    expect(linesWith(summary, 'Not every gate', '2 gate(s)')).toHaveLength(1);
+  });
+
+  it('does not say that, where every gate was last judged at the judged commit', () => {
+    // Arrange: the evidence above, every gate judged at the one commit.
+
+    // Act
+    const summary = evidenceSummary(EVIDENCE, null);
+
+    // Assert
+    expect(says(summary, /Not every gate/)).toBe(false);
+  });
+
   it('replaces a value with the shape of a secret by a marker, wherever it is (AC-18)', () => {
     // Arrange
     const token = ['ghp', 'A'.repeat(36)].join('_');
@@ -416,6 +489,7 @@ describe('the summary', () => {
           gate: 'tests',
           result: 'failed',
           message: `The request was sent with ${token} and refused.`,
+          judged: AT_JUDGED_COMMIT,
         },
       ],
       waivers: [
@@ -450,6 +524,7 @@ describe('the summary', () => {
           gate: 'tests',
           result: 'failed',
           message: 'x'.repeat(10_000),
+          judged: AT_JUDGED_COMMIT,
         },
       ],
     };
@@ -483,6 +558,7 @@ describe('the summary', () => {
         gate: `gate-number-${index}-of-a-very-long-list`,
         result: 'passed' as const,
         message: 'It passed.',
+        judged: AT_JUDGED_COMMIT,
       })),
     };
 
@@ -508,6 +584,7 @@ describe('the summary', () => {
         gate: `gate-number-${index}-of-a-very-long-list`,
         result: 'passed' as const,
         message: 'It passed.',
+        judged: AT_JUDGED_COMMIT,
       })),
       waivers: Array.from({length: 200}, (_, index) => ({
         id: `w_${index}`,
@@ -642,6 +719,7 @@ describe('the summary', () => {
             gate: 'no-todo',
             result: 'failed',
             message: `${before}${FACE.repeat(3_000)}`,
+            judged: AT_JUDGED_COMMIT,
           },
         ],
       };
@@ -665,6 +743,7 @@ describe('the summary', () => {
         gate: `gate-number-${index}`,
         result: 'failed' as const,
         message: `x${FACE.repeat(3_000)}`,
+        judged: AT_JUDGED_COMMIT,
       })),
     };
 
@@ -942,7 +1021,9 @@ describe('lilcaddie pr evidence', () => {
   it('says the evidence is for an earlier commit where the pull request has moved on (AC-15)', async () => {
     // Arrange
     const head = await reviewedRun();
-    const github = fakeGitHub({head: PULL_REQUEST_HEAD});
+    git('commit', '-q', '--allow-empty', '-m', 'later');
+    const later = git('rev-parse', 'HEAD');
+    const github = fakeGitHub({head: later});
 
     // Act
     await withGh(github, 'pr', 'evidence', '--post');
@@ -951,11 +1032,88 @@ describe('lilcaddie pr evidence', () => {
     const body = github.comments[0]?.body ?? '';
     expect(says(body, /earlier commit/)).toBe(true);
     expect(body).toContain(head);
-    expect(body).toContain(PULL_REQUEST_HEAD);
+    expect(body).toContain(later);
     expect(posted()[0]?.payload).toMatchObject({
       judgedCommit: head,
-      headCommit: PULL_REQUEST_HEAD,
+      headCommit: later,
     });
+  });
+
+  it('posts nothing for a run judged at a commit the pull request does not hold, where no run was named', async () => {
+    // Arrange
+    const judged = await reviewedRun();
+    git('checkout', '-q', '--orphan', 'elsewhere');
+    git('commit', '-q', '--allow-empty', '-m', 'unrelated');
+    const unrelated = git('rev-parse', 'HEAD');
+    const github = fakeGitHub({head: unrelated});
+
+    // Act
+    const result = await withGh(github, 'pr', 'evidence', '--post');
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain(judged);
+    expect(result.err).toContain('--run <run-id>');
+    expect(github.writes()).toEqual([]);
+    expect(posted()).toEqual([]);
+  });
+
+  it('posts a run named for it, saying its commit is not in the pull request’s history', async () => {
+    // Arrange
+    await reviewedRun();
+    const run = standing().id;
+    git('checkout', '-q', '--orphan', 'elsewhere');
+    git('commit', '-q', '--allow-empty', '-m', 'unrelated');
+    const github = fakeGitHub({head: git('rev-parse', 'HEAD')});
+
+    // Act
+    const result = await withGh(
+      github,
+      'pr',
+      'evidence',
+      '--run',
+      run,
+      '--post'
+    );
+
+    // Assert
+    const body = github.comments[0]?.body ?? '';
+    expect(result.code).toBe(EXIT_OK);
+    expect(says(body, /not of this pull request/)).toBe(true);
+    expect(says(body, /earlier commit/)).toBe(false);
+  });
+
+  it('says it is not known whether the pull request holds the judged commit, where git here lacks the head commit', async () => {
+    // Arrange
+    await reviewedRun();
+    const github = fakeGitHub({head: PULL_REQUEST_HEAD});
+
+    // Act
+    const result = await withGh(github, 'pr', 'evidence', '--post');
+
+    // Assert
+    const body = github.comments[0]?.body ?? '';
+    expect(result.code).toBe(EXIT_OK);
+    expect(linesWith(body, PULL_REQUEST_HEAD, 'not known')).toHaveLength(1);
+    expect(says(body, /earlier commit/)).toBe(false);
+  });
+
+  it('refuses to post from inside the sandbox, saying how to post the printed summary, and sends nothing', async () => {
+    // Arrange
+    await reviewedRun();
+    const github = fakeGitHub();
+    standInSandbox();
+    vi.stubEnv(ENV.sandboxHuman, '1');
+
+    // Act
+    const result = await withGh(github, 'pr', 'evidence', '--post');
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain('sandbox');
+    expect(result.err).toContain('gh pr comment --body-file');
+    expect(github.calls).toEqual([]);
+    expect(posted()).toEqual([]);
   });
 
   it('warns how many further comments of its own the pull request carries, and replaces the oldest (AC-10)', async () => {
