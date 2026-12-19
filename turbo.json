@@ -29,7 +29,9 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/site/**",
         "$TURBO_ROOT$/mise.toml",
-        "$TURBO_ROOT$/package.json"
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/docs/GUIDE.md"
       ],
       "outputs": []
     },

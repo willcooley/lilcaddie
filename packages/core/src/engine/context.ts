@@ -37,6 +37,7 @@ import {
   appendEvent,
   latestEventWhere,
   parsePayload,
+  queryEvents,
   type EventKind,
   type EventPayload,
   type LedgerEvent,
@@ -151,6 +152,10 @@ const worktreeStateSchema = z.object({
 
 export const phaseEntryPayloadSchema = z.object({
   snapshots: z.record(z.string(), z.record(z.string(), z.string())),
+  tree: worktreeStateSchema.nullable().optional(),
+});
+
+const runStartPayloadSchema = z.object({
   tree: worktreeStateSchema.nullable().optional(),
 });
 
@@ -744,6 +749,21 @@ export function phaseEntry(
     snapshots: parsed.success ? parsed.data.snapshots : {},
     tree: parsed.success ? (parsed.data.tree ?? null) : null,
   };
+}
+
+/** How the working tree stood when the run began; null when that was not recorded. */
+export function runEntryTree(
+  ctx: EngineContext,
+  runId: RunId
+): WorktreeState | null {
+  const [started] = queryEvents(ctx.store.db, {
+    runId,
+    kind: 'run.started',
+    limit: 1,
+  }).events;
+  if (started === undefined) return null;
+  const parsed = runStartPayloadSchema.safeParse(started.payload);
+  return parsed.success ? (parsed.data.tree ?? null) : null;
 }
 
 export function lastResults(

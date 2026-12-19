@@ -1,0 +1,384 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "task",
+  "description": "A change of middling size, from its spec to shipping approval, with three documents in docs/tasks/<slug>/: the spec, the plan and the review. For work of at most 25 files that touches no dependency, migration, deployment or secret file; a gate measures that over the whole run, and anything larger goes to the feature or bug flow.",
+  "budget": {
+    "maxIterations": 150
+  },
+  "phases": [
+    {
+      "id": "spec",
+      "title": "Specification",
+      "skill": "lilcaddie-task-spec",
+      "instructions": "Choose a slug and set it as the `slug` output first: every document of this run lives in docs/tasks/<slug>/. Write spec.md there: what must be true when this is done, as numbered acceptance criteria (AC-1, AC-2, ...) in WHEN ... THE SYSTEM SHALL ... form. Say what, never how. Set `has_ui` to whether a person will see a change on screen.",
+      "outputs": {
+        "slug": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Short name for the change, e.g. csv-export. It names the change's folder."
+        },
+        "has_ui": {
+          "type": "boolean",
+          "description": "True if the change alters something a person sees."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "tasks",
+            "doc": "spec",
+            "sections": [
+              "Summary",
+              "Acceptance criteria",
+              "Non-goals",
+              "Open questions"
+            ],
+            "ids": "AC",
+            "forbid": ["NEEDS CLARIFICATION"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan",
+      "title": "Plan",
+      "skill": "lilcaddie-task-plan",
+      "instructions": "Read the code the change touches, and write what you find against the spec. Then break the work into atomic tasks, each a checkbox line `- [ ] T-1 [AC-1] ...`, grouped into work units `### U-1 <name>` that each own their files. No file may belong to two units, so that units can be built by separate workers without overlapping. Every acceptance criterion must be covered by a task.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "tasks",
+            "doc": "plan",
+            "sections": ["Review of inputs", "Approach", "Work units"],
+            "ids": "T"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "tasks"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "options": {
+            "area": "tasks",
+            "from": "spec",
+            "ids": "AC",
+            "in": ["plan"]
+          },
+          "id": "trace:AC:spec>plan"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "Write the tests",
+      "skill": "lilcaddie-task-tests",
+      "instructions": "Write the tests before the code: Arrange, Act, Assert, and mostly unit tests, fewer integration tests, fewest end to end. Write no document. Then run them: they must FAIL, because the change is not made yet. The gate runs the test command itself.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "tasks",
+            "command": "__TEST_COMMAND__",
+            "expect": "fail",
+            "report": "__TEST_REPORT__",
+            "proof": "record-red",
+            "unlessSet": ["review_verdict", "summary"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Build",
+      "skill": "lilcaddie-task-build",
+      "instructions": "Build the change one work unit at a time, in the order plan.md gives. Where your harness has subagents, give each unit to its own subagent, restricted to that unit's files; units that do not depend on each other may run at the same time. Tick each task in plan.md only after you have checked its work. Do not edit the tests: they are protected in this phase. Set `summary` to one sentence saying what was done. Keep the whole run to at most 25 files, and to no dependency, migration, deployment or secret file: the gate measures this from git, counting every file changed since the run began, and runs the tests itself.",
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/tasks/*/proof/**"
+      ],
+      "outputs": {
+        "summary": {
+          "description": "One sentence: what was done."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "change-size",
+          "options": {
+            "maxFiles": 25,
+            "since": "run",
+            "ignore": ["docs/tasks/", ".lilcaddie/reports/"]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "units-isolated",
+          "options": {
+            "area": "tasks"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tasks-done",
+          "options": {
+            "area": "tasks"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "tasks",
+            "command": "__TEST_COMMAND__",
+            "expect": "pass",
+            "report": "__TEST_REPORT__",
+            "proof": "require-green"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "ids-traced",
+          "id": "trace:R:review>plan",
+          "options": {
+            "area": "tasks",
+            "from": "review",
+            "ids": "R",
+            "in": ["plan"],
+            "allowNone": true,
+            "optionalSource": true,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 3,
+        "then": {
+          "goto": "tests"
+        }
+      }
+    },
+    {
+      "id": "review",
+      "title": "Code review",
+      "skill": "lilcaddie-task-review",
+      "instructions": "Have the change reviewed by a session that did not write it: ask lilcaddie for the reviewer’s instructions (instructions_issue) and give them, unchanged, to a fresh session. It writes review.md in two stages, naming the instructions’ fingerprint: first every criterion of spec.md, met or not met, under \"Spec compliance\"; then, only if every one is met, code quality, with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when every criterion is met and no Critical or Important finding is open; `changes` sends the work back to the `tests` phase, and from there to `build`.",
+      "outputs": {
+        "review_verdict": {
+          "enum": ["approve", "changes"],
+          "description": "approve, or changes to send the work back."
+        }
+      },
+      "gates": [
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "options": {
+            "area": "tasks",
+            "doc": "review",
+            "sections": [
+              "Scope",
+              "Spec compliance",
+              "Code quality",
+              "Findings",
+              "Verdict"
+            ]
+          }
+        },
+        {
+          "type": "custom",
+          "name": "spec-compliance",
+          "options": {
+            "area": "tasks",
+            "from": "spec",
+            "ids": "AC",
+            "section": "Spec compliance",
+            "quality": "Code quality",
+            "skipped": "Not reviewed",
+            "max": 200
+          }
+        },
+        {
+          "type": "custom",
+          "name": "output-equals",
+          "options": {
+            "key": "review_verdict",
+            "equals": "approve"
+          }
+        },
+        {
+          "type": "instructed"
+        },
+        {
+          "type": "custom",
+          "name": "doc-complete",
+          "id": "findings-numbered",
+          "options": {
+            "area": "tasks",
+            "doc": "review",
+            "sections": [],
+            "ids": "R",
+            "minIds": 1,
+            "onlyIf": {
+              "key": "review_verdict",
+              "equals": "changes"
+            }
+          }
+        },
+        {
+          "type": "custom",
+          "name": "findings-answered",
+          "options": {
+            "area": "tasks",
+            "doc": "review"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "citations-resolve",
+          "options": {
+            "area": "tasks",
+            "doc": "review"
+          }
+        },
+        {
+          "type": "evidence",
+          "kind": "review",
+          "needsMethod": true
+        }
+      ],
+      "onFail": {
+        "retry": 1,
+        "then": {
+          "goto": "tests"
+        }
+      },
+      "reviewer": {
+        "template": "task-review-instructions",
+        "spec": "docs/tasks/{{outputs.slug}}/spec.md",
+        "document": "docs/tasks/{{outputs.slug}}/review.md",
+        "exclude": ["docs/tasks/{{outputs.slug}}"]
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/tasks/*/proof/**"
+      ]
+    },
+    {
+      "id": "check",
+      "title": "Check",
+      "skill": "lilcaddie-task-check",
+      "instructions": "Run the security scanners the project has set and the integration tests: the gate runs both itself and requires them clean. If the work has a user interface (`has_ui` is true), take screenshots of each state a user sees into the screenshots/ folder of the run folder, and run the accessibility tool. Write no document. A failure sends the work back.",
+      "gates": [
+        {
+          "type": "custom",
+          "name": "security-scan",
+          "options": {
+            "area": "tasks",
+            "tools": [
+              {
+                "name": "semgrep",
+                "command": "__SAST_COMMAND__"
+              },
+              {
+                "name": "trivy",
+                "command": "__SCA_COMMAND__"
+              },
+              {
+                "name": "gitleaks",
+                "command": "__SECRETS_COMMAND__"
+              }
+            ],
+            "mode": "clean"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "tests-run",
+          "options": {
+            "area": "tasks",
+            "command": "__INTEGRATION_COMMAND__",
+            "expect": "pass",
+            "report": "__INTEGRATION_REPORT__"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "visual-check",
+          "options": {
+            "area": "tasks",
+            "min": 1,
+            "command": "__VISUAL_COMMAND__",
+            "report": "__VISUAL_REPORT__"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "accessibility-check",
+          "options": {
+            "area": "tasks",
+            "command": "__ACCESSIBILITY_COMMAND__"
+          }
+        }
+      ],
+      "onFail": {
+        "retry": 2,
+        "then": {
+          "goto": "build"
+        }
+      },
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/tasks/*/proof/**"
+      ]
+    },
+    {
+      "id": "ship",
+      "title": "Shipping approval",
+      "skill": "lilcaddie-task-ship",
+      "instructions": "The work is finished, reviewed and checked. Summarize it for the person who will approve it, pointing at report.md, then end your turn. Only a human approves shipping.",
+      "artifacts": ["task-report"],
+      "gates": [
+        {
+          "type": "artifact",
+          "name": "task-report"
+        },
+        {
+          "type": "approval"
+        }
+      ],
+      "protect": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "test/**",
+        "tests/**",
+        "**/__tests__/**",
+        "docs/tasks/*/proof/**"
+      ]
+    }
+  ]
+}

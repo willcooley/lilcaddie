@@ -57,6 +57,7 @@ import {
   phaseEntry,
   positionOf,
   resolveRun,
+  runEntryTree,
   type AdvanceResult,
   type EngineContext,
   type HeldAdvance,
@@ -621,6 +622,11 @@ export function gateContext(
   const root = ctx.root;
   const entry = phaseEntry(ctx, run.id, phase.id);
   let fingerprint: {value: string | null} | undefined;
+  const changedFrom = (tree: WorktreeState | null): string[] | null => {
+    if (tree === null) return null;
+    const changed = changedSince(root, tree);
+    return changed === null ? null : withoutWritten(ctx, changed);
+  };
   return {
     root,
     phase,
@@ -675,11 +681,8 @@ export function gateContext(
       fingerprint ??= {value: freshnessFingerprint(ctx)};
       return fingerprint.value;
     },
-    changes: () => {
-      if (entry.tree === null) return null;
-      const changed = changedSince(root, entry.tree);
-      return changed === null ? null : withoutWritten(ctx, changed);
-    },
+    changes: () => changedFrom(entry.tree),
+    runChanges: () => changedFrom(runEntryTree(ctx, run.id)),
     memories: prefix => keyedMemories(db, prefix, run.id),
     instructions: () => issuedThisVisit(ctx, run, phase),
     earlierFindings: () => earlierFindings(db, run.id, phase.id),

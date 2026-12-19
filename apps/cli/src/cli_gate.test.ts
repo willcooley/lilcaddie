@@ -31,6 +31,13 @@ const HAS_FILE = `export default async (context, gate) => {
 };
 `;
 
+/** Says, as its message, what `context.runChanges()` gave it. */
+const RUN_CHANGES = `export default context => ({
+  pass: true,
+  message: JSON.stringify(context.runChanges()),
+});
+`;
+
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-gate-'));
   clearLilCaddieEnv();
@@ -175,6 +182,58 @@ describe('gate test', () => {
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/Nothing was run\. Nobody has yet agreed/);
     expect(fs.existsSync(marker)).toBe(false);
+  });
+});
+
+describe('gate test, and what a case says the run changed', () => {
+  /** Tries the one case of a gate that reports what `runChanges()` gave it. */
+  const tried = async (stated: unknown): Promise<unknown> => {
+    writeFixture(root, '.lilcaddie/gates/run-changes.mjs', RUN_CHANGES);
+    writeFixture(root, '.lilcaddie/gate-tests/run-changes/only.json', stated);
+    const result = await lilcaddie('gate', 'test', 'run-changes', '--json');
+    return JSON.parse(result.out) as unknown;
+  };
+
+  it('gives the gate the files a case states as `runChanges`, not its `changes`', async () => {
+    // Arrange
+    const stated = {
+      changes: ['src/a.js'],
+      runChanges: ['src/a.js', 'src/b.js'],
+    };
+
+    // Act
+    const report = await tried(stated);
+
+    // Assert
+    expect(report).toMatchObject({
+      cases: [{name: 'only', result: {message: '["src/a.js","src/b.js"]'}}],
+    });
+  });
+
+  it('gives the gate a case’s `changes` as what the run changed, where it states no `runChanges`', async () => {
+    // Arrange
+    const stated = {changes: ['src/a.js', 'src/c.js']};
+
+    // Act
+    const report = await tried(stated);
+
+    // Assert
+    expect(report).toMatchObject({
+      cases: [{name: 'only', result: {message: '["src/a.js","src/c.js"]'}}],
+    });
+  });
+
+  it('gives the gate null where a case states `runChanges` as null, whatever its `changes`', async () => {
+    // Arrange
+    const stated = {changes: ['src/a.js'], runChanges: null};
+
+    // Act
+    const report = await tried(stated);
+
+    // Assert
+    expect(report).toMatchObject({
+      cases: [{name: 'only', result: {message: 'null'}}],
+    });
   });
 });
 
