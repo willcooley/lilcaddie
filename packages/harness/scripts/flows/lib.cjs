@@ -434,11 +434,14 @@ function returnStep(route, index, phase, F, phases) {
   const planOnTheWay = phases
     .slice(route.testsAt, route.buildAt)
     .some(found => found.id === 'plan');
+  const listed = (phase.loop.gates ?? []).some(g => g.name === 'doc-complete')
+    ? ", and list it in this phase's document"
+    : '';
   if (index === route.buildAt) {
     return `${opening} Read ${findings}. Do every unticked task in §plan.md§ that names an §R-§ id, inside the unit that owns each file, and tick it only when it is done. A gate checks that §plan.md§ names every §R-§ id in §review.md§. Tests are still protected here: a missing or wrong test was dealt with in an earlier phase of this return visit. Then carry on with the steps below.`;
   }
   if (index === route.testsAt) {
-    return `${opening} Do ONLY this step and skip the rest. Read ${findings}. For each one that says a test is missing, weak or wrong: add or correct that test, and list it in this phase's document. On a return visit a test you add may already pass, because the code exists; that is expected, the rule against tests that pass now does not apply, and neither does the gate that needs failing tests. You still MUST NOT weaken, skip, rename or delete an existing test. If no finding concerns the tests, change no test.${planOnTheWay ? '' : ` ${answer}`} ${finish}`;
+    return `${opening} Do ONLY this step and skip the rest. Read ${findings}. For each one that says a test is missing, weak or wrong: add or correct that test${listed}. On a return visit a test you add may already pass, because the code exists; that is expected, the rule against tests that pass now does not apply, and neither does the gate that needs failing tests. You still MUST NOT weaken, skip, rename or delete an existing test. If no finding concerns the tests, change no test.${planOnTheWay ? '' : ` ${answer}`} ${finish}`;
   }
   if (phase.id === 'plan') {
     return `${opening} Do ONLY this step and skip the rest. Read ${findings}. ${answer} ${finish}`;
@@ -736,14 +739,19 @@ function emit(cfg) {
     ) + '\n'
   );
   out(cfg.flow, `artifacts/${cfg.flow}-report.md`, cfg.report);
-  for (const [name, description, body] of cfg.reviewerTemplates ?? []) {
+  for (const [name, description, body, file] of cfg.reviewerTemplates ?? []) {
+    if (file === undefined) {
+      throw new Error(
+        `${cfg.flow}: the reviewer template ${name} names no file for its instructions`
+      );
+    }
     out(
       cfg.flow,
       `artifacts/${name}.json`,
       JSON.stringify(
         {
           $schema: '../schema/artifact.schema.json',
-          output: instructionsOutput(name.slice(cfg.flow.length + 1)),
+          output: instructionsOutput(file),
           template: `${name}.md`,
           description,
         },
@@ -1079,12 +1087,8 @@ const ISSUE_STOP =
 const NAMES_FINGERPRINT = document =>
   `§${document}§ names the fingerprint of the instructions issued in this visit, the instructions' file is unedited, and the specification and the change are as they were when the instructions were issued.`;
 
-const FEATURE_REVIEWER = document => ({
-  template: `feature-${document}-instructions`,
-  spec: 'docs/features/{{outputs.slug}}/spec.md',
-  document: `docs/features/{{outputs.slug}}/${document}.md`,
-  exclude: ['docs/features/{{outputs.slug}}'],
-});
+const HAND_OVER_INSTRUCTIONS =
+  'Have the change reviewed by a session that did not write it: ask lilcaddie for the reviewer’s instructions (instructions_issue) and give them, unchanged, to a fresh session. It writes review.md in two stages, naming the instructions’ fingerprint: first every criterion of spec.md, met or not met, under "Spec compliance"; then, only if every one is met, code quality, with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when every criterion is met and no Critical or Important finding is open; `changes` sends the work back.';
 
 const REVIEW_HANDED_OVER = {
   purpose:
@@ -1153,29 +1157,69 @@ const AUDIT_HANDED_OVER = {
   handoff: AUDIT_AS_BUILT.handoff,
 };
 
-/** A phase whose work a session that did not build it judges, from issued instructions. */
-function handedOver(loop, document) {
+/** A phase of `flow` whose work a session that did not build it judges, from issued instructions; its documents are in docs/`area`. */
+function handedOver(loop, flow, area, document) {
+  const folder = `docs/${area}/{{outputs.slug}}`;
   return {
     ...loop,
-    reviewer: FEATURE_REVIEWER(document),
+    reviewer: {
+      template: `${flow}-${document}-instructions`,
+      spec: `${folder}/spec.md`,
+      document: `${folder}/${document}.md`,
+      exclude: [folder],
+    },
     gates: [...loop.gates, {type: 'instructed'}],
+  };
+}
+
+/**
+ * The code review of `flow`, made by a session that did not write the change:
+ * the phase's loop, what its skill says in place of the builder's own review,
+ * and the template the reviewer's instructions are rendered from, which are
+ * written for each run to a file named `file`. A failed review goes back
+ * through the phase where the tests are written to the phase `back`, which
+ * fixes what it found; `replacements` put the flow's own words where the
+ * feature flow's are.
+ */
+function handedOverReview(g, {flow, area, back, file, replacements = []}) {
+  const words = [[FEATURE_F, `docs/${area}/<slug>`], ...replacements];
+  return {
+    loop: handedOver(
+      {
+        ...reviewLoop(g, back, {from: 'spec', ids: 'AC'}),
+        instructions: HAND_OVER_INSTRUCTIONS,
+      },
+      flow,
+      area,
+      'review'
+    ),
+    over: adapt(REVIEW_HANDED_OVER, words),
+    template: [
+      `${flow}-review-instructions`,
+      `What the reviewer of a ${flow} run is given: the specification and the change, and nothing of how the work was built.`,
+      adapt(REVIEW_INSTRUCTIONS, words),
+      file,
+    ],
   };
 }
 
 {
   const g = gatesFor('features');
+  const review = handedOverReview(g, {
+    flow: 'feature',
+    area: 'features',
+    back: 'implement',
+    file: 'review-instructions',
+  });
   emit({
     flow: 'feature',
     reviewerTemplates: [
-      [
-        'feature-review-instructions',
-        'What the reviewer of a feature run is given: the specification and the change, and nothing of how the work was built.',
-        REVIEW_INSTRUCTIONS,
-      ],
+      review.template,
       [
         'feature-audit-instructions',
         'What the auditor of a feature run is given: the specification and the change, and nothing of how the work was built.',
         AUDIT_INSTRUCTIONS,
+        'audit-instructions',
       ],
     ],
     area: 'features',
@@ -1403,17 +1447,10 @@ Rules:
       {id: 'run-tests', loop: runTestsLoop(g, 'implement')},
       {
         id: 'review',
-        over: REVIEW_HANDED_OVER,
+        over: review.over,
         description:
           'Use when a lilcaddie feature run is in its code review phase: having a session that did not write the change review it from the instructions lilcaddie writes, which hold only the specification and the change.',
-        loop: handedOver(
-          {
-            ...reviewLoop(g, 'implement', {from: 'spec', ids: 'AC'}),
-            instructions:
-              'Have the change reviewed by a session that did not write it: ask lilcaddie for the reviewer’s instructions (instructions_issue) and give them, unchanged, to a fresh session. It writes review.md in two stages, naming the instructions’ fingerprint: first every criterion of spec.md, met or not met, under "Spec compliance"; then, only if every one is met, code quality, with findings marked Critical, Important or Minor. Set `review_verdict` to `approve` only when every criterion is met and no Critical or Important finding is open; `changes` sends the work back.',
-          },
-          'review'
-        ),
+        loop: review.loop,
       },
       {id: 'security', loop: securityLoop(g, 'implement')},
       {id: 'accessibility', loop: accessibilityLoop(g, 'implement')},
@@ -1441,6 +1478,8 @@ Rules:
               'Have the finished work audited by a session that did not build it: ask lilcaddie for the auditor’s instructions (instructions_issue) and give them, unchanged, to a fresh session. It checks each acceptance criterion against the change and writes audit.md, naming the instructions’ fingerprint. Set `audit_verdict` to `pass` only if every criterion is met with evidence.'
             )
           ),
+          'feature',
+          'features',
           'audit'
         ),
       },
@@ -1634,6 +1673,9 @@ module.exports = {
   adapt,
   startCommand,
   shipLoop,
+  handedOverReview,
+  stepStarting,
+  replacedIn,
   researchLoop,
   impactLoop,
   buildLoop,

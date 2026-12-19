@@ -16,7 +16,7 @@ const MAX_FILES = 10;
 const SIZE = {
   type: 'custom',
   name: 'change-size',
-  options: {maxFiles: MAX_FILES, ignore: [`docs/${AREA}/`]},
+  options: {maxFiles: MAX_FILES, since: 'run', ignore: [`docs/${AREA}/`]},
 };
 const SLOP = {
   type: 'custom',
@@ -92,7 +92,7 @@ const PHASES = [
     id: 'build',
     description: `${use('build phase')}: making a small change and the tests that prove each of its acceptance criteria, within the size a quick change is allowed.`,
     loop: {
-      instructions: `Make the change described in docs/${AREA}/<slug>/change.md, and a test for each acceptance criterion. Keep it small: at most ${MAX_FILES} files, and no dependency, migration, deployment or secret file. The gate measures this from git, and runs the tests itself.`,
+      instructions: `Make the change described in docs/${AREA}/<slug>/change.md, and a test for each acceptance criterion. Keep it small: at most ${MAX_FILES} files in the whole run, and no dependency, migration, deployment or secret file. The gate measures this from git, counting every file changed since the run began, and runs the tests itself.`,
       allow: ANY_FILE,
       gates: [SIZE, g.tests('__TEST_COMMAND__', 'pass')],
       onFail: {retry: 3, then: 'escalate'},
@@ -100,7 +100,7 @@ const PHASES = [
     spec: {
       title: 'Build',
       purpose:
-        'Make the change, with a test for each acceptance criterion. lilcaddie measures what you changed and runs the tests itself: neither rests on what you say.',
+        'Make the change, with a test for each acceptance criterion. lilcaddie measures what the run changed and runs the tests itself: neither rests on what you say.',
       read: [`Read §${F}/change.md§.`],
       write: `The source and test files the change needs: at most ${MAX_FILES} files in all.`,
       steps: [
@@ -122,7 +122,7 @@ const PHASES = [
         'A test you did not write fails and you cannot tell why.',
       ],
       done: [
-        `The phase changed at most ${MAX_FILES} files, none of them a dependency, migration, deployment, secret or §.lilcaddie/§ file.`,
+        `The run changed at most ${MAX_FILES} files since it began, none of them a dependency, migration, deployment, secret or §.lilcaddie/§ file.`,
         'The test command passes, run by lilcaddie.',
       ],
       handoff:
@@ -134,7 +134,7 @@ const PHASES = [
     description: `${use('check phase')}: running the security scanners over a small change and reading its diff once more before a person is asked to approve it.`,
     loop: {
       instructions:
-        'Read the whole diff of this change once more, as someone who did not write it. The gate runs the security scanners the project has set and requires them clean. Record one evidence record of kind "checked" saying what you read and what you looked for.',
+        'Read the whole diff of this change once more, as someone who did not write it. The gate runs the security scanners the project has set and requires them clean, and counts again every file the run changed since it began. Record one evidence record of kind "checked" saying what you read and what you looked for.',
       allow: ANY_FILE,
       gates: [
         g.security({tools: TOOLS, mode: 'clean'}),
@@ -177,7 +177,7 @@ const PHASES = [
       done: [
         'Each scanner the project has set ran and found nothing.',
         'One evidence record of kind §checked§ was made in this phase.',
-        'The tests still pass and the change is still within its size.',
+        `The tests still pass, and the run still changed at most ${MAX_FILES} files since it began, a fix made in this phase included.`,
       ],
       handoff: 'The last phase waits for a person to approve the change.',
     },
