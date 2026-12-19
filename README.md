@@ -164,18 +164,18 @@ An agent does the same through MCP tools: `loop_status`, do the phase,
 
 ## Everyday commands
 
-| Command                                    | Does                                                      |
-| ------------------------------------------ | --------------------------------------------------------- |
-| `lilcaddie status`                         | Where the run stands and what to do now                   |
-| `lilcaddie start [<loop>] --goal "<text>"` | Starts a run of a loop; with no loop named, `quick`       |
-| `lilcaddie advance`                        | Runs the phase's gates; moves on, or says what is missing |
-| `lilcaddie evidence add <kind> "<text>"`   | Records something observed                                |
-| `lilcaddie approve` / `lilcaddie reject`   | A person's decision on a phase that waits for one         |
-| `lilcaddie view`                           | Opens the read-only dashboard on `127.0.0.1`              |
-| `lilcaddie brief`                          | What needs you, what is running, what ended               |
-| `lilcaddie usage`                          | Tokens by run and by phase                                |
-| `lilcaddie ask "<question>"`               | Searches the guide. A search, not a model                 |
-| `lilcaddie doctor`                         | Checks the installation and the project                   |
+| Command                                    | Does                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| `lilcaddie status`                         | Where the run stands and what to do now                                  |
+| `lilcaddie start [<loop>] --goal "<text>"` | Starts a run of a loop; with no loop named, `quick`                      |
+| `lilcaddie advance`                        | Runs the phase's gates; moves on, or says what is missing                |
+| `lilcaddie evidence add <kind> "<text>"`   | Records something observed                                               |
+| `lilcaddie approve` / `lilcaddie reject`   | A person's decision on a phase that waits for one                        |
+| `lilcaddie view`                           | Opens the dashboard on `127.0.0.1`; `--read-only` leaves its buttons off |
+| `lilcaddie brief`                          | What needs you, what is running, what ended                              |
+| `lilcaddie usage`                          | Tokens by run and by phase                                               |
+| `lilcaddie ask "<question>"`               | Searches the guide. A search, not a model                                |
+| `lilcaddie doctor`                         | Checks the installation and the project                                  |
 
 Read commands take `--json`. Every command is in the
 [command reference](docs/GUIDE.md#command-reference).
@@ -209,7 +209,7 @@ call or hook opens the project, does one thing and closes it.
 | Your own loops   | Phases, gates, outputs, policy and budgets in a JSON file                                                                                                                                                                               | [Writing loops](docs/GUIDE.md#writing-loops)                     |
 | Custom gates     | A gate as a module of your own, with tests                                                                                                                                                                                              | [Custom gates](docs/GUIDE.md#custom-gates)                       |
 | Work queue       | Several pieces of work, each claimed by one agent in its own worktree                                                                                                                                                                   | [The queue](docs/GUIDE.md#the-queue-more-than-one-piece-of-work) |
-| Viewer           | A live, read-only dashboard: runs, gates, token use, subscription limits, a run's call graph                                                                                                                                            | [`packages/viewer`](packages/viewer/README.md)                   |
+| Viewer           | A live dashboard: runs, gates, token use, subscription limits, a run's call graph, and buttons for your approvals                                                                                                                       | [`packages/viewer`](packages/viewer/README.md)                   |
 | Sandbox          | A harness, or lilcaddie's record, in a Docker container on a copy of the repository                                                                                                                                                     | [The sandbox](docs/GUIDE.md#the-sandbox)                         |
 | Unattended runs  | `lilcaddie run` drives a harness round after round in the sandbox and judges the gates                                                                                                                                                  | [Driving a run](docs/GUIDE.md#driving-a-run-with-nobody-there)   |
 | Signed approvals | A person's approval signed with a key or a passkey                                                                                                                                                                                      | [Signing](docs/GUIDE.md#signing-what-you-approve)                |

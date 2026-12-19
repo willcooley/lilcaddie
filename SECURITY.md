@@ -11,7 +11,7 @@ Say what you ran, on which operating system and with which harness, what
 happened and what you expected. A command or a small repository that shows
 it is the most useful thing you can send.
 
-lilcaddie is not yet released, so there is no fixed time for an answer.
+lilcaddie is early, so there is no fixed time for an answer.
 
 ## What lilcaddie defends, and what it does not
 
@@ -34,13 +34,19 @@ every measure and links to its section. Read these before relying on it:
   `lilcaddie run`): the agent works on a copy of the repository, with a home
   of its own, in a read-only image built at chosen versions, under limits.
   **The network is open by default**: `--network allow` is the list of
-  hosts, and no harness has been run through it yet. No harness has worked
-  inside the container, and none has been driven by `lilcaddie run`.
+  hosts. Only Claude Code has been run through it, has worked inside the
+  container, and has been driven by `lilcaddie run`; no other harness has.
 - **Agents that call from outside** (`lilcaddie a2a`): every token is one
   named caller's, a caller sees only the tasks it sent, and it can approve
   or change nothing. Two agents handed the same token cannot be told apart.
-- **The viewer** (`lilcaddie view`): read-only, on `127.0.0.1`, and shown
-  only to a page opened from the address it prints, which carries its key.
+- **The viewer** (`lilcaddie view`): on `127.0.0.1`, and shown only to a
+  page opened from the address it prints, which carries its key. Started by
+  you at a terminal, it has buttons that approve, reject, end a run and
+  agree to definitions; `--read-only` leaves them off. A press does not
+  prove that a person pressed.
+- **What leaves your machine**: lilcaddie has no account, no service and no
+  telemetry. A notice goes only to the address in your own `notify.json`,
+  and says nothing of the work.
 
 An agent that runs as you, outside the sandbox, can read and write what you
 can. lilcaddie makes what it did visible and keeps it from passing a gate it
@@ -48,4 +54,4 @@ has not met; it does not contain it.
 
 ## Supported versions
 
-Only the newest commit on `main`.
+Only the newest release of `lilcaddie` and `@lilcaddie/mcp` on npm.
