@@ -629,7 +629,7 @@ describe('update', () => {
     ]).toEqual(before);
   });
 
-  it('after a setup that left scanners out, leaves those flows as they are and says how to take this version', async () => {
+  it('after a setup that left scanners out, finds those flows current and leaves the scanners out', async () => {
     // Arrange: no scanner is on the PATH.
     vi.stubEnv('PATH', '');
     await lilcaddie('setup', '--project', '--harness', 'claude');
@@ -640,11 +640,54 @@ describe('update', () => {
 
     // Assert
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toMatch(
-      /Flow "quick" differs from this lilcaddie's version, in files that may hold your changes or a value you set; left as it is\. To take this version: lilcaddie flow install quick --force/
+    expect(result.out).toContain(
+      '✓ Flow "quick" is current. It is installed without semgrep, trivy, gitleaks, and stays so.\n'
     );
-    expect(result.out).toMatch(/Flow "onboard" is current/);
+    expect(result.out).toContain('✓ Flow "onboard" is current.\n');
     expect(read('.lilcaddie/loops/quick.json')).toEqual(before);
+  });
+
+  it('adds a file a flow gained to a copy installed without a scanner, keeping the scanner out', async () => {
+    // Arrange: a copy without scanners, missing one of the flow’s skills.
+    vi.stubEnv('PATH', '');
+    await lilcaddie('setup', '--project', '--harness', 'claude');
+    const skill = path.join(
+      root,
+      '.lilcaddie/skills/lilcaddie-quick-check/SKILL.md'
+    );
+    fs.rmSync(skill);
+    const before = read('.lilcaddie/loops/quick.json');
+
+    // Act
+    const result = await lilcaddie('update');
+
+    // Assert
+    expect(result.out).toContain(
+      '✓ Flow "quick": 1 new file(s) added. It is installed without semgrep, trivy, gitleaks, and stays so.\n'
+    );
+    expect(fs.existsSync(skill)).toBe(true);
+    expect(read('.lilcaddie/loops/quick.json')).toEqual(before);
+  });
+
+  it('still leaves alone a flow that differs in more than the scanners left out', async () => {
+    // Arrange
+    vi.stubEnv('PATH', '');
+    await lilcaddie('setup', '--project', '--harness', 'claude');
+    const loop = path.join(root, '.lilcaddie/loops/quick.json');
+    fs.writeFileSync(
+      loop,
+      `${fs.readFileSync(loop, 'utf8')}\n`.replace('"quick"', '"quick" ')
+    );
+    const before = fs.readFileSync(loop, 'utf8');
+
+    // Act
+    const result = await lilcaddie('update');
+
+    // Assert
+    expect(result.out).toMatch(
+      /Flow "quick" differs from this lilcaddie's version, in files that may hold your changes or a value you set; left as it is\./
+    );
+    expect(fs.readFileSync(loop, 'utf8')).toBe(before);
   });
 
   it('rewrites an MCP entry and hooks left by an earlier lilcaddie, and adds a hook that is new', async () => {

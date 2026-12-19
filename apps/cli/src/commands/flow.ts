@@ -7,9 +7,10 @@ import {
   missingPrograms,
   scaffoldFlow,
   type Flow,
+  type FlowInstall,
   type MissingProgram,
 } from '@lilcaddie/harness';
-import {LilCaddieError} from '@lilcaddie/shared';
+import {LilCaddieError, isLilCaddieError} from '@lilcaddie/shared';
 
 import {
   EXIT_OK,
@@ -64,6 +65,47 @@ export function missingScanners(flow: Flow, root: string): MissingScanner[] {
     ...tool,
     command: defaults[tool.variable] ?? '',
   }));
+}
+
+export interface KeptInstall {
+  readonly install: FlowInstall;
+  // The programs of the scanners the installed copy does without.
+  readonly without: readonly string[];
+}
+
+// Setup leaves a scanner that is not installed out of a flow, and a person
+// may leave one out too. A copy that differs from the flow only in that is
+// still this version of it, so the copy is compared with each set of scanners
+// left out, fewest first, and installed as the first set it matches.
+export function installKeepingScannersOut(
+  root: string,
+  flow: Flow,
+  variables: Readonly<Record<string, string>>
+): KeptInstall {
+  const defaults = scannerDefaults(flow);
+  const sets = Object.keys(defaults)
+    .reduce<string[][]>(
+      (found, variable) => [...found, ...found.map(set => [...set, variable])],
+      [[]]
+    )
+    .sort((one, other) => one.length - other.length);
+  let conflict: unknown = null;
+  for (const leftOut of sets) {
+    try {
+      return {
+        install: installFlow(root, flow, {
+          variables: {...variables, ...emptied(leftOut)},
+        }),
+        without: leftOut.map(
+          variable => defaults[variable]?.split(' ')[0] ?? variable
+        ),
+      };
+    } catch (error) {
+      if (!isLilCaddieError(error, 'E_SYNC_CONFLICT')) throw error;
+      conflict ??= error;
+    }
+  }
+  throw conflict;
 }
 
 function programList(tools: readonly MissingProgram[]): string {
