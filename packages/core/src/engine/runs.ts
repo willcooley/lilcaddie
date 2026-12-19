@@ -70,6 +70,8 @@ export function beginRun(
   const pins = currentPins(ctx, loop);
   const invariants = invariantBaseline(ctx);
   const head = headCommit(ctx.root);
+  const tree =
+    snapshots.tree === undefined ? worktreeState(ctx.root) : snapshots.tree;
   const id = newId('run');
   ctx.store.write(tx => {
     const before = requireCursor(tx, cursorId);
@@ -133,6 +135,7 @@ export function beginRun(
         pins,
         ...(invariants === null ? {} : {invariants}),
         ...(head === null ? {} : {head}),
+        tree,
       },
       id
     );

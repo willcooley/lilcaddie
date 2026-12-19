@@ -12,7 +12,10 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         ['`lilcaddie setup`', 'Sets this repository up'],
         ['`lilcaddie doctor`', 'Checks it is set up to work'],
-        ['`lilcaddie start <loop> --goal "…"`', 'Starts a piece of work'],
+        [
+          '`lilcaddie start --goal "…"`',
+          'Starts a piece of work: in the `quick` flow, or in the loop you name',
+        ],
         ['`lilcaddie status`', 'Where it stands, and what to do now'],
         [
           '`lilcaddie advance`',
@@ -86,7 +89,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie init`',
-          'Creates `.lilcaddie/` here, with an example loop',
+          'Creates `.lilcaddie/` here, with an example loop and the `quick`, `feature` and `onboard` flows',
         ],
         [
           '`lilcaddie validate`',
@@ -112,8 +115,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie start <loop> [--goal <text>] [--force] [--worktree <name>]`',
-          'Starts a loop. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
+          '`lilcaddie start [<loop>] [--goal <text>] [--force] [--worktree <name>]`',
+          'Starts a loop; with no loop named, `quick`, where the project has it. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
         ],
         [
           '`lilcaddie check`',
@@ -663,7 +666,11 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`/lilcaddie-quick <the change>`',
-          'Starts the `quick` flow for a small change',
+          'Starts the `quick` flow for a small change of at most ten files',
+        ],
+        [
+          '`/lilcaddie-task <the change>`',
+          'Starts the `task` flow for a change of at most 25 files',
         ],
         [
           '`/lilcaddie-next`',

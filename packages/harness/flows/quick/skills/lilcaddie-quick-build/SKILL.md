@@ -5,7 +5,7 @@ description: 'Use when a lilcaddie quick run is in its build phase: making a sma
 
 # Build
 
-Make the change, with a test for each acceptance criterion. lilcaddie measures what you changed and runs the tests itself: neither rests on what you say.
+Make the change, with a test for each acceptance criterion. lilcaddie measures what the run changed and runs the tests itself: neither rests on what you say.
 
 Follow every step in order. A gate checks the result as written, and the later
 phases rely on exactly what this one leaves, so a MUST or a MUST NOT here has
@@ -54,7 +54,7 @@ Do not guess and continue.
 
 The gate checks exactly this. Nothing else counts, and nothing less passes:
 
-- The phase changed at most 10 files, none of them a dependency, migration, deployment, secret or `.lilcaddie/` file.
+- The run changed at most 10 files since it began, none of them a dependency, migration, deployment, secret or `.lilcaddie/` file.
 - The test command passes, run by lilcaddie.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

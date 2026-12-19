@@ -161,6 +161,34 @@ describe('the guide', () => {
   });
 });
 
+describe('the flows the guide offers', () => {
+  const flows = topics.find(found => found.id === 'use-flows');
+  const rows = (flows?.blocks ?? []).flatMap(block =>
+    block.kind === 'table' ? block.rows : []
+  );
+
+  it('lists quick, task and feature before the others (AC-39)', () => {
+    expect(rows.slice(0, 3).map(row => row[0])).toEqual([
+      '`quick`',
+      '`task`',
+      '`feature`',
+    ]);
+  });
+
+  it('says of each of the first two the size of change it is for (AC-39)', () => {
+    expect(rows[0]?.[2]).toContain('ten files');
+    expect(rows[1]?.[2]).toContain('25 files');
+  });
+
+  it('begins a first run with a goal and no flow named (AC-38)', () => {
+    const commands = blocks
+      .flatMap(block => (block.kind === 'code' ? block.code.split('\n') : []))
+      .filter(line => line.startsWith('lilcaddie start '));
+
+    expect(commands[0]).toMatch(/^lilcaddie start --goal "/);
+  });
+});
+
 describe("the web page's guide", () => {
   const page = renderSiteDocs(DOCS);
 
