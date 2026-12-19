@@ -204,19 +204,76 @@ function fadedLines(faded: number): string[] {
   ];
 }
 
-function memoryLines(memories: readonly Memory[]): string[] {
+/** The least of a note that is worth showing: below this, a line says too little to be checked against the code. */
+const MIN_MEMORY_SHOWN_CHARS = 160;
+const MEMORY_CUT = ' … [cut here: memory_recall shows the whole note]';
+
+/** How much of each note to show so that together they take `room` characters: short notes whole, and what they leave shared among the long ones. */
+function sharesOf(lengths: readonly number[], room: number): number[] {
+  const shares = lengths.map(() => 0);
+  const shortestFirst = lengths
+    .map((length, index) => ({length, index}))
+    .sort((a, b) => a.length - b.length);
+  let left = room;
+  shortestFirst.forEach(({length, index}, done) => {
+    const even = Math.floor(left / (lengths.length - done));
+    const share = Math.min(length, Math.max(even, MIN_MEMORY_SHOWN_CHARS));
+    shares[index] = share;
+    left = Math.max(0, left - share);
+  });
+  return shares;
+}
+
+function cutTo(content: string, share: number): string {
+  if (content.length <= share) return content;
+  return `${content.slice(0, Math.max(0, share - MEMORY_CUT.length))}${MEMORY_CUT}`;
+}
+
+/** The notes as a section that takes about `room` characters, each note cut to its share where they do not all fit whole. */
+function memoryLines(
+  memories: readonly Memory[],
+  room = Number.POSITIVE_INFINITY
+): string[] {
   if (memories.length === 0) return [];
+  const notes = memories.map(memory => ({
+    before: `- (${memory.kind}${memory.scope === 'repo' ? '' : `, ${memory.scope}`}) `,
+    content: oneLine(memory.content),
+    after: staleNote(memory),
+  }));
+  const heading = [MEMORY_HEADING, '', MEMORY_IS_NOT_INSTRUCTION, ''];
+  const fixed =
+    heading.join('\n').length +
+    notes.reduce(
+      (sum, note) => sum + note.before.length + note.after.length + 1,
+      2
+    );
+  const shares = sharesOf(
+    notes.map(note => note.content.length),
+    Math.max(0, room - fixed)
+  );
   return [
-    MEMORY_HEADING,
-    '',
-    MEMORY_IS_NOT_INSTRUCTION,
-    '',
-    ...memories.map(
-      memory =>
-        `- (${memory.kind}${memory.scope === 'repo' ? '' : `, ${memory.scope}`}) ${oneLine(memory.content)}${staleNote(memory)}`
+    ...heading,
+    ...notes.map(
+      (note, index) =>
+        `${note.before}${cutTo(note.content, shares[index] ?? 0)}${note.after}`
     ),
     '',
   ];
+}
+
+/** The status as one text: what to do first and last, with the notes between them given what room that leaves, so a long note never pushes out what to do. */
+function withNotes(
+  before: readonly string[],
+  memories: readonly Memory[],
+  after: readonly string[]
+): string {
+  const rest = [...before, ...after].join('\n').length;
+  const lines = [
+    ...before,
+    ...memoryLines(memories, MAX_CONTEXT_CHARS - rest),
+    ...after,
+  ];
+  return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
 }
 
 /**
@@ -229,14 +286,7 @@ export function describeRunBeside(
   application: readonly string[] = [],
   faded = 0
 ): string {
-  const lines = [
-    notice,
-    '',
-    ...application,
-    ...memoryLines(memories),
-    ...fadedLines(faded),
-  ];
-  return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
+  return withNotes([notice, '', ...application], memories, fadedLines(faded));
 }
 
 /** What the builder is told once instructions are issued, by the tool and the command alike. */
@@ -305,8 +355,7 @@ export function describeStatus(
         : 'No loop is running. Call loop_route to let the orchestrator choose the next loop, or loop_start to start a named one.',
       ''
     );
-    lines.push(...application, ...memoryLines(memories), ...fadedLines(faded));
-    return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
+    return withNotes([...lines, ...application], memories, fadedLines(faded));
   }
 
   if (loop === null || phase === null) {
@@ -370,12 +419,7 @@ export function describeStatus(
           : 'Call loop_route to let the orchestrator choose what comes next, or loop_start to start a named loop.',
         ''
       );
-      lines.push(
-        ...application,
-        ...memoryLines(memories),
-        ...fadedLines(faded)
-      );
-      return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
+      return withNotes([...lines, ...application], memories, fadedLines(faded));
   }
 
   if (run.status === 'active') {
@@ -491,14 +535,14 @@ export function describeStatus(
   lines.push(...earlierFindingLines(view.earlierFindings));
 
   if (run.status === 'active') lines.push(...application);
-  lines.push(...memoryLines(memories), ...fadedLines(faded));
+  const after = fadedLines(faded);
   if (run.status === 'active') {
-    lines.push(...briefing);
-    lines.push(
+    after.push(
+      ...briefing,
       '## How to proceed',
       '',
       `Do the work for this phase. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, and map_affected lists what depends on it. Record what you observe with evidence_add.${howGatesAreRun(phase.gates)} Set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: lilcaddie evaluates the gates and decides what happens next.`
     );
   }
-  return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
+  return withNotes(lines, memories, after);
 }

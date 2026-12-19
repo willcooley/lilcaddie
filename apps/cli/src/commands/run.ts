@@ -1,5 +1,10 @@
 import {LilCaddieError, parseId} from '@lilcaddie/shared';
-import {describePrepared, gatesPass, startBeside} from '@lilcaddie/core';
+import {
+  assertHuman,
+  describePrepared,
+  gatesPass,
+  startBeside,
+} from '@lilcaddie/core';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
@@ -10,6 +15,7 @@ import {
   requiresTrust,
   resultLine,
   text,
+  whoami,
   type Command,
 } from '../command.js';
 import {evaluatedGateJson, printJson, wantsJson} from '../json.js';
@@ -37,6 +43,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           }
         );
       }
+      if (force) assertHuman('end a live run early');
       const beside = nonEmpty(args, 'worktree');
       if (beside !== undefined) {
         if (force) {
@@ -58,6 +65,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           goal: nonEmpty(args, 'goal'),
           name: beside,
           requireTrust: requiresTrust(io),
+          actor: `cli:${whoami()}`,
         });
         io.out(`Made ${started.path} on branch ${started.branch}.`);
         if (started.prepared !== null) {
@@ -215,6 +223,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'project',
     humanOnly: true,
     run: ({io, engine}) => {
+      assertHuman('resume a paused run');
       io.out(`Resumed run ${engine.resume().id}.`);
       return EXIT_OK;
     },
@@ -228,6 +237,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'project',
     humanOnly: true,
     run: ({io, args, engine}) => {
+      assertHuman('end a run early');
       const target = args.positionals[0];
       const run = engine.abort(
         target === undefined ? undefined : parseId('run', target),
@@ -246,6 +256,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'project',
     humanOnly: true,
     run: ({io, args, engine}) => {
+      assertHuman('begin a new epoch');
       const cursor = engine.resetCursor({goal: nonEmpty(args, 'goal')});
       io.out(`Cursor ${cursor.id} is idle at epoch ${cursor.epoch}.`);
       return EXIT_OK;

@@ -144,6 +144,56 @@ describe('help and usage', () => {
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/No \.lilcaddie directory found/);
   });
+
+  it('refuses a goal given without --goal instead of starting the run without it', async () => {
+    writeProject();
+
+    const result = await lilcaddie('start', 'release', 'Ship the release');
+
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(
+      /"Ship the release" was not expected: `lilcaddie start` takes one word/
+    );
+    expect(result.err).toMatch(
+      /usage: lilcaddie start <loop> \[--goal <text>\]/
+    );
+    expect((await lilcaddie('status')).out).toMatch(/No loop is running/);
+  });
+
+  it('refuses a run id where a command acts on the current run only', async () => {
+    writeProject();
+    await lilcaddie('start', 'release');
+
+    const result = await lilcaddie('pause', 'r_another');
+
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(
+      /"r_another" was not expected: `lilcaddie pause` takes options only/
+    );
+    expect((await lilcaddie('status')).out).not.toMatch(/Paused/);
+  });
+
+  it('names the command a mistyped second word was likely meant to be, and does not run the first alone', async () => {
+    writeProject();
+
+    const result = await lilcaddie('activity', 'sumary');
+
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/`lilcaddie activity` has no "sumary"/);
+    expect(result.err).toMatch(/Did you mean `lilcaddie activity summary`\?/);
+    expect(result.out).toBe('');
+  });
+
+  it('still takes a question, a message or a search in several words', async () => {
+    writeProject();
+    await lilcaddie('init');
+
+    const asked = await lilcaddie('ask', 'how', 'do', 'I', 'start');
+    const recalled = await lilcaddie('memory', 'recall', 'node', 'version');
+
+    expect(asked.err).not.toMatch(/was not expected/);
+    expect(recalled.err).not.toMatch(/was not expected/);
+  });
 });
 
 describe('init', () => {
@@ -379,6 +429,34 @@ describe('human-only commands', () => {
     vi.stubEnv('CLAUDECODE', undefined);
     expect((await lilcaddie('advance')).code).toBe(EXIT_NOT_YET);
   });
+
+  it.each([
+    [['trust'], /Refusing to agree to run what this repository defines/],
+    [['abort'], /Refusing to end a run early/],
+    [['resume'], /Refusing to resume a paused run/],
+    [['reset'], /Refusing to begin a new epoch/],
+    [['start', 'release', '--force'], /Refusing to end a live run early/],
+    [
+      ['flow', 'install', 'bug', '--force'],
+      /Refusing to replace loops and gates/,
+    ],
+  ])(
+    'refuses %j inside an agent process, even at a terminal',
+    async (argv, refusal) => {
+      writeProject();
+      await lilcaddie('start', 'release');
+      await lilcaddie('pause');
+      vi.stubEnv('CLAUDECODE', '1');
+
+      const refused = await lilcaddie(...argv);
+
+      expect(refused.code).toBe(EXIT_ERROR);
+      expect(refused.err).toMatch(refusal);
+      expect(refused.err).toMatch(/\(CLAUDECODE is set\)/);
+      vi.stubEnv('CLAUDECODE', undefined);
+      expect((await lilcaddie('status')).out).toMatch(/Paused by a human/);
+    }
+  );
 
   it('rejects a malformed id instead of guessing what was meant', async () => {
     await toApprovalGate();

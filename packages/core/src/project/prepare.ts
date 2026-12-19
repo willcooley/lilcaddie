@@ -2,15 +2,17 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {
+  ENV,
   LilCaddieError,
   MINUTE_MS,
   isInside,
   nowIso,
   oneLine,
+  readEnv,
 } from '@lilcaddie/shared';
 
 import type {CheckoutPrepared} from '../engine/context.js';
-import {execCommandHere} from '../loop/gates.js';
+import {execCommandHere, type ChildMarks} from '../loop/gates.js';
 import {commandRunner} from '../loop/remote_exec.js';
 import {ignoredPaths} from '../orchestrator/worktree.js';
 import {appendEvent} from '../store/ledger.js';
@@ -23,6 +25,13 @@ const MIB = 1_048_576;
 const MAX_COPIED_MIB = 1;
 const LAST_LINES = 20;
 const SECOND_MS = 1_000;
+
+// A command works on the checkout it runs in, wherever this process's own record is kept.
+const COMMAND_MARKS: ChildMarks = {
+  [ENV.gate]: '1',
+  [ENV.db]: '',
+  [ENV.root]: '',
+};
 
 type PreparedCommand = CheckoutPrepared['commands'][number];
 type NotCopied = CheckoutPrepared['notCopied'][number];
@@ -66,9 +75,12 @@ export async function runPreparation(
   const commands: PreparedCommand[] = [];
   for (const command of preparation.setup) {
     const started = nowIso();
-    const ran = await execCommandHere(checkout, command, {
-      timeoutMs: Math.max(1, deadline - Date.parse(nowIso())),
-    });
+    const ran = await execCommandHere(
+      checkout,
+      command,
+      {timeoutMs: Math.max(1, deadline - Date.parse(nowIso()))},
+      COMMAND_MARKS
+    );
     const done = {command, code: ran.code, seconds: elapsedSeconds(started)};
     commands.push(done);
     if (ran.code !== 0) {
@@ -84,6 +96,11 @@ export async function runPreparation(
   return {ready: true, commands, failed: null, timedOut: false, lastLines: []};
 }
 
+/** The path as git is asked about it: on Windows a backslash separates folders too. */
+function gitPath(file: string): string {
+  return path.sep === '\\' ? file.replaceAll('\\', '/') : file;
+}
+
 /**
  * Copies each named file that git ignores into the checkout; says which were
  * not copied, and why. A file reached through a link, at either end, is not
@@ -96,7 +113,7 @@ function copyFiles(
 ): {copied: string[]; notCopied: NotCopied[]} {
   const copied: string[] = [];
   const notCopied: NotCopied[] = [];
-  const ignored = ignoredPaths(root, files);
+  const ignored = ignoredPaths(root, files.map(gitPath));
   for (const file of files) {
     const from = path.join(root, file);
     let stat: fs.Stats;
@@ -117,15 +134,20 @@ function copyFiles(
       notCopied.push({path: file, why: 'folder'});
     } else if (!stat.isFile()) {
       notCopied.push({path: file, why: 'missing'});
-    } else if (!ignored.has(file)) {
+    } else if (!ignored.has(gitPath(file))) {
       notCopied.push({path: file, why: 'tracked'});
     } else if (stat.size > MAX_COPIED_MIB * MIB) {
       notCopied.push({path: file, why: 'too-large'});
     } else {
       const to = path.join(checkout, file);
-      fs.mkdirSync(path.dirname(to), {recursive: true});
-      fs.copyFileSync(from, to);
-      copied.push(file);
+      try {
+        fs.mkdirSync(path.dirname(to), {recursive: true});
+        fs.copyFileSync(from, to);
+        copied.push(file);
+      } catch {
+        // It cannot be read, or cannot be written there: it is named, and the rest go on.
+        notCopied.push({path: file, why: 'failed'});
+      }
     }
   }
   return {copied, notCopied};
@@ -183,6 +205,15 @@ export async function prepareCheckout(
   const project = loadProject(root);
   const {preparation} = project;
   if (!hasPreparation(preparation)) return null;
+  if (readEnv(ENV.db) !== undefined || readEnv(ENV.root) !== undefined) {
+    throw new LilCaddieError(
+      `Nothing was run to prepare the checkout: it keeps a record of its own, and ${ENV.db} or ${ENV.root} points every checkout at one record.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: `Unset ${ENV.db} and ${ENV.root}, then start it again.`,
+      }
+    );
+  }
   const problem = trustProblem(project.root);
   if (problem !== null) {
     throw untrustedPreparation(
@@ -212,6 +243,7 @@ const NOT_COPIED_WHY: Readonly<Record<NotCopied['why'], string>> = {
   folder: 'it is a folder',
   link: 'it is a link',
   tracked: 'git does not ignore it',
+  failed: 'it could not be read, or could not be written there',
   'too-large': `it is larger than ${MAX_COPIED_MIB} MiB`,
 };
 

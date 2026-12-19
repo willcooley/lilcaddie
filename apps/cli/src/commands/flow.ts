@@ -1,4 +1,4 @@
-import {findProjectRoot, loadProject} from '@lilcaddie/core';
+import {assertHuman, findProjectRoot, loadProject} from '@lilcaddie/core';
 import {
   SCANNER_VARIABLES,
   findFlow,
@@ -117,6 +117,9 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
             hint: 'Say which files differ and end your turn: a person runs it from their own terminal. Without --force, a flow is installed only where it replaces nothing.',
           }
         );
+      }
+      if (args.values['force'] === true) {
+        assertHuman('replace loops and gates that are already here');
       }
       const flow = findFlow(
         required(args, 0, 'the flow name or folder'),

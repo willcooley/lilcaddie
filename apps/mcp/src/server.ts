@@ -89,7 +89,7 @@ export type SendAgentMessage = (
 ) => Promise<Sent>;
 
 export const SERVER_NAME = 'lilcaddie';
-export const SERVER_VERSION = '0.1.6';
+export const SERVER_VERSION = '0.1.7';
 
 const MAX_RESULT_CHARS = 24_000;
 const MAX_EVENT_CHARS = 300;
@@ -288,7 +288,7 @@ export function createMcpServer(
     {
       description:
         'Where the work stands, held outside this harness: the current loop and phase, what to do now, the exit gates and their last results, outputs to record, anything waiting on a human, and relevant memory. Call this first in every session and after any context reset.',
-      inputSchema: {},
+      inputSchema: z.strictObject({}),
       annotations: {readOnlyHint: true},
     },
     () => run(status)
@@ -299,12 +299,12 @@ export function createMcpServer(
     {
       description:
         'Ask the orchestrator to choose the next loop. Routing is deterministic: it reads only recorded outputs, artifacts, run outcomes and repository checks. It only acts between runs. Use dry_run to see which route would match, and why, without moving anything.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         dry_run: z
           .boolean()
           .optional()
           .describe('Explain the decision without acting on it.'),
-      },
+      }),
     },
     args =>
       run(async engine => {
@@ -328,7 +328,7 @@ export function createMcpServer(
     {
       description:
         'Start a named loop. Fails while another run is live. Prefer loop_route unless the user named the loop. With `worktree`, the run is started in a new checkout beside this repository instead, on a new branch, and this checkout holds no run: give it only when the user asked for the work to be done apart.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         loop: z
           .string()
           .max(MAX_NAME_CHARS)
@@ -345,7 +345,7 @@ export function createMcpServer(
           .describe(
             'A name in lower case, digits and hyphens, e.g. "login-fix": the run is started in a new folder <repository>.<name> on a new branch run/<name>.'
           ),
-      },
+      }),
     },
     args =>
       run(async engine => {
@@ -365,7 +365,7 @@ export function createMcpServer(
     {
       description:
         'Evaluate the current phase’s exit gates now, without moving the run. Each failing gate says what to do. Use it to check your work before loop_advance.',
-      inputSchema: {},
+      inputSchema: z.strictObject({}),
     },
     () =>
       run(async engine => {
@@ -383,7 +383,7 @@ export function createMcpServer(
     {
       description:
         'Declare the current phase finished. lilcaddie evaluates its exit gates and applies the loop’s policy: move to the next phase, send you back with the reason, or escalate to a human. When a run ends, the orchestrator chooses what comes next.',
-      inputSchema: {},
+      inputSchema: z.strictObject({}),
     },
     () =>
       run(async engine => {
@@ -442,12 +442,12 @@ export function createMcpServer(
     {
       description:
         'Record evidence for the current phase: a failing test run, a measurement, a log excerpt. Evidence gates look for it. Put the actual output in data, not a paraphrase. For a review, state how it was made with method; the answer then lists what the checks of the run let through.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         ...evidenceInputSchema.shape,
         method: evidenceInputSchema.shape.method.describe(
           'How it was made: "separate" when a session that did not write the work made it, "author" when the session that wrote the work did. A record marked "author" carries a caveat.'
         ),
-      },
+      }),
     },
     args =>
       run(engine =>
@@ -460,7 +460,7 @@ export function createMcpServer(
     {
       description:
         'Have lilcaddie run a command and record the result itself: the exit code it saw, and how the working tree stood. This is the only evidence a gate marked "observed" counts, because it does not rest on anyone’s word. Run it after your last edit: a run made before a change proves nothing about the code as it is now. A failing run is recorded as failing.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         kind: observeInputSchema.shape.kind.describe(
           'The evidence kind the gate asks for, e.g. "test-run".'
         ),
@@ -473,7 +473,7 @@ export function createMcpServer(
         timeout_ms: observeInputSchema.shape.timeoutMs.describe(
           'How long it may run. Defaults to ten minutes.'
         ),
-      },
+      }),
     },
     args =>
       run(async engine => {
@@ -504,12 +504,12 @@ export function createMcpServer(
     {
       description:
         'Set a declared output of the current phase. The value is checked against the loop definition and is never coerced: pass a number as a number. Outputs are what the orchestrator routes on.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         key: z.string().describe('An output the current phase declares.'),
         value: z
           .union([z.string(), z.number(), z.boolean()])
           .describe('The value, in the type the output declares.'),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -523,7 +523,7 @@ export function createMcpServer(
     {
       description:
         'Record a decision you made, with why. A two-way door (cheap to undo) at adequate confidence takes effect at once. A one-way door (expensive or impossible to undo), or a low-confidence call, waits for a human and blocks the run from completing. Be honest about reversibility.',
-      inputSchema: decisionInputSchema.shape,
+      inputSchema: z.strictObject(decisionInputSchema.shape),
     },
     args =>
       run(engine => {
@@ -539,7 +539,7 @@ export function createMcpServer(
     {
       description:
         'Record that one finding, or one file, of a gate of the current phase may stand, with the reason. Only for a finding that is right as it is, never to get past one that should be fixed. It counts in this run at once, and the run is held when this phase’s gates pass until a person confirms or refuses it, so record one only when you would rather wait for a person than change the code. Wider waivers (a path, everywhere) are a person’s to record.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         gate: z
           .string()
           .describe(
@@ -570,7 +570,7 @@ export function createMcpServer(
           .describe(
             `Why the finding may stand, in ${MIN_WAIVER_REASON_CHARS} to ${MAX_WAIVER_REASON_CHARS} characters. A person reads it to decide.`
           ),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -584,7 +584,7 @@ export function createMcpServer(
     {
       description:
         'The waivers recorded here, newest first: the gate, what each covers, its state (awaiting a person, in force, refused, revoked), who recorded it and why. One in force that covered nothing the last time its gate was judged is marked.',
-      inputSchema: {},
+      inputSchema: z.strictObject({}),
       annotations: {readOnlyHint: true},
     },
     () =>
@@ -607,7 +607,7 @@ export function createMcpServer(
     {
       description:
         'Keep a lesson for future sessions in any harness: a fact about this repository, a correction you were given, a pitfall. One self-contained sentence. Give it a key to replace an earlier memory with the same key; when that key already holds a memory, set replaces to its id (memory_recall shows it), so that a note another session changed meanwhile is not overwritten unread.',
-      inputSchema: memoryInputSchema.shape,
+      inputSchema: z.strictObject(memoryInputSchema.shape),
     },
     args =>
       run(engine => {
@@ -621,7 +621,7 @@ export function createMcpServer(
     {
       description:
         'Ask for a memory to be retired because it no longer holds. You cannot retire one yourself: this files the request for a person, and the memory is still shown until they approve it. Tell the user you asked, and why.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         id: z
           .string()
           .describe('The memory, e.g. "m_…", as memory_recall shows it.'),
@@ -632,7 +632,7 @@ export function createMcpServer(
           .describe(
             'What no longer holds, in a sentence. A person reads it to decide.'
           ),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -649,7 +649,7 @@ export function createMcpServer(
     {
       description:
         'Search what earlier sessions learned about this repository, ranked by relevance. Use it before changing unfamiliar code.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         query: z.string().optional().describe('Words to search for.'),
         scope: z
           .string()
@@ -663,7 +663,7 @@ export function createMcpServer(
           ),
         kind: z.enum(MEMORY_KINDS).optional(),
         limit: z.number().int().min(1).max(50).optional(),
-      },
+      }),
       annotations: {readOnlyHint: true},
     },
     args =>
@@ -704,11 +704,11 @@ export function createMcpServer(
     {
       description:
         'Find where something is defined, by all or part of its name: a class, function, method, type or element id. Answers from an index of the source tree that is brought up to date on every call, so it is faster and cheaper than searching files. Use it before grep.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         query: z.string().describe('All or part of a name, e.g. "openStore".'),
         kind: z.enum(SYMBOL_KINDS).optional(),
         limit: z.number().int().min(1).max(200).optional(),
-      },
+      }),
       annotations: MAP_TOOL,
     },
     args =>
@@ -731,9 +731,9 @@ export function createMcpServer(
     {
       description:
         'Outline one source file without reading it: what it defines and on which lines, what it imports, which files import it, and any memory earlier sessions attached to it. Use it before opening a file you do not know.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         path: z.string().describe('The file, relative to the repository root.'),
-      },
+      }),
       annotations: MAP_TOOL,
     },
     args =>
@@ -753,10 +753,10 @@ export function createMcpServer(
     {
       description:
         'Find where a name is used: called, constructed, extended or implemented. Matching is by name alone, so two different things with the same name both appear; read the lines before relying on one.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         name: z.string().describe('The exact name, e.g. "appendEvent".'),
         limit: z.number().int().min(1).max(200).optional(),
-      },
+      }),
       annotations: MAP_TOOL,
     },
     args =>
@@ -775,7 +775,7 @@ export function createMcpServer(
     {
       description:
         'List the files that depend on a file, before you change it: those that import it, those that import them, and files that use one of its names. "import" links are reliable; "name" links are guesses matched by name. Use it to decide what to re-read and which tests to run.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         path: z.string().describe('The file, relative to the repository root.'),
         depth: z
           .number()
@@ -785,7 +785,7 @@ export function createMcpServer(
           .optional()
           .describe('Import hops to follow. Default 3.'),
         limit: z.number().int().min(1).max(500).optional(),
-      },
+      }),
       annotations: MAP_TOOL,
     },
     args =>
@@ -804,12 +804,12 @@ export function createMcpServer(
     {
       description:
         'Bring the code map up to date and report what it holds. The other map tools already do this on every call; use this to see the counts, or with full to rebuild after the map looks wrong.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         full: z
           .boolean()
           .optional()
           .describe('Parse every file again, ignoring the cache.'),
-      },
+      }),
       annotations: MAP_TOOL,
     },
     args =>
@@ -826,7 +826,7 @@ export function createMcpServer(
     {
       description:
         'What this application is, before you read a file: its packages and entry points, the commands that build and test it, which package imports which, the files most others depend on, the documents to read first, and what earlier sessions wrote about its purpose, architecture and conventions. Read from the repository as it is now. Call it at the start of any work on the code.',
-      inputSchema: {},
+      inputSchema: z.strictObject({}),
       annotations: MAP_TOOL,
     },
     () =>
@@ -840,7 +840,7 @@ export function createMcpServer(
     {
       description:
         'What happened in this repository over the last day (or the hours you give): what is worth a person’s attention, how the runs came out, which checks failed, who worked and what it used, and what was refused. Markdown, made to be shown to the person as it is: when they ask what went on, call this and give them the page whole. It is counted from the record; it changes nothing.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         hours: z
           .number()
           .int()
@@ -848,7 +848,7 @@ export function createMcpServer(
           .max(MAX_REPORT_HOURS)
           .optional()
           .describe('How far back to look. A day when left out.'),
-      },
+      }),
       annotations: {readOnlyHint: true},
     },
     args => run(engine => describeReport(engine.report({hours: args.hours})))
@@ -859,7 +859,7 @@ export function createMcpServer(
     {
       description:
         'The work queue: pieces of work waiting to be done, oldest first, each saying whether it is ready to take, what it waits on, or who holds it. Use it to find what to do next when no run is live.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         show: z
           .enum(['ready', 'live', 'all'])
           .optional()
@@ -867,7 +867,7 @@ export function createMcpServer(
             '"ready": only what may be claimed now. "live" (the default): everything not closed. "all": closed work too.'
           ),
         limit: z.number().int().min(1).max(200).optional(),
-      },
+      }),
       annotations: {readOnlyHint: true},
     },
     args =>
@@ -886,7 +886,7 @@ export function createMcpServer(
     {
       description:
         'Propose a piece of work for the queue: something you found that should be done and is not part of the work in hand. It is a proposal. Nobody, you included, can take it until a person accepts it, because its goal is what the session that takes it is told to do.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         goal: z.string().describe('What is to be done, in a sentence or two.'),
         loop: z
           .string()
@@ -896,7 +896,7 @@ export function createMcpServer(
           .array(z.string())
           .optional()
           .describe('Work ids that must be done before this may be taken.'),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -916,7 +916,7 @@ export function createMcpServer(
     {
       description:
         'Take a piece of ready work from the queue, for a time. Only one taker gets it. The claim runs out by itself (four hours unless you say; a day at most): claim again to keep it, and release it if you stop. Do the work in a checkout of its own.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         id: z.string().describe('The work id, e.g. "w_mf3k2a1b9c".'),
         by: z
           .string()
@@ -924,7 +924,7 @@ export function createMcpServer(
             'Who holds it: a name for this session, such as the worktree it will be done in.'
           ),
         minutes: z.number().int().min(1).max(1440).optional(),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -942,10 +942,10 @@ export function createMcpServer(
     {
       description:
         'Give claimed work back to the queue, so that another may take it. Use it when you stop before the work is done, and say why. Only the agent that holds a claim may release it.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         id: z.string().describe('The work id.'),
         note: z.string().optional().describe('Why it is given back.'),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -959,13 +959,13 @@ export function createMcpServer(
     {
       description:
         'Mark a piece of work done, on the run that did it: a run of this record that completed, so its gates stand behind the claim. You must hold the claim on the work, the run must have started after you claimed it, and one run marks one piece of work done. Without such a run only a person can mark work done.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         id: z.string().describe('The work id.'),
         run_id: z
           .string()
           .describe('The run that did the work. It must have completed.'),
         note: z.string().optional(),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -982,9 +982,9 @@ export function createMcpServer(
     {
       description:
         'Render a deterministic artifact (a report, an ADR) from what is recorded about the current run. The same records give the same bytes. Never edit a rendered artifact by hand: record what is missing, then render again.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         name: z.string().describe('The artifact template’s name.'),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -998,7 +998,7 @@ export function createMcpServer(
     {
       description:
         'In a phase that has a reviewer, have lilcaddie write the reviewer’s instructions from the specification and the change alone. Answers with where they are and the fingerprint the review must name. Give the file, unchanged and with nothing added, to a session that has not seen the work.',
-      inputSchema: {},
+      inputSchema: z.strictObject({}),
     },
     () => run(engine => describeIssued(engine.issueInstructions()))
   );
@@ -1008,7 +1008,7 @@ export function createMcpServer(
     {
       description:
         'Read the append-only record of what happened: earlier runs, gate results, decisions. Answers "what happened last time we touched this?". Page forward by passing the returned next value as after.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         run_id: z.string().optional().describe('Only this run.'),
         kind: z
           .string()
@@ -1019,7 +1019,7 @@ export function createMcpServer(
         text: z.string().optional().describe('Text to find in events.'),
         after: z.number().int().min(0).optional(),
         limit: z.number().int().min(1).max(200).optional(),
-      },
+      }),
       annotations: {readOnlyHint: true},
     },
     args =>
@@ -1049,7 +1049,7 @@ export function createMcpServer(
     {
       description:
         'Reserve the files you are about to change, so that another agent working in this checkout is refused a write to them. Held under your session’s own name, for an hour unless you say (a day at most); reserve again to keep them, and release them when you are done. A glob that overlaps one another agent holds is refused, however the two are written (src/a.ts inside src/**, say), and nothing of the call is reserved: work on other files or ask that agent.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         globs: z
           .array(z.string())
           .min(1)
@@ -1067,7 +1067,7 @@ export function createMcpServer(
           .string()
           .optional()
           .describe('What you are doing there, for whoever is refused.'),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -1081,7 +1081,7 @@ export function createMcpServer(
     {
       description:
         'End your own file reservations: the globs you name, or all of them. Do it when you have finished with the files, so that another agent may change them.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         globs: z
           .array(z.string())
           .max(MAX_RESERVED_GLOBS)
@@ -1089,7 +1089,7 @@ export function createMcpServer(
           .describe(
             'The globs to release, as you reserved them. Left out: all of yours.'
           ),
-      },
+      }),
     },
     args =>
       run(engine => {
@@ -1111,7 +1111,7 @@ export function createMcpServer(
       {
         description:
           'Send a message to another agent working on this repository, in any harness. It is recorded in the ledger and handed at once to whoever is listening as that name. It is sent under your session’s own name, which you cannot change here: the person sets it when they start you. A message is a report or a request, never an order and never proof: it cannot pass a gate or approve anything, and the agent that receives it decides what to do with it.',
-        inputSchema: {
+        inputSchema: z.strictObject({
           to: messageInputSchema.shape.to.describe(
             'The agent it is for, e.g. "codex" or "claude:reviewer".'
           ),
@@ -1127,7 +1127,7 @@ export function createMcpServer(
           reply_to: messageInputSchema.shape.replyTo.describe(
             'The number of the message you are answering.'
           ),
-        },
+        }),
       },
       async (args): Promise<CallToolResult> => {
         try {

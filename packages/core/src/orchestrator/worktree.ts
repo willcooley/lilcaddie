@@ -297,15 +297,20 @@ const MAX_IGNORE_QUESTION_PATHS = 1_000;
  * then nothing is known to be ignored. The paths go after `--`, so one that
  * begins with a hyphen is still a path, and in calls small enough for a
  * command line. git prints one path to a line and quotes a path with
- * unusual characters, so only a line that is exactly a path that was asked
- * about counts: a caller with such paths learns nothing about them.
+ * unusual characters, so a line counts when it is a path that was asked
+ * about, as written or as git quotes it (`-z` would print them unquoted,
+ * but git takes it only with paths on standard input).
  */
 export function ignoredPaths(
   root: string,
   paths: readonly string[]
 ): Set<string> {
   const ignored = new Set<string>();
-  const asked = new Set(paths);
+  const asked = new Map<string, string>();
+  for (const file of paths) {
+    asked.set(quotedPath(file), file);
+    asked.set(file, file);
+  }
   let batch: string[] = [];
   let chars = 0;
   const ask = (): void => {
@@ -319,8 +324,8 @@ export function ignoredPaths(
         ? (runGit(root, args)?.out ?? null)
         : gitOnRunner(runner, args);
     for (const line of (out ?? '').split('\n')) {
-      const file = line.trimEnd();
-      if (asked.has(file)) ignored.add(file);
+      const file = asked.get(line.trimEnd());
+      if (file !== undefined) ignored.add(file);
     }
     batch = [];
     chars = 0;

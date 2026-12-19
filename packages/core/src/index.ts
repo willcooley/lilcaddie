@@ -17,6 +17,7 @@ export * from './engine/briefing.js';
 export * from './engine/attach.js';
 export * from './engine/bundle.js';
 export * from './engine/claims.js';
+export {assertHuman} from './engine/context.js';
 export * from './engine/cases.js';
 export * from './engine/catch_up.js';
 export * from './engine/describe.js';

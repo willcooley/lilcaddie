@@ -1,3 +1,4 @@
+import {MAX_GATE_TIMEOUT_MS} from '@lilcaddie/core';
 import {assertNever, type HarnessId} from '@lilcaddie/shared';
 
 import {type InstallScope} from './scope.js';
@@ -14,7 +15,7 @@ const CLAUDE_WRITE_TOOLS = 'Edit|Write|MultiEdit|NotebookEdit';
 const CODEX_WRITE_TOOLS = 'apply_patch';
 const GEMINI_WRITE_TOOLS = 'write_file|replace';
 
-const CLAUDE_SHELL_TOOLS = 'Bash';
+const CLAUDE_SHELL_TOOLS = 'Bash|PowerShell';
 const CODEX_SHELL_TOOLS = 'Bash|shell|local_shell|exec_command';
 const GEMINI_SHELL_TOOLS = 'run_shell_command';
 
@@ -24,10 +25,38 @@ const GEMINI_SEARCH_TOOLS = 'search_file_content|glob';
 const COPILOT_WRITE_TOOLS = 'create|edit|str_replace_editor|apply_patch';
 const COPILOT_SHELL_TOOLS = 'bash|powershell';
 
-function entry(command: string, matcher?: string): Record<string, unknown> {
+/** lilcaddie's own tools that change a run or have it judged: a session that calls one is working on the run. */
+export const RUN_WORK_TOOLS = [
+  'loop_start',
+  'loop_route',
+  'loop_advance',
+  'gate_check',
+  'evidence_add',
+  'evidence_observe',
+  'output_set',
+  'decision_record',
+  'artifact_render',
+] as const;
+
+/** Claude Code reads a matcher that holds more than names and `|` as a regular expression. */
+const CLAUDE_RUN_WORK_TOOLS = `^mcp__.*lilcaddie__(?:${RUN_WORK_TOOLS.join('|')})$`;
+
+/** What Claude Code and Codex give a hook by default. A stop judges the phase's gates, which Copilot CLI's 30 seconds and Gemini CLI's 60 cut short. */
+const STOP_HOOK_SECONDS = 600;
+
+/** The longest a single gate or observed command may be given, so the harness does not give up on a call the server is still answering. */
+const CODEX_TOOL_TIMEOUT_SECONDS = MAX_GATE_TIMEOUT_MS / 1_000;
+
+function entry(
+  command: string,
+  matcher?: string,
+  timeout?: number
+): Record<string, unknown> {
   return {
     ...(matcher === undefined ? {} : {matcher}),
-    hooks: [{type: 'command', command}],
+    hooks: [
+      {type: 'command', command, ...(timeout === undefined ? {} : {timeout})},
+    ],
   };
 }
 
@@ -35,11 +64,16 @@ function entry(command: string, matcher?: string): Record<string, unknown> {
  * Copilot CLI's entry: the command on the entry itself, with no list inside.
  * `command` is the one it runs in bash and in PowerShell alike.
  */
-function flatEntry(command: string, matcher?: string): Record<string, unknown> {
+function flatEntry(
+  command: string,
+  matcher?: string,
+  timeoutSec?: number
+): Record<string, unknown> {
   return {
     type: 'command',
     command,
     ...(matcher === undefined ? {} : {matcher}),
+    ...(timeoutSec === undefined ? {} : {timeoutSec}),
   };
 }
 
@@ -70,11 +104,14 @@ export function hookConfig(
               ),
               entry(hook('pre-search'), CLAUDE_SEARCH_TOOLS),
             ],
+            // Without the recorders, the post-tool hook still hears lilcaddie's own tools: that is how a session that works a run through them alone is known to be on it.
+            PostToolUse: [
+              recording
+                ? entry(hook('post-tool'))
+                : entry(hook('post-tool'), CLAUDE_RUN_WORK_TOOLS),
+            ],
             ...(recording
-              ? {
-                  PostToolUse: [entry(hook('post-tool'))],
-                  PostToolUseFailure: [entry(hook('post-tool-failure'))],
-                }
+              ? {PostToolUseFailure: [entry(hook('post-tool-failure'))]}
               : {}),
           },
         },
@@ -106,7 +143,9 @@ export function hookConfig(
           hooks: {
             SessionStart: [entry(hook('session-start'))],
             BeforeAgent: [entry(hook('prompt'))],
-            AfterAgent: [entry(hook('stop'))],
+            AfterAgent: [
+              entry(hook('stop'), undefined, STOP_HOOK_SECONDS * 1_000),
+            ],
             BeforeTool: [
               entry(
                 hook('pre-tool'),
@@ -135,7 +174,7 @@ export function hookConfig(
           hooks: {
             sessionStart: [flatEntry(hook('session-start'))],
             userPromptSubmitted: [flatEntry(hook('prompt'))],
-            agentStop: [flatEntry(hook('stop'))],
+            agentStop: [flatEntry(hook('stop'), undefined, STOP_HOOK_SECONDS)],
             preToolUse: [
               flatEntry(
                 hook('pre-tool'),
@@ -204,7 +243,11 @@ export function mcpEntry(
         verified: false,
         format: 'toml',
         path: ['mcp_servers', 'lilcaddie'],
-        value: {command, args: [...args]},
+        value: {
+          command,
+          args: [...args],
+          tool_timeout_sec: CODEX_TOOL_TIMEOUT_SECONDS,
+        },
       };
     case 'opencode':
       return {
@@ -234,7 +277,9 @@ export function tomlTable(entry: McpEntry): string {
   const lines = Object.entries(entry.value).map(([key, value]) => {
     const written = Array.isArray(value)
       ? `[${value.map(item => tomlString(String(item))).join(', ')}]`
-      : tomlString(String(value));
+      : typeof value === 'number'
+        ? String(value)
+        : tomlString(String(value));
     return `${key} = ${written}`;
   });
   return [`[${entry.path.join('.')}]`, ...lines].join('\n');

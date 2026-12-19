@@ -134,10 +134,18 @@ describe('agent_send', () => {
     }
   });
 
-  it('sends as the session, whatever name the agent asks to send as', async () => {
-    await send({to: 'codex', body: 'hello', from: 'orchestrator'});
+  it('sends as the session, and has no argument for another name', async () => {
+    const asAnother = await send({
+      to: 'codex',
+      body: 'hello',
+      from: 'orchestrator',
+    });
+    await send({to: 'codex', body: 'hello'});
 
+    expect(asAnother.isError).toBe(true);
+    expect(asAnother.text).toContain('from');
     expect(readMessages(root)).toMatchObject([{from: 'test-harness'}]);
+    expect(readMessages(root)).toHaveLength(1);
   });
 
   it('sends as the name the person gave the session', async () => {

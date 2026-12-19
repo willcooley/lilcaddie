@@ -40,12 +40,25 @@ function commands(relative: string, event: string): string[] {
   );
 }
 
+function matchers(relative: string, event: string): Array<string | null> {
+  const entries =
+    (settings(relative) as {hooks?: Record<string, Array<{matcher?: string}>>})
+      .hooks?.[event] ?? [];
+  return entries.map(entry => entry.matcher ?? null);
+}
+
 describe('installHooks', () => {
   it('creates the settings file with the once-per-turn hooks, not the per-tool-call recorders', () => {
     const change = installHooks(root, 'claude', 'lilcaddie');
     expect(change).toEqual({
       file: '.claude/settings.json',
-      changed: ['SessionStart', 'UserPromptSubmit', 'Stop', 'PreToolUse'],
+      changed: [
+        'SessionStart',
+        'UserPromptSubmit',
+        'Stop',
+        'PreToolUse',
+        'PostToolUse',
+      ],
       unchanged: [],
       verified: true,
       recordsToolCalls: false,
@@ -53,7 +66,75 @@ describe('installHooks', () => {
     expect(commands('.claude/settings.json', 'Stop')).toEqual([
       'lilcaddie hook claude stop',
     ]);
-    expect(commands('.claude/settings.json', 'PostToolUse')).toEqual([]);
+    expect(matchers('.claude/settings.json', 'PostToolUse')).toEqual([
+      expect.stringContaining('lilcaddie__'),
+    ]);
+    expect(commands('.claude/settings.json', 'PostToolUseFailure')).toEqual([]);
+  });
+
+  it('brings a hook installed by an earlier lilcaddie up to the tools it guards now', () => {
+    writeFixture(root, '.claude/settings.json', {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash',
+            hooks: [
+              {type: 'command', command: 'lilcaddie hook claude pre-tool'},
+            ],
+          },
+        ],
+      },
+    });
+
+    const change = installHooks(root, 'claude', 'lilcaddie');
+
+    expect(change.changed).toContain('PreToolUse');
+    expect(matchers('.claude/settings.json', 'PreToolUse')).toEqual([
+      'Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell',
+      'Grep|Glob',
+    ]);
+  });
+
+  it('leaves the matcher of an entry that also runs someone else’s hook, and of one that hears every tool', () => {
+    writeFixture(root, '.claude/settings.json', {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: 'Bash',
+            hooks: [
+              {type: 'command', command: 'lilcaddie hook claude pre-tool'},
+              {type: 'command', command: 'echo mine'},
+            ],
+          },
+        ],
+        PostToolUse: [
+          {
+            hooks: [
+              {type: 'command', command: 'lilcaddie hook claude post-tool'},
+            ],
+          },
+        ],
+      },
+    });
+
+    installHooks(root, 'claude', 'lilcaddie');
+
+    expect(matchers('.claude/settings.json', 'PreToolUse')).toEqual([
+      'Bash',
+      'Grep|Glob',
+    ]);
+    expect(matchers('.claude/settings.json', 'PostToolUse')).toEqual([null]);
+  });
+
+  it('asked for the recorders after an install without them, hears every tool', () => {
+    installHooks(root, 'claude', 'lilcaddie');
+
+    const change = installHooks(root, 'claude', 'lilcaddie', {
+      perToolCall: true,
+    });
+
+    expect(matchers('.claude/settings.json', 'PostToolUse')).toEqual([null]);
+    expect(change.recordsToolCalls).toBe(true);
   });
 
   it('adds the recorders when asked', () => {
@@ -101,6 +182,7 @@ describe('installHooks', () => {
       'UserPromptSubmit',
       'Stop',
       'PreToolUse',
+      'PostToolUse',
     ]);
     expect(commands('.claude/settings.json', 'Stop')).toEqual([
       'node C:/tools/lilcaddie.js hook claude stop',
@@ -287,9 +369,9 @@ describe('mcpConfig', () => {
     expect(config.verified).toBe(harness === 'claude');
   });
 
-  it('writes Codex’s as TOML, with strings quoted', () => {
+  it('writes Codex’s as TOML, with strings quoted and the longest a tool call may take', () => {
     expect(mcpConfig('codex', 'node', ['a "b".js']).text).toBe(
-      '[mcp_servers.lilcaddie]\ncommand = "node"\nargs = ["a \\"b\\".js"]'
+      '[mcp_servers.lilcaddie]\ncommand = "node"\nargs = ["a \\"b\\".js"]\ntool_timeout_sec = 3600'
     );
   });
 

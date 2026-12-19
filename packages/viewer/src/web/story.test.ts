@@ -1,7 +1,13 @@
 import {describe, expect, it} from 'vitest';
 
 import type {EventView, PhaseView, RunView} from '../api.js';
-import {checksOf, phaseAt, runSentence} from './story.js';
+import {
+  checksOf,
+  phaseAt,
+  phaseSpans,
+  runSentence,
+  timeSpent,
+} from './story.js';
 
 function phase(id: string, over: Partial<PhaseView> = {}): PhaseView {
   return {
@@ -13,9 +19,7 @@ function phase(id: string, over: Partial<PhaseView> = {}): PhaseView {
     retries: 3,
     onFail: 'escalate',
     goto: null,
-    enteredAt: null,
-    leftAt: null,
-    visits: 0,
+    visits: [],
     ...over,
   };
 }
@@ -94,8 +98,17 @@ describe('runSentence', () => {
 
 describe('phaseAt', () => {
   const phases = [
-    phase('reproduce', {enteredAt: '2026-11-29T10:00:00.000Z'}),
-    phase('fix', {enteredAt: '2026-11-29T10:05:00.000Z'}),
+    phase('reproduce', {
+      visits: [
+        {
+          enteredAt: '2026-11-29T10:00:00.000Z',
+          leftAt: '2026-11-29T10:05:00.000Z',
+        },
+      ],
+    }),
+    phase('fix', {
+      visits: [{enteredAt: '2026-11-29T10:05:00.000Z', leftAt: null}],
+    }),
     phase('report'),
   ];
 
@@ -107,6 +120,69 @@ describe('phaseAt', () => {
 
   it('credits a moment before the run began to no phase', () => {
     expect(phaseAt(phases, '2026-11-29T09:00:00.000Z')).toBeNull();
+  });
+
+  it('credits a moment in a second visit to the phase gone back to', () => {
+    expect(phaseAt(revisited, '2026-11-29T10:08:00.000Z')).toBe('reproduce');
+    expect(phaseAt(revisited, '2026-11-29T10:12:00.000Z')).toBe('fix');
+  });
+});
+
+const revisited = [
+  phase('reproduce', {
+    visits: [
+      {
+        enteredAt: '2026-11-29T10:00:00.000Z',
+        leftAt: '2026-11-29T10:01:00.000Z',
+      },
+      {
+        enteredAt: '2026-11-29T10:07:00.000Z',
+        leftAt: '2026-11-29T10:10:00.000Z',
+      },
+    ],
+  }),
+  phase('fix', {
+    visits: [
+      {
+        enteredAt: '2026-11-29T10:01:00.000Z',
+        leftAt: '2026-11-29T10:07:00.000Z',
+      },
+      {enteredAt: '2026-11-29T10:10:00.000Z', leftAt: null},
+    ],
+  }),
+  phase('report'),
+];
+const MINUTE = 60_000;
+
+describe('timeSpent', () => {
+  it('counts only the time inside the phase, not the phases between its visits', () => {
+    expect(timeSpent(revisited[0] ?? phase(''), null)).toBe(4 * MINUTE);
+  });
+
+  it('ends a visit still open at the moment given, and leaves it out with none', () => {
+    const fix = revisited[1] ?? phase('');
+
+    expect(timeSpent(fix, '2026-11-29T10:12:00.000Z')).toBe(8 * MINUTE);
+    expect(timeSpent(fix, null)).toBe(6 * MINUTE);
+  });
+
+  it('is null for a phase never entered', () => {
+    expect(timeSpent(phase('report'), '2026-11-29T10:12:00.000Z')).toBeNull();
+  });
+});
+
+describe('phaseSpans', () => {
+  it('gives each visit a span of its own, in the order they happened', () => {
+    const spans = phaseSpans(revisited, '2026-11-29T10:12:00.000Z');
+
+    expect(
+      spans.map(span => [span.phase.id, span.visit, span.spent / MINUTE])
+    ).toEqual([
+      ['reproduce', 1, 1],
+      ['fix', 1, 6],
+      ['reproduce', 2, 3],
+      ['fix', 2, 2],
+    ]);
   });
 });
 
