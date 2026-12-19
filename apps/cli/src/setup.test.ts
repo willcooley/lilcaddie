@@ -599,6 +599,15 @@ describe('update', () => {
   });
 
   it('straight after setup, finds everything current and changes nothing', async () => {
+    // Setup leaves a scanner that is not installed out of a flow, and a flow
+    // installed with a value of its own is not current, so the scanners are
+    // put on the PATH here whatever machine this runs on.
+    const bin = path.join(home, 'bin');
+    fs.mkdirSync(bin, {recursive: true});
+    for (const program of ['semgrep', 'trivy', 'gitleaks']) {
+      fs.writeFileSync(path.join(bin, program), '');
+    }
+    vi.stubEnv('PATH', bin);
     await lilcaddie('setup', '--project', '--harness', 'claude');
     const before = [
       read('.mcp.json'),
@@ -618,6 +627,24 @@ describe('update', () => {
       read('.claude/settings.json'),
       read('agents.toml'),
     ]).toEqual(before);
+  });
+
+  it('after a setup that left scanners out, leaves those flows as they are and says how to take this version', async () => {
+    // Arrange: no scanner is on the PATH.
+    vi.stubEnv('PATH', '');
+    await lilcaddie('setup', '--project', '--harness', 'claude');
+    const before = read('.lilcaddie/loops/quick.json');
+
+    // Act
+    const result = await lilcaddie('update');
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(
+      /Flow "quick" differs from this lilcaddie's version, in files that may hold your changes or a value you set; left as it is\. To take this version: lilcaddie flow install quick --force/
+    );
+    expect(result.out).toMatch(/Flow "onboard" is current/);
+    expect(read('.lilcaddie/loops/quick.json')).toEqual(before);
   });
 
   it('rewrites an MCP entry and hooks left by an earlier lilcaddie, and adds a hook that is new', async () => {
