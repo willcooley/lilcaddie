@@ -24,6 +24,8 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 
+import type {GhRun} from './commands/github.js';
+
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
 export const EXIT_NOT_YET = 2;
@@ -40,6 +42,8 @@ export interface CliIo {
   readonly trustsDefinitions?: boolean;
   readonly inSandbox?: (request: SandboxRequest) => Promise<number>;
   untilStopped?(): Promise<void>;
+  /** Runs the `gh` program. A test gives recorded answers here; left out, the real program is run. */
+  readonly gh?: GhRun;
 }
 
 export interface SandboxRequest {

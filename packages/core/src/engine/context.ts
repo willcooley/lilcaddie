@@ -29,6 +29,7 @@ import {
 import {type GateDecision, type Policy} from '../loop/policy.js';
 import type {DecisionRuns} from '../memory/decay.js';
 import {recallByKeyPrefix} from '../memory/memory.js';
+import {COMMIT_NAME} from '../orchestrator/git_copy.js';
 import {type WorktreeState} from '../orchestrator/worktree.js';
 import type {Approver, Signer} from './signing.js';
 import {type Orchestrator, type RouteTrace} from '../orchestrator/routes.js';
@@ -317,6 +318,36 @@ export type CheckoutPrepared = Readonly<z.infer<typeof checkoutPreparedSchema>>;
 export type NotReady = Readonly<
   NonNullable<CheckoutPrepared['failed']> & Pick<CheckoutPrepared, 'timedOut'>
 >;
+
+const commitNameSchema = z.string().regex(COMMIT_NAME);
+
+/** What a `gates.evaluated` event says of the working tree it judged; each is null where git could not say. */
+export const judgedTreeSchema = z.object({
+  head: commitNameSchema.nullable(),
+  dirty: z.boolean().nullable(),
+});
+export type JudgedTree = Readonly<z.infer<typeof judgedTreeSchema>>;
+
+const LEDGER_HASH = /^[0-9a-f]{64}$/;
+const MAX_ADDRESS_CHARS = 2_000;
+
+/** An address on the web as lilcaddie keeps one: `https`, and no longer than a page's address is. */
+export const httpsAddressSchema = z
+  .string()
+  .startsWith('https://')
+  .max(MAX_ADDRESS_CHARS);
+
+/** What a `pr.commented` event says: the comment that was posted, and what it quoted. */
+export const prCommentedSchema = z.strictObject({
+  pullRequest: z.number().int().positive(),
+  url: httpsAddressSchema,
+  commentId: z.number().int().positive(),
+  replaced: z.boolean(),
+  judgedCommit: commitNameSchema.nullable(),
+  headCommit: commitNameSchema,
+  ledgerHead: z.string().regex(LEDGER_HASH),
+});
+export type PrCommented = Readonly<z.infer<typeof prCommentedSchema>>;
 
 export interface RunStatusView {
   readonly cursor: CursorRow;

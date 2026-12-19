@@ -60,6 +60,19 @@ export function caveatOf(method: EvidenceMethod | undefined): string | null {
 
 const usedSchema = z.object({waivers: z.array(z.string()).optional()});
 
+/** The ids of the waivers a gate result's stored evidence names; none where the evidence was cut or names none. */
+export function waiverIdsIn(evidence: string): string[] {
+  let stored: unknown;
+  try {
+    stored = JSON.parse(evidence);
+  } catch {
+    // Evidence that was cut to length is no longer JSON, and names no waiver that can be read.
+    return [];
+  }
+  const parsed = usedSchema.safeParse(stored);
+  return parsed.success ? (parsed.data.waivers ?? []) : [];
+}
+
 /** The ids of the waivers any judging of this run set a finding aside under. */
 function waiversUsed(conn: Conn, runId: RunId): string[] {
   const rows = conn
@@ -71,15 +84,7 @@ function waiversUsed(conn: Conn, runId: RunId): string[] {
     .all();
   const used = new Set<string>();
   for (const row of rows) {
-    let stored: unknown;
-    try {
-      stored = JSON.parse(row.evidence);
-    } catch {
-      continue;
-    }
-    const parsed = usedSchema.safeParse(stored);
-    if (!parsed.success) continue;
-    for (const id of parsed.data.waivers ?? []) used.add(id);
+    for (const id of waiverIdsIn(row.evidence)) used.add(id);
   }
   return [...used];
 }
