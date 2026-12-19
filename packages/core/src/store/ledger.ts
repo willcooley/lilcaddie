@@ -68,6 +68,7 @@ export const EVENT_KINDS = [
   'invariant.break-glass',
   'invariant.accepted',
   'agent.message',
+  'pr.commented',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
