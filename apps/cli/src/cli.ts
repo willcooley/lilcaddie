@@ -69,6 +69,7 @@ import {HUB_COMMANDS} from './commands/hub.js';
 import {A2A_COMMANDS} from './commands/a2a.js';
 import {BUNDLE_COMMANDS} from './commands/bundle.js';
 import {CI_COMMANDS} from './commands/ci.js';
+import {PR_COMMANDS} from './commands/pr.js';
 import {LAND_COMMANDS} from './commands/land.js';
 import {AWAY_COMMANDS} from './commands/away.js';
 import {BRIEF_COMMANDS} from './commands/brief.js';
@@ -141,6 +142,7 @@ const GROUPS: ReadonlyArray<
       ...LEDGER_COMMANDS,
       ...TUNE_COMMANDS,
       ...CI_COMMANDS,
+      ...PR_COMMANDS,
       ...LAND_COMMANDS,
       ...BUNDLE_COMMANDS,
       ...CLAIM_COMMANDS,
