@@ -255,6 +255,56 @@ describe('setup', () => {
     expect((await lilcaddie('start', 'example')).code).toBe(EXIT_OK);
   });
 
+  it('installs the same three flows as init, and names them (AC-4)', async () => {
+    // Act
+    const result = await lilcaddie('setup', '--project', '--harness', 'claude');
+
+    // Assert
+    expect(result.out).toContain(
+      'with an example loop, and the `quick`, `feature` and `onboard` flows.'
+    );
+    expect(
+      ['quick', 'feature', 'onboard'].map(flow =>
+        fs.existsSync(path.join(root, `.lilcaddie/loops/${flow}.json`))
+      )
+    ).toEqual([true, true, true]);
+  });
+
+  it('ends on a next step that starts work with a goal and names no flow (AC-6)', async () => {
+    // Act
+    const result = await lilcaddie('setup', '--project', '--harness', 'claude');
+
+    // Assert
+    expect(result.out).toMatch(/\n {2}.* start --goal "<what to change>"/);
+    expect(result.out).not.toContain('start example');
+  });
+
+  it('in a project that has no quick loop, says how to install it before saying to start with a goal', async () => {
+    // Arrange: a project made before the quick flow came with setup.
+    writeProject();
+
+    // Act
+    const result = await lilcaddie('setup', '--project', '--harness', 'claude');
+
+    // Assert
+    const next = result.out.slice(result.out.indexOf('\nNext:'));
+    const install = next.indexOf('flow install quick');
+    const start = next.indexOf('start --goal "<what to change>"');
+    expect(result.code).toBe(EXIT_OK);
+    expect(next).toContain('flow install quick');
+    expect(start).toBeGreaterThan(install);
+  });
+
+  it('in a new project, where it installs the quick flow, does not say to install it', async () => {
+    // Act
+    const result = await lilcaddie('setup', '--project', '--harness', 'claude');
+
+    // Assert
+    const next = result.out.slice(result.out.indexOf('\nNext:'));
+    expect(next).toContain('start --goal "<what to change>"');
+    expect(next).not.toContain('flow install quick');
+  });
+
   it('changes nothing the second time', async () => {
     await lilcaddie('setup', '--project', '--harness', 'claude');
     const before = [read('agents.toml'), read('.mcp.json')];
@@ -782,14 +832,151 @@ describe('flow', () => {
     expect((await lilcaddie('validate')).code).toBe(EXIT_OK);
   });
 
-  it('init says which of the default flow’s tools are missing', async () => {
+  it('init leaves out a scanner that is not on the machine: its command is empty in each flow (AC-8)', async () => {
+    // Arrange
     vi.stubEnv('PATH', '');
+
+    // Act
     const result = await lilcaddie('init');
+
+    // Assert
     expect(result.code).toBe(EXIT_OK);
-    expect(result.out).toMatch(/Not installed on this machine: .*semgrep/);
-    expect(result.out).toContain(
-      'lilcaddie flow install feature --force --no-scanners'
+    const quick = read('.lilcaddie/loops/quick.json');
+    expect(quick.match(/"command": ""/g)).toHaveLength(3);
+    for (const flow of ['quick', 'feature']) {
+      const loop = read(`.lilcaddie/loops/${flow}.json`);
+      expect(loop, flow).not.toContain('semgrep scan');
+      expect(loop, flow).not.toContain('trivy fs');
+      expect(loop, flow).not.toContain('gitleaks dir');
+    }
+  });
+
+  it('init names each scanner it left out (AC-9), and the command that adds one later (AC-10)', async () => {
+    // Arrange
+    vi.stubEnv('PATH', '');
+
+    // Act
+    const result = await lilcaddie('init');
+
+    // Assert
+    expect(result.out).toMatch(
+      /left out[^\n]*semgrep \(sast_command\), trivy \(sca_command\), gitleaks \(secrets_command\)/i
     );
+    expect(result.out).toContain(
+      'lilcaddie flow install quick --force --set sast_command='
+    );
+    expect(result.out).not.toMatch(
+      /Not installed on this machine: [^\n]*semgrep/
+    );
+    expect(result.out).not.toContain('--no-scanners');
+  });
+
+  it('init’s command to add a scanner keeps the other scanners it left out empty', async () => {
+    // Arrange
+    vi.stubEnv('PATH', '');
+
+    // Act
+    const result = await lilcaddie('init');
+
+    // Assert
+    const printed = result.out
+      .split('\n')
+      .map(line => line.trim())
+      .find(line =>
+        line.startsWith(
+          'lilcaddie flow install quick --force --set sast_command='
+        )
+      );
+    expect(printed).toContain('--set sca_command=""');
+    expect(printed).toContain('--set secrets_command=""');
+    expect(printed).toBe(
+      'lilcaddie flow install quick --force --set sast_command="semgrep scan --config p/default --error --metrics=off ." --set sca_command="" --set secrets_command=""'
+    );
+  });
+
+  it('init’s command to add a scanner keeps the test command it read from the manifests', async () => {
+    // Arrange: a manifest whose tests pnpm runs, so the command is not the default `npm test`.
+    write('package.json', {
+      name: 'app',
+      packageManager: 'pnpm@10.0.0',
+      scripts: {test: 'vitest run'},
+    });
+    vi.stubEnv('PATH', '');
+
+    // Act
+    const result = await lilcaddie('init');
+
+    // Assert
+    const printed = result.out
+      .split('\n')
+      .map(line => line.trim())
+      .find(line =>
+        line.startsWith(
+          'lilcaddie flow install quick --force --set sast_command='
+        )
+      );
+    expect(result.out).toContain('Its test gates run `pnpm run test`');
+    expect(printed).toContain('--set test_command="pnpm run test"');
+    expect(printed).toBe(
+      'lilcaddie flow install quick --force --set sast_command="semgrep scan --config p/default --error --metrics=off ." --set test_command="pnpm run test" --set sca_command="" --set secrets_command=""'
+    );
+    expect(result.out).toContain(
+      '\n  lilcaddie flow install feature --force --set sast_command="semgrep scan --config p/default --error --metrics=off ." --set test_command="pnpm run test" --set integration_command="pnpm run test" --set sca_command="" --set secrets_command=""\n'
+    );
+  });
+
+  it('init’s command to change the test command keeps a scanner it left out empty', async () => {
+    // Arrange
+    vi.stubEnv('PATH', '');
+
+    // Act
+    const result = await lilcaddie('init');
+
+    // Assert
+    const printed = result.out
+      .split('\n')
+      .find(line =>
+        line.includes('Change that with: lilcaddie flow install quick --force')
+      );
+    expect(printed).toContain('--set sast_command=""');
+  });
+
+  it('init prints the command that changes the test command for feature too, whole', async () => {
+    // Arrange
+    vi.stubEnv('PATH', '');
+
+    // Act
+    const result = await lilcaddie('init');
+
+    // Assert
+    expect(result.out).toContain(
+      '\n  and for `feature`, which runs the same command: lilcaddie flow install feature --force --set test_command="<your command>" --set integration_command="<your command>" --set sast_command="" --set sca_command="" --set secrets_command=""\n'
+    );
+    expect(result.out).not.toContain('and for `onboard`');
+  });
+
+  it('init installs every scanner at its default where each is on the machine (AC-11)', async () => {
+    // Arrange: a PATH that holds the three scanners and nothing else.
+    const bin = path.join(home, 'bin');
+    fs.mkdirSync(bin, {recursive: true});
+    for (const program of ['semgrep', 'trivy', 'gitleaks']) {
+      fs.writeFileSync(path.join(bin, program), '');
+    }
+    vi.stubEnv('PATH', bin);
+
+    // Act
+    const result = await lilcaddie('init');
+
+    // Assert
+    const quick = read('.lilcaddie/loops/quick.json');
+    expect(quick).toContain(
+      '"command": "semgrep scan --config p/default --error --metrics=off ."'
+    );
+    expect(quick).toContain(
+      '"command": "trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress ."'
+    );
+    expect(quick).toContain('"command": "gitleaks dir ."');
+    expect(result.out).not.toMatch(/left out/i);
   });
 
   it('new starts a flow of your own that validates', async () => {

@@ -7,6 +7,7 @@ import {
   missingPrograms,
   scaffoldFlow,
   type Flow,
+  type MissingProgram,
 } from '@lilcaddie/harness';
 import {LilCaddieError} from '@lilcaddie/shared';
 
@@ -32,6 +33,88 @@ export function selfVariables(
     : {};
 }
 
+export interface MissingScanner extends MissingProgram {
+  readonly command: string;
+}
+
+export interface InstalledFlow {
+  readonly flow: Flow;
+  readonly variables: Readonly<Record<string, string>>;
+}
+
+export interface ScannerLeftOut extends MissingScanner {
+  readonly flows: readonly InstalledFlow[];
+}
+
+function scannerDefaults(flow: Flow): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(flow.manifest.variables)
+      .filter(([key]) => SCANNER_VARIABLES.includes(key))
+      .map(([key, spec]) => [key, spec.default])
+  );
+}
+
+export function emptied(variables: readonly string[]): Record<string, string> {
+  return Object.fromEntries(variables.map(variable => [variable, '']));
+}
+
+export function missingScanners(flow: Flow, root: string): MissingScanner[] {
+  const defaults = scannerDefaults(flow);
+  return missingPrograms(defaults, undefined, root).map(tool => ({
+    ...tool,
+    command: defaults[tool.variable] ?? '',
+  }));
+}
+
+function programList(tools: readonly MissingProgram[]): string {
+  return tools.map(tool => `${tool.program} (${tool.variable})`).join(', ');
+}
+
+const forcedInstall = (flow: string): string =>
+  `lilcaddie flow install ${flow} --force`;
+
+const setting = (variable: string, value: string): string =>
+  `--set ${variable}="${value}"`;
+
+// A forced install gives a variable it is not given its default, so the
+// command carries every variable that is installed as something else.
+export function installAgain(
+  installed: InstalledFlow,
+  changed: Readonly<Record<string, string>>
+): string {
+  const declared = installed.flow.manifest.variables;
+  const kept = Object.entries(installed.variables).filter(
+    ([variable, value]) =>
+      !Object.hasOwn(changed, variable) && value !== declared[variable]?.default
+  );
+  return [
+    forcedInstall(installed.flow.manifest.name),
+    ...[...Object.entries(changed), ...kept].map(([variable, value]) =>
+      setting(variable, value)
+    ),
+  ].join(' ');
+}
+
+export function reportScannersLeftOut(
+  io: CliIo,
+  leftOut: readonly ScannerLeftOut[]
+): void {
+  const [first] = leftOut;
+  if (first === undefined) return;
+  io.out(
+    `Left out, because they are not installed on this machine: ${programList(leftOut)}. The flows run without them.`
+  );
+  io.out(`To add ${first.program} once it is installed:`);
+  for (const flow of first.flows) {
+    io.out(`  ${installAgain(flow, {[first.variable]: first.command})}`);
+  }
+  if (leftOut.length > 1) {
+    io.out(
+      `Add another the same way: leave its ${setting('<variable>', '')} out, and a forced install gives it its default command.`
+    );
+  }
+}
+
 export function reportMissingPrograms(
   io: CliIo,
   flow: string,
@@ -40,9 +123,7 @@ export function reportMissingPrograms(
 ): void {
   const missing = missingPrograms(variables, undefined, root);
   if (missing.length === 0) return;
-  io.out(
-    `Not installed on this machine: ${missing.map(tool => `${tool.program} (${tool.variable})`).join(', ')}.`
-  );
+  io.out(`Not installed on this machine: ${programList(missing)}.`);
   io.out(
     'The phases that run them will stop and say so until they are installed. lilcaddie does not install tools.'
   );
@@ -51,7 +132,7 @@ export function reportMissingPrograms(
   );
   if (scanners.length > 0) {
     io.out(
-      `To do without the security scanners: lilcaddie flow install ${flow} --force --no-scanners. To do without one: --set ${scanners[0]?.variable ?? 'sast_command'}=""`
+      `To do without the security scanners: ${forcedInstall(flow)} --no-scanners. To do without one: ${setting(scanners[0]?.variable ?? 'sast_command', '')}`
     );
   }
 }
@@ -125,11 +206,7 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
       const given = variablesIn(args);
       const cleared =
         args.values['no-scanners'] === true
-          ? Object.fromEntries(
-              SCANNER_VARIABLES.filter(key =>
-                Object.hasOwn(flow.manifest.variables, key)
-              ).map(key => [key, ''])
-            )
+          ? emptied(Object.keys(scannerDefaults(flow)))
           : {};
       const result = installFlow(root, flow, {
         variables: {...selfVariables(flow), ...cleared, ...given},

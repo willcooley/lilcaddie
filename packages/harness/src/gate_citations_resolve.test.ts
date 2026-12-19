@@ -424,6 +424,7 @@ it('citations-resolve judges the reviews, the investigations and the security fi
     'security/code-review: review',
     'security/findings: findings',
     'spike/investigate: investigation',
+    'task/review: review',
     'tech-debt/investigate: investigation',
     'tech-debt/review: review',
   ]);

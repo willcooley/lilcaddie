@@ -17,9 +17,18 @@ import {
   SKILL_FILE,
   installFlow,
   listFlows,
+  type Flow,
 } from '@lilcaddie/harness';
 import {isLilCaddieError} from '@lilcaddie/shared';
-import {reportMissingPrograms} from './flow.js';
+import {
+  emptied,
+  installAgain,
+  missingScanners,
+  reportMissingPrograms,
+  reportScannersLeftOut,
+  type InstalledFlow,
+  type ScannerLeftOut,
+} from './flow.js';
 import {printJson, statusJson, wantsJson} from '../json.js';
 import {
   EXIT_NOT_YET,
@@ -31,7 +40,21 @@ import {
   type Command,
 } from '../command.js';
 
-export const DEFAULT_FLOW = 'feature';
+export const DEFAULT_FLOW = 'quick';
+
+export const LARGER_FLOW = 'feature';
+
+const INSTALLED_FLOWS = [DEFAULT_FLOW, LARGER_FLOW, ONBOARD_LOOP] as const;
+
+export const INSTALLED_FLOW_NAMES = new Intl.ListFormat('en-GB', {
+  type: 'conjunction',
+}).format(INSTALLED_FLOWS.map(name => `\`${name}\``));
+
+export const startWork = (cli: string): string =>
+  `${cli} start --goal "<what to change>"`;
+
+export const installDefaultFlow = (cli: string): string =>
+  `${cli} flow install ${DEFAULT_FLOW}`;
 
 const TEST_VARIABLES = ['test_command', 'integration_command'] as const;
 
@@ -104,6 +127,12 @@ function isDefinitionKind(value: string): value is DefinitionKind {
 export interface Scaffolded {
   readonly variables: Readonly<Record<string, string>>;
   readonly testCommand: string | null;
+  readonly installed: readonly InstalledFlow[];
+  readonly leftOut: readonly ScannerLeftOut[];
+}
+
+export function hasLoopFile(root: string, loop: string): boolean {
+  return fs.existsSync(path.join(root, PROJECT_DIR, 'loops', `${loop}.json`));
 }
 
 export const ONBOARD_STATES = [
@@ -115,8 +144,7 @@ export const ONBOARD_STATES = [
 export type OnboardState = (typeof ONBOARD_STATES)[number];
 
 export function ensureOnboardFlow(root: string): OnboardState {
-  const loop = path.join(root, PROJECT_DIR, 'loops', `${ONBOARD_LOOP}.json`);
-  if (fs.existsSync(loop)) return 'present';
+  if (hasLoopFile(root, ONBOARD_LOOP)) return 'present';
   const flow = listFlows().find(found => found.manifest.name === ONBOARD_LOOP);
   if (flow === undefined) return 'unavailable';
   try {
@@ -143,41 +171,80 @@ export function scaffoldProject(directory: string): Scaffolded | null {
   );
   writeSchemas(directory);
   fs.writeFileSync(path.join(directory, '.gitignore'), 'state/\n');
-  const flow = listFlows().find(found => found.manifest.name === DEFAULT_FLOW);
-  const installed =
-    flow === undefined
-      ? null
-      : installFlow(root, flow, {
-          variables:
-            testCommand === null
-              ? {}
-              : Object.fromEntries(
-                  TEST_VARIABLES.filter(variable =>
-                    Object.hasOwn(flow.manifest.variables, variable)
-                  ).map(variable => [variable, testCommand])
-                ),
-        });
-  ensureOnboardFlow(root);
-  return {variables: installed?.variables ?? {}, testCommand};
+  const available = listFlows();
+  const variables: Record<string, string> = {};
+  const installed: InstalledFlow[] = [];
+  const leftOut = new Map<string, ScannerLeftOut>();
+  for (const name of INSTALLED_FLOWS) {
+    const flow = available.find(found => found.manifest.name === name);
+    if (flow === undefined) continue;
+    const missing = missingScanners(flow, root);
+    const result = installFlow(root, flow, {
+      variables: {
+        ...testVariables(flow, testCommand),
+        ...emptied(missing.map(scanner => scanner.variable)),
+      },
+    });
+    const now: InstalledFlow = {flow, variables: result.variables};
+    installed.push(now);
+    Object.assign(variables, result.variables);
+    for (const scanner of missing) {
+      const earlier = leftOut.get(scanner.variable);
+      leftOut.set(scanner.variable, {
+        ...(earlier ?? scanner),
+        flows: [...(earlier?.flows ?? []), now],
+      });
+    }
+  }
+  return {variables, testCommand, installed, leftOut: [...leftOut.values()]};
 }
 
-export function reportDefaultFlowTools(
+function testVariables(
+  flow: Flow,
+  testCommand: string | null
+): Record<string, string> {
+  if (testCommand === null) return {};
+  return Object.fromEntries(
+    TEST_VARIABLES.filter(variable =>
+      Object.hasOwn(flow.manifest.variables, variable)
+    ).map(variable => [variable, testCommand])
+  );
+}
+
+export function reportInstalledFlowTools(
   io: CliIo,
   scaffolded: Scaffolded
 ): void {
+  reportScannersLeftOut(io, scaffolded.leftOut);
   reportMissingPrograms(io, DEFAULT_FLOW, scaffolded.variables);
 }
 
 export function reportTestCommand(io: CliIo, scaffolded: Scaffolded): void {
-  const runs = scaffolded.variables[TEST_VARIABLES[0]];
-  if (runs === undefined) return;
+  const flow = scaffolded.installed.find(
+    installed => installed.flow.manifest.name === DEFAULT_FLOW
+  );
+  const runs = flow?.variables[TEST_VARIABLES[0]];
+  if (flow === undefined || runs === undefined) return;
   io.out(
     `Its test gates run \`${runs}\`, ${
       scaffolded.testCommand === null
         ? 'the default, because no test command could be read from this repository'
         : 'read from this repository’s manifests'
-    }. Change that with: lilcaddie flow install ${DEFAULT_FLOW} --force --set ${TEST_VARIABLES[0]}="<your command>"`
+    }. Change that with: ${installAgain(flow, {[TEST_VARIABLES[0]]: '<your command>'})}`
   );
+  // Each flow is installed on its own, so the command above leaves the
+  // others running the old one.
+  for (const other of scaffolded.installed) {
+    const changed = Object.fromEntries(
+      TEST_VARIABLES.filter(variable =>
+        Object.hasOwn(other.variables, variable)
+      ).map(variable => [variable, '<your command>'])
+    );
+    if (other === flow || Object.keys(changed).length === 0) continue;
+    io.out(
+      `  and for \`${other.flow.manifest.name}\`, which runs the same command: ${installAgain(other, changed)}`
+    );
+  }
 }
 
 function validateJson(io: CliIo): number {
@@ -279,14 +346,17 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
         `Also: a report template in ${PROJECT_DIR}/artifacts/, and JSON Schemas in ${PROJECT_DIR}/${SCHEMA_DIR}/ so an editor can check your loop files.`
       );
       io.out(
-        `And the \`${DEFAULT_FLOW}\` flow: a loop that takes a feature from idea to shipping approval, with its skills and commands.`
+        `And the \`${DEFAULT_FLOW}\` flow: a short loop for a small change, from a one-page plan to approval, with its skills and commands.`
       );
       reportTestCommand(io, scaffolded);
       io.out(
+        `And the \`${LARGER_FLOW}\` flow: a loop that takes a feature from idea to shipping approval. Its test gates run the same command.`
+      );
+      io.out(
         `And the \`${ONBOARD_LOOP}\` flow: an agent surveys this application and records what it is, so every later session starts with that.`
       );
-      reportDefaultFlowTools(io, scaffolded);
-      io.out('Next: lilcaddie start example');
+      reportInstalledFlowTools(io, scaffolded);
+      io.out(`Next: ${startWork('lilcaddie')}`);
       io.out(
         'To connect an agent, index the code and write the context files: lilcaddie setup'
       );

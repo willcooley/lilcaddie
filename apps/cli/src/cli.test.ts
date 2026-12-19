@@ -78,7 +78,7 @@ describe('help and usage', () => {
     writeProject();
     const option = await lilcaddie('start', 'release', '--gaol', 'typo');
     expect(option.code).toBe(EXIT_ERROR);
-    expect(option.err).toMatch(/usage: lilcaddie start <loop>/);
+    expect(option.err).toMatch(/usage: lilcaddie start \[<loop>\]/);
     expect((await lilcaddie('status')).out).toMatch(/No loop is running/);
   });
 
@@ -150,7 +150,9 @@ describe('init', () => {
   it('creates a project that works straight away', async () => {
     const created = await lilcaddie('init');
     expect(created.code).toBe(EXIT_OK);
-    expect(created.out).toMatch(/Next: lilcaddie start example/);
+    expect(created.out).toMatch(
+      /Next: lilcaddie start --goal "<what to change>"/
+    );
     expect(
       fs.readFileSync(path.join(root, '.lilcaddie/.gitignore'), 'utf8')
     ).toBe('state/\n');
@@ -166,6 +168,95 @@ describe('init', () => {
     expect(
       fs.existsSync(path.join(root, '.lilcaddie/loops/example.json'))
     ).toBe(false);
+  });
+
+  it.each(['quick', 'feature', 'onboard'])(
+    'installs the %s flow (AC-1, AC-2, AC-3)',
+    async flow => {
+      // Act
+      await lilcaddie('init');
+
+      // Assert
+      expect(
+        fs.existsSync(path.join(root, `.lilcaddie/loops/${flow}.json`))
+      ).toBe(true);
+    }
+  );
+
+  it('leaves the flows of a project that already exists as they are (AC-7)', async () => {
+    // Arrange
+    writeProject();
+
+    // Act
+    await lilcaddie('init');
+
+    // Assert
+    expect(fs.readdirSync(path.join(root, '.lilcaddie/loops'))).toEqual([
+      'release.json',
+    ]);
+  });
+});
+
+describe('start with no loop named', () => {
+  it('begins the short flow with the goal given (AC-13)', async () => {
+    // Arrange
+    await lilcaddie('init');
+
+    // Act
+    const started = await lilcaddie('start', '--goal', 'Fix the typo');
+
+    // Assert
+    expect(started.code).toBe(EXIT_OK);
+    expect(started.out).toContain('No loop was named: starting `quick`');
+    expect(started.out).toMatch(/Started r_[a-z0-9]+ \(quick\)\./);
+    expect(started.out).toContain('**Goal:** Fix the typo');
+  });
+
+  it('refuses where the project has no quick loop, and says how to get one (AC-14)', async () => {
+    // Arrange
+    writeProject();
+
+    // Act
+    const refused = await lilcaddie('start', '--goal', 'Fix the typo');
+
+    // Assert
+    expect(refused.code).toBe(EXIT_ERROR);
+    expect(refused.err).toContain(
+      'No loop was named, and this project has no `quick` loop'
+    );
+    expect(refused.err).toContain('lilcaddie flow install quick');
+    expect(refused.err).toContain('lilcaddie start <loop>');
+    expect((await lilcaddie('status')).out).toMatch(/No loop is running/);
+  });
+
+  it('with no goal either, is a usage error and starts no run', async () => {
+    // Arrange
+    await lilcaddie('init');
+
+    // Act
+    const refused = await lilcaddie('start');
+
+    // Assert
+    expect(refused.code).toBe(EXIT_ERROR);
+    expect(refused.err).toMatch(/usage: lilcaddie start/);
+    expect(refused.err).toContain('--goal');
+    expect((await lilcaddie('status')).out).toMatch(/No loop is running/);
+  });
+
+  it('refuses while a run is live, as it does when a loop is named (AC-15)', async () => {
+    // Arrange
+    await lilcaddie('init');
+    await lilcaddie('start', 'example', '--goal', 'The first run');
+
+    // Act
+    const refused = await lilcaddie('start', '--goal', 'Fix the typo');
+
+    // Assert
+    expect(refused.code).toBe(EXIT_ERROR);
+    expect(refused.err).toMatch(/Run r_[a-z0-9]+ \(example\) is still active/);
+    expect((await lilcaddie('status')).out).toContain(
+      '**Goal:** The first run'
+    );
   });
 });
 
