@@ -507,7 +507,7 @@ describe('observing a command that puts back a file lilcaddie wrote', () => {
 
 /** The hint of a refusal of an observation whose command did not run on one unchanging tree. */
 const OBSERVE_AGAIN =
-  'Stop editing, wait for any other session writing here, then observe the command again. If the command itself writes files git does not ignore, ignore them.';
+  "Stop editing, wait for any other session writing here, then observe the command again. If the command itself writes files git does not ignore, ignore them, or ask the person who owns the loop file to name them in the gate's `writes`.";
 
 /** The hint of a refusal of an observation after whose command git cannot be asked about the work. */
 const GIT_UNREAD =
@@ -797,5 +797,95 @@ describe('observing a command in a repository where another run wrote files', ()
       evidenceRows().map(row => [row.source, row.command, row.fingerprint])
     ).toEqual([['observed', 'exit 0', seen.fingerprint]]);
     expect(evidenceEvents()).toBe(1);
+  });
+});
+
+/** A command that writes a picture under `shots/` with new bytes each time, and exits 0, on any shell. */
+const SHOOT =
+  "node -e \"require('fs').mkdirSync('shots',{recursive:true});require('fs').writeFileSync('shots/page.png', String(Date.now()) + Math.random())\"";
+
+/** An engine in a run whose one gate counts fresh observed runs of `command`, which writes `writes`. */
+function observingWrites(command: string, writes: readonly string[]): Engine {
+  const loop = parseLoop(
+    {
+      name: 'tested',
+      phases: [
+        {
+          id: 'test',
+          gates: [
+            {
+              type: 'evidence',
+              kind: 'test-run',
+              observed: true,
+              fresh: true,
+              commands: [command],
+              writes,
+            },
+          ],
+        },
+      ],
+    },
+    'test'
+  );
+  const engine = new Engine({
+    store,
+    root,
+    loops: new Map<string, Loop>([[loop.name, loop]]),
+    actor: 'test',
+  });
+  engine.startRun('tested');
+  return engine;
+}
+
+describe('observing a command whose gate names the files it writes', () => {
+  it('records the observation when the command writes new bytes into a file its gate names, each time it runs', async () => {
+    // Arrange
+    committedRepository();
+    const engine = observingWrites(SHOOT, ['shots/*.png']);
+    await engine.observe({kind: 'test-run', command: SHOOT});
+
+    // Act
+    const again = await engine.observe({kind: 'test-run', command: SHOOT});
+
+    // Assert
+    expect(again.exitCode).toBe(0);
+    expect(evidenceRows().map(row => [row.source, row.command])).toEqual([
+      ['observed', SHOOT],
+      ['observed', SHOOT],
+    ]);
+  });
+
+  it('refuses, naming the file, when the command also writes a file its gate does not name', async () => {
+    // Arrange
+    committedRepository();
+    const engine = observingWrites(SHOOT, ['shots/*.jpg']);
+    const before = eventSeqs();
+
+    // Act
+    const error = await refusalOf(() =>
+      engine.observe({kind: 'test-run', command: SHOOT})
+    );
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_CONCURRENT')).toBe(true);
+    expect(messageOf(error)).toContain('shots/page.png changed while');
+    expect(evidenceRows()).toEqual([]);
+    expect(eventSeqs()).toEqual(before);
+  });
+
+  it('holds the observation to the files the command wrote: changing one afterwards makes it stale', async () => {
+    // Arrange
+    committedRepository();
+    const engine = observingWrites(SHOOT, ['shots/*.png']);
+    await engine.observe({kind: 'test-run', command: SHOOT});
+    const freshly = (await engine.checkGates()).map(result => result.pass);
+    write('shots/page.png', 'edited after the command');
+
+    // Act
+    const after = (await engine.checkGates()).map(result => result.pass);
+
+    // Assert
+    expect(freshly).toEqual([true]);
+    expect(after).toEqual([false]);
   });
 });

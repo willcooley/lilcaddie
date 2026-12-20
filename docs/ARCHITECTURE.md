@@ -425,9 +425,11 @@ on. So does a change to the fingerprint of what git holds, taken leaving out
 the files lilcaddie wrote for this run, and the refusal names the files whose
 state in git may have changed: those that differed from `HEAD` before or
 after the command, other than the files lilcaddie wrote for this run.
-`observe` has no list of
-what the command wrote, so a command that writes a file git does not ignore
-is refused too, and its hint says to ignore the file.
+The only files a command may change are those its gate's `writes` names, in
+the loop file: they are left out of the fingerprints before and after the
+command, and kept in the one recorded. A command that writes any other file
+git does not ignore is refused too, and its hint says to ignore the file or
+name it in `writes`.
 
 **Basis.** Every gate built into the engine writes what its verdict rests on
 under `basis` in its evidence: `observed`, `reported`, `exit-code`, `files`

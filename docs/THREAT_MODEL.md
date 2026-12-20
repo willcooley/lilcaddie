@@ -312,9 +312,12 @@ entry states; "open" means it is not caught.
   sees. A change to a file git ignores is not noticed, a file changed and
   put back before the command ended is not noticed, and outside a git
   repository no comparison is made.
-- **(open)** A command that itself writes a file git does not ignore cannot
-  be observed: it is refused every time, until that file is ignored. Ignoring
-  it also hides later changes to it from the comparison above.
+- **(open)** A command that itself writes a file git does not ignore is
+  refused every time, unless the file is ignored or the gate's `writes` names
+  it. Ignoring it hides later changes to it from the comparison above. A file
+  `writes` names is left out of that comparison too, so another session that
+  edits it while the command runs is not noticed; the fingerprint recorded
+  after the command includes it, so a later change to it makes the record stale.
 - **(open)** The comparison around an observed command leaves out what git
   holds of a file lilcaddie wrote for this run, so that putting one back as lilcaddie
   wrote it is not taken for the work changing. A command that only stages

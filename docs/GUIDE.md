@@ -776,6 +776,15 @@ Nothing in the record is rewritten, and every piece already there reads as
 local. It cannot be undone for that record. **An older lilcaddie opening a
 record a newer one has brought up to date has not been tried.**
 
+A loop file whose `onFail` sends a failed phase on to a later phase is
+refused from the version that shows what a run rested on: until it is
+changed, every command in that repository stops with
+`E_INVALID_DEFINITION`, naming the phase and the phase it would go to.
+Change that `goto` to the phase itself or an earlier one, or use
+`"then": "escalate"`. A run already working under the loop is then held to
+a changed definition, and stops with `E_DRIFT` until you accept the change
+with `lilcaddie repin`; it does not need to be aborted.
+
 `setup` is safe to run again: it never replaces a project, a file it did not
 write, or a setting that is already right. It works the same on Windows,
 macOS and Linux; the paths it writes use forward slashes, which every shell a
@@ -2043,7 +2052,8 @@ files that decide what the gates mean; no flow lilcaddie ships names any.
 | `custom`    | `{"type": "custom", "name": "my-gate"}`                                                | See [Extending](#extending-lilcaddie)                   |
 
 A `command` gate also takes `timeoutMs`, `cwd` and `tailLines`; `evidence`
-takes `"scope": "run"` to count the whole run. Any gate takes a `message` to
+takes `"scope": "run"` to count the whole run, and an observed one takes`
+`writes`, [the files its command writes](#evidence-lilcaddie-saw-itself). Any gate takes a `message` to
 replace the text shown to the agent when it fails.
 
 **A quick check speaks after an edit.** A `grep` gate with `"absent": true`
@@ -2196,9 +2206,15 @@ file changed in between, nothing is recorded and the call is refused with
 files the command did not run on. Stop editing, wait for any other session
 writing there, and observe the command again. Artifacts lilcaddie rendered
 for this run that are still as it wrote them are left out of the comparison,
-and nothing else is, not even another run's reports: a command that itself writes a file git does not ignore, such as a
-coverage report, is refused the same way every time, so add that file to
-`.gitignore`. A file staged, or whose mode changed, while the command ran
+and so are the files the gate's `writes` names (globs, such as
+`"writes": ["docs/features/*/screenshots/*.png"]`): a command whose job is
+to write a report or screenshots can then be observed, and the fingerprint
+it is recorded with includes what it wrote, so changing those files later
+makes the record stale. `writes` is in the loop file, which a person owns;
+an agent cannot widen it. Nothing else is left out, not even another run's
+reports: a command that itself writes another file git does not ignore,
+such as a coverage report, is refused the same way every time, so add that
+file to `.gitignore` or to the gate's `writes`. A file staged, or whose mode changed, while the command ran
 is refused too, named by what git holds of it. A commit made or checked out
 while the command ran is named as `HEAD`. The comparison is git's: a file
 git ignores is not seen, and outside a git repository none is made. What git

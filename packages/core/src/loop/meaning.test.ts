@@ -315,3 +315,84 @@ describe('the hash of a loop that names meaning files', () => {
     expect(one.hash).not.toBe(other.hash);
   });
 });
+
+describe('a meaning pattern that names a file in a second way', () => {
+  it.each([
+    ['config/./*.json'],
+    ['config//*.json'],
+    ['.//.lilcaddie/**'],
+    ['.lilcaddie./state/lilcaddie.db'],
+    ['config /a.json'],
+    ['LILCAD~1/state/lilcaddie.db'],
+    ['{config/./a,b}.json'],
+  ])('refuses %s at validation, saying to write each path once', pattern => {
+    // Arrange
+    const input = {...minimal, meaning: [pattern]};
+
+    // Act
+    const said = rejection(input);
+
+    // Assert
+    expect(said).toContain('names a file in more than one way');
+  });
+
+  it('keeps a pattern that begins with ./', () => {
+    // Arrange
+    const input = {...minimal, meaning: ['./config/*.json']};
+
+    // Act
+    const meaning = meaningOf(input);
+
+    // Assert
+    expect(meaning).toEqual(['./config/*.json']);
+  });
+});
+
+describe('the files an observed command writes, as its gate names them', () => {
+  const gated = (writes: unknown): unknown => ({
+    name: 'shots',
+    phases: [
+      {
+        id: 'verify',
+        gates: [
+          {
+            type: 'evidence',
+            kind: 'screenshots',
+            observed: true,
+            commands: ['node shoot.mjs'],
+            writes,
+          },
+        ],
+      },
+    ],
+  });
+
+  it('are kept as written', () => {
+    // Arrange
+    const input = gated(['docs/shots/*.png']);
+
+    // Act
+    const loop = parseLoop(input, 'test.json');
+
+    // Assert
+    expect(loop.phases[0]?.gates[0]).toMatchObject({
+      writes: ['docs/shots/*.png'],
+    });
+  });
+
+  it.each([
+    ['../elsewhere/*.png', 'reaches outside the repository'],
+    ['/tmp/shot.png', 'reaches outside the repository'],
+    ['.lilcaddie/state/*', 'where lilcaddie keeps its state'],
+    ['docs/./shots/*.png', 'names a file in more than one way'],
+  ])('refuse %s at validation', (pattern, said) => {
+    // Arrange
+    const input = gated([pattern]);
+
+    // Act
+    const refusal = rejection(input);
+
+    // Assert
+    expect(refusal).toContain(said);
+  });
+});

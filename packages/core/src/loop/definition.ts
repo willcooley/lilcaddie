@@ -85,9 +85,59 @@ function liesUnderState(text: string): boolean {
   });
 }
 
+const ODD_PART =
+  'has a part that names a file in more than one way ("." or an empty part between two slashes, or a name ending in a dot or a space, or a short name such as "NAME~1"), which a match against it would miss: write each path once, as plainly as it is named';
+
+// Windows reads `name.` and `name ` as `name`, and `NAME~1` as a long name: each would name a file the matcher never sees.
+const SHORT_NAME = /~\d/;
+
+/** Whether one expansion of a pattern names a part in a second way; a leading `./` is the one the matcher reads. */
+function hasOddPart(text: string): boolean {
+  const parts = pathParts(text.startsWith('./') ? text.slice(2) : text);
+  return parts.some(
+    part =>
+      part === '' ||
+      part === '.' ||
+      ((part.endsWith('.') || part.endsWith(' ')) && part !== '..') ||
+      SHORT_NAME.test(part)
+  );
+}
+
+/** What is wrong with a pattern a loop names as files of the project, or `undefined` where nothing is. */
+function projectPatternProblem(pattern: string): string | undefined {
+  if (reachesOutsideRepository(pattern)) return REACHES_OUTSIDE;
+  const expansions = hasGlobSyntax(pattern)
+    ? braceExpansions(pattern)
+    : [pattern];
+  if (expansions.some(reachesOutsideRepository)) return REACHES_OUTSIDE;
+  if (expansions.some(hasOddPart)) return ODD_PART;
+  return undefined;
+}
+
+/** What is wrong with a pattern of the files an observed command writes, or `undefined` where nothing is. */
+function writesPatternProblem(pattern: string): string | undefined {
+  const problem = projectPatternProblem(pattern);
+  if (problem !== undefined) return problem;
+  if (hasGlobSyntax(pattern)) {
+    const refused = globRefusal(pattern);
+    if (refused !== undefined)
+      return `is a wildcard that cannot be read: ${refused}`;
+    if (braceExpansions(pattern).some(liesUnderState)) return UNDER_STATE;
+  } else if (liesUnderState(pattern)) {
+    return UNDER_STATE;
+  }
+  return undefined;
+}
+
+const writesSchema = globSchema.superRefine((pattern, ctx) => {
+  const problem = writesPatternProblem(pattern);
+  if (problem !== undefined) ctx.addIssue({code: 'custom', message: problem});
+});
+
 /** What is wrong with a meaning pattern, or `undefined` where nothing is. */
 function meaningPatternProblem(pattern: string): string | undefined {
-  if (reachesOutsideRepository(pattern)) return REACHES_OUTSIDE;
+  const problem = projectPatternProblem(pattern);
+  if (problem !== undefined) return problem;
   if (!hasGlobSyntax(pattern)) {
     return liesUnderState(pattern) ? UNDER_STATE : undefined;
   }
@@ -96,7 +146,6 @@ function meaningPatternProblem(pattern: string): string | undefined {
     return `is a wildcard the file walk cannot read: ${refused}`;
   }
   const expansions = braceExpansions(pattern);
-  if (expansions.some(reachesOutsideRepository)) return REACHES_OUTSIDE;
   if (expansions.some(liesUnderState)) return UNDER_STATE;
   const parts = expansions.map(pathParts);
   const skipped = parts.flat().find(part => SKIP_DIRS.has(part));
@@ -198,6 +247,8 @@ const gateSchema = z.discriminatedUnion('type', [
     needsMethod: z.boolean().optional(),
     commands: z.array(z.string().trim().min(1)).min(1).optional(),
     cwd: z.string().min(1).optional(),
+    // The files a named command writes, which may change while it is observed: the loop's author names them, never the agent.
+    writes: z.array(writesSchema).min(1).optional(),
   }),
   z.strictObject({
     ...gateBase,
@@ -397,6 +448,7 @@ export type ObservableRun =
   | {
       readonly allowed: true;
       readonly cwd: string | undefined;
+      readonly writes: readonly string[];
     }
   | {readonly allowed: false; readonly why: string; readonly hint: string};
 
@@ -412,7 +464,7 @@ export function observableRun(
     for (const declared of gate.commands ?? []) {
       const named = normalizeCommand(declared);
       if (gate.kind === kind && named === wanted) {
-        return {allowed: true, cwd: gate.cwd};
+        return {allowed: true, cwd: gate.cwd, writes: gate.writes ?? []};
       }
       asked.push(`\`${named}\` (kind ${gate.kind})`);
     }

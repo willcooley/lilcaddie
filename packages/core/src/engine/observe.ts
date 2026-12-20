@@ -4,6 +4,7 @@ import {desc, eq} from 'drizzle-orm';
 
 import {
   LilCaddieError,
+  compileGlob,
   namedFew,
   oneLine,
   tailLines,
@@ -94,6 +95,15 @@ export function freshnessFingerprint(
   return worktreeFingerprint(ctx.root, writtenPaths(ctx, runId));
 }
 
+/** What movedBetween names where the checked-out commit moved. */
+const MOVED_HEAD = 'HEAD';
+
+/** A test of whether a file is one an observed command's gate says it writes. */
+function outputsOf(patterns: readonly string[]): (file: string) => boolean {
+  const matchers = patterns.map(pattern => compileGlob(pattern));
+  return file => matchers.some(matcher => matcher.test(file));
+}
+
 export function withoutWritten(
   ctx: EngineContext,
   runId: RunId,
@@ -117,7 +127,7 @@ export function movedBetween(
   if (before === null) return [];
   const after = worktreeState(ctx.root);
   if (after === null) return null;
-  if (after.head !== before.head) return ['HEAD'];
+  if (after.head !== before.head) return [MOVED_HEAD];
   const excused = [...writtenPaths(ctx, runId), ...wrote];
   const excusedFile = (file: string): boolean =>
     excused.some(own => file === own || file.startsWith(`${own}/`));
@@ -138,7 +148,7 @@ export function namedMoved(moved: readonly string[], limit: number): string {
 }
 
 const OBSERVE_AGAIN =
-  'Stop editing, wait for any other session writing here, then observe the command again. If the command itself writes files git does not ignore, ignore them.';
+  "Stop editing, wait for any other session writing here, then observe the command again. If the command itself writes files git does not ignore, ignore them, or ask the person who owns the loop file to name them in the gate's `writes`.";
 
 const CHECK_GIT =
   'Check that git answers in this repository (`git status`), then observe the command again.';
@@ -225,7 +235,10 @@ export async function observe(
   const tree = worktreeState(ctx.root);
   // Leaves out every file lilcaddie wrote for this run, as it stands or not, so that one put back as lilcaddie wrote it is not the work changing.
   const own = new Set(lastWritten(ctx, run.id).keys());
-  const held = worktreeFingerprint(ctx.root, [...own]);
+  const writes = outputsOf(wanted.writes);
+  // The command's own files as they stood before it ran are left out of this fingerprint and the one after, which leaves out those it made too.
+  const outputsBefore = Object.keys(tree?.dirty ?? {}).filter(writes);
+  const held = worktreeFingerprint(ctx.root, [...own, ...outputsBefore]);
   if (tree !== null && held === null) {
     throw new LilCaddieError(
       'The fingerprint of the work could not be taken from git before the command ran, so the command was not run and nothing was recorded: without it a result cannot be tied to the files it ran on.',
@@ -248,18 +261,23 @@ export async function observe(
   // Taken after the command, where a file it put back as lilcaddie wrote it is left out as the gate leaves it out,
   // and before the checks below, so that a tree moved after it was taken is refused rather than recorded.
   const fingerprint = freshnessFingerprint(ctx, run.id);
-  const moved = movedBetween(ctx, run.id, tree);
-  if (moved === null) {
+  const between = movedBetween(ctx, run.id, tree);
+  if (between === null) {
     throw new LilCaddieError(
       'The work could be read before the command ran and cannot be read after it, so nothing was recorded: its result could stand for files it did not run on.',
       {code: 'E_CONCURRENT', hint: GIT_UNREAD}
     );
   }
+  const moved = between.filter(file => file === MOVED_HEAD || !writes(file));
   // The command is left out of the message: it may name files that did not change.
   if (moved.length > 0) {
     throw changedWhileRunning(namedMoved(moved, MAX_OBSERVE_MOVED_NAMED));
   }
-  const heldAfter = worktreeFingerprint(ctx.root, [...own]);
+  const outputsAfter = Object.keys(worktreeState(ctx.root)?.dirty ?? {}).filter(
+    writes
+  );
+  const leftOut = new Set([...own, ...outputsBefore, ...outputsAfter]);
+  const heldAfter = worktreeFingerprint(ctx.root, [...leftOut]);
   if (tree !== null && (heldAfter === null || fingerprint === null)) {
     // Git took the same files before the command, so their number cannot be why.
     throw new LilCaddieError(
@@ -268,7 +286,7 @@ export async function observe(
     );
   }
   if (heldAfter !== held) {
-    throw changedWhileRunning(heldByGit(ctx, tree, own));
+    throw changedWhileRunning(heldByGit(ctx, tree, leftOut));
   }
   const output = tailLines(result.output, MAX_OBSERVED_OUTPUT_LINES);
   const weak = result.timedOut ? null : weakness(parsed.command, result.output);
