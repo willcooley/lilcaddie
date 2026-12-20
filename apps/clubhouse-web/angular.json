@@ -14,13 +14,20 @@
           "options": {
             "browser": "src/main.ts",
             "index": "src/index.html",
-            "tsConfig": "tsconfig.json",
+            "tsConfig": "tsconfig.build.json",
             "outputPath": {"base": "dist", "browser": ""},
             "styles": ["src/styles.scss"],
             "inlineStyleLanguage": "scss"
           },
           "configurations": {
-            "production": {"outputHashing": "all"},
+            "production": {
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {"minify": true, "inlineCritical": false},
+                "fonts": false
+              }
+            },
             "development": {"optimization": false, "sourceMap": true}
           },
           "defaultConfiguration": "production"

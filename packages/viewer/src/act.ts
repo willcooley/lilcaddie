@@ -62,12 +62,12 @@ function agree(
 
 type Deciding = Exclude<Action, 'trust'>;
 
-function decide(
+async function decide(
   engine: Engine,
   by: string,
   action: Deciding,
   asked: ActRequest
-): string {
+): Promise<string> {
   const id = asked.target;
   if (id === undefined) {
     throw new LilCaddieError(`Nothing was named to ${action}.`, {
@@ -92,8 +92,13 @@ function decide(
     case 'reject':
       engine.rejectDecision(parseId('decision', id), {note, by});
       return `Rejected decision ${id}.`;
-    case 'abort':
-      return `Aborted run ${engine.abort(parseId('run', id), note).id}.`;
+    case 'abort': {
+      const run = engine.abort(parseId('run', id), note);
+      return [
+        `Aborted run ${run.id}.`,
+        ...(await engine.sendAfterRunEnd()),
+      ].join(' ');
+    }
     default:
       return assertNever(action, 'action');
   }
@@ -103,11 +108,11 @@ function decide(
  * Does what a button asked, with the engine operation the command of the
  * same name calls. The engine still refuses inside an agent's process.
  */
-export function perform(
+export async function perform(
   root: string,
   actions: ViewerActions,
   asked: ActRequest
-): string {
+): Promise<string> {
   if (asked.action === 'trust') return agree(root, actions, asked.digest);
   if (signingKeyLocked() && asked.passphrase === undefined) {
     throw new LilCaddieError(
@@ -127,7 +132,7 @@ export function perform(
     createStore: false,
   });
   try {
-    return decide(session.engine, actions.by, asked.action, asked);
+    return await decide(session.engine, actions.by, asked.action, asked);
   } finally {
     session.close();
   }

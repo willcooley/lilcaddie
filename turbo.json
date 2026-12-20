@@ -21,7 +21,25 @@
       "outputs": []
     },
     "@lilcaddie/clubhouse-api#test": {
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@lilcaddie/core#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/testing/records/**",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/packages/oxlint-config/**",
+        "$TURBO_ROOT$/packages/typescript-config/**",
+        "$TURBO_ROOT$/apps/clubhouse-web/package.json",
+        "$TURBO_ROOT$/apps/clubhouse-web/angular.json",
+        "$TURBO_ROOT$/apps/clubhouse-web/tsconfig.json",
+        "$TURBO_ROOT$/apps/clubhouse-web/tsconfig.build.json",
+        "$TURBO_ROOT$/apps/clubhouse-web/src/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/.turbo/**",
+        "!$TURBO_ROOT$/**/.env*",
+        "!$TURBO_ROOT$/**/*.test.ts"
+      ],
       "passThroughEnv": ["JAVA_HOME", "GRADLE_USER_HOME", "DOCKER_HOST"],
       "outputs": []
     },
@@ -44,7 +62,9 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/site/**",
         "$TURBO_ROOT$/mise.toml",
-        "$TURBO_ROOT$/package.json"
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/apps/clubhouse-api/Dockerfile.dockerignore"
       ],
       "outputs": []
     },

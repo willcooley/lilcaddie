@@ -166,6 +166,17 @@ describe('what the host runs afterwards', () => {
     expect(covered).toContain('.lilcaddie/approvers.json');
     expect(covered).toContain('.lilcaddie/origins.json');
   });
+
+  it('covers the file that says what may be sent to Clubhouse', () => {
+    // Arrange
+    const file = '.lilcaddie/clubhouse.json';
+
+    // Act
+    const covered = SANDBOX_PROTECTED_PATHS.filter(known => known === file);
+
+    // Assert
+    expect(covered).toEqual([file]);
+  });
 });
 
 describe('what a sandboxed run left to be run here', () => {

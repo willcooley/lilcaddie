@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -189,6 +190,57 @@ describe('a viewer a person started', () => {
       live: false,
       reason: 'Superseded',
     });
+  });
+
+  it('sends the record of a run it ended to the server it is linked to', async () => {
+    // Arrange
+    const received: string[] = [];
+    const clubhouse = http.createServer((request, response) => {
+      request.resume();
+      request.on('end', () => {
+        received.push(request.url ?? '');
+        response.writeHead(200, {'content-type': 'application/json'});
+        response.end(
+          request.url === '/api/links'
+            ? '{"checkout":"c1","repository":"shop"}'
+            : '{"mark":"signed"}'
+        );
+      });
+    });
+    await new Promise<void>(resolve => {
+      clubhouse.listen(0, '127.0.0.1', resolve);
+    });
+    try {
+      const bound = clubhouse.address();
+      const port = typeof bound === 'object' && bound !== null ? bound.port : 0;
+      const session = openProject(root, {actor: 'test'});
+      try {
+        await session.engine.linkCheckout({
+          server: `http://127.0.0.1:${port}`,
+          code: 'A'.repeat(22),
+        });
+        session.engine.setForwardLevel('results');
+      } finally {
+        session.close();
+      }
+      const started = await start();
+      recordTrust(root);
+      const run = await waitingRun();
+
+      // Act
+      const said = saidBy(await post(started, {action: 'abort', target: run}));
+
+      // Assert
+      expect(said).toBe(`Aborted run ${run}.`);
+      expect(received).toEqual(['/api/links', '/api/records']);
+    } finally {
+      clubhouse.closeAllConnections();
+      await new Promise<void>(resolve => {
+        clubhouse.close(() => {
+          resolve();
+        });
+      });
+    }
   });
 
   it('refuses what the engine refuses, with the engine’s words', async () => {

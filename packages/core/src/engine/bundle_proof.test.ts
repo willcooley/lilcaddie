@@ -13,7 +13,7 @@ import {
 
 import {parseLoop} from '../loop/definition.js';
 import {openProject, type OpenProject} from '../project/project.js';
-import {eventHash} from '../store/ledger.js';
+import {appendEvent, eventHash} from '../store/ledger.js';
 import {openStore, type Store} from '../store/store.js';
 import {parseBundle, type RunBundle} from './bundle.js';
 import {Engine} from './engine.js';
@@ -935,5 +935,37 @@ describe('a list of known checkouts that cannot be read', () => {
     // Assert
     expect(isLilCaddieError(refused, 'E_INVALID_DEFINITION')).toBe(true);
     expect(receiver.queryLedger({kind: 'run.imported'}).events).toEqual([]);
+  });
+});
+
+describe('a run of more events than a bundle holds', () => {
+  it('is exported at 20,000 events and refused at 20,001', () => {
+    // Arrange
+    const engine = openInMemory();
+    const runId = engine.startRun('ship', {goal: 'A long run'}).id;
+    const store = stores.at(-1);
+    const held = engine.exportBundle(runId).events.length;
+    const add = (count: number): void => {
+      store?.write(tx => {
+        for (let index = 0; index < count; index += 1) {
+          appendEvent(tx, {
+            runId,
+            kind: 'evidence.added',
+            actor: 'test',
+            payload: {index},
+          });
+        }
+      });
+    };
+    add(20_000 - held);
+    const atLimit = engine.exportBundle(runId).events.length;
+    add(1);
+
+    // Act
+    const refused = thrownBy(() => engine.exportBundle(runId));
+
+    // Assert
+    expect(atLimit).toBe(20_000);
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
   });
 });

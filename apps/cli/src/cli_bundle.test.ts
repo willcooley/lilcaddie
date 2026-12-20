@@ -1,9 +1,10 @@
 import * as fs from 'node:fs';
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, parseBundle} from '@lilcaddie/core';
+import {openProject, parseBundle, recordTrust} from '@lilcaddie/core';
 import type {RunId} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -41,7 +42,8 @@ beforeEach(() => {
   }
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await closeClubhouse();
   vi.unstubAllEnvs();
   for (const folder of [worktree, main, home]) {
     fs.rmSync(folder, {recursive: true, force: true});
@@ -99,6 +101,64 @@ function worktreeKey(): string {
   const session = openProject(worktree, {actor: 'cli:chris'});
   try {
     return session.engine.origin().publicKey;
+  } finally {
+    session.close();
+  }
+}
+
+/** A stand-in for the organisation's server, which links any code and takes any record; null where none runs. */
+let clubhouse: http.Server | null = null;
+/** How many records the stand-in was sent. */
+let recordsSent = 0;
+
+async function closeClubhouse(): Promise<void> {
+  const server = clubhouse;
+  clubhouse = null;
+  if (server === null) return;
+  server.closeAllConnections();
+  await new Promise<void>(resolve => {
+    server.close(() => {
+      resolve();
+    });
+  });
+}
+
+/** Links the main project to the stand-in at the level "results", and a person agrees to its files. */
+async function linkedMain(): Promise<void> {
+  recordsSent = 0;
+  const server = http.createServer((request, response) => {
+    request.resume();
+    request.on('end', () => {
+      response.writeHead(200, {'content-type': 'application/json'});
+      if (request.url === '/api/records') {
+        recordsSent += 1;
+        response.end('{"mark":"signed"}');
+        return;
+      }
+      response.end('{"checkout":"c1","repository":"shop"}');
+    });
+  });
+  clubhouse = server;
+  await new Promise<void>(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const bound = server.address();
+  const address = `http://127.0.0.1:${typeof bound === 'object' && bound !== null ? bound.port : 0}`;
+  const session = openProject(main, {actor: 'cli:chris'});
+  try {
+    await session.engine.linkCheckout({server: address, code: 'A'.repeat(22)});
+    session.engine.setForwardLevel('results');
+  } finally {
+    session.close();
+  }
+  recordTrust(main);
+}
+
+/** The run and state of each record the main project holds to send. */
+function mainRecords(): Array<{run: string; state: string}> {
+  const session = openProject(main, {actor: 'cli:chris'});
+  try {
+    return session.engine.sentRecords().map(({run, state}) => ({run, state}));
   } finally {
     session.close();
   }
@@ -301,5 +361,21 @@ describe('lilcaddie bundle enroll', () => {
     expect(enrolled.out).toContain('Enrolled that checkout as "laptop"');
     expect(enrolled.out).toContain('lilcaddie trust');
     expect(fs.readFileSync(originsFile(), 'utf8')).toContain('"laptop"');
+  });
+});
+
+describe('lilcaddie bundle import', () => {
+  it('takes in a run done in another checkout without queueing its record, where the project is linked', async () => {
+    // Arrange
+    await linkedMain();
+    await sealedBundle();
+
+    // Act
+    const imported = await inMain('bundle', 'import', bundleFile());
+
+    // Assert
+    expect(imported.code).toBe(EXIT_OK);
+    expect(mainRecords()).toEqual([]);
+    expect(recordsSent).toBe(0);
   });
 });

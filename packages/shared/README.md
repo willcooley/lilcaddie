@@ -10,9 +10,12 @@ it imports nothing else from this repository.
 |                  | `describeValue`: a value as text for a message; never hashed                                  |
 | `ids.ts`         | Branded ids: `newId`, `parseId`                                                               |
 | `env.ts`         | The one registry of environment variables, and the clock                                      |
+|                  | The sandbox's marker file, the folder and file of its agreement, and its folder of bundles    |
 | `glob.ts`        | Globbing, file hashing, `isInside` (path-escape check)                                        |
+| `path_key.ts`    | `pathKey`: the key of a folder by its real path, lower-cased on Windows                       |
 | `text.ts`        | `truncate`, `tailLines`, `firstLine`, `stripBom`                                              |
 | `numbers.ts`     | `requireWhole`, `pageLimit`: checked page sizes and positions                                 |
+| `address.ts`     | `isServerAddress`: any `https://` address, and `http://` to this machine only                 |
 | `harness_ids.ts` | The supported harnesses, the hook events lilcaddie understands, `PROJECT_DIR`, `NAME_PATTERN` |
 | `theme.ts`       | The theme the command line and the viewer share: colours, what each means, as CSS and as ANSI |
 | `index.ts`       | The package's exports (the theme has its own entry, `@lilcaddie/shared/theme`)                |

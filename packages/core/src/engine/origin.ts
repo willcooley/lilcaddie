@@ -33,7 +33,9 @@ const OWNER_ONLY = 0o600;
 const OWNER_ONLY_DIRECTORY = 0o700;
 const TEMPORARY_NAME_BYTES = 6;
 /** What a seal's signed message says it seals, so the signature stands for nothing else. */
-const SEALED_KIND = 'lilcaddie.bundle';
+export type Sealed = {readonly seals: string} | {readonly type: string};
+/** How the seal of a bundle names it. Every bundle sealed so far says this. */
+export const SEALED_BUNDLE: Sealed = {seals: 'lilcaddie.bundle'};
 const CONTROL_CHARACTER = /\p{Cc}/u;
 const ONE_PUBLIC_KEY =
   /^\s*-----BEGIN PUBLIC KEY-----[A-Za-z0-9+/=\s]+-----END PUBLIC KEY-----\s*$/;
@@ -225,8 +227,8 @@ function publicKeyText(key: KeyObject): string {
   return String(key.export({type: 'spki', format: 'pem'}));
 }
 
-function sealedMessage(digest: string): string {
-  return canonicalJson({seals: SEALED_KIND, digest});
+function sealedMessage(digest: string, sealed: Sealed): string {
+  return canonicalJson({...sealed, digest});
 }
 
 /** Reads the key of the checkout whose state folder is `stateDirectory`, making the folder and the key on first use. */
@@ -242,12 +244,16 @@ export function checkoutSigner(stateDirectory: string): CheckoutSigner {
   };
 }
 
-export function sealDigest(stateDirectory: string, digest: string): OriginSeal {
+export function sealDigest(
+  stateDirectory: string,
+  digest: string,
+  sealed: Sealed = SEALED_BUNDLE
+): OriginSeal {
   const signer = checkoutSigner(stateDirectory);
   return {
     checkout: signer.checkout,
     key: signer.publicKey,
-    value: signer.sign(sealedMessage(digest)),
+    value: signer.sign(sealedMessage(digest, sealed)),
   };
 }
 
@@ -380,11 +386,27 @@ export function enrollOrigin(
   return true;
 }
 
+/** Whether `signature` is what `key` signs to seal `digest` as what `sealed` names. */
+export function isSealOf(
+  key: KeyObject,
+  signature: Buffer,
+  digest: string,
+  sealed: Sealed
+): boolean {
+  return verifyBytes(
+    null,
+    Buffer.from(sealedMessage(digest, sealed), 'utf8'),
+    key,
+    signature
+  );
+}
+
 /** How a seal stands against a digest and the known checkouts. */
 export function originStanding(
   seal: OriginSeal,
   digest: string,
-  origins: readonly KnownOrigin[]
+  origins: readonly KnownOrigin[],
+  sealed: Sealed = SEALED_BUNDLE
 ): OriginStanding {
   const key = publicKeyOf(seal.key);
   const signature = Buffer.from(seal.value, 'base64');
@@ -392,12 +414,7 @@ export function originStanding(
     key !== null &&
     keyIdOf(key) === seal.checkout &&
     signature.toString('base64') === seal.value &&
-    verifyBytes(
-      null,
-      Buffer.from(sealedMessage(digest), 'utf8'),
-      key,
-      signature
-    );
+    isSealOf(key, signature, digest, sealed);
   return {
     valid,
     known: valid ? (originOf(key, origins)?.name ?? null) : null,

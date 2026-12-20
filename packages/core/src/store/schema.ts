@@ -5,7 +5,9 @@ import type {
   WaiverId,
   WorkId,
 } from '@lilcaddie/shared';
+import {sql} from 'drizzle-orm';
 import {
+  check,
   index,
   integer,
   real,
@@ -380,6 +382,63 @@ export const runSessions = sqliteTable(
   t => [uniqueIndex('run_sessions_run_session').on(t.runId, t.session)]
 );
 
+/** The id of the one row `clubhouse_link` may hold. */
+export const CLUBHOUSE_LINK_ID = 1;
+
+/** The server this checkout is linked to. Linking again replaces the row. */
+export const clubhouseLink = sqliteTable(
+  'clubhouse_link',
+  {
+    id: integer('id').primaryKey(),
+    server: text('server').notNull(),
+    /** The id the server gave this checkout. */
+    checkout: text('checkout').notNull(),
+    eventSeq: integer('event_seq').notNull(),
+    linkedAt: text('linked_at').notNull(),
+  },
+  t => [
+    check(
+      'clubhouse_link_one_row',
+      sql`${t.id} = ${sql.raw(String(CLUBHOUSE_LINK_ID))}`
+    ),
+  ]
+);
+
+/** How much of a run a record carries. A repository may also choose to send none. */
+export const RECORD_LEVELS = ['results', 'full'] as const;
+
+export const DELIVERY_STATES = ['waiting', 'sent', 'refused'] as const;
+export type DeliveryState = (typeof DELIVERY_STATES)[number];
+
+/**
+ * Records queued for the server. A run may have several, waiting ones included: its record can be asked for
+ * while it goes on, and is queued again when it ends.
+ */
+export const recordDeliveries = sqliteTable(
+  'record_deliveries',
+  {
+    id: integer('id').primaryKey(),
+    runId: text('run_id').notNull().$type<RunId>(),
+    level: text('level', {enum: RECORD_LEVELS}).notNull(),
+    state: text('state', {enum: DELIVERY_STATES}).notNull().default('waiting'),
+    attempts: integer('attempts').notNull().default(0),
+    /** The record's size at the last attempt; null until it is built. */
+    bytes: integer('bytes'),
+    /** The mark the server gave, or why the record was refused or still waits; null where nothing was said. */
+    answer: text('answer'),
+    /** The one sender that holds the row, by a token of its own, until `claimExpires`. */
+    claimedBy: text('claimed_by'),
+    claimExpires: text('claim_expires'),
+    eventSeq: integer('event_seq').notNull(),
+    queuedAt: text('queued_at').notNull(),
+    attemptedAt: text('attempted_at'),
+  },
+  t => [
+    index('record_deliveries_next').on(t.state, t.attempts, t.queuedAt, t.id),
+    index('record_deliveries_run').on(t.runId),
+  ]
+);
+
 export const ACTIVITY_SOURCES = ['mcp', 'cli', 'harness'] as const;
 export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
 
@@ -524,6 +583,8 @@ export type FileReservationRow = typeof fileReservations.$inferSelect;
 export type WouldBeRefusalRow = typeof wouldBeRefusals.$inferSelect;
 export type WaiverRow = typeof waivers.$inferSelect;
 export type RunSessionRow = typeof runSessions.$inferSelect;
+export type ClubhouseLinkRow = typeof clubhouseLink.$inferSelect;
+export type RecordDeliveryRow = typeof recordDeliveries.$inferSelect;
 export type EvidenceRow = typeof evidence.$inferSelect;
 export type BreakGlassRow = typeof breakGlass.$inferSelect;
 export type ArtifactRow = typeof artifacts.$inferSelect;

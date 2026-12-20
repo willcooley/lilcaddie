@@ -52,7 +52,7 @@ applies, at its root:
 1. **mise is installed**: one command.
 
    ```sh
-   mise run setup        # installs pnpm and a Node for the build, the dependencies, builds, and runs the demo as a check
+   mise run setup        # installs pnpm, a Node and a JDK for the build, the dependencies, builds, and runs the demo as a check
    ```
 
 2. **No mise, but pnpm 10, JDK 25 and Node 22.22.3 or newer (24.15 or newer
@@ -90,11 +90,16 @@ command below is not found, run it as `mise exec -- pnpm …`, or
 
 ```sh
 pnpm install          # no C++ toolchain needed; better-sqlite3 ships prebuilt binaries
-pnpm verify           # build + typecheck + lint + test (Turborepo), then format check
+pnpm verify           # build + typecheck + lint + test (Turborepo), then format check; needs JDK 25 and a running Docker
 pnpm format           # Prettier owns formatting; never format by hand
 pnpm --filter @lilcaddie/core test
 pnpm --filter @lilcaddie/core db:generate   # after editing src/store/schema.ts
 ```
+
+The Clubhouse server is why: building it needs JDK 25 (`JAVA_HOME`, or on the
+`PATH`), and its tests need a Docker that runs Linux containers. Where either
+is missing the command fails and says so. Report that as not run; do not skip
+the tests or work round it.
 
 ## The rules you may not break
 
@@ -160,13 +165,13 @@ pnpm --filter @lilcaddie/core db:generate   # after editing src/store/schema.ts
 ```
 apps/mcp                     the MCP server (`lilcaddie-mcp`), built on the official SDK
 apps/cli                     the command line (`lilcaddie`); the human-only commands live here
-apps/clubhouse-api           the Clubhouse server, in Kotlin and Spring Boot: an empty application so far
-apps/clubhouse-web           the Clubhouse page, in Angular: an empty page so far
+apps/clubhouse-api           the Clubhouse server, in Kotlin and Spring Boot: receives, checks and keeps the records checkouts send; needs JDK 25
+apps/clubhouse-web           the Clubhouse page, in Angular, which that server serves
 packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env, text, the theme
 packages/core                the engine: store, loops, gates, orchestrator, memory, artifacts
 packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode, Copilot CLI; sync, setup, flows
 packages/viewer              the live web viewer (`lilcaddie view`): server, JSON API, and a React app
-packages/testing             mechanical helpers shared by the test suites (private)
+packages/testing             mechanical helpers shared by the test suites, and in records/ the record examples shared with the Clubhouse server (private)
 packages/typescript-config   the one tsconfig every package extends
 packages/oxlint-config       the one Oxlint config every package extends, and its two local rules
 docs/README.md               the index of every document and README

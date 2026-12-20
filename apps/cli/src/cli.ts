@@ -68,6 +68,7 @@ import {HUB_COMMANDS} from './commands/hub.js';
 import {A2A_COMMANDS} from './commands/a2a.js';
 import {BUNDLE_COMMANDS} from './commands/bundle.js';
 import {CI_COMMANDS} from './commands/ci.js';
+import {CLUBHOUSE_COMMANDS} from './commands/clubhouse.js';
 import {LAND_COMMANDS} from './commands/land.js';
 import {AWAY_COMMANDS} from './commands/away.js';
 import {BRIEF_COMMANDS} from './commands/brief.js';
@@ -145,6 +146,7 @@ const GROUPS: ReadonlyArray<
       ...CLAIM_COMMANDS,
     },
   ],
+  ['Send records to your organisation’s Clubhouse server', CLUBHOUSE_COMMANDS],
   [
     'Wire a harness in, and the sandbox',
     {

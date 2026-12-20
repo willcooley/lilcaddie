@@ -6,6 +6,7 @@ import {
   ENV,
   LilCaddieError,
   errorChain,
+  pathKey,
   readEnv,
   userDirectory,
 } from '@lilcaddie/shared';
@@ -24,17 +25,6 @@ export function applicationsFile(): string {
   return (
     readEnv(ENV.applications) ?? path.join(userDirectory(), 'applications.json')
   );
-}
-
-export function canonical(where: string): string {
-  let resolved = path.resolve(where);
-  try {
-    // A short Windows name (RUNNER~1) or a link names the same folder as its real path.
-    resolved = fs.realpathSync.native(resolved);
-  } catch {
-    // Not there: compared as written.
-  }
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
 export function readApplications(): string[] {
@@ -87,7 +77,7 @@ export function addApplication(where: string): {
 } {
   const root = findProjectRoot(where);
   const listed = readApplications();
-  if (listed.some(entry => canonical(entry) === canonical(root))) {
+  if (listed.some(entry => pathKey(entry) === pathKey(root))) {
     return {root, added: false};
   }
   writeApplications([...listed, root]);
@@ -96,7 +86,7 @@ export function addApplication(where: string): {
 
 export function forgetApplication(where: string): boolean {
   const listed = readApplications();
-  const kept = listed.filter(entry => canonical(entry) !== canonical(where));
+  const kept = listed.filter(entry => pathKey(entry) !== pathKey(where));
   if (kept.length === listed.length) return false;
   writeApplications(kept);
   return true;
@@ -171,7 +161,7 @@ export function applicationsView(
   const applications: ApplicationView[] = [];
   for (const root of [started, ...listed].slice(0, MAX_APPLICATIONS + 1)) {
     const main = mainCheckout(root);
-    const key = canonical(main);
+    const key = pathKey(main);
     if (seen.has(key)) continue;
     seen.add(key);
     applications.push(

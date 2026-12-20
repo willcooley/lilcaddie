@@ -1,5 +1,5 @@
 import {LilCaddieError, parseId} from '@lilcaddie/shared';
-import {gatesPass, startBeside} from '@lilcaddie/core';
+import {gatesPass, startBeside, type Engine} from '@lilcaddie/core';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
@@ -10,9 +10,17 @@ import {
   requiresTrust,
   resultLine,
   text,
+  type CliIo,
   type Command,
 } from '../command.js';
 import {evaluatedGateJson, printJson, wantsJson} from '../json.js';
+
+/** The run has ended whatever happens here, so what was not sent is only a warning. */
+async function sendEndedRun(io: CliIo, engine: Engine): Promise<void> {
+  for (const warning of await engine.sendAfterRunEnd()) {
+    io.err(`lilcaddie: ${warning}`);
+  }
+}
 
 export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   start: {
@@ -71,6 +79,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         harness: 'cli',
       });
       io.out(`Started ${run.id} (${run.loop}).`);
+      if (force) await sendEndedRun(io, engine);
       io.out('');
       await printStatus(io, engine);
       return EXIT_OK;
@@ -216,13 +225,14 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     options: {reason: {type: 'string'}},
     needs: 'project',
     humanOnly: true,
-    run: ({io, args, engine}) => {
+    run: async ({io, args, engine}) => {
       const target = args.positionals[0];
       const run = engine.abort(
         target === undefined ? undefined : parseId('run', target),
         text(args, 'reason')
       );
       io.out(`Aborted run ${run.id}.`);
+      await sendEndedRun(io, engine);
       return EXIT_OK;
     },
   },

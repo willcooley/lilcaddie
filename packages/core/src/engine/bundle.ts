@@ -14,6 +14,7 @@ import {eventHash, ledgerTip, parsePayload} from '../store/ledger.js';
 import {events, runs} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 import {
+  SEALED_BUNDLE,
   originSealSchema,
   originStanding,
   sealDigest,
@@ -30,7 +31,10 @@ import {
 export {HUMAN_EVENT_KINDS} from './signing.js';
 
 export const BUNDLE_FORMAT = 'lilcaddie.bundle/1';
-const MAX_BUNDLE_EVENTS = 20_000;
+export const MAX_BUNDLE_EVENTS = 20_000;
+/** {@link MAX_BUNDLE_EVENTS} as a refusal to a person writes it. */
+export const MAX_BUNDLE_EVENTS_WRITTEN =
+  MAX_BUNDLE_EVENTS.toLocaleString('en-US');
 export const MAX_BUNDLE_BYTES = 32 * 1024 * 1024;
 const MAX_PROBLEMS = 20;
 /** How many values deep a bundle may go, the bundle itself being the first: its events' payloads are the only part without a fixed shape. */
@@ -49,7 +53,7 @@ const WAIVER_RECORDED = 'waiver.recorded';
 const BUNDLE_PROOFS = ['consistency', 'approvals'] as const;
 export type BundleProof = (typeof BUNDLE_PROOFS)[number];
 
-const bundledEventSchema = z.strictObject({
+export const bundledEventSchema = z.strictObject({
   seq: z.number().int().positive(),
   runId: z.string().nullable(),
   kind: z.string().min(1),
@@ -59,6 +63,8 @@ const bundledEventSchema = z.strictObject({
   prevHash: z.string().min(1),
   hash: z.string().min(1),
 });
+
+type BundledEvent = z.infer<typeof bundledEventSchema>;
 
 export const bundleSchema = z.strictObject({
   format: z.literal(BUNDLE_FORMAT),
@@ -108,7 +114,28 @@ export interface BundleVerdict {
   readonly origin: BundleOrigin | null;
 }
 
+/** What `bundleOf` gives for a run of more events than a bundle holds. */
+export const TOO_MANY_EVENTS = 'too-many-events';
+
 export function exportBundle(conn: Conn, runId: RunId): RunBundle {
+  const bundle = bundleOf(conn, runId);
+  if (bundle === TOO_MANY_EVENTS) {
+    throw new LilCaddieError(
+      `Run ${runId} has more than ${MAX_BUNDLE_EVENTS_WRITTEN} events, the most a bundle holds.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Nothing was exported: a part of a run would read as the whole. Its events stay in the ledger here, where `lilcaddie ledger query` reads them.',
+      }
+    );
+  }
+  return bundle;
+}
+
+/** The bundle of a run, unsealed; refused where there is no such run. */
+export function bundleOf(
+  conn: Conn,
+  runId: RunId
+): RunBundle | typeof TOO_MANY_EVENTS {
   const run = conn.select().from(runs).where(eq(runs.id, runId)).get();
   const tip = ledgerTip(conn);
   if (run === undefined || tip === null) {
@@ -122,8 +149,9 @@ export function exportBundle(conn: Conn, runId: RunId): RunBundle {
     .from(events)
     .where(and(eq(events.runId, runId), ne(events.kind, 'activity.recorded')))
     .orderBy(asc(events.seq))
-    .limit(MAX_BUNDLE_EVENTS)
+    .limit(MAX_BUNDLE_EVENTS + 1)
     .all();
+  if (rows.length > MAX_BUNDLE_EVENTS) return TOO_MANY_EVENTS;
   return {
     format: BUNDLE_FORMAT,
     run: {
@@ -159,7 +187,10 @@ export function sealBundle(
   stateDirectory: string,
   bundle: RunBundle
 ): RunBundle {
-  return {...bundle, origin: sealDigest(stateDirectory, sealedDigest(bundle))};
+  return {
+    ...bundle,
+    origin: sealDigest(stateDirectory, sealedDigest(bundle), SEALED_BUNDLE),
+  };
 }
 
 function valueProblem(json: unknown): string | null {
@@ -196,54 +227,112 @@ function notABundle(problem: string, cause?: unknown): LilCaddieError {
   });
 }
 
-export function parseBundle(text: string): RunBundle {
+export type JsonReading<T> =
+  | {readonly state: 'read'; readonly data: T}
+  | {
+      readonly state: 'too-large' | 'unreadable';
+      readonly problem: string;
+      readonly cause?: unknown;
+    }
+  | {readonly state: 'other-form'; readonly error: z.ZodError};
+
+/** Reads text from outside as what `schema` describes, within the size and depth a bundle may have. */
+export function readJsonAs<S extends z.ZodType>(
+  text: string,
+  schema: S
+): JsonReading<z.output<S>> {
   if (Buffer.byteLength(text, 'utf8') > MAX_BUNDLE_BYTES) {
-    throw notABundle(`it is larger than ${MAX_BUNDLE_BYTES} bytes`);
+    return {
+      state: 'too-large',
+      problem: `it is larger than ${MAX_BUNDLE_BYTES} bytes`,
+    };
   }
   let json: unknown;
   try {
     json = JSON.parse(stripBom(text));
   } catch (error) {
-    throw notABundle(`it is not JSON (${errorChain(error)})`, error);
+    return {
+      state: 'unreadable',
+      problem: `it is not JSON (${errorChain(error)})`,
+      cause: error,
+    };
   }
-  let parsed: ReturnType<typeof bundleSchema.safeParse> | string;
   try {
     // The walk comes before anything that recurses reads the value.
-    parsed = valueProblem(json) ?? bundleSchema.safeParse(json);
+    const problem = valueProblem(json);
+    if (problem !== null) return {state: 'unreadable', problem};
+    const parsed = schema.safeParse(json);
+    return parsed.success
+      ? {state: 'read', data: parsed.data}
+      : {state: 'other-form', error: parsed.error};
   } catch (error) {
-    throw notABundle(`it could not be read (${errorChain(error)})`, error);
+    return {
+      state: 'unreadable',
+      problem: `it could not be read (${errorChain(error)})`,
+      cause: error,
+    };
   }
-  if (typeof parsed === 'string') throw notABundle(parsed);
-  if (!parsed.success) {
+}
+
+export function parseBundle(text: string): RunBundle {
+  const reading = readJsonAs(text, bundleSchema);
+  if (reading.state === 'read') return reading.data;
+  if (reading.state === 'other-form') {
     throw new LilCaddieError(
-      `That is not a bundle this lilcaddie reads.\n${z.prettifyError(parsed.error)}`,
+      `That is not a bundle this lilcaddie reads.\n${z.prettifyError(reading.error)}`,
       {
         code: 'E_INVALID_INPUT',
         hint: `A bundle is the file \`lilcaddie bundle export <run-id>\` writes, in the format ${BUNDLE_FORMAT}.`,
       }
     );
   }
-  return parsed.data;
+  throw notABundle(reading.problem, reading.cause);
 }
 
-function descriptionProblems(bundle: RunBundle): string[] {
+/** Whether an event's content still gives the ledger hash it carries. */
+export function isAsHashed(event: BundledEvent): boolean {
+  return (
+    eventHash(event.prevHash, {
+      seq: event.seq,
+      run_id: event.runId,
+      kind: event.kind,
+      actor: event.actor,
+      payload: event.payload,
+      created_at: event.createdAt,
+    }) === event.hash
+  );
+}
+
+/** Where what is said of a run differs from its first event. A goal neither of them holds does not differ. */
+export function startProblems(
+  run: {
+    readonly loop: string;
+    readonly loopHash: string;
+    readonly goal?: string | null | undefined;
+    readonly startedAt: string;
+  },
+  first: BundledEvent
+): string[] {
   const problems: string[] = [];
-  const first = bundle.events[0];
-  if (first?.kind === 'run.started') {
+  if (first.kind === 'run.started') {
     for (const field of STARTED_WITH) {
-      if (first.payload[field.started] !== bundle.run[field.described]) {
+      if (first.payload[field.started] !== run[field.described]) {
         problems.push(
           `The run’s ${field.name} is not the one the run was started with.`
         );
       }
     }
   }
-  if (first !== undefined) {
-    const lead = Date.parse(first.createdAt) - Date.parse(bundle.run.startedAt);
-    if (!(lead >= 0 && lead <= MAX_START_LEAD_MS)) {
-      problems.push('The run’s start time is not that of its first event.');
-    }
+  const lead = Date.parse(first.createdAt) - Date.parse(run.startedAt);
+  if (!(lead >= 0 && lead <= MAX_START_LEAD_MS)) {
+    problems.push('The run’s start time is not that of its first event.');
   }
+  return problems;
+}
+
+function descriptionProblems(bundle: RunBundle): string[] {
+  const first = bundle.events[0];
+  const problems = first === undefined ? [] : startProblems(bundle.run, first);
   const last = bundle.events.at(-1);
   if (last !== undefined && last.seq > bundle.head.seq) {
     problems.push(
@@ -279,7 +368,8 @@ function sealOf(
   const standing = originStanding(
     seal,
     sealedDigest(bundle),
-    checks.origins ?? []
+    checks.origins ?? [],
+    SEALED_BUNDLE
   );
   if (!standing.valid) {
     return {
@@ -319,15 +409,7 @@ export function verifyBundle(
   let previous: RunBundle['events'][number] | undefined;
   for (const event of bundle.events) {
     const at = `event #${event.seq} (${event.kind})`;
-    const expected = eventHash(event.prevHash, {
-      seq: event.seq,
-      run_id: event.runId,
-      kind: event.kind,
-      actor: event.actor,
-      payload: event.payload,
-      created_at: event.createdAt,
-    });
-    if (expected !== event.hash) {
+    if (!isAsHashed(event)) {
       note(`${at} is not as it was hashed: its content was changed.`);
     }
     if (event.runId !== bundle.run.id) {

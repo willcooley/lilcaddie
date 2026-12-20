@@ -101,6 +101,28 @@ export function setSandboxProbeForTests(probe: (() => boolean) | null): void {
   sandboxProbe = probe ?? markerPresent;
 }
 
+/**
+ * The folder a container is given, read-only, holding the host's agreement to the repository's files. A folder and
+ * not a file, so that what the host writes there after the container started is seen in it.
+ */
+export const SANDBOX_AGREEMENT_FOLDER = '/etc/lilcaddie-agreement';
+
+/** The file in {@link SANDBOX_AGREEMENT_FOLDER} that holds the agreement; the folder is empty where none stands. */
+export const SANDBOX_AGREEMENT_FILE_NAME = 'agreement.json';
+
+/** The folder of lilcaddie's home folder the sandbox keeps the bundle of each run done on a record of its own in. */
+export const SANDBOX_BUNDLES_FOLDER = 'bundles';
+
+let agreementFolder = SANDBOX_AGREEMENT_FOLDER;
+
+export function sandboxAgreementFolder(): string {
+  return agreementFolder;
+}
+
+export function setSandboxAgreementFolderForTests(folder: string | null): void {
+  agreementFolder = folder ?? SANDBOX_AGREEMENT_FOLDER;
+}
+
 const NOT_INHERITED: readonly EnvName[] = [
   ENV.sandboxHuman,
   ENV.user,

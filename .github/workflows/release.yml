@@ -78,9 +78,11 @@ jobs:
           # Nothing from an earlier run goes into what is published.
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      # What ci.yml runs, so that nothing is published that it would refuse.
-      - run: pnpm exec turbo run build typecheck lint
-      - run: pnpm exec turbo run test --concurrency=1 -- --maxWorkers=1
+      # What ci.yml runs, for what is published and what that is built from.
+      # The Clubhouse server needs a JDK 25, and neither it nor its page is
+      # published.
+      - run: pnpm exec turbo run build typecheck lint --filter='lilcaddie...' --filter='@lilcaddie/mcp...'
+      - run: pnpm exec turbo run test --concurrency=1 --filter='lilcaddie...' --filter='@lilcaddie/mcp...' -- --maxWorkers=1
       # pnpm writes the tarball, turning `catalog:` and `workspace:` into
       # versions; npm sends it, because npm is what speaks to the registry
       # with the job's identity.

@@ -8,6 +8,7 @@ import {
   withoutSecrets,
   type RunId,
 } from '@lilcaddie/shared';
+import {queueEndedRun} from '../forward/deliveries.js';
 import {type Loop, type Phase} from '../loop/definition.js';
 import {type FileHashes} from '../loop/gates.js';
 import {headCommit, worktreeState} from '../orchestrator/worktree.js';
@@ -401,6 +402,7 @@ export function endRun(
       {via: 'run-end', outcome: status}
     );
   }
+  queueEndedRun(ctx, tx, run.id);
 }
 
 export function snapshotPhase(ctx: EngineContext, phase: Phase): PhaseSnapshot {

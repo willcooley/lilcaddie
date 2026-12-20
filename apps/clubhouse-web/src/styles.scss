@@ -1,7 +1,30 @@
 @use '@angular/material' as mat;
 
+// In ch, so the measure follows the letters of whichever font system-ui gives.
+$running-text-measure: 55ch;
+
+// Material's own 40 px at the default text size, in rem so that it grows with the text.
+$button-least-height: 2.5rem;
+$button-room-around-label: 0.5rem;
+
+// Material's line for a label of the buttons' size. Without it a label takes the body's taller line, and a
+// bordered button passes its least height.
+$button-label-line-height: var(--mat-sys-label-large-line-height);
+
+// In em, which a media query takes from the browser's text size, so the cards come when larger text needs them.
+$tables-as-cards-below: 40em;
+
+// Below it the navigation bar folds behind one button, so that the header fits 320 pixels at the default text size.
+$navigation-folded-below: 36em;
+
+$thin-outline: 1px solid var(--mat-sys-outline-variant);
+$line-under-a-row: $thin-outline;
+$card-border: $thin-outline;
+$card-corner: 0.75rem;
+
 html {
   color-scheme: light dark;
+  --clubhouse-good: light-dark(#14692e, #8bd99a);
   @include mat.theme(
     (
       color: mat.$azure-palette,
@@ -13,4 +36,437 @@ html {
 
 body {
   margin: 0;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-large);
+  overflow-wrap: anywhere;
+}
+
+.frame {
+  box-sizing: border-box;
+  max-width: 64rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+// A row of things that goes on to the next line where it has no room.
+header.frame,
+.listed li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+header.frame {
+  min-height: 4rem;
+
+  nav {
+    margin-inline-end: auto;
+    gap: 0 1rem;
+  }
+
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: $button-least-height;
+    padding-inline: 0.25rem;
+    border-block-end: 3px solid transparent;
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-title-small);
+    text-decoration: none;
+  }
+
+  nav a:hover {
+    color: var(--mat-sys-primary);
+  }
+
+  // The current area is underlined as well as coloured, so that colour alone does not say it.
+  nav a[aria-current='page'] {
+    border-block-end-color: currentcolor;
+    color: var(--mat-sys-primary);
+  }
+
+  // The element in the selector outranks Material's display, which comes later in the document.
+  button.unfold {
+    display: none;
+  }
+}
+
+@media (width < $navigation-folded-below) {
+  header.frame {
+    column-gap: 0.5rem;
+
+    .product {
+      margin-inline-end: auto;
+    }
+
+    button.unfold {
+      display: inline-flex;
+    }
+
+    // Unfolded, the links take a line of their own below the header's buttons.
+    nav {
+      display: none;
+      flex-direction: column;
+      flex-basis: 100%;
+      order: 1;
+      margin-inline-end: 0;
+      padding-block-end: 0.5rem;
+    }
+
+    nav.unfolded {
+      display: flex;
+    }
+  }
+}
+
+.account-says {
+  padding: 0.5rem 1rem 0.75rem;
+  border-bottom: $line-under-a-row;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+main.frame {
+  padding-bottom: 4rem;
+}
+
+h1 {
+  margin-block: 1rem 0.5rem;
+  font: var(--mat-sys-headline-medium);
+}
+
+.product {
+  margin: 0;
+  font: var(--mat-sys-title-large);
+}
+
+h2 {
+  margin-block: 2rem 0.5rem;
+  font: var(--mat-sys-title-large);
+}
+
+// Unlike the body's "anywhere", this breaks a word only when it alone is wider than the line.
+h1,
+h2,
+.product {
+  overflow-wrap: break-word;
+}
+
+// A button grows to hold its label when the text is larger or the label takes two lines.
+// The element in the selector outranks Material's own rules, which come later in the document.
+button[matButton] {
+  @include mat.button-overrides(
+    (
+      filled-container-height: auto,
+      outlined-container-height: auto,
+      text-container-height: auto,
+    )
+  );
+
+  min-height: $button-least-height;
+  padding-block: $button-room-around-label;
+  line-height: $button-label-line-height;
+}
+
+// A button that has nothing left to show still says so.
+button[matButton='outlined'] {
+  @include mat.button-overrides(
+    (
+      outlined-disabled-label-text-color: var(--mat-sys-on-surface-variant),
+    )
+  );
+}
+
+p,
+ol > li,
+.written blockquote,
+.mark-says {
+  max-width: $running-text-measure;
+}
+
+a {
+  color: var(--mat-sys-primary);
+}
+
+a:focus-visible,
+button:focus-visible,
+h1:focus-visible,
+.table-area:focus-visible {
+  outline: 3px solid var(--mat-sys-primary);
+  outline-offset: 2px;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+li > code,
+.command {
+  display: block;
+  margin-block: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--mat-sys-surface-container-high);
+}
+
+li {
+  margin-block: 0.5rem;
+}
+
+.note {
+  display: block;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.problem {
+  color: var(--mat-sys-error);
+  font-weight: 500;
+}
+
+.short-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  max-width: 28rem;
+  margin-top: 1rem;
+
+  mat-form-field {
+    width: 100%;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+// A table wider than the page scrolls within this box, not the page; the templates let Tab reach it.
+.table-area {
+  overflow-x: auto;
+}
+
+.rows {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 0.75rem 1rem 0.75rem 0;
+    border-bottom: $line-under-a-row;
+    vertical-align: top;
+    // Unlike "anywhere", this keeps a column wide enough for its longest word.
+    overflow-wrap: break-word;
+  }
+
+  .note {
+    overflow-wrap: anywhere;
+  }
+
+  th {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-title-small);
+    text-align: start;
+  }
+}
+
+// Laid out as blocks, a table loses its roles in some browsers, so the templates name them.
+@media (width < $tables-as-cards-below) {
+  .rows,
+  .rows tbody,
+  .rows tr,
+  .rows td {
+    display: block;
+  }
+
+  .rows thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .rows tr {
+    box-sizing: border-box;
+    margin-block: 0.75rem;
+    padding: 0.5rem 1rem;
+    border: $card-border;
+    border-radius: $card-corner;
+  }
+
+  .rows td {
+    padding: 0.5rem 0;
+    border: 0;
+  }
+
+  .rows td::before {
+    display: block;
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-medium);
+    content: attr(data-label) / '';
+  }
+}
+
+.mark {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid currentcolor;
+  border-radius: 1rem;
+  font: var(--mat-sys-title-small);
+
+  &[data-mark='verified'] {
+    color: var(--clubhouse-good);
+  }
+
+  &[data-mark='signed'] {
+    color: var(--mat-sys-primary);
+  }
+
+  &[data-mark='not verified'] {
+    color: var(--mat-sys-error);
+  }
+}
+
+.mark-says {
+  display: block;
+  font: var(--mat-sys-body-large);
+}
+
+.refusals,
+.checks,
+.listed,
+.projects,
+.latest-runs {
+  padding: 0;
+  list-style: none;
+}
+
+.projects > li {
+  margin-block: 1rem;
+  padding: 0 1rem 0.5rem;
+  border: $card-border;
+  border-radius: $card-corner;
+
+  h2 {
+    margin-block: 1rem 0.5rem;
+  }
+
+  p {
+    margin-block: 0.5rem;
+  }
+}
+
+.latest-runs li {
+  margin-block: 0.25rem;
+}
+
+.attention {
+  color: var(--mat-sys-error);
+  font-weight: 500;
+}
+
+// Not given a display, which would show the explanation while its "hidden" says otherwise.
+.help-says {
+  margin-block: 0.5rem 1rem;
+  padding: 0 1rem;
+  border-radius: $card-corner;
+  background: var(--mat-sys-surface-container);
+  overflow: hidden;
+}
+
+section + section {
+  margin-block-start: 1rem;
+}
+
+.refusals {
+  time {
+    display: block;
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-body-medium);
+  }
+}
+
+.confirm {
+  margin-top: 1rem;
+  padding: 0 1rem 1rem;
+  border: 1px solid var(--mat-sys-error);
+  border-radius: $card-corner;
+}
+
+.danger {
+  @include mat.button-overrides(
+    (
+      filled-container-color: var(--mat-sys-error),
+      filled-label-text-color: var(--mat-sys-on-error),
+    )
+  );
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2.5rem;
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-medium);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.trust {
+  padding: 1rem;
+  border-radius: $card-corner;
+  background: var(--mat-sys-surface-container);
+}
+
+.written {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-inline-start: 4px solid var(--mat-sys-outline);
+  background: var(--mat-sys-surface-container-low);
+
+  figcaption {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-medium);
+  }
+
+  blockquote {
+    margin: 0.5rem 0 0;
+    white-space: pre-wrap;
+  }
+}
+
+.listed {
+  max-width: 40rem;
+
+  li {
+    padding-block: 0.5rem;
+    border-bottom: $line-under-a-row;
+  }
+}
+
+.checks {
+  strong {
+    color: var(--clubhouse-good);
+  }
+
+  strong.failed {
+    color: var(--mat-sys-error);
+  }
 }

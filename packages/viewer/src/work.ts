@@ -10,15 +10,20 @@ import {
   resolveStoreFile,
   type GitWorktree,
 } from '@lilcaddie/core';
-import {LilCaddieError, errorChain, nowIso, sha256} from '@lilcaddie/shared';
+import {
+  LilCaddieError,
+  errorChain,
+  nowIso,
+  pathKey,
+  sha256,
+} from '@lilcaddie/shared';
 
 import type {QueueItemView, WorkItemView, WorkState, WorkView} from './api.js';
-import {canonical} from './applications.js';
 import {stateView} from './snapshot.js';
 import type {Forge} from './worktrunk.js';
 
 export function checkoutId(where: string): string {
-  return sha256(canonical(where)).slice(0, 12);
+  return sha256(pathKey(where)).slice(0, 12);
 }
 
 function projectState(tree: GitWorktree): WorkState {
@@ -117,7 +122,7 @@ function changesOf(
   now: number
 ): number | null {
   if (tree.prunable) return null;
-  const key = canonical(tree.path);
+  const key = pathKey(tree.path);
   const found = kept?.changes.get(key);
   if (
     kept !== undefined &&
@@ -172,7 +177,7 @@ function recordOf(
   now: number
 ): RecordPart {
   if (kept === undefined) return readRecord(tree);
-  const key = canonical(tree.path);
+  const key = pathKey(tree.path);
   // The head is read before the record: a change in between is then seen as one the next time, never missed.
   const head = headOf(tree.path);
   const found = kept.records.get(key);
@@ -205,8 +210,8 @@ function itemView(
     path: tree.path,
     branch: tree.branch,
     main: tree.main,
-    here: canonical(tree.path) === canonical(root),
-    viewing: canonical(tree.path) === canonical(viewing),
+    here: pathKey(tree.path) === pathKey(root),
+    viewing: pathKey(tree.path) === pathKey(viewing),
     locked: tree.locked,
     missing: tree.prunable,
     changes: changesOf(tree, kept, now),

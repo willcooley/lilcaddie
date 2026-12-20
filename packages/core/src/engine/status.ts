@@ -1,5 +1,6 @@
 import {and, desc, eq, gt} from 'drizzle-orm';
 
+import {waitingRecords} from '../forward/send.js';
 import {type Phase} from '../loop/definition.js';
 import {approvals, type RunRow} from '../store/schema.js';
 
@@ -90,5 +91,6 @@ export function readStatus(
       run === null ? 0 : evaluationsSinceApproval(ctx.store.db, run.id),
     maxIterations: loop?.budget.maxIterations ?? ctx.policy.maxIterations,
     turn: run === null || phase === null ? null : turnOf(ctx, run, phase),
+    waitingRecords: waitingRecords(ctx),
   };
 }

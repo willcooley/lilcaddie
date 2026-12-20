@@ -2,7 +2,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {nowIso, stripBom, userDirectory} from '@lilcaddie/shared';
+import {
+  isServerAddress,
+  nowIso,
+  stripBom,
+  userDirectory,
+} from '@lilcaddie/shared';
 
 export const NOTIFY_FILE = 'notify.json';
 export const HELD_FILE = 'notices-held.txt';
@@ -59,21 +64,6 @@ export interface LimitNotice {
 
 export type Notice = RunNotice | LimitNotice;
 
-const THIS_MACHINE = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-export function isNotifyAddress(url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  return (
-    parsed.protocol === 'https:' ||
-    (parsed.protocol === 'http:' && THIS_MACHINE.has(parsed.hostname))
-  );
-}
-
 export const NOTIFY_PROBLEMS = [
   'missing',
   'unreadable',
@@ -101,15 +91,15 @@ export function examineNotifySetting(): NotifyReading {
   }
   const parsed = notifySchema.safeParse(json);
   if (!parsed.success) return {setting: null, problem: 'invalid'};
-  if (!isNotifyAddress(parsed.data.url)) {
+  if (!isServerAddress(parsed.data.url)) {
     return {setting: null, problem: 'address'};
   }
   const {viewer, heartbeat, ...rest} = parsed.data;
   return {
     setting: {
       ...rest,
-      ...(viewer !== undefined && isNotifyAddress(viewer) ? {viewer} : {}),
-      ...(heartbeat !== undefined && isNotifyAddress(heartbeat)
+      ...(viewer !== undefined && isServerAddress(viewer) ? {viewer} : {}),
+      ...(heartbeat !== undefined && isServerAddress(heartbeat)
         ? {heartbeat}
         : {}),
     },

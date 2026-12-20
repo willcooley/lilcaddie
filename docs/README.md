@@ -42,6 +42,9 @@ saying what it holds, how data moves through it and how to add to it.
 | Messages between agents                                   | `packages/core/src/agent/README.md`                                        |
 | The hub: publishing messages to subscribers               | `packages/core/src/hub/README.md`                                          |
 | The A2A server: the agents, over the Agent2Agent protocol | `packages/core/src/a2a/README.md`                                          |
+| What of a run is sent to a Clubhouse server, and how      | `packages/core/src/forward/README.md`                                      |
+| The Clubhouse server: settings, installing it with Docker | `apps/clubhouse-api/README.md`                                             |
+| The Clubhouse page                                        | `apps/clubhouse-web/README.md`                                             |
 | How project files become an engine                        | `packages/core/src/project/README.md`                                      |
 | How an MCP tool call flows                                | `apps/mcp/README.md`                                                       |
 | How a command line runs; adding a command                 | `apps/cli/README.md`, `apps/cli/src/commands/README.md`                    |

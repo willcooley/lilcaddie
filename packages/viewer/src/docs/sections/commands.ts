@@ -1,4 +1,12 @@
-import {code, note, table, text, topic, type DocSection} from '../model.js';
+import {
+  bullets,
+  code,
+  note,
+  table,
+  text,
+  topic,
+  type DocSection,
+} from '../model.js';
 
 export const COMMANDS: DocSection = {
   id: 'commands',
@@ -410,6 +418,77 @@ export const COMMANDS: DocSection = {
           '`lilcaddie memory recall [<query>] [--scope <scope>] [--limit <n>]`',
           'Searches what earlier sessions learned',
         ]
+      )
+    ),
+    topic(
+      'commands-clubhouse',
+      'Send records to a Clubhouse server',
+      text(
+        'A Clubhouse server is one your organisation runs, to hold the records of runs from many checkouts and show them on a web page. Nothing is sent by default, and nothing before a person has linked the checkout, chosen a level and agreed to the files with `lilcaddie trust`.'
+      ),
+      table(
+        ['Command', 'Does'],
+        [
+          '`lilcaddie clubhouse link <address> [--] <code>`',
+          '**Human only.** Links this checkout to the server. Its administrator makes the code on the server’s page: one works once, within 15 minutes. Put `--` before a code that begins with `-`. Then run `lilcaddie trust`',
+        ],
+        [
+          '`lilcaddie clubhouse level <off|results|full>`',
+          '**Human only.** Chooses how much of a run’s record may leave this machine. Kept in `.lilcaddie/clubhouse.json` for everyone who works in the repository: commit it. Then run `lilcaddie trust`',
+        ],
+        [
+          '`lilcaddie clubhouse preview <run-id>`',
+          'Prints the record of a run exactly as it would be sent at the level chosen. Sends nothing',
+        ],
+        [
+          '`lilcaddie clubhouse send [<run-id>]`',
+          '**Human only.** Sends the record of a run as it stands, going or ended, and every record that waits. Without a run id, only those that wait. Exit `2` where one was refused or still waits',
+        ],
+        [
+          '`lilcaddie clubhouse sent [--limit <n>]`',
+          'Lists the records that were sent, were refused or wait, newest first: run, level, state, time, size, attempts and the server’s answer. The last 50, or as many as `--limit` says, up to 500',
+        ]
+      ),
+      text(
+        'In the reason a record could not be made, which `lilcaddie status` and `lilcaddie clubhouse sent` show, `<state folder>` names the checkout’s state folder: `.lilcaddie/state/`, or the folder of `LILCADDIE_DB` where that is set.'
+      ),
+      text('What each level sends:'),
+      bullets(
+        '`off`: nothing. This is the level until a person chooses another.',
+        '`results`: the results of checks, the names of phases, ids, times, the loop’s name, and hashes. Not the goal, notes, evidence or reasons anyone wrote.',
+        '`full`: everything in the run’s events, its goal, notes, evidence and decisions included. Evidence can hold a command, what it printed and the names of files.'
+      ),
+      text(
+        'No level sends the activity log, which holds prompts and tool calls. Three things leave at `results` that you may not expect:'
+      ),
+      bullets(
+        'who did each thing: for a person their user name on the machine, which can be their full name;',
+        'the id of each check: one that was given no `id` is known by its command, pattern or path as the loop’s author wrote it, so put no secret there;',
+        'the ledger’s own hash of each event: somebody who holds the record could use it to confirm a guess at a short text that was withheld.'
+      ),
+      text(
+        'A record is sent by itself when its run ends. The run ends the same if the server does not answer: the record then waits, `lilcaddie status` says so, and it is tried again when the next run ends or with `lilcaddie clubhouse send`.'
+      ),
+      text(
+        'A run in the sandbox cannot reach a server at `localhost`: inside the container that is the container itself. Link the checkout with an `https://` address (only an address on this machine may be `http://`) that both the host and the container can reach, since one address serves both.'
+      ),
+      table(
+        ['Mark on the server’s page', 'What it proves'],
+        [
+          '`verified`',
+          'A `full` record: the linked checkout sealed it, and every event agrees with its content',
+        ],
+        [
+          '`signed`',
+          'A `results` record: the linked checkout sealed it, and its events follow one another. The text held back was not checked',
+        ],
+        [
+          '`not verified`',
+          'What the server stored no longer agrees with itself, so it proves nothing',
+        ]
+      ),
+      note(
+        'No mark shows that a checkout left nothing out, at either level, or that the work is good. The server and its page are built and not released, and no organisation has used them yet.'
       )
     ),
     topic(

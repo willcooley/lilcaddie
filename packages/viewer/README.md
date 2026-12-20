@@ -486,3 +486,9 @@ the bundle, not installed with lilcaddie.
 `src/web/*.tsx` has one reviewed lint exception, in `oxlint.config.ts`: React
 requires a component's name to start with a capital, so functions there may
 be PascalCase.
+
+A test that starts the viewer in its own process (`startViewer`, port `0`)
+does its slow, synchronous work before its first request. The server closes a
+kept connection after five idle seconds, and a test that holds its process busy
+longer than that between two requests sends the second into a socket being
+closed, which fails as `ECONNRESET`.

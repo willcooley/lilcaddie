@@ -26,6 +26,7 @@ knows where files live; everything below it is handed parsed values.
     config.json             optional: policy overrides and invariants
     approvers.json          optional: the public keys whose approvals count
     origins.json            optional: the public keys of the checkouts whose seals are known
+    clubhouse.json          optional: the Clubhouse server records go to, and how much of each
     loops/<name>.json       loop definitions
     orchestrator.json       optional: routes between loops
     artifacts/<name>.json   { "output": "...", "template": "<file>" }

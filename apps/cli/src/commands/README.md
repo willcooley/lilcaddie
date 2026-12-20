@@ -25,6 +25,7 @@ option parsing and the activity record all work from that table.
 | `drive.ts`      | `drive`: the driver's rounds, inside the sandbox; what it and `run` both take, `--retries` and `--stall-minutes` among them. `run` itself, which starts the sandbox, is in `sandbox.ts`                           |
 | `bundle.ts`     | `bundle export` (sealed), `bundle verify` (`--require-signed`, `--require-origin`), `bundle import`, `bundle origin`, `bundle enroll`, `bundle attach`, `bundle check`, `case freeze`, `case replay`              |
 | `claim.ts`      | `claim on`, `claim off`: git's own step that names the live run in each commit's message. `claim add`, which that step runs                                                                                       |
+| `clubhouse.ts`  | `clubhouse link`, `clubhouse level`, `clubhouse send` (human only), `clubhouse preview`, `clubhouse sent`: what of a run's record goes to the organisation's server                                               |
 | `ci.ts`         | `ci`: judge a checkout in a CI job, by the base branch's definitions                                                                                                                                              |
 | `tune.ts`       | `tune report`: how phases came out, beside what the agent was shown; `tune replay`: a frozen case done again on a throwaway copy; `tune apply`: a candidate that won, put in place by a person                    |
 | `setup.ts`      | `setup`, `commands install`                                                                                                                                                                                       |
@@ -103,4 +104,5 @@ Things to get right:
 - **Keep logic in the engine.** A command parses arguments, calls one engine
   method and prints. If it needs more, the engine is missing an operation.
 - **Human-only commands** rely on the engine's `assertHuman`; do not check
-  environment variables here.
+  environment variables here. A command whose engine method agents also cause
+  to run, as `clubhouse send` is, refuses an agent itself.

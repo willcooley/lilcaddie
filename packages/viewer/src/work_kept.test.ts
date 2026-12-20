@@ -5,6 +5,7 @@ import * as path from 'node:path';
 
 import type * as core from '@lilcaddie/core';
 import {openProject} from '@lilcaddie/core';
+import {pathKey} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -12,7 +13,6 @@ import {
 } from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {canonical} from './applications.js';
 import {keptCheckouts, workView} from './work.js';
 
 // Every opening of a checkout's project is counted, by the folder opened: it is the costly part of the view.
@@ -54,8 +54,7 @@ function startRun(checkout: string, goal: string): string {
 function opensOf(checkout: string, act: () => unknown): number {
   opened.length = 0;
   act();
-  return opened.filter(folder => canonical(folder) === canonical(checkout))
-    .length;
+  return opened.filter(folder => pathKey(folder) === pathKey(checkout)).length;
 }
 
 beforeEach(() => {

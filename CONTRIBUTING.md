@@ -7,7 +7,7 @@ This applies to people and to agents alike.
 One command, with [mise](https://mise.jdx.dev) installed:
 
 ```sh
-mise run setup   # pnpm, a Node for the build, the dependencies, the build, and `lilcaddie demo` as a check
+mise run setup   # pnpm, a Node and a JDK for the build, the dependencies, the build, and `lilcaddie demo` as a check
 ```
 
 [`mise.toml`](mise.toml) names the three tools and three tasks (`setup`,
@@ -38,6 +38,9 @@ Then:
 pnpm verify      # build, typecheck, lint, test, format check
 ```
 
+It also needs a running Docker with Linux containers: the Clubhouse server's
+tests use a real PostgreSQL, and fail rather than skip where there is none.
+
 mise puts pnpm on your `PATH` only inside `mise run` and `mise exec`, unless
 you have activated it in your shell: without that, `mise run verify`, or
 `mise exec -- pnpm <command>`.
@@ -57,14 +60,16 @@ file named. It has not been run on Linux or macOS.
 ## Where things go
 
 ```
-apps/        things that run          cli, mcp
+apps/        things that run          cli, mcp, clubhouse-api (the Clubhouse
+                                      server), clubhouse-web (its page)
 packages/    libraries and config     shared, core, harness, viewer, testing,
                                       typescript-config, oxlint-config
 docs/        ENGINEERING (the rules), ARCHITECTURE (the design and its
              build status), ROADMAP (agreed work not yet built)
 .lilcaddie/    this repository's own lilcaddie project
 site/        the project's web page (GitHub Pages)
-.github/     CI (`pnpm verify` on Linux and Windows) and the Pages deploy
+.github/     CI (`pnpm verify` on Linux, and on Windows without the
+             Clubhouse server) and the Pages deploy
 ```
 
 Each package has a README saying what it is for and how to extend it, and so

@@ -11,6 +11,7 @@ Of this repository's packages, it depends on `@lilcaddie/shared` only.
 src/
   project/       finds a project, loads its .lilcaddie files, assembles an engine
   engine/        runs a loop against the store (see below)
+  forward/       the record of a run sent to a Clubhouse server
   orchestrator/  routing rules and the working-tree fingerprint
   loop/          loop definitions, gates, the bounded-autonomy policy, the command runner
   memory/        scoped memory with supersession and ranked recall
@@ -25,17 +26,21 @@ src/
 drizzle/         generated migrations, plus one hand-written
 ```
 
-Folders depend one way, with two exceptions: `codemap` and `profile` import
+Folders depend one way, with three exceptions: `codemap` and `profile` import
 each other (refreshing the map refreshes the profile, and the profile reports
 the map's size), and so do `loop` and `orchestrator` (the working tree asks
 git through the command runner, and the runner answers with the working
-tree's git).
+tree's git), and `engine` and `forward` (a run that ends, or a run kept on a
+record of its own that is taken in as a bundle, queues its record and the
+engine sends what waits, and sending writes its events through the engine's
+context).
 
 ```
 a2a           ← hub, agent, project
 hub           ← agent, project
 project       ← engine, agent, and everything below
-engine        ← orchestrator, loop, memory, codemap, profile, activity, artifact, store
+engine        ← forward, orchestrator, loop, memory, codemap, profile, activity, artifact, store
+forward       ← engine, store
 orchestrator  ← loop, store
 loop          ← orchestrator (git, for the runner), store
 memory        ← store

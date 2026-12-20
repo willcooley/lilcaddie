@@ -14,6 +14,7 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 import {tokensUsed} from '../activity/usage.js';
+import {sendAfterRunEnd} from '../forward/send.js';
 import {assertTurn, recordPassed, type OnBehalf} from './roles.js';
 import {type Loop, type Phase} from '../loop/definition.js';
 import {
@@ -448,7 +449,8 @@ async function advanceRun(
   }
   // What follows the commit cannot undo it: a failure here is told beside the outcome, not in place of it.
   const warnings: string[] = [];
-  if (decision.action === 'complete' || decision.action === 'abort') {
+  const ended = decision.action === 'complete' || decision.action === 'abort';
+  if (ended) {
     try {
       renderPhaseArtifacts(ctx, getRun(ctx, run.id), phase);
     } catch (error) {
@@ -477,6 +479,7 @@ async function advanceRun(
       warnings.push(`No notice was sent: ${errorChain(error)}`);
     }
   }
+  if (ended) warnings.push(...(await sendAfterRunEnd(ctx)));
   return {
     outcome,
     run: after,

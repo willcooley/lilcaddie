@@ -28,6 +28,14 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # The Clubhouse server's tests start Linux containers, which the hosted
+      # Windows runner has no Docker for. Windows leaves that server out; the
+      # `setup` job below still builds it there.
+      - if: runner.os == 'Linux'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
       - run: pnpm install --frozen-lockfile
       # The tests make their stores and repositories in the temporary folder.
       # On the Windows runner that is on C:, where writes were seen to stall
@@ -41,8 +49,12 @@ jobs:
       # What `pnpm verify` runs, with one test file at a time: the suites
       # fill real SQLite stores, and run side by side on a hosted runner they
       # outlast the five seconds a test gets.
-      - run: pnpm exec turbo run build typecheck lint
-      - run: pnpm exec turbo run test --concurrency=1 -- --maxWorkers=1
+      - run: pnpm exec turbo run build typecheck lint --filter='!@lilcaddie/clubhouse-api'
+      - run: pnpm exec turbo run test --concurrency=1 --filter='!@lilcaddie/clubhouse-*' -- --maxWorkers=1
+      # Angular's and Gradle's test commands refuse `--maxWorkers`.
+      - run: pnpm exec turbo run test --filter='@lilcaddie/clubhouse-web'
+      - if: runner.os == 'Linux'
+        run: pnpm exec turbo run build typecheck test --filter='@lilcaddie/clubhouse-api'
       - run: pnpm exec prettier --check .
 
   trial:
@@ -64,13 +76,14 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec turbo run build
+      # The command line and what it is built from, which needs no JDK.
+      - run: pnpm exec turbo run build --filter=lilcaddie
       - run: node apps/cli/scripts/ci-trial.mjs
 
   setup:
     # What the README tells someone with a new clone to type. Nothing is
-    # installed for it beforehand except mise: the task installs pnpm and its
-    # Node itself, builds, and runs the demo.
+    # installed for it beforehand except mise: the task installs pnpm, its
+    # Node and its JDK itself, builds, and runs the demo.
     name: mise run setup (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
