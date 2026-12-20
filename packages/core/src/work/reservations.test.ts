@@ -201,6 +201,7 @@ describe('a file reservation', () => {
       ['C:/Windows/**'],
       ['../other/**'],
       ['src/../../other'],
+      ['src\\..\\..\\other'],
       Array.from({length: MAX_RESERVED_GLOBS + 1}, (_, index) => `f${index}`),
     ]) {
       expect(

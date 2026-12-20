@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {LilCaddieError, assertNever} from './errors.js';
+import {PROJECT_DIR} from './harness_ids.js';
 import {sha256} from './hash.js';
 import {lf} from './text.js';
 
@@ -37,9 +38,38 @@ function alternativeTokens(text: string): GlobToken[] {
   return tokens;
 }
 
-function expandGlob(glob: string): GlobToken[][] {
-  let patterns: GlobToken[][] = [[]];
-  const append = (choices: readonly GlobToken[][]): void => {
+/** A run of a glob outside any `{a,b}` group, or the alternatives of one group. */
+type GlobPart =
+  | {readonly kind: 'text'; readonly text: string}
+  | {readonly kind: 'group'; readonly choices: readonly string[]};
+
+/** A group ends at the first `}` after its `{`; a `{` that no `}` follows is plain text. */
+function globParts(glob: string): GlobPart[] {
+  const parts: GlobPart[] = [];
+  let start = 0;
+  for (;;) {
+    const open = glob.indexOf('{', start);
+    const close = open === -1 ? -1 : glob.indexOf('}', open);
+    if (close === -1) break;
+    if (open > start) parts.push({kind: 'text', text: glob.slice(start, open)});
+    parts.push({
+      kind: 'group',
+      choices: glob.slice(open + 1, close).split(','),
+    });
+    start = close + 1;
+  }
+  if (start < glob.length) parts.push({kind: 'text', text: glob.slice(start)});
+  return parts;
+}
+
+/** Every way of taking one choice from each part in turn, refused past `MAX_GLOB_ALTERNATIVES`. */
+function expandParts<T>(
+  glob: string,
+  choicesOf: (part: GlobPart) => ReadonlyArray<readonly T[]>
+): T[][] {
+  let patterns: T[][] = [[]];
+  for (const part of globParts(glob)) {
+    const choices = choicesOf(part);
     patterns = patterns.flatMap(pattern =>
       choices.map(choice => [...pattern, ...choice])
     );
@@ -52,35 +82,55 @@ function expandGlob(glob: string): GlobToken[][] {
         }
       );
     }
-  };
+  }
+  return patterns;
+}
+
+/** The tokens of a run outside any group, where `**` stands for any depth. */
+function textTokens(text: string): GlobToken[] {
+  const tokens: GlobToken[] = [];
   let i = 0;
-  while (i < glob.length) {
-    const c = glob.charAt(i);
-    if (c === '*' && glob.charAt(i + 1) === '*') {
-      const directories = glob.charAt(i + 2) === '/';
-      append([[{kind: directories ? 'directories' : 'any'}]]);
+  while (i < text.length) {
+    const c = text.charAt(i);
+    if (c === '*' && text.charAt(i + 1) === '*') {
+      const directories = text.charAt(i + 2) === '/';
+      tokens.push({kind: directories ? 'directories' : 'any'});
       i += directories ? 3 : 2;
-    } else if (c === '*') {
-      append([[{kind: 'segment'}]]);
-      i++;
-    } else if (c === '?') {
-      append([[{kind: 'one'}]]);
-      i++;
-    } else if (c === '{' && glob.indexOf('}', i) > i) {
-      const end = glob.indexOf('}', i);
-      append(
-        glob
-          .slice(i + 1, end)
-          .split(',')
-          .map(alternativeTokens)
-      );
-      i = end + 1;
     } else {
-      append([[{kind: 'literal', char: c}]]);
+      tokens.push(...alternativeTokens(c));
       i++;
     }
   }
-  return patterns;
+  return tokens;
+}
+
+function expandGlob(glob: string): GlobToken[][] {
+  return expandParts(glob, part =>
+    part.kind === 'text'
+      ? [textTokens(part.text)]
+      : part.choices.map(alternativeTokens)
+  );
+}
+
+/**
+ * Every pattern a glob stands for once its `{a,b}` groups are expanded, in
+ * the order `compileGlob` reads them, each as written: `\` and a leading
+ * `./` are kept. Throws as `compileGlob` does where there are more than it
+ * allows.
+ */
+export function braceExpansions(pattern: string): string[] {
+  return expandParts(pattern, part =>
+    part.kind === 'text' ? [[part.text]] : part.choices.map(choice => [choice])
+  ).map(pieces => pieces.join(''));
+}
+
+/** Whether `compileGlob` reads any of `text` as a wildcard or a `{a,b}` group, not as plain characters. */
+export function hasGlobSyntax(text: string): boolean {
+  return globParts(text).some(
+    part =>
+      part.kind === 'group' ||
+      textTokens(part.text).some(token => token.kind !== 'literal')
+  );
 }
 
 type SameChar = (a: string, b: string) => boolean;
@@ -265,7 +315,23 @@ export function compileGlob(
   };
 }
 
-const SKIP_DIRS: ReadonlySet<string> = new Set([
+/** The folder lilcaddie keeps its state in, from the repository's root, which `walkFiles` never enters: its database changes with every call. */
+export const STATE_DIR = `${PROJECT_DIR}/state`;
+
+const ABSOLUTE_PATH = /^(?:[\\/]|[A-Za-z]:)/;
+
+/**
+ * Whether a path, written with either separator, reaches outside the
+ * repository: it begins with `/` or `\` or a drive letter, or has a `..`
+ * part. A wildcard's brace groups are not expanded here: apply it to each of
+ * `braceExpansions`.
+ */
+export function reachesOutsideRepository(text: string): boolean {
+  return ABSOLUTE_PATH.test(text) || text.split(/[\\/]/).includes('..');
+}
+
+/** The names of the folders `walkFiles` never enters, wherever they lie. */
+export const SKIP_DIRS: ReadonlySet<string> = new Set([
   '.git',
   'node_modules',
   '.hg',
@@ -276,11 +342,17 @@ const SKIP_DIRS: ReadonlySet<string> = new Set([
 export interface WalkOptions {
   /** Also list symbolic links, as themselves: a link is never followed. */
   readonly links?: boolean | undefined;
+  /**
+   * How many levels of folders below the start may be entered: 0 lists only
+   * the files directly in it. Absent, there is no limit.
+   */
+  readonly maxDepth?: number | undefined;
 }
 
 export function walkFiles(root: string, options: WalkOptions = {}): string[] {
   const out: string[] = [];
-  const visit = (dir: string, rel: string): void => {
+  const maxDepth = options.maxDepth ?? Infinity;
+  const visit = (dir: string, rel: string, depth: number): void => {
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, {withFileTypes: true});
@@ -290,12 +362,12 @@ export function walkFiles(root: string, options: WalkOptions = {}): string[] {
     for (const entry of entries) {
       const relPath = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(entry.name) || relPath === '.lilcaddie/state')
-          continue;
+        if (depth >= maxDepth) continue;
+        if (SKIP_DIRS.has(entry.name) || relPath === STATE_DIR) continue;
         const inside = path.join(dir, entry.name);
         // Another checkout kept inside this one (a git worktree, a submodule) is not this repository's files.
         if (fs.existsSync(path.join(inside, '.git'))) continue;
-        visit(inside, relPath);
+        visit(inside, relPath, depth + 1);
       } else if (
         entry.isFile() ||
         (options.links === true && entry.isSymbolicLink())
@@ -304,7 +376,7 @@ export function walkFiles(root: string, options: WalkOptions = {}): string[] {
       }
     }
   };
-  visit(root, '');
+  visit(root, '', 0);
   return out.sort();
 }
 
@@ -319,17 +391,24 @@ export function matchFiles(
   return walkFiles(root, options).filter(f => regexes.some(r => r.test(f)));
 }
 
+/**
+ * The hash of the file or link at `full`, as `hashFiles` records it. Throws
+ * the file system's error when it cannot be read.
+ */
+export function hashFile(full: string): string {
+  // A link is hashed as where it points, so one that is repointed, or put in a file's place, shows as changed.
+  return fs.lstatSync(full).isSymbolicLink()
+    ? sha256(`link:${fs.readlinkSync(full)}`)
+    : sha256(fs.readFileSync(full));
+}
+
 export function hashFiles(
   root: string,
   patterns: string | readonly string[]
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const file of matchFiles(root, patterns, {links: true})) {
-    const full = path.join(root, file);
-    // A link is hashed as where it points, so one that is repointed, or put in a file's place, shows as changed.
-    out[file] = fs.lstatSync(full).isSymbolicLink()
-      ? sha256(`link:${fs.readlinkSync(full)}`)
-      : sha256(fs.readFileSync(full));
+    out[file] = hashFile(path.join(root, file));
   }
   return out;
 }

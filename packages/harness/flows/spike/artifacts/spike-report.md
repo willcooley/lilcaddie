@@ -17,9 +17,15 @@ would touch in `impact.md`.
 ## Phases
 
 {{#each phases}}- [{{state}}] {{title}}
-{{#each gates}} - {{gate}}: {{pass | passfail}} — {{message}}
+{{#each gates}} - {{gate}}: {{pass | passfail}}{{#unless enforced}} · not enforced{{/unless}} · basis: {{basisShown}} — {{message}}
 {{/each}}{{/each}}
 
+## Exceptions
+
+{{#if exceptions.none}}None
+{{/if}}{{#each exceptions.entries}}- {{type}}: {{text}}
+{{/each}}{{#if exceptions.more}}And {{#if exceptions.atLeast}}at least {{/if}}{{exceptions.more}} more, not listed here.
+{{/if}}
 ## Decisions
 
 {{#each decisions}}- ({{source}}, {{reversibility}}, {{status}}) {{question}} → {{chosen}} — {{rationale}}

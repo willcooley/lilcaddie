@@ -1,6 +1,6 @@
 import {
   hasWord,
-  notApplicable,
+  notApplicableOutcome,
   readDoc,
   sectionBody,
   withoutCode,
@@ -115,8 +115,8 @@ function judge(criterion, lists, forms) {
 }
 
 export default (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const doc = readDoc(context, gate, DOC);
   if (!doc.ok) return {pass: false, message: doc.message};
   const options = gate.options ?? {};

@@ -1,4 +1,9 @@
-import {notApplicable, readDoc, sectionBody, withoutCode} from './lib/work.mjs';
+import {
+  notApplicableOutcome,
+  readDoc,
+  sectionBody,
+  withoutCode,
+} from './lib/work.mjs';
 
 const DEFAULT_MAX = 200;
 const MAX_NAMED = 20;
@@ -141,8 +146,8 @@ function named(ids) {
 }
 
 export default (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const options = gate.options ?? {};
   const kind = String(options.ids ?? 'R');
   if (!KIND.test(kind)) {

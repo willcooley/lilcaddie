@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import {shown} from './answers.mjs';
+
 const NAME = /^[a-z][a-z0-9-]*$/;
 
 export function workFolder(context, gate) {
@@ -190,22 +192,74 @@ export function returnVisit(context, gate) {
   );
 }
 
-export function notApplicable(context, gate) {
+// The bases a shipped gate states. `reported` rests on a value the agent set,
+// which lilcaddie did not measure; `not-judged` is a pass that judged nothing;
+// `report` is a test report a tool wrote and the gate read.
+export const BASIS_REPORTED = 'reported';
+export const BASIS_EXIT_CODE = 'exit-code';
+export const BASIS_NOT_JUDGED = 'not-judged';
+export const BASIS_REPORT = 'report';
+
+const RETURN_VISIT_OPENING = 'Does not apply on a return visit:';
+/** The most of an output's value a message shows; the evidence keeps it whole. */
+const MAX_SHOWN_VALUE = 40;
+/** Follows a value the message shows only in part. */
+const CUT_MARK = '…';
+
+function setByAgent(key, value) {
+  const json = JSON.stringify(value);
+  const part = shown(json, MAX_SHOWN_VALUE);
+  const mark = part.length < shown(json).length ? CUT_MARK : '';
+  return `${key} is ${part}${mark}, as the agent set it`;
+}
+
+// A pass decided by an output the agent set: `opening` says why the gate does
+// not apply, and the rest names the output, its value and the basis.
+export function notApplicableByOutput(opening, key, value) {
+  return {
+    pass: true,
+    message: `${opening} ${setByAgent(key, value)} (basis: ${BASIS_REPORTED}).`,
+    evidence: {basis: BASIS_REPORTED, output: key, value},
+  };
+}
+
+// Why a gate does not apply on a return visit, with no basis: for a gate that
+// goes on to judge something else and states that basis instead.
+export function returnVisitReason(key, value) {
+  return `${RETURN_VISIT_OPENING} ${setByAgent(key, value)}.`;
+}
+
+export function notApplicableOutcome(context, gate) {
   const outputs = context.outputs();
   const set = returnVisit(context, gate);
   if (set !== null) {
-    return `Does not apply on a return visit: ${set} is already set, so the work has been further on and came back.`;
+    return notApplicableByOutput(RETURN_VISIT_OPENING, set, outputs[set]);
   }
   if (
     gate?.options?.afterApproval === true &&
     context.approvals().length === 0
   ) {
-    return 'Not judged yet: a person has not approved this phase, and what this gate looks at is only done after they have.';
+    return {
+      pass: true,
+      message:
+        'Not judged yet: a person has not approved this phase, and what this gate looks at is only done after they have.',
+      evidence: {basis: BASIS_NOT_JUDGED},
+    };
   }
   const onlyIf = gate?.options?.onlyIf;
   if (onlyIf === undefined || onlyIf === null) return null;
   if (!Object.hasOwn(outputs, onlyIf.key)) return null;
-  return outputs[onlyIf.key] === onlyIf.equals
-    ? null
-    : `Does not apply to this run: ${onlyIf.key} is ${JSON.stringify(outputs[onlyIf.key])}.`;
+  const value = outputs[onlyIf.key];
+  if (value === onlyIf.equals) return null;
+  return notApplicableByOutput(
+    'Does not apply to this run:',
+    onlyIf.key,
+    value
+  );
+}
+
+// No shipped gate calls this any more; it is kept for the gates people wrote
+// against this file, which return its sentence as their pass message.
+export function notApplicable(context, gate) {
+  return notApplicableOutcome(context, gate)?.message ?? null;
 }

@@ -28,7 +28,13 @@ import type {GateOutcome, GateRegistry} from '../loop/gates.js';
 import {DEFAULT_POLICY, type Policy} from '../loop/policy.js';
 import {staleNote} from '../memory/memory.js';
 import {queryEvents} from '../store/ledger.js';
-import {approvals, evidence, events, gateResults} from '../store/schema.js';
+import {
+  approvals,
+  breakGlass,
+  evidence,
+  events,
+  gateResults,
+} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {describeStatus} from './describe.js';
 import {Engine, type Invariants} from './engine.js';
@@ -909,7 +915,10 @@ describe('a phase that may only change some paths', () => {
     write('src/new.ts', 'new\n');
     const [result] = await engine.checkGates();
     expect(result).toMatchObject({gate: 'allow', type: 'scope', pass: true});
-    expect(result?.evidence).toEqual({changed: ['src/a.ts', 'src/new.ts']});
+    expect(result?.evidence).toEqual({
+      changed: ['src/a.ts', 'src/new.ts'],
+      basis: 'files',
+    });
   });
 
   it('fails on a change outside them, naming the file', async () => {
@@ -1325,6 +1334,7 @@ describe('conformance', () => {
       'C08',
       'C09',
       'C10',
+      'C11',
     ]);
     expect(checks.filter(check => !check.pass)).toEqual([]);
   });
@@ -1388,5 +1398,39 @@ describe('conformance', () => {
     const checks = engine.conformance();
     expect(checks.find(c => c.id === 'C02')?.pass).toBe(false);
     expect(checks.find(c => c.id === 'C01')?.pass).toBe(false);
+  });
+});
+
+describe('a break-glass whose stored paths cannot be read', () => {
+  it('covers no change, and the refusal names it', async () => {
+    // Arrange
+    write('.env', 'SECRET=1\n');
+    verdicts['one'] = {pass: true, message: 'ok'};
+    const engine = engineFor(
+      [{name: 'work', phases: [{id: 'one', gates: [scripted('one')]}]}],
+      {invariants: {protect: ['.env']}}
+    );
+    engine.startRun('work');
+    write('.env', 'SECRET=2\n');
+    const record = engine.breakGlass({
+      reason: 'Rotating the secret is the point of this run.',
+      by: 'chris',
+      minutes: 30,
+    });
+    store.db
+      .update(breakGlass)
+      .set({paths: 'not a list'})
+      .where(eq(breakGlass.id, record.id))
+      .run();
+
+    // Act
+    const results = await engine.checkGates();
+
+    // Assert
+    const invariant = results.find(result => result.gate === 'invariant');
+    expect(invariant?.pass).toBe(false);
+    expect(invariant?.message).toContain('.env');
+    expect(invariant?.message).toContain(`break-glass #${record.id}`);
+    expect(kinds()).not.toContain('invariant.accepted');
   });
 });

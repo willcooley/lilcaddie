@@ -5,7 +5,7 @@ import {
   unreadable,
   viewPullRequest,
 } from './lib/pull-request.mjs';
-import {notApplicable} from './lib/work.mjs';
+import {notApplicableOutcome} from './lib/work.mjs';
 
 const VIEW =
   'gh pr view --json number,url,state,isDraft,mergeable,reviewDecision,headRefOid';
@@ -77,8 +77,8 @@ async function readChecks(context, command) {
 }
 
 export default async (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const options = gate.options ?? {};
   const waitMinutes = options.waitMinutes ?? 0;
   if (

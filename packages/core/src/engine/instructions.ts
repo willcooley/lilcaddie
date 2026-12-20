@@ -251,8 +251,8 @@ function gather(
       hint: 'A reviewer is given the change since the run began. Start the run in a git repository that has a commit.',
     };
   }
-  // Files lilcaddie wrote (reports, earlier instructions) are not the builder's
-  // work; this reviewer's instructions are left out even once edited.
+  // Files lilcaddie wrote for this run (reports, earlier instructions) are not
+  // the builder's work; this reviewer's instructions are left out even once edited.
   const issuedPaths = ctx.store.db
     .select({path: artifacts.path})
     .from(artifacts)
@@ -266,7 +266,7 @@ function gather(
     start,
     exclude,
     MAX_CHANGE_CHARS,
-    new Set([...writtenPaths(ctx), ...issuedPaths])
+    new Set([...writtenPaths(ctx, run.id), ...issuedPaths])
   );
   if (!change.ok) {
     return {

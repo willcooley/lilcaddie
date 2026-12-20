@@ -5,6 +5,7 @@ import {
   TOKENS_ACTIVITY,
   describeGate,
   promptRecordSchema,
+  residueSent,
   tokenReadingSchema,
   type ActivityRow,
   type DecisionRow,
@@ -459,6 +460,8 @@ export function runDetailView(
     loopOf
   );
   const graph = engine.runGraph(runId);
+  // Unreadable records leave the sentence that says so, so the detail still loads; the run cannot then be approved.
+  const residue = residueSent(() => engine.runResidue(runId));
   return {
     run: runView(engine, run),
     visuals: visualsView(engine, root, runId),
@@ -488,6 +491,7 @@ export function runDetailView(
       whole: graph.whole,
       truncated: graph.truncated,
     },
+    residue,
     truncated: events.length > MAX_EVENTS || activity.length > MAX_ACTIVITY,
   };
 }

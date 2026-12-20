@@ -423,6 +423,22 @@ export function unconfirmedWaivers(
 
 const usedSchema = z.object({waivers: z.array(z.string()).optional()});
 
+/**
+ * The ids of the waivers a gate result's kept evidence says its judging set findings aside under. None where it
+ * names no waivers, or is not JSON: only evidence an earlier version cut to fit is not.
+ */
+export function usedWaivers(evidence: string): string[] {
+  let stored: unknown;
+  try {
+    stored = JSON.parse(evidence);
+  } catch {
+    // Evidence is stored as JSON, its waivers kept before any text is cut; only an earlier version cut it mid-text, losing the ids.
+    return [];
+  }
+  const parsed = usedSchema.safeParse(stored);
+  return parsed.success ? (parsed.data.waivers ?? []) : [];
+}
+
 /** The latest judging of each gate named: when it was, and the waivers it set findings aside under. */
 function latestUse(
   conn: Conn,
@@ -441,17 +457,7 @@ function latestUse(
       .limit(1)
       .get();
     if (row === undefined) continue;
-    let evidence: unknown;
-    try {
-      evidence = JSON.parse(row.evidence);
-    } catch {
-      evidence = {};
-    }
-    const parsed = usedSchema.safeParse(evidence);
-    latest.set(gate, {
-      seq: row.seq,
-      used: new Set(parsed.success ? (parsed.data.waivers ?? []) : []),
-    });
+    latest.set(gate, {seq: row.seq, used: new Set(usedWaivers(row.evidence))});
   }
   return latest;
 }

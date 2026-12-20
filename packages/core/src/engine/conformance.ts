@@ -1,6 +1,6 @@
 import {and, asc, eq, gt, inArray, sql, type SQL} from 'drizzle-orm';
 import type {SQLiteTable} from 'drizzle-orm/sqlite-core';
-import {errorChain} from '@lilcaddie/shared';
+import {errorChain, namedFew} from '@lilcaddie/shared';
 import {parsePayload, verifyChain, type EventKind} from '../store/ledger.js';
 import {
   LIVE_STATUSES,
@@ -17,6 +17,12 @@ import {
 import {type Conn} from '../store/store.js';
 import {workAddedSchema} from '../work/work.js';
 import {isAgentActor, pinDrift, type EngineContext} from './context.js';
+import {
+  REBUILT_TABLES,
+  rowDifferences,
+  type RebuiltTable,
+  type RowDifference,
+} from './rebuild.js';
 import {verifyArtifacts} from './run_artifacts.js';
 import {runAnchorBefore, signatureProblem} from './signing.js';
 
@@ -91,9 +97,13 @@ const PROJECTIONS: readonly Projection[] = [
   },
 ];
 
+/**
+ * Names the first MAX_NAMED of `items` and counts the rest. A check that keeps
+ * only some of what it found passes how many it found in all as `total`, so the
+ * ones it did not keep are counted too.
+ */
 function named(items: readonly string[], total = items.length): string {
-  const shown = items.slice(0, MAX_NAMED).join(', ');
-  return total > MAX_NAMED ? `${shown} and ${total - MAX_NAMED} more` : shown;
+  return namedFew(items, MAX_NAMED, total);
 }
 
 function count(conn: Conn, query: SQL): number {
@@ -497,6 +507,47 @@ function workSourcesMatch(ctx: EngineContext): Omit<ConformanceCheck, 'id'> {
   };
 }
 
+function rowsMatchEvents(ctx: EngineContext): Omit<ConformanceCheck, 'id'> {
+  const title = 'Every stored row holds what its ledger events state.';
+  const differing: string[] = [];
+  const unstated: string[] = [];
+  let differ = 0;
+  let compared = 0;
+  for (const table of REBUILT_TABLES) {
+    const comparison = rowDifferences(ctx.store.db, table);
+    compared += comparison.compared;
+    differ += comparison.differing;
+    for (const row of comparison.differences) {
+      if (differing.length === MAX_NAMED) break;
+      differing.push(rowDifferenceNamed(table, row));
+    }
+    if (comparison.notComparable.length > 0) {
+      unstated.push(`${table} in ${comparison.notComparable.join(', ')}`);
+    }
+  }
+  const left =
+    unstated.length === 0
+      ? ''
+      : ` Fields no event carries are not comparable: ${unstated.join('; ')}.`;
+  return differ === 0
+    ? {
+        title,
+        pass: true,
+        detail: `${compared} rows of ${REBUILT_TABLES.length} tables hold what their events state.${left}`,
+      }
+    : {
+        title,
+        pass: false,
+        detail: `${differ} of ${compared} rows differ from their events: ${named(differing, differ)}.${left}`,
+      };
+}
+
+function rowDifferenceNamed(table: RebuiltTable, row: RowDifference): string {
+  if (row.stored) return `${table} row ${row.id} (${row.fields.join(', ')})`;
+  const id = row.id === null ? '' : ` ${row.id}`;
+  return `${table} row${id} of event ${row.eventSeq} (no stored row)`;
+}
+
 const CHECKS: ReadonlyArray<
   (ctx: EngineContext) => Omit<ConformanceCheck, 'id'>
 > = [
@@ -510,6 +561,7 @@ const CHECKS: ReadonlyArray<
   acceptancesWereAuthorised,
   humanActionsAreSigned,
   workSourcesMatch,
+  rowsMatchEvents,
 ];
 
 export function runConformance(ctx: EngineContext): ConformanceCheck[] {

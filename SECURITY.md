@@ -17,7 +17,10 @@ lilcaddie is not yet released, so there is no fixed time for an answer.
 
 lilcaddie runs beside a coding agent that has a shell on your machine.
 [Security at a glance](docs/GUIDE.md#security-at-a-glance) in `docs/GUIDE.md` lists
-every measure and links to its section. Read these before relying on it:
+every measure and links to its section.
+[What lilcaddie's verdicts rest on](docs/THREAT_MODEL.md) says what a passed
+run guarantees, what is trusted, and the holes known today, each marked open
+or closed. Read these before relying on it:
 
 - **Trusting a repository** (`lilcaddie trust`): nothing a repository defines
   is run until you have agreed to it, and a changed definition is asked
@@ -39,8 +42,14 @@ every measure and links to its section. Read these before relying on it:
 - **Agents that call from outside** (`lilcaddie a2a`): every token is one
   named caller's, a caller sees only the tasks it sent, and it can approve
   or change nothing. Two agents handed the same token cannot be told apart.
-- **The viewer** (`lilcaddie view`): read-only, on `127.0.0.1`, and shown
-  only to a page opened from the address it prints, which carries its key.
+- **The viewer** (`lilcaddie view`): on `127.0.0.1` unless started with
+  `--listen`, and shown only to a
+  page opened from the address it prints, which carries its key. Started by
+  you at a terminal, its buttons approve, reject, end a run, agree to
+  definitions, stop sandbox containers and clear what the sandbox left in
+  Docker, as you. Started with `--read-only`, `--keep-key`, `--host` or
+  `--listen`, in the sandbox, or with no terminal (by an agent, through a
+  pipe or a script), it has no buttons and only shows the record.
 
 An agent that runs as you, outside the sandbox, can read and write what you
 can. lilcaddie makes what it did visible and keeps it from passing a gate it

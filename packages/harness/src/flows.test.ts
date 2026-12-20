@@ -1453,7 +1453,7 @@ describe('the feature flow, run', () => {
     const red = await gateOf(run, 'custom:tests-run');
     expect(red.pass).toBe(true);
     expect(red.message).toMatch(
-      /Does not apply on a return visit: review_verdict is already set/
+      /Does not apply on a return visit: review_verdict is "changes", as the agent set it \(basis: reported\)\./
     );
     expect(run.status().phase?.id).toBe('implement');
     await advanceTo(run, 'run-tests');
@@ -1595,7 +1595,7 @@ describe('the feature flow, run', () => {
     expect(result.pass).toBe(true);
     expect(result.message).toContain("rests on the agent's word");
     expect(result.evidence).toMatchObject({
-      basis: 'files',
+      basis: 'reported',
       images: [{name: 'real.png', type: 'png', width: 320, height: 240}],
     });
     expect(run.status().phase?.id).toBe('audit');
@@ -2648,7 +2648,7 @@ describe('the accessibility phase', () => {
     write('A11Y-CLEAN', 'no violations\n');
     const passed = await gateOf(run, 'custom:accessibility-check');
     expect(passed.pass, passed.message).toBe(true);
-    expect(passed.evidence).toMatchObject({basis: 'command', code: 0});
+    expect(passed.evidence).toMatchObject({basis: 'exit-code', code: 0});
   });
 
   it('without a tool in the loop file, the gate says the check rests on the agent', async () => {
@@ -2658,7 +2658,7 @@ describe('the accessibility phase', () => {
     const result = await gateOf(run, 'custom:accessibility-check');
     expect(result.pass).toBe(true);
     expect(result.message).toMatch(/rests on the agent's word/);
-    expect(result.evidence).toMatchObject({basis: 'report'});
+    expect(result.evidence).toMatchObject({basis: 'reported'});
   });
 
   it('a tool that is not installed is never taken as "no violations"', async () => {
@@ -3450,7 +3450,7 @@ describe('the visual check, with a command that takes the pictures', () => {
     expect(result.pass, result.message).toBe(true);
     expect(result.message).toMatch(/passed and wrote 1 screenshot\(s\)/);
     expect(result.evidence).toMatchObject({
-      basis: 'command',
+      basis: 'exit-code',
       code: 0,
       images: [
         {
@@ -3968,12 +3968,14 @@ describe('a verdict routes the run as its words say', () => {
     expect(run.status().phase?.id).toBe('implement');
   });
 
-  const judged = (onFail: unknown): Engine => {
+  // The run starts in "build" and is advanced into "judge", so a failure route to "build" goes back.
+  const judged = async (onFail: unknown): Promise<Engine> => {
     write(
       '.lilcaddie/loops/judged.json',
       JSON.stringify({
         name: 'judged',
         phases: [
+          {id: 'build', gates: []},
           {
             id: 'judge',
             outputs: {verdict: {enum: ['pass', 'fail']}},
@@ -3986,19 +3988,20 @@ describe('a verdict routes the run as its words say', () => {
             ],
             ...(onFail === undefined ? {} : {onFail}),
           },
-          {id: 'build', gates: []},
         ],
       })
     );
     install('feature');
     const run = engine();
     run.startRun('judged', {goal: 'Judge it'});
+    await run.advance();
+    expect(run.status().phase?.id).toBe('judge');
     run.setOutput('verdict', 'fail');
     return run;
   };
 
   it('a phase that escalates says a person decides, not that the work goes back', async () => {
-    const message = await refusal(judged({retry: 0, then: 'escalate'}));
+    const message = await refusal(await judged({retry: 0, then: 'escalate'}));
     expect(message).toMatch(
       /verdict is "fail", and this phase only passes on "pass"/
     );
@@ -4007,18 +4010,20 @@ describe('a verdict routes the run as its words say', () => {
   });
 
   it('a phase that goes back names the phase it goes back to', async () => {
-    const message = await refusal(judged({retry: 0, then: {goto: 'build'}}));
+    const message = await refusal(
+      await judged({retry: 0, then: {goto: 'build'}})
+    );
     expect(message).toMatch(/sends the work back to the "build" phase/);
   });
 
   it('a phase that aborts says the run ends', async () => {
-    const message = await refusal(judged({retry: 0, then: 'abort'}));
+    const message = await refusal(await judged({retry: 0, then: 'abort'}));
     expect(message).toMatch(/lilcaddie ends the run/);
     expect(message).not.toMatch(/sends the work back/);
   });
 
   it('a phase with no failure route of its own points at the project policy', async () => {
-    const message = await refusal(judged(undefined));
+    const message = await refusal(await judged(undefined));
     expect(message).toMatch(/the project's failure policy/);
     expect(message).not.toMatch(/sends the work back/);
   });

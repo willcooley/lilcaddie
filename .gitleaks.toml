@@ -1,0 +1,9 @@
+# Gitleaks settings for this repository: the default rules, and one folder passed over.
+# https://github.com/gitleaks/gitleaks#configuration
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Git worktrees of other sessions under .claude/worktrees: each is a checkout of its own, ignored by git here, and scanned in its own run. `gitleaks dir` does not read .gitignore, so without this it scans their build output too."
+paths = ['''^\.claude[\\/]worktrees[\\/]''']

@@ -33,6 +33,7 @@ import {
   toBase64Url,
   type ApproverDevice,
 } from '../engine/passkey.js';
+import {residueSent, type ResidueSent} from '../engine/residue.js';
 import {findProjectRoot} from '../project/locate.js';
 import {openProject} from '../project/project.js';
 import {DEVICE_PAGE, DEVICE_SCRIPT, DEVICE_STYLE} from './page.js';
@@ -254,6 +255,8 @@ export async function startDeviceServer(
 
   let challenge: string;
   let summary: Record<string, string | null>;
+  // What the run rested on, as `lilcaddie residue` prints it: the page lists it before it asks for the passkey.
+  let residue: ResidueSent | null = null;
   let device: (Approver & {readonly device: ApproverDevice}) | null = null;
   let message = '';
   let run: RunId | null = null;
@@ -288,6 +291,7 @@ export async function startDeviceServer(
         goal: toSign.run.goal === null ? null : oneLine(toSign.run.goal),
         note: note ?? null,
       };
+      residue = residueSent(() => session.engine.runResidue(toSign.run.id));
     } finally {
       session.close();
     }
@@ -589,6 +593,7 @@ export async function startDeviceServer(
           rpId: host.split(':')[0],
           credentialId: device?.device.credentialId ?? null,
           summary,
+          ...(residue === null ? {} : {residue}),
         });
         return;
       }

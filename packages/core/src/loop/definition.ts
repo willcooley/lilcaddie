@@ -5,8 +5,16 @@ import {explainIssues, schemaKeys} from './explain.js';
 import {
   LilCaddieError,
   NAME_PATTERN,
+  PROJECT_DIR,
+  SKIP_DIRS,
+  STATE_DIR,
+  braceExpansions,
   canonicalJson,
+  compileGlob,
   describeValue,
+  hasGlobSyntax,
+  isLilCaddieError,
+  reachesOutsideRepository,
   sha256,
 } from '@lilcaddie/shared';
 
@@ -37,6 +45,85 @@ const globSchema = z.string().min(1);
 const globsSchema = z
   .union([globSchema, z.array(globSchema).min(1)])
   .transform(value => (typeof value === 'string' ? [value] : value));
+
+const MAX_MEANING_PATTERNS = 50;
+
+const pathParts = (text: string): string[] => text.split(/[\\/]/);
+
+/** Why the glob matcher would refuse a wildcard, or `undefined` where it reads it. */
+function globRefusal(pattern: string): string | undefined {
+  try {
+    compileGlob(pattern);
+    return undefined;
+  } catch (error) {
+    if (!isLilCaddieError(error)) throw error;
+    return error.message;
+  }
+}
+
+const REACHES_OUTSIDE =
+  'reaches outside the repository: write a path or a pattern inside it, with no ".." part and no absolute path';
+
+/** The folder lilcaddie keeps its state in, by its parts: its database changes with every call. */
+const STATE_DIR_PARTS = STATE_DIR.split('/');
+
+const UNDER_STATE = `names a file under "${STATE_DIR}", where lilcaddie keeps its state, which changes with every call: name a file of the project`;
+
+/**
+ * Whether a path, or one expansion of a wildcard, begins with the state
+ * folder. A part holding `**` is not read here: it stands for any number of
+ * folders, and the file walk passes over that one.
+ */
+function liesUnderState(text: string): boolean {
+  const parts = pathParts(text).filter(part => part !== '.' && part !== '');
+  return STATE_DIR_PARTS.every((name, index) => {
+    const part = parts[index];
+    if (part === undefined || part.includes('**')) return false;
+    return hasGlobSyntax(part)
+      ? compileGlob(part, {ignoreCase: true}).test(name)
+      : part.toLowerCase() === name;
+  });
+}
+
+/** What is wrong with a meaning pattern, or `undefined` where nothing is. */
+function meaningPatternProblem(pattern: string): string | undefined {
+  if (reachesOutsideRepository(pattern)) return REACHES_OUTSIDE;
+  if (!hasGlobSyntax(pattern)) {
+    return liesUnderState(pattern) ? UNDER_STATE : undefined;
+  }
+  const refused = globRefusal(pattern);
+  if (refused !== undefined) {
+    return `is a wildcard the file walk cannot read: ${refused}`;
+  }
+  const expansions = braceExpansions(pattern);
+  if (expansions.some(reachesOutsideRepository)) return REACHES_OUTSIDE;
+  if (expansions.some(liesUnderState)) return UNDER_STATE;
+  const parts = expansions.map(pathParts);
+  const skipped = parts.flat().find(part => SKIP_DIRS.has(part));
+  if (skipped !== undefined) {
+    return `has a wildcard under "${skipped}", a folder the file walk skips, so it would match nothing: name each file there by its path, with no wildcard`;
+  }
+  if (parts.some(each => each.find(part => part !== '.') === PROJECT_DIR)) {
+    return `has a wildcard under "${PROJECT_DIR}", where lilcaddie keeps its own definitions, which already hold a run, and its state, which the file walk skips: name each file there by its path, with no wildcard`;
+  }
+  return undefined;
+}
+
+/** The project files a loop names because they decide what its gates mean. */
+const meaningSchema = z
+  .array(
+    globSchema.superRefine((pattern, ctx) => {
+      const problem = meaningPatternProblem(pattern);
+      if (problem !== undefined)
+        ctx.addIssue({code: 'custom', message: problem});
+    })
+  )
+  .max(
+    MAX_MEANING_PATTERNS,
+    `may name at most ${MAX_MEANING_PATTERNS} patterns`
+  )
+  .default([]);
+
 const regexSourceSchema = z
   .string()
   .min(1)
@@ -213,6 +300,7 @@ const loopSchema = z.strictObject({
         .optional(),
     })
     .default({}),
+  meaning: meaningSchema,
   phases: z.array(phaseSchema).min(1),
 });
 
@@ -536,16 +624,26 @@ export function parseLoop(input: unknown, source: string, text?: string): Loop {
     }
     phaseIds.add(phase.id);
   }
-  for (const phase of spec.phases) {
+  const order = [...phaseIds];
+  spec.phases.forEach((phase, index) => {
     const then = phase.onFail?.then;
-    if (typeof then === 'object' && !phaseIds.has(then.goto)) {
+    if (typeof then !== 'object') return;
+    if (!phaseIds.has(then.goto)) {
       definitionError(
         source,
         `phase "${phase.id}" goes to unknown phase "${then.goto}" on failure.`,
-        `Use one of: ${[...phaseIds].join(', ')}.`
+        `Use one of: ${order.join(', ')}.`
       );
     }
-  }
+    // A failed phase sent forward would pass over the phases between, unjudged.
+    if (order.indexOf(then.goto) > index) {
+      definitionError(
+        source,
+        `phase "${phase.id}" goes to the later phase "${then.goto}" on failure.`,
+        `A failed phase may go back to itself or to an earlier phase: ${order.slice(0, index + 1).join(', ')}.`
+      );
+    }
+  });
   for (const phase of spec.phases) {
     if (
       phase.reviewer === undefined &&
@@ -588,10 +686,13 @@ export function parseLoop(input: unknown, source: string, text?: string): Loop {
     version: spec.version,
     description: spec.description,
     budget: spec.budget,
+    // Left out when empty, so a loop that names none keeps the hash its runs started with.
+    ...(spec.meaning.length === 0 ? {} : {meaning: spec.meaning}),
     phases,
   };
   return {
     ...behaviour,
+    meaning: spec.meaning,
     hash: sha256(canonicalJson(behaviour)).slice(0, 16),
     source,
   };

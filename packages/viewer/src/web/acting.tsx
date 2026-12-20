@@ -2,15 +2,21 @@ import {LoaderCircleIcon} from 'lucide-react';
 import {
   createContext,
   useContext,
+  useEffect,
   useId,
   useState,
   type ReactElement,
   type ReactNode,
 } from 'react';
 
-import type {ActingView} from '../api.js';
-import {ACTION_WORDS, type ShownAction} from './actions.js';
-import {act} from './client.js';
+import type {ActingView, ResidueView} from '../api.js';
+import {
+  ACTION_WORDS,
+  mayApprove,
+  runApprovedBy,
+  type ShownAction,
+} from './actions.js';
+import {act, readResidueForApproval} from './client.js';
 import {
   Button,
   Dialog,
@@ -48,6 +54,53 @@ export function useActing(): Acting | null {
   return acting?.view.enabled === true ? acting : null;
 }
 
+/** How long the dialog waits for a run's residue before saying it did not come. */
+const RESIDUE_WAIT_MS = 15_000;
+
+/** What the dialog says where the run's residue could not be read: the viewer refuses the approval too. */
+const NOT_APPROVABLE =
+  'This run cannot be approved until its record is repaired: what it rested on could not be read.';
+
+function problemOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The residue the dialog read, and whether reading it failed. */
+interface ResidueRead {
+  /** Null until it has come, and for an action that approves no run. */
+  readonly residue: ResidueView | null;
+  readonly failed: boolean;
+}
+
+/**
+ * What the run an action approves rested on, read when the dialog opens. The
+ * read is aborted when the dialog closes.
+ */
+function useResidue(
+  runId: string | null,
+  refuse: (problem: string) => void
+): ResidueRead {
+  const [residue, setResidue] = useState<ResidueView | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (runId === null) return;
+    const closed = new AbortController();
+    readResidueForApproval(runId, RESIDUE_WAIT_MS, closed.signal)
+      .then(read => {
+        if (!closed.signal.aborted) setResidue(read);
+      })
+      .catch((error: unknown) => {
+        if (closed.signal.aborted) return;
+        setFailed(true);
+        refuse(problemOf(error));
+      });
+    return () => {
+      closed.abort();
+    };
+  }, [runId, refuse]);
+  return {residue, failed};
+}
+
 interface AskProps {
   readonly shown: ShownAction;
   readonly command: string;
@@ -64,6 +117,11 @@ function Ask({shown, command, acting, onClose}: AskProps): ReactElement {
   const [passphrase, setPassphrase] = useState('');
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const runId = runApprovedBy(shown);
+  const {residue, failed} = useResidue(runId, setProblem);
+  const reading = runId !== null && residue === null && !failed;
+  const unreadable = residue?.readable === false;
+  const said = problem ?? (unreadable ? NOT_APPROVABLE : null);
 
   const go = (): void => {
     setWorking(true);
@@ -86,7 +144,7 @@ function Ask({shown, command, acting, onClose}: AskProps): ReactElement {
         onClose();
       })
       .catch((error: unknown) => {
-        setProblem(error instanceof Error ? error.message : String(error));
+        setProblem(problemOf(error));
       })
       .finally(() => {
         setWorking(false);
@@ -154,12 +212,35 @@ function Ask({shown, command, acting, onClose}: AskProps): ReactElement {
             </p>
           </div>
         )}
-        {problem !== null && (
+        {runId !== null && !failed && (
+          <section
+            aria-label="What the run rested on"
+            aria-busy={reading}
+            tabIndex={0}
+            className="max-h-60 overflow-y-auto rounded-lg bg-muted/40 px-3 py-2 ring-1 ring-border ring-inset"
+          >
+            {reading && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />
+                Reading what the run rested on…
+              </p>
+            )}
+            {residue?.entries.map((line, index) => (
+              <p
+                key={index}
+                className="min-h-5 font-mono text-sm break-words whitespace-pre-wrap text-secondary-foreground"
+              >
+                {line}
+              </p>
+            ))}
+          </section>
+        )}
+        {said !== null && (
           <p
             role="alert"
             className="text-sm break-words whitespace-pre-line text-destructive"
           >
-            {problem}
+            {said}
           </p>
         )}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -169,7 +250,11 @@ function Ask({shown, command, acting, onClose}: AskProps): ReactElement {
           <Button
             variant={words.danger ? 'destructive' : 'default'}
             aria-busy={working}
-            disabled={working || (signs && passphrase === '')}
+            disabled={
+              working ||
+              (signs && passphrase === '') ||
+              !mayApprove(shown, residue)
+            }
             onClick={go}
           >
             {working && (

@@ -25,7 +25,14 @@ import {
   type ArtifactCheck,
   type EngineContext,
 } from './context.js';
-import {REVIEW_KIND, madeBy} from './residue.js';
+import {
+  REVIEW_KIND,
+  basisShown,
+  latestGateBases,
+  loopOfRun,
+  madeBy,
+  runExceptions,
+} from './residue.js';
 import {findingEndings} from './review_findings.js';
 
 type ResidueOrder = 'before' | 'after';
@@ -256,8 +263,7 @@ export function artifactData(
   run: RunRow
 ): Record<string, unknown> {
   const {db} = ctx.store;
-  const loop = ctx.loops.get(run.loop);
-  const usable = loop?.hash === run.loopHash ? loop : undefined;
+  const usable = loopOfRun(ctx.loops, run);
   const tip = ledgerTip(db);
   const recorded = db
     .select({
@@ -279,6 +285,7 @@ export function artifactData(
   }));
   const reviewed =
     made.findLast(row => row.kind === REVIEW_KIND)?.method ?? null;
+  const basisOf = latestGateBases(db, run.id, usable);
   return {
     ledger: {seq: tip?.seq ?? 0, head: tip?.hash ?? null},
     run: {
@@ -308,13 +315,19 @@ export function artifactData(
           : index === run.phaseIndex
             ? 'current'
             : 'pending',
-      gates: lastResults(ctx, run, phase).map(result => ({
-        gate: result.gate,
-        pass: result.pass,
-        evaluated: result.evaluated,
-        enforced: result.enforced,
-        message: result.message.split('\n')[0] ?? '',
-      })),
+      gates: lastResults(ctx, run, phase).map(result => {
+        const basis = basisOf(phase.id, result.gate);
+        return {
+          gate: result.gate,
+          pass: result.pass,
+          evaluated: result.evaluated,
+          enforced: result.enforced,
+          basis,
+          // A template cannot compare values, so the wording comes with the data.
+          basisShown: basisShown(basis),
+          message: result.message.split('\n')[0] ?? '',
+        };
+      }),
     })),
     decisions: db
       .select({
@@ -340,5 +353,6 @@ export function artifactData(
     review: {method: reviewed, author: reviewed === 'author'},
     findings: findingEndings(db, run.id),
     outputs: outputsFor(ctx, run.id),
+    exceptions: runExceptions(db, run.id),
   };
 }
