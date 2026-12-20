@@ -89,7 +89,7 @@ into its own `dist/`.
 | Module       | Holds                                                                      |
 | ------------ | -------------------------------------------------------------------------- |
 | `bin.ts`     | The executable: serves the project in the current directory                |
-| `server.ts`  | `createMcpServer`: the thirty-two tools                                    |
+| `server.ts`  | `createMcpServer`: the thirty-five tools                                   |
 | `build.ts`   | `watchBuild`: refuses once the code on disk is not what this server loaded |
 | `observe.ts` | Watches the transport so every call is recorded, even rejected ones        |
 | `serve.ts`   | `connectRecorded`: a server plus that recording                            |
@@ -119,7 +119,7 @@ harness
 
 The tools are workflow-shaped, not CRUD: `loop_status`, `loop_route`,
 `loop_start`, `gate_check`, `loop_advance`, `evidence_add`, `evidence_observe`, `output_set`,
-`decision_record`, `waiver_record`, `waiver_list`, `memory_write`, `memory_recall`, `memory_retire_request`, `artifact_render`,
+`decision_record`, `waiver_record`, `waiver_list`, `standards_obligations`, `standards_explain`, `standards_check_binding`, `memory_write`, `memory_recall`, `memory_retire_request`, `artifact_render`,
 `instructions_issue`, `ledger_query`, and the code map's `map_search`, `map_file`, `map_refs`,
 `map_affected` and `map_refresh`, and `app_context`, which says what the
 application is. `instructions_issue` writes a reviewer's instructions from the

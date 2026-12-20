@@ -43,6 +43,10 @@ Two or three sentences: what changes for the user.
 
 What this will not do.
 
+## Capabilities
+
+- none
+
 ## Assumptions
 
 Defaults you chose where the idea was silent. "None" if there are none.
@@ -72,11 +76,12 @@ None.
 3. Add a criterion for each failure case: empty input, missing input, not allowed, too large, wrong type.
 4. Under every criterion, write one line that says how it is verified. Begin it `Verified by test:`, `Verified by command:` or `Verified by hand:`, then name the test, the command and what it prints, or the steps a person takes and what they see.
 5. Write Non-goals from the idea's "Out of scope".
-6. CLARIFY. Read your draft once for each line under "Clarifications" in the template, looking only for what is unclear about that one thing: a criterion two people would test differently, a missing case, one word used for two things, a choice the idea did not make.
-7. For every unclear point, follow "When you do not know" below. Then write "Clarifications": one line for each category with exactly one word, `clear` if you found nothing, `assumed` if you took a default, `asked` if you asked about it.
-8. If you asked nothing, write "Nothing needed asking." under the category lines. A specification with nothing unclear is a good result, not a missed step.
-9. Call `output_set` with key `has_ui`: the boolean `true` if a person will see any change on a screen, otherwise the boolean `false`. Pass a boolean, not the text "true".
-10. Call `loop_advance`.
+6. Under "Capabilities", list each capability the feature has, one tag to a bullet: `handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, or a tag of the project's own pack. `standards_explain` says what a tag means. Write `- none` when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.
+7. CLARIFY. Read your draft once for each line under "Clarifications" in the template, looking only for what is unclear about that one thing: a criterion two people would test differently, a missing case, one word used for two things, a choice the idea did not make.
+8. For every unclear point, follow "When you do not know" below. Then write "Clarifications": one line for each category with exactly one word, `clear` if you found nothing, `assumed` if you took a default, `asked` if you asked about it.
+9. If you asked nothing, write "Nothing needed asking." under the category lines. A specification with nothing unclear is a good result, not a missed step.
+10. Call `output_set` with key `has_ui`: the boolean `true` if a person will see any change on a screen, otherwise the boolean `false`. Pass a boolean, not the text "true".
+11. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -129,6 +134,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - No criterion that uses a word listed in section 4 as needing proof is verified by hand.
 - It has at most 200 criteria.
 - The `has_ui` output is set to a boolean.
+- It has a "Capabilities" section listing one tag to a bullet, or `- none`.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

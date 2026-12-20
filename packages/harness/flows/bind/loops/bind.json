@@ -1,0 +1,52 @@
+{
+  "$schema": "../schema/loop.schema.json",
+  "name": "bind",
+  "description": "Write the binding the rule packs judge a project through: what each concept is in its framework, a fixed check for each proven on good and bad samples, the endpoints and the adapter. A person approves it exactly as it stands.",
+  "budget": {
+    "maxIterations": 40
+  },
+  "phases": [
+    {
+      "id": "survey",
+      "title": "Survey",
+      "skill": "lilcaddie-bind-survey",
+      "instructions": "Establish the framework and language this project uses, and for each concept the rule packs check (`lilcaddie standards concepts`), where it is or would be in this code. Record each finding with evidence_add, kind \"survey\", naming the files it rests on. Change no file.",
+      "gates": [
+        {
+          "type": "evidence",
+          "kind": "survey",
+          "min": 3
+        }
+      ]
+    },
+    {
+      "id": "draft",
+      "title": "Draft the binding",
+      "skill": "lilcaddie-bind-draft",
+      "instructions": "Write the binding as one JSON file in .lilcaddie/standards/bindings/, named after the framework. For each concept, give what it means here, a check, and good and bad samples the check must tell apart; name the endpoints, the service and the adapter. Write the adapter from `lilcaddie standards adapter <language>`. standards_check_binding tries it; the gate passes only when every check tells its samples apart.",
+      "gates": [
+        {
+          "id": "binding-valid",
+          "type": "standards",
+          "stage": "bindings"
+        }
+      ]
+    },
+    {
+      "id": "approve",
+      "title": "Approval",
+      "skill": "lilcaddie-bind-approve",
+      "instructions": "Show the person the binding: each concept, its check and its samples, the endpoints and the adapter. Say which checks you are least sure of. A person approves the binding with `lilcaddie standards approve <file> --reason \"<what they checked>\"`, and then the run with `lilcaddie approve`, both in their own terminal; then call loop_advance, and the command checks are tried on their samples.",
+      "gates": [
+        {
+          "id": "binding-approved",
+          "type": "standards",
+          "stage": "approved"
+        },
+        {
+          "type": "approval"
+        }
+      ]
+    }
+  ]
+}

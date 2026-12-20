@@ -60,6 +60,7 @@ const exists = (relative: string): boolean =>
 
 const FLOWS = [
   'agent-instructions',
+  'bind',
   'bug',
   'feature',
   'incident',
@@ -272,7 +273,7 @@ const RESEARCH = sections(
 );
 
 describe('the flows lilcaddie ships', () => {
-  it('are these seventeen; the shared gates are not a flow', () => {
+  it('are these eighteen; the shared gates are not a flow', () => {
     expect(listFlows().map(flow => flow.manifest.name)).toEqual(FLOWS);
     expect(listFlows().every(flow => flow.builtIn)).toBe(true);
   });
@@ -349,7 +350,7 @@ describe('the flows lilcaddie ships', () => {
     }
   );
 
-  it('all seventeen install side by side: they share their gates and commands', () => {
+  it('all eighteen install side by side: they share their gates and commands', () => {
     for (const name of FLOWS) install(name);
     const project = loadProject(root);
     expect([...project.loops.keys()].sort()).toEqual(FLOWS);
@@ -409,11 +410,13 @@ describe('the flows lilcaddie ships', () => {
         5 +
         9 +
         6 +
-        7
+        7 +
+        3
     );
     expect(synced.commands).toEqual([
       'lilcaddie-agent-instructions',
       'lilcaddie-audit',
+      'lilcaddie-bind',
       'lilcaddie-brief',
       'lilcaddie-bug',
       'lilcaddie-create',
@@ -456,7 +459,7 @@ describe('the flows lilcaddie ships', () => {
     for (const name of FLOWS) install(name);
     const commands = fs.readdirSync(path.join(root, '.lilcaddie', 'commands'));
 
-    expect(commands).toHaveLength(28);
+    expect(commands).toHaveLength(29);
     for (const command of commands) {
       expect(read(`.lilcaddie/commands/${command}`), command).toContain(
         'Call `app_context`.'
@@ -687,7 +690,7 @@ describe('the flows lilcaddie ships', () => {
     const missing = thrownBy(() => findFlow('nope', root));
     expect(isLilCaddieError(missing, 'E_NOT_FOUND')).toBe(true);
     expect(String(missing)).toMatch(
-      /Built-in flows: agent-instructions, bug, feature/
+      /Built-in flows: agent-instructions, bind, bug, feature/
     );
   });
 });

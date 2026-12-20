@@ -1,0 +1,606 @@
+{
+  "framework": "fastapi",
+  "language": "python",
+  "detect": {
+    "file": "{pyproject.toml,requirements.txt}",
+    "pattern": "\\bfastapi\\b"
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "Settings are a pydantic-settings BaseSettings class, which reads environment variables (and an optional .env file) in one place.",
+      "scaffold": "pip install pydantic-settings, then class Settings(BaseSettings) in app/config.py and inject it with Depends(get_settings)",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "^\\s*class\\s+\\w+\\(\\s*BaseSettings\\s*\\)\\s*:",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/config.py",
+            "content": "from functools import lru_cache\n\nfrom pydantic_settings import BaseSettings, SettingsConfigDict\n\n\nclass Settings(BaseSettings):\n    model_config = SettingsConfigDict(env_file=\".env\")\n\n    database_url: str\n    payments_url: str = \"https://payments.example.com\"\n\n\n@lru_cache\ndef get_settings() -> Settings:\n    return Settings()\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/config.py",
+            "content": "DATABASE_URL = \"postgresql://app:app@localhost/app\"\nPAYMENTS_URL = \"https://payments.example.com\"\n"
+          }
+        ]
+      }
+    },
+    "injectable-unit": {
+      "means": "Path operations receive services, sessions and settings through FastAPI's Depends(), not by building them in the handler or at import time.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/routers/**/*.py", "**/routes/**/*.py"],
+        "pattern": "\\bDepends\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/__init__.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/routers/orders.py",
+            "content": "from typing import Annotated\n\nfrom fastapi import APIRouter, Depends\n\nfrom app.services.orders import OrderService, get_order_service\n\nrouter = APIRouter(prefix=\"/orders\")\n\n\n@router.get(\"/\")\nasync def list_orders(service: Annotated[OrderService, Depends(get_order_service)]):\n    return await service.list_open()\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/routers/orders.py",
+            "content": "from fastapi import APIRouter\n\nfrom app.services.orders import OrderService\n\nrouter = APIRouter(prefix=\"/orders\")\nservice = OrderService()\n\n\n@router.get(\"/\")\nasync def list_orders():\n    return await service.list_open()\n"
+          }
+        ]
+      }
+    },
+    "layering": {
+      "means": "A router module neither builds the engine or session factory nor runs queries on a session; it calls a service or repository with the session it was given.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/routers/**/*.py", "**/routes/**/*.py"],
+        "pattern": "\\b(create_engine|create_async_engine|sessionmaker|async_sessionmaker|SessionLocal)\\b|\\b(db|session)\\.(query|execute|scalars|scalar|exec|add|delete|merge)\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/routers/users.py",
+            "content": "from typing import Annotated\n\nfrom fastapi import APIRouter, Depends\nfrom sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.db import get_session\nfrom app.repositories import users as users_repo\n\nrouter = APIRouter(prefix=\"/users\")\n\n\n@router.get(\"/\")\nasync def list_users(session: Annotated[AsyncSession, Depends(get_session)]):\n    return await users_repo.list_active(session)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/routers/users.py",
+            "content": "from fastapi import APIRouter\nfrom sqlalchemy import select\n\nfrom app.db import SessionLocal\nfrom app.models import User\n\nrouter = APIRouter(prefix=\"/users\")\n\n\n@router.get(\"/\")\nasync def list_users():\n    async with SessionLocal() as session:\n        result = await session.execute(select(User).where(User.active))\n        return result.scalars().all()\n"
+          }
+        ]
+      }
+    },
+    "request-validation": {
+      "means": "Path operations take bodies as pydantic models, which FastAPI validates; none reads the raw body with await request.json(), .body() or .form(), which skips validation.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/routers/**/*.py", "**/routes/**/*.py", "**/main.py"],
+        "pattern": "\\bawait\\s+(request|req)\\.(json|body|form)\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/routers/orders.py",
+            "content": "from fastapi import APIRouter\nfrom pydantic import BaseModel, Field\n\nrouter = APIRouter(prefix=\"/orders\")\n\n\nclass NewOrder(BaseModel):\n    sku: str = Field(min_length=1)\n    quantity: int = Field(gt=0)\n\n\n@router.post(\"/\", status_code=201)\nasync def place_order(order: NewOrder):\n    return {\"sku\": order.sku, \"quantity\": order.quantity}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/routers/orders.py",
+            "content": "from fastapi import APIRouter, Request\n\nrouter = APIRouter(prefix=\"/orders\")\n\n\n@router.post(\"/\", status_code=201)\nasync def place_order(request: Request):\n    order = await request.json()\n    return {\"sku\": order[\"sku\"], \"quantity\": order[\"quantity\"]}\n"
+          }
+        ]
+      }
+    },
+    "rate-limiting": {
+      "means": "slowapi's Limiter is set up with a key function, and limits are applied with @limiter.limit or default_limits.",
+      "scaffold": "pip install slowapi, then limiter = Limiter(key_func=get_remote_address); app.state.limiter = limiter; app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\bLimiter\\(\\s*key_func\\s*=|@\\w*limiter\\.limit\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/main.py",
+            "content": "from fastapi import FastAPI\nfrom slowapi import Limiter, _rate_limit_exceeded_handler\nfrom slowapi.errors import RateLimitExceeded\nfrom slowapi.middleware import SlowAPIMiddleware\nfrom slowapi.util import get_remote_address\n\nlimiter = Limiter(key_func=get_remote_address, default_limits=[\"100/minute\"])\napp = FastAPI()\napp.state.limiter = limiter\napp.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)\napp.add_middleware(SlowAPIMiddleware)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/main.py",
+            "content": "from fastapi import FastAPI\n\napp = FastAPI()\n"
+          }
+        ]
+      }
+    },
+    "health-endpoint": {
+      "means": "The application answers GET /health (or /healthz, /readyz, /livez); the check finds the route, not what it inspects.",
+      "scaffold": "@app.get(\"/healthz\") that runs SELECT 1 through the session and answers 503 when a dependency is down",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "@\\w+\\.(get|api_route)\\(\\s*['\"]/(health|healthz|readyz|livez|ready)['\"]",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/routers/health.py",
+            "content": "from typing import Annotated\n\nfrom fastapi import APIRouter, Depends, Response\nfrom sqlalchemy import text\nfrom sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.db import get_session\n\nrouter = APIRouter()\n\n\n@router.get(\"/healthz\")\nasync def healthz(response: Response, session: Annotated[AsyncSession, Depends(get_session)]):\n    try:\n        await session.execute(text(\"select 1\"))\n    except Exception:\n        response.status_code = 503\n        return {\"status\": \"database unavailable\"}\n    return {\"status\": \"ok\"}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/main.py",
+            "content": "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get(\"/\")\nasync def root():\n    return {\"hello\": \"world\"}\n"
+          }
+        ]
+      }
+    },
+    "auth-event-logging": {
+      "means": "An authentication module logs each login attempt through a logger.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*auth*.py", "**/*login*.py"],
+        "pattern": "\\b(logger|log)\\.(info|warning|error|debug|exception|critical)\\(.*(log(ged)?[ _-]?in|sign(ed)?[ _-]?in|authenticat)",
+        "flags": "i",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/routers/auth.py",
+            "content": "import logging\n\nfrom fastapi import APIRouter, HTTPException\n\nfrom app.schemas import Credentials\nfrom app.services.auth import verify_password\n\nlogger = logging.getLogger(__name__)\nrouter = APIRouter(prefix=\"/auth\")\n\n\n@router.post(\"/login\")\nasync def login(credentials: Credentials):\n    ok = await verify_password(credentials.email, credentials.password)\n    logger.info(\"login %s\", \"succeeded\" if ok else \"failed\", extra={\"method\": \"password\"})\n    if not ok:\n        raise HTTPException(status_code=401)\n    return {\"ok\": True}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/routers/auth.py",
+            "content": "from fastapi import APIRouter, HTTPException\n\nfrom app.schemas import Credentials\nfrom app.services.auth import verify_password\n\nrouter = APIRouter(prefix=\"/auth\")\n\n\n@router.post(\"/login\")\nasync def login(credentials: Credentials):\n    if not await verify_password(credentials.email, credentials.password):\n        raise HTTPException(status_code=401)\n    return {\"ok\": True}\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "No HTTP client switches its time limit off: httpx (which times out after 5 seconds by default) is never given timeout=None, and a one-line requests call (which has no default) always passes timeout=.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\b(httpx\\.\\w+|(Async)?Client|\\.(get|post|put|patch|delete|head|options|request|stream|send))\\(.*\\btimeout\\s*=\\s*None\\b|\\bhttpx\\.Timeout\\(\\s*None\\b|\\brequests\\.(get|post|put|patch|delete|head|options|request)\\((?!.*\\btimeout\\s*=).*\\)",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/clients/rates.py",
+            "content": "import httpx\n\n\nasync def latest_rate(currency: str) -> float:\n    async with httpx.AsyncClient(base_url=\"https://rates.example.com\", timeout=10.0) as client:\n        response = await client.get(f\"/{currency}\")\n        response.raise_for_status()\n        return response.json()[\"rate\"]\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/clients/rates.py",
+            "content": "import httpx\n\n\nasync def latest_rate(currency: str) -> float:\n    async with httpx.AsyncClient(base_url=\"https://rates.example.com\", timeout=None) as client:\n        response = await client.get(f\"/{currency}\")\n        return response.json()[\"rate\"]\n"
+          },
+          {
+            "path": "app/clients/legacy.py",
+            "content": "import requests\n\n\ndef fetch_rate(currency: str) -> float:\n    return requests.get(f\"https://rates.example.com/{currency}\").json()[\"rate\"]\n"
+          }
+        ]
+      }
+    },
+    "retry-backoff": {
+      "means": "Calls that can fail transiently are retried with tenacity's exponential wait (wait_exponential, wait_random_exponential or wait_exponential_jitter), or backoff.expo.",
+      "scaffold": "pip install tenacity, then @retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=0.5, max=10))",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\bwait_(exponential|random_exponential|exponential_jitter)\\(|\\bbackoff\\.on_exception\\(\\s*backoff\\.expo\\b",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/clients/payments.py",
+            "content": "import httpx\nfrom tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential\n\n\n@retry(\n    stop=stop_after_attempt(5),\n    wait=wait_exponential(multiplier=0.5, max=10),\n    retry=retry_if_exception_type(httpx.TransportError),\n)\nasync def charge(client: httpx.AsyncClient, payload: dict) -> dict:\n    response = await client.post(\"/charges\", json=payload)\n    response.raise_for_status()\n    return response.json()\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/clients/payments.py",
+            "content": "import asyncio\n\nimport httpx\n\n\nasync def charge(client: httpx.AsyncClient, payload: dict) -> dict:\n    while True:\n        try:\n            response = await client.post(\"/charges\", json=payload)\n            return response.json()\n        except httpx.TransportError:\n            await asyncio.sleep(1)\n"
+          }
+        ]
+      }
+    },
+    "structured-logs": {
+      "means": "Logs are JSON records on standard output, through structlog's JSONRenderer or python-json-logger's JsonFormatter.",
+      "scaffold": "pip install python-json-logger, then give the root handler pythonjsonlogger.json.JsonFormatter() (or configure structlog with structlog.processors.JSONRenderer())",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py", "**/*.{yaml,yml,ini,json}"],
+        "pattern": "\\bJSONRenderer\\(|\\bJsonFormatter\\b",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "node_modules/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/logging_setup.py",
+            "content": "import logging\nimport sys\n\nfrom pythonjsonlogger.json import JsonFormatter\n\n\ndef configure_logging() -> None:\n    handler = logging.StreamHandler(sys.stdout)\n    handler.setFormatter(JsonFormatter(\"%(asctime)s %(levelname)s %(name)s %(message)s\"))\n    logging.basicConfig(level=logging.INFO, handlers=[handler])\n"
+          },
+          {
+            "path": "app/logs.py",
+            "content": "import structlog\n\nstructlog.configure(\n    processors=[\n        structlog.processors.add_log_level,\n        structlog.processors.TimeStamper(fmt=\"iso\"),\n        structlog.processors.JSONRenderer(),\n    ]\n)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/logging_setup.py",
+            "content": "import logging\n\n\ndef configure_logging() -> None:\n    logging.basicConfig(level=logging.INFO, format=\"%(asctime)s %(levelname)s %(message)s\")\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "Application code logs through the logger and never calls print(); tests and scripts may.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "(^|[^\\w.])print\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py",
+          "scripts/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/services/orders.py",
+            "content": "import logging\n\nlogger = logging.getLogger(__name__)\n\n\nasync def place(order_id: str) -> None:\n    logger.info(\"order placed\", extra={\"order_id\": order_id})\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/services/orders.py",
+            "content": "async def place(order_id: str) -> None:\n    print(f\"order placed {order_id}\")\n"
+          }
+        ]
+      }
+    },
+    "trace-propagation": {
+      "means": "OpenTelemetry's FastAPIInstrumentor instruments the application, so each request starts or continues a trace (instrument outgoing httpx calls with HTTPXClientInstrumentor too).",
+      "scaffold": "pip install opentelemetry-sdk opentelemetry-instrumentation-fastapi opentelemetry-instrumentation-httpx, then FastAPIInstrumentor.instrument_app(app) and HTTPXClientInstrumentor().instrument()",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\bFastAPIInstrumentor(\\(\\))?\\.(instrument_app|instrument)\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/main.py",
+            "content": "from fastapi import FastAPI\nfrom opentelemetry.instrumentation.fastapi import FastAPIInstrumentor\nfrom opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor\n\napp = FastAPI()\nFastAPIInstrumentor.instrument_app(app)\nHTTPXClientInstrumentor().instrument()\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/main.py",
+            "content": "from fastapi import FastAPI\n\napp = FastAPI()\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A path operation for an unsafe request reads the Idempotency-Key header, as an idempotency_key: Header() parameter (FastAPI maps the underscore to a hyphen) or by alias.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\bidempotency_key\\b.*\\bHeader\\(|\\balias\\s*=\\s*['\"]idempotency-key['\"]|\\bheaders\\.get\\(\\s*['\"]idempotency-key['\"]",
+        "flags": "i",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/routers/payments.py",
+            "content": "from typing import Annotated\n\nfrom fastapi import APIRouter, Header\n\nfrom app.schemas import Payment\n\nrouter = APIRouter(prefix=\"/payments\")\n\n\n@router.post(\"/\", status_code=201)\nasync def pay(payment: Payment, idempotency_key: Annotated[str, Header()]):\n    return {\"key\": idempotency_key, \"amount\": payment.amount}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/routers/payments.py",
+            "content": "from fastapi import APIRouter\n\nfrom app.schemas import Payment\n\nrouter = APIRouter(prefix=\"/payments\")\n\n\n@router.post(\"/\", status_code=201)\nasync def pay(payment: Payment):\n    return {\"amount\": payment.amount}\n"
+          }
+        ]
+      }
+    },
+    "repository": {
+      "means": "Session queries (session.execute, scalars, query, add, ...) appear only in repository or crud modules (repositories/, *_repository.py, crud/, crud.py).",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\b(db|session)\\.(query|execute|scalars|scalar|exec|add|delete|merge)\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/conftest.py",
+          "**/repositories/**",
+          "**/*_repository.py",
+          "**/repository.py",
+          "**/crud/**",
+          "**/crud.py",
+          "alembic/**",
+          "**/migrations/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/services/orders.py",
+            "content": "from sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.repositories import orders as orders_repo\n\n\nasync def open_orders(session: AsyncSession):\n    return await orders_repo.list_open(session)\n"
+          },
+          {
+            "path": "app/repositories/orders.py",
+            "content": "from sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.models import Order\n\n\nasync def list_open(session: AsyncSession):\n    result = await session.scalars(select(Order).where(Order.open))\n    return result.all()\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/services/orders.py",
+            "content": "from sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.models import Order\n\n\nasync def open_orders(session: AsyncSession):\n    result = await session.scalars(select(Order).where(Order.open))\n    return result.all()\n"
+          }
+        ]
+      }
+    },
+    "api-version": {
+      "means": "Routers are included under a version prefix, prefix=\"/v1\" or \"/api/v1\" (or settings.API_V1_STR as in FastAPI's full-stack template); the check finds the prefix, not that every route uses it.",
+      "scaffold": "app.include_router(api_router, prefix=\"/api/v1\")",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\bprefix\\s*=\\s*(f?['\"](/api)?/v\\d+\\b|\\w+\\.API_V\\d+_STR\\b)",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "app/main.py",
+            "content": "from fastapi import FastAPI\n\nfrom app.routers import orders, users\n\napp = FastAPI()\napp.include_router(users.router, prefix=\"/api/v1\")\napp.include_router(orders.router, prefix=\"/api/v1\")\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/main.py",
+            "content": "from fastapi import FastAPI\n\nfrom app.routers import orders, users\n\napp = FastAPI()\napp.include_router(users.router)\napp.include_router(orders.router)\n"
+          }
+        ]
+      }
+    },
+    "queued-work": {
+      "means": "Work that may wait is a Celery task, put on the broker's queue; BackgroundTasks, which run in the same process, do not count.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "^\\s*@(shared_task|\\w+\\.task)\\b",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "orders/tasks.py",
+            "content": "from celery import shared_task\n\n@shared_task(acks_late=True)\ndef send_receipt(order_id: str) -> None:\n    receipts.send(order_id)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "app/routers/orders.py",
+            "content": "from fastapi import APIRouter, BackgroundTasks\n\nrouter = APIRouter()\n\n@router.post(\"/orders\")\ndef place(order: Order, background: BackgroundTasks) -> None:\n    background.add_task(receipts.send, order.id)\n"
+          }
+        ]
+      },
+      "scaffold": "celery, then a Celery app and @shared_task or @celery_app.task functions"
+    }
+  }
+}

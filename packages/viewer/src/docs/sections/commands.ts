@@ -412,6 +412,78 @@ export const COMMANDS: DocSection = {
       )
     ),
     topic(
+      'commands-standards',
+      'Hold work to published standards',
+      text(
+        'Rule packs from OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and architecture patterns, each checked by a fixed test the agent cannot edit, skip or pass. The feature flow resolves what a specification owes and runs the checks at verification.'
+      ),
+      table(
+        ['Command', 'Does'],
+        [
+          '`lilcaddie standards list`',
+          'Lists the rule library: its packs, controls, architecture patterns and the capability tags a specification may list',
+        ],
+        [
+          '`lilcaddie standards show <id>`',
+          'One control, pack, pattern, concept or capability in full, with the standards it cites',
+        ],
+        ['`lilcaddie standards markdown`', 'The whole library as Markdown'],
+        [
+          '`lilcaddie standards obligations [--run <id>] [--spec <file>]`',
+          'What a specification owes to the rule packs, resolved and written to `.lilcaddie/state/standards/`; records nothing',
+        ],
+        [
+          '`lilcaddie standards check [--run <id>] [--spec <file>]`',
+          'Runs the checks of what it owes, as verification would. Exits 2 when one fails; `--json` for a script',
+        ],
+        [
+          '`lilcaddie standards concepts`',
+          'The concepts a binding maps to a framework, with hints for each',
+        ],
+        [
+          '`lilcaddie standards example <framework>`',
+          'An example binding for one framework, such as `nestjs`, `angular`, `django` or `clap`; it lists them all',
+        ],
+        [
+          '`lilcaddie standards adapter <language>`',
+          'An adapter to copy into the project: `node` or `python`',
+        ],
+        [
+          '`lilcaddie standards bindings`',
+          'The project’s bindings, each tried on its good and bad samples, and whether a person approved it',
+        ],
+        [
+          '`lilcaddie standards import-asvs <export.json>`',
+          'Checks the library against OWASP’s full ASVS export, and keeps it in `.lilcaddie/standards/catalogues/`',
+        ],
+        [
+          '`lilcaddie standards signoffs`',
+          'Lists the sign-offs: approvals, rules set aside, drops and a lower level, in force and revoked',
+        ],
+        [
+          '`lilcaddie standards init --profile <prototype|internal|public|regulated> [--sensitive <money|health|identity>]...`',
+          '**Human only.** Writes the risk profile: ASVS level 2 for any project, 3 for regulated work or money, health or identity data; and the signals patterns go by',
+        ],
+        [
+          '`lilcaddie standards approve <file> --reason <what you checked>`',
+          '**Human only.** Approves a binding or a project pack exactly as it stands, by its hash. A binding must pass its trial first',
+        ],
+        [
+          '`lilcaddie standards not-applicable <control|capability:<tag>> --reason <why> [--run <id>]`',
+          '**Human only.** Sets a rule, or a capability the backstop found, aside: everywhere, or for one run',
+        ],
+        [
+          '`lilcaddie standards drop <control> --run <id> --reason <why>`',
+          '**Human only.** Lets a run drop an obligation it resolved earlier',
+        ],
+        [
+          '`lilcaddie standards lower --level <1|2> --reason <why>`',
+          '**Human only.** Holds the project to a lower ASVS level than its risk calls for',
+        ],
+        ['`lilcaddie standards revoke <id>`', '**Human only.** Ends a sign-off']
+      )
+    ),
+    topic(
       'commands-code',
       'Know the code',
       table(
@@ -724,7 +796,7 @@ export const COMMANDS: DocSection = {
     topic(
       'commands-tools',
       'The agent’s tools',
-      text('Over MCP, an agent in any harness has thirty-two tools:'),
+      text('Over MCP, an agent in any harness has thirty-five tools:'),
       table(
         ['Tool', 'Does'],
         [
@@ -764,6 +836,18 @@ export const COMMANDS: DocSection = {
         [
           '`waiver_list`',
           'The waivers recorded here, newest first: what each covers, its state, who recorded it and why',
+        ],
+        [
+          '`standards_obligations`',
+          'What the current run owes to published standards and the architecture patterns: each rule its specification’s Capabilities section pulls in, where it comes from, and the fixed check run at verification',
+        ],
+        [
+          '`standards_explain`',
+          'One rule-pack control, pack, pattern, concept or capability tag: what it asks, which standard it comes from, how it is checked',
+        ],
+        [
+          '`standards_check_binding`',
+          'Tries each binding on its own samples: every concept’s check must pass its good samples and fail its bad ones',
         ],
         ['`memory_write`', 'Keeps a lesson for future sessions'],
         [

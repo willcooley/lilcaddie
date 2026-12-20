@@ -279,8 +279,10 @@ match their hashes at phase entry), `scope` (no file outside the phase's
 `allow` globs changed since entry), `approval` (a human approved),
 `artifact` (rendered and unedited), `instructed` (the phase's reviewer was
 given instructions lilcaddie issued in this visit, still true of the
-specification and change, and named in the reviewer's document), and `custom` (a named gate registered with the engine; its return value is
-validated, so a gate that forgets to return a result fails).
+specification and change, and named in the reviewer's document), `standards` (the rule packs: what the
+specification's capability tags owe to published standards, resolved, recorded by hash and later run as fixed checks;
+`packages/core/src/standards`, designed in [`design/rule-packs.md`](design/rule-packs.md)), and `custom` (a named gate
+registered with the engine; its return value is validated, so a gate that forgets to return a result fails).
 
 **Two rules for gates:**
 
@@ -680,7 +682,7 @@ that points the agent at both.
 **The portable layer needs no adapter.** All four harnesses support MCP, Agent
 Skills (`SKILL.md`) and a context file. The MCP server (`apps/mcp`, built on
 the official SDK) is therefore the universal interface: an agent reads and
-writes loop state, evidence, outputs, decisions, memory and the work queue through thirty-two
+writes loop state, evidence, outputs, decisions, memory and the work queue through thirty-five
 workflow-shaped tools, and the state lands in SQLite rather than in the
 harness.
 
@@ -1777,6 +1779,8 @@ the measured problem.
 | `@lilcaddie/core` — orchestrator                 | route conditions, selection, epochs, hop budget                                                                                                                                                                                                                                                                                                                                 | BUILT                                                                |
 | `@lilcaddie/core` — memory, artifacts            | memory, template language, rendering, verification                                                                                                                                                                                                                                                                                                                              | BUILT                                                                |
 | `@lilcaddie/core` — project                      | loading and validating `.lilcaddie/*.json`                                                                                                                                                                                                                                                                                                                                      | BUILT                                                                |
+| `@lilcaddie/core` — standards                    | the `standards` gate: rule packs resolved from a specification's tags, the backstop, checks run without a model, bindings and sign-offs                                                                                                                                                                                                                                         |
+| `@lilcaddie/standards`                           | the rule library as data: controls, the crosswalk to ASVS 5.0.0, NIST SP 800-63B and CWE, packs, patterns, the adapters                                                                                                                                                                                                                                                         |
 | `@lilcaddie/core` — custom gates                 | gates loaded from `.lilcaddie/gates/*.mjs`                                                                                                                                                                                                                                                                                                                                      | BUILT                                                                |
 | `@lilcaddie/core` — code map                     | tree-sitter index of the source tree: symbols, references, affected files                                                                                                                                                                                                                                                                                                       | BUILT                                                                |
 | `@lilcaddie/core` — profile, activity            | what a session is told about the application; the record of every tool call and command                                                                                                                                                                                                                                                                                         | BUILT                                                                |

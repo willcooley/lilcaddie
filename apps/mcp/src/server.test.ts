@@ -144,9 +144,9 @@ afterEach(async () => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const TOOLS = 32;
+const TOOLS = 35;
 const OFFERED_WITH_A_HUB = 'agent_send';
-const COUNT_IN_WORDS = /thirty-two\s+(?:workflow-shaped\s+)?tools/;
+const COUNT_IN_WORDS = /thirty-five\s+(?:workflow-shaped\s+)?tools/;
 const AFTER_THE_LIST = 'There is deliberately no tool for approving anything';
 const LISTS_THE_TOOLS = [
   'docs/GUIDE.md',
@@ -187,6 +187,9 @@ describe('the tool surface', () => {
       'memory_retire_request',
       'memory_write',
       'output_set',
+      'standards_check_binding',
+      'standards_explain',
+      'standards_obligations',
       'waiver_list',
       'waiver_record',
       'work_claim',
@@ -212,6 +215,8 @@ describe('the tool surface', () => {
       'ledger_query',
       'loop_status',
       'memory_recall',
+      'standards_check_binding',
+      'standards_explain',
       'waiver_list',
       'work_list',
     ]);

@@ -1,0 +1,639 @@
+{
+  "framework": "spring-boot",
+  "language": "java",
+  "detect": {
+    "file": "{pom.xml,build.gradle,build.gradle.kts}",
+    "pattern": "spring-boot"
+  },
+  "adapter": {
+    "command": "./gradlew -q lilcaddieAdapter --args"
+  },
+  "service": {
+    "baseUrl": "http://localhost:8080",
+    "sessionCookie": "__Host-SESSION"
+  },
+  "endpoints": {
+    "home": {
+      "method": "GET",
+      "path": "/"
+    },
+    "session-start": {
+      "method": "POST",
+      "path": "/login",
+      "form": {
+        "username": "standards-test",
+        "password": "<the test account's password>"
+      }
+    },
+    "authenticated": {
+      "method": "GET",
+      "path": "/api/me"
+    },
+    "logout": {
+      "method": "POST",
+      "path": "/logout"
+    },
+    "state-change": {
+      "method": "POST",
+      "path": "/api/me/settings",
+      "json": {
+        "theme": "dark"
+      }
+    },
+    "login-fail": {
+      "method": "POST",
+      "path": "/login",
+      "form": {
+        "username": "standards-test",
+        "password": "certainly-not-the-password"
+      }
+    },
+    "bad-request": {
+      "method": "POST",
+      "path": "/api/me/settings",
+      "body": "{not json",
+      "headers": {
+        "content-type": "application/json"
+      }
+    }
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "Settings bound with @ConfigurationProperties, or @Value placeholders resolved from the environment.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@ConfigurationProperties|@Value\\(\"\\$\\{"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/app/MailSettings.java",
+            "content": "@ConfigurationProperties(prefix = \"mail\")\npublic record MailSettings(String host, int port) {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/app/MailSettings.java",
+            "content": "public class MailSettings { static final String HOST = \"smtp.example.com\"; }\n"
+          }
+        ]
+      }
+    },
+    "layering": {
+      "means": "A controller calls services; it never injects a repository, a JdbcTemplate or an EntityManager.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*Controller.{java,kt}"],
+        "pattern": "\\w+Repository\\b|JdbcTemplate|EntityManager",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/app/UserController.java",
+            "content": "@RestController\nclass UserController {\n  private final UserService users;\n  UserController(UserService users) { this.users = users; }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/app/UserController.java",
+            "content": "@RestController\nclass UserController {\n  private final UserRepository users;\n  UserController(UserRepository users) { this.users = users; }\n}\n"
+          }
+        ]
+      }
+    },
+    "injectable-unit": {
+      "means": "Every *Service class is a @Service or @Component.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*Service.{java,kt}"],
+        "pattern": "@(Service|Component)\\b",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/app/UserService.java",
+            "content": "@Service\nclass UserService {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/app/UserService.java",
+            "content": "class UserService {}\n"
+          }
+        ]
+      }
+    },
+    "request-validation": {
+      "means": "@Valid on every @RequestBody, validated with Jakarta Bean Validation.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*Controller.{java,kt}"],
+        "pattern": "(?<!@Valid(?:ated)?\\s+)@RequestBody(?!\\s+@Valid)",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/app/UserController.java",
+            "content": "@PostMapping ResponseEntity<?> create(@Valid @RequestBody NewUser body) { return null; }\n"
+          },
+          {
+            "path": "src/main/kotlin/app/OrderController.kt",
+            "content": "@PostMapping fun create(@RequestBody @Validated order: NewOrder): Order = service.create(order)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/app/UserController.java",
+            "content": "@PostMapping ResponseEntity<?> create(@RequestBody NewUser body) { return null; }\n"
+          }
+        ]
+      }
+    },
+    "health-endpoint": {
+      "means": "Spring Boot Actuator, which serves /actuator/health.",
+      "check": {
+        "type": "grep",
+        "paths": ["{pom.xml,build.gradle,build.gradle.kts}"],
+        "pattern": "spring-boot-starter-actuator"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "build.gradle.kts",
+            "content": "dependencies {\n  implementation(\"org.springframework.boot:spring-boot-starter-actuator\")\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "build.gradle.kts",
+            "content": "dependencies {\n  implementation(\"org.springframework.boot:spring-boot-starter-web\")\n}\n"
+          }
+        ]
+      }
+    },
+    "session-renewed-on-login": {
+      "means": "Spring Security's default session-fixation protection (changeSessionId) is left on.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "sessionFixation\\(\\)\\s*\\.\\s*none\\(\\)|sessionFixation\\s*\\{\\s*none\\(\\)",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/app/SecurityConfig.java",
+            "content": "http.sessionManagement(session -> session.sessionFixation().changeSessionId());\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/app/SecurityConfig.java",
+            "content": "http.sessionManagement(session -> session.sessionFixation().none());\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "The application's configuration sets a connect or read timeout for its HTTP clients.",
+      "scaffold": "spring.http.clients.connect-timeout=2s and spring.http.clients.read-timeout=5s in application.properties",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/resources/application*.{properties,yml,yaml}"],
+        "pattern": "spring\\.http\\.clients?\\.(settings\\.)?(connect|read)-timeout\\s*[:=]\\s*\\S|^\\s*(connect|read)-timeout\\s*:\\s*\\S"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "spring.application.name=orders\nspring.http.clients.connect-timeout=2s\nspring.http.clients.read-timeout=5s\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "spring.application.name=orders\n"
+          }
+        ]
+      }
+    },
+    "retry-backoff": {
+      "means": "A @Retryable method backs off by a multiplier, rather than retrying at a fixed interval.",
+      "scaffold": "@Retryable(maxAttempts = 3, backoff = @Backoff(delay = 200, multiplier = 2)) with Spring Retry",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "@Retryable\\(.*\\bmultiplier\\s*="
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/PaymentClient.java",
+            "content": "package com.example.orders;\nimport org.springframework.retry.annotation.Backoff;\nimport org.springframework.retry.annotation.Retryable;\nclass PaymentClient {\n  @Retryable(maxAttempts = 3, backoff = @Backoff(delay = 200, multiplier = 2))\n  void charge() {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/PaymentClient.java",
+            "content": "package com.example.orders;\nimport org.springframework.retry.annotation.Retryable;\nclass PaymentClient {\n  @Retryable(maxAttempts = 3)\n  void charge() {}\n}\n"
+          }
+        ]
+      }
+    },
+    "structured-logs": {
+      "means": "The configuration turns on Spring Boot's structured console logging.",
+      "scaffold": "logging.structured.format.console=ecs in application.properties",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/resources/application*.{properties,yml,yaml}"],
+        "pattern": "logging\\.structured\\.format\\.console\\s*[:=]\\s*(ecs|logstash|gelf)\\b|^\\s*console\\s*:\\s*(ecs|logstash|gelf)\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "spring.application.name=orders\nlogging.structured.format.console=ecs\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "spring.application.name=orders\nlogging.level.root=info\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "No application class prints to System.out or System.err, or calls printStackTrace().",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "System\\.(out|err)\\.print|\\.printStackTrace\\(\\)",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/OrderService.java",
+            "content": "package com.example.orders;\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nclass OrderService {\n  private static final Logger log = LoggerFactory.getLogger(OrderService.class);\n  void place() { log.info(\"order placed\"); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/OrderService.java",
+            "content": "package com.example.orders;\nclass OrderService {\n  void place() { System.out.println(\"order placed\"); }\n}\n"
+          }
+        ]
+      }
+    },
+    "graceful-shutdown": {
+      "means": "Graceful shutdown, Spring Boot's default, is not switched to immediate.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/resources/application*.{properties,yml,yaml}"],
+        "pattern": "server\\.shutdown\\s*[:=]\\s*immediate|^\\s*shutdown\\s*:\\s*immediate",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "server.shutdown=graceful\nspring.lifecycle.timeout-per-shutdown-phase=20s\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "server.shutdown=immediate\n"
+          }
+        ]
+      }
+    },
+    "trace-propagation": {
+      "means": "The build includes Micrometer Tracing with an OpenTelemetry or Brave bridge.",
+      "scaffold": "Add spring-boot-starter-actuator and io.micrometer:micrometer-tracing-bridge-otel",
+      "check": {
+        "type": "grep",
+        "paths": ["pom.xml", "build.gradle", "build.gradle.kts"],
+        "pattern": "micrometer-tracing-bridge-(otel|brave)|spring-boot-starter-(opentelemetry|zipkin)"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "pom.xml",
+            "content": "<project>\n  <dependencies>\n    <dependency>\n      <groupId>io.micrometer</groupId>\n      <artifactId>micrometer-tracing-bridge-otel</artifactId>\n    </dependency>\n  </dependencies>\n</project>\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "pom.xml",
+            "content": "<project>\n  <dependencies>\n    <dependency>\n      <groupId>org.springframework.boot</groupId>\n      <artifactId>spring-boot-starter-web</artifactId>\n    </dependency>\n  </dependencies>\n</project>\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A controller method reads the Idempotency-Key request header.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "@RequestHeader\\(\\s*(name\\s*=\\s*|value\\s*=\\s*)?\"Idempotency-Key\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/payments/PaymentController.java",
+            "content": "package com.example.payments;\nimport org.springframework.web.bind.annotation.*;\n@RestController\nclass PaymentController {\n  @PostMapping(\"/payments\")\n  String pay(@RequestHeader(\"Idempotency-Key\") String key, @RequestBody String body) { return key; }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/payments/PaymentController.java",
+            "content": "package com.example.payments;\nimport org.springframework.web.bind.annotation.*;\n@RestController\nclass PaymentController {\n  @PostMapping(\"/payments\")\n  String pay(@RequestBody String body) { return body; }\n}\n"
+          }
+        ]
+      }
+    },
+    "repository": {
+      "means": "EntityManager, JdbcTemplate and JdbcClient are used only in *Repository classes.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "\\b(EntityManager|JdbcTemplate|JdbcClient|NamedParameterJdbcTemplate)\\b",
+        "exclude": ["**/*Repository*.java"],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/OrderService.java",
+            "content": "package com.example.orders;\nclass OrderService {\n  private final OrderRepository orders;\n  OrderService(OrderRepository orders) { this.orders = orders; }\n}\n"
+          },
+          {
+            "path": "src/main/java/com/example/orders/OrderRepository.java",
+            "content": "package com.example.orders;\nimport org.springframework.jdbc.core.simple.JdbcClient;\nclass OrderRepository {\n  private final JdbcClient jdbc;\n  OrderRepository(JdbcClient jdbc) { this.jdbc = jdbc; }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/OrderService.java",
+            "content": "package com.example.orders;\nimport org.springframework.jdbc.core.JdbcTemplate;\nclass OrderService {\n  private final JdbcTemplate jdbc;\n  OrderService(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n}\n"
+          }
+        ]
+      }
+    },
+    "outbox": {
+      "means": "The build includes Spring Modulith's event publication registry, which stores events in the same transaction.",
+      "scaffold": "Add org.springframework.modulith:spring-modulith-starter-jpa, and publish with @ApplicationModuleListener",
+      "check": {
+        "type": "grep",
+        "paths": ["pom.xml", "build.gradle", "build.gradle.kts"],
+        "pattern": "spring-modulith-(starter|events)-(jpa|jdbc|mongodb)"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "build.gradle.kts",
+            "content": "dependencies {\n    implementation(\"org.springframework.modulith:spring-modulith-starter-jpa\")\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "build.gradle.kts",
+            "content": "dependencies {\n    implementation(\"org.springframework.kafka:spring-kafka\")\n}\n"
+          }
+        ]
+      }
+    },
+    "api-version": {
+      "means": "Every controller maps its routes under a /v<n> path, or names a version.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*Controller.java"],
+        "pattern": "@RequestMapping\\(\\s*((value|path)\\s*=\\s*)?\"/v\\d+|\\bversion\\s*=\\s*\"",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/OrderController.java",
+            "content": "package com.example.orders;\nimport org.springframework.web.bind.annotation.*;\n@RestController\n@RequestMapping(\"/v1/orders\")\nclass OrderController {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/OrderController.java",
+            "content": "package com.example.orders;\nimport org.springframework.web.bind.annotation.*;\n@RestController\n@RequestMapping(\"/orders\")\nclass OrderController {}\n"
+          }
+        ]
+      }
+    },
+    "cache-expiry": {
+      "means": "The cache configuration gives entries a time to live.",
+      "scaffold": "spring.cache.redis.time-to-live=10m, or spring.cache.caffeine.spec=expireAfterWrite=10m",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/resources/application*.{properties,yml,yaml}"],
+        "pattern": "spring\\.cache\\.(redis\\.time-to-live|caffeine\\.spec)\\s*[:=]\\s*\\S|^\\s*time-to-live\\s*:\\s*\\S"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "spring.cache.type=redis\nspring.cache.redis.time-to-live=10m\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "spring.cache.type=redis\n"
+          }
+        ]
+      }
+    },
+    "saga-compensation": {
+      "means": "A saga step declares its compensating action, with Eventuate Tram Sagas or a Camel saga route.",
+      "scaffold": "Eventuate Tram Sagas: step().invokeParticipant(...).withCompensation(...) in the saga definition",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "\\.withCompensation\\(|\\.compensation\\(\\s*\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/CreateOrderSaga.java",
+            "content": "package com.example.orders;\nclass CreateOrderSaga implements SimpleSaga<CreateOrderSagaData> {\n  private final SagaDefinition<CreateOrderSagaData> definition = step()\n      .invokeLocal(this::create)\n      .withCompensation(this::reject)\n      .step()\n      .invokeParticipant(this::reserveCredit)\n      .build();\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/CreateOrderService.java",
+            "content": "package com.example.orders;\nclass CreateOrderService {\n  void create(Order order) {\n    orders.save(order);\n    customers.reserveCredit(order.customerId(), order.total());\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "command-handlers": {
+      "means": "Commands are handled by methods annotated with Axon Framework's @CommandHandler.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@CommandHandler\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/OrderAggregate.java",
+            "content": "package com.example.orders;\nimport org.axonframework.commandhandling.CommandHandler;\nclass OrderAggregate {\n  @CommandHandler\n  OrderAggregate(PlaceOrder command) {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/OrderService.java",
+            "content": "package com.example.orders;\nclass OrderService {\n  void place(Order order) { orders.save(order); }\n}\n"
+          }
+        ]
+      }
+    },
+    "query-handlers": {
+      "means": "Queries are handled by methods annotated with Axon Framework's @QueryHandler.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@QueryHandler\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/OrderProjection.java",
+            "content": "package com.example.orders;\nimport org.axonframework.queryhandling.QueryHandler;\nclass OrderProjection {\n  @QueryHandler\n  OrderView handle(FindOrder query) { return views.get(query.id()); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/OrderService.java",
+            "content": "package com.example.orders;\nclass OrderService {\n  Order find(String id) { return orders.findById(id).orElseThrow(); }\n}\n"
+          }
+        ]
+      }
+    },
+    "event-sourced-state": {
+      "means": "An aggregate changes its state in Axon Framework @EventSourcingHandler methods, which apply stored events.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@EventSourcingHandler\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/OrderAggregate.java",
+            "content": "package com.example.orders;\nimport org.axonframework.eventsourcing.EventSourcingHandler;\nclass OrderAggregate {\n  private boolean placed;\n  @EventSourcingHandler\n  void on(OrderPlaced event) { placed = true; }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/Order.java",
+            "content": "package com.example.orders;\n@Entity\nclass Order {\n  private boolean placed;\n  void place() { placed = true; }\n}\n"
+          }
+        ]
+      }
+    },
+    "concurrency-limit": {
+      "means": "A call to a dependency is wrapped in Resilience4j's @Bulkhead.",
+      "scaffold": "io.github.resilience4j:resilience4j-spring-boot3, then @Bulkhead(name = \"payments\") on the client method and resilience4j.bulkhead.instances.payments.max-concurrent-calls in configuration",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@Bulkhead\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/PaymentClient.java",
+            "content": "package com.example.orders;\nimport io.github.resilience4j.bulkhead.annotation.Bulkhead;\nclass PaymentClient {\n  @Bulkhead(name = \"payments\")\n  Receipt charge(Payment payment) { return rest.post().body(payment).retrieve().body(Receipt.class); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/PaymentClient.java",
+            "content": "package com.example.orders;\nclass PaymentClient {\n  Receipt charge(Payment payment) { return rest.post().body(payment).retrieve().body(Receipt.class); }\n}\n"
+          }
+        ]
+      }
+    },
+    "paged-collections": {
+      "means": "No code calls a repository's findAll() with no arguments, which loads the whole table; collections are read with a Pageable.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "\\.findAll\\(\\s*\\)",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/OrderController.java",
+            "content": "package com.example.orders;\n@RestController\nclass OrderController {\n  @GetMapping(\"/v1/orders\")\n  Page<Order> list(Pageable pageable) { return orders.findAll(pageable); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/OrderController.java",
+            "content": "package com.example.orders;\n@RestController\nclass OrderController {\n  @GetMapping(\"/v1/orders\")\n  List<Order> list() { return orders.findAll(); }\n}\n"
+          }
+        ]
+      }
+    },
+    "queued-work": {
+      "means": "A consumer takes work from a broker with @RabbitListener, @KafkaListener, @JmsListener or @SqsListener.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@(RabbitListener|KafkaListener|JmsListener|SqsListener)\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/ReceiptListener.java",
+            "content": "package com.example.orders;\nclass ReceiptListener {\n  @RabbitListener(queues = \"receipts\")\n  void send(OrderPlaced event) { receipts.send(event.orderId()); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/orders/OrderService.java",
+            "content": "package com.example.orders;\nclass OrderService {\n  void place(Order order) { orders.save(order); receipts.send(order.id()); }\n}\n"
+          }
+        ]
+      }
+    },
+    "shard-routing": {
+      "means": "A subclass of AbstractRoutingDataSource picks the data source, and so the shard, for each call.",
+      "scaffold": "a class extending AbstractRoutingDataSource whose determineCurrentLookupKey() returns the current shard key, registered as the DataSource bean",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "\\bextends\\s+AbstractRoutingDataSource\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/orders/ShardRoutingDataSource.java",
+            "content": "package com.example.orders;\nimport org.springframework.jdbc.datasource.lookup.AbstractRoutingDataSource;\nclass ShardRoutingDataSource extends AbstractRoutingDataSource {\n  @Override\n  protected Object determineCurrentLookupKey() { return ShardContext.current(); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "spring.datasource.url=${DATABASE_URL}\n"
+          }
+        ]
+      }
+    }
+  }
+}

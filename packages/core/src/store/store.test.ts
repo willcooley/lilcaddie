@@ -68,6 +68,8 @@ describe('openStore', () => {
       'code_symbols',
       'code_refs',
       'app_profile',
+      'standard_documents',
+      'standard_signoffs',
       'memories_fts',
       'events_no_update',
       'events_no_delete',

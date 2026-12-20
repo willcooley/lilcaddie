@@ -72,6 +72,7 @@ import {
 import {proposeLearnings} from './learning.js';
 import {issuedThisVisit} from './instructions.js';
 import {earlierFindings} from './review_findings.js';
+import {standardsAccess} from './standards.js';
 import {freshnessFingerprint, withoutWritten, writtenPaths} from './observe.js';
 import {
   endRun,
@@ -686,6 +687,7 @@ export function gateContext(
     memories: prefix => keyedMemories(db, prefix, run.id),
     instructions: () => issuedThisVisit(ctx, run, phase),
     earlierFindings: () => earlierFindings(db, run.id, phase.id),
+    standards: () => standardsAccess(ctx, run.id),
     wrote: file => {
       written?.add(toPosix(path.relative(root, path.resolve(root, file))));
     },

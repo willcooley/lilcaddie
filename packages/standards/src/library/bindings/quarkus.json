@@ -1,0 +1,451 @@
+{
+  "framework": "quarkus",
+  "language": "java",
+  "detect": {
+    "file": "{pom.xml,build.gradle,build.gradle.kts}",
+    "pattern": "io\\.quarkus"
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "Settings are bound with a @ConfigMapping interface or injected with @ConfigProperty; MicroProfile Config reads them from application.properties and the environment.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@ConfigMapping\\(|@ConfigProperty\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/MailConfig.java",
+            "content": "package org.acme.orders;\nimport io.smallrye.config.ConfigMapping;\n@ConfigMapping(prefix = \"mail\")\npublic interface MailConfig {\n  String host();\n  int port();\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/MailConfig.java",
+            "content": "package org.acme.orders;\npublic final class MailConfig {\n  public static final String HOST = \"smtp.example.com\";\n}\n"
+          }
+        ]
+      }
+    },
+    "injectable-unit": {
+      "means": "Every *Service class is a CDI bean: @ApplicationScoped, @Singleton, @RequestScoped or @Dependent.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*Service.{java,kt}"],
+        "pattern": "@(ApplicationScoped|Singleton|RequestScoped|Dependent)\\b",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderService.java",
+            "content": "package org.acme.orders;\nimport jakarta.enterprise.context.ApplicationScoped;\n@ApplicationScoped\npublic class OrderService {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderService.java",
+            "content": "package org.acme.orders;\npublic class OrderService {}\n"
+          }
+        ]
+      }
+    },
+    "layering": {
+      "means": "A REST resource calls services; it never injects a repository, an EntityManager or a DataSource.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*Resource.{java,kt}"],
+        "pattern": "\\b\\w+Repository\\b|\\bEntityManager\\b|\\b(Agroal)?DataSource\\b",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderResource.java",
+            "content": "package org.acme.orders;\nimport jakarta.ws.rs.GET;\nimport jakarta.ws.rs.Path;\nimport java.util.List;\n@Path(\"/v1/orders\")\npublic class OrderResource {\n  private final OrderService orders;\n  OrderResource(OrderService orders) { this.orders = orders; }\n  @GET\n  public List<Order> list() { return orders.list(); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderResource.java",
+            "content": "package org.acme.orders;\nimport jakarta.ws.rs.GET;\nimport jakarta.ws.rs.Path;\nimport java.util.List;\n@Path(\"/v1/orders\")\npublic class OrderResource {\n  private final OrderRepository orders;\n  OrderResource(OrderRepository orders) { this.orders = orders; }\n  @GET\n  public List<Order> list() { return orders.listAll(); }\n}\n"
+          }
+        ]
+      }
+    },
+    "health-endpoint": {
+      "means": "The build includes SmallRye Health, which serves /q/health with @Liveness and @Readiness checks (and readiness checks for datasources and other extensions).",
+      "scaffold": "quarkus extension add smallrye-health",
+      "check": {
+        "type": "grep",
+        "paths": ["{pom.xml,build.gradle,build.gradle.kts}"],
+        "pattern": "quarkus-smallrye-health\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "build.gradle.kts",
+            "content": "dependencies {\n  implementation(\"io.quarkus:quarkus-rest\")\n  implementation(\"io.quarkus:quarkus-smallrye-health\")\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "build.gradle.kts",
+            "content": "dependencies {\n  implementation(\"io.quarkus:quarkus-rest\")\n}\n"
+          }
+        ]
+      }
+    },
+    "structured-logs": {
+      "means": "The build includes quarkus-logging-json, which turns the console log into JSON.",
+      "scaffold": "quarkus extension add logging-json; keep %dev.quarkus.log.console.json.enabled=false for readable local logs",
+      "check": {
+        "type": "grep",
+        "paths": ["{pom.xml,build.gradle,build.gradle.kts}"],
+        "pattern": "quarkus-logging-json\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "pom.xml",
+            "content": "<project>\n  <dependencies>\n    <dependency>\n      <groupId>io.quarkus</groupId>\n      <artifactId>quarkus-logging-json</artifactId>\n    </dependency>\n  </dependencies>\n</project>\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "pom.xml",
+            "content": "<project>\n  <dependencies>\n    <dependency>\n      <groupId>io.quarkus</groupId>\n      <artifactId>quarkus-rest</artifactId>\n    </dependency>\n  </dependencies>\n</project>\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "No application class prints to System.out or System.err, or calls printStackTrace(); it logs through JBoss Logging or Log.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "System\\.(out|err)\\.print|\\.printStackTrace\\(\\)",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderService.java",
+            "content": "package org.acme.orders;\nimport io.quarkus.logging.Log;\nimport jakarta.enterprise.context.ApplicationScoped;\n@ApplicationScoped\npublic class OrderService {\n  void place(String id) { Log.infof(\"order %s placed\", id); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderService.java",
+            "content": "package org.acme.orders;\nimport jakarta.enterprise.context.ApplicationScoped;\n@ApplicationScoped\npublic class OrderService {\n  void place(String id) { System.out.println(\"order \" + id + \" placed\"); }\n}\n"
+          }
+        ]
+      }
+    },
+    "graceful-shutdown": {
+      "means": "quarkus.shutdown.timeout is set, which turns on graceful shutdown (off by default): running requests may finish before the process exits.",
+      "scaffold": "quarkus.shutdown.timeout=20s in application.properties",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/resources/application*.properties"],
+        "pattern": "^\\s*(%\\w+\\.)?quarkus\\.shutdown\\.timeout\\s*=\\s*\\S"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "quarkus.application.name=orders\nquarkus.shutdown.timeout=20s\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "quarkus.application.name=orders\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "The configuration sets a connect or read timeout for the REST clients, for all of them or per client.",
+      "scaffold": "quarkus.rest-client.connect-timeout=2000 and quarkus.rest-client.read-timeout=5000 (milliseconds) in application.properties",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/resources/application*.{properties,yml,yaml}"],
+        "pattern": "quarkus\\.rest-client\\.(\"[^\"]+\"\\.|[\\w-]+\\.)?(connect|read)-timeout\\s*[:=]\\s*\\S|^\\s*(connect|read)-timeout\\s*:\\s*\\S"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "quarkus.rest-client.payments.url=https://payments.internal\nquarkus.rest-client.payments.connect-timeout=2000\nquarkus.rest-client.payments.read-timeout=5000\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "quarkus.rest-client.payments.url=https://payments.internal\n"
+          }
+        ]
+      }
+    },
+    "retry-backoff": {
+      "means": "A @Retry method also carries SmallRye Fault Tolerance's @ExponentialBackoff or @FibonacciBackoff, rather than MicroProfile's fixed delay.",
+      "scaffold": "quarkus extension add smallrye-fault-tolerance; then @Retry(maxRetries = 3, delay = 200) with @ExponentialBackoff on the method",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@(ExponentialBackoff|FibonacciBackoff)\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/PaymentGateway.java",
+            "content": "package org.acme.orders;\nimport io.smallrye.faulttolerance.api.ExponentialBackoff;\nimport jakarta.enterprise.context.ApplicationScoped;\nimport org.eclipse.microprofile.faulttolerance.Retry;\n@ApplicationScoped\npublic class PaymentGateway {\n  @Retry(maxRetries = 3, delay = 200)\n  @ExponentialBackoff\n  public void charge(String orderId) {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/PaymentGateway.java",
+            "content": "package org.acme.orders;\nimport jakarta.enterprise.context.ApplicationScoped;\nimport org.eclipse.microprofile.faulttolerance.Retry;\n@ApplicationScoped\npublic class PaymentGateway {\n  @Retry(maxRetries = 3, delay = 200)\n  public void charge(String orderId) {}\n}\n"
+          }
+        ]
+      }
+    },
+    "circuit-breaker": {
+      "means": "Calls to another service are guarded by MicroProfile Fault Tolerance's @CircuitBreaker.",
+      "scaffold": "quarkus extension add smallrye-fault-tolerance; then @CircuitBreaker(requestVolumeThreshold = 10, failureRatio = 0.5, delay = 5000) on the client call",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@CircuitBreaker\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/PaymentGateway.java",
+            "content": "package org.acme.orders;\nimport jakarta.enterprise.context.ApplicationScoped;\nimport org.eclipse.microprofile.faulttolerance.CircuitBreaker;\n@ApplicationScoped\npublic class PaymentGateway {\n  @CircuitBreaker(requestVolumeThreshold = 10, failureRatio = 0.5, delay = 5000)\n  public void charge(String orderId) {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/PaymentGateway.java",
+            "content": "package org.acme.orders;\nimport jakarta.enterprise.context.ApplicationScoped;\n@ApplicationScoped\npublic class PaymentGateway {\n  public void charge(String orderId) {}\n}\n"
+          }
+        ]
+      }
+    },
+    "trace-propagation": {
+      "means": "The build includes quarkus-opentelemetry, which starts a span for each request and propagates W3C trace context on outgoing REST client calls.",
+      "scaffold": "quarkus extension add opentelemetry",
+      "check": {
+        "type": "grep",
+        "paths": ["{pom.xml,build.gradle,build.gradle.kts}"],
+        "pattern": "quarkus-opentelemetry\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "build.gradle.kts",
+            "content": "dependencies {\n  implementation(\"io.quarkus:quarkus-rest\")\n  implementation(\"io.quarkus:quarkus-opentelemetry\")\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "build.gradle.kts",
+            "content": "dependencies {\n  implementation(\"io.quarkus:quarkus-rest\")\n}\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A resource method reads the Idempotency-Key request header with @RestHeader or @HeaderParam.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@(RestHeader|HeaderParam)\\(\\s*(value\\s*=\\s*)?\"Idempotency-Key\"\\s*\\)",
+        "flags": "i"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/payments/PaymentResource.java",
+            "content": "package org.acme.payments;\nimport jakarta.ws.rs.POST;\nimport jakarta.ws.rs.Path;\nimport org.jboss.resteasy.reactive.RestHeader;\n@Path(\"/v1/payments\")\npublic class PaymentResource {\n  @POST\n  public String pay(@RestHeader(\"Idempotency-Key\") String key, String body) { return key; }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/payments/PaymentResource.java",
+            "content": "package org.acme.payments;\nimport jakarta.ws.rs.POST;\nimport jakarta.ws.rs.Path;\n@Path(\"/v1/payments\")\npublic class PaymentResource {\n  @POST\n  public String pay(String body) { return body; }\n}\n"
+          }
+        ]
+      }
+    },
+    "repository": {
+      "means": "EntityManager, Hibernate Session and the Agroal DataSource are used only in *Repository classes (Panache repositories).",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "exclude": ["**/*Repository*.java"],
+        "pattern": "\\b(EntityManager|AgroalDataSource)\\b|^\\s*(private\\s+|final\\s+)*Session\\s+\\w+\\s*;",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderService.java",
+            "content": "package org.acme.orders;\nimport jakarta.enterprise.context.ApplicationScoped;\nimport java.util.List;\n@ApplicationScoped\npublic class OrderService {\n  private final OrderRepository orders;\n  OrderService(OrderRepository orders) { this.orders = orders; }\n  public List<Order> list() { return orders.listAll(); }\n}\n"
+          },
+          {
+            "path": "src/main/java/org/acme/orders/OrderRepository.java",
+            "content": "package org.acme.orders;\nimport io.quarkus.hibernate.orm.panache.PanacheRepository;\nimport jakarta.enterprise.context.ApplicationScoped;\n@ApplicationScoped\npublic class OrderRepository implements PanacheRepository<Order> {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderService.java",
+            "content": "package org.acme.orders;\nimport jakarta.enterprise.context.ApplicationScoped;\nimport jakarta.persistence.EntityManager;\nimport java.util.List;\n@ApplicationScoped\npublic class OrderService {\n  private final EntityManager em;\n  OrderService(EntityManager em) { this.em = em; }\n  public List<Order> list() { return em.createQuery(\"from Order\", Order.class).getResultList(); }\n}\n"
+          }
+        ]
+      }
+    },
+    "api-version": {
+      "means": "Every REST resource is mapped under a /v<n> path.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*Resource.{java,kt}"],
+        "pattern": "@Path\\(\\s*\"/?v\\d+\\b",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderResource.java",
+            "content": "package org.acme.orders;\nimport jakarta.ws.rs.Path;\n@Path(\"/v1/orders\")\npublic class OrderResource {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderResource.java",
+            "content": "package org.acme.orders;\nimport jakarta.ws.rs.Path;\n@Path(\"/orders\")\npublic class OrderResource {}\n"
+          }
+        ]
+      }
+    },
+    "cache-expiry": {
+      "means": "The configuration gives Caffeine caches (all of them, or each one) an expire-after-write or expire-after-access time.",
+      "scaffold": "quarkus.cache.caffeine.expire-after-write=10m, or quarkus.cache.caffeine.\"products\".expire-after-write=10m, in application.properties",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/resources/application*.{properties,yml,yaml}"],
+        "pattern": "quarkus\\.cache\\.caffeine\\.(\"[^\"]+\"\\.|[\\w-]+\\.)?expire-after-(write|access)\\s*[:=]\\s*\\S|^\\s*expire-after-(write|access)\\s*:\\s*\\S"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "quarkus.cache.caffeine.\"products\".initial-capacity=100\nquarkus.cache.caffeine.\"products\".expire-after-write=10m\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/resources/application.properties",
+            "content": "quarkus.cache.caffeine.\"products\".initial-capacity=100\n"
+          }
+        ]
+      }
+    },
+    "saga-compensation": {
+      "means": "A participant in a long-running action declares its compensation with MicroProfile LRA's @Compensate.",
+      "scaffold": "quarkus-narayana-lra, then @LRA on the step and a @Compensate method that undoes it",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@Compensate\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/CreditResource.java",
+            "content": "package org.acme.orders;\nimport org.eclipse.microprofile.lra.annotation.Compensate;\nimport org.eclipse.microprofile.lra.annotation.ws.rs.LRA;\n@Path(\"/credit\")\npublic class CreditResource {\n  @PUT @LRA(LRA.Type.MANDATORY)\n  public void reserve() {}\n  @PUT @Path(\"/compensate\") @Compensate\n  public void release() {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/CreditResource.java",
+            "content": "package org.acme.orders;\n@Path(\"/credit\")\npublic class CreditResource {\n  @PUT\n  public void reserve() {}\n}\n"
+          }
+        ]
+      }
+    },
+    "concurrency-limit": {
+      "means": "A call to a dependency is limited with MicroProfile Fault Tolerance's @Bulkhead.",
+      "scaffold": "quarkus-smallrye-fault-tolerance, then @Bulkhead(10) on the client method",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@Bulkhead\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/PaymentClient.java",
+            "content": "package org.acme.orders;\nimport org.eclipse.microprofile.faulttolerance.Bulkhead;\n@ApplicationScoped\npublic class PaymentClient {\n  @Bulkhead(10)\n  public Receipt charge(Payment payment) { return api.charge(payment); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/PaymentClient.java",
+            "content": "package org.acme.orders;\n@ApplicationScoped\npublic class PaymentClient {\n  public Receipt charge(Payment payment) { return api.charge(payment); }\n}\n"
+          }
+        ]
+      }
+    },
+    "paged-collections": {
+      "means": "No code reads a whole Panache collection with listAll() or streamAll(); collections are read a page at a time.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "\\.(listAll|streamAll)\\(",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderResource.java",
+            "content": "package org.acme.orders;\n@Path(\"/v1/orders\")\npublic class OrderResource {\n  @GET\n  public List<Order> list(@QueryParam(\"page\") int page) {\n    return Order.findAll().page(Page.of(page, 50)).list();\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderResource.java",
+            "content": "package org.acme.orders;\n@Path(\"/v1/orders\")\npublic class OrderResource {\n  @GET\n  public List<Order> list() { return Order.listAll(); }\n}\n"
+          }
+        ]
+      }
+    },
+    "queued-work": {
+      "means": "A consumer takes work from a channel with SmallRye Reactive Messaging's @Incoming.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/**/*.{java,kt}"],
+        "pattern": "@Incoming\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/org/acme/orders/ReceiptConsumer.java",
+            "content": "package org.acme.orders;\nimport org.eclipse.microprofile.reactive.messaging.Incoming;\n@ApplicationScoped\npublic class ReceiptConsumer {\n  @Incoming(\"receipts\")\n  public void send(OrderPlaced event) { receipts.send(event.orderId()); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/org/acme/orders/OrderService.java",
+            "content": "package org.acme.orders;\n@ApplicationScoped\npublic class OrderService {\n  public void place(Order order) { order.persist(); receipts.send(order.id); }\n}\n"
+          }
+        ]
+      },
+      "scaffold": "quarkus-messaging-kafka or quarkus-messaging-amqp, then an @Incoming(\"receipts\") method"
+    }
+  }
+}

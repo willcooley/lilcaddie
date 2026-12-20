@@ -1,0 +1,480 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+import {
+  assertNever,
+  canonicalJson,
+  errorChain,
+  isInside,
+  truncate,
+} from '@lilcaddie/shared';
+
+import {compileTemplate} from '../artifact/template.js';
+import type {GateOf} from '../loop/definition.js';
+import type {GateContext, GateOutcome} from '../loop/gates.js';
+import {backstop} from './backstop.js';
+import {
+  approvedBinding,
+  trialPasses,
+  tryBinding,
+  type BindingTrial,
+} from './bindings.js';
+import {
+  judgeControl,
+  runCases,
+  CASES_DIR,
+  type ControlVerdict,
+} from './checks.js';
+import {repositoryFiles} from './grep.js';
+import {checkProjectPack, type HashedLibrary} from './library.js';
+import {
+  readBindings,
+  readProfile,
+  readProjectPacks,
+  PROFILE_FILE,
+} from './project.js';
+import type {
+  RecordedStandards,
+  Signoff,
+  StandardsAccess,
+  StandardsRecord,
+} from './record.js';
+import {manifestMarkdown, verdictLines} from './render.js';
+import {approvedPacks, resolveObligations, type Manifest} from './resolve.js';
+import {readTags} from './spec.js';
+
+type StandardsGate = GateOf<'standards'>;
+
+/** The longest specification read, and the most a record may hold before the gate refuses it. */
+const MAX_SPEC_BYTES = 512 * 1024;
+const MAX_RECORD_CHARS = 12_000;
+const MAX_MESSAGE_LINES = 60;
+
+/** Where the resolved obligations are written for the builder, relative to the root. */
+export function obligationsFile(runId: string | null): string {
+  return `${CASES_DIR}/${runId ?? 'no-run'}/obligations.md`;
+}
+
+function fail(
+  message: string,
+  evidence: Readonly<Record<string, unknown>> = {}
+): GateOutcome {
+  return {pass: false, message, evidence};
+}
+
+function listed(lines: readonly string[]): string {
+  const shown = lines.slice(0, MAX_MESSAGE_LINES).map(line => `- ${line}`);
+  if (lines.length > MAX_MESSAGE_LINES)
+    shown.push(`- … and ${lines.length - MAX_MESSAGE_LINES} more`);
+  return shown.join('\n');
+}
+
+/** Judges a standards gate. Every way it cannot be sure is a failure that says what to do: it fails closed. */
+export async function standardsGate(
+  ctx: GateContext,
+  gate: StandardsGate
+): Promise<GateOutcome> {
+  const access = ctx.standards?.();
+  if (access === undefined) {
+    return {
+      pass: false,
+      evaluated: false,
+      message:
+        'A standards gate is judged against lilcaddie’s record, and there is none behind this judging. Judge it in a run.',
+    };
+  }
+  try {
+    switch (gate.stage) {
+      case 'resolve':
+      case 'enforce':
+        return await obligationsStage(ctx, gate, access);
+      case 'bindings':
+        return await bindingsStage(ctx, access);
+      case 'approved':
+        return await approvedStage(ctx, access);
+      default:
+        return assertNever(gate.stage, 'standards stage');
+    }
+  } catch (error) {
+    return fail(`The standards gate could not be judged: ${errorChain(error)}`);
+  }
+}
+
+function readSpecTags(
+  ctx: GateContext,
+  gate: StandardsGate,
+  runId: string | null
+):
+  | {
+      readonly ok: true;
+      readonly path: string;
+      readonly capabilities: readonly string[];
+      readonly patterns: readonly string[];
+    }
+  | {readonly ok: false; readonly problem: string} {
+  if (gate.spec === undefined) {
+    return {
+      ok: false,
+      problem: `The standards gate at "${gate.stage}" names no specification. Give it a \`spec\` path in the loop file.`,
+    };
+  }
+  const relative = compileTemplate(
+    gate.spec,
+    'standards spec path'
+  )({run: {id: runId}, outputs: ctx.outputs()}).trim();
+  const absolute = path.resolve(ctx.root, relative);
+  if (relative === '' || !isInside(ctx.root, absolute)) {
+    return {
+      ok: false,
+      problem: `The specification path "${relative}" is not inside the repository.`,
+    };
+  }
+  let text: string;
+  try {
+    if (fs.statSync(absolute).size > MAX_SPEC_BYTES) {
+      return {
+        ok: false,
+        problem: `${relative} is larger than ${MAX_SPEC_BYTES} bytes.`,
+      };
+    }
+    text = fs.readFileSync(absolute, 'utf8');
+  } catch (error) {
+    return {
+      ok: false,
+      problem: `The specification ${relative} could not be read: ${errorChain(error)}. Write it first; its "## Capabilities" section says which rule packs apply.`,
+    };
+  }
+  const tags = readTags(text);
+  if (!tags.ok) return {ok: false, problem: `${relative}: ${tags.problem}`};
+  return {ok: true, path: relative, ...tags.tags};
+}
+
+function pinnedLibrary(
+  access: StandardsAccess,
+  recorded: readonly RecordedStandards[]
+): HashedLibrary | string {
+  const first = recorded.find(
+    one => one.record.stage === 'resolve' || one.record.stage === 'enforce'
+  );
+  if (first === undefined) {
+    return (
+      access.library() ??
+      'The rule-pack library this build ships could not be kept in the record.'
+    );
+  }
+  const kept = access.library(first.record.library.hash);
+  return (
+    kept ??
+    `This run was resolved with the library ${first.record.library.version} (${first.record.library.hash.slice(0, 12)}), and no copy of it is kept. The record has lost it: say so and end your turn; a person decides whether to start the run again.`
+  );
+}
+
+/** The controls earlier judgings of this run fixed, which a later one may not drop on its own. */
+function baselineOf(
+  recorded: readonly RecordedStandards[]
+): ReadonlySet<string> {
+  return new Set(
+    recorded.flatMap(one =>
+      one.record.stage === 'resolve' || one.record.stage === 'enforce'
+        ? one.record.controls
+        : []
+    )
+  );
+}
+
+function droppedWithoutSignoff(
+  baseline: ReadonlySet<string>,
+  manifest: Manifest,
+  signoffs: readonly Signoff[],
+  runId: string | null
+): readonly string[] {
+  const owed = new Set(manifest.obligations.map(one => one.control.id));
+  const setAside = new Set(manifest.notApplicable.map(one => one.control));
+  return [...baseline]
+    .filter(id => !owed.has(id) && !setAside.has(id))
+    .filter(
+      id =>
+        !signoffs.some(
+          one =>
+            one.kind === 'drop' && one.subject === id && one.runId === runId
+        )
+    )
+    .sort();
+}
+
+async function obligationsStage(
+  ctx: GateContext,
+  gate: StandardsGate,
+  access: StandardsAccess
+): Promise<GateOutcome> {
+  const profile = readProfile(ctx.root);
+  if (!profile.found && !gate.requireSetup) {
+    return {
+      pass: true,
+      message: `This project has not taken up rule packs: there is no ${PROFILE_FILE}. Nothing is checked against published standards. \`lilcaddie standards init\` sets them up.`,
+      evidence: {setUp: false},
+    };
+  }
+  if (profile.found && !profile.document.ok)
+    return fail(profile.document.problem);
+  const recorded = access.recorded();
+  if (
+    gate.stage === 'enforce' &&
+    access.runId !== null &&
+    !recorded.some(one => one.record.stage === 'resolve')
+  ) {
+    return fail(
+      'No obligations were fixed for this run: the resolve stage of the standards gate has not passed. Go back to the phase that resolves them, or start the run again.'
+    );
+  }
+  const library = pinnedLibrary(access, recorded);
+  if (typeof library === 'string') return fail(library);
+  const spec = readSpecTags(ctx, gate, access.runId);
+  if (!spec.ok) return fail(spec.problem);
+
+  const signoffs = access.signoffs();
+  const packs = approvedPacks(readProjectPacks(ctx.root), signoffs);
+  const problems = [...packs.waiting];
+  for (const one of packs.approved)
+    problems.push(...checkProjectPack(library.library, one.pack, one.path));
+  const resolved = resolveObligations({
+    library,
+    tags: {capabilities: spec.capabilities, patterns: spec.patterns},
+    profile:
+      profile.found && profile.document.ok ? profile.document.value : null,
+    packs: packs.approved,
+    signoffs,
+    runId: access.runId,
+  });
+  problems.push(...resolved.problems);
+  const {manifest} = resolved;
+
+  const source = library.library.fileSets['source'];
+  const scan =
+    source === undefined
+      ? null
+      : backstop({
+          capabilities: [
+            ...library.library.capabilities,
+            ...packs.approved.flatMap(one => one.pack.capabilities),
+          ],
+          tagged: new Set(manifest.capabilities),
+          files: repositoryFiles(ctx.root),
+          source,
+          changed: ctx.runChanges(),
+        });
+  if (scan?.tooMany === true) {
+    problems.push(
+      'There are too many source files to look through for untagged capabilities. Judge it in a run, where only the run’s changes are read.'
+    );
+  }
+  for (const one of scan?.untagged ?? []) {
+    const cleared = signoffs.some(
+      signoff =>
+        signoff.kind === 'not-applicable' &&
+        signoff.subject === `capability:${one.capability}`
+    );
+    if (cleared) continue;
+    problems.push(
+      `The code shows "${one.capability}" and ${spec.path} does not tag it (${one.seen.join('; ')}). Add "- ${one.capability}" under its Capabilities section, so the rules for it apply. If the code does not in fact have it, a person records so with \`lilcaddie standards not-applicable capability:${one.capability} --reason "<why>"\`.`
+    );
+  }
+  const baseline = baselineOf(recorded);
+  for (const id of droppedWithoutSignoff(
+    baseline,
+    manifest,
+    signoffs,
+    access.runId
+  )) {
+    problems.push(
+      `${id} was an obligation of this run and no longer is. An obligation is dropped only by a person: \`lilcaddie standards drop ${id} --run ${access.runId ?? '<run>'} --reason "<why>"\`. Otherwise put back the tag that brought it in.`
+    );
+  }
+  const owed = manifest.obligations.map(one => one.control.id);
+  const changes = {
+    added: owed.filter(id => baseline.size > 0 && !baseline.has(id)),
+    removed: [...baseline].filter(id => !owed.includes(id)).sort(),
+  };
+
+  const file = obligationsFile(access.runId);
+  try {
+    fs.mkdirSync(path.dirname(path.join(ctx.root, file)), {recursive: true});
+    fs.writeFileSync(
+      path.join(ctx.root, file),
+      manifestMarkdown(manifest, problems)
+    );
+    ctx.wrote(file);
+  } catch (error) {
+    problems.push(
+      `The obligations could not be written to ${file}: ${errorChain(error)}`
+    );
+  }
+
+  const summary = `${owed.length} obligation(s) at ASVS level ${manifest.level}, from ${manifest.packs.map(one => one.id).join(', ') || 'no pack'}; manifest ${manifest.hash.slice(0, 12)}, library ${manifest.library.version}. Written to ${file}.`;
+  if (gate.stage === 'resolve') {
+    const record: StandardsRecord = {
+      stage: 'resolve',
+      manifest: manifest.hash,
+      library: manifest.library,
+      level: manifest.level,
+      controls: owed,
+    };
+    return outcome(problems.length === 0, problems, summary, record, {
+      changes,
+      spec: spec.path,
+      notApplicable: manifest.notApplicable.map(one => one.control),
+    });
+  }
+
+  const verdicts = await enforce(ctx, library, manifest, signoffs);
+  const failing = verdicts.filter(one => one.status !== 'pass');
+  const record: StandardsRecord = {
+    stage: 'enforce',
+    manifest: manifest.hash,
+    library: manifest.library,
+    level: manifest.level,
+    controls: owed,
+    results: [
+      ...verdicts.map(one => ({control: one.control, status: one.status})),
+      ...manifest.notApplicable.map(one => ({
+        control: one.control,
+        status: 'not-applicable' as const,
+      })),
+    ],
+  };
+  const lines = verdictLines(verdicts);
+  const all = [
+    ...problems,
+    ...(failing.length === 0
+      ? []
+      : [
+          `${failing.length} of ${verdicts.length} obligation(s) do not pass. A rule not judged fails as well: give it what it needs (a binding a person approved, the adapter, the running service), or have a person set it aside.`,
+        ]),
+  ];
+  return outcome(
+    all.length === 0,
+    all,
+    `${summary}\n${lines.slice(0, MAX_MESSAGE_LINES).join('\n')}`,
+    record,
+    {changes, spec: spec.path}
+  );
+}
+
+function outcome(
+  pass: boolean,
+  problems: readonly string[],
+  summary: string,
+  record: StandardsRecord,
+  more: Readonly<Record<string, unknown>>
+): GateOutcome {
+  if (canonicalJson(record).length > MAX_RECORD_CHARS) {
+    return fail(
+      `The obligations are too many to record (${record.controls.length} controls). Split the feature, so that each run owes fewer.`
+    );
+  }
+  return {
+    pass,
+    message: pass
+      ? summary
+      : `${listed(problems)}\n${truncate(summary, 8_000)}`,
+    evidence: {standards: record, ...more},
+  };
+}
+
+async function enforce(
+  ctx: GateContext,
+  library: HashedLibrary,
+  manifest: Manifest,
+  signoffs: readonly Signoff[]
+): Promise<readonly ControlVerdict[]> {
+  const chosen = approvedBinding(readBindings(ctx.root), signoffs);
+  const runtime = {
+    root: ctx.root,
+    files: repositoryFiles(ctx.root),
+    fileSets: library.library.fileSets,
+    binding: chosen.binding,
+    noBinding: chosen.binding === null ? chosen.why : '',
+    exec: ctx.exec.bind(ctx),
+    wrote: ctx.wrote.bind(ctx),
+  };
+  const controls = manifest.obligations.map(one => one.control);
+  const answers = await runCases(controls, runtime);
+  const verdicts: ControlVerdict[] = [];
+  for (const control of controls)
+    verdicts.push(await judgeControl(control, runtime, answers));
+  return verdicts;
+}
+
+function trialLines(trial: BindingTrial): string[] {
+  return [
+    ...trial.problems,
+    ...trial.concepts.map(one =>
+      one.problems.length > 0
+        ? `${trial.framework} ${one.concept}: ${one.problems.join(' ')}`
+        : one.untried
+          ? `${trial.framework} ${one.concept}: a command check, tried on its samples once a person approves the binding`
+          : `${trial.framework} ${one.concept}: tells its good samples from its bad ones`
+    ),
+  ];
+}
+
+async function bindingsStage(
+  ctx: GateContext,
+  access: StandardsAccess
+): Promise<GateOutcome> {
+  const library = access.library();
+  if (library === null)
+    return fail(
+      'The rule-pack library this build ships could not be kept in the record.'
+    );
+  const documents = readBindings(ctx.root);
+  if (documents.length === 0) {
+    return fail(
+      'There is no binding in .lilcaddie/standards/bindings. Write one for the project’s framework: `lilcaddie standards concepts` lists what it maps.'
+    );
+  }
+  const lines: string[] = [];
+  let pass = true;
+  for (const document of documents) {
+    if (!document.ok) {
+      pass = false;
+      lines.push(document.problem);
+      continue;
+    }
+    const trial = await tryBinding(library.library, document.value, {});
+    if (!trialPasses(trial, true)) pass = false;
+    lines.push(...trialLines(trial).map(line => `${document.path}: ${line}`));
+  }
+  return {
+    pass,
+    message: listed(lines),
+    evidence: {
+      bindings: documents.map(one =>
+        one.ok ? {path: one.path, hash: one.hash} : {path: one.path}
+      ),
+    },
+  };
+}
+
+async function approvedStage(
+  ctx: GateContext,
+  access: StandardsAccess
+): Promise<GateOutcome> {
+  const library = access.library();
+  if (library === null)
+    return fail(
+      'The rule-pack library this build ships could not be kept in the record.'
+    );
+  const chosen = approvedBinding(readBindings(ctx.root), access.signoffs());
+  if (chosen.binding === null)
+    return fail(`No binding counts yet: ${chosen.why}`);
+  const trial = await tryBinding(library.library, chosen.binding, {
+    runtime: {exec: ctx.exec.bind(ctx)},
+  });
+  const pass = trialPasses(trial, false);
+  return {
+    pass,
+    message: `${chosen.path} is approved (${chosen.hash.slice(0, 12)}).\n${listed(trialLines(trial))}`,
+    evidence: {binding: {path: chosen.path, hash: chosen.hash}},
+  };
+}

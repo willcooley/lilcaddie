@@ -1,0 +1,372 @@
+{
+  "framework": "system-commandline",
+  "language": "csharp",
+  "detect": {
+    "file": "**/*.csproj",
+    "pattern": "Include=\"System\\.CommandLine\""
+  },
+  "concepts": {
+    "cli-arg-parser": {
+      "means": "Options, arguments and subcommands are declared as Option<T>, Argument<T> and Command objects on a RootCommand and read with ParseResult.GetValue; no code indexes the args array or Environment.GetCommandLineArgs().",
+      "scaffold": "dotnet package add System.CommandLine; declare Option<T>/Argument<T>, add them to a RootCommand, SetAction, then return rootCommand.Parse(args).Invoke()",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bargs\\s*\\[\\s*\\d+\\s*\\]|GetCommandLineArgs\\(\\)\\s*\\[",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/Program.cs",
+            "content": "using System.CommandLine;\n\nArgument<string> sourceArgument = new(\"source\") { Description = \"Store to read from\" };\nRootCommand rootCommand = new(\"Copy records between stores\") { sourceArgument };\nrootCommand.SetAction(parseResult =>\n{\n    string source = parseResult.GetValue(sourceArgument)!;\n    return Copier.Run(source);\n});\nreturn rootCommand.Parse(args).Invoke();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/Program.cs",
+            "content": "namespace Copier;\n\ninternal static class Program\n{\n    private static int Main(string[] args)\n    {\n        string source = args[0];\n        Console.WriteLine($\"copying from {source}\");\n        return 0;\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-help-version": {
+      "means": "The program builds a RootCommand, which adds -h/--help and --version (from the assembly's informational version) on its own; a plain Command used as the root gets neither.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bnew\\s+RootCommand\\b|\\bRootCommand\\s+\\w+\\s*=\\s*new\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/Program.cs",
+            "content": "using System.CommandLine;\n\nRootCommand rootCommand = new(\"Copy records between stores\");\nrootCommand.SetAction(parseResult => Copier.Run());\nreturn rootCommand.Parse(args).Invoke();\n"
+          },
+          {
+            "path": "src/Copier/Cli.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class Cli\n{\n    public static RootCommand Build()\n    {\n        var root = new RootCommand(\"Copy records between stores\");\n        root.Subcommands.Add(ListCommand.Build());\n        return root;\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/Program.cs",
+            "content": "using System.CommandLine;\n\nCommand root = new(\"copier\", \"Copy records between stores\");\nroot.SetAction(parseResult => Copier.Run());\nreturn root.Parse(args).Invoke();\n"
+          }
+        ]
+      }
+    },
+    "cli-exit-status": {
+      "means": "Main (or the top-level statements) returns the exit code from ParseResult.Invoke()/InvokeAsync(), which is the action's return value, or 1 on a parse error; Environment.Exit with a non-zero code or Environment.ExitCode also counts.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\breturn\\s+(await\\s+)?[\\w.]+(\\.Parse\\(.*\\))?\\.Invoke(Async)?\\(|\\bEnvironment\\.Exit\\(\\s*[^0\\s)]|\\bEnvironment\\.ExitCode\\s*="
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/Program.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class Program\n{\n    private static int Main(string[] args)\n    {\n        RootCommand rootCommand = Cli.Build();\n        ParseResult parseResult = rootCommand.Parse(args);\n        return parseResult.Invoke();\n    }\n}\n"
+          },
+          {
+            "path": "src/Copier/Program.cs",
+            "content": "using System.CommandLine;\n\nRootCommand rootCommand = Copier.Cli.Build();\nreturn await rootCommand.Parse(args).InvokeAsync();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/Program.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class Program\n{\n    private static void Main(string[] args)\n    {\n        RootCommand rootCommand = Cli.Build();\n        rootCommand.Parse(args).Invoke();\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-diagnostics-to-stderr": {
+      "means": "Errors and warnings are written with Console.Error (or ParseResult.InvocationConfiguration.Error), never Console.Write/WriteLine, which go to standard output.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bConsole\\.(Out\\.)?Write(Line)?(Async)?\\(\\s*[$@]*\"\\s*(error|warning|warn|fatal|failed)\\b",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/Report.cs",
+            "content": "namespace Copier;\n\ninternal static class Report\n{\n    public static int Failed(string message)\n    {\n        Console.Error.WriteLine($\"error: {message}\");\n        return 1;\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/Report.cs",
+            "content": "namespace Copier;\n\ninternal static class Report\n{\n    public static int Failed(string message)\n    {\n        Console.WriteLine($\"Error: {message}\");\n        return 1;\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-secret-not-in-flag": {
+      "means": "No Option<T> is named --password, --token, --secret or --api-key; a secret comes from an option naming a file (--token-file), from an environment variable read in code, from standard input, or from a prompt that does not echo.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bOption<[^>]+>.*\\(.*\"--(password|passwd|token|secret|api-key|apikey|api-token)\"",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/LoginCommand.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class LoginCommand\n{\n    private static readonly Option<FileInfo> TokenFileOption = new(\"--token-file\")\n    {\n        Description = \"File holding the API token (default: the COPIER_TOKEN environment variable)\"\n    };\n\n    public static Command Build()\n    {\n        Command command = new(\"login\", \"Sign in to the store\") { TokenFileOption };\n        command.SetAction(parseResult =>\n        {\n            FileInfo? file = parseResult.GetValue(TokenFileOption);\n            string? token = file is null\n                ? Environment.GetEnvironmentVariable(\"COPIER_TOKEN\")\n                : File.ReadAllText(file.FullName).Trim();\n            return Session.Start(token);\n        });\n        return command;\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/LoginCommand.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class LoginCommand\n{\n    private static readonly Option<string> TokenOption = new(\"--token\", \"-t\")\n    {\n        Description = \"API token\",\n        Required = true\n    };\n\n    public static Command Build()\n    {\n        Command command = new(\"login\", \"Sign in to the store\") { TokenOption };\n        command.SetAction(parseResult => Session.Start(parseResult.GetValue(TokenOption)));\n        return command;\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-json-output": {
+      "means": "A command declares an Option<bool> --json or an Option<T> --format that prints the result as structured data.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bOption<[^>]+>.*\\(.*\"--(json|format|output-format)\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/ListCommand.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class ListCommand\n{\n    private static readonly Option<bool> JsonOption = new(\"--json\") { Description = \"Print the result as JSON\" };\n\n    public static Command Build()\n    {\n        Command command = new(\"list\", \"List the stores\") { JsonOption };\n        command.SetAction(parseResult => Stores.Print(parseResult.GetValue(JsonOption)));\n        return command;\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/ListCommand.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class ListCommand\n{\n    private static readonly Option<bool> LongOption = new(\"--long\", \"-l\") { Description = \"Show every column\" };\n\n    public static Command Build()\n    {\n        Command command = new(\"list\", \"List the stores\") { LongOption };\n        command.SetAction(parseResult => Stores.Print(parseResult.GetValue(LongOption)));\n        return command;\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-no-color": {
+      "means": "Code that colours output reads the NO_COLOR environment variable or offers a --no-color/--color option before setting Console.ForegroundColor or writing escape codes.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "NO_COLOR|\"--(no-color|color)\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/Styling.cs",
+            "content": "namespace Copier;\n\ninternal static class Styling\n{\n    public static bool UseColour() =>\n        string.IsNullOrEmpty(Environment.GetEnvironmentVariable(\"NO_COLOR\")) && !Console.IsOutputRedirected;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/Styling.cs",
+            "content": "namespace Copier;\n\ninternal static class Styling\n{\n    public static string Success(string text) => $\"\\u001b[32m{text}\\u001b[0m\";\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-terminal-check": {
+      "means": "Before prompting or styling, the code asks Console.IsInputRedirected, Console.IsOutputRedirected or Console.IsErrorRedirected.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bConsole\\.Is(Input|Output|Error)Redirected\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/Prompt.cs",
+            "content": "namespace Copier;\n\ninternal static class Prompt\n{\n    public static bool CanAsk() => !Console.IsInputRedirected;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/Prompt.cs",
+            "content": "namespace Copier;\n\ninternal static class Prompt\n{\n    public static bool Confirm(string question)\n    {\n        Console.Error.Write($\"{question} [y/N] \");\n        return Console.ReadLine()?.Trim() == \"y\";\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-non-interactive-flag": {
+      "means": "A command declares an Option<bool> such as --yes, --no-input or --force that skips every prompt.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bOption<bool>.*\\(.*\"--(yes|no-input|assume-yes|non-interactive|force)\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/DeleteCommand.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class DeleteCommand\n{\n    private static readonly Option<bool> YesOption = new(\"--yes\", \"-y\") { Description = \"Do not ask for confirmation\" };\n    private static readonly Argument<string> NameArgument = new(\"name\");\n\n    public static Command Build()\n    {\n        Command command = new(\"delete\", \"Delete a store\") { YesOption, NameArgument };\n        command.SetAction(parseResult => Stores.Delete(parseResult.GetValue(NameArgument)!, parseResult.GetValue(YesOption)));\n        return command;\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/DeleteCommand.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class DeleteCommand\n{\n    private static readonly Argument<string> NameArgument = new(\"name\");\n\n    public static Command Build()\n    {\n        Command command = new(\"delete\", \"Delete a store\") { NameArgument };\n        command.SetAction(parseResult => Stores.Delete(parseResult.GetValue(NameArgument)!, confirmed: false));\n        return command;\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-env-binding": {
+      "means": "System.CommandLine has no built-in environment binding for options, so an option's DefaultValueFactory reads the environment variable; a value given on the command line replaces the default and so wins.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bDefaultValueFactory\\s*=.*\\bEnvironment\\.GetEnvironmentVariable\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/Options.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class Options\n{\n    public static readonly Option<string> Store = new(\"--store\")\n    {\n        Description = \"Store to connect to [env: COPIER_STORE]\",\n        DefaultValueFactory = _ => Environment.GetEnvironmentVariable(\"COPIER_STORE\") ?? \"local\",\n        Recursive = true\n    };\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/Options.cs",
+            "content": "namespace Copier;\n\ninternal static class Options\n{\n    public static string Store() => Environment.GetEnvironmentVariable(\"COPIER_STORE\") ?? \"local\";\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-xdg-config": {
+      "means": "The config file path starts from Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), which is XDG_CONFIG_HOME or ~/.config on Linux, Application Support on macOS (.NET 8+) and AppData\\Roaming on Windows, or reads XDG_CONFIG_HOME itself.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bSpecialFolder\\.ApplicationData\\b|XDG_CONFIG_HOME"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/ConfigPath.cs",
+            "content": "namespace Copier;\n\ninternal static class ConfigPath\n{\n    public static string Get() =>\n        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), \"copier\", \"config.json\");\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/ConfigPath.cs",
+            "content": "namespace Copier;\n\ninternal static class ConfigPath\n{\n    public static string Get() =>\n        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), \".copier.json\");\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-interrupt-handler": {
+      "means": "Actions are asynchronous and take the CancellationToken that System.CommandLine cancels on Ctrl-C, SIGINT or SIGTERM (InvocationConfiguration.ProcessTerminationTimeout, on by default), or the code handles Console.CancelKeyPress or PosixSignalRegistration itself.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs"
+        ],
+        "pattern": "\\bSetAction\\(\\s*(async\\s*)?\\(\\s*(ParseResult\\s+)?\\w+\\s*,\\s*(CancellationToken\\s+)?\\w+\\s*\\)\\s*=>|\\bConsole\\.CancelKeyPress\\b|\\bPosixSignalRegistration\\.Create\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Copier/CopyCommand.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class CopyCommand\n{\n    private static readonly Argument<string> SourceArgument = new(\"source\");\n\n    public static Command Build()\n    {\n        Command command = new(\"copy\", \"Copy every record\") { SourceArgument };\n        command.SetAction(async (parseResult, cancellationToken) =>\n        {\n            await Copier.CopyAsync(parseResult.GetValue(SourceArgument)!, cancellationToken);\n            return 0;\n        });\n        return command;\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Copier/CopyCommand.cs",
+            "content": "using System.CommandLine;\n\nnamespace Copier;\n\ninternal static class CopyCommand\n{\n    private static readonly Argument<string> SourceArgument = new(\"source\");\n\n    public static Command Build()\n    {\n        Command command = new(\"copy\", \"Copy every record\") { SourceArgument };\n        command.SetAction(parseResult => Copier.Copy(parseResult.GetValue(SourceArgument)!));\n        return command;\n    }\n}\n"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,1377 @@
+[
+  {
+    "id": "auth.password.min-length",
+    "title": "A password shorter than 8 characters is refused",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "password.check",
+        "cases": [
+          {
+            "input": {
+              "password": "Tq7!vB2"
+            },
+            "expect": {
+              "accepted": false
+            },
+            "note": "7 characters"
+          },
+          {
+            "input": {
+              "password": "tolerable-staple"
+            },
+            "expect": {
+              "accepted": true
+            },
+            "note": "16 characters, nothing else asked of it"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "auth.password.single-factor-length",
+    "title": "A password that is the only factor is at least 15 characters",
+    "domain": "security",
+    "level": 3,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "password.check",
+        "cases": [
+          {
+            "input": {
+              "password": "quiet-harbour7"
+            },
+            "expect": {
+              "accepted": false
+            },
+            "note": "14 characters"
+          },
+          {
+            "input": {
+              "password": "quiet-harbour-lamp"
+            },
+            "expect": {
+              "accepted": true
+            },
+            "note": "18 characters"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "auth.password.long-allowed",
+    "title": "A password of 64 characters is accepted",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "password.check",
+        "cases": [
+          {
+            "input": {
+              "password": "the-tide-came-in-slowly-over-the-flats-and-the-gulls-went-quiet"
+            },
+            "expect": {
+              "accepted": true
+            },
+            "note": "64 characters"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "auth.password.no-composition-rules",
+    "title": "No mix of character classes is demanded",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "password.check",
+        "cases": [
+          {
+            "input": {
+              "password": "lanternsoverthemeadow"
+            },
+            "expect": {
+              "accepted": true
+            },
+            "note": "lower-case letters only"
+          },
+          {
+            "input": {
+              "password": "maple orchard after rain"
+            },
+            "expect": {
+              "accepted": true
+            },
+            "note": "letters and spaces"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "auth.password.common-refused",
+    "title": "A commonly used password is refused, whatever its length",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "password.check",
+        "cases": [
+          {
+            "input": {
+              "password": "password"
+            },
+            "expect": {
+              "accepted": false
+            }
+          },
+          {
+            "input": {
+              "password": "12345678"
+            },
+            "expect": {
+              "accepted": false
+            }
+          },
+          {
+            "input": {
+              "password": "qwertyuiop"
+            },
+            "expect": {
+              "accepted": false
+            }
+          },
+          {
+            "input": {
+              "password": "iloveyou"
+            },
+            "expect": {
+              "accepted": false
+            }
+          },
+          {
+            "input": {
+              "password": "1234567890"
+            },
+            "expect": {
+              "accepted": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "auth.password.breached-refused",
+    "title": "A password known from breaches is refused",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "password.check",
+        "cases": [
+          {
+            "input": {
+              "password": "P@ssw0rd"
+            },
+            "expect": {
+              "accepted": false
+            }
+          },
+          {
+            "input": {
+              "password": "Password1"
+            },
+            "expect": {
+              "accepted": false
+            }
+          },
+          {
+            "input": {
+              "password": "Welcome123"
+            },
+            "expect": {
+              "accepted": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "auth.password.change-needs-current",
+    "title": "Changing a password asks for the current one",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "password.change",
+        "cases": [
+          {
+            "input": {
+              "actual": "first-long-passphrase",
+              "given": "not-the-current-one",
+              "next": "second-long-passphrase"
+            },
+            "expect": {
+              "accepted": false
+            },
+            "note": "the wrong current password"
+          },
+          {
+            "input": {
+              "actual": "first-long-passphrase",
+              "given": "first-long-passphrase",
+              "next": "second-long-passphrase"
+            },
+            "expect": {
+              "accepted": true
+            },
+            "note": "the right current password"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "auth.password.no-forced-rotation",
+    "title": "Passwords do not expire on a schedule",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "grep",
+        "files": "source",
+        "pattern": "password[_-]?(expir|max[_-]?age|rotation[_-]?days)",
+        "flags": "i",
+        "absent": true
+      }
+    ]
+  },
+  {
+    "id": "auth.password.paste-allowed",
+    "title": "Pasting into a password field and password managers are not blocked",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "grep",
+        "files": "markup",
+        "pattern": "onpaste\\s*=|addEventListener\\(\\s*['\"]paste['\"]",
+        "flags": "i",
+        "absent": true
+      }
+    ]
+  },
+  {
+    "id": "auth.password.hashed-with-kdf",
+    "title": "Passwords are stored with a slow, salted password-hashing function",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "grep",
+        "files": "source",
+        "pattern": "argon2|bcrypt|scrypt|pbkdf2|password_hash\\s*\\(",
+        "flags": "i"
+      },
+      {
+        "type": "grep",
+        "files": "source",
+        "pattern": "(md5|sha1|sha256|sha512)\\s*\\([^)\\n]*pass(word|wd)",
+        "flags": "i",
+        "absent": true
+      }
+    ]
+  },
+  {
+    "id": "auth.brute-force-limited",
+    "title": "Repeated failed logins are slowed or stopped",
+    "domain": "security",
+    "level": 1,
+    "when": {
+      "all": ["serves-http"]
+    },
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "login-fail",
+            "repeat": 30,
+            "passWhen": "any",
+            "expect": {
+              "status": [423, 429]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "auth.events-logged",
+    "title": "Every login, successful or not, is logged",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "auth-event-logging"
+      }
+    ]
+  },
+  {
+    "id": "log.no-credentials",
+    "title": "No password or secret is written to a log",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "grep",
+        "files": "source",
+        "pattern": "(log|logger|console|print)\\w*\\.?\\w*\\([^)\\n]*\\b(password|passwd|secret|api_?key)\\b\\s*[,)+]",
+        "flags": "i",
+        "absent": true
+      }
+    ]
+  },
+  {
+    "id": "session.token-unpredictable",
+    "title": "Session tokens come from a secure random source",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "grep",
+        "files": "source",
+        "pattern": "(session|token|sid)\\w*\\s*[:=][^\\n]*(Math\\.random|random\\.random|rand\\(\\)|new Random\\()",
+        "flags": "i",
+        "absent": true
+      }
+    ]
+  },
+  {
+    "id": "session.renewed-on-login",
+    "title": "A new session is issued at login, and the old one ends",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "session-renewed-on-login"
+      }
+    ]
+  },
+  {
+    "id": "session.ended-on-logout",
+    "title": "After logout the session no longer works",
+    "domain": "security",
+    "level": 1,
+    "when": {
+      "all": ["serves-http"]
+    },
+    "checks": [
+      {
+        "type": "http",
+        "session": "session-start",
+        "steps": [
+          {
+            "endpoint": "authenticated",
+            "expect": {
+              "status": [200]
+            }
+          },
+          {
+            "endpoint": "logout"
+          },
+          {
+            "endpoint": "authenticated",
+            "expect": {
+              "status": [302, 303, 401, 403]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "session.ended-on-account-disabled",
+    "title": "Disabling or deleting an account ends its sessions",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "sessions-ended-on-disable"
+      }
+    ]
+  },
+  {
+    "id": "session.timeouts",
+    "title": "Sessions end after inactivity and after a maximum lifetime",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "session-timeouts"
+      }
+    ]
+  },
+  {
+    "id": "session.cookie-secure",
+    "title": "The session cookie is Secure and carries a __Host- or __Secure- prefix",
+    "domain": "security",
+    "level": 1,
+    "when": {
+      "all": ["serves-http"]
+    },
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "session-start",
+            "expect": {
+              "cookie": [
+                {
+                  "pattern": ";\\s*secure(;|$)",
+                  "flags": "i"
+                },
+                {
+                  "pattern": "^__(Host|Secure)-"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "session.cookie-samesite",
+    "title": "The session cookie sets SameSite to Lax or Strict",
+    "domain": "security",
+    "level": 2,
+    "when": {
+      "all": ["serves-http"]
+    },
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "session-start",
+            "expect": {
+              "cookie": [
+                {
+                  "pattern": ";\\s*samesite=(lax|strict)",
+                  "flags": "i"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "session.cookie-host-prefix",
+    "title": "The session cookie carries the __Host- prefix",
+    "domain": "security",
+    "level": 2,
+    "when": {
+      "all": ["serves-http"]
+    },
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "session-start",
+            "expect": {
+              "cookie": [
+                {
+                  "pattern": "^__Host-"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "session.cookie-httponly",
+    "title": "The session cookie is HttpOnly",
+    "domain": "security",
+    "level": 2,
+    "when": {
+      "all": ["serves-http"]
+    },
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "session-start",
+            "expect": {
+              "cookie": [
+                {
+                  "pattern": ";\\s*httponly(;|$)",
+                  "flags": "i"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web.csrf-refused",
+    "title": "A state-changing request without an anti-forgery token is refused",
+    "domain": "security",
+    "level": 1,
+    "when": {
+      "all": ["serves-http", "has-sessions"]
+    },
+    "checks": [
+      {
+        "type": "http",
+        "session": "session-start",
+        "steps": [
+          {
+            "endpoint": "state-change",
+            "expect": {
+              "status": [400, 401, 403, 419, 422]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web.state-change-not-get",
+    "title": "A state-changing function is not reachable with GET",
+    "domain": "security",
+    "level": 1,
+    "when": {
+      "all": ["serves-http", "has-sessions"]
+    },
+    "checks": [
+      {
+        "type": "http",
+        "session": "session-start",
+        "steps": [
+          {
+            "endpoint": "state-change",
+            "method": "GET",
+            "expect": {
+              "status": [403, 404, 405]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web.hsts",
+    "title": "Responses carry Strict-Transport-Security with a max-age of a year or more",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "home",
+            "expect": {
+              "headers": [
+                {
+                  "name": "strict-transport-security",
+                  "pattern": "max-age=(\\d+)",
+                  "flags": "i",
+                  "minimum": 31536000
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web.csp",
+    "title": "A Content-Security-Policy sets object-src and base-uri to 'none'",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "home",
+            "expect": {
+              "headers": [
+                {
+                  "name": "content-security-policy",
+                  "pattern": "object-src\\s+'none'"
+                },
+                {
+                  "name": "content-security-policy",
+                  "pattern": "base-uri\\s+'none'"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web.nosniff",
+    "title": "Responses carry X-Content-Type-Options: nosniff",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "home",
+            "expect": {
+              "headers": [
+                {
+                  "name": "x-content-type-options",
+                  "pattern": "^\\s*nosniff\\s*$",
+                  "flags": "i"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web.referrer-policy",
+    "title": "Responses set a Referrer-Policy",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "home",
+            "expect": {
+              "headers": [
+                {
+                  "name": "referrer-policy",
+                  "pattern": "no-referrer|same-origin|strict-origin",
+                  "flags": "i"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web.frame-ancestors",
+    "title": "The Content-Security-Policy sets frame-ancestors",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "home",
+            "expect": {
+              "headers": [
+                {
+                  "name": "content-security-policy",
+                  "pattern": "frame-ancestors\\s"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web.generic-errors",
+    "title": "An error answer shows no stack trace or internals",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "bad-request",
+            "expect": {
+              "body": [
+                {
+                  "pattern": "\\bat \\S+ \\(\\S+:\\d+:\\d+\\)|Traceback \\(most recent call last\\)|Exception in thread|\\.java:\\d+\\)|stack\\s*trace",
+                  "flags": "i",
+                  "absent": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web.source-control-hidden",
+    "title": "The .git folder is not served",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "http",
+        "steps": [
+          {
+            "endpoint": "home",
+            "path": "/.git/HEAD",
+            "expect": {
+              "body": [
+                {
+                  "pattern": "^ref: refs/",
+                  "absent": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "files.size-limited",
+    "title": "An upload larger than the application can handle is refused",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "upload.check",
+        "cases": [
+          {
+            "input": {
+              "filename": "huge.png",
+              "size": 1073741824,
+              "contentBase64": "iVBORw0KGgoAAAANSUhEUg=="
+            },
+            "expect": {
+              "accepted": false
+            },
+            "note": "1 GiB"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "files.type-checked",
+    "title": "An upload's extension and contents must match a type that is allowed",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "upload.check",
+        "cases": [
+          {
+            "input": {
+              "filename": "photo.png",
+              "size": 16,
+              "contentBase64": "iVBORw0KGgoAAAANSUhEUg=="
+            },
+            "expect": {
+              "accepted": true
+            },
+            "note": "a PNG named .png"
+          },
+          {
+            "input": {
+              "filename": "photo.png",
+              "size": 9,
+              "contentBase64": "JVBERi0xLjcK"
+            },
+            "expect": {
+              "accepted": false
+            },
+            "note": "a PDF named .png"
+          },
+          {
+            "input": {
+              "filename": "setup.exe",
+              "size": 16,
+              "contentBase64": "TVqQAAMAAAAEAAAA//8AAA=="
+            },
+            "expect": {
+              "accepted": false
+            },
+            "note": "a program"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "files.name-cannot-escape",
+    "title": "An uploaded file's name cannot place it outside its folder",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "cases",
+        "operation": "upload.check",
+        "cases": [
+          {
+            "input": {
+              "filename": "../../escape.png",
+              "size": 16,
+              "contentBase64": "iVBORw0KGgoAAAANSUhEUg=="
+            },
+            "expect": {
+              "storedAs": {
+                "$notPattern": "\\.\\.|^[\\\\/]"
+              }
+            },
+            "note": "a name that climbs out"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "input.validated-server-side",
+    "title": "Input is validated against what is expected, on the server",
+    "domain": "security",
+    "level": 1,
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "request-validation"
+      }
+    ]
+  },
+  {
+    "id": "input.anti-automation",
+    "title": "Calls that could be automated are limited",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "rate-limiting"
+      }
+    ]
+  },
+  {
+    "id": "secrets.not-in-source",
+    "title": "No credential, key or token is written in the source",
+    "domain": "security",
+    "level": 2,
+    "checks": [
+      {
+        "type": "grep",
+        "files": "source",
+        "pattern": "AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----|\\b(password|passwd|secret|api_?key|access_?token)\\s*[:=]\\s*[\"'][^\"'\\s$<{]{8,}[\"']",
+        "flags": "i",
+        "absent": true
+      }
+    ]
+  },
+  {
+    "id": "arch.config-from-environment",
+    "title": "Configuration that differs between deployments is read from the environment",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "config-from-environment"
+      }
+    ]
+  },
+  {
+    "id": "arch.layered-boundaries",
+    "title": "Request handlers do not reach the database directly",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "layering"
+      }
+    ]
+  },
+  {
+    "id": "arch.injectable-unit",
+    "title": "Reusable logic lives in units the framework injects",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "injectable-unit"
+      }
+    ]
+  },
+  {
+    "id": "arch.feature-state-store",
+    "title": "A feature's shared state lives in a store, not in components",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "state-store"
+      }
+    ]
+  },
+  {
+    "id": "arch.reusable-ui-component",
+    "title": "Repeated interface parts are components of their own",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "ui-component"
+      }
+    ]
+  },
+  {
+    "id": "arch.health-endpoint",
+    "title": "Each service answers a health check",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "health-endpoint"
+      }
+    ]
+  },
+  {
+    "id": "arch.auth-at-edge",
+    "title": "The gateway authenticates requests before they reach a service",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "auth-at-edge"
+      }
+    ]
+  },
+  {
+    "id": "arch.rate-limit-at-edge",
+    "title": "The gateway limits the rate of requests",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "rate-limiting"
+      }
+    ]
+  },
+  {
+    "id": "arch.circuit-breaker",
+    "title": "Calls to another service go through a circuit breaker",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "circuit-breaker"
+      }
+    ]
+  },
+  {
+    "id": "arch.outbound-call-timeout",
+    "title": "Every outgoing network call has a time limit",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "client-timeout"
+      }
+    ]
+  },
+  {
+    "id": "arch.retry-backoff",
+    "title": "Transient failures are retried with a growing wait, a bounded number of times",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "retry-backoff"
+      }
+    ]
+  },
+  {
+    "id": "arch.structured-logging",
+    "title": "Logs are structured records written through the logger, never printed",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "structured-logs"
+      },
+      {
+        "type": "concept",
+        "concept": "no-raw-print"
+      }
+    ]
+  },
+  {
+    "id": "arch.graceful-shutdown",
+    "title": "The process finishes its work in progress before it stops",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "graceful-shutdown"
+      }
+    ]
+  },
+  {
+    "id": "arch.trace-propagation",
+    "title": "A trace context is passed on every call between services",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "trace-propagation"
+      }
+    ]
+  },
+  {
+    "id": "arch.idempotency-key",
+    "title": "Unsafe requests carry an idempotency key the server honours",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "idempotency-key"
+      }
+    ]
+  },
+  {
+    "id": "arch.repository",
+    "title": "Only repositories query the data store",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "repository"
+      }
+    ]
+  },
+  {
+    "id": "arch.transactional-outbox",
+    "title": "Messages about a change are written in the same transaction as the change",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "outbox"
+      }
+    ]
+  },
+  {
+    "id": "arch.idempotent-consumer",
+    "title": "A message handled twice takes effect once",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "idempotent-consumer"
+      }
+    ]
+  },
+  {
+    "id": "arch.api-versioning",
+    "title": "Every route of the API carries a version",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "api-version"
+      }
+    ]
+  },
+  {
+    "id": "arch.cache-expiry",
+    "title": "Every cached entry expires",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cache-expiry"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-parsed-arguments",
+    "title": "Command-line arguments are parsed by an argument parser, never read by position",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-arg-parser"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-help-and-version",
+    "title": "The program answers --help and --version",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-help-version"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-exit-status",
+    "title": "The program exits non-zero on failure and zero on success",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-exit-status"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-diagnostics-to-stderr",
+    "title": "Errors and warnings go to standard error, results to standard output",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-diagnostics-to-stderr"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-no-secret-arguments",
+    "title": "No secret is passed as the value of a command-line flag",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-secret-not-in-flag"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-json-output",
+    "title": "The program can print its result as structured data",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-json-output"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-no-color",
+    "title": "Colour honours NO_COLOR and can be turned off",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-no-color"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-terminal-check",
+    "title": "The program checks for a terminal before prompting or styling",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-terminal-check"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-non-interactive-flag",
+    "title": "A flag lets scripts run the program without any prompt",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-non-interactive-flag"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-env-binding",
+    "title": "Options can come from the environment, and flags win over it",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-env-binding"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-xdg-config",
+    "title": "The config file lives in the user's config directory",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-xdg-config"
+      }
+    ]
+  },
+  {
+    "id": "arch.cli-interrupt-handler",
+    "title": "Ctrl-C stops the program cleanly",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "cli-interrupt-handler"
+      }
+    ]
+  },
+  {
+    "id": "arch.saga",
+    "title": "Every step of an operation spanning services can be undone by a compensating action",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "saga-compensation"
+      }
+    ]
+  },
+  {
+    "id": "arch.cqrs",
+    "title": "Commands and queries are handled by separate handlers",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "command-handlers"
+      },
+      {
+        "type": "concept",
+        "concept": "query-handlers"
+      }
+    ]
+  },
+  {
+    "id": "arch.event-sourcing",
+    "title": "State is changed only by appending events, and rebuilt from them",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "event-sourced-state"
+      }
+    ]
+  },
+  {
+    "id": "arch.database-per-service",
+    "title": "No service reads or writes another service's data store",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "private-datastore"
+      }
+    ]
+  },
+  {
+    "id": "arch.backends-for-frontends",
+    "title": "A front end calls only its own backend",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "frontend-calls-own-backend"
+      }
+    ]
+  },
+  {
+    "id": "arch.bulkhead",
+    "title": "Calls to each dependency have a concurrency limit of their own",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "concurrency-limit"
+      }
+    ]
+  },
+  {
+    "id": "arch.strangler-fig",
+    "title": "A facade sends migrated routes to the new code and the rest to the old system",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "migration-facade"
+      }
+    ]
+  },
+  {
+    "id": "arch.pagination",
+    "title": "Collections are returned in pages of bounded size",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "paged-collections"
+      }
+    ]
+  },
+  {
+    "id": "arch.queue-based-load-levelling",
+    "title": "Work that may wait goes through a durable queue, taken at the consumer's rate",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "queued-work"
+      }
+    ]
+  },
+  {
+    "id": "arch.sharding",
+    "title": "Data is reached only through the routing that picks its shard",
+    "domain": "architecture",
+    "checks": [
+      {
+        "type": "concept",
+        "concept": "shard-routing"
+      }
+    ]
+  }
+]

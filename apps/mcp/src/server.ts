@@ -53,6 +53,11 @@ import {
   LIVE_STATUSES,
   describePrepared,
   startRunBeside,
+  bundledLibrary,
+  explainStandard,
+  readBindings,
+  trialPasses,
+  tryBinding,
 } from '@lilcaddie/core';
 import {
   ENV,
@@ -599,6 +604,93 @@ export function createMcpServer(
           ? `\nThere are more: only the newest ${MAX_WAIVERS_LISTED} are listed.`
           : '';
         return `${lines.join('\n')}${rest}`;
+      })
+  );
+
+  server.registerTool(
+    'standards_obligations',
+    {
+      description:
+        'What the current run owes to published standards (OWASP ASVS, NIST SP 800-63B, CWE) and the architecture patterns: the rules the Capabilities section of its specification pulls in, at the project’s security level, each with where it comes from and the fixed check lilcaddie runs at verification. Read it before building, and build so that each holds. You cannot change, skip or pass a rule; a person sets one aside. Records nothing.',
+      inputSchema: z.strictObject({
+        spec: z
+          .string()
+          .optional()
+          .describe(
+            'A specification to resolve instead of the current run’s, as a path from the repository’s root.'
+          ),
+      }),
+    },
+    args =>
+      run(async engine => {
+        const preview = await engine.previewStandards({
+          stage: 'resolve',
+          spec: args.spec,
+        });
+        return `${preview.obligations ?? ''}\n${preview.message}`.trim();
+      })
+  );
+
+  server.registerTool(
+    'standards_explain',
+    {
+      description:
+        'One rule-pack control, pack, pattern, concept or capability tag: what it asks, which standard it comes from, what pulls it in and how it is checked.',
+      inputSchema: z.strictObject({
+        id: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe(
+            'The id, as standards_obligations or a gate’s message shows it: auth.password.min-length, auth-passwords, api-gateway, has-sessions.'
+          ),
+      }),
+      annotations: {readOnlyHint: true},
+    },
+    args =>
+      run(() => {
+        const lines = explainStandard(bundledLibrary().library, args.id);
+        return lines === null
+          ? `"${oneLine(args.id)}" is not a control, pack, pattern, concept or capability of the library.`
+          : lines.join('\n');
+      })
+  );
+
+  server.registerTool(
+    'standards_check_binding',
+    {
+      description:
+        'Try each binding in .lilcaddie/standards/bindings on its own samples: a concept’s check must pass every good sample and fail every bad one, or it cannot tell them apart. Use it while drafting a binding in the bind flow. Command checks are not run until a person approves the binding; the approval itself is theirs.',
+      inputSchema: z.strictObject({}),
+      annotations: {readOnlyHint: true},
+    },
+    () =>
+      run(async engine => {
+        const documents = readBindings(engine.standardsRoot());
+        if (documents.length === 0) {
+          return 'There is no binding in .lilcaddie/standards/bindings yet.';
+        }
+        const lines: string[] = [];
+        for (const document of documents) {
+          if (!document.ok) {
+            lines.push(`✗ ${document.problem}`);
+            continue;
+          }
+          const trial = await tryBinding(
+            bundledLibrary().library,
+            document.value,
+            {}
+          );
+          lines.push(
+            `${trialPasses(trial, true) ? '✓' : '✗'} ${document.path} (${document.value.framework})`,
+            ...trial.problems.map(problem => `    ${problem}`),
+            ...trial.concepts.map(
+              concept =>
+                `    ${concept.concept}: ${concept.problems.length > 0 ? `✗ ${concept.problems.join(' ')}` : concept.untried ? 'a command check, tried once a person approves the binding' : '✓ tells its samples apart'}`
+            )
+          );
+        }
+        return lines.join('\n');
       })
   );
 

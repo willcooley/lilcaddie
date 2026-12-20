@@ -31,6 +31,8 @@ import {
   type KeptFinding,
   type KeptReview,
 } from './kept_review.js';
+import {standardsGate} from '../standards/gate.js';
+import type {StandardsAccess} from '../standards/record.js';
 import {commandRunner, execOnRunner} from './remote_exec.js';
 import {
   DEFAULT_GATE_TIMEOUT_MS,
@@ -220,6 +222,11 @@ export interface GateContext {
    * first kept with. Absent where there is no run behind the judging; a gate reads that as none.
    */
   earlierFindings?(): readonly KeptFinding[];
+  /**
+   * What a standards gate reads from the store: the library by its hash, the sign-offs, and what earlier judgings of
+   * the run recorded. Absent where there is no store behind the judging; a standards gate then cannot be judged.
+   */
+  standards?(): StandardsAccess;
 }
 
 export interface IssuedInstructions {
@@ -1057,6 +1064,8 @@ async function runGate(
       return customGate(ctx, gate, registry);
     case 'instructed':
       return instructedGate(ctx, gate);
+    case 'standards':
+      return standardsGate(ctx, gate);
     default:
       return assertNever(gate, 'gate type');
   }

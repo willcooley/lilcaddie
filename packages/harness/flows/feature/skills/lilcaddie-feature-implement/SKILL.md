@@ -16,6 +16,7 @@ so; do not work around it.
 
 1. Call `loop_status`. Confirm the phase is `implement`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/features/<slug>/plan.md`, `docs/features/<slug>/architecture.md` and `docs/features/<slug>/tests.md`.
+3. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards this feature owes, each with the fixed check lilcaddie runs at verification. Build so that each holds; a rule cannot be skipped or edited, only set aside by a person.
 
 ## 2. Write
 

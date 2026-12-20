@@ -1,0 +1,34 @@
+{
+  "name": "@lilcaddie/standards",
+  "version": "0.1.0",
+  "private": true,
+  "description": "lilcaddie's rule packs as data: controls with ids of their own, a crosswalk to OWASP ASVS 5.0.0, NIST SP 800-63B and CWE, packs, language-free architecture patterns, and the adapters a project's code is tested through.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src && lilcaddie-no-inline-config src"
+  },
+  "devDependencies": {
+    "@lilcaddie/oxlint-config": "workspace:*",
+    "@lilcaddie/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -165,6 +165,9 @@ Two or three sentences: what changes for the user.
 ## Non-goals
 What this will not do.
 
+## Capabilities
+- none
+
 ## Assumptions
 Defaults you chose where the idea was silent. "None" if there are none.
 
@@ -182,6 +185,7 @@ None.
       'Add a criterion for each failure case: empty input, missing input, not allowed, too large, wrong type.',
       `Under every criterion, write one line that says how it is verified. Begin it ${VERIFIED_BY_ANY}, then name the test, the command and what it prints, or the steps a person takes and what they see.`,
       'Write Non-goals from the idea\'s "Out of scope".',
+      'Under "Capabilities", list each capability the feature has, one tag to a bullet: §handles-passwords§, §has-sessions§, §serves-http§, §accepts-uploads§, §parses-user-input§, or a tag of the project\'s own pack. §standards_explain§ says what a tag means. Write §- none§ when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.',
       'CLARIFY. Read your draft once for each line under "Clarifications" in the template, looking only for what is unclear about that one thing: a criterion two people would test differently, a missing case, one word used for two things, a choice the idea did not make.',
       'For every unclear point, follow "When you do not know" below. Then write "Clarifications": one line for each category with exactly one word, §clear§ if you found nothing, §assumed§ if you took a default, §asked§ if you asked about it.',
       'If you asked nothing, write "Nothing needed asking." under the category lines. A specification with nothing unclear is a good result, not a missed step.',
@@ -224,6 +228,7 @@ None.
       'No criterion that uses a word listed in section 4 as needing proof is verified by hand.',
       `It has at most ${MAX_CRITERIA} criteria.`,
       'The §has_ui§ output is set to a boolean.',
+      'It has a "Capabilities" section listing one tag to a bullet, or §- none§.',
     ],
     handoff:
       'The plan, the tests and the final audit MUST each mention every §AC-§ id in this file. A gate compares them.\n\n### When you do not know\n\n- Where a point has a reasonable default, do not ask about it: take the default, and write it under "Assumptions". A question the person could answer with "whatever is usual" costs them more than it saves.\n- Where no safe default exists and a person is here: ask, as "How to ask" says.\n- Where no safe default exists and nobody is here to answer (you were told so when you were started): do not wait for a person. Write the question under "Clarifications" with the answer you would recommend, marked "not confirmed by a person", apply that answer, and carry on. The person reads the record later and can correct it.\n\n### How to ask\n\n- Ask at most ' +
@@ -694,6 +699,7 @@ skill(
     read: [
       `Read §${F}/plan.md§, §${F}/architecture.md§ and §${F}/tests.md§.`,
       `If §${F}/review.md§ exists, this is a rework: read its Findings and fix every Critical and Important one, in the unit that owns the file.`,
+      'Call §standards_obligations§. Where the project uses rule packs, it lists the rules from published standards this feature owes, each with the fixed check lilcaddie runs at verification. Build so that each holds; a rule cannot be skipped or edited, only set aside by a person.',
     ],
     write: `The feature's code. Ticks in §${F}/plan.md§. And one output: §summary§.`,
     steps: [

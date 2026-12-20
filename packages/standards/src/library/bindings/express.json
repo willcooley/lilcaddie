@@ -1,0 +1,455 @@
+{
+  "framework": "express",
+  "language": "typescript",
+  "detect": {
+    "file": "package.json",
+    "pattern": "\"express\"\\s*:"
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "process.env is read in one config module (src/config.ts or src/config/), and the rest of the application imports its settings from there.",
+      "scaffold": "Create src/config.ts that reads and checks process.env once and exports the settings; start the server with `node --env-file=.env` in development",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\bprocess\\.env\\b",
+        "exclude": [
+          "src/config.{ts,js,mts,mjs,cjs}",
+          "src/config/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/config.ts",
+            "content": "function required(name: string): string {\n  const value = process.env[name];\n  if (!value) throw new Error(`${name} is not set`);\n  return value;\n}\nexport const config = {\n  port: Number(process.env.PORT ?? 3000),\n  databaseUrl: required('DATABASE_URL'),\n};\n"
+          },
+          {
+            "path": "src/server.ts",
+            "content": "import {app} from './app.js';\nimport {config} from './config.js';\napp.listen(config.port);\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/server.ts",
+            "content": "import {app} from './app.js';\nconst port = Number(process.env.PORT ?? 3000);\napp.listen(port);\n"
+          }
+        ]
+      }
+    },
+    "layering": {
+      "means": "A route file (src/routes/, *.routes.*, *.router.*) calls services and never imports a database driver, an ORM or the application's db module.",
+      "check": {
+        "type": "grep",
+        "paths": [
+          "src/routes/**/*.{ts,js,mts,mjs,cjs}",
+          "src/**/*.{routes,router}.{ts,js,mts,mjs,cjs}"
+        ],
+        "pattern": "(\\bfrom\\s+|\\brequire\\(\\s*|\\bimport\\(\\s*)['\"](pg|mysql2(/promise)?|@prisma/client|mongoose|mongodb|knex|sequelize|typeorm|drizzle-orm[^'\"]*|better-sqlite3|(\\.\\.?/)+([\\w-]+/)*(db|database)(/index)?(\\.[cm]?[jt]s)?)['\"]",
+        "exclude": ["**/*.test.*", "**/*.spec.*"],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/routes/users.ts",
+            "content": "import {Router} from 'express';\nimport {listUsers} from '../services/users.js';\nexport const users = Router();\nusers.get('/', async (_req, res) => {\n  res.json(await listUsers());\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/routes/users.ts",
+            "content": "import {Router} from 'express';\nimport {pool} from '../db.js';\nexport const users = Router();\nusers.get('/', async (_req, res) => {\n  const {rows} = await pool.query('select id, name from users');\n  res.json(rows);\n});\n"
+          },
+          {
+            "path": "src/users.routes.js",
+            "content": "const {Router} = require('express');\nconst {PrismaClient} = require('@prisma/client');\nconst prisma = new PrismaClient();\nconst users = Router();\nusers.get('/', async (_req, res) => res.json(await prisma.user.findMany()));\nmodule.exports = {users};\n"
+          }
+        ]
+      }
+    },
+    "request-validation": {
+      "means": "Every route file validates what it reads from the request: a zod schema's parse/safeParse of req.body, req.params or req.query, or express-validator's validationResult/checkSchema, or a celebrate() middleware.",
+      "scaffold": "npm install zod, then parse req.body, req.params and req.query with a schema at the top of each handler (or a small validate(schema) middleware in the same file)",
+      "check": {
+        "type": "grep",
+        "paths": [
+          "src/routes/**/*.{ts,js,mts,mjs,cjs}",
+          "src/**/*.{routes,router}.{ts,js,mts,mjs,cjs}"
+        ],
+        "pattern": "\\.(safeParse|parse|safeParseAsync|parseAsync)\\(\\s*req\\.(body|params|query)\\b|\\bvalidationResult\\(\\s*req\\b|\\bcheckSchema\\(|\\bcelebrate\\(",
+        "exclude": ["**/*.test.*", "**/*.spec.*"],
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/routes/orders.ts",
+            "content": "import {Router} from 'express';\nimport {z} from 'zod';\nimport {placeOrder} from '../services/orders.js';\nconst NewOrder = z.object({sku: z.string().min(1), quantity: z.number().int().positive()});\nexport const orders = Router();\norders.post('/', async (req, res) => {\n  const parsed = NewOrder.safeParse(req.body);\n  if (!parsed.success) return res.status(400).json({errors: parsed.error.issues});\n  res.status(201).json(await placeOrder(parsed.data));\n});\n"
+          },
+          {
+            "path": "src/routes/search.js",
+            "content": "const {Router} = require('express');\nconst {query, validationResult} = require('express-validator');\nconst search = Router();\nsearch.get('/', query('q').isString().trim().notEmpty(), (req, res) => {\n  const result = validationResult(req);\n  if (!result.isEmpty()) return res.status(400).json({errors: result.array()});\n  res.json({q: req.query.q});\n});\nmodule.exports = {search};\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/routes/orders.ts",
+            "content": "import {Router} from 'express';\nimport {placeOrder} from '../services/orders.js';\nexport const orders = Router();\norders.post('/', async (req, res) => {\n  res.status(201).json(await placeOrder(req.body));\n});\n"
+          }
+        ]
+      }
+    },
+    "rate-limiting": {
+      "means": "express-rate-limit's rateLimit() middleware is mounted.",
+      "scaffold": "npm install express-rate-limit, then app.use(rateLimit({windowMs: 15 * 60 * 1000, limit: 100}))",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\brateLimit\\(",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nimport {rateLimit} from 'express-rate-limit';\nexport const app = express();\napp.use(rateLimit({windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false}));\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nexport const app = express();\napp.use(express.json());\n"
+          }
+        ]
+      }
+    },
+    "health-endpoint": {
+      "means": "The application answers GET /health (or /healthz, /readyz, /livez); this check finds the route, not what it inspects.",
+      "scaffold": "app.get('/healthz', handler) that pings the database and other dependencies and answers 503 when one is down",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\.(get|all)\\(\\s*['\"`]/(health|healthz|readyz|livez|ready)['\"`]",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nimport {pool} from './db.js';\nexport const app = express();\napp.get('/healthz', async (_req, res) => {\n  try {\n    await pool.query('select 1');\n    res.json({status: 'ok'});\n  } catch {\n    res.status(503).json({status: 'database unavailable'});\n  }\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nexport const app = express();\napp.get('/', (_req, res) => res.send('hello'));\n"
+          }
+        ]
+      }
+    },
+    "auth-event-logging": {
+      "means": "An authentication file logs each login attempt through the logger (pino's req.log or logger).",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*auth*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\b(logger|log)\\.(info|warn|error|debug|trace|fatal)\\(.*(log(ged)?[ _-]?in|sign(ed)?[ _-]?in|authenticat)",
+        "flags": "i",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/routes/auth.ts",
+            "content": "import {Router} from 'express';\nimport {verifyPassword} from '../services/auth.js';\nexport const auth = Router();\nauth.post('/login', async (req, res) => {\n  const ok = await verifyPassword(req.body.email, req.body.password);\n  req.log.info({event: 'login', method: 'password', ok}, ok ? 'login succeeded' : 'login failed');\n  res.sendStatus(ok ? 204 : 401);\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/routes/auth.ts",
+            "content": "import {Router} from 'express';\nimport {verifyPassword} from '../services/auth.js';\nexport const auth = Router();\nauth.post('/login', async (req, res) => {\n  const ok = await verifyPassword(req.body.email, req.body.password);\n  res.sendStatus(ok ? 204 : 401);\n});\n"
+          }
+        ]
+      }
+    },
+    "session-renewed-on-login": {
+      "means": "With express-session, the login handler calls req.session.regenerate() before storing the user, so the old session id is dropped.",
+      "scaffold": "In the login handler: req.session.regenerate(err => { req.session.userId = user.id; req.session.save(...) })",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\breq\\.session\\.regenerate\\(",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/routes/auth.ts",
+            "content": "import {Router} from 'express';\nimport {findUser} from '../services/auth.js';\nexport const auth = Router();\nauth.post('/login', async (req, res, next) => {\n  const user = await findUser(req.body.email, req.body.password);\n  if (!user) return res.sendStatus(401);\n  req.session.regenerate(err => {\n    if (err) return next(err);\n    req.session.userId = user.id;\n    req.session.save(saveErr => (saveErr ? next(saveErr) : res.sendStatus(204)));\n  });\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/routes/auth.ts",
+            "content": "import {Router} from 'express';\nimport {findUser} from '../services/auth.js';\nexport const auth = Router();\nauth.post('/login', async (req, res) => {\n  const user = await findUser(req.body.email, req.body.password);\n  if (!user) return res.sendStatus(401);\n  req.session.userId = user.id;\n  res.sendStatus(204);\n});\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "Outgoing calls carry a time limit: fetch with signal: AbortSignal.timeout(ms), or an axios instance or call with timeout greater than zero.",
+      "scaffold": "fetch(url, {signal: AbortSignal.timeout(5000)}), or axios.create({timeout: 5000})",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\bAbortSignal\\.timeout\\(\\s*[1-9]|\\btimeout\\s*:\\s*[1-9]",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/services/rates.ts",
+            "content": "export async function latestRate(currency: string): Promise<number> {\n  const response = await fetch(`https://rates.example.com/${currency}`, {signal: AbortSignal.timeout(5000)});\n  if (!response.ok) throw new Error(`rates answered ${response.status}`);\n  const body = (await response.json()) as {rate: number};\n  return body.rate;\n}\n"
+          },
+          {
+            "path": "src/clients/payments.js",
+            "content": "const axios = require('axios');\nconst payments = axios.create({\n  baseURL: 'https://payments.example.com',\n  timeout: 5000,\n});\nmodule.exports = {payments};\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/services/rates.ts",
+            "content": "export async function latestRate(currency: string): Promise<number> {\n  const response = await fetch(`https://rates.example.com/${currency}`);\n  const body = (await response.json()) as {rate: number};\n  return body.rate;\n}\n"
+          }
+        ]
+      }
+    },
+    "structured-logs": {
+      "means": "The application logs JSON to standard output through pino or pino-http (or winston with format.json()).",
+      "scaffold": "npm install pino-http, then app.use(pinoHttp()) and log with req.log",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "(\\bfrom\\s+|\\brequire\\(\\s*)['\"]pino(-http)?['\"]|\\bformat\\.json\\(\\)",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nimport {pinoHttp} from 'pino-http';\nexport const app = express();\napp.use(pinoHttp());\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nimport morgan from 'morgan';\nexport const app = express();\napp.use(morgan('dev'));\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "No application file calls console.log, info, warn, error or debug; tests may.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\bconsole\\.(log|info|warn|error|debug)\\(",
+        "exclude": ["**/*.test.*", "**/*.spec.*"],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/server.ts",
+            "content": "import {pino} from 'pino';\nimport {app} from './app.js';\nconst logger = pino();\napp.listen(3000, () => logger.info({port: 3000}, 'listening'));\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/server.ts",
+            "content": "import {app} from './app.js';\napp.listen(3000, () => console.log('listening on 3000'));\n"
+          }
+        ]
+      }
+    },
+    "graceful-shutdown": {
+      "means": "The process handles SIGTERM (by closing the HTTP server so requests in flight finish) instead of dying at once; the check finds the handler, not what it does.",
+      "scaffold": "process.on('SIGTERM', () => server.close(() => process.exit(0)))",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\bprocess\\.(on|once)\\(\\s*['\"]SIGTERM['\"]",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/server.ts",
+            "content": "import {app} from './app.js';\nconst server = app.listen(3000);\nprocess.on('SIGTERM', () => {\n  server.close(() => process.exit(0));\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/server.ts",
+            "content": "import {app} from './app.js';\napp.listen(3000);\n"
+          }
+        ]
+      }
+    },
+    "trace-propagation": {
+      "means": "OpenTelemetry's NodeSDK is started from a file loaded before the application (node --import ./instrumentation.mjs), so HTTP and Express are instrumented.",
+      "scaffold": "npm install @opentelemetry/sdk-node @opentelemetry/auto-instrumentations-node, then src/instrumentation.ts started with node --import",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}", "*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\bnew NodeSDK\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/instrumentation.ts",
+            "content": "import {getNodeAutoInstrumentations} from '@opentelemetry/auto-instrumentations-node';\nimport {NodeSDK} from '@opentelemetry/sdk-node';\nconst sdk = new NodeSDK({instrumentations: [getNodeAutoInstrumentations()]});\nsdk.start();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/server.ts",
+            "content": "import {app} from './app.js';\napp.listen(3000);\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A handler of an unsafe request reads the Idempotency-Key header (req.get, req.header or req.headers).",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\breq\\.(get|header)\\(\\s*['\"]idempotency-key['\"]\\s*\\)|\\breq\\.headers\\[\\s*['\"]idempotency-key['\"]\\s*\\]",
+        "flags": "i",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/routes/payments.ts",
+            "content": "import {Router} from 'express';\nimport {pay} from '../services/payments.js';\nexport const payments = Router();\npayments.post('/', async (req, res) => {\n  const key = req.get('Idempotency-Key');\n  if (!key) return res.status(400).json({error: 'Idempotency-Key is required'});\n  res.status(201).json(await pay(key, req.body));\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/routes/payments.ts",
+            "content": "import {Router} from 'express';\nimport {pay} from '../services/payments.js';\nexport const payments = Router();\npayments.post('/', async (req, res) => {\n  res.status(201).json(await pay(req.body));\n});\n"
+          }
+        ]
+      }
+    },
+    "repository": {
+      "means": "Queries (pool/client/db.query, Prisma model calls, knex, createQueryBuilder) appear only in *.repository.* files or src/repositories/.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\b(pool|client|db|connection)\\.query\\(|\\bprisma\\.\\w+\\.(findMany|findUnique|findFirst|create|createMany|update|updateMany|upsert|delete|deleteMany|count|aggregate)\\(|\\bknex\\(\\s*['\"]|\\.createQueryBuilder\\(",
+        "exclude": [
+          "**/*.repository.*",
+          "src/repositories/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/services/orders.ts",
+            "content": "import {findOpenOrders} from '../repositories/orders.js';\nexport async function openOrders() {\n  return findOpenOrders();\n}\n"
+          },
+          {
+            "path": "src/repositories/orders.ts",
+            "content": "import {pool} from '../db.js';\nexport async function findOpenOrders() {\n  const {rows} = await pool.query('select id, total from orders where open');\n  return rows;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/services/orders.ts",
+            "content": "import {pool} from '../db.js';\nexport async function openOrders() {\n  const {rows} = await pool.query('select id, total from orders where open');\n  return rows;\n}\n"
+          }
+        ]
+      }
+    },
+    "api-version": {
+      "means": "The API's routers are mounted under a version prefix, app.use('/v1', ...) or app.use('/api/v1', ...); the check finds the mount, not that every route uses it.",
+      "scaffold": "const v1 = express.Router(); v1.use('/users', users); app.use('/v1', v1)",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\.use\\(\\s*['\"`](/api)?/v\\d+(/[^'\"`]*)?['\"`]",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nimport {orders} from './routes/orders.js';\nimport {users} from './routes/users.js';\nexport const app = express();\nconst v1 = express.Router();\nv1.use('/users', users);\nv1.use('/orders', orders);\napp.use('/v1', v1);\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nimport {orders} from './routes/orders.js';\nimport {users} from './routes/users.js';\nexport const app = express();\napp.use('/users', users);\napp.use('/orders', orders);\n"
+          }
+        ]
+      }
+    },
+    "migration-facade": {
+      "means": "Requests the new routes do not handle are forwarded to the old system with http-proxy-middleware.",
+      "scaffold": "npm install http-proxy-middleware, then app.use(createProxyMiddleware({target: config.legacyUrl, changeOrigin: true})) after the migrated routes",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "\\bcreateProxyMiddleware\\(",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nimport {createProxyMiddleware} from 'http-proxy-middleware';\nimport {config} from './config';\nimport {ordersRouter} from './routes/orders';\nexport const app = express();\napp.use('/v1/orders', ordersRouter);\napp.use(createProxyMiddleware({target: config.legacyUrl, changeOrigin: true}));\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app.ts",
+            "content": "import express from 'express';\nimport {ordersRouter} from './routes/orders';\nexport const app = express();\napp.use('/v1/orders', ordersRouter);\n"
+          }
+        ]
+      }
+    },
+    "queued-work": {
+      "means": "A BullMQ Worker takes jobs from a queue.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,mts,mjs,cjs}"],
+        "pattern": "import\\s*\\{[^}]*\\bWorker\\b[^}]*\\}\\s*from\\s*['\"]bullmq['\"]",
+        "exclude": ["**/*.test.*", "**/*.spec.*"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/workers/receipts.ts",
+            "content": "import {Worker} from 'bullmq';\nimport {config} from '../config';\nexport const receipts = new Worker('receipts', async job => send(job.data.orderId), {connection: config.redis});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/workers/receipts.ts",
+            "content": "import {Worker} from 'node:worker_threads';\nexport const receipts = new Worker(new URL('./send.js', import.meta.url));\n"
+          }
+        ]
+      },
+      "scaffold": "npm install bullmq, then new Worker(queueName, processor, {connection}) in a process of its own"
+    }
+  }
+}
