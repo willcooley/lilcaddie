@@ -436,6 +436,10 @@ export const HOWTO: DocSection = {
           'Files changed since the phase began, or null if unknowable',
         ],
         [
+          '`runChanges()`',
+          'Files changed since the run began, in every phase, or null if unknowable',
+        ],
+        [
           '`memories(prefix)`',
           'Active repository memories whose key starts with `prefix`',
         ],

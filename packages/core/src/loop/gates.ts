@@ -226,6 +226,8 @@ export interface GateContext {
   phaseSnapshot(): Readonly<Record<string, FileHashes>>;
   fingerprint(): string | null;
   changes(): readonly string[] | null;
+  /** The files changed since the run began, in every phase; null when that cannot be told. */
+  runChanges(): readonly string[] | null;
   memories(prefix: string): readonly KeyedMemory[];
   /** The reviewer's instructions issued in this visit to the phase; null when none were. */
   instructions(): IssuedInstructions | null;

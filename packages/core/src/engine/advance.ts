@@ -57,9 +57,11 @@ import {
   positionOf,
   recordedPins,
   resolveRun,
+  runEntryTree,
   type AdvanceResult,
   type EngineContext,
   type HeldAdvance,
+  type JudgedTree,
 } from './context.js';
 import {syncCursorPhase} from './cursor.js';
 import {
@@ -202,12 +204,12 @@ export async function checkGates(
 ): Promise<readonly GateResult[]> {
   const run = resolveRun(ctx, runId);
   const {loop, phase} = positionOf(ctx, run);
-  const {results, acceptance} = await judge(ctx, run, phase);
+  const {results, acceptance, tree} = await judge(ctx, run, phase);
   ctx.store.write(tx => {
     // A run judged again or moved while these were judged has newer results, which these must not stand in front of.
     const now = findRun(tx, run.id);
     if (now?.iteration !== run.iteration || now.status !== run.status) return;
-    recordGateResults(ctx, tx, run, loop, phase, results);
+    recordGateResults(ctx, tx, run, loop, phase, results, tree);
     if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
   });
   return results;
@@ -327,7 +329,7 @@ async function advanceRun(
       // As in checkGates: a run judged again or moved meanwhile has newer results.
       const now = findRun(tx, run.id);
       if (now?.iteration !== run.iteration || now.status !== run.status) return;
-      recordGateResults(ctx, tx, run, loop, phase, results);
+      recordGateResults(ctx, tx, run, loop, phase, results, tree);
       if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
     });
     return {outcome: 'held', run: getRun(ctx, run.id), results};
@@ -374,7 +376,7 @@ async function advanceRun(
       )
       .run();
     if (claimed.changes !== 1) return false;
-    recordGateResults(ctx, tx, run, loop, phase, results);
+    recordGateResults(ctx, tx, run, loop, phase, results, tree);
     if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
     recordPolicyDecision(
       ctx,
@@ -600,6 +602,11 @@ export function gateContext(
   const root = ctx.root;
   const entry = phaseEntry(ctx, run.id, phase.id);
   let fingerprint: {value: string | null} | undefined;
+  const changedFrom = (tree: WorktreeState | null): string[] | null => {
+    if (tree === null) return null;
+    const changed = changedSince(root, tree);
+    return changed === null ? null : withoutWritten(ctx, run.id, changed);
+  };
   return {
     root,
     phase,
@@ -654,11 +661,8 @@ export function gateContext(
       fingerprint ??= {value: freshnessFingerprint(ctx, run.id)};
       return fingerprint.value;
     },
-    changes: () => {
-      if (entry.tree === null) return null;
-      const changed = changedSince(root, entry.tree);
-      return changed === null ? null : withoutWritten(ctx, run.id, changed);
-    },
+    changes: () => changedFrom(entry.tree),
+    runChanges: () => changedFrom(runEntryTree(ctx, run.id)),
     memories: prefix => keyedMemories(db, prefix, run.id),
     instructions: () => issuedThisVisit(ctx, run, phase),
     earlierFindings: () => earlierFindings(db, run.id, phase.id),
@@ -721,13 +725,22 @@ function escapedLength(text: string): number {
   return canonicalJson(text).length - '""'.length;
 }
 
+/** The commit the gates judged, and whether the tree held a change that was not committed; null for each where git could not say. */
+function judgedTree(tree: WorktreeState | null): JudgedTree {
+  return {
+    head: tree?.head ?? null,
+    dirty: tree === null ? null : Object.keys(tree.dirty).length > 0,
+  };
+}
+
 export function recordGateResults(
   ctx: EngineContext,
   tx: Tx,
   run: RunRow,
   loop: Loop,
   phase: Phase,
-  results: readonly GateResult[]
+  results: readonly GateResult[],
+  tree: WorktreeState | null
 ): void {
   const event = emit(
     ctx,
@@ -738,6 +751,7 @@ export function recordGateResults(
       phase: phase.id,
       // The pins the run was checked against before its gates ran, not read again: a gate's command may have changed a file since.
       pins: recordedPins(run),
+      ...judgedTree(tree),
       results: results.map(r => ({
         gate: r.gate,
         pass: r.pass,

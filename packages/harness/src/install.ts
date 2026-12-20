@@ -19,6 +19,7 @@ import {type InstallScope} from './scope.js';
 const hookEntrySchema = z.looseObject({
   hooks: z.array(z.looseObject({command: z.string().optional()})).optional(),
   command: z.string().optional(),
+  matcher: z.string().optional(),
 });
 
 const settingsSchema = z.record(z.string(), z.unknown());
@@ -124,6 +125,17 @@ function commandsOf(entry: unknown): string[] {
   );
 }
 
+type HookEntry = z.infer<typeof hookEntrySchema>;
+
+/**
+ * An entry of lilcaddie's own with the tools it should hear now. One with no
+ * matcher hears every tool already and is left as it is.
+ */
+function withMatcher(entry: HookEntry, wanted: string | undefined): HookEntry {
+  if (entry.matcher === undefined || entry.matcher === wanted) return entry;
+  return {...entry, matcher: wanted};
+}
+
 function writeSettings(file: string, settings: unknown): void {
   fs.mkdirSync(path.dirname(file), {recursive: true});
   writeFileWhole(file, `${JSON.stringify(settings, null, 2)}\n`);
@@ -151,9 +163,14 @@ export function installHooks(
   const unchanged: string[] = [];
   for (const [event, entries] of Object.entries(wanted)) {
     const current = new Map<string, string>();
-    for (const wantedCommand of entries.flatMap(commandsOf)) {
-      const which = ours.exec(wantedCommand)?.[1];
-      if (which !== undefined) current.set(which, wantedCommand);
+    const matchers = new Map<string, string | undefined>();
+    for (const wantedEntry of entries) {
+      for (const wantedCommand of commandsOf(wantedEntry)) {
+        const which = ours.exec(wantedCommand)?.[1];
+        if (which === undefined) continue;
+        current.set(which, wantedCommand);
+        matchers.set(which, hookEntrySchema.parse(wantedEntry).matcher);
+      }
     }
     const found = new Set<string>();
     const before = hooks[event] ?? [];
@@ -166,7 +183,9 @@ export function installHooks(
         const now = which === undefined ? undefined : current.get(which);
         if (which === undefined || now === undefined) return entry;
         found.add(which);
-        return flat === now ? entry : {...parsed.data, command: now};
+        const heard = withMatcher(parsed.data, matchers.get(which));
+        if (flat === now) return heard === parsed.data ? entry : heard;
+        return {...heard, command: now};
       }
       const list = parsed.data.hooks.map(hook => {
         const which =
@@ -176,9 +195,22 @@ export function installHooks(
         found.add(which);
         return hook.command === now ? hook : {...hook, command: now};
       });
-      return list.every((hook, index) => hook === parsed.data.hooks?.[index])
-        ? entry
-        : {...parsed.data, hooks: list};
+      const kinds = new Set(
+        list.map(hook =>
+          hook.command === undefined ? undefined : ours.exec(hook.command)?.[1]
+        )
+      );
+      const [only] = [...kinds];
+      // A matcher is shared by every hook of an entry, so it is lilcaddie's to set only where the entry holds nothing else.
+      const heard =
+        kinds.size === 1 && only !== undefined && current.has(only)
+          ? withMatcher(parsed.data, matchers.get(only))
+          : parsed.data;
+      const sameList = list.every(
+        (hook, index) => hook === parsed.data.hooks?.[index]
+      );
+      if (sameList) return heard === parsed.data ? entry : heard;
+      return {...heard, hooks: list};
     });
     const rewritten = existing.some((entry, index) => entry !== before[index]);
     const missing = entries.filter(entry =>

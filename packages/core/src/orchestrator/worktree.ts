@@ -106,6 +106,8 @@ function gitWithin(
 
 interface GitRan {
   readonly ok: boolean;
+  /** The exit code; null where git was stopped before it exited. */
+  readonly code: number | null;
   readonly out: string | null;
   readonly said: string | null;
   /** git was stopped because it said more than it was allowed. */
@@ -145,6 +147,7 @@ function runGit(
   const stopped: unknown = result.error;
   return {
     ok: result.status === 0,
+    code: result.status,
     out: typeof out === 'string' ? out : null,
     said: typeof said === 'string' ? said : null,
     tooLong:
@@ -943,6 +946,35 @@ export function addWorktree(
     };
   }
   return {ok: true, path: target, branch};
+}
+
+/**
+ * Whether `commit` is `head` or in its history; null where git cannot say,
+ * as where either is not a full commit name or this repository lacks one of
+ * them.
+ */
+export function holdsCommit(
+  root: string,
+  head: string,
+  commit: string
+): boolean | null {
+  if (!COMMIT_NAME.test(head) || !COMMIT_NAME.test(commit)) return null;
+  if (head === commit) return true;
+  const known = [head, commit].every(
+    name =>
+      gitHere(root, [
+        'rev-parse',
+        '--verify',
+        '--quiet',
+        `${name}^{commit}`,
+      ]) !== null
+  );
+  if (!known) return null;
+  // git answers 0 for yes and 1 for no; anything else, or no answer, is not an answer.
+  const asked = runGit(root, ['merge-base', '--is-ancestor', commit, head]);
+  if (asked?.code === 0) return true;
+  if (asked?.code === 1) return false;
+  return null;
 }
 
 /** The commit a local branch points at, or null when there is no such branch. */

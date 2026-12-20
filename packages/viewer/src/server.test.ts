@@ -250,6 +250,30 @@ describe('the viewer', () => {
     expect(state.head).toBeGreaterThan(0);
   });
 
+  it('gives a phase gone back to a visit for each time it was entered, each ending where the next phase began', async () => {
+    const runId = await runBugfix();
+    const session = openProject(root, {actor: 'test'});
+    try {
+      await session.engine.advance();
+      session.engine.addEvidence({kind: 'reproduction', summary: 'again'});
+      await session.engine.advance();
+    } finally {
+      session.close();
+    }
+    const {url} = await start();
+
+    const state = await getState(url);
+
+    const phases = state.runs.find(found => found.id === runId)?.phases ?? [];
+    const [reproduce, fix] = phases.map(phase => phase.visits);
+    expect(reproduce).toHaveLength(2);
+    expect(fix).toHaveLength(2);
+    expect(reproduce?.[0]?.leftAt).toBe(fix?.[0]?.enteredAt);
+    expect(fix?.[0]?.leftAt).toBe(reproduce?.[1]?.enteredAt);
+    expect(reproduce?.[1]?.leftAt).toBe(fix?.[1]?.enteredAt);
+    expect(fix?.[1]?.leftAt).toBeNull();
+  });
+
   it('gives a run’s ledger and tool calls, newest first, without one burying the other', async () => {
     const runId = await runBugfix();
     const {url} = await start();

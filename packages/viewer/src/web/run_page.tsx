@@ -161,7 +161,9 @@ function Stop({
               </strong>
             </ToneBadge>
             {spent !== null && <span>took {spent}</span>}
-            {phase.visits > 1 && <span>entered {phase.visits} times</span>}
+            {phase.visits.length > 1 && (
+              <span>entered {phase.visits.length} times</span>
+            )}
           </p>
         </header>
 

@@ -33,6 +33,7 @@ const gateCaseSchema = z.strictObject({
   outputs: z.record(z.string(), z.unknown()).default({}),
   evidence: z.record(z.string(), z.number().int().min(0).max(100)).default({}),
   changes: z.array(z.string()).nullable().default(null),
+  runChanges: z.array(z.string()).nullable().optional(),
   tree: z.string().min(1).optional(),
   expect: z
     .strictObject({
@@ -84,7 +85,7 @@ function readCase(file: string, label: string): GateCase {
       `${label}: is not a gate case.\n${z.prettifyError(parsed.error)}`,
       {
         code: 'E_INVALID_DEFINITION',
-        hint: 'Its keys are options, outputs, evidence, changes, tree, expect and description; all are optional.',
+        hint: 'Its keys are options, outputs, evidence, changes, runChanges, tree, expect and description; all are optional.',
       }
     );
   }
@@ -192,6 +193,8 @@ export async function testGate(
       phaseSnapshot: () => ({}),
       fingerprint: () => worktreeFingerprint(root),
       changes: () => stated.changes,
+      runChanges: () =>
+        stated.runChanges === undefined ? stated.changes : stated.runChanges,
       memories: () => [],
       instructions: () => null,
       wrote: () => undefined,
@@ -278,6 +281,8 @@ export interface GateContext {
   fingerprint(): string | null;
   /** Files changed since the phase began, or null when that cannot be told. */
   changes(): readonly string[] | null;
+  /** Files changed since the run began, in every phase, or null when that cannot be told. */
+  runChanges(): readonly string[] | null;
   /** Active repository memories whose key starts with \`prefix\`. */
   memories(prefix: string): readonly KeyedMemory[];
 }

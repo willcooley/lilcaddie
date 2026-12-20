@@ -15,6 +15,7 @@ import {
   APPROVERS_FILE,
   MIN_PASSPHRASE_CHARS,
   PROJECT_DIR,
+  assertHuman,
   createSigningKey,
   decisionOptions,
   enrollApprover,
@@ -242,6 +243,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'nothing',
     humanOnly: true,
     run: ({io}) => {
+      assertHuman('agree to run what this repository defines');
       const root = findProjectRoot(io.cwd);
       const project = loadProject(root);
       const definitions = readDefinitions(root);

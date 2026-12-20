@@ -41,6 +41,7 @@ import {
 import {type GateDecision, type Policy} from '../loop/policy.js';
 import type {DecisionRuns} from '../memory/decay.js';
 import {recallByKeyPrefix} from '../memory/memory.js';
+import {COMMIT_NAME} from '../orchestrator/git_copy.js';
 import {type WorktreeState} from '../orchestrator/worktree.js';
 import type {Approver, Signer} from './signing.js';
 import {type Orchestrator, type RouteTrace} from '../orchestrator/routes.js';
@@ -48,6 +49,7 @@ import {
   appendEvent,
   latestEventWhere,
   parsePayload,
+  queryEvents,
   type EventKind,
   type EventPayload,
   type LedgerEvent,
@@ -162,6 +164,10 @@ const worktreeStateSchema = z.object({
 
 export const phaseEntryPayloadSchema = z.object({
   snapshots: z.record(z.string(), z.record(z.string(), z.string())),
+  tree: worktreeStateSchema.nullable().optional(),
+});
+
+const runStartPayloadSchema = z.object({
   tree: worktreeStateSchema.nullable().optional(),
 });
 
@@ -348,6 +354,36 @@ export type CheckoutPrepared = Readonly<z.infer<typeof checkoutPreparedSchema>>;
 export type NotReady = Readonly<
   NonNullable<CheckoutPrepared['failed']> & Pick<CheckoutPrepared, 'timedOut'>
 >;
+
+const commitNameSchema = z.string().regex(COMMIT_NAME);
+
+/** What a `gates.evaluated` event says of the working tree it judged; each is null where git could not say. */
+export const judgedTreeSchema = z.object({
+  head: commitNameSchema.nullable(),
+  dirty: z.boolean().nullable(),
+});
+export type JudgedTree = Readonly<z.infer<typeof judgedTreeSchema>>;
+
+const LEDGER_HASH = /^[0-9a-f]{64}$/;
+const MAX_ADDRESS_CHARS = 2_000;
+
+/** An address on the web as lilcaddie keeps one: `https`, and no longer than a page's address is. */
+export const httpsAddressSchema = z
+  .string()
+  .startsWith('https://')
+  .max(MAX_ADDRESS_CHARS);
+
+/** What a `pr.commented` event says: the comment that was posted, and what it quoted. */
+export const prCommentedSchema = z.strictObject({
+  pullRequest: z.number().int().positive(),
+  url: httpsAddressSchema,
+  commentId: z.number().int().positive(),
+  replaced: z.boolean(),
+  judgedCommit: commitNameSchema.nullable(),
+  headCommit: commitNameSchema,
+  ledgerHead: z.string().regex(LEDGER_HASH),
+});
+export type PrCommented = Readonly<z.infer<typeof prCommentedSchema>>;
 
 export interface RunStatusView {
   readonly cursor: CursorRow;
@@ -1029,6 +1065,21 @@ export function phaseEntry(
     snapshots: parsed.success ? parsed.data.snapshots : {},
     tree: parsed.success ? (parsed.data.tree ?? null) : null,
   };
+}
+
+/** How the working tree stood when the run began; null when that was not recorded. */
+export function runEntryTree(
+  ctx: EngineContext,
+  runId: RunId
+): WorktreeState | null {
+  const [started] = queryEvents(ctx.store.db, {
+    runId,
+    kind: 'run.started',
+    limit: 1,
+  }).events;
+  if (started === undefined) return null;
+  const parsed = runStartPayloadSchema.safeParse(started.payload);
+  return parsed.success ? (parsed.data.tree ?? null) : null;
 }
 
 export function lastResults(

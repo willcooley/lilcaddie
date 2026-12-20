@@ -39,6 +39,7 @@ import type {
   RunDetailView,
   RunView,
   StateView,
+  VisitView,
 } from './api.js';
 import {documentsView} from './documents.js';
 import {visualsView} from './visuals.js';
@@ -98,13 +99,7 @@ function phaseState(run: RunRow, index: number): PhaseState {
   }
 }
 
-interface PhaseTiming {
-  readonly enteredAt: string;
-  readonly leftAt: string | null;
-  readonly visits: number;
-}
-
-function phaseTimings(engine: Engine, run: RunRow): Map<string, PhaseTiming> {
+function phaseVisits(engine: Engine, run: RunRow): Map<string, VisitView[]> {
   const entries = engine
     .queryLedger({runId: run.id, kind: 'phase.entered', limit: 500})
     .events.map(event => ({
@@ -114,23 +109,23 @@ function phaseTimings(engine: Engine, run: RunRow): Map<string, PhaseTiming> {
           : '',
       at: event.createdAt,
     }));
-  const timings = new Map<string, PhaseTiming>();
+  const visits = new Map<string, VisitView[]>();
   entries.forEach((entry, index) => {
-    const known = timings.get(entry.phase);
-    timings.set(entry.phase, {
-      enteredAt: known?.enteredAt ?? entry.at,
+    const known = visits.get(entry.phase) ?? [];
+    known.push({
+      enteredAt: entry.at,
       leftAt: entries[index + 1]?.at ?? run.endedAt,
-      visits: (known?.visits ?? 0) + 1,
     });
+    visits.set(entry.phase, known);
   });
-  return timings;
+  return visits;
 }
 
 function phaseViews(
   run: RunRow | null,
   loop: Loop,
   results: readonly LatestGateResult[],
-  timings: ReadonlyMap<string, PhaseTiming> = new Map()
+  visits: ReadonlyMap<string, readonly VisitView[]> = new Map()
 ): PhaseView[] {
   const byGate = new Map(
     results.map(result => [`${result.phase}\n${result.gate}`, result])
@@ -155,9 +150,7 @@ function phaseViews(
       retries: phase.onFail?.retry ?? DEFAULT_RETRIES,
       onFail: typeof then === 'object' ? 'goto' : (then ?? 'escalate'),
       goto: typeof then === 'object' ? then.goto : null,
-      enteredAt: timings.get(phase.id)?.enteredAt ?? null,
-      leftAt: timings.get(phase.id)?.leftAt ?? null,
-      visits: timings.get(phase.id)?.visits ?? 0,
+      visits: [...(visits.get(phase.id) ?? [])],
     };
   });
 }
@@ -197,7 +190,7 @@ function runView(engine: Engine, run: RunRow): RunView {
             run,
             loop,
             engine.gateResults(run.id),
-            phaseTimings(engine, run)
+            phaseVisits(engine, run)
           ),
     loopChanged: loop !== null && loop.hash !== run.loopHash,
     tokens:

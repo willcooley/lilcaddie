@@ -197,6 +197,7 @@ export function routingFacts(
     phaseSnapshot: () => ({}),
     fingerprint: () => worktreeFingerprint(root),
     changes: () => null,
+    runChanges: () => null,
     memories: prefix => keyedMemories(ctx.store.db, prefix, null),
     instructions: () => null,
     wrote: () => undefined,

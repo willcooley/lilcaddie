@@ -83,6 +83,7 @@ export const HUB_COMMANDS: Readonly<Record<string, Command>> = {
       'lilcaddie hub send <to> <text> [--from <name>] [--context <id>] [--task <id>] [--reply-to <n>]',
     summary:
       'Send a message to an agent: recorded, then handed at once to whoever listens as that name.',
+    joinsWords: true,
     options: {
       from: {type: 'string'},
       context: {type: 'string'},

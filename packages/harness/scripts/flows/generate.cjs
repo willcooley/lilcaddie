@@ -44,6 +44,7 @@ async function main(check, quiet = false) {
     require('./visual.cjs');
     require('./person.cjs');
     require('./quick.cjs');
+    require('./task.cjs');
     require('./pr-sync.cjs');
     require('./agent-instructions.cjs');
 

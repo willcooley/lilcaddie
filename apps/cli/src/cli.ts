@@ -33,6 +33,7 @@ import {
   EXIT_OK,
   UsageError,
   isHumanOnly,
+  wordsTaken,
   requiresTrust,
   type CliIo,
   type Command,
@@ -68,6 +69,7 @@ import {HUB_COMMANDS} from './commands/hub.js';
 import {A2A_COMMANDS} from './commands/a2a.js';
 import {BUNDLE_COMMANDS} from './commands/bundle.js';
 import {CI_COMMANDS} from './commands/ci.js';
+import {PR_COMMANDS} from './commands/pr.js';
 import {LAND_COMMANDS} from './commands/land.js';
 import {AWAY_COMMANDS} from './commands/away.js';
 import {BRIEF_COMMANDS} from './commands/brief.js';
@@ -140,6 +142,7 @@ const GROUPS: ReadonlyArray<
       ...LEDGER_COMMANDS,
       ...TUNE_COMMANDS,
       ...CI_COMMANDS,
+      ...PR_COMMANDS,
       ...LAND_COMMANDS,
       ...BUNDLE_COMMANDS,
       ...CLAIM_COMMANDS,
@@ -161,6 +164,10 @@ const GROUPS: ReadonlyArray<
 const COMMANDS: Readonly<Record<string, Command>> = Object.fromEntries(
   GROUPS.flatMap(([, commands]) => Object.entries(commands))
 );
+
+export function commandNames(): readonly string[] {
+  return Object.keys(COMMANDS);
+}
 
 function isPlumbing(command: Command): boolean {
   return /Called by a harness|Not for a person/.test(command.summary);
@@ -278,6 +285,33 @@ function unknownCommand(argv: readonly string[]): readonly string[] {
     ...(guess === undefined ? [] : [guess]),
     'Run `lilcaddie help` for the list of commands.',
   ];
+}
+
+// What to say of a word past the ones a command takes; null when it takes them all.
+function unexpectedWord(
+  name: string,
+  command: Command,
+  words: readonly string[]
+): string | null {
+  const taken = wordsTaken(command);
+  const extra = taken === 'any' ? undefined : words[taken];
+  if (taken === 'any' || extra === undefined) return null;
+  const under = Object.keys(COMMANDS).filter(other =>
+    other.startsWith(`${name} `)
+  );
+  if (taken === 0 && under.length > 0) {
+    const guess = didYouMean(
+      closest(`${name} ${extra}`, under).map(other => `lilcaddie ${other}`)
+    );
+    return `\`lilcaddie ${name}\` has no "${extra}". ${guess ?? `It has ${under.map(other => other.slice(name.length + 1)).join(', ')}.`} Nothing was done.`;
+  }
+  const takes =
+    taken === 0
+      ? 'takes options only'
+      : taken === 1
+        ? 'takes one word'
+        : `takes ${taken} words`;
+  return `"${extra}" was not expected: \`lilcaddie ${name}\` ${takes}. Put text that has spaces in quotes, and a value after its option. Nothing was done.`;
 }
 
 function resolve(
@@ -560,6 +594,8 @@ async function execute(
       commandHelp(io, command);
       return {code: EXIT_OK, record: false};
     }
+    const unexpected = unexpectedWord(found.name, command, parsed.positionals);
+    if (unexpected !== null) throw new UsageError(unexpected);
     if (isHumanOnly(command) && io.attended !== true) {
       throw new LilCaddieError(
         `\`lilcaddie ${found.name}\` is for a person, and nobody is at a terminal here.`,

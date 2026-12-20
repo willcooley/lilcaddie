@@ -22,7 +22,7 @@ import {
   type EvidenceMethod,
   type RunRow,
 } from '../store/schema.js';
-import {type EventPayload} from '../store/ledger.js';
+import {type EventPayload, type LedgerEvent} from '../store/ledger.js';
 import {type Tx} from '../store/store.js';
 import {
   MAX_CHOICE_CHARS,
@@ -39,12 +39,14 @@ import {
   parseInput,
   pendingDecisionsIn,
   positionOf,
+  prCommentedSchema,
   requireActive,
   resolveRun,
   type DecisionInput,
   type EngineContext,
   type EvidenceInput,
   type HumanAction,
+  type PrCommented,
 } from './context.js';
 import {keepLearning} from './learning.js';
 import {
@@ -203,6 +205,17 @@ export function setOutput(
       })
       .run();
   });
+}
+
+/** Keeps in the run's record that its evidence was posted as a comment on a pull request, and gives the event kept. It changes no row of any table. */
+export function recordPrComment(
+  ctx: EngineContext,
+  runId: RunId,
+  posted: PrCommented
+): LedgerEvent {
+  const parsed = parseInput(prCommentedSchema, posted, 'record of a comment');
+  const run = getRun(ctx, runId);
+  return ctx.store.write(tx => emit(ctx, tx, 'pr.commented', parsed, run.id));
 }
 
 export function recordDecision(
