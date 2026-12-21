@@ -341,7 +341,10 @@ What the table leaves out:
   unless the phase says otherwise, and it is what to put in the proposal for
   a stage I gave no answer for. To send failed work back instead, give the
   phase §"onFail": {"retry": 1, "then": {"goto": "<phase id>"}}§: §retry§ is
-  how many more tries it gets in the same phase first.
+  how many more tries it gets in the same phase first. The §goto§ names this
+  phase or an earlier one: a loop that sends failed work on to a later phase
+  is refused when it is read, because that phase would start on work that
+  failed.
 
 Rules:
 

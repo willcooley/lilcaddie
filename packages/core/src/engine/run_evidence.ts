@@ -25,9 +25,8 @@ import {
   type JudgedTree,
 } from './context.js';
 import {gateHistory, listRuns, type GateEvaluation} from './history.js';
-import {waiverIdsIn} from './residue.js';
 import {approverKey, keyIdOf, signatureSchema} from './signing.js';
-import {waiverTarget} from './waivers.js';
+import {usedWaivers, waiverTarget} from './waivers.js';
 
 /**
  * One run's facts as its record holds them, for a reader who decides from
@@ -195,7 +194,7 @@ function waiversOf(
   conn: Conn,
   judgings: readonly GateEvaluation[]
 ): Pick<RunEvidence, 'waivers' | 'waiversLeftOut' | 'waiversNotInForce'> {
-  const used = [...new Set(judgings.flatMap(row => waiverIdsIn(row.evidence)))];
+  const used = [...new Set(judgings.flatMap(row => usedWaivers(row.evidence)))];
   const rows = chunks(used).flatMap(ids =>
     conn
       .select()

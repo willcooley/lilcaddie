@@ -1,3 +1,5 @@
+import type {ResidueSent} from '@lilcaddie/core';
+
 import {z} from 'zod';
 
 export const GATE_STATES = ['pass', 'fail', 'unknown'] as const;
@@ -330,6 +332,13 @@ const runGraphSchema = z.object({
 });
 export type RunGraphView = Readonly<z.infer<typeof runGraphSchema>>;
 
+/** What a run rested on, as core's `residueSent` gives it; typed from core so that this parse cannot drift from what is served. */
+const residueSchema: z.ZodType<ResidueSent> = z.object({
+  entries: z.array(z.string()).readonly(),
+  readable: z.boolean(),
+});
+export type ResidueView = ResidueSent;
+
 export const runDetailSchema = z.object({
   run: runSchema,
   visuals: visualsSchema,
@@ -340,6 +349,7 @@ export const runDetailSchema = z.object({
   events: z.array(eventSchema),
   activity: z.array(activitySchema),
   graph: runGraphSchema,
+  residue: residueSchema,
   truncated: z.boolean(),
 });
 export type RunDetailView = Readonly<z.infer<typeof runDetailSchema>>;

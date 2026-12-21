@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import {couldNotStart, tail} from './lib/commands.mjs';
 import {reportPath} from './lib/reports.mjs';
 import {looksLikeSarif, readSarif} from './lib/sarif.mjs';
-import {notApplicable} from './lib/work.mjs';
+import {notApplicableOutcome} from './lib/work.mjs';
 
 const TWENTY_MINUTES = 20 * 60 * 1000;
 /** The most findings named in the message. */
@@ -75,8 +75,8 @@ const lineOf = finding =>
  * exit code only tells a detector that could not scan from one that found nothing.
  */
 export default async (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const set = optionsOf(context, gate);
   if (set.refusal !== undefined) return set.refusal;
   const {command, where, level, timeoutMs, failedExit} = set;

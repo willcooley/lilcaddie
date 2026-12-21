@@ -46,7 +46,6 @@ import {
   MAX_MESSAGE_CHARS,
   OUTCOME_OF,
   assertTrusted,
-  currentPins,
   emit,
   findRun,
   getRun,
@@ -56,6 +55,7 @@ import {
   phaseAt,
   phaseEntry,
   positionOf,
+  recordedPins,
   resolveRun,
   runEntryTree,
   type AdvanceResult,
@@ -72,7 +72,12 @@ import {
 import {proposeLearnings} from './learning.js';
 import {issuedThisVisit} from './instructions.js';
 import {earlierFindings} from './review_findings.js';
-import {freshnessFingerprint, withoutWritten, writtenPaths} from './observe.js';
+import {
+  freshnessFingerprint,
+  movedBetween,
+  namedMoved,
+  withoutWritten,
+} from './observe.js';
 import {
   endRun,
   enterPhase,
@@ -96,38 +101,11 @@ interface Judgement {
 
 const RUN_MOVED = 'Another process advanced this run first.';
 const MAX_MOVED_NAMED = 5;
+/** The longest basis kept with evidence that is cut: longer is no word a reader shows, and would crowd out the text, so it is cut to this. */
+const MAX_CUT_BASIS_CHARS = 200;
 
 function treeMoved(moved: readonly string[]): string {
-  const more = moved.length - MAX_MOVED_NAMED;
-  const named = `${moved.slice(0, MAX_MOVED_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
-  return `${named} changed while the gates ran, so the pass was not recorded: it would stand for files the gates did not judge. If another session is writing here, wait for it and advance again; if a command a gate runs writes files git does not ignore, ignore them.`;
-}
-
-/**
- * The files that changed while the gates ran, other than those lilcaddie wrote and those the gates said they
- * wrote; `HEAD` where the checked-out commit moved. Empty where git cannot say.
- */
-function movedWhileJudged(
-  ctx: EngineContext,
-  before: WorktreeState | null,
-  wrote: ReadonlySet<string>
-): string[] {
-  if (before === null) return [];
-  const after = worktreeState(ctx.root);
-  if (after === null) return [];
-  if (after.head !== before.head) return ['HEAD'];
-  const excused = [...writtenPaths(ctx), ...wrote];
-  const excusedFile = (file: string): boolean =>
-    excused.some(own => file === own || file.startsWith(`${own}/`));
-  const files = new Set([
-    ...Object.keys(before.dirty),
-    ...Object.keys(after.dirty),
-  ]);
-  return [...files]
-    .filter(
-      file => before.dirty[file] !== after.dirty[file] && !excusedFile(file)
-    )
-    .sort();
+  return `${namedMoved(moved, MAX_MOVED_NAMED)} changed while the gates ran, so the pass was not recorded: it would stand for files the gates did not judge. If another session is writing here, wait for it and advance again; if a command a gate runs writes files git does not ignore, ignore them.`;
 }
 
 async function judge(
@@ -324,7 +302,9 @@ async function advanceRun(
   const blocking = results.filter(blocks);
   const allPass = blocking.length === 0;
   // A pass stands for the files the gates judged: where they changed while the gates ran, it is not recorded.
-  const moved = allPass ? movedWhileJudged(ctx, tree, wrote) : [];
+  // Where git answered before the gates and not after, nothing shows a file moved, so the pass is recorded:
+  // unlike an observation, it stores no fingerprint taken after the fact, and a gate that reads the tree asked git while judging.
+  const moved = allPass ? (movedBetween(ctx, run.id, tree, wrote) ?? []) : [];
   if (moved.length > 0) {
     return {
       outcome: 'concurrent',
@@ -599,7 +579,7 @@ function judgedApprovals(
     }
     const approved = event.payload['tree'];
     if (typeof approved === 'string') {
-      now ??= {tree: freshnessFingerprint(ctx)};
+      now ??= {tree: freshnessFingerprint(ctx, run.id)};
       if (now.tree !== approved) {
         problems.push(
           `The approval by ${row.by} was of the working tree as it stood then, and files have changed since. Say what changed and end your turn: a person looks again and approves what is there now.`
@@ -625,7 +605,7 @@ export function gateContext(
   const changedFrom = (tree: WorktreeState | null): string[] | null => {
     if (tree === null) return null;
     const changed = changedSince(root, tree);
-    return changed === null ? null : withoutWritten(ctx, changed);
+    return changed === null ? null : withoutWritten(ctx, run.id, changed);
   };
   return {
     root,
@@ -678,7 +658,7 @@ export function gateContext(
         .get() ?? null,
     phaseSnapshot: () => entry.snapshots,
     fingerprint: () => {
-      fingerprint ??= {value: freshnessFingerprint(ctx)};
+      fingerprint ??= {value: freshnessFingerprint(ctx, run.id)};
       return fingerprint.value;
     },
     changes: () => changedFrom(entry.tree),
@@ -694,23 +674,55 @@ export function gateContext(
 
 /**
  * A gate's evidence as its row keeps it. Evidence too long to keep whole is
- * cut, and what is left is no longer JSON. The list of waivers and a review's
- * residue read the waivers a gate used from this row, so where the evidence
- * names them, those and their count are kept in place of the cut text.
+ * kept cut, as JSON marked `cut` that keeps the `basis` the gate stated, cut
+ * to `MAX_CUT_BASIS_CHARS` where it is longer: the residue and the report
+ * read the basis from this row. The list of waivers and
+ * a review's residue read the waivers a gate used from it too, so where the
+ * evidence names them, those and their count are kept; otherwise the start of
+ * the whole evidence is kept under `text`.
  */
 function storedEvidence(evidence: GateResult['evidence']): string {
   const whole = canonicalJson(evidence);
   if (whole.length <= MAX_GATE_EVIDENCE_CHARS) return whole;
+  const basis = evidence['basis'];
+  const kept = {
+    cut: true,
+    // Cut with no mark: what is kept of it is no word a reader knows either, so the gate stays in the residue.
+    ...(typeof basis === 'string'
+      ? {basis: basis.slice(0, MAX_CUT_BASIS_CHARS)}
+      : {}),
+  };
   const used = evidence['waivers'];
   if (Array.isArray(used)) {
     const short = canonicalJson({
-      cut: true,
+      ...kept,
       waivedCount: evidence['waivedCount'] ?? used.length,
       waivers: used,
     });
     if (short.length <= MAX_GATE_EVIDENCE_CHARS) return short;
   }
-  return truncate(whole, MAX_GATE_EVIDENCE_CHARS);
+  const room =
+    MAX_GATE_EVIDENCE_CHARS - canonicalJson({...kept, text: ''}).length;
+  return canonicalJson({...kept, text: cutToFit(whole, room)});
+}
+
+/** The longest cut of `text` that takes at most `room` characters inside a JSON string. */
+function cutToFit(text: string, room: number): string {
+  // Escaping takes up to six characters for one, so the longest cut that fits is searched for.
+  const fits = (max: number): boolean =>
+    escapedLength(truncate(text, max)) <= room;
+  let fitting = 0;
+  let over = room + 1;
+  while (over - fitting > 1) {
+    const middle = Math.floor((fitting + over) / 2);
+    if (fits(middle)) fitting = middle;
+    else over = middle;
+  }
+  return truncate(text, fitting);
+}
+
+function escapedLength(text: string): number {
+  return canonicalJson(text).length - '""'.length;
 }
 
 /** The commit the gates judged, and whether the tree held a change that was not committed; null for each where git could not say. */
@@ -737,7 +749,8 @@ export function recordGateResults(
     {
       loop: loop.name,
       phase: phase.id,
-      pins: currentPins(ctx, loop),
+      // The pins the run was checked against before its gates ran, not read again: a gate's command may have changed a file since.
+      pins: recordedPins(run),
       ...judgedTree(tree),
       results: results.map(r => ({
         gate: r.gate,

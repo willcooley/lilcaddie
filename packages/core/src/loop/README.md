@@ -4,14 +4,15 @@ What a loop is, how its gates are judged, and what happens after they are.
 Nothing here touches the database: these are parsers and pure functions, and
 the engine supplies the data they need.
 
-| Module           | Holds                                                                                                            |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `definition.ts`  | The zod schema for a loop file; `parseLoop` normalizes it                                                        |
-| `gates.ts`       | `evaluateGates`: one function per gate type, plus `execCommand`                                                  |
-| `kept_review.ts` | `keptReviewSchema`: what a gate may keep of a review document it read, for the record of the judging             |
-| `policy.ts`      | `decideAfterGates`, `classifyDecision`: bounded autonomy                                                         |
-| `remote_exec.ts` | The asking side: `withCommandRunner`, `execOnRunner`, `gitOnRunner` send a command or a git question to a runner |
-| `runner.ts`      | The answering side: `startCommandRunner` runs them on the host, for lilcaddie in the sandbox                     |
+| Module            | Holds                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `definition.ts`   | The zod schema for a loop file; `parseLoop` normalizes it                                                                                                                                                                                                                                                             |
+| `gates.ts`        | `evaluateGates`: one function per gate type, plus `execCommand`                                                                                                                                                                                                                                                       |
+| `kept_review.ts`  | `keptReviewSchema`: what a gate may keep of a review document it read, for the record of the judging                                                                                                                                                                                                                  |
+| `policy.ts`       | `decideAfterGates`, `classifyDecision`: bounded autonomy                                                                                                                                                                                                                                                              |
+| `policy_model.ts` | `modelDecision`: the loop policy restated as an ordered table of rules, written from `docs/GUIDE.md` and `docs/ARCHITECTURE.md` with each rule citing its section, and where the guide is silent following `policy.ts`, as its opening comment lists; a test compares `decideAfterGates` with it over generated cases |
+| `remote_exec.ts`  | The asking side: `withCommandRunner`, `execOnRunner`, `gitOnRunner` send a command or a git question to a runner                                                                                                                                                                                                      |
+| `runner.ts`       | The answering side: `startCommandRunner` runs them on the host, for lilcaddie in the sandbox                                                                                                                                                                                                                          |
 
 Where a runner is named (`LILCADDIE_RUNNER`, or `withCommandRunner`),
 `execCommand` does not start the command itself: the runner does. Only

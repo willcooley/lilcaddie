@@ -4,12 +4,12 @@ import {
   readDoc,
   sectionBody,
   withoutCode,
-  notApplicable,
+  notApplicableOutcome,
 } from './lib/work.mjs';
 
 export default (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const options = gate.options;
   const doc = readDoc(context, gate, String(options.doc));
   if (!doc.ok) return {pass: false, message: doc.message};

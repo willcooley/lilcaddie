@@ -156,7 +156,11 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]`',
-          'Approves a decision, or a run and its pending decisions. With no id it approves the run waiting in the folder you are in, and says which first: its id, loop, phase, folder and goal. For one decision, `--option <n>` approves it with the nth option the agent named and `--choose <text>` with your own words, in place of what the agent recommended; `lilcaddie brief` lists the options with their numbers',
+          'Approves a decision, or a run and its pending decisions. With no id it approves the run waiting in the folder you are in, and says which first: its id, loop, phase, folder and goal. For one decision, `--option <n>` approves it with the nth option the agent named and `--choose <text>` with your own words, in place of what the agent recommended; `lilcaddie brief` lists the options with their numbers. For a run it prints what the run rested on, as `residue` does, before the approval is recorded; where that cannot be read, it says why and records nothing',
+        ],
+        [
+          '`lilcaddie residue [<run-id>]`',
+          'Prints what a run rested on: its waivers, break-glasses, repins and accepted changes, each gate that last passed on any basis but `files`, `observed` or `approval`, and each gate that was not enforced. Approves nothing',
         ],
         [
           '`lilcaddie device add <name> [--host <name>]... [--port <n>]`',
@@ -180,7 +184,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie repin [<run-id>] [--note <text>]`',
-          'Accepts, for one run, a change to the policy, the invariants or a custom gate',
+          'Accepts, for one run, a change to the policy, the invariants or a custom gate, or to a meaning file its loop names',
         ],
         [
           '`lilcaddie key init [--no-passphrase]`',
@@ -211,7 +215,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie observe --kind <kind> [--cwd <dir>] [--timeout-ms <n>] -- <command>`',
-          'Runs a command and records what it did: evidence lilcaddie saw itself',
+          'Runs a command and records what it did: evidence lilcaddie saw itself. Refused, with nothing recorded, where a file changed while the command ran',
         ],
         [
           '`lilcaddie output set <key> <value>`',
@@ -449,7 +453,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie view [--port <n>] [--no-open] [--read-only] [--add <repository>] [--forget <repository>]`',
-          'Opens the dashboard: a live page of the work, across the repositories on your list. Started by you at a terminal, its buttons approve, reject, end a run and agree to definitions; `--read-only` leaves them off',
+          'Opens the dashboard: a live page of the work, across the repositories on your list. Started by you at a terminal, its buttons approve, reject, end a run, agree to definitions, stop sandbox containers and clear what the sandbox left in Docker; `--read-only` leaves them off',
         ],
         [
           '`lilcaddie hub`',
@@ -485,7 +489,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie conformance`',
-          'Checks the record backs what it claims: ten numbered checks',
+          'Checks the record backs what it claims: eleven numbered checks',
         ],
         [
           '`lilcaddie artifact render <name>`',

@@ -7,7 +7,7 @@ import {
   sectionBody,
   taskLine,
   withoutCode,
-  notApplicable,
+  notApplicableOutcome,
 } from './lib/work.mjs';
 
 const UNIT = /^###\s+(U-\d+)\b\s*(.*)$/;
@@ -103,8 +103,8 @@ function unplaced(context, gate, units, problems) {
 }
 
 export default (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const plan = readDoc(context, gate, 'plan');
   if (!plan.ok) return {pass: false, message: plan.message};
   const {units, strays} = parseUnits(plan.text);
