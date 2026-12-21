@@ -10,7 +10,11 @@ import {
 } from '@lilcaddie/shared';
 
 import {compileTemplate} from '../artifact/template.js';
-import {MAX_GATE_EVIDENCE_CHARS, type GateOf} from '../loop/definition.js';
+import {
+  MAX_GATE_EVIDENCE_CHARS,
+  NOT_JUDGED,
+  type GateOf,
+} from '../loop/definition.js';
 import type {GateContext, GateOutcome} from '../loop/gates.js';
 import {backstop} from './backstop.js';
 import {
@@ -31,13 +35,15 @@ import {
   readBindings,
   readProfile,
   readProjectPacks,
+  PACKS_DIR,
   PROFILE_FILE,
 } from './project.js';
-import type {
-  RecordedStandards,
-  Signoff,
-  StandardsAccess,
-  StandardsRecord,
+import {
+  CAPABILITY_SUBJECT,
+  type RecordedStandards,
+  type Signoff,
+  type StandardsAccess,
+  type StandardsRecord,
 } from './record.js';
 import {manifestMarkdown, verdictLines} from './render.js';
 import {
@@ -53,6 +59,11 @@ type StandardsGate = GateOf<'standards'>;
 /** The longest specification read. */
 const MAX_SPEC_BYTES = 512 * 1024;
 const MAX_MESSAGE_LINES = 60;
+/** Room left in a judging's evidence for the basis the gate runner adds to it. */
+const BASIS_ROOM_CHARS = 40;
+/** What is looked through for untagged capabilities: some signs are code, and some are attributes of a page. */
+const BACKSTOP_FILE_SETS = ['source', 'markup'] as const;
+const MAX_UNREAD_NAMED = 5;
 
 /** Where the resolved obligations are written for the builder, relative to the root. */
 export function obligationsFile(runId: string | null): string {
@@ -244,6 +255,28 @@ function profileUnapproved(
     : `${PROFILE_FILE} is not the profile a person approved: it sets the level the project is held to and the signals patterns go by, so it counts only as a person approved it. If it was changed on purpose, a person reads it and runs \`lilcaddie standards approve ${PROFILE_FILE}\` in their own terminal; otherwise put it back. Do not edit it to get past a gate.`;
 }
 
+/** The packs a person approved whose files are gone: removing a file is not how its rules stop counting. */
+function packsRemoved(
+  root: string,
+  signoffs: readonly Signoff[]
+): readonly string[] {
+  const approvals = new Map<string, string[]>();
+  for (const one of signoffs) {
+    if (
+      one.kind !== 'approve' ||
+      path.posix.dirname(one.subject) !== PACKS_DIR ||
+      fs.existsSync(path.join(root, one.subject))
+    ) {
+      continue;
+    }
+    approvals.set(one.subject, [...(approvals.get(one.subject) ?? []), one.id]);
+  }
+  return [...approvals].map(
+    ([file, ids]) =>
+      `${file} is gone, and a person approved its rules. Put it back as it was. If the project is to stop being held to them, a person takes the approval back in their own terminal: ${ids.map(id => `\`lilcaddie standards revoke ${id}\``).join(', ')}.`
+  );
+}
+
 /** A control id that two approved project packs both define: only one definition could be checked. */
 function sharedControlIds(packs: readonly ApprovedPack[]): readonly string[] {
   const where = new Map<string, string[]>();
@@ -278,7 +311,7 @@ async function obligationsStage(
       return {
         pass: true,
         message: `This project has not taken up rule packs: there is no ${PROFILE_FILE}. Nothing is checked against published standards. \`lilcaddie standards init\` sets them up.`,
-        evidence: {setUp: false},
+        evidence: {setUp: false, basis: NOT_JUDGED},
       };
     }
   }
@@ -302,7 +335,7 @@ async function obligationsStage(
   if (!spec.ok) return fail(spec.problem);
 
   const packs = approvedPacks(readProjectPacks(ctx.root), signoffs);
-  const problems = [...packs.waiting];
+  const problems = [...packs.waiting, ...packsRemoved(ctx.root, signoffs)];
   for (const one of packs.approved)
     problems.push(...checkProjectPack(library.library, one.pack, one.path));
   problems.push(...sharedControlIds(packs.approved));
@@ -318,35 +351,39 @@ async function obligationsStage(
   problems.push(...resolved.problems);
   const {manifest} = resolved;
 
-  const source = library.library.fileSets['source'];
-  const scan =
-    source === undefined
-      ? null
-      : backstop({
-          capabilities: [
-            ...library.library.capabilities,
-            ...packs.approved.flatMap(one => one.pack.capabilities),
-          ],
-          tagged: new Set(manifest.capabilities),
-          files: repositoryFiles(ctx.root),
-          source,
-          changed: ctx.runChanges(),
-        });
-  if (scan?.tooMany === true) {
+  const cleared = signoffs
+    .filter(
+      one =>
+        one.kind === 'not-applicable' &&
+        one.subject.startsWith(CAPABILITY_SUBJECT) &&
+        (one.runId === null || one.runId === access.runId)
+    )
+    .map(one => one.subject.slice(CAPABILITY_SUBJECT.length));
+  const scan = backstop({
+    capabilities: [
+      ...library.library.capabilities,
+      ...packs.approved.flatMap(one => one.pack.capabilities),
+    ],
+    tagged: new Set([...manifest.capabilities, ...cleared]),
+    files: repositoryFiles(ctx.root),
+    sets: BACKSTOP_FILE_SETS.flatMap(
+      name => library.library.fileSets[name] ?? []
+    ),
+    changed: ctx.runChanges(),
+  });
+  if (scan.tooMany) {
     problems.push(
       'There are too many source files to look through for untagged capabilities. Judge it in a run, where only the run’s changes are read.'
     );
   }
-  for (const one of scan?.untagged ?? []) {
-    const cleared = signoffs.some(
-      signoff =>
-        signoff.kind === 'not-applicable' &&
-        signoff.subject === `capability:${one.capability}` &&
-        (signoff.runId === null || signoff.runId === access.runId)
-    );
-    if (cleared) continue;
+  if (scan.unread.length > 0) {
     problems.push(
-      `The code shows "${one.capability}" and ${spec.path} does not tag it (${one.seen.join('; ')}). Add "- ${one.capability}" under its Capabilities section, so the rules for it apply. If the code does not in fact have it, a person records so with \`lilcaddie standards not-applicable capability:${one.capability} --reason "<why>"\`.`
+      `These files are too large or could not be read, so nothing shows whether they hold a capability ${spec.path} does not tag: ${scan.unread.slice(0, MAX_UNREAD_NAMED).join(', ')}${scan.unread.length > MAX_UNREAD_NAMED ? ` and ${scan.unread.length - MAX_UNREAD_NAMED} more` : ''}. Split them, or have git ignore them if they are generated. If they hold none, a person records so for each capability not tagged with \`lilcaddie standards not-applicable capability:<tag> --reason "<why>"\`.`
+    );
+  }
+  for (const one of scan.untagged) {
+    problems.push(
+      `The code shows "${one.capability}" and ${spec.path} does not tag it (${one.seen.join('; ')}). Add "- ${one.capability}" under its Capabilities section, so the rules for it apply. If the code does not in fact have it, a person records so with \`lilcaddie standards not-applicable ${CAPABILITY_SUBJECT}${one.capability} --reason "<why>"\`.`
     );
   }
   const baseline = baselineOf(recorded);
@@ -461,13 +498,14 @@ export function fitted(
   record: StandardsRecord,
   more: Readonly<Record<string, unknown>>
 ): Readonly<Record<string, unknown>> | null {
+  const room = MAX_GATE_EVIDENCE_CHARS - BASIS_ROOM_CHARS;
   const whole = {standards: record, ...more};
-  if (canonicalJson(whole).length <= MAX_GATE_EVIDENCE_CHARS) return whole;
+  if (canonicalJson(whole).length <= room) return whole;
   const counted = Object.fromEntries(
     Object.entries(more).map(([key, value]) => [key, countsOf(value)])
   );
   const short = {standards: record, ...counted};
-  return canonicalJson(short).length <= MAX_GATE_EVIDENCE_CHARS ? short : null;
+  return canonicalJson(short).length <= room ? short : null;
 }
 
 /** A list as its length, and an object's lists as theirs; anything else as it is. */

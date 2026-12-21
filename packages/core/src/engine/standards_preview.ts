@@ -107,7 +107,18 @@ export async function previewStandards(
       }
     );
   }
-  const context = ofRun?.context ?? contextWithoutRun(ctx);
+  const runId = ofRun?.runId ?? null;
+  const file = obligationsFile(runId);
+  const judged = ofRun?.context ?? contextWithoutRun(ctx);
+  // The file may be an earlier judging's, of another specification: it is the answer only where this one wrote it.
+  const written = new Set<string>();
+  const context: GateContext = {
+    ...judged,
+    wrote: relative => {
+      written.add(relative);
+      judged.wrote(relative);
+    },
+  };
   const gate: GateOf<'standards'> = ofRun?.gate ?? {
     id: `standards:${input.stage}`,
     type: 'standards',
@@ -116,15 +127,12 @@ export async function previewStandards(
     requireSetup: true,
   };
   const outcome = await standardsGate(context, gate);
-  const runId = ofRun?.runId ?? null;
-  let obligations: string | null = null;
-  try {
-    obligations = fs.readFileSync(
-      path.join(ctx.root, obligationsFile(runId)),
-      'utf8'
-    );
-  } catch {
-    // Not resolved: the message says why.
-  }
-  return {pass: outcome.pass, message: outcome.message, runId, obligations};
+  return {
+    pass: outcome.pass,
+    message: outcome.message,
+    runId,
+    obligations: written.has(file)
+      ? fs.readFileSync(path.join(ctx.root, file), 'utf8')
+      : null,
+  };
 }

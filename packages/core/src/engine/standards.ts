@@ -34,6 +34,7 @@ import {
   readStandardsDocument,
 } from '../standards/project.js';
 import {
+  CAPABILITY_SUBJECT,
   standardsRecordSchema,
   type RecordedStandards,
   type Signoff,
@@ -245,9 +246,34 @@ function assertPerson(ctx: EngineContext, action: string): void {
   }
 }
 
-/** Every control id a sign-off may name: the library's and those of every pack in the project. */
-function knownControls(ctx: EngineContext): ReadonlySet<string> {
-  const ids = new Set(bundledLibrary().library.controls.map(one => one.id));
+/** The libraries a sign-off may name ids of: the one this build ships, and the one the run it is for is judged by. */
+function librariesFor(
+  ctx: EngineContext,
+  runId: RunId | null
+): readonly HashedLibrary[] {
+  const bundled = bundledLibrary();
+  if (runId === null) return [bundled];
+  const hashes = new Set(
+    recordedStandards(ctx, runId).map(one => one.record.library.hash)
+  );
+  return [
+    bundled,
+    ...[...hashes]
+      .filter(hash => hash !== bundled.hash)
+      .flatMap(hash => keptLibrary(ctx, hash) ?? []),
+  ];
+}
+
+/** Every control id a sign-off may name: the libraries' and those of every pack in the project. */
+function knownControls(
+  ctx: EngineContext,
+  runId: RunId | null
+): ReadonlySet<string> {
+  const ids = new Set(
+    librariesFor(ctx, runId).flatMap(one =>
+      one.library.controls.map(control => control.id)
+    )
+  );
   for (const document of readProjectPacks(ctx.root)) {
     if (document.ok)
       for (const control of document.value.controls) ids.add(control.id);
@@ -255,8 +281,15 @@ function knownControls(ctx: EngineContext): ReadonlySet<string> {
   return ids;
 }
 
-function knownCapabilities(ctx: EngineContext): ReadonlySet<string> {
-  const ids = new Set(bundledLibrary().library.capabilities.map(one => one.id));
+function knownCapabilities(
+  ctx: EngineContext,
+  runId: RunId | null
+): ReadonlySet<string> {
+  const ids = new Set(
+    librariesFor(ctx, runId).flatMap(one =>
+      one.library.capabilities.map(capability => capability.id)
+    )
+  );
   for (const document of readProjectPacks(ctx.root)) {
     if (document.ok)
       for (const capability of document.value.capabilities)
@@ -328,9 +361,9 @@ async function checkSubject(
       };
     }
     case 'not-applicable': {
-      if (input.subject.startsWith('capability:')) {
-        const capability = input.subject.slice('capability:'.length);
-        if (!knownCapabilities(ctx).has(capability)) {
+      if (input.subject.startsWith(CAPABILITY_SUBJECT)) {
+        const capability = input.subject.slice(CAPABILITY_SUBJECT.length);
+        if (!knownCapabilities(ctx, runId).has(capability)) {
           throw invalid(
             `"${capability}" is not a capability.`,
             '`lilcaddie standards list` lists them. Nothing was recorded.'
@@ -339,7 +372,7 @@ async function checkSubject(
         return {subject: input.subject, hash: null, runId, document: null};
       }
       return {
-        subject: checkedControl(ctx, input.subject),
+        subject: checkedControl(ctx, input.subject, runId),
         hash: null,
         runId,
         document: null,
@@ -353,7 +386,7 @@ async function checkSubject(
         );
       }
       return {
-        subject: checkedControl(ctx, input.subject),
+        subject: checkedControl(ctx, input.subject, runId),
         hash: null,
         runId,
         document: null,
@@ -374,9 +407,13 @@ async function checkSubject(
   }
 }
 
-function checkedControl(ctx: EngineContext, subject: string): string {
+function checkedControl(
+  ctx: EngineContext,
+  subject: string,
+  runId: RunId | null
+): string {
   const id = controlIdSchema.safeParse(subject);
-  if (!id.success || !knownControls(ctx).has(id.data)) {
+  if (!id.success || !knownControls(ctx, runId).has(id.data)) {
     throw invalid(
       `"${subject}" is not a control.`,
       '`lilcaddie standards list` lists them, with their ids. Nothing was recorded.'

@@ -21,13 +21,8 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 
-import type {Loop} from '../loop/definition.js';
-import {
-  GATE_BASES,
-  NOT_JUDGED,
-  builtInBasis,
-  type GateBasis,
-} from '../loop/gates.js';
+import {NOT_JUDGED, type Loop} from '../loop/definition.js';
+import {GATE_BASES, builtInBasis, type GateBasis} from '../loop/gates.js';
 import {parsePayload, type EventKind} from '../store/ledger.js';
 import {
   breakGlass,

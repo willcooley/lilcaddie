@@ -75,7 +75,7 @@
         "cases": [
           {
             "input": {
-              "password": "the-tide-came-in-slowly-over-the-flats-and-the-gulls-went-quiet"
+              "password": "the-tides-came-in-slowly-over-the-flats-and-the-gulls-went-quiet"
             },
             "expect": {
               "accepted": true

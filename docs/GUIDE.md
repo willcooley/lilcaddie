@@ -1768,7 +1768,8 @@ into lilcaddie states one of five words:
 
 A gate that could not judge (it threw, a custom gate is not registered or
 answered malformed, or any gate said it did not evaluate) states
-`not-judged`, whatever basis it stated. A custom gate is given
+`not-judged`, whatever basis it stated. So does a `standards` gate that
+passes because the project has not taken up rule packs. A custom gate is given
 no basis by lilcaddie: its own code states one, any word it likes, including
 one such as `files` that keeps its pass out of the residue below; one that
 states none is given as `files`.
@@ -1934,10 +1935,11 @@ both pass and say so.
 
 Three things keep it honest:
 
-- **A backstop.** The code the run changed is scanned for signs of each
+- **A backstop.** The code and templates the run changed are scanned for signs of each
   capability: a `bcrypt` import, a password field, an upload handler. One the
   spec never tagged fails the gate, so nothing gets past by not being
-  mentioned. A person clears a wrong one with
+  mentioned. A changed file over 2 MiB, or one that cannot be read, fails it
+  too, by name. A person clears a wrong one with
   `lilcaddie standards not-applicable capability:<tag> --reason "…"`.
 - **Nothing is dropped silently.** An obligation resolved earlier in a run
   cannot vanish later without `lilcaddie standards drop <control> --run <id>`.
@@ -1960,7 +1962,9 @@ and concept, with which example bindings define each concept, is in
 [`standards/library.md`](standards/library.md), generated from the library.
 
 Rules of the project's own, such as how refunds are rounded, go in a pack in
-`.lilcaddie/standards/packs/`, and count once a person approves it. Every
+`.lilcaddie/standards/packs/`, and count once a person approves it. Deleting
+an approved pack fails the gate until a person takes the approval back with
+`lilcaddie standards revoke <id>`. Every
 sign-off, and how to end one, is in the command reference. The design and its
 limits are in [`design/rule-packs.md`](design/rule-packs.md).
 
@@ -3216,27 +3220,27 @@ lilcaddie conformance
 
 runs eleven numbered checks and exits 2 if any fails:
 
-| Check | Claim                                                                        |
-| ----- | ---------------------------------------------------------------------------- |
-| `C01` | The ledger is intact                                                         |
-| `C02` | No run advanced or completed while an enforced gate was failing              |
-| `C03` | Every completed run was completed by a recorded decision                     |
-| `C04` | Approvals, rejections, break-glass and re-pins were not made by an agent     |
-| `C05` | Every record in a table has its ledger event, and the reverse                |
-| `C06` | Every rendered artifact is unedited and reproduces from its recorded data    |
-| `C07` | Every live run is still judged by the loop, policy and gates it started with |
-| `C08` | Every accepted change to an invariant file was made under a break-glass      |
-| `C09` | Every human-only action since an approver was enrolled is validly signed     |
-| `C10` | Every piece of work has the source its ledger event gave it                  |
-| `C11` | Every stored row holds what its ledger events state                          |
+| Check | Claim                                                                                         |
+| ----- | --------------------------------------------------------------------------------------------- |
+| `C01` | The ledger is intact                                                                          |
+| `C02` | No run advanced or completed while an enforced gate was failing                               |
+| `C03` | Every completed run was completed by a recorded decision                                      |
+| `C04` | Approvals, rejections, break-glass, re-pins and rule-pack sign-offs were not made by an agent |
+| `C05` | Every record in a table has its ledger event, and the reverse                                 |
+| `C06` | Every rendered artifact is unedited and reproduces from its recorded data                     |
+| `C07` | Every live run is still judged by the loop, policy and gates it started with                  |
+| `C08` | Every accepted change to an invariant file was made under a break-glass                       |
+| `C09` | Every human-only action since an approver was enrolled is validly signed                      |
+| `C10` | Every piece of work has the source its ledger event gave it                                   |
+| `C11` | Every stored row holds what its ledger events state                                           |
 
 `C04` reads who recorded each action. It catches an agent that got past the
 "human only" refusal; it does not authenticate the person.
 
 `C05` asks whether a row has its event; `C11` asks whether the row still
 says what the event said. It works out from the events alone what each row
-of six tables should hold (evidence, outputs, approvals, waivers, gate
-results and break-glasses) and names up to five rows that differ, each with
+of seven tables should hold (evidence, outputs, approvals, waivers, gate
+results, break-glasses and rule-pack sign-offs) and names up to five rows that differ, each with
 its table, its id and the columns that differ, and how many differ in all.
 A gate result's `attempt`, `message` and `evidence` are in no event, so
 they are reported as not comparable and an edit to one is not caught. `C11`
@@ -3373,24 +3377,24 @@ A coding agent runs as you, with a shell. The risk lilcaddie is built around
 is not a stranger on the network; it is the agent itself taking the shortest
 way to "done". Each measure is aimed at one such way, and each section it links to says what it does not do. They are made with best effort and none is a guarantee: nothing is perfect, and lilcaddie does not promise that an agent is prevented from doing anything, or that your code, keys or machine are secure.
 
-| The shortcut                                           | The measure aimed at it                                                                                                                                                                                                                           |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Saying the work is finished, or that a command passed  | [Gates](#gates) lilcaddie runs itself, and [evidence it saw itself](#evidence-lilcaddie-saw-itself)                                                                                                                                               |
-| Rewriting the tests, or files outside the task         | `protect`, `allow`, and [invariants](#invariants-rules-no-loop-can-relax), which only a person's break-glass lifts                                                                                                                                |
-| Editing the gate, the policy or the loop mid-run       | [Pinning](#a-run-is-held-to-the-rules-it-started-under): the run stops when what judges it changes                                                                                                                                                |
-| Changing what a gate's command does, mid-run           | [Meaning files](#meaning-files): a file such as `package.json` that a loop names is held like the gate itself                                                                                                                                     |
-| Sending a failed phase on to a later one               | A loop whose `onFail` would go to a later phase is [refused when it is read](#a-phase)                                                                                                                                                            |
-| Passing on its own word, and having it read as checked | [What a gate proves](#what-a-gate-proves): every result states its basis, and every pass on the agent's word or an exit code is listed before you approve                                                                                         |
-| Editing the tree while an observed command runs        | [Evidence lilcaddie saw itself](#evidence-lilcaddie-saw-itself): the tree is read before and after the command, and a change refuses the record                                                                                                   |
-| Writing itself an easier loop between runs             | [`lilcaddie trust`](#agreeing-to-what-a-repository-would-run): a changed definition runs nothing until you agree again                                                                                                                            |
-| Approving its own work                                 | Human-only commands, no agent tool for any of them, and [signed approvals](#signing-what-you-approve)                                                                                                                                             |
-| Calling a decision small and safe                      | [`decisionsRequireApproval`](#what-happens-when-gates-fail), for the whole policy or one phase                                                                                                                                                    |
-| Rewriting the history                                  | A hash-chained ledger, a head hash you keep, and [`conformance`](#checking-the-record), whose `C11` rebuilds six tables from the events and names each row that differs or is missing; a store that is not lilcaddie's own is refused when opened |
-| Leaving a key or a password in the history             | [Secrets are taken out](#secrets-and-the-record) before anything is written                                                                                                                                                                       |
-| Editing the record file in passing                     | [The record in the sandbox](#lilcaddies-tools-and-record-in-the-sandbox): a Docker volume rather than a file in the repository, served by an image the repository does not choose                                                                 |
-| Reading your keys, or changing what you run            | [The harness in the sandbox](#the-harness-in-the-sandbox-too): a copy of the repository, a home of its own, a read-only image at chosen versions, limits and an end                                                                               |
-| Sending your code or a key somewhere                   | `sandbox run --network allow`: a list of hosts and a proxy that is the one way out. **Not the default**; only Claude Code has been run through it                                                                                                 |
-| Running unattended on your machine                     | [`lilcaddie run`](#driving-a-run-with-nobody-there) drives only in the sandbox, on a copy, started only by a person, and approves nothing                                                                                                         |
+| The shortcut                                           | The measure aimed at it                                                                                                                                                                                                                             |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Saying the work is finished, or that a command passed  | [Gates](#gates) lilcaddie runs itself, and [evidence it saw itself](#evidence-lilcaddie-saw-itself)                                                                                                                                                 |
+| Rewriting the tests, or files outside the task         | `protect`, `allow`, and [invariants](#invariants-rules-no-loop-can-relax), which only a person's break-glass lifts                                                                                                                                  |
+| Editing the gate, the policy or the loop mid-run       | [Pinning](#a-run-is-held-to-the-rules-it-started-under): the run stops when what judges it changes                                                                                                                                                  |
+| Changing what a gate's command does, mid-run           | [Meaning files](#meaning-files): a file such as `package.json` that a loop names is held like the gate itself                                                                                                                                       |
+| Sending a failed phase on to a later one               | A loop whose `onFail` would go to a later phase is [refused when it is read](#a-phase)                                                                                                                                                              |
+| Passing on its own word, and having it read as checked | [What a gate proves](#what-a-gate-proves): every result states its basis, and every pass on the agent's word or an exit code is listed before you approve                                                                                           |
+| Editing the tree while an observed command runs        | [Evidence lilcaddie saw itself](#evidence-lilcaddie-saw-itself): the tree is read before and after the command, and a change refuses the record                                                                                                     |
+| Writing itself an easier loop between runs             | [`lilcaddie trust`](#agreeing-to-what-a-repository-would-run): a changed definition runs nothing until you agree again                                                                                                                              |
+| Approving its own work                                 | Human-only commands, no agent tool for any of them, and [signed approvals](#signing-what-you-approve)                                                                                                                                               |
+| Calling a decision small and safe                      | [`decisionsRequireApproval`](#what-happens-when-gates-fail), for the whole policy or one phase                                                                                                                                                      |
+| Rewriting the history                                  | A hash-chained ledger, a head hash you keep, and [`conformance`](#checking-the-record), whose `C11` rebuilds seven tables from the events and names each row that differs or is missing; a store that is not lilcaddie's own is refused when opened |
+| Leaving a key or a password in the history             | [Secrets are taken out](#secrets-and-the-record) before anything is written                                                                                                                                                                         |
+| Editing the record file in passing                     | [The record in the sandbox](#lilcaddies-tools-and-record-in-the-sandbox): a Docker volume rather than a file in the repository, served by an image the repository does not choose                                                                   |
+| Reading your keys, or changing what you run            | [The harness in the sandbox](#the-harness-in-the-sandbox-too): a copy of the repository, a home of its own, a read-only image at chosen versions, limits and an end                                                                                 |
+| Sending your code or a key somewhere                   | `sandbox run --network allow`: a list of hosts and a proxy that is the one way out. **Not the default**; only Claude Code has been run through it                                                                                                   |
+| Running unattended on your machine                     | [`lilcaddie run`](#driving-a-run-with-nobody-there) drives only in the sandbox, on a copy, started only by a person, and approves nothing                                                                                                           |
 
 Three more, which have no section of their own:
 

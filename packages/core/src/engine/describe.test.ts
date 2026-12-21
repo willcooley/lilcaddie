@@ -374,6 +374,38 @@ describe('describeStatus', () => {
     expect(text).toContain('memory_recall shows the whole note');
   });
 
+  it.each([5_000, 5_400, 5_700])(
+    'leaves out the notes that do not fit beside %i characters, says how many, and keeps what to do next',
+    taken => {
+      // Arrange
+      const engine = project();
+      runs(engine, 1);
+      for (let note = 0; note < MAX_SHOWN; note++) {
+        tick();
+        engine.writeMemory({content: `Lesson ${note}: ${'long '.repeat(390)}`});
+      }
+      const view = engine.status();
+      const bare = describeStatus(view).length;
+
+      // Act
+      const text = describeStatus(
+        view,
+        relevantMemories(engine, view),
+        [],
+        ['x'.repeat(taken - bare)]
+      );
+
+      // Assert
+      const shown = text.match(/Lesson \d: long/g)?.length ?? 0;
+      expect(shown).toBeLessThan(MAX_SHOWN);
+      expect(text).toContain(
+        `${MAX_SHOWN - shown} notes from earlier sessions did not fit here`
+      );
+      expect(text).toContain('call loop_advance');
+      expect(text).not.toContain('[truncated');
+    }
+  );
+
   it('shows every note whole where they fit', () => {
     // Arrange
     const engine = project();

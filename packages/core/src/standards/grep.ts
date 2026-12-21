@@ -9,7 +9,6 @@ import type {FileSet, GrepCheck} from './schema.js';
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 export const MAX_GREP_FILES = 50_000;
 const MAX_NAMED = 20;
-const MAX_LINE_CHARS = 10_000;
 
 /** The files a check may read: the repository, or a binding's samples held in memory. */
 export interface FileSource {
@@ -128,7 +127,7 @@ export function judgeGrep(
     }
     let hit = false;
     for (const [index, line] of content.split(/\r?\n/).entries()) {
-      if (pattern.test(line.slice(0, MAX_LINE_CHARS))) {
+      if (pattern.test(line)) {
         hit = true;
         if (found.length < MAX_NAMED)
           found.push(`${file}:${index + 1}: ${line.trim().slice(0, 160)}`);

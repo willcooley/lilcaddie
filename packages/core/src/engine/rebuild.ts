@@ -18,6 +18,7 @@ import {parsePayload, type EventKind} from '../store/ledger.js';
 import {
   EVIDENCE_METHODS,
   EVIDENCE_SOURCES,
+  SIGNOFF_KINDS,
   WAIVER_SCOPES,
   WAIVER_STATES,
   approvals,
@@ -26,12 +27,14 @@ import {
   evidence,
   gateResults,
   outputs,
+  standardSignoffs,
   waivers,
+  type SignoffState,
 } from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 
 /**
- * What the rows of six tables should hold, worked out from the ledger's
+ * What the rows of seven tables should hold, worked out from the ledger's
  * events alone, and where the stored rows differ. The store is only read.
  */
 
@@ -43,6 +46,7 @@ export const REBUILT_TABLES = [
   'waivers',
   'gate_results',
   'break_glass',
+  'standard_signoffs',
 ] as const;
 export type RebuiltTable = (typeof REBUILT_TABLES)[number];
 
@@ -250,6 +254,16 @@ const breakGlassSchema = z.object({
   expiresAt: z.string(),
 });
 
+const signoffSchema = z.object({
+  id: z.string(),
+  kind: z.enum(SIGNOFF_KINDS),
+  subject: z.string(),
+  hash: z.string().nullable(),
+  reason: z.string(),
+});
+
+const signoffRevokedSchema = z.object({id: z.string()});
+
 const SPECS: Readonly<Record<RebuiltTable, TableSpec>> = {
   evidence: tableSpec({
     table: evidence,
@@ -360,6 +374,34 @@ const SPECS: Readonly<Record<RebuiltTable, TableSpec>> = {
           createdAt: event.createdAt,
         },
       ];
+    },
+  }),
+  standard_signoffs: tableSpec({
+    table: standardSignoffs,
+    kind: 'standards.signed',
+    given: [],
+    unstated: [],
+    rebuild: event => [
+      {
+        ...stated(signoffSchema, event),
+        runId: event.runId,
+        by: event.actor,
+        state: 'in-force' satisfies SignoffState,
+        revokedBy: null,
+        revokedAt: null,
+        createdAt: event.createdAt,
+      },
+    ],
+    amendedBy: {
+      kinds: ['standards.revoked'],
+      amend: event => ({
+        id: stated(signoffRevokedSchema, event).id,
+        fields: {
+          state: 'revoked' satisfies SignoffState,
+          revokedBy: event.actor,
+          revokedAt: event.createdAt,
+        },
+      }),
     },
   }),
 };

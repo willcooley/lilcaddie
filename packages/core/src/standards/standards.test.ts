@@ -93,6 +93,26 @@ describe('the library lilcaddie ships', () => {
     expect(library.hash).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('sends passwords as long as their notes say', () => {
+    // Arrange
+    const cases = library.library.controls.flatMap(one =>
+      one.checks.flatMap(check => (check.type === 'cases' ? check.cases : []))
+    );
+
+    // Act
+    const noted = cases.flatMap(one => {
+      const length = /^(\d+) characters$/.exec(one.note ?? '')?.[1];
+      const password = one.input['password'];
+      return length === undefined || typeof password !== 'string'
+        ? []
+        : [{note: Number(length), sent: password.length}];
+    });
+
+    // Assert
+    expect(noted.map(one => one.note)).toContain(64);
+    expect(noted.map(one => one.sent)).toEqual(noted.map(one => one.note));
+  });
+
   it('refuses a citation the catalogue does not have, as after ASVS renumbers', () => {
     // Arrange
     const catalogue = library.library.catalogues['asvs-5.0.0'];
@@ -373,6 +393,24 @@ describe('grep checks', () => {
     expect(verdict.status).toBe('fail');
   });
 
+  it('fail an "absent" check where the pattern appears far along a long line', () => {
+    // Arrange
+    const long = memoryFiles([
+      {path: 'src/a.ts', content: `${'x'.repeat(12_000)} KEY`},
+    ]);
+
+    // Act
+    const verdict = judgeGrep(
+      {...grep, pattern: 'KEY', absent: true},
+      long,
+      {}
+    );
+
+    // Assert
+    expect(verdict.status).toBe('fail');
+    expect(verdict.detail).toContain('src/a.ts:1');
+  });
+
   it('fail when no file matches, rather than pass on nothing', () => {
     const verdict = judgeGrep(
       {...grep, paths: ['lib/**'], pattern: 'x'},
@@ -394,15 +432,13 @@ describe('the backstop', () => {
       },
       {path: 'src/login.test.ts', content: 'bcrypt.compare(password)\n'},
     ]);
-    const source = library.library.fileSets['source'];
-    if (source === undefined) throw new Error('no source file set');
 
     // Act
     const result = backstop({
       capabilities: library.library.capabilities,
       tagged: new Set(['serves-http']),
       files,
-      source,
+      sets: Object.values(library.library.fileSets),
       changed: null,
     });
 
@@ -423,13 +459,55 @@ describe('the backstop', () => {
       capabilities: library.library.capabilities,
       tagged: new Set(['handles-passwords']),
       files,
-      source: {paths: ['src/**'], exclude: []},
+      sets: [{paths: ['src/**'], exclude: []}],
       changed: ['src/login.ts'],
     });
     expect(result.untagged.map(one => one.capability)).not.toContain(
       'handles-passwords'
     );
     expect(result.scope).toBe('changes');
+  });
+
+  it('sees a sign far along a long line', () => {
+    // Arrange
+    const files = memoryFiles([
+      {
+        path: 'src/login.ts',
+        content: `${'x'.repeat(12_000)} bcrypt.compare(a)`,
+      },
+    ]);
+
+    // Act
+    const result = backstop({
+      capabilities: library.library.capabilities,
+      tagged: new Set(),
+      files,
+      sets: [{paths: ['src/**'], exclude: []}],
+      changed: null,
+    });
+
+    // Assert
+    expect(result.untagged.map(one => one.capability)).toEqual([
+      'handles-passwords',
+    ]);
+  });
+
+  it('names a file it could not read, and does not count it as looked through', () => {
+    // Arrange
+    const files = {list: () => ['src/huge.ts'], read: () => null};
+
+    // Act
+    const result = backstop({
+      capabilities: library.library.capabilities,
+      tagged: new Set(),
+      files,
+      sets: [{paths: ['src/**'], exclude: []}],
+      changed: ['src/huge.ts'],
+    });
+
+    // Assert
+    expect(result.unread).toEqual(['src/huge.ts']);
+    expect(result.scanned).toBe(0);
   });
 });
 
@@ -693,6 +771,86 @@ describe('HTTP checks against a running service', () => {
     expect(httponly.status).toBe('pass');
     expect(logout.status).toBe('fail');
     expect(logout.checks[0]?.detail).toContain('answered 200');
+  });
+
+  it('fail a logout that only clears the cookie and leaves the session working', async () => {
+    // Arrange
+    const baseUrl = await serve((request, response) => {
+      if (request.url === '/login') {
+        response.setHeader('set-cookie', '__Host-sid=abc; Path=/; Secure');
+      } else if (request.url === '/logout') {
+        response.setHeader('set-cookie', '__Host-sid=; Path=/; Max-Age=0');
+      } else if (request.headers.cookie !== '__Host-sid=abc') {
+        response.statusCode = 401;
+      }
+      response.end();
+    });
+
+    // Act
+    const logout = await judgeControl(
+      control('session.ended-on-logout'),
+      runtimeFor(baseUrl),
+      new Map()
+    );
+
+    // Assert
+    expect(logout.status).toBe('fail');
+    expect(logout.checks[0]?.detail).toContain('answered 200');
+  });
+
+  it('are not judged when logging in set no session cookie', async () => {
+    // Arrange
+    const baseUrl = await serve((request, response) => {
+      if (request.url === '/login') {
+        response.statusCode = 302;
+        response.setHeader('location', '/login');
+        response.setHeader('set-cookie', 'theme=dark; Path=/');
+      } else {
+        response.statusCode = 403;
+      }
+      response.end();
+    });
+    const refused: Control = {
+      ...control('session.ended-on-logout'),
+      checks: [
+        {
+          type: 'http',
+          session: 'session-start',
+          steps: [
+            {
+              endpoint: 'home',
+              repeat: 1,
+              passWhen: 'every',
+              expect: {status: [403]},
+            },
+          ],
+        },
+      ],
+    };
+
+    // Act
+    const verdict = await judgeControl(refused, runtimeFor(baseUrl), new Map());
+
+    // Assert
+    expect(verdict.status).toBe('unjudged');
+    expect(verdict.checks[0]?.detail).toContain('no cookie named __Host-sid');
+  });
+
+  it('go to the endpoint under the path of the base address', async () => {
+    // Arrange
+    const asked: Array<string | undefined> = [];
+    const baseUrl = await serve((request, response) => {
+      asked.push(request.url);
+      response.end();
+    });
+
+    // Act
+    for (const base of [`${baseUrl}/api`, `${baseUrl}/api/`, baseUrl]) {
+      await judgeControl(control('web.nosniff'), runtimeFor(base), new Map());
+    }
+
+    // Assert
+    expect(asked).toEqual(['/api/', '/api/', '/']);
   });
 
   it('fail when the service cannot be reached, rather than take it as met', async () => {

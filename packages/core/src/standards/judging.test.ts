@@ -3,14 +3,21 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
+import {canonicalJson} from '@lilcaddie/shared';
 import {writeFixture} from '@lilcaddie/testing';
 
+import {MAX_GATE_EVIDENCE_CHARS, NOT_JUDGED} from '../loop/definition.js';
 import {builtInBasis} from '../loop/gates.js';
-import {judgeCases, readAnswers} from './checks.js';
+import {
+  judgeCases,
+  judgeCommand,
+  quoteArgument,
+  readAnswers,
+} from './checks.js';
 import {fitted} from './gate.js';
 import {judgeGrep, memoryFiles} from './grep.js';
 import {bundledLibrary} from './library.js';
-import {readBindings} from './project.js';
+import {readBindings, readProjectPacks} from './project.js';
 import type {StandardsRecord} from './record.js';
 import {readTags} from './spec.js';
 
@@ -242,6 +249,22 @@ describe('the evidence a standards gate keeps', () => {
     });
   });
 
+  it('leaves room for the basis the gate runner adds', () => {
+    // Arrange
+    const spare = (length: number) => ({spec: 's'.repeat(length)});
+    const used = canonicalJson({standards: record(3), ...spare(0)}).length;
+
+    // Act
+    const longest = Array.from({length: 100}, (_, less) =>
+      fitted(record(3), spare(MAX_GATE_EVIDENCE_CHARS - used - less))
+    ).find(one => one !== null);
+
+    // Assert
+    expect(
+      canonicalJson({...longest, basis: NOT_JUDGED}).length
+    ).toBeLessThanOrEqual(MAX_GATE_EVIDENCE_CHARS);
+  });
+
   it('is refused when the record alone does not fit', () => {
     // Act
     const evidence = fitted(record(900), {});
@@ -266,5 +289,82 @@ describe('what a standards gate says its verdict rests on', () => {
 
     // Assert
     expect(bases).toEqual(['files', 'files', 'approval', 'exit-code']);
+  });
+});
+
+describe('the packs of a project', () => {
+  let root: string;
+  const PACKS = '.lilcaddie/standards/packs';
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-packs-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  it('are none when it has no folder for them', () => {
+    expect(readProjectPacks(root)).toEqual([]);
+  });
+
+  it('say so when there are more files than are read', () => {
+    // Arrange
+    for (let pack = 0; pack < 51; pack++)
+      writeFixture(root, `${PACKS}/pack-${pack}.json`, '{}');
+
+    // Act
+    const last = readProjectPacks(root).at(-1);
+
+    // Assert
+    expect(last).toMatchObject({ok: false, path: PACKS});
+    expect(last?.ok === false ? last.problem : '').toContain(
+      'holds 51 JSON files'
+    );
+  });
+
+  it('say so when the folder cannot be read', () => {
+    // Arrange
+    writeFixture(root, PACKS, 'a file where the folder should be');
+
+    // Act
+    const read = readProjectPacks(root);
+
+    // Assert
+    expect(read).toHaveLength(1);
+    expect(read[0]).toMatchObject({ok: false, path: PACKS});
+  });
+});
+
+describe('a path given to a shell command', () => {
+  it('is in single quotes on POSIX, so nothing in it is run', () => {
+    expect(quoteArgument("/tmp/it's $(touch x)", 'linux')).toBe(
+      `'/tmp/it'\\''s $(touch x)'`
+    );
+  });
+
+  it('is in double quotes on Windows', () => {
+    expect(quoteArgument('C:\\my app', 'win32')).toBe('"C:\\my app"');
+  });
+
+  it('reaches the command as it is when it holds a replacement pattern', async () => {
+    // Arrange
+    const ran: string[] = [];
+    const target = '/tmp/a$&b$$c';
+
+    // Act
+    await judgeCommand(
+      {type: 'command', run: 'check {{target}}', expectExit: 0},
+      {
+        exec: command => {
+          ran.push(command);
+          return Promise.resolve({code: 0, timedOut: false, output: ''});
+        },
+      },
+      target
+    );
+
+    // Assert
+    expect(ran).toEqual([`check ${quoteArgument(target)}`]);
   });
 });

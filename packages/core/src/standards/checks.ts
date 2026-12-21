@@ -157,7 +157,9 @@ export async function judgeCommand(
   runtime: Pick<CheckRuntime, 'exec' | 'signal'>,
   target: string
 ): Promise<CheckVerdict> {
-  const command = check.run.replaceAll('{{target}}', quoteArgument(target));
+  const command = check.run.replaceAll('{{target}}', () =>
+    quoteArgument(target)
+  );
   let result: ExecResult;
   try {
     result = await runtime.exec(command, {
@@ -191,9 +193,14 @@ export async function judgeCommand(
       };
 }
 
-/** A path as one argument of a shell command, on either kind of shell. */
-export function quoteArgument(value: string): string {
-  return `"${value.replace(/"/g, '\\"')}"`;
+/** A path as one argument of a shell command: in single quotes on POSIX, where a shell expands `$` inside double ones. */
+export function quoteArgument(
+  value: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  return platform === 'win32'
+    ? `"${value.replace(/"/g, '\\"')}"`
+    : `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 // ---- The adapter: cases sent to the project's own code ----
@@ -426,8 +433,20 @@ interface Answer {
 
 class CookieJar {
   private readonly cookies = new Map<string, string>();
+  private held = false;
+
+  /** Keeps the cookies as they are from here on, so that an answer that clears one does not end the session in its place. */
+  hold(): void {
+    this.held = true;
+  }
+
+  /** Whether it has a cookie of this name, or any at all when none is named. */
+  has(name: string | undefined): boolean {
+    return name === undefined ? this.cookies.size > 0 : this.cookies.has(name);
+  }
 
   take(setCookies: readonly string[]): void {
+    if (this.held) return;
     for (const line of setCookies) {
       const pair = line.split(';')[0] ?? '';
       const at = pair.indexOf('=');
@@ -448,6 +467,14 @@ class CookieJar {
   }
 }
 
+/** Where a request to an endpoint goes: its path after the base address's own, so a service under a path is reached there. */
+function addressOf(baseUrl: string, endpointPath: string): URL {
+  const url = new URL(endpointPath, baseUrl);
+  const under = new URL(baseUrl).pathname.replace(/\/$/, '');
+  url.pathname = `${under}${url.pathname}`;
+  return url;
+}
+
 async function send(
   runtime: CheckRuntime,
   endpoint: Endpoint,
@@ -459,7 +486,7 @@ async function send(
 ): Promise<Answer> {
   const service = runtime.binding?.service;
   if (service === undefined) throw new Error('no service');
-  const url = new URL(overrides.path ?? endpoint.path, service.baseUrl);
+  const url = addressOf(service.baseUrl, overrides.path ?? endpoint.path);
   const headers = new Headers(endpoint.headers);
   let body: string | undefined;
   if (endpoint.json !== undefined) {
@@ -630,6 +657,14 @@ async function judgeHttp(
           detail: `Logging in with ${check.session} answered ${answer.status}, so the check had no session to work with. Check the test account in the binding.`,
         };
       }
+      const cookie = binding.service.sessionCookie;
+      if (!jar.has(cookie)) {
+        return {
+          status: 'unjudged',
+          detail: `Logging in with ${check.session} answered ${answer.status} and set ${cookie === undefined ? 'no cookie' : `no cookie named ${cookie}`}, so the check had no session to work with. Check the test account and service.sessionCookie in the binding.`,
+        };
+      }
+      jar.hold();
     }
     for (const step of check.steps) {
       const verdict = await judgeStep(step, runtime, jar);

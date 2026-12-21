@@ -144,8 +144,8 @@ A run that completed says these things, each no wider than what was checked.
 - **The record can be checked afterwards.** `lilcaddie ledger verify` checks
   the chain of events, and `lilcaddie conformance` runs eleven checks over
   the store. The last, `C11`, works out from the events alone what each row
-  of six tables should hold (evidence, outputs, approvals, waivers, gate
-  results and break-glasses). It names each stored row that differs, with
+  of seven tables should hold (evidence, outputs, approvals, waivers, gate
+  results, break-glasses and rule-pack sign-offs). It names each stored row that differs, with
   the columns that differ, and each row the events state that is not stored,
   so a deleted row is named too (`packages/core/src/engine/rebuild.ts`,
   `conformance.ts`). Neither command runs by itself when a run advances or is
@@ -268,7 +268,7 @@ entry states; "open" means it is not caught.
   and its gates are not judged until the files can be read as they were or
   a person aborts the run.
 - **(closed)** A table row was compared with the ledger only by whether its
-  event existed. `C11` compares what the row holds, for six tables, and names
+  event existed. `C11` compares what the row holds, for seven tables, and names
   a row the events state that is not stored, so a deleted waiver row or
   gate-result row is caught.
 - **(closed)** The loop policy was tested by examples only. It is also

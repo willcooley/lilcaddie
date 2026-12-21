@@ -36,6 +36,7 @@ import type {StandardsAccess} from '../standards/record.js';
 import {commandRunner, execOnRunner} from './remote_exec.js';
 import {
   DEFAULT_GATE_TIMEOUT_MS,
+  NOT_JUDGED,
   checkOutput,
   isEnforced,
   normalizeCommand,
@@ -148,12 +149,6 @@ export const GATE_BASES = [
   'approval',
 ] as const;
 export type GateBasis = (typeof GATE_BASES)[number];
-
-/**
- * The basis of a result whose gate could not judge: it threw, was not registered, answered malformed or said it did
- * not evaluate.
- */
-export const NOT_JUDGED = 'not-judged';
 
 function withBasis(
   basis: GateBasis | typeof NOT_JUDGED,
@@ -1148,7 +1143,8 @@ async function runGate(
 ): Promise<GateOutcome> {
   const outcome = await judgeGate(ctx, gate, registry);
   // A gate that says it did not evaluate judged nothing, whatever basis it stated.
-  if (outcome.evaluated === false) return withBasis(NOT_JUDGED, outcome);
+  if (outcome.evaluated === false || outcome.evidence?.['basis'] === NOT_JUDGED)
+    return withBasis(NOT_JUDGED, outcome);
   const basis = builtInBasis(gate);
   return basis === null ? outcome : withBasis(basis, outcome);
 }

@@ -6,6 +6,7 @@ import {
   PROJECT_DIR,
   canonicalJson,
   errorChain,
+  errorCode,
   isInside,
   sha256,
   stripBom,
@@ -92,18 +93,40 @@ function readDocument<S extends z.ZodType>(
   };
 }
 
-function jsonFilesIn(root: string, folder: string): readonly string[] {
+/** Every JSON file of a folder, read; and, as one more that could not be, whatever keeps some of them from being read. */
+function documentsIn<T>(
+  root: string,
+  folder: string,
+  read: (file: string) => ReadDocument<T>
+): ReadonlyArray<ReadDocument<T>> {
+  let files: readonly string[];
   try {
-    return fs
+    files = fs
       .readdirSync(path.join(root, folder), {withFileTypes: true})
       .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
       .map(entry => `${folder}/${entry.name}`)
-      .sort()
-      .slice(0, MAX_FILES);
-  } catch {
+      .sort();
+  } catch (error) {
     // No such folder: the project has none of these.
-    return [];
+    if (errorCode(error) === 'ENOENT') return [];
+    return [
+      {
+        ok: false,
+        path: folder,
+        problem: `${folder} could not be read, so what it holds is not known: ${errorChain(error)}`,
+      },
+    ];
   }
+  const documents = files.slice(0, MAX_FILES).map(read);
+  if (files.length <= MAX_FILES) return documents;
+  return [
+    ...documents,
+    {
+      ok: false,
+      path: folder,
+      problem: `${folder} holds ${files.length} JSON files, and only the first ${MAX_FILES} by name are read. Put what they hold in fewer files.`,
+    },
+  ];
 }
 
 /** The project's profile: absent, read, or unreadable. */
@@ -162,7 +185,7 @@ function withAdapterFiles(
 export function readBindings(
   root: string
 ): ReadonlyArray<ReadDocument<Binding>> {
-  return jsonFilesIn(root, BINDINGS_DIR).map(file =>
+  return documentsIn(root, BINDINGS_DIR, file =>
     withAdapterFiles(root, readDocument(root, file, bindingSchema))
   );
 }
@@ -170,7 +193,7 @@ export function readBindings(
 export function readProjectPacks(
   root: string
 ): ReadonlyArray<ReadDocument<ProjectPack>> {
-  return jsonFilesIn(root, PACKS_DIR).map(file =>
+  return documentsIn(root, PACKS_DIR, file =>
     readDocument(root, file, projectPackSchema)
   );
 }
