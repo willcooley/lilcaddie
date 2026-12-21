@@ -68,9 +68,9 @@ A run that completed says these things, each no wider than what was checked.
     checks only that one of their allowed values was set, and a person
     decides on them.
   - The gates that check the written documents, `doc-complete`,
-    `citations-resolve`, `findings-answered`, `ids-traced` and
-    `criteria-verifiable`, state no basis. Each is shown as `files`, so its
-    pass is left out of the residue, although what the documents say,
+    `citations-resolve`, `findings-answered`, `ids-traced`,
+    `criteria-verifiable` and `criteria-verified`, state no basis. Each is
+    shown as `files`, so its pass is left out of the residue, although what the documents say,
     the visual review's findings among it, is the agent's word.
   - `mutation-score` states `reported`: the score is a number the agent set.
   - `accessibility-check` states `exit-code` when the loop gives it a
@@ -227,8 +227,8 @@ wrong without any check noticing.
   checked for form, not truth. Each such pass is listed in the residue.
 - **The agent's word in the written documents.** The gates that check them
   (`doc-complete`, `citations-resolve`, `findings-answered`, `ids-traced`,
-  `criteria-verifiable`) check their form, state no basis and are shown as
-  `files`, so a pass on them is not listed in the residue.
+  `criteria-verifiable`, `criteria-verified`) check their form, state no
+  basis and are shown as `files`, so a pass on them is not listed in the residue.
 
 ## Known holes
 
@@ -268,6 +268,15 @@ entry states; "open" means it is not caught.
   residue; a result that states none is given its built-in gate's basis
   while the run's loop file is unchanged; a gate that could not judge states
   `not-judged`.
+- **(closed)** A verification could say in its own table that a criterion
+  failed and still pass, because only `verify_verdict` was read. The gate
+  `criteria-verified` reads each criterion's row in the `feature`, `bug`,
+  `migration` and `tech-debt` flows: one that is missing, does not say it
+  passed, or names no evidence that is there holds the phase.
+- **(open)** Evidence named for a criterion is checked to be there, not to
+  show it. A row can point at a test file, a screenshot or a record that has
+  nothing to do with the criterion, or at a command that exited non-zero, and
+  `criteria-verified` passes.
 - **(closed)** A gate's evidence longer than 16,000 characters lost its
   `basis` when it was cut for storage. The cut copy keeps it
   (`storedEvidence` in `packages/core/src/engine/advance.ts`).

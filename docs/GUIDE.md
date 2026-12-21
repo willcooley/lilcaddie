@@ -1805,6 +1805,22 @@ the integration tests and, where there is an interface, screenshots. It writes
 `pass`; `fail` sends the work back to the build after the third failed
 attempt, so a criterion that does not hold never reaches the audit.
 
+The verdict is one word about the whole; the gate `criteria-verified` reads
+the rows behind it. Every criterion of the run (`AC-` in `spec.md` or
+`bug.md`, `B-` in `scope.md`) needs a row in the table under "Functional
+checks" with its id in the first cell, an answer that begins with "pass"
+under "Result" (in `migration` and `tech-debt`, "yes" under "Same?"), and
+something under "Evidence" that is there: an evidence record of this phase
+by its number (`#12`), a screenshot in the run's folder, or a test file by
+its path. A criterion with no row, a row that says "fail", and a row that
+names nothing that can be found each hold the phase, whatever
+`verify_verdict` says, and the refusal names each criterion. The gate checks
+that the evidence is there; it cannot check that it shows what the row
+claims, and a record of a command counts whatever its exit code.
+
+A project whose flows were installed before this gate has it once they are
+installed again (`lilcaddie update`).
+
 When a verdict holds a phase back, the refusal says what failing again will
 do, read from the phase's own `onFail`: go back to a named phase, stop for a
 person (the audit does this), or end the run.
@@ -1892,10 +1908,10 @@ output and its value; one that passes because a person has not yet approved
 states `not-judged`.
 
 The gates that check the written documents, `doc-complete`,
-`citations-resolve`, `findings-answered`, `ids-traced` and
-`criteria-verifiable`, state no basis. They are shown as `files`, and so
-are left out of the residue, though what the documents say is the agent's
-word.
+`citations-resolve`, `findings-answered`, `ids-traced`,
+`criteria-verifiable` and `criteria-verified`, state no basis. They are
+shown as `files`, and so are left out of the residue, though what the
+documents say is the agent's word.
 
 The flows' test and visual gates run the command themselves, and state a
 basis of their own:

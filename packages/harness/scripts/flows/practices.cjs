@@ -137,10 +137,22 @@ const VERIFY_MUST = [
   'When a criterion states a speed, a size or a limit, measure it with the input size it names: at least five runs, reporting the middle value, the lowest and the highest. Where it compares with how things were before, run the old code and the new code in turn on the same machine in the same sitting. One run is not a measurement.',
 ];
 
+// The table a verification answers its criteria in. The gate `criteria-verified`
+// reads these columns, and the templates and steps below name them.
+const CHECKS_SECTION = 'Functional checks';
+const EVIDENCE_COLUMN = 'Evidence';
+const RESULT_ANSWER = {
+  column: 'Result',
+  passes: ['pass', 'passes', 'passed'],
+};
+const PARITY_ANSWER = {column: 'Same?', passes: ['yes', 'same']};
+const CRITERION_EVIDENCE_STEP = `Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Where a command shows it, call §evidence_observe§ with kind §verification§, so that lilcaddie runs the command itself; where you saw it by hand, call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§. In the "${EVIDENCE_COLUMN}" column name what shows the row holds: that record (§#12§), a screenshot (§screenshots/<name>.png§) or a test file by its path. One record may serve several rows when it shows each of them.`;
+const criterionShownDone = (ids, doc, {column, passes}) =>
+  `Every §${ids}-<number>§ id in §${doc}.md§ has a row under "${CHECKS_SECTION}", with the id in its first cell, "${passes[0]}" under "${column}", and under "${EVIDENCE_COLUMN}" an evidence record of this phase, a screenshot or a test file that is there. A gate reads each row: one that says anything else holds this phase, whatever §verify_verdict§ says. Complete a row that left something out; a criterion that does not hold sends the work back.`;
+
 // The verify phase's verdict. Its gate passes only on `pass`, so a check that
 // failed reaches the phase that builds rather than the audit.
-const VERIFY_VERDICT_STEP =
-  'Call §output_set§ with key §verify_verdict§: §pass§ only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise §fail§.';
+const VERIFY_VERDICT_STEP = `Call §output_set§ with key §verify_verdict§: §pass§ only if every row under "${CHECKS_SECTION}" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise §fail§.`;
 const verifyVerdictDone = back =>
   `The §verify_verdict§ output is §pass§. With §fail§, this phase does not pass: after it fails three times, the run returns to the §${back}§ phase, which is the intended outcome.`;
 
@@ -185,4 +197,10 @@ module.exports = {
   BUILD_MUST,
   REVIEW_STEPS,
   VERIFY_MUST,
+  CHECKS_SECTION,
+  EVIDENCE_COLUMN,
+  RESULT_ANSWER,
+  PARITY_ANSWER,
+  CRITERION_EVIDENCE_STEP,
+  criterionShownDone,
 };

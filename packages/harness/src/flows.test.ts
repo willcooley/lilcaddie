@@ -158,6 +158,21 @@ const reviewText = (ids: readonly string[]): string =>
     sections(['Code quality', 'Findings', 'Verdict']),
   ].join('\n');
 
+/** A verification whose table shows each criterion, resting on evidence record `record` of the phase. */
+const verification = (
+  ids: readonly string[],
+  record: number,
+  result = 'pass'
+): string =>
+  [
+    '## Functional checks',
+    '| Criterion | What I did | What happened | Evidence | Result |',
+    '| --------- | ---------- | ------------- | -------- | ------ |',
+    ...ids.map(id => `| ${id} | Used it | It did | #${record} | ${result} |`),
+    '',
+    sections(['Visual checks', 'Integration tests']),
+  ].join('\n');
+
 async function refusal(run: Engine): Promise<string> {
   const advanced = await run.advance();
   if (advanced.outcome === 'concurrent' || advanced.outcome === 'not-active') {
@@ -364,6 +379,7 @@ describe('the flows lilcaddie ships', () => {
       'citations-resolve',
       'context-written',
       'criteria-verifiable',
+      'criteria-verified',
       'detector',
       'doc-complete',
       'findings-answered',
@@ -1006,13 +1022,12 @@ describe('the feature flow, run', () => {
     await advanceTo(run, 'security');
     await secure(run, F, 'verify');
 
-    doc(
-      F,
-      'verification',
-      sections(['Functional checks', 'Visual checks', 'Integration tests'])
-    );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
-    run.addEvidence({kind: 'verification', summary: 'walked both criteria'});
+    const seen = run.addEvidence({
+      kind: 'verification',
+      summary: 'walked both criteria',
+    });
+    doc(F, 'verification', verification(['AC-1', 'AC-2'], seen.id));
     run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
 
@@ -1589,12 +1604,8 @@ describe('the feature flow, run', () => {
     reviewed(run, 'approve');
     await advanceTo(run, 'security');
     await secure(run, F, 'verify');
-    doc(
-      F,
-      'verification',
-      sections(['Functional checks', 'Visual checks', 'Integration tests'])
-    );
-    run.addEvidence({kind: 'verification', summary: 'checked'});
+    const seen = run.addEvidence({kind: 'verification', summary: 'checked'});
+    doc(F, 'verification', verification(['AC-1', 'AC-2'], seen.id));
     run.setOutput('verify_verdict', 'pass');
 
     expect(await refusal(run)).toMatch(
@@ -1677,13 +1688,12 @@ describe('the feature flow’s reviewer', () => {
     reviewed(run, 'approve');
     await advanceTo(run, 'security');
     await secure(run, F, 'verify');
-    doc(
-      F,
-      'verification',
-      sections(['Functional checks', 'Visual checks', 'Integration tests'])
-    );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
-    run.addEvidence({kind: 'verification', summary: 'walked both criteria'});
+    const seen = run.addEvidence({
+      kind: 'verification',
+      summary: 'walked both criteria',
+    });
+    doc(F, 'verification', verification(['AC-1', 'AC-2'], seen.id));
     run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
     const audit = run.issueInstructions();
@@ -1705,13 +1715,12 @@ describe('the feature flow’s reviewer', () => {
     reviewed(run, 'approve');
     await advanceTo(run, 'security');
     await secure(run, F, 'verify');
-    doc(
-      F,
-      'verification',
-      sections(['Functional checks', 'Visual checks', 'Integration tests'])
-    );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
-    run.addEvidence({kind: 'verification', summary: 'walked both criteria'});
+    const seen = run.addEvidence({
+      kind: 'verification',
+      summary: 'walked both criteria',
+    });
+    doc(F, 'verification', verification(['AC-1', 'AC-2'], seen.id));
     run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
 
@@ -1826,13 +1835,12 @@ describe('the feature flow’s reviewer', () => {
     reviewed(run, 'approve');
     await advanceTo(run, 'security');
     await secure(run, F, 'verify');
-    doc(
-      F,
-      'verification',
-      sections(['Functional checks', 'Visual checks', 'Integration tests'])
-    );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
-    run.addEvidence({kind: 'verification', summary: 'walked both criteria'});
+    const seen = run.addEvidence({
+      kind: 'verification',
+      summary: 'walked both criteria',
+    });
+    doc(F, 'verification', verification(['AC-1', 'AC-2'], seen.id));
     run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
     doc(
@@ -2056,12 +2064,11 @@ describe('the bug flow, run', () => {
     run.setOutput('review_verdict', 'approve');
     await advanceTo(run, 'security');
     await secure(run, B, 'verify');
-    doc(
-      B,
-      'verification',
-      sections(['Functional checks', 'Visual checks', 'Integration tests'])
-    );
-    run.addEvidence({kind: 'verification', summary: 'followed the steps'});
+    const seen = run.addEvidence({
+      kind: 'verification',
+      summary: 'followed the steps',
+    });
+    doc(B, 'verification', verification(['AC-1', 'AC-2'], seen.id));
     run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
     doc(
@@ -2187,23 +2194,24 @@ describe('the migration flow, run', () => {
     await advanceTo(run, 'security');
     await secure(run, M, 'verify');
 
-    doc(
-      M,
-      'verification',
-      sections(
-        [
-          'Functional checks',
-          'Visual checks',
-          'Integration tests',
-          'Leftovers',
-        ],
-        'B-1 same. B-2 same.'
-      )
-    );
-    run.addEvidence({
+    const seen = run.addEvidence({
       kind: 'verification',
       summary: 'compared before and after',
     });
+    doc(
+      M,
+      'verification',
+      [
+        '## Functional checks',
+        '| Behaviour | What I did | Before | After | Evidence | Same? |',
+        '| --------- | ---------- | ------ | ----- | -------- | ----- |',
+        ...['B-1', 'B-2'].map(
+          id => `| ${id} | Used it | 3 rows | 3 rows | #${seen.id} | yes |`
+        ),
+        '',
+        sections(['Visual checks', 'Integration tests', 'Leftovers']),
+      ].join('\n')
+    );
     run.setOutput('verify_verdict', 'pass');
     await advanceTo(run, 'audit');
 
@@ -3964,6 +3972,39 @@ describe('a verdict routes the run as its words say', () => {
     }
   });
 
+  it('a criterion marked "fail" holds the verification, though the verdict says pass', async () => {
+    // Arrange
+    install('feature');
+    const run = engine();
+    await featureToReview(run);
+    reviewed(run, 'approve');
+    await advanceTo(run, 'security');
+    await secure(run, F, 'verify');
+    writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
+    const seen = run.addEvidence({kind: 'verification', summary: 'checked'});
+    const table = verification(['AC-1', 'AC-2'], seen.id);
+    doc(
+      F,
+      'verification',
+      table.replace(/(\| AC-2 .*)\| pass \|/, '$1| fail |')
+    );
+    run.setOutput('verify_verdict', 'pass');
+
+    // Act
+    const failed = await gateOf(run, 'custom:criteria-verified');
+    const held = run.status().phase?.id;
+    doc(F, 'verification', table);
+    const shown = await gateOf(run, 'custom:criteria-verified');
+
+    // Assert
+    expect(failed.pass).toBe(false);
+    expect(failed.message).toContain('AC-2 did not pass');
+    expect(failed.message).not.toContain('AC-1');
+    expect(held).toBe('verify');
+    expect(shown.pass).toBe(true);
+    expect(run.status().phase?.id).toBe('audit');
+  });
+
   it('a failed check in verification sends the work back to the build', async () => {
     install('feature');
     const run = engine();
@@ -3971,13 +4012,12 @@ describe('a verdict routes the run as its words say', () => {
     reviewed(run, 'approve');
     await advanceTo(run, 'security');
     await secure(run, F, 'verify');
-    doc(
-      F,
-      'verification',
-      sections(['Functional checks', 'Visual checks', 'Integration tests'])
-    );
     writeBytes(`docs/${F}/${SLUG}/screenshots/export.png`, png(320, 240));
-    run.addEvidence({kind: 'verification', summary: 'AC-2 failed'});
+    const seen = run.addEvidence({
+      kind: 'verification',
+      summary: 'AC-2 failed',
+    });
+    doc(F, 'verification', verification(['AC-1', 'AC-2'], seen.id));
 
     expect(await refusal(run)).toMatch(/"verify_verdict" output is not set/);
     run.setOutput('verify_verdict', 'fail');

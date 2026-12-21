@@ -705,7 +705,7 @@
       "id": "verify",
       "title": "Verification of parity",
       "skill": "lilcaddie-migration-verify",
-      "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`. Set `verify_verdict` to `pass` only if every check passed; `fail` sends the work back.",
+      "instructions": "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Record what you observe as evidence of kind `verification`, and write verification.md: a row for every criterion, naming the evidence that shows it. Set `verify_verdict` to `pass` only if every check passed; `fail` sends the work back.",
       "outputs": {
         "verify_verdict": {
           "enum": ["pass", "fail"],
@@ -753,22 +753,26 @@
         },
         {
           "type": "custom",
+          "name": "criteria-verified",
+          "options": {
+            "area": "migrations",
+            "from": "scope",
+            "ids": "B",
+            "section": "Functional checks",
+            "answer": "Same?",
+            "passes": ["yes", "same"],
+            "evidence": "Evidence",
+            "kinds": ["verification", "test-run"],
+            "max": 200
+          }
+        },
+        {
+          "type": "custom",
           "name": "output-equals",
           "options": {
             "key": "verify_verdict",
             "equals": "pass"
           }
-        },
-        {
-          "type": "custom",
-          "name": "ids-traced",
-          "options": {
-            "area": "migrations",
-            "from": "scope",
-            "ids": "B",
-            "in": ["verification"]
-          },
-          "id": "trace:B:scope>verification"
         }
       ],
       "onFail": {

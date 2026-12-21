@@ -1,0 +1,21 @@
+{
+  "gate": "criteria-verified",
+  "why": "Every criterion has a row that says it passed and names a test file that is there. One row answers two criteria, one says how it passed, and one mentions an earlier failure that is over.",
+  "seen": "The wording of the results is taken from docs/features/*/verification.md of this repository, read on 2026-12-21; the case itself is made up.",
+  "options": {
+    "area": "features",
+    "from": "spec",
+    "ids": "AC",
+    "section": "Functional checks",
+    "answer": "Result",
+    "passes": ["pass", "passes", "passed"],
+    "evidence": "Evidence",
+    "max": 200
+  },
+  "outputs": {"slug": "csv-export"},
+  "files": {
+    "src/export.test.ts": "it('exports', () => {});\n",
+    "docs/features/csv-export/spec.md": "## Acceptance criteria\n- **AC-1** Export the rows.\n- **AC-2** Quote a comma.\n- **AC-3** Refuse a stranger.\n",
+    "docs/features/csv-export/verification.md": "## Functional checks\n\n| Criterion | What I did | What happened | Evidence | Result |\n| --- | --- | --- | --- | :-: |\n| AC-1, AC-2 | Exported \"a, b\" | One quoted row | `src/export.test.ts:1`, \"exports\" | **pass** (tests) |\n| AC-3 | Asked signed out | 401; the first try failed on a typing mistake | src/export.test.ts | Pass, by its test only |\n\n## Integration tests\nExit 0.\n"
+  }
+}
