@@ -33,13 +33,13 @@ A run that completed says these things, each no wider than what was checked.
   writes one of five words under `basis` in its evidence
   (`packages/core/src/loop/gates.ts`):
 
-  | Basis       | The gates that state it                                                                        | What lilcaddie saw                                                                                                                |
-  | ----------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-  | `observed`  | `evidence` with `"observed": true`                                                             | A command it ran itself, its exit code, and the tree it ran on; with `"fresh": false`, a run of that command on some earlier tree |
-  | `exit-code` | `command`                                                                                      | Only how the command exited, not what the command checked                                                                         |
-  | `files`     | `file`, `grep`, `artifact`, `instructed`, `unchanged` (from `protect`), `scope` (from `allow`) | The content of files in the checkout                                                                                              |
-  | `approval`  | `approval`                                                                                     | A person's recorded approval                                                                                                      |
-  | `reported`  | `evidence` without `"observed": true`, `output`                                                | Nothing: a record or a value the agent wrote                                                                                      |
+  | Basis       | The gates that state it                                                                                                                 | What lilcaddie saw                                                                                                                |
+  | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+  | `observed`  | `evidence` with `"observed": true`                                                                                                      | A command it ran itself, its exit code, and the tree it ran on; with `"fresh": false`, a run of that command on some earlier tree |
+  | `exit-code` | `command`, `standards` at `enforce`                                                                                                     | Only how the command exited, not what the command checked                                                                         |
+  | `files`     | `file`, `grep`, `artifact`, `instructed`, `unchanged` (from `protect`), `scope` (from `allow`), `standards` at `resolve` and `bindings` | The content of files in the checkout                                                                                              |
+  | `approval`  | `approval`, `standards` at `approved`                                                                                                   | A person's recorded approval                                                                                                      |
+  | `reported`  | `evidence` without `"observed": true`, `output`                                                                                         | Nothing: a record or a value the agent wrote                                                                                      |
 
   A built-in gate that could not judge (it threw, or was not able to run)
   states `not-judged`, and so does a custom gate that is not registered or

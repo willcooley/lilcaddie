@@ -161,6 +161,7 @@ apps/mcp                     the MCP server (`lilcaddie-mcp`), built on the offi
 apps/cli                     the command line (`lilcaddie`); the human-only commands live here
 packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env, text, the theme
 packages/core                the engine: store, loops, gates, orchestrator, memory, artifacts
+packages/standards           the rule packs as data: controls, crosswalk to ASVS/NIST/CWE, packs, patterns, adapters
 packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode, Copilot CLI; sync, setup, flows
 packages/viewer              the live web viewer (`lilcaddie view`): server, JSON API, and a React app
 packages/testing             mechanical helpers shared by the test suites (private)
@@ -183,7 +184,8 @@ agents.toml                  the harnesses this repository is set up for
 .lilcaddie/                  this checkout's own loops, gates and record; ignored by git
 ```
 
-Imports point one way: `core` may import `shared`; never the reverse. Apps may
+Imports point one way: `core` may import `shared` and `standards`; never the
+reverse. Apps may
 import packages; packages never import apps. A package declares every tool its
 scripts run, with shared versions taken from the `catalog` in
 `pnpm-workspace.yaml`.

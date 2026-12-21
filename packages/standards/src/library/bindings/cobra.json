@@ -1,0 +1,296 @@
+{
+  "framework": "cobra",
+  "language": "go",
+  "detect": {
+    "file": "go.mod",
+    "pattern": "github\\.com/spf13/cobra"
+  },
+  "concepts": {
+    "cli-arg-parser": {
+      "means": "Commands, flags and positional arguments are declared on cobra.Command (with Args validators such as cobra.ExactArgs); no code indexes os.Args.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "os\\.Args\\[[1-9][0-9]*\\]",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "cmd/copy.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar copyCmd = &cobra.Command{\n\tUse:  \"copy SOURCE\",\n\tArgs: cobra.ExactArgs(1),\n\tRunE: func(cmd *cobra.Command, args []string) error {\n\t\treturn copyFrom(cmd.Context(), args[0])\n\t},\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "main.go",
+            "content": "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc main() {\n\tsource := os.Args[1]\n\tfmt.Println(\"copying from\", source)\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-help-version": {
+      "means": "The root cobra.Command sets Version, which makes cobra add --version; cobra adds --help and a help command on its own.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "^\\s*Version:\\s*\\S|\\.Version\\s*=\\s*\\S"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "cmd/root.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar version = \"dev\"\n\nvar rootCmd = &cobra.Command{\n\tUse:     \"copier\",\n\tShort:   \"Copy records between stores\",\n\tVersion: version,\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "cmd/root.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar rootCmd = &cobra.Command{\n\tUse:   \"copier\",\n\tShort: \"Copy records between stores\",\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-exit-status": {
+      "means": "main exits non-zero when Execute returns an error: os.Exit with a non-zero code, or cobra.CheckErr (which prints to standard error and exits 1).",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "os\\.Exit\\(\\s*[^0\\s)]|cobra\\.CheckErr\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "main.go",
+            "content": "package main\n\nimport (\n\t\"os\"\n\n\t\"example.com/copier/cmd\"\n)\n\nfunc main() {\n\tif err := cmd.Execute(); err != nil {\n\t\tos.Exit(1)\n\t}\n}\n"
+          },
+          {
+            "path": "cmd/root.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar rootCmd = &cobra.Command{Use: \"copier\"}\n\nfunc Execute() {\n\tcobra.CheckErr(rootCmd.Execute())\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "main.go",
+            "content": "package main\n\nimport \"example.com/copier/cmd\"\n\nfunc main() {\n\t_ = cmd.Execute()\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-diagnostics-to-stderr": {
+      "means": "Errors and warnings go to cmd.PrintErrln / cmd.ErrOrStderr() or os.Stderr, never fmt.Print*, which writes to standard output.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\bfmt\\.Print(f|ln)?\\(\\s*\"\\s*(error|warning|warn|fatal|failed)\\b",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "cmd/copy.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nfunc reportSkipped(cmd *cobra.Command, name string) {\n\tcmd.PrintErrln(\"warning: skipped\", name)\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "cmd/copy.go",
+            "content": "package cmd\n\nimport \"fmt\"\n\nfunc reportSkipped(name string) {\n\tfmt.Println(\"Warning: skipped\", name)\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-secret-not-in-flag": {
+      "means": "No pflag flag is named password, token, secret or api-key; a secret comes from a --*-file flag, standard input or a no-echo prompt.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "Flags\\(\\)\\.\\w+\\(.*\"(password|passwd|token|secret|api-key|apikey|api-token)\"",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "cmd/login.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar tokenFile string\n\nfunc init() {\n\tloginCmd.Flags().StringVar(&tokenFile, \"token-file\", \"\", \"file holding the API token\")\n}\n\nvar loginCmd = &cobra.Command{Use: \"login\"}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "cmd/login.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar token string\n\nfunc init() {\n\tloginCmd.Flags().StringVar(&token, \"token\", \"\", \"API token\")\n}\n\nvar loginCmd = &cobra.Command{Use: \"login\"}\n"
+          }
+        ]
+      }
+    },
+    "cli-json-output": {
+      "means": "A command declares a --json or --format flag that prints the result as structured data.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "Flags\\(\\)\\.\\w+\\(.*\"(json|format)\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "cmd/list.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar asJSON bool\n\nfunc init() {\n\tlistCmd.Flags().BoolVar(&asJSON, \"json\", false, \"print the result as JSON\")\n}\n\nvar listCmd = &cobra.Command{Use: \"list\"}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "cmd/list.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar long bool\n\nfunc init() {\n\tlistCmd.Flags().BoolVarP(&long, \"long\", \"l\", false, \"show every column\")\n}\n\nvar listCmd = &cobra.Command{Use: \"list\"}\n"
+          }
+        ]
+      }
+    },
+    "cli-no-color": {
+      "means": "Colour goes through github.com/fatih/color (which turns itself off for NO_COLOR, TERM=dumb and a non-terminal stdout), or the code reads NO_COLOR or offers --no-color.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "NO_COLOR|\"github\\.com/fatih/color\"|\"no-color\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/ui/ui.go",
+            "content": "package ui\n\nimport \"github.com/fatih/color\"\n\nvar Success = color.New(color.FgGreen).SprintFunc()\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/ui/ui.go",
+            "content": "package ui\n\nfunc Success(text string) string {\n\treturn \"\\x1b[32m\" + text + \"\\x1b[0m\"\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-terminal-check": {
+      "means": "The code asks golang.org/x/term IsTerminal or go-isatty (or checks os.ModeCharDevice) before prompting or styling.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\bterm\\.IsTerminal\\(|isatty\\.(IsTerminal|IsCygwinTerminal)\\(|os\\.ModeCharDevice"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/prompt/prompt.go",
+            "content": "package prompt\n\nimport (\n\t\"os\"\n\n\t\"golang.org/x/term\"\n)\n\nfunc CanPrompt() bool {\n\treturn term.IsTerminal(int(os.Stdin.Fd()))\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/prompt/prompt.go",
+            "content": "package prompt\n\nimport (\n\t\"bufio\"\n\t\"os\"\n)\n\nfunc Confirm() bool {\n\tline, _ := bufio.NewReader(os.Stdin).ReadString('\\n')\n\treturn line == \"y\\n\"\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-non-interactive-flag": {
+      "means": "A bool flag such as --yes, --no-input or --force skips every prompt.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "Flags\\(\\)\\.Bool\\w*\\(.*\"(yes|no-input|assume-yes|non-interactive|force)\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "cmd/delete.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar yes bool\n\nfunc init() {\n\tdeleteCmd.Flags().BoolVarP(&yes, \"yes\", \"y\", false, \"do not ask for confirmation\")\n}\n\nvar deleteCmd = &cobra.Command{Use: \"delete NAME\"}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "cmd/delete.go",
+            "content": "package cmd\n\nimport \"github.com/spf13/cobra\"\n\nvar deleteCmd = &cobra.Command{Use: \"delete NAME\"}\n"
+          }
+        ]
+      }
+    },
+    "cli-env-binding": {
+      "means": "Flags are bound through viper (AutomaticEnv or BindEnv, with BindPFlag), whose order puts a flag above the environment and the environment above the config file.",
+      "scaffold": "go get github.com/spf13/viper; in the root command call viper.SetEnvPrefix, viper.AutomaticEnv and viper.BindPFlags(cmd.Flags())",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\b\\w+\\.(AutomaticEnv|BindEnv)\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "cmd/root.go",
+            "content": "package cmd\n\nimport (\n\t\"github.com/spf13/cobra\"\n\t\"github.com/spf13/viper\"\n)\n\nvar rootCmd = &cobra.Command{Use: \"copier\"}\n\nfunc init() {\n\trootCmd.PersistentFlags().String(\"store\", \"\", \"store to connect to\")\n\t_ = viper.BindPFlag(\"store\", rootCmd.PersistentFlags().Lookup(\"store\"))\n\tviper.SetEnvPrefix(\"COPIER\")\n\tviper.AutomaticEnv()\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "cmd/root.go",
+            "content": "package cmd\n\nimport (\n\t\"os\"\n\n\t\"github.com/spf13/cobra\"\n)\n\nvar rootCmd = &cobra.Command{Use: \"copier\"}\n\nfunc store() string {\n\treturn os.Getenv(\"COPIER_STORE\")\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-xdg-config": {
+      "means": "The config file path starts from os.UserConfigDir() (XDG_CONFIG_HOME or ~/.config on Unix) or github.com/adrg/xdg.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "os\\.UserConfigDir\\(|\\bxdg\\.ConfigFile\\(|XDG_CONFIG_HOME"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/config/path.go",
+            "content": "package config\n\nimport (\n\t\"os\"\n\t\"path/filepath\"\n)\n\nfunc Path() (string, error) {\n\tdir, err := os.UserConfigDir()\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\treturn filepath.Join(dir, \"copier\", \"config.yaml\"), nil\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/config/path.go",
+            "content": "package config\n\nimport (\n\t\"os\"\n\t\"path/filepath\"\n)\n\nfunc Path() (string, error) {\n\thome, err := os.UserHomeDir()\n\tif err != nil {\n\t\treturn \"\", err\n\t}\n\treturn filepath.Join(home, \".copier.yaml\"), nil\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-interrupt-handler": {
+      "means": "main builds a context with signal.NotifyContext (or signal.Notify) on os.Interrupt and runs the command with ExecuteContext, so work stops and cleans up on Ctrl-C.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "signal\\.(Notify|NotifyContext)\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "main.go",
+            "content": "package main\n\nimport (\n\t\"context\"\n\t\"os\"\n\t\"os/signal\"\n\n\t\"example.com/copier/cmd\"\n)\n\nfunc main() {\n\tctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)\n\tdefer stop()\n\tif err := cmd.ExecuteContext(ctx); err != nil {\n\t\tos.Exit(1)\n\t}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "main.go",
+            "content": "package main\n\nimport (\n\t\"os\"\n\n\t\"example.com/copier/cmd\"\n)\n\nfunc main() {\n\tif err := cmd.Execute(); err != nil {\n\t\tos.Exit(1)\n\t}\n}\n"
+          }
+        ]
+      }
+    }
+  }
+}

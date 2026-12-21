@@ -1,0 +1,285 @@
+{
+  "framework": "clap",
+  "language": "rust",
+  "detect": {
+    "file": "Cargo.toml",
+    "pattern": "\\bclap\\s*=|dependencies\\.clap\\]"
+  },
+  "concepts": {
+    "cli-arg-parser": {
+      "means": "Arguments are fields of a #[derive(Parser)] struct read with Cli::parse(); no code collects or indexes std::env::args() itself.",
+      "scaffold": "cargo add clap --features derive, then #[derive(Parser)] on the arguments struct and Cli::parse() in main",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "env::args(_os)?\\(\\)\\s*\\.\\s*(nth|skip|collect|next)\\b",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.rs",
+            "content": "use clap::Parser;\n\n/// Copy records between two stores.\n#[derive(Parser, Debug)]\n#[command(version, about, long_about = None)]\nstruct Cli {\n    /// Source to read from\n    source: String,\n}\n\nfn main() -> anyhow::Result<()> {\n    let cli = Cli::parse();\n    run(&cli.source)?;\n    Ok(())\n}\n\nfn run(_source: &str) -> anyhow::Result<()> { Ok(()) }\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.rs",
+            "content": "use std::env;\n\nfn main() {\n    let args: Vec<String> = env::args().collect();\n    let source = &args[1];\n    println!(\"copying from {source}\");\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-help-version": {
+      "means": "#[command(version)] on the Parser struct adds --version (from the crate version); clap adds --help on its own.",
+      "scaffold": "add version to the #[command(...)] attribute of the top-level Parser struct",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "#\\[command\\(.*\\bversion\\b|\\.version\\(\\s*(env!|crate_version!|\")"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::Parser;\n\n#[derive(Parser)]\n#[command(name = \"copier\", version, about = \"Copy records\")]\npub struct Cli {\n    #[arg(long)]\n    pub dry_run: bool,\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::Parser;\n\n#[derive(Parser)]\n#[command(name = \"copier\", about = \"Copy records\")]\npub struct Cli {\n    #[arg(long)]\n    pub dry_run: bool,\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-exit-status": {
+      "means": "main returns Result or std::process::ExitCode (an Err exits non-zero), or the program calls std::process::exit with a code.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "fn\\s+main\\s*\\(\\s*\\)\\s*->|process::exit\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.rs",
+            "content": "use clap::Parser;\n\n/// Copy records between two stores.\n#[derive(Parser, Debug)]\n#[command(version, about, long_about = None)]\nstruct Cli {\n    /// Source to read from\n    source: String,\n}\n\nfn main() -> anyhow::Result<()> {\n    let cli = Cli::parse();\n    run(&cli.source)?;\n    Ok(())\n}\n\nfn run(_source: &str) -> anyhow::Result<()> { Ok(()) }\n"
+          },
+          {
+            "path": "src/main.rs",
+            "content": "use std::process::ExitCode;\n\nfn main() -> ExitCode {\n    match copier::run() {\n        Ok(()) => ExitCode::SUCCESS,\n        Err(error) => {\n            eprintln!(\"error: {error}\");\n            ExitCode::from(2)\n        }\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.rs",
+            "content": "fn main() {\n    if let Err(error) = copier::run() {\n        eprintln!(\"error: {error}\");\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-diagnostics-to-stderr": {
+      "means": "Error and warning lines are printed with eprintln!/eprint! (standard error), never println!/print!.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "(^|[^e\\w])print(ln)?!\\(\\s*\"\\s*(error|warning|warn|fatal|failed)\\b",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/report.rs",
+            "content": "pub fn report(result: Result<usize, String>) {\n    match result {\n        Ok(count) => println!(\"{count}\"),\n        Err(message) => eprintln!(\"error: {message}\"),\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/report.rs",
+            "content": "pub fn report(result: Result<usize, String>) {\n    match result {\n        Ok(count) => println!(\"{count}\"),\n        Err(message) => println!(\"Error: {message}\"),\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-json-output": {
+      "means": "The Parser struct has a --json bool or a --format field of a ValueEnum type.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\bjson\\s*:\\s*bool\\b|long\\s*=\\s*\"(json|format)\"|\\bformat\\s*:\\s*(Option<)?\\w*Format\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::{Parser, ValueEnum};\n\n#[derive(Clone, Copy, ValueEnum)]\npub enum OutputFormat { Text, Json }\n\n#[derive(Parser)]\n#[command(version)]\npub struct Cli {\n    /// How to print the result\n    #[arg(long, value_enum, default_value_t = OutputFormat::Text)]\n    pub format: OutputFormat,\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::Parser;\n\n#[derive(Parser)]\n#[command(version)]\npub struct Cli {\n    #[arg(long)]\n    pub verbose: bool,\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-no-color": {
+      "means": "Colour goes through anstream (which honours NO_COLOR and CLICOLOR), a clap::ColorChoice --color flag, or an explicit NO_COLOR check.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "NO_COLOR|\\bColorChoice\\b|\\banstream::|\\bno_color\\s*:\\s*bool\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::{ColorChoice, Parser};\n\n#[derive(Parser)]\n#[command(version)]\npub struct Cli {\n    /// When to use colour\n    #[arg(long, value_enum, default_value_t = ColorChoice::Auto)]\n    pub color: ColorChoice,\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/output.rs",
+            "content": "pub fn print_ok(message: &str) {\n    println!(\"\\x1b[32m{message}\\x1b[0m\");\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-terminal-check": {
+      "means": "The program asks std::io::IsTerminal::is_terminal() before prompting or styling.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\.is_terminal\\(\\)|\\bIsTerminal\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/prompt.rs",
+            "content": "use std::io::{self, IsTerminal};\n\npub fn can_prompt() -> bool {\n    io::stdin().is_terminal()\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/prompt.rs",
+            "content": "use std::io::{self, BufRead};\n\npub fn confirm() -> bool {\n    let mut line = String::new();\n    io::stdin().lock().read_line(&mut line).ok();\n    line.trim() == \"y\"\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-non-interactive-flag": {
+      "means": "The Parser struct has a bool flag such as yes, no_input or force that skips every prompt.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\b(yes|no_input|assume_yes|non_interactive|force)\\s*:\\s*bool\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::Parser;\n\n#[derive(Parser)]\n#[command(version)]\npub struct Cli {\n    /// Answer yes to every question\n    #[arg(short, long)]\n    pub yes: bool,\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::Parser;\n\n#[derive(Parser)]\n#[command(version)]\npub struct Cli {\n    #[arg(short, long)]\n    pub verbose: bool,\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-env-binding": {
+      "means": "Arguments declare env (#[arg(long, env = \"APP_X\")], cargo feature \"env\"), so clap reads the variable and a flag given on the command line wins.",
+      "scaffold": "enable the \"env\" feature of clap, then add env = \"APP_NAME\" to the #[arg(...)] attribute",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "#\\[arg\\(.*\\benv\\b|\\.env\\(\\s*\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::Parser;\n\n#[derive(Parser)]\n#[command(version)]\npub struct Cli {\n    /// Store to connect to\n    #[arg(long, env = \"COPIER_STORE\")]\n    pub store: String,\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::Parser;\n\n#[derive(Parser)]\n#[command(version)]\npub struct Cli {\n    #[arg(long)]\n    pub store: Option<String>,\n}\n\npub fn store(cli: &Cli) -> String {\n    cli.store.clone().unwrap_or_else(|| std::env::var(\"COPIER_STORE\").unwrap_or_default())\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-xdg-config": {
+      "means": "The config file path comes from dirs::config_dir(), directories::ProjectDirs or the xdg crate, which use XDG_CONFIG_HOME on Linux.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\bconfig_dir\\(\\)|ProjectDirs::from\\(|BaseDirectories::|XDG_CONFIG_HOME"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/config.rs",
+            "content": "use std::path::PathBuf;\n\npub fn config_path() -> Option<PathBuf> {\n    dirs::config_dir().map(|dir| dir.join(\"copier\").join(\"config.toml\"))\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/config.rs",
+            "content": "use std::path::PathBuf;\n\npub fn config_path() -> Option<PathBuf> {\n    std::env::var_os(\"HOME\").map(|home| PathBuf::from(home).join(\".copierrc\"))\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-interrupt-handler": {
+      "means": "Ctrl-C is handled with ctrlc::set_handler, tokio::signal::ctrl_c or signal-hook, to stop and clean up.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "ctrlc::set_handler\\(|signal::ctrl_c\\(|signal_hook::"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.rs",
+            "content": "use std::sync::atomic::{AtomicBool, Ordering};\nuse std::sync::Arc;\n\nfn main() -> anyhow::Result<()> {\n    let stop = Arc::new(AtomicBool::new(false));\n    let flag = stop.clone();\n    ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst))?;\n    copier::run_until(&stop)?;\n    Ok(())\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.rs",
+            "content": "fn main() -> anyhow::Result<()> {\n    let temp = copier::start_temp_file()?;\n    copier::copy_into(&temp)?;\n    copier::finish(temp)?;\n    Ok(())\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-secret-not-in-flag": {
+      "means": "The clap argument structs, kept in src/cli.rs, src/args.rs or src/cli/, have no field for a password, token, secret or API key; a path to a file holding one (token_file) is fine.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/cli.rs", "src/args.rs", "src/cli/**/*.rs"],
+        "pattern": "^\\s*(pub(\\([\\w:]+\\))?\\s+)?(password|passwd|pass|token|secret|api_key|apikey|access_key|private_key)\\s*:\\s*(Option<\\s*)?(String|SecretString|Secret<)",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.rs",
+            "content": "use std::path::PathBuf;\n\nuse clap::Parser;\n\n#[derive(Parser)]\n#[command(version)]\npub struct Cli {\n    /// File that holds the API token\n    #[arg(long)]\n    pub token_file: PathBuf,\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.rs",
+            "content": "use clap::Parser;\n\n#[derive(Parser)]\n#[command(version)]\npub struct Cli {\n    /// The API token\n    #[arg(long)]\n    pub token: String,\n}\n"
+          }
+        ]
+      }
+    }
+  }
+}

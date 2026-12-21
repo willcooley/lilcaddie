@@ -29,11 +29,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint src && lilcaddie-no-inline-config src",
     "test": "vitest run",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "standards:page": "node scripts/standards_page.mjs"
   },
   "dependencies": {
     "@a2a-js/sdk": "1.3.0",
     "@lilcaddie/shared": "workspace:*",
+    "@lilcaddie/standards": "workspace:*",
     "@tree-sitter-grammars/tree-sitter-zig": "1.1.2",
     "better-sqlite3": "catalog:",
     "drizzle-orm": "^0.45.4",

@@ -1,0 +1,7 @@
+{
+  "name": "bind",
+  "description": "Bind the rule packs to this project’s framework: survey it, draft a binding whose checks are proven on samples, and have a person approve it.",
+  "include": ["../shared"],
+  "variables": {},
+  "next": "Start it with: lilcaddie start bind --goal \"<the framework>\"  (or /lilcaddie-bind <the framework> in your harness)"
+}

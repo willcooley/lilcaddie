@@ -78,6 +78,7 @@ import {
   namedMoved,
   withoutWritten,
 } from './observe.js';
+import {standardsAccess} from './standards.js';
 import {
   endRun,
   enterPhase,
@@ -666,6 +667,7 @@ export function gateContext(
     memories: prefix => keyedMemories(db, prefix, run.id),
     instructions: () => issuedThisVisit(ctx, run, phase),
     earlierFindings: () => earlierFindings(db, run.id, phase.id),
+    standards: () => standardsAccess(ctx, run.id),
     wrote: file => {
       written?.add(toPosix(path.relative(root, path.resolve(root, file))));
     },

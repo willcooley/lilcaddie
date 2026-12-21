@@ -18,7 +18,11 @@ import {
   sha256,
 } from '@lilcaddie/shared';
 
+import {STANDARDS_STAGES} from '../standards/schema.js';
+
 export const DEFAULT_GATE_TIMEOUT_MS = 10 * 60_000;
+/** The most of a gate's evidence its result row keeps whole; longer evidence is cut, and is then no longer JSON. */
+export const MAX_GATE_EVIDENCE_CHARS = 16_000;
 export const MAX_GATE_TIMEOUT_MS = 60 * 60_000;
 export const MAX_LOOP_ITERATIONS = 1_000;
 export const MAX_PHASE_RETRIES = 20;
@@ -278,6 +282,16 @@ const gateSchema = z.discriminatedUnion('type', [
     options: z.record(z.string(), z.unknown()).default({}),
   }),
   z.strictObject({...gateBase, type: z.literal('instructed')}),
+  z.strictObject({
+    ...gateBase,
+    type: z.literal('standards'),
+    /** resolve: fix the obligations from the specification; enforce: run their checks; bindings and approved: try a binding on its samples. */
+    stage: z.enum(STANDARDS_STAGES),
+    /** The specification whose Capabilities section is read; it may use `{{outputs.<key>}}`. Needed by resolve and enforce. */
+    spec: z.string().trim().min(1).max(500).optional(),
+    /** When false, a project with no `.lilcaddie/standards/profile.json` has not taken up rule packs, and the gate passes saying so. */
+    requireSetup: z.boolean().default(true),
+  }),
 ]);
 
 /** A path a reviewer's instructions name; it may use `{{outputs.<key>}}`. */
@@ -513,6 +527,8 @@ function defaultGateId(gate: GateSpec): string {
       return `custom:${gate.name}`;
     case 'instructed':
       return 'instructed';
+    case 'standards':
+      return `standards:${gate.stage}`;
   }
 }
 

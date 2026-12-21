@@ -1,4 +1,4 @@
-import {oneLine, truncate} from '@lilcaddie/shared';
+import {assertNever, oneLine, truncate} from '@lilcaddie/shared';
 
 import {
   ALLOW_GATE_ID,
@@ -13,6 +13,7 @@ import {
   type Memory,
 } from '../memory/memory.js';
 import {isAppNote} from '../profile/app_context.js';
+import type {StandardsStage} from '../standards/schema.js';
 import type {Engine, RunStatusView} from './engine.js';
 import type {EarlierFindings} from './review_findings.js';
 import type {Instructions} from './instructions.js';
@@ -29,6 +30,24 @@ function gateIdNote(gate: Gate): string {
       ? gate.id !== plain
       : gate.id === PROTECT_GATE_ID || gate.id === ALLOW_GATE_ID;
   return named ? ` — reported as \`${gate.id}\`` : '';
+}
+
+function describeStandardsGate(
+  stage: StandardsStage,
+  spec: string | undefined
+): string {
+  switch (stage) {
+    case 'resolve':
+      return `standards: the rule packs the Capabilities section of ${spec ?? 'the specification'} pulls in are fixed as this run's obligations (standards_obligations shows them), and the code shows no capability it leaves untagged`;
+    case 'enforce':
+      return 'standards: every obligation fixed for this run passes its check, run by lilcaddie; none is dropped without a person’s sign-off';
+    case 'bindings':
+      return 'standards: each binding in .lilcaddie/standards/bindings is valid, and each concept’s check passes its good samples and fails its bad ones';
+    case 'approved':
+      return 'standards: a person approved the binding as it stands (`lilcaddie standards approve`), and all its checks, commands too, tell its samples apart';
+    default:
+      return assertNever(stage, 'standards stage');
+  }
 }
 
 export function describeGate(gate: Gate): string {
@@ -57,6 +76,8 @@ export function describeGate(gate: Gate): string {
       return `custom: ${gate.name}`;
     case 'instructed':
       return 'instructed: ask lilcaddie for the reviewer’s instructions (instructions_issue), give them unchanged to a session that has not seen the work, and have its document name their fingerprint';
+    case 'standards':
+      return describeStandardsGate(gate.stage, gate.spec);
   }
 }
 

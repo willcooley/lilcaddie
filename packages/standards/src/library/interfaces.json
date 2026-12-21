@@ -1,0 +1,46 @@
+{
+  "operations": [
+    {
+      "id": "password.check",
+      "input": "{password: string}",
+      "output": "{accepted: boolean}: whether the project's own rule for a new password accepts it"
+    },
+    {
+      "id": "password.change",
+      "input": "{actual: string, given: string, next: string}: an account whose password is `actual`; a change asked for with `given` as the current password and `next` as the new one",
+      "output": "{accepted: boolean}: whether the change was made"
+    },
+    {
+      "id": "upload.check",
+      "input": "{filename: string, size: number, contentBase64: string}: a file as a user would send it; `size` is the size it claims",
+      "output": "{accepted: boolean, storedAs?: string}: whether it is kept, and the path, relative to the upload folder, it would be kept at"
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "home",
+      "description": "A page or API answer anyone may fetch, to read the headers every response carries."
+    },
+    {
+      "id": "session-start",
+      "description": "The request that logs in a test account and sets the session cookie."
+    },
+    {
+      "id": "authenticated",
+      "description": "A request that needs a session and answers 200 with one."
+    },
+    {"id": "logout", "description": "The request that logs out."},
+    {
+      "id": "state-change",
+      "description": "A request that changes state for the logged-in account, written without any anti-forgery token or header."
+    },
+    {
+      "id": "login-fail",
+      "description": "A login with the test account's name and a wrong password."
+    },
+    {
+      "id": "bad-request",
+      "description": "A request the service cannot handle: a malformed body, a wrong type, an id that does not exist."
+    }
+  ]
+}
