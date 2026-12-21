@@ -199,8 +199,26 @@ export function quoteArgument(
   platform: NodeJS.Platform = process.platform
 ): string {
   return platform === 'win32'
-    ? `"${value.replace(/"/g, '\\"')}"`
+    ? quotedForWindows(value)
     : `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/** In double quotes as a Windows program reads them: backslashes count as escapes only where a quote follows, as the closing one does. */
+function quotedForWindows(value: string): string {
+  let quoted = '';
+  let backslashes = '';
+  for (const character of value) {
+    if (character === '\\') {
+      backslashes += character;
+      continue;
+    }
+    quoted +=
+      character === '"'
+        ? `${backslashes}${backslashes}\\"`
+        : `${backslashes}${character}`;
+    backslashes = '';
+  }
+  return `"${quoted}${backslashes}${backslashes}"`;
 }
 
 // ---- The adapter: cases sent to the project's own code ----
