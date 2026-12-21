@@ -926,9 +926,9 @@ skill(
 # <Feature name> — verification
 
 ## Functional checks
-| Criterion | What I did | What happened | Result |
-| --------- | ---------- | ------------- | ------ |
-| AC-1 | Requested /orders/export as a signed-in user | Received orders.csv with 3 rows | pass |
+| Criterion | What I did | What happened | ${P.EVIDENCE_COLUMN} | ${P.RESULT_ANSWER.column} |
+| --------- | ---------- | ------------- | -------- | ------ |
+| AC-1 | Requested /orders/export as a signed-in user | Received orders.csv with 3 rows | #12, §screenshots/export-button.png§ | pass |
 
 ## Visual checks
 - §screenshots/export-button.png§ — the Export button, enabled, in the orders toolbar.
@@ -940,13 +940,13 @@ The command run, its exit code, and the counts of passed and failed.
     steps: [
       'Start the feature for real: run the program, call the endpoint, or open the page.',
       'For EACH acceptance criterion, perform its trigger and observe the response yourself. Write one row per criterion.',
+      P.CRITERION_EVIDENCE_STEP,
       'Perform each failure case in the spec and observe the response.',
       "Run the project's integration test command. Read the output.",
       'If the §has_ui§ output is §true§: capture one screenshot for each state a user sees (normal, empty, error) into the §screenshots/§ folder, as §.png§ files.',
       'Open and LOOK AT each screenshot. Confirm it shows the feature, not a blank page, a spinner or an error.',
       P.VISUAL_REVIEW_STEP,
       'List each screenshot under "Visual checks" with what it shows. If §has_ui§ is §false§, write "No user interface."',
-      'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
       P.VERIFY_VERDICT_STEP,
       'Call §loop_advance§.',
     ],
@@ -958,6 +958,7 @@ The command run, its exit code, and the counts of passed and failed.
     ],
     mustNot: [
       'You MUST NOT write "pass" for anything you did not observe.',
+      'You MUST NOT name evidence that does not show the row it stands in. The gate checks that it is there; only you can see that it is the right one.',
       'You MUST NOT write "it should work" or any other prediction in place of an observation.',
       'You MUST NOT change any code or test in this phase. A failure is fixed in the §implement§ phase.',
       'You MUST NOT save a screenshot you have not looked at.',
@@ -971,6 +972,7 @@ The command run, its exit code, and the counts of passed and failed.
     done: [
       `§${F}/verification.md§ exists.`,
       'It has the sections "Functional checks", "Visual checks", "Integration tests", and none is empty.',
+      P.criterionShownDone('AC', 'spec', P.RESULT_ANSWER),
       "The project's integration test command exits with code 0, without timing out.",
       `If §has_ui§ is §true§: at least one real screenshot exists in §${F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.`,
       'At least one evidence record of kind §verification§ was added in this phase.',

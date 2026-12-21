@@ -17,6 +17,19 @@ describe('markdownBlocks', () => {
     ]);
   });
 
+  it('takes the closing number signs off a heading, and keeps those inside it', () => {
+    expect(markdownBlocks('## Issue #12 fixed  ##  \n# ##')).toEqual([
+      {kind: 'heading', level: 2, text: 'Issue #12 fixed'},
+      {kind: 'heading', level: 1, text: ''},
+    ]);
+  });
+
+  it('reads a heading with a long gap in it at once', () => {
+    const began = performance.now();
+    markdownBlocks(`# a${' '.repeat(3_000)}b`);
+    expect(performance.now() - began).toBeLessThan(2_000);
+  });
+
   it('keeps a fenced block as written, Markdown inside it included', () => {
     expect(
       markdownBlocks(

@@ -106,7 +106,11 @@ src/
   banner.ts     the name in block letters, shown to a person at a terminal by help and install
   secret.ts     reads a passphrase at a terminal, with nothing echoed
   self.ts       how to start this program and the MCP server, for install and setup
+    guide.ts      searches the guide, for `lilcaddie ask`
+  json.ts       what `--json` prints
+  suggest.ts    the nearest name to one that was mistyped
   index.ts      the package's exports
+
   commands/     one file per group of commands
   testing/      test support (not built)
 ```
@@ -121,15 +125,16 @@ file, `dist/lilcaddie.js`. That file is what `lilcaddie` runs: it starts in abou
 a quarter of the time, which matters because a harness starts it for every
 hook.
 
-| File                    | Is                                                                                                                                     |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `dist/bin.js`           | The unbundled program; imports the other packages                                                                                      |
-| `dist/lilcaddie.js`     | The same program in one file                                                                                                           |
-| `dist/lilcaddie-mcp.js` | The MCP server in one file, from `apps/mcp/dist/bin.js`. Only the sandbox image runs it; the root `turbo.json` builds the server first |
-| `dist/drizzle/`         | The store's migrations, copied beside the bundle                                                                                       |
-| `dist/grammars/`        | The code map's tree-sitter grammars, likewise                                                                                          |
-| `dist/viewer/`          | The viewer's page, copied from `packages/viewer/web`                                                                                   |
-| `dist/flows/`           | The built-in flows, copied from `packages/harness/flows`                                                                               |
+| File                    | Is                                                                                                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dist/bin.js`           | The unbundled program; imports the other packages                                                                                                                                                     |
+| `dist/lilcaddie.js`     | The same program in one file                                                                                                                                                                          |
+| `dist/lilcaddie-mcp.js` | The MCP server in one file, from `apps/mcp/dist/bin.js`. It is installed as `lilcaddie-mcp`, which a harness starts, and the sandbox image runs it too; the root `turbo.json` builds the server first |
+| `dist/drizzle/`         | The store's migrations, copied beside the bundle                                                                                                                                                      |
+| `dist/grammars/`        | The code map's tree-sitter grammars, likewise                                                                                                                                                         |
+| `dist/viewer/`          | The viewer's page, copied from `packages/viewer/web`                                                                                                                                                  |
+| `dist/flows/`           | The built-in flows, copied from `packages/harness/flows`                                                                                                                                              |
+| `dist/guide.md`         | The guide, copied from `docs/GUIDE.md`, which `lilcaddie ask` searches                                                                                                                                |
 
 `pnpm dev` keeps both up to date: `tsc --watch` recompiles `dist/`, and
 `scripts/bundle.mjs --watch` rewrites the bundle whenever a compiled file

@@ -31,6 +31,6 @@ ported to `packages/core/src/project`; only its driver and sandbox defaults
 are still of interest.
 
 Never designed, even as a draft: `sync` itself, the autonomous driver's loop,
-and the Docker sandbox image and runner. `sync` and the sandbox have since
+and the Docker sandbox image and runner. All three have since
 been built without these files (`packages/harness/src/sync.ts`,
-`packages/harness/src/sandbox.ts`); the autonomous driver has not.
+`packages/harness/src/sandbox.ts`, `packages/harness/src/driver.ts`).

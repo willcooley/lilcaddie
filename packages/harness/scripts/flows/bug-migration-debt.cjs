@@ -834,21 +834,22 @@ Depends on: U-1
           steps: [
             'Follow the "Steps to reproduce" in the report, exactly, against the fixed code.',
             'Confirm the symptom is gone. For EACH §AC-§ id, observe the expected behaviour yourself and write one row.',
+            P.CRITERION_EVIDENCE_STEP,
             'Try the neighbouring cases: the same action with other inputs, and each place listed under "Where else" in §root-cause.md§.',
             "Run the project's integration test command. Read the output.",
             'If the §has_ui§ output is §true§: capture a screenshot of the corrected behaviour into the §screenshots/§ folder, as a §.png§ file, and LOOK AT it.',
             P.VISUAL_REVIEW_STEP,
             'List each screenshot under "Visual checks". If §has_ui§ is §false§, write "No user interface."',
-            'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
             P.VERIFY_VERDICT_STEP,
             'Call §loop_advance§.',
           ],
         },
-        loop: verifyLoop(g, 'fix', [
-          'Functional checks',
-          'Visual checks',
-          'Integration tests',
-        ]),
+        loop: verifyLoop(
+          g,
+          'fix',
+          {from: 'bug', ids: 'AC', answer: P.RESULT_ANSWER},
+          ['Functional checks', 'Visual checks', 'Integration tests']
+        ),
       },
       {
         id: 'audit',
@@ -1437,9 +1438,9 @@ pass or revise, and the reason in one sentence.
 # ${cfg.Name} — verification
 
 ## Functional checks
-| Behaviour | What I did | Before | After | Same? |
-| --------- | ---------- | ------ | ----- | ----- |
-| B-1 | Requested /orders/export as a signed-in user | orders.csv, 3 rows | orders.csv, 3 rows | yes |
+| Behaviour | What I did | Before | After | ${P.EVIDENCE_COLUMN} | ${P.PARITY_ANSWER.column} |
+| --------- | ---------- | ------ | ----- | -------- | ----- |
+| B-1 | Requested /orders/export as a signed-in user | orders.csv, 3 rows | orders.csv, 3 rows | #12 | yes |
 
 ## Visual checks
 - §screenshots/orders-after.png§ — the orders page, unchanged.
@@ -1453,18 +1454,18 @@ ${cfg.completeExample}
           steps: [
             'Run the program for real.',
             'For EACH §B-§ id, perform its trigger and observe the response yourself. Compare it with what the scope says the code did before. Write one row.',
+            P.CRITERION_EVIDENCE_STEP,
             "Run the project's integration test command. Read the output.",
             'If the §has_ui§ output is §true§: capture a screenshot of each affected screen into the §screenshots/§ folder, as §.png§ files, and LOOK AT each. If §false§, write "No user interface."',
             P.VISUAL_REVIEW_STEP,
             ...cfg.completeSteps,
-            'Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§.',
             P.VERIFY_VERDICT_STEP,
             'Call §loop_advance§.',
           ],
           done: [
             '§{F}/verification.md§ exists.',
             `It has the sections "Functional checks", "Visual checks", "Integration tests", "${cfg.completeHeading}", and none is empty.`,
-            'Every §B-<number>§ id in §scope.md§ appears in §verification.md§.',
+            P.criterionShownDone('B', 'scope', P.PARITY_ANSWER),
             "The project's integration test command exits with code 0, without timing out.",
             'If §has_ui§ is §true§: at least one real screenshot exists in §{F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.',
             'At least one evidence record of kind §verification§ was added in this phase.',
@@ -1474,13 +1475,13 @@ ${cfg.completeExample}
         loop: verifyLoop(
           g,
           cfg.changeId,
+          {from: 'scope', ids: 'B', answer: P.PARITY_ANSWER},
           [
             'Functional checks',
             'Visual checks',
             'Integration tests',
             cfg.completeHeading,
-          ],
-          [g.trace('scope', 'B', ['verification'])]
+          ]
         ),
       },
       {

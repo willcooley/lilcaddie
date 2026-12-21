@@ -15,10 +15,11 @@ allowLongTests();
 const GATES = fileURLToPath(new URL('../flows/shared/gates/', import.meta.url));
 const FOLDER = 'docs/features/csv-export';
 
-/** The sixteen shipped gate scripts that ask `notApplicableOutcome` whether they apply. */
+/** The seventeen shipped gate scripts that ask `notApplicableOutcome` whether they apply. */
 const SKIPPABLE_GATES = [
   'citations-resolve',
   'criteria-verifiable',
+  'criteria-verified',
   'detector',
   'doc-complete',
   'findings-answered',

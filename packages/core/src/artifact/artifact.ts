@@ -10,6 +10,7 @@ import {
   lf,
   sha256,
   toPosix,
+  withoutTrailing,
 } from '@lilcaddie/shared';
 
 import {compileTemplate, type CompiledTemplate} from './template.js';
@@ -111,7 +112,7 @@ export function renderArtifact(
       }
     );
   }
-  const content = `${lf(template.renderBody(data)).replace(/\n+$/, '')}\n`;
+  const content = `${withoutTrailing(lf(template.renderBody(data)), /\n/)}\n`;
   return {
     path: relative,
     absolute,

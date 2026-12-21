@@ -40,7 +40,7 @@ The loop is data, and lilcaddie enforces it:
 > **Early.** It is on npm as `lilcaddie`. The engine, the MCP
 > server, the CLI and the hook adapters are built and tested, and a model has
 > driven a loop through the MCP tools in Claude Code. Every hook has run in
-> Claude Code, in two short sessions; the other three harnesses are untested. See
+> Claude Code, in two short sessions; the other four harnesses are untested. See
 > [Status](#status).
 
 ## What it is for
@@ -524,7 +524,7 @@ pass a fresh one.
 Both keep one agent on one task by repeating one prompt. lilcaddie leaves that
 agent in its harness and extends the harness: memory of what earlier sessions
 recorded, context for the session that is starting, and loop-engineering that
-judges the work. It applies the same way whichever of the four harnesses is
+judges the work. It applies the same way whichever of the five harnesses is
 doing the work.
 
 |                          | Ralph loop                                                                    | lilcaddie                                                                                                                                                                                       |
@@ -869,7 +869,8 @@ where a flow's files differ from this version's, it says so and names the
 command that takes the new version deliberately. It does not turn hooks on
 where `setup --no-hooks` left them out. It also adds the `onboard` flow to a
 project set up before that flow existed, and brings the commands
-`agents.toml` declares up to date.
+`agents.toml` declares up to date. A flow installed without a scanner is taken as
+current and stays without it; `update` says which.
 
 A repository's record is brought up to date by itself, the first time a
 new lilcaddie opens it. The version that lets a piece of work name where
@@ -884,8 +885,9 @@ changed, every command in that repository stops with
 `E_INVALID_DEFINITION`, naming the phase and the phase it would go to.
 Change that `goto` to the phase itself or an earlier one, or use
 `"then": "escalate"`. A run already working under the loop is then held to
-a changed definition, and stops with `E_DRIFT` until you accept the change
-with `lilcaddie repin`; it does not need to be aborted.
+a changed definition, and stops with `E_DRIFT`. `lilcaddie repin` does not
+accept a changed loop file: end the run with `lilcaddie abort` and start
+another. Finish or end such runs before you change the file.
 
 `setup` is safe to run again: it never replaces a project, a file it did not
 write, or a setting that is already right. It works the same on Windows,
@@ -1018,8 +1020,10 @@ phase is finished.
 ```
 
 Three thin interfaces sit over one engine, and a viewer
-(`lilcaddie view`) reads it; its four buttons call the same engine
-operations the commands of the same names call. None of them holds state: each command, tool
+(`lilcaddie view`) reads it; its buttons that approve, reject, end a run and
+agree to definitions call the same engine operations the commands of the same
+names call. It can also stop sandbox containers and clear what the sandbox
+left in Docker. None of them holds state: each command, tool
 call, hook or page request opens the project, does one thing and closes it.
 
 ### The words
@@ -1169,7 +1173,7 @@ itself.
 Start one from the terminal by name, `lilcaddie start bug --goal "<what is wrong>"`, or
 from your harness after `lilcaddie sync`: `/lilcaddie-feature <idea>` (and
 `/lilcaddie-feature-clarify`, to ask more questions about a specification already written), `/lilcaddie-bug`, `/lilcaddie-incident`, `/lilcaddie-migrate`,
-`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-testing`, `/lilcaddie-pr-sync`, `/lilcaddie-agent-instructions`, `/lilcaddie-quick`, `/lilcaddie-task`. `/lilcaddie-next`,
+`/lilcaddie-tech-debt`, `/lilcaddie-product-idea`, `/lilcaddie-security`, `/lilcaddie-onboard`, `/lilcaddie-teach`, `/lilcaddie-tune`, `/lilcaddie-perf`, `/lilcaddie-spike`, `/lilcaddie-testing`, `/lilcaddie-pr-sync`, `/lilcaddie-agent-instructions`, `/lilcaddie-quick`, `/lilcaddie-task`, `/lilcaddie-bind`. `/lilcaddie-next`,
 `/lilcaddie-status` and `/lilcaddie-audit` work with any of them, `/lilcaddie-visual`
 reviews a screen from screenshots with or without a run, and `/lilcaddie-create`
 helps you write a loop of your own. `/lilcaddie-view` opens the dashboard in your
@@ -1218,10 +1222,12 @@ that checks those documents and the code, not the agent's word:
   anything moves, tests pin today's behaviour and must pass, and a mutation
   score of at least 80% proves they would notice the code going wrong. After
   the change the score may not drop.
-- **Security is a phase of every flow.** Each code flow reviews its change
-  against all ten OWASP Top 10:2025 categories and runs Semgrep, Trivy and
-  Gitleaks, which must come back clean. `product-idea` lists the data, the
-  privacy duties and the abuse cases before a brief is written.
+- **Security is checked where code changes.** `feature`, `bug`, `migration`
+  and `tech-debt` have a security phase, which reviews the change against all
+  ten OWASP Top 10:2025 categories and runs Semgrep, Trivy and Gitleaks, which
+  must come back clean. `quick` and `task` run the same three scanners in their
+  `check` phase. `product-idea` lists the data, the privacy duties and the
+  abuse cases before a brief is written.
 - **A human decides the end.** Every flow finishes with an approval only a
   person can give.
 
@@ -1250,7 +1256,9 @@ A project set up before `init` installed it does not have it:
 | `ship`  | The agent shows what was done against each criterion                    | A person's approval                                         |
 
 It drops the documents, not the checks: the tests, the three scanners, your
-invariants and the final approval are all still there.
+invariants and the final approval are all still there. `check` also runs the
+`slop-score` gate in observe mode: it reports on the lines the change added,
+and blocks nothing.
 
 **The agent does not decide the work is small.** An agent that wanted less
 process would say "low risk". So a person chooses this flow, and a gate
@@ -1687,6 +1695,8 @@ What to know:
   commands the gates run are options in `.lilcaddie/loops/pr-sync.json`
   (`view`, `threads`, `checks`), so another code host's tool can stand in
   if it prints the same fields.
+- **`slop-score` watches the fixes in observe mode**, as in `quick`: it
+  reports on the lines added, and blocks nothing.
 - **The base is merged in, never rebased.** Nothing is force-pushed:
   reviewers have read the commits that are there.
 - **The agent never resolves a thread, and never merges.** The reviewer
@@ -1805,6 +1815,22 @@ the integration tests and, where there is an interface, screenshots. It writes
 `pass`; `fail` sends the work back to the build after the third failed
 attempt, so a criterion that does not hold never reaches the audit.
 
+The verdict is one word about the whole; the gate `criteria-verified` reads
+the rows behind it. Every criterion of the run (`AC-` in `spec.md` or
+`bug.md`, `B-` in `scope.md`) needs a row in the table under "Functional
+checks" with its id in the first cell, an answer that begins with "pass"
+under "Result" (in `migration` and `tech-debt`, "yes" under "Same?"), and
+something under "Evidence" that is there: an evidence record of this phase
+by its number (`#12`), a screenshot in the run's folder, or a test file by
+its path. A criterion with no row, a row that says "fail", and a row that
+names nothing that can be found each hold the phase, whatever
+`verify_verdict` says, and the refusal names each criterion. The gate checks
+that the evidence is there; it cannot check that it shows what the row
+claims, and a record of a command counts whatever its exit code.
+
+A project whose flows were installed before this gate has it once they are
+installed again (`lilcaddie update`).
+
 When a verdict holds a phase back, the refusal says what failing again will
 do, read from the phase's own `onFail`: go back to a named phase, stop for a
 person (the audit does this), or end the run.
@@ -1860,13 +1886,13 @@ A gate that only counts what the agent says is not proof, so each result
 says what its verdict rests on (`basis` in its evidence). Every gate built
 into lilcaddie states one of five words:
 
-| Basis       | Stated by                                                                                      | The gate saw                                              |
-| ----------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `observed`  | `evidence` with `"observed": true`                                                             | A command lilcaddie ran itself, and the tree it ran on    |
-| `exit-code` | `command`                                                                                      | Only how the command exited, not what the command checked |
-| `files`     | `file`, `grep`, `artifact`, `instructed`, `unchanged` (from `protect`), `scope` (from `allow`) | The content of files in the checkout                      |
-| `approval`  | `approval`                                                                                     | A person's recorded approval                              |
-| `reported`  | `evidence` without `"observed": true`, `output`                                                | Nothing: a record or a value the agent wrote              |
+| Basis       | Stated by                                                                                                                               | The gate saw                                              |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `observed`  | `evidence` with `"observed": true`                                                                                                      | A command lilcaddie ran itself, and the tree it ran on    |
+| `exit-code` | `command`, `standards` at `enforce`                                                                                                     | Only how the command exited, not what the command checked |
+| `files`     | `file`, `grep`, `artifact`, `instructed`, `unchanged` (from `protect`), `scope` (from `allow`), `standards` at `resolve` and `bindings` | The content of files in the checkout                      |
+| `approval`  | `approval`, `standards` at `approved`                                                                                                   | A person's recorded approval                              |
+| `reported`  | `evidence` without `"observed": true`, `output`                                                                                         | Nothing: a record or a value the agent wrote              |
 
 A gate that could not judge (it threw, a custom gate is not registered or
 answered malformed, or any gate said it did not evaluate) states
@@ -1892,10 +1918,10 @@ output and its value; one that passes because a person has not yet approved
 states `not-judged`.
 
 The gates that check the written documents, `doc-complete`,
-`citations-resolve`, `findings-answered`, `ids-traced` and
-`criteria-verifiable`, state no basis. They are shown as `files`, and so
-are left out of the residue, though what the documents say is the agent's
-word.
+`citations-resolve`, `findings-answered`, `ids-traced`,
+`criteria-verifiable` and `criteria-verified`, state no basis. They are
+shown as `files`, and so are left out of the residue, though what the
+documents say is the agent's word.
 
 The flows' test and visual gates run the command themselves, and state a
 basis of their own:
@@ -2004,7 +2030,10 @@ fails them too. It sets the level security
 is held to: **ASVS level 2 for every project**, even one behind a VPN, and
 level 3 for `regulated` work or a project that holds money, health or
 identity data. A lower level counts only once a person signs for it
-(`lilcaddie standards lower --level 1 --reason "…"`). Architecture goes by
+(`lilcaddie standards lower --level 1 --reason "…"`), and only where the
+profile asks for it too: set `"securityLevel"` in
+`.lilcaddie/standards/profile.json`, then approve the changed profile. The same
+key can raise the level, which needs no sign-off of its own. Architecture goes by
 the signals instead (`--services`, `--team-size`, `--frontend`, `--cli`,
 `--scale`):
 a pattern is called for only where the signals say so, so a small service is
@@ -2064,7 +2093,9 @@ and concept, with which example bindings define each concept, is in
 [`standards/library.md`](standards/library.md), generated from the library.
 
 Rules of the project's own, such as how refunds are rounded, go in a pack in
-`.lilcaddie/standards/packs/`, and count once a person approves it. Deleting
+`.lilcaddie/standards/packs/`, and count once a person approves it. Such a pack,
+or a binding, may also use a `command` check, judged by how the command exits.
+Deleting
 an approved pack fails the gate until a person takes the approval back with
 `lilcaddie standards revoke <id>`. Every
 sign-off, and how to end one, is in the command reference. The design and its
@@ -2191,7 +2222,9 @@ files that decide what the gates mean; no flow lilcaddie ships names any.
 - At most 50 patterns, each a path or a glob inside the repository: an
   absolute path, or one with a `..` part in any of its `{a,b}` expansions,
   is refused when the loop is loaded. So is a glob longer than 1,000
-  characters or standing for more than 64 patterns.
+  characters or standing for more than 64 patterns, and one with a part that
+  names a file in more than one way: `.` or an empty part, a name ending in a
+  dot or a space, or a short name such as `NAME~1`. A leading `./` is accepted.
 - A run is not started where the patterns match more than 500 files, where
   a meaning file cannot be read, or where a plain path names a folder; a
   repin is refused where one has become a folder.
@@ -2231,23 +2264,28 @@ files that decide what the gates mean; no flow lilcaddie ships names any.
 
 ### Gates
 
-| Type        | Example                                                                                | Passes when                                             |
-| ----------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `command`   | `{"type": "command", "run": "npm test"}`                                               | It exits 0 (or `expectExit`) in time                    |
-| `file`      | `{"type": "file", "path": "docs/adr/*.md"}`                                            | A file matches (`"absent": true` inverts)               |
-| `grep`      | `{"type": "grep", "path": "src/**", "pattern": "TODO", "absent": true}`                | The pattern is found, or is not                         |
-| `evidence`  | `{"type": "evidence", "kind": "test-run", "min": 2}`                                   | That many records exist in this phase                   |
-| `evidence`  | `{"type": "evidence", "kind": "test-run", "observed": true, "commands": ["npm test"]}` | lilcaddie itself saw that run pass, since the last edit |
-| `approval`  | `{"type": "approval"}`                                                                 | A human ran `lilcaddie approve`                         |
-| `artifact`  | `{"type": "artifact", "name": "report"}`                                               | It is rendered and unedited                             |
-| `output`    | added for you, one per required output                                                 | The output is set and valid                             |
-| `unchanged` | added for you by `protect`                                                             | The paths match their hashes at phase entry             |
-| `scope`     | added for you by `allow`                                                               | Nothing outside the paths changed in the phase          |
-| `custom`    | `{"type": "custom", "name": "my-gate"}`                                                | See [Extending](#extending-lilcaddie)                   |
+| Type         | Example                                                                                       | Passes when                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `command`    | `{"type": "command", "run": "npm test"}`                                                      | It exits 0 (or `expectExit`) in time                                                                            |
+| `file`       | `{"type": "file", "path": "docs/adr/*.md"}`                                                   | A file matches (`"absent": true` inverts)                                                                       |
+| `grep`       | `{"type": "grep", "path": "src/**", "pattern": "TODO", "absent": true}`                       | The pattern is found, or is not                                                                                 |
+| `evidence`   | `{"type": "evidence", "kind": "test-run", "min": 2}`                                          | That many records exist in this phase                                                                           |
+| `evidence`   | `{"type": "evidence", "kind": "test-run", "observed": true, "commands": ["npm test"]}`        | lilcaddie itself saw that run pass, since the last edit                                                         |
+| `approval`   | `{"type": "approval"}`                                                                        | A human ran `lilcaddie approve`                                                                                 |
+| `artifact`   | `{"type": "artifact", "name": "report"}`                                                      | It is rendered and unedited                                                                                     |
+| `output`     | added for you, one per required output                                                        | The output is set and valid                                                                                     |
+| `unchanged`  | added for you by `protect`                                                                    | The paths match their hashes at phase entry                                                                     |
+| `scope`      | added for you by `allow`                                                                      | Nothing outside the paths changed in the phase                                                                  |
+| `instructed` | `{"type": "instructed"}`                                                                      | The review names the instructions lilcaddie issued in this visit, unedited and for the work as it is            |
+| `standards`  | `{"type": "standards", "stage": "resolve", "spec": "docs/features/{{outputs.slug}}/spec.md"}` | What that stage asks for holds; see [Holding work to published standards](#holding-work-to-published-standards) |
+| `custom`     | `{"type": "custom", "name": "my-gate"}`                                                       | See [Extending](#extending-lilcaddie)                                                                           |
 
 A `command` gate also takes `timeoutMs`, `cwd` and `tailLines`; `evidence`
-takes `"scope": "run"` to count the whole run, and an observed one takes`
-`writes`, [the files its command writes](#evidence-lilcaddie-saw-itself). Any gate takes a `message` to
+takes `"scope": "run"` to count the whole run, and an observed one takes
+`writes`, [the files its command writes](#evidence-lilcaddie-saw-itself).
+`standards` takes a `stage`: `resolve`, `enforce`, `bindings` or `approved`; the
+first two need `spec`. With `"requireSetup": false` it passes, and says so, in a
+project with no `.lilcaddie/standards/profile.json`; the default is `true`. Any gate takes a `message` to
 replace the text shown to the agent when it fails.
 
 **A quick check speaks after an edit.** A `grep` gate with `"absent": true`
@@ -2405,7 +2443,9 @@ and so are the files the gate's `writes` names (globs, such as
 to write a report or screenshots can then be observed, and the fingerprint
 it is recorded with includes what it wrote, so changing those files later
 makes the record stale. `writes` is in the loop file, which a person owns;
-an agent cannot widen it. Nothing else is left out, not even another run's
+an agent cannot widen it. Its patterns follow the rules of
+[meaning files](#meaning-files), and may name nothing under lilcaddie's own
+state folder. Nothing else is left out, not even another run's
 reports: a command that itself writes another file git does not ignore,
 such as a coverage report, is refused the same way every time, so add that
 file to `.gitignore` or to the gate's `writes`. A file staged, or whose mode changed, while the command ran
@@ -2474,7 +2514,7 @@ A gate can ask for it:
 - Without either, the gate counts records as it always has, and states the
   caveat of any it counted.
 
-The code review phase of the shipped `feature`, `bug`, `migration`,
+The code review phase of the shipped `feature`, `task`, `bug`, `migration`,
 `security` and `tech-debt` flows sets `needsMethod`. It accepts an
 `author` review and its report says, under the verdicts, that the review was
 the weaker kind. A loop installed before this keeps the gate it has until its
@@ -2520,7 +2560,7 @@ the visit ended, whatever the document says later.
 
 On the next visit to the phase the review is held to them. The status
 (`lilcaddie status`, `loop_status`) lists the earlier findings, and so do the
-instructions a feature run's reviewer is given. The review answers each one
+instructions the reviewer of a `feature` or `task` run is given. The review answers each one
 under a heading of its own:
 
 ```markdown
@@ -2556,7 +2596,7 @@ not check that the problem is gone. The findings of a security review, a plan
 audit and a final audit are not kept this way, and nothing is carried from
 one run to the next.
 
-The review phase of the shipped `feature`, `bug`, `migration`, `security`
+The review phase of the shipped `feature`, `task`, `bug`, `migration`, `security`
 and `tech-debt` flows has the gate. A loop installed before this keeps the
 gates it has until its flow is installed again (`lilcaddie update`), and a
 run already started is held to the loop it started with.
@@ -2608,8 +2648,9 @@ to run inside an agent process, and needs a reason.
 ### A run is held to the rules it started under
 
 A run records the hash of its loop, and also of everything else that judges
-it: the policy and invariants in `config.json`, every file under
-`.lilcaddie/gates/` if its loop uses a custom gate, and each
+it: the policy and invariants in `config.json`, the enrolled approvers, every
+file under `.lilcaddie/gates/` if its loop uses a custom gate, the templates of
+the artifacts it renders, and each
 [meaning file](#meaning-files) its loop names. Each gate evaluation
 records them again. If any of them changes while the run is in progress, the
 run stops:
@@ -3410,8 +3451,9 @@ when you say so, with `--no-passphrase`.
 `lilcaddie key protect` adds or changes the passphrase of a key you already
 have, without changing the key.
 
-From then on `approve`, `reject`, `break-glass` and `repin` are signed with
-your key. The signature covers what was done and the hash of the event before
+From then on `approve`, `reject`, `break-glass`, `repin`, `waive`, `waiver` and
+the `standards` sign-offs are signed with your key. Each asks for its passphrase
+first. The signature covers what was done and the hash of the event before
 it, which is meant to keep it from being forged without the key, altered, or copied to another place in the ledger. Once anyone is enrolled:
 
 - such an action is **refused, and nothing is recorded, when it cannot be
@@ -3438,7 +3480,8 @@ guards, opens nothing.
 
 **Human-only commands need a terminal.** `approve`, `reject`, `break-glass`,
 `repin`, `key init`, `key enroll`, `key protect` and `hooks install` /
-`uninstall` are refused unless standard input and the error stream are both a
+`uninstall`, and every other command the reference marks **Human only**, are
+refused unless standard input and the error stream are both a
 terminal, before anything is opened. An agent's shell tool pipes both. This
 is asked of the streams and not of the environment, because a variable can be
 set and a pipe cannot be made a terminal by setting one. (In Git Bash on
@@ -3857,7 +3900,7 @@ prune`. If the process is killed, it stays under the temporary folder
 
 ## Connecting an agent
 
-### MCP (all four harnesses)
+### MCP (all five harnesses)
 
 `lilcaddie install` and `lilcaddie setup` write this for you. By hand: point the
 harness's MCP configuration at the built server, with your repository as the
@@ -4048,7 +4091,7 @@ Know before you run it:
   the harness printed are shown under the checks; read them, and run the
   trial again, before you conclude a hook is not honoured.
 - **How each harness is started is taken from its documentation, and none of
-  the four start lines has been run.** None passes a flag that skips every
+  the five start lines has been run.** None passes a flag that skips every
   permission check. If one is wrong for your version, give your own after
   `--`: `lilcaddie harness try codex -- codex exec "…"`.
 - **OpenCode gets the plugin** that `lilcaddie hooks config opencode` prints,
@@ -4689,7 +4732,10 @@ the terminal.
 
 `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`,
 `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`,
-`memory list`, `gate test`, `ci`, `pr evidence`, `bundle check` and the `work` commands take `--json`. The command then prints one JSON document on standard output and
+`memory list`, `gate test`, `rehearse`, `ci`, `pr evidence`, `brief`, `report`,
+`guard`, `waivers`, `standards list`, `standards obligations`, `standards check`,
+`bundle check`, `bundle verify`, `bundle import`, `case replay`, `tune replay`,
+`land`, `sandbox kept`, `harness try` and the `work` commands take `--json`. The command then prints one JSON document on standard output and
 nothing else there; the exit code is the same as without it.
 
 ```sh
@@ -4723,8 +4769,8 @@ lilcaddie check --json
   `{"untrusted": true, "text": "…"}`, and the ledger and activity documents
   are marked as a whole. A script that feeds this to a model should keep
   that text apart from its instructions, as lilcaddie's own status does.
-- **Nothing else changes.** A command only a person may run takes no
-  `--json`, and is refused without a terminal as before.
+- **Nothing else changes.** A command only a person may run is
+  refused without a terminal as before, with `--json` or without.
 
 ### Environment variables
 
@@ -4764,7 +4810,8 @@ code:
 
 Changes take effect on the next command or tool call; nothing needs
 restarting. A run already in progress refuses to continue if its loop, the
-policy, the invariants or a custom gate it uses changed underneath it; see
+policy, the invariants, the approvers, a custom gate it uses, a template it
+renders or a meaning file it names changed underneath it; see
 [A run is held to the rules it started under](#a-run-is-held-to-the-rules-it-started-under).
 
 When data is not enough, the code is laid out so each kind of change has one
@@ -5082,7 +5129,7 @@ generated files removed. `--harness <name>` limits it to some harnesses.
 Commit the lockfile and the generated files, so a clone works without running
 anything. A phase names the skill an agent should use with `"skill": "<name>"`.
 
-The Claude Code layout follows its documentation; the other three follow
+The Claude Code layout follows its documentation; the others follow
 their vendors' documentation and **have not been run in those harnesses**.
 Codex has no project command format lilcaddie knows of, so it gets skills only.
 
@@ -5195,7 +5242,6 @@ understands JSON Schema:
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Store: SQLite, append-only hash-chained ledger                                                                                                                                                                                                                                      | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Loops, twelve gate types, policy                                                                                                                                                                                                                                                    | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Loops, ten gate types, policy                                                                                                                                                                                                                                                       | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Observed evidence, observe mode, `allow`, the "could not be judged" outcome                                                                                                                                                                                                         | Built, tested; freshness and `allow` need git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Invariants and break-glass; pinning of policy and custom gates                                                                                                                                                                                                                      | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Ledger head anchoring, `conformance`, signed approvals                                                                                                                                                                                                                              | Built, tested. Signing is opt-in; the passphrase prompt was run on a Windows console only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -5206,7 +5252,6 @@ understands JSON Schema:
 | `lilcaddie` CLI                                                                                                                                                                                                                                                                     | Built, tested; used on this repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML, Python, Go                                                                                                                                                                                                                     | Built, tested; used on this repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | MCP server, thirty-five tools                                                                                                                                                                                                                                                       | Built, tested; driven by a model in Claude Code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| MCP server, thirty-two tools                                                                                                                                                                                                                                                        | Built, tested; driven by a model in Claude Code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Hub (`lilcaddie hub`): agents' messages recorded, then handed at once to subscribers                                                                                                                                                                                                | Built, tested on Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Messages handed to a session by its hooks: at start, with a prompt, after a tool call, before it stops; a message to a name goes to the first session of that name to ask                                                                                                           | Built, tested with documented payloads; **not run in any harness**, and a session that is idle is not reached                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Who a message is from: set by the interface, not by the agent, and recorded with which interface sent it                                                                                                                                                                            | Built, tested. A guardrail, **not a security boundary**: a process that can write the project's files can still forge a message                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -5255,11 +5300,12 @@ understands JSON Schema:
 | `incident` flow: an outage or an unexplained failure, from triage to a postmortem                                                                                                                                                                                                   | Built; driven end to end in tests with stand-in tools. No real incident has been run through it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `teach` flow: a student model taught to a teacher model's benchmark score                                                                                                                                                                                                           | Built; driven end to end in tests with stand-in models. No run with real models yet                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `tune` flow: one change to a loop's instructions or a skill, measured on frozen cases                                                                                                                                                                                               | Built, tested. Its gates were run for real in a Linux container, each starting `tune replay` on clones: once with a script standing in for the agent, then with Claude Code. The whole flow has been run once from the machine with a person: on a throwaway repository, one sentence added to a phase's instructions took a cheaper model from 0.69 to 1.00 over four cases, the owner approved it twice, and `tune apply` put it in place. **Two replays a case, so the size of the gain is not established**, and no token reading has been compared                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Security phase in every flow; Semgrep, Trivy, Gitleaks                                                                                                                                                                                                                              | Built; tests use stand-ins. Run by hand with the real three, Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `perf` flow: one algorithm made faster, proven against a reference and timed against the original                                                                                                                                                                                   | Built, tested, with scripts that wait a set time standing in for the algorithm. **No run on a real algorithm has been made**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Security phase in `feature`, `bug`, `migration`, `tech-debt` and `product-idea`; Semgrep, Trivy, Gitleaks                                                                                                                                                                           | Built; tests use stand-ins. Run by hand with the real three, Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Viewer (`lilcaddie view`): a workbench of five areas, live, on 127.0.0.1; buttons that approve, reject, end a run, agree to definitions, stop sandbox containers and clear what the sandbox left in Docker (the buttons: tested, and tried once in the built-in browser on Windows) | Built, tested; used on this repository, in Chrome on Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | A run's page lists the documents the run wrote and opens each to be read                                                                                                                                                                                                            | Built, tested; read in the browser pane on Windows, wide and at phone width, with this repository's one feature run. No other flow's run, and no run in a worktree of its own, has been looked at                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | A system design with diagrams: the `feature` flow writes `design.md`, the run's page draws it                                                                                                                                                                                       | Built, tested. The gates ran in tests only: **no real run has written a `design.md`**. The page was seen drawing a flowchart and a sequence diagram written by hand, in a throwaway project, in the browser pane on Windows, in both themes and at phone width. A repository set up earlier has the new gates only after its flows are updated                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| A run's page draws what the run reached for, as a network that lights up and can be played back                                                                                                                                                                                     | Built, tested; seen in headless Edge on Windows with this repository's own runs. **Not watched while a run was working.** The project's web page plays back a made-up run with the same code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| A run's page draws what the run reached for, as a network that lights up, can be played back and can be held still                                                                                                                                                                  | Built, tested; seen in headless Edge on Windows with this repository's own runs. **Not watched while a run was working.** The project's web page plays back a made-up run with the same code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Viewer from a phone: other names it answers to (`--host`), a kept key (`--keep-key`), a link in a notice                                                                                                                                                                            | Built, tested with requests sent under those names. **Not opened from a phone**, and no private network's proxy has carried a request to it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Viewer's Who is working page: every session heard from in a day, across your applications                                                                                                                                                                                           | Built, tested with recorded sessions; **not yet seen in a browser with real sessions**. Tokens are read for Claude Code only, and a subscription is not recorded                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | A phase for one agent (`by`), or apart from another's (`apartFrom`)                                                                                                                                                                                                                 | Built, tested with sessions named by `LILCADDIE_AGENT`. **No two harnesses have worked a run under it**. The driver gives a round to the first harness named that may do the phase (its own row is below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -5308,6 +5354,7 @@ apps/
 packages/
   shared/              zero-dependency primitives: errors, hashing, ids, env
   core/                the engine: store, loops, gates, orchestrator, memory, artifacts
+  standards/           the rule-pack library: controls, patterns, example bindings, adapters
   harness/             per-harness adapters: hooks, settings, sync, setup, and the flows
   viewer/              the web page behind `lilcaddie view`
   testing/             helpers shared by the test suites
@@ -5317,8 +5364,8 @@ docs/                  architecture, engineering rules, roadmap
 site/                  the project's web page, published to GitHub Pages
 ```
 
-Imports point one way: apps import packages, `core` imports `shared`, and
-never the reverse.
+Imports point one way: apps import packages, `core` imports `shared` and
+`standards`, and never the reverse.
 
 Start with [`CONTRIBUTING.md`](../CONTRIBUTING.md), then
 [`docs/ENGINEERING.md`](ENGINEERING.md), which is binding: Google

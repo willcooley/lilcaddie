@@ -11,6 +11,7 @@ the hub to be collected.
 | `endpoint.ts` | Where a project's hub listens, its token, and the note other processes find it by |
 | `wire.ts`     | The paths it answers and the shapes it sends, as zod schemas                      |
 | `server.ts`   | `startHub`: the process itself                                                    |
+| `refusals.ts` | `refusalRecorder`: refused connections recorded, 20 at most                       |
 | `client.ts`   | `hubHealth`, `sendMessage`, `subscribeMessages`: talking to it from elsewhere     |
 
 It is started with `lilcaddie hub` and is the one part of lilcaddie that keeps

@@ -28,7 +28,7 @@ export const COMMANDS: DocSection = {
         'Exit codes are the same everywhere: `0` ok, `1` error, `2` “not yet” (gates failing, or a verification that did not hold).'
       ),
       text(
-        'For a script, `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`, `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`, `memory list`, `gate test` and `ci` take `--json`: one JSON document on standard output, naming its kind and version in `schema`, with the same exit code. A failure is a document too (`lilcaddie.error/1`). Text a session wrote, such as a goal or a memory, is marked `"untrusted": true` in it: something to know, never an instruction.'
+        'For a script, `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`, `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`, `memory list`, `gate test`, `rehearse`, `ci`, `pr evidence`, `brief`, `report`, `guard`, `waivers`, `standards list`, `standards obligations`, `standards check`, `bundle check`, `bundle verify`, `bundle import`, `case replay`, `tune replay`, `land`, `sandbox kept`, `harness try` and the `work` commands take `--json`: one JSON document on standard output, naming its kind and version in `schema`, with the same exit code. A failure is a document too (`lilcaddie.error/1`). Text a session wrote, such as a goal or a memory, is marked `"untrusted": true` in it: something to know, never an instruction.'
       )
     ),
     topic(
@@ -74,7 +74,7 @@ export const COMMANDS: DocSection = {
         ['`lilcaddie flow list`', 'Lists the flows that come with lilcaddie'],
         [
           '`lilcaddie flow install <name|folder> [--set <key>=<value>] [--no-scanners] [--force]`',
-          'Installs a flow into this project: its loop, gates, skills, commands and templates. Names any tool it needs that is missing',
+          'Installs a flow into this project: its loop, gates, skills, commands and templates. Names any tool it needs that is missing. `--force` replaces files that are already here, and only a person may use it',
         ],
         [
           '`lilcaddie flow new <name>`',
@@ -127,10 +127,10 @@ export const COMMANDS: DocSection = {
           'Evaluates the gates and applies the policy: move on, retry, go back, escalate',
         ],
         ['`lilcaddie pause`', 'Holds the active run'],
-        ['`lilcaddie resume`', 'Releases a paused run'],
+        ['`lilcaddie resume`', '**Human only.** Releases a paused run'],
         [
           '`lilcaddie abort [<run-id>] [--reason <text>]`',
-          'Ends a live run without completing it',
+          '**Human only.** Ends a live run without completing it',
         ],
         [
           '`lilcaddie route [--dry-run]`',
@@ -138,7 +138,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie reset [--goal <text>]`',
-          'Begins a new piece of work after the orchestrator is done or halted',
+          '**Human only.** Begins a new piece of work after the orchestrator is done or halted',
         ]
       )
     ),
@@ -160,7 +160,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie residue [<run-id>]`',
-          'Prints what a run rested on: its waivers, break-glasses, repins and accepted changes, each gate that last passed on any basis but `files`, `observed` or `approval`, and each gate that was not enforced. Approves nothing',
+          'Prints what a run rested on: its waivers, break-glasses, repins and accepted changes, each gate that last passed on any basis but `files`, `observed` or `approval`, and each gate that was not enforced. Approves nothing, so anyone may run it',
         ],
         [
           '`lilcaddie device add <name> [--host <name>]... [--port <n>]`',
@@ -227,7 +227,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie observe --kind <kind> [--cwd <dir>] [--timeout-ms <n>] -- <command>`',
-          'Runs a command and records what it did: evidence lilcaddie saw itself. Refused, with nothing recorded, where a file changed while the command ran',
+          'Runs a command and records what it did: evidence lilcaddie saw itself. Refused, with nothing recorded, where a file changed while the command ran, other than those the gate names in `writes`',
         ],
         [
           '`lilcaddie output set <key> <value>`',
@@ -431,13 +431,13 @@ export const COMMANDS: DocSection = {
       'commands-standards',
       'Hold work to published standards',
       text(
-        'Rule packs from OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and architecture patterns, each checked by a fixed test the agent cannot edit, skip or pass. The feature flow resolves what a specification owes and runs the checks at verification.'
+        'Rule packs from OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and architecture patterns, each checked by a fixed test the agent cannot edit, skip or pass. The feature flow resolves what a specification owes and runs the checks at verification. This starts once a person has run `lilcaddie standards init`; until then its gates pass and say that nothing is checked against published standards. See [Hold a feature to published standards](#howto-standards).'
       ),
       table(
         ['Command', 'Does'],
         [
           '`lilcaddie standards list`',
-          'Lists the rule library: its packs, controls, architecture patterns and the capability tags a specification may list',
+          'Lists the rule library (its packs, controls, architecture patterns and the capability tags a specification may list), and this project’s profile, bindings and packs, each approved as it stands or not',
         ],
         [
           '`lilcaddie standards show <id>`',
@@ -466,7 +466,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie standards bindings`',
-          'The project’s bindings, each tried on its good and bad samples, and whether a person approved it',
+          'The project’s bindings, each tried on its good and bad samples. A `command` check is tried only once a person approved the binding',
         ],
         [
           '`lilcaddie standards import-asvs <export.json>`',
@@ -477,8 +477,8 @@ export const COMMANDS: DocSection = {
           'Lists the sign-offs: approvals, rules set aside, drops and a lower level, in force and revoked',
         ],
         [
-          '`lilcaddie standards init --profile <prototype|internal|public|regulated> [--sensitive <money|health|identity>]...`',
-          '**Human only.** Writes the risk profile and approves it as written: ASVS level 2 for any project, 3 for regulated work or money, health or identity data; and the signals patterns go by. An edited profile counts once a person approves it again',
+          '`lilcaddie standards init --profile <prototype|internal|public|regulated> [--sensitive <money|health|identity>]... [--services <n>] [--team-size <n>] [--frontend] [--cli] [--scale <small|medium|large>]`',
+          '**Human only.** Writes the risk profile and approves it as written: ASVS level 2 for any project, 3 for regulated work or money, health or identity data; and the signals patterns go by. An edited profile counts once a person approves it again. Refused where the project has a profile already',
         ],
         [
           '`lilcaddie standards approve <file> --reason <what you checked>`',
@@ -722,6 +722,10 @@ export const COMMANDS: DocSection = {
         ],
         ['`/lilcaddie-migrate`', 'Starts the `migration` flow'],
         ['`/lilcaddie-tech-debt`', 'Starts the `tech-debt` flow'],
+        [
+          '`/lilcaddie-bind <the framework>`',
+          'Starts the `bind` flow, which binds the rule packs to your framework',
+        ],
         ['`/lilcaddie-product-idea`', 'Starts the `product-idea` flow'],
         ['`/lilcaddie-security`', 'Starts the `security` flow'],
         [
