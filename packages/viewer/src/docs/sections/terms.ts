@@ -304,6 +304,9 @@ export const TERMS: DocSection = {
         'A passed gate also says what its pass rests on: a command lilcaddie ran itself (`observed`), how a command exited (`exit-code`), what the files hold (`files`), a person’s approval (`approval`), or the agent’s word (`reported`). A gate that could not judge says `not-judged`.'
       ),
       text(
+        'In the `feature`, `bug`, `migration` and `tech-debt` flows, verification passes only when every criterion has a row of its own that says it passed and names evidence that is there: a record of the phase, a screenshot or a file. The gate checks that the evidence exists, not that it shows what the row claims.'
+      ),
+      text(
         'A gate **fails closed**: nothing unevaluated ever counts as passed. A hook **fails open**: a broken hook never traps the agent.'
       )
     ),

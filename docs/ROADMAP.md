@@ -993,6 +993,8 @@ a feature has been tried.
 Also built, with no folder of documents: rule packs, the `standards` gate
 and the `bind` flow, designed in
 [`docs/design/rule-packs.md`](design/rule-packs.md), which work is held to
-published standards through fixed checks; and the gate
-`citations-resolve`, which holds each `path:line` a review, an
-investigation or a findings document cites to a line that exists.
+published standards through fixed checks; the gate `citations-resolve`,
+which holds each `path:line` a review, an investigation or a findings
+document cites to a line that exists; and the gate `criteria-verified`,
+which passes a verification only when every criterion has a passing row that
+names evidence that is there.
