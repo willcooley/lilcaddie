@@ -13,6 +13,7 @@ export {
   checkProjectPack,
   citationLabel,
   citationsOf,
+  describeSignals,
   exampleBindings,
   libraryMarkdown,
   parseLibrary,

@@ -643,10 +643,6 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
           description: `${use('fix phase')}: fixing the planned findings one work unit at a time, against regression tests that must not be edited.`,
           spec: {
             ...base.spec,
-            // The feature's obligations are resolved from its specification; a security run has none.
-            read: base.spec.read.filter(
-              line => !line.includes('standards_obligations')
-            ),
             title: 'Fix',
             purpose:
               'Remove each vulnerability at its cause, one work unit at a time, until its regression test passes.',

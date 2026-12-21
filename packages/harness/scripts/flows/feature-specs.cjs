@@ -185,7 +185,8 @@ None.
       'Add a criterion for each failure case: empty input, missing input, not allowed, too large, wrong type.',
       `Under every criterion, write one line that says how it is verified. Begin it ${VERIFIED_BY_ANY}, then name the test, the command and what it prints, or the steps a person takes and what they see.`,
       'Write Non-goals from the idea\'s "Out of scope".',
-      'Under "Capabilities", list each capability the feature has, one tag to a bullet: §handles-passwords§, §has-sessions§, §serves-http§, §accepts-uploads§, §parses-user-input§, or a tag of the project\'s own pack. §standards_explain§ says what a tag means. Write §- none§ when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.',
+      P.CAPABILITIES_STEP,
+      P.LEAVE_PATTERNS_STEP,
       'CLARIFY. Read your draft once for each line under "Clarifications" in the template, looking only for what is unclear about that one thing: a criterion two people would test differently, a missing case, one word used for two things, a choice the idea did not make.',
       'For every unclear point, follow "When you do not know" below. Then write "Clarifications": one line for each category with exactly one word, §clear§ if you found nothing, §assumed§ if you took a default, §asked§ if you asked about it.',
       'If you asked nothing, write "Nothing needed asking." under the category lines. A specification with nothing unclear is a good result, not a missed step.',
@@ -383,6 +384,7 @@ skill(
     read: [
       `Read §${F}/spec.md§ (what), §${F}/investigation.md§ (where), §${F}/research.md§ (which options exist) and §${F}/impact.md§ (what to watch), in full.`,
       `If §${F}/plan-audit.md§ exists, this is a revision: read it, and fix every finding it lists.`,
+      P.OBLIGATIONS_READ,
     ],
     write: `Exactly one file: §${F}/plan.md§.`,
     template: `
@@ -417,6 +419,7 @@ Depends on: U-1
       'Write what the review found under "Review of inputs", one line per check. Write "No conflicts" where there are none. If a check fails in a way you cannot resolve by planning, STOP and tell the user which check failed and why.',
       'List every §AC-§ id from the spec. For each, write the tasks that deliver it.',
       'For each risk in §impact.md§, confirm a task addresses it. If none does, add one.',
+      P.OBLIGATIONS_PLAN_STEP,
       'List every file any task touches.',
       'ISOLATE. Group the tasks into work units so that every file belongs to EXACTLY ONE unit. Two tasks that touch the same file MUST be in the same unit.',
       'Give each unit a heading §### U-<n> <name>§, then a line §Files:§ listing every file it owns in backticks, then a line §Depends on:§ naming the units it needs finished first, or §none§.',
@@ -475,8 +478,9 @@ skill(
       'Fix the shape of the solution and record why, so the choices can be understood without this conversation.',
     read: [
       `Read §${F}/spec.md§, §${F}/investigation.md§, §${F}/research.md§, §${F}/impact.md§ and §${F}/plan.md§.`,
+      P.OBLIGATIONS_READ,
     ],
-    write: `Two files: §${F}/architecture.md§, then §${F}/design.md§. And one §decision_record§ call per decision. The headings below are those of §architecture.md§; step 8 gives those of §design.md§.`,
+    write: `Two files: §${F}/architecture.md§, then §${F}/design.md§. One §decision_record§ call per decision. And, where the project uses rule packs, a §- pattern: <id>§ line in §${F}/spec.md§ for each library pattern the design uses. The headings below are those of §architecture.md§; step @step(Write §${F}/design.md§: the system design) gives those of §design.md§.`,
     template: `
 # <Feature name> — architecture
 
@@ -509,6 +513,7 @@ The solution in one paragraph, and how it fits what already exists.
       'List every real choice under "Decisions", numbered §D-1§, §D-2§, …, each with its reason and whether it can be undone.',
       'For EACH decision, call §decision_record§ with: §question§, §chosen§, §rationale§, §options§, §reversibility§ (§two-way§ or §one-way§) and §confidence§ (0 to 1).',
       'Answer EVERY option in §research.md§ by its id. The one you choose goes under "Decisions" ("D-1 Use OPT-2 …"). Every other one goes under "Alternatives rejected", by id, with the specific reason it lost.',
+      P.PATTERNS_STEP,
       'If the architecture means a task should change, edit that task line in §plan.md§ now.',
       `Write §${F}/design.md§: the system design, which a person who has read nothing else reads first. It is the same design as §architecture.md§ told from further away, in plain words, with pictures. Give it exactly three sections, in this order. "What it does": two or three sentences on what a user can do once this exists. "The parts": a diagram of the components and what connects them, then one line for each box saying what it is and whether it is new or changed. "How it flows": a diagram following one request from start to finish, then one sentence on what it shows.`,
       'Draw every diagram in §design.md§ in Mermaid, as a fenced block whose opening line is three backticks followed by the word §mermaid§. Start "The parts" with the line §flowchart LR§ and write one line per connection, such as §route[Orders route] --> export[Export builder]§. Start "How it flows" with §sequenceDiagram§ and write one line per step, such as §Browser->>Orders route: GET /orders/export§. Name each box with the words "Components" uses. A diagram has at most twelve boxes: one that needs more is two diagrams.',
@@ -530,7 +535,8 @@ The solution in one paragraph, and how it fits what already exists.
       'You MUST NOT leave an option from the research unanswered. Rejecting it with a reason is required.',
       'You MUST NOT put in §design.md§ a part, a step or a decision that §architecture.md§ does not have.',
       'You MUST NOT write code in this phase.',
-      'You MUST NOT change §spec.md§.',
+      'You MUST NOT change anything in §spec.md§ but the §- pattern: <id>§ lines under its "Capabilities" heading.',
+      'You MUST NOT tag a pattern to look thorough. A tag is a decision to build it, and its checks then have to pass.',
     ],
     stop: [
       '§decision_record§ answers that a decision needs human approval. Tell the user which decision is waiting, then carry on with work that does not depend on it.',
@@ -542,6 +548,7 @@ The solution in one paragraph, and how it fits what already exists.
       'Every §OPT-<number>§ id that appears in §research.md§ also appears in §architecture.md§.',
       '§plan.md§ still isolates the work, and every file in one of its §Files:§ lines that does not exist yet is named, by that exact path, under "File placement".',
       `§${F}/design.md§ exists, has the sections "What it does", "The parts", "How it flows" with none empty, and holds at least one Mermaid diagram that is not empty.`,
+      'Where the project uses rule packs: every library pattern the design uses is tagged in §spec.md§, and lilcaddie has fixed what the work owes again, with those patterns in it.',
     ],
     handoff:
       'The plan audit reads §architecture.md§ and §plan.md§ together and reports where they disagree.',
@@ -557,6 +564,7 @@ skill(
       'Check that the spec, the plan and the architecture agree, before anything is built on them. In this phase you are an auditor, not an author.',
     read: [
       `Read §${F}/spec.md§, §${F}/plan.md§ and §${F}/architecture.md§, in full.`,
+      P.OBLIGATIONS_READ,
     ],
     write: `Exactly one file: §${F}/plan-audit.md§. And one output: §plan_verdict§.`,
     template: `
@@ -580,6 +588,7 @@ pass or revise, and the reason in one sentence.
     steps: [
       'Write one row in "Spec coverage" for EVERY §AC-§ id in the spec. Write "no" where no task delivers it.',
       'Check for gaps: a criterion with no task; a risk in the impact analysis that nothing addresses.',
+      P.OBLIGATIONS_AUDIT_STEP,
       'Check for extras: a task or component that serves no criterion.',
       'Check for contradictions: the plan and the architecture describing different things; one thing under two names.',
       'Check for vagueness: a criterion no test could decide; a task that could not be ticked.',
@@ -626,6 +635,7 @@ skill(
       'Write the tests before the code, and see them fail. A test written first checks what the spec says; a test written afterwards only checks what the code does.',
     read: [
       `Read §${F}/spec.md§, §${F}/plan.md§, §${F}/architecture.md§ and the "Risks" table in §${F}/impact.md§.`,
+      P.OBLIGATIONS_READ,
       'Read up to two existing test files near the code you will change, and copy their conventions.',
     ],
     write: `The test files themselves, and exactly one document: §${F}/tests.md§. And at least one evidence record of kind §test-run§.`,
@@ -646,6 +656,7 @@ None: the integration tests exercise the only path a user takes.
       'For each acceptance criterion, choose the LOWEST level that can prove it: unit, then integration, then end to end.',
       'Write the tests. Each test has three parts, in this order, each marked with a comment: §// Arrange§, §// Act§, §// Assert§.',
       'Write a test for each risk in the impact analysis that a test can catch.',
+      P.OBLIGATIONS_TEST_STEP,
       "Run the project's test command.",
       'Confirm the new tests FAIL. Read each failure message.',
       'Confirm each new test fails because the behaviour is missing, NOT because of a typo, a missing import or a syntax error. Fix any that fail for the wrong reason.',
@@ -699,7 +710,7 @@ skill(
     read: [
       `Read §${F}/plan.md§, §${F}/architecture.md§ and §${F}/tests.md§.`,
       `If §${F}/review.md§ exists, this is a rework: read its Findings and fix every Critical and Important one, in the unit that owns the file.`,
-      'Call §standards_obligations§. Where the project uses rule packs, it lists the rules from published standards this feature owes, each with the fixed check lilcaddie runs at verification. Build so that each holds; a rule cannot be skipped or edited, only set aside by a person.',
+      P.OBLIGATIONS_READ,
     ],
     write: `The feature's code. Ticks in §${F}/plan.md§. And one output: §summary§.`,
     steps: [
@@ -943,6 +954,7 @@ The command run, its exit code, and the counts of passed and failed.
       P.CRITERION_EVIDENCE_STEP,
       'Perform each failure case in the spec and observe the response.',
       "Run the project's integration test command. Read the output.",
+      P.OBLIGATIONS_CHECK_STEP,
       'If the §has_ui§ output is §true§: capture one screenshot for each state a user sees (normal, empty, error) into the §screenshots/§ folder, as §.png§ files.',
       'Open and LOOK AT each screenshot. Confirm it shows the feature, not a blank page, a spinner or an error.',
       P.VISUAL_REVIEW_STEP,

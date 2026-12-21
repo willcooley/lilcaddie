@@ -16,8 +16,9 @@ so; do not work around it.
 
 1. Call `loop_status`. Confirm the phase is `tests`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/features/<slug>/spec.md`, `docs/features/<slug>/plan.md`, `docs/features/<slug>/architecture.md` and the "Risks" table in `docs/features/<slug>/impact.md`.
-3. Read up to two existing test files near the code you will change, and copy their conventions.
-4. Know the commands lilcaddie itself runs at this phase's gate. Run the same ones, so you see what the gate will see: the tests, `__TEST_COMMAND__`. An empty command is not run.
+3. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
+4. Read up to two existing test files near the code you will change, and copy their conventions.
+5. Know the commands lilcaddie itself runs at this phase's gate. Run the same ones, so you see what the gate will see: the tests, `__TEST_COMMAND__`. An empty command is not run.
 
 ## 2. Write
 
@@ -48,12 +49,13 @@ None: the integration tests exercise the only path a user takes.
 2. For each acceptance criterion, choose the LOWEST level that can prove it: unit, then integration, then end to end.
 3. Write the tests. Each test has three parts, in this order, each marked with a comment: `// Arrange`, `// Act`, `// Assert`.
 4. Write a test for each risk in the impact analysis that a test can catch.
-5. Run the project's test command.
-6. Confirm the new tests FAIL. Read each failure message.
-7. Confirm each new test fails because the behaviour is missing, NOT because of a typo, a missing import or a syntax error. Fix any that fail for the wrong reason.
-8. Call `evidence_add` with kind `test-run`, a summary giving the counts, and the real output in `data`.
-9. Write `tests.md`, listing every test under its level with the `AC-` ids it proves.
-10. Call `loop_advance`.
+5. For each obligation about behaviour (a length that is refused, a cookie flag, a request that is turned away) that no test covers and the code does not hold yet, write a test, and name the id of the rule in its name or in a comment beside it.
+6. Run the project's test command.
+7. Confirm the new tests FAIL. Read each failure message.
+8. Confirm each new test fails because the behaviour is missing, NOT because of a typo, a missing import or a syntax error. Fix any that fail for the wrong reason.
+9. Call `evidence_add` with kind `test-run`, a summary giving the counts, and the real output in `data`.
+10. Write `tests.md`, listing every test under its level with the `AC-` ids it proves.
+11. Call `loop_advance`.
 
 ## 4. You MUST
 

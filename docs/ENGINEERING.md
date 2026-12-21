@@ -77,13 +77,14 @@ _Enforced by: **review**._
 
 ### N4 — Never hand-edit generated files
 
-| Generated                                          | Change it by                                                                                                                                   |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core/drizzle/NNNN_*.sql` from the schema | editing `schema.ts`, then `pnpm --filter @lilcaddie/core db:generate`                                                                          |
-| `packages/core/drizzle/meta/*`                     | the same command                                                                                                                               |
-| `pnpm-lock.yaml`                                   | `pnpm install`                                                                                                                                 |
-| `dist/`                                            | `pnpm build`                                                                                                                                   |
-| `docs/standards/library.md`                        | editing `packages/standards/src/library/*.json`, then `pnpm --filter @lilcaddie/core build` and `pnpm --filter @lilcaddie/core standards:page` |
+| Generated                                          | Change it by                                                                                                                                                                                              |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core/drizzle/NNNN_*.sql` from the schema | editing `schema.ts`, then `pnpm --filter @lilcaddie/core db:generate`                                                                                                                                     |
+| `packages/core/drizzle/meta/*`                     | the same command                                                                                                                                                                                          |
+| `pnpm-lock.yaml`                                   | `pnpm install`                                                                                                                                                                                            |
+| `dist/`                                            | `pnpm build`                                                                                                                                                                                              |
+| `docs/standards/library.md`                        | editing `packages/standards/src/library/*.json`, then `pnpm --filter @lilcaddie/core build` and `pnpm --filter @lilcaddie/core standards:page`                                                            |
+| `packages/viewer/src/docs/library.json`            | editing `packages/standards/src/library/*.json`, then `pnpm --filter @lilcaddie/viewer... build`, `pnpm --filter @lilcaddie/viewer docs:library` and `pnpm format`; then `docs:site` for `site/docs.html` |
 
 A **custom** migration (SQL Drizzle cannot express: triggers, FTS5) is the one
 hand-written exception. Create it with

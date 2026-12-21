@@ -8,6 +8,7 @@ const {
   handedOverReview,
   stepStarting,
   replacedIn,
+  standardsGate,
   VARIABLES,
   SECURITY_VARIABLES,
   ACCESSIBILITY_VARIABLES,
@@ -156,6 +157,7 @@ ${REVIEWED_REPORT_TAIL}`,
             ['Summary', 'Acceptance criteria', 'Non-goals', 'Open questions'],
             {ids: 'AC', forbid: ['NEEDS CLARIFICATION']}
           ),
+          standardsGate(AREA, 'resolve'),
         ],
       },
       spec: fresh(
@@ -180,6 +182,9 @@ Two or three sentences: what changes for the user.
 ## Non-goals
 What this will not do. Name specific things.
 
+## Capabilities
+- none
+
 ## Open questions
 None.
 `,
@@ -193,6 +198,7 @@ None.
             'Write one acceptance criterion for each behaviour the goal asks for. Number them §AC-1§, §AC-2§, §AC-3§, … with no gaps.',
             stepStarting(SPEC.steps, 'Add a criterion for each failure case'),
             'Write "Non-goals": what a reader might expect of this change and will not get.',
+            P.CAPABILITIES_STEP,
             'Under "Open questions", write "None." once nothing is open. A question only the person can answer is asked now (section 6), and its answer is written into the criteria.',
             stepStarting(SPEC.steps, 'Call §output_set§ with key §has_ui§'),
             'Call §loop_advance§.',
@@ -231,7 +237,8 @@ None.
               'It has the sections "Summary"',
               'It contains at least one id of the form §AC-<number>§',
               'It does not contain the text §NEEDS CLARIFICATION§',
-              'The §has_ui§ output is set to a boolean'
+              'The §has_ui§ output is set to a boolean',
+              'It has a "Capabilities" section'
             ),
           ],
           handoff:
@@ -252,6 +259,7 @@ None.
             SPECS.investigate.spec.steps,
             "Read the repository's contributor instructions"
           ),
+          P.OBLIGATIONS_READ,
         ],
         template: `
 # <Change name> — plan
@@ -287,6 +295,7 @@ Depends on: U-1
             'List every §AC-§ id from the spec.',
             'List every file any task touches.'
           ),
+          P.OBLIGATIONS_PLAN_STEP,
           `SIZE. Count those files, and add the test files the next phase will write. Write the count under "Review of inputs". If it is more than ${MAX_FILES}, or one of the files is ${SENSITIVE}, the work has outgrown this flow: STOP (section 6).`,
           ...lines(
             PLAN.steps,
@@ -348,13 +357,18 @@ Depends on: U-1
               WRITE_TESTS.read,
               'Read up to two existing test files'
             ),
+            P.OBLIGATIONS_READ,
           ],
           write: 'The test files themselves. No document.',
           steps: [
             ...lines(
               WRITE_TESTS.steps,
               'For each acceptance criterion, choose the LOWEST level',
-              'Write the tests.',
+              'Write the tests.'
+            ),
+            P.OBLIGATIONS_TEST_STEP,
+            ...lines(
+              WRITE_TESTS.steps,
               "Run the project's test command.",
               'Confirm the new tests FAIL.',
               'Confirm each new test fails because the behaviour is missing'
@@ -392,6 +406,7 @@ Depends on: U-1
       over: {
         read: [
           `Read §{F}/spec.md§ and §{F}/plan.md§, and the tests the §${TESTS}§ phase wrote.`,
+          P.OBLIGATIONS_READ,
         ],
         steps: [
           BACK_FROM_CHECK_STEP,
@@ -454,6 +469,7 @@ Depends on: U-1
           g.tests('__INTEGRATION_COMMAND__', 'pass'),
           g.shots(),
           g.accessibility(),
+          standardsGate(AREA, 'enforce'),
         ],
         onFail: {retry: 2, then: {goto: BUILD}},
       },
@@ -470,6 +486,7 @@ Depends on: U-1
             ...lines(
               VERIFY.steps,
               "Run the project's integration test command.",
+              'Where the project uses rule packs (',
               'If the §has_ui§ output is §true§: capture one screenshot',
               'Open and LOOK AT each screenshot.'
             ),

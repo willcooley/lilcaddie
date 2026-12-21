@@ -2055,14 +2055,30 @@ colour only for terminals, no prompts without one, layered configuration and
 a clean Ctrl-C. A tag is a decision to build the pattern, so none of these
 is given to a project by its size alone.
 
-In the feature flow, two gates do the rest. Until a project has a profile,
-both pass and say so.
+The `feature` and `task` flows, the two that build from a specification, use
+the rules phase by phase. Until a project has a profile, their gates pass and
+say so.
 
-| Phase         | The `standards` gate                                                                                                                                                                                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| specification | Stage `resolve`. Reads the spec's `## Capabilities` tags (`handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, `pattern:<id>`, or `none`), resolves what the work owes, and records it, hashed, in the ledger |
-| build         | The agent reads what it owes with the MCP tool `standards_obligations`: the bar is set before the code is written                                                                                                                                    |
-| verification  | Stage `enforce`. Resolves again and runs every obligation's checks. A rule that fails names its control and the standards it answers to. A rule that cannot be judged fails too, saying what it needs                                                |
+| Phase of `feature` | What happens                                                                                                                                                                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spec`             | **Gate**, stage `resolve`. Reads the spec's `## Capabilities` tags (`handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, or `none`), resolves what the work owes, and records it, hashed, in the ledger |
+| `plan`             | The agent reads what it owes with the MCP tool `standards_obligations`, and plans a task for each rule the code does not hold yet                                                                                                              |
+| `architecture`     | The agent tags each library pattern the design uses, as `- pattern: saga` in the spec. **Gate**, stage `resolve` again: the patterns' rules join the list, and a pattern the project's signals do not call for is refused                      |
+| `plan-audit`       | The agent reports any rule that no task or component delivers, which sends the plan back                                                                                                                                                       |
+| `tests`            | The agent writes a failing test for each rule about behaviour that no test covers                                                                                                                                                              |
+| `implement`        | The agent builds so that each rule holds                                                                                                                                                                                                       |
+| `verify`           | **Gate**, stage `enforce`. Resolves again and runs every obligation's checks. A rule that fails names its control and the standards it answers to. A rule that cannot be judged fails too, saying what it needs                                |
+
+`task` has the `resolve` gate at the end of `spec` and the `enforce` gate at
+`check`, and reads the rules in `plan`, `tests` and `build`. It has no
+architecture phase, so work whose design turns on a pattern belongs in
+`feature`. The other flows do not run these checks; a loop of your own does once
+it has both gates. Between the gates the agent is told what to do and nothing
+checks that it did: the check that counts is the last one.
+
+A flow is copied into the repository when it is installed. One installed by an
+earlier version keeps the gates it came with until it is installed again, with
+`--force` where files differ, which replaces your edits to them.
 
 Three things keep it honest:
 
@@ -2091,6 +2107,10 @@ until it is approved again. `lilcaddie standards example nestjs` shows one;
 there are examples for Angular, Ionic, React and Vue on the front end; NestJS, Express, FastAPI, Django, Spring Boot, Quarkus, ASP.NET Core, Axum (Rust) and Go's net/http on the back end; and clap (Rust), cobra (Go), picocli (Java), CLI11 (C++), System.CommandLine (.NET), Typer (Python) and commander (Node) for command-line programs. Every pack, pattern
 and concept, with which example bindings define each concept, is in
 [`standards/library.md`](standards/library.md), generated from the library.
+The formats of the profile, a binding, a pack, the checks and the adapter, each
+with an example and every key explained, are in the built-in guide, under
+[Rules and architecture patterns](https://willcooley.github.io/lilcaddie/docs.html#standards)
+(also in `lilcaddie view`, under **Docs**).
 
 Rules of the project's own, such as how refunds are rounded, go in a pack in
 `.lilcaddie/standards/packs/`, and count once a person approves it. Such a pack,

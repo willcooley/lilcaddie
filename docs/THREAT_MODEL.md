@@ -233,8 +233,8 @@ wrong without any check noticing.
   covered by `lilcaddie trust`: a file there counts only by the hash a person
   approved (`lilcaddie standards approve`). Once approved, the adapter and
   the `command` checks run on your machine, and what they answer is believed.
-  A `standards` gate with `requireSetup` set to false, as the feature flow
-  has it, passes as `not-judged` where no profile was ever set.
+  A `standards` gate with `requireSetup` set to false, as the `feature` and
+  `task` flows have it, passes as `not-judged` where no profile was ever set.
 - **The commands a gate runs in CI.** They run the change's own code. While
   `lilcaddie ci` judges, the GitHub tokens in its environment are kept from
   them; another secret in that environment is not.

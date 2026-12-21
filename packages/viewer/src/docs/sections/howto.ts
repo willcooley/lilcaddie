@@ -790,8 +790,8 @@ export const HOWTO: DocSection = {
       ),
       steps(
         'Set the risk profile, at your own terminal: `lilcaddie standards init --profile internal`. Commit the file it writes.',
-        'In a feature’s specification, the agent lists what the work does under `## Capabilities`, one tag to a bullet: `handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, a pattern as `pattern:<id>`, or `none`.',
-        'The specification phase resolves what those tags owe and records it. The verification phase runs the checks. A rule that fails names its control and the standards it answers to; one that cannot be judged fails too, and says what it needs.',
+        'In the specification of a `feature` or `task` run, the agent lists what the work does under `## Capabilities`, one tag to a bullet: `handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, or `none`.',
+        'The specification phase resolves what those tags owe and records it. In `feature`, the architecture phase adds the patterns the design uses. The verification phase runs the checks. A rule that fails names its control and the standards it answers to; one that cannot be judged fails too, and says what it needs.',
         'Where a rule has to know your framework, bind it: `lilcaddie flow install bind`, then `/lilcaddie-bind <framework>`. You approve the binding with `lilcaddie standards approve <file> --reason "…"`.'
       ),
       code(
@@ -803,7 +803,7 @@ export const HOWTO: DocSection = {
         ].join('\n')
       ),
       text(
-        'A file under `.lilcaddie/standards/` counts only as a person approved it: once it is edited it needs approving again, and once an approved pack is deleted the gate fails until you run `lilcaddie standards revoke <id>`. [Hold work to published standards](#commands-standards) lists every command.'
+        'A file under `.lilcaddie/standards/` counts only as a person approved it: once it is edited it needs approving again, and once an approved pack is deleted the gate fails until you run `lilcaddie standards revoke <id>`. [Rules and architecture patterns](#standards) lists every rule and pattern and the file formats, and [Hold work to published standards](#commands-standards) every command.'
       ),
       note(
         'Built and tested, and not yet run by a model. Adapters ship for Node and Python only, and an `http` check needs your service already running.'
