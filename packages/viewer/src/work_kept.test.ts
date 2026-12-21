@@ -5,6 +5,7 @@ import * as path from 'node:path';
 
 import type * as core from '@lilcaddie/core';
 import {openProject} from '@lilcaddie/core';
+import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -12,11 +13,14 @@ import {
 } from '@lilcaddie/testing';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {canonical} from './applications.js';
+import {addApplication, applicationsView, canonical} from './applications.js';
 import {keptCheckouts, workView} from './work.js';
 
 // Every opening of a checkout's project is counted, by the folder opened: it is the costly part of the view.
 const opened: string[] = [];
+// So is each time git is asked for a folder's checkouts, or for its changed files: a process each time.
+const listed: string[] = [];
+const counted: string[] = [];
 vi.mock('@lilcaddie/core', async importOriginal => {
   const real = await importOriginal<typeof core>();
   return {
@@ -24,6 +28,14 @@ vi.mock('@lilcaddie/core', async importOriginal => {
     openProject: (...args: Parameters<typeof real.openProject>) => {
       opened.push(args[0]);
       return real.openProject(...args);
+    },
+    listGitWorktrees: (root: string) => {
+      listed.push(root);
+      return real.listGitWorktrees(root);
+    },
+    changedWorktreeFiles: (root: string) => {
+      counted.push(root);
+      return real.changedWorktreeFiles(root);
     },
   };
 });
@@ -138,5 +150,53 @@ describe('a work view that keeps what it read of each checkout', () => {
 
     // Assert
     expect(opens).toBe(1);
+  });
+});
+
+describe('what the view of every application asks git', () => {
+  beforeEach(() => {
+    vi.stubEnv(ENV.applications, path.join(base, 'home', 'applications.json'));
+  });
+
+  it('asks once for the checkouts of an application, and counts the changes in each', () => {
+    // Arrange
+    writeFixture(second, 'new.txt', 'new');
+    listed.length = 0;
+    counted.length = 0;
+
+    // Act
+    const view = applicationsView(shop);
+
+    // Assert
+    expect(listed).toEqual([shop]);
+    expect(counted.map(canonical).sort()).toEqual(
+      [shop, second].map(canonical).sort()
+    );
+    expect(view.applications[0]?.items.map(item => item.changes)).toEqual([
+      0, 1,
+    ]);
+  });
+
+  it('does not count changes in a folder outside git, and still shows its run', () => {
+    // Arrange
+    const plain = path.join(base, 'plain');
+    writeFixture(plain, '.lilcaddie/loops/bugfix.json', {
+      name: 'bugfix',
+      phases: [{id: 'fix', gates: [{type: 'file', path: 'FIXED'}]}],
+    });
+    const run = startRun(plain, 'Work outside git');
+    addApplication(plain);
+    counted.length = 0;
+
+    // Act
+    const view = applicationsView(shop);
+
+    // Assert
+    const items = view.applications.find(
+      application => application.name === 'plain'
+    )?.items;
+    expect(counted.map(canonical)).not.toContain(canonical(plain));
+    expect(items?.map(item => item.run?.id)).toEqual([run]);
+    expect(items?.map(item => item.changes)).toEqual([null]);
   });
 });
