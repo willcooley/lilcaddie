@@ -1,8 +1,10 @@
+const P = require('./practices.cjs');
 const {
   out,
   named,
   renderSkill,
   gatesFor,
+  standardsGate,
   VARIABLES,
   SECURITY_VARIABLES,
   APP_CONTEXT_STEP,
@@ -38,7 +40,7 @@ const PHASES = [
     id: 'plan',
     description: `${use('plan phase')}: writing one page that says what a small change is, why, and how it will be known to be done, before any code is touched.`,
     loop: {
-      instructions: `Say what this change is on one page. Choose a slug and set it as the \`slug\` output first, then write docs/${AREA}/<slug>/change.md with three sections: "What changes", "Why", and "Done when" (numbered AC-1, AC-2, …: things a test can check). Change no code yet.`,
+      instructions: `Say what this change is on one page. Choose a slug and set it as the \`slug\` output first, then write docs/${AREA}/<slug>/change.md with four sections: "What changes", "Why", "Done when" (numbered AC-1, AC-2, …: things a test can check), and "Capabilities" (a tag for each thing the change touches that published rules cover, or \`- none\`). Change no code yet.`,
       outputs: {
         slug: {
           pattern: '^[a-z][a-z0-9-]*$',
@@ -51,6 +53,7 @@ const PHASES = [
           ids: 'AC',
           minIds: 1,
         }),
+        standardsGate(AREA, 'resolve', {doc: 'change'}),
       ],
     },
     spec: {
@@ -64,7 +67,8 @@ const PHASES = [
       write: `One output, §slug§, and exactly one file: §${F}/change.md§.`,
       steps: [
         'Choose a slug: lower case, digits and hyphens. Call §output_set§ with key §slug§.',
-        `Write §${F}/change.md§ with these three sections, each under a §##§ heading: "What changes" (the behaviour, and the files you expect to touch), "Why" (who needs it, in a sentence or two), "Done when" (acceptance criteria numbered §AC-1§, §AC-2§, …, each something a test can check).`,
+        `Write §${F}/change.md§ with these four sections, each under a §##§ heading: "What changes" (the behaviour, and the files you expect to touch), "Why" (who needs it, in a sentence or two), "Done when" (acceptance criteria numbered §AC-1§, §AC-2§, …, each something a test can check), "Capabilities".`,
+        P.CAPABILITIES_STEP,
         'Call §loop_advance§.',
       ],
       must: [
@@ -82,6 +86,7 @@ const PHASES = [
       done: [
         `§${F}/change.md§ exists with "What changes", "Why" and "Done when", none of them empty.`,
         'It has at least one numbered §AC-<n>§ item.',
+        P.CAPABILITIES_DONE,
         'The §slug§ output is set.',
       ],
       handoff:
@@ -101,9 +106,10 @@ const PHASES = [
       title: 'Build',
       purpose:
         'Make the change, with a test for each acceptance criterion. lilcaddie measures what the run changed and runs the tests itself: neither rests on what you say.',
-      read: [`Read §${F}/change.md§.`],
+      read: [`Read §${F}/change.md§.`, P.OBLIGATIONS_READ],
       write: `The source and test files the change needs: at most ${MAX_FILES} files in all.`,
       steps: [
+        P.OBLIGATIONS_BEFORE_STEP,
         'For each acceptance criterion, write a test that fails without the change. Run it and see it fail.',
         'Make the change. Run the tests until they pass.',
         'Run the whole test command, not only your new tests.',
@@ -142,6 +148,7 @@ const PHASES = [
         SIZE,
         SLOP,
         g.tests('__TEST_COMMAND__', 'pass'),
+        standardsGate(AREA, 'enforce', {doc: 'change'}),
       ],
       onFail: {retry: 2, then: {goto: 'build'}},
     },
@@ -158,6 +165,7 @@ const PHASES = [
       steps: [
         'For each line of the diff ask: can input from outside reach this, and what happens with input I did not expect? Is anything logged, stored or sent that should not be?',
         'Check each acceptance criterion against the diff: is it met, and does a test show it?',
+        P.OBLIGATIONS_CHECK_STEP,
         'Fix what you find, and run the tests again.',
         'Call §evidence_add§ with kind §checked§ and a summary of what you read and what you looked for.',
         'Call §loop_advance§. The gate runs the scanners; fix what they report in this change.',
@@ -176,6 +184,7 @@ const PHASES = [
       ],
       done: [
         'Each scanner the project has set ran and found nothing.',
+        P.OBLIGATIONS_PASS_DONE,
         'One evidence record of kind §checked§ was made in this phase.',
         `The tests still pass, and the run still changed at most ${MAX_FILES} files since it began, a fix made in this phase included.`,
       ],

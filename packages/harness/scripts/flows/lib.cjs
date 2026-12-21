@@ -1422,7 +1422,7 @@ Rules:
               ...g.doc('design', DESIGN_SECTIONS, {diagrams: 1}),
               id: 'design-drawn',
             },
-            standardsGate('features', 'resolve', 'standards-patterns'),
+            standardsGate('features', 'resolve', {id: 'standards-patterns'}),
           ],
         },
       },
@@ -1601,12 +1601,16 @@ function reviewLoop(g, back, source) {
  * architecture has tagged the patterns it chose; before the work can ship it runs their checks. A project that has not
  * taken rule packs up (no .lilcaddie/standards/profile.json) passes them all, and is told so.
  */
-function standardsGate(area, stage, id = `standards-${stage}`) {
+function standardsGate(
+  area,
+  stage,
+  {doc = 'spec', id = `standards-${stage}`} = {}
+) {
   return {
     id,
     type: 'standards',
     stage,
-    spec: `docs/${area}/{{outputs.slug}}/spec.md`,
+    spec: `docs/${area}/{{outputs.slug}}/${doc}.md`,
     requireSetup: false,
   };
 }

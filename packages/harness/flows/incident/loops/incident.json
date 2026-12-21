@@ -204,6 +204,13 @@
         {
           "type": "evidence",
           "kind": "investigation"
+        },
+        {
+          "id": "standards-resolve",
+          "type": "standards",
+          "stage": "resolve",
+          "spec": "docs/incidents/{{outputs.slug}}/root-cause.md",
+          "requireSetup": false
         }
       ]
     },
@@ -300,6 +307,13 @@
         {
           "type": "evidence",
           "kind": "verification"
+        },
+        {
+          "id": "standards-enforce",
+          "type": "standards",
+          "stage": "enforce",
+          "spec": "docs/incidents/{{outputs.slug}}/root-cause.md",
+          "requireSetup": false
         }
       ],
       "onFail": {

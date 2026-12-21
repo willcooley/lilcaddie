@@ -35,6 +35,53 @@ function firstColumn(topic: string): string {
     .join('\n');
 }
 
+/** The rows of the topic's table whose first heading is this one. */
+function tableRows(
+  topic: string,
+  heading: string
+): ReadonlyArray<readonly string[]> {
+  return blocksOf(topic).flatMap(block =>
+    block.kind === 'table' && block.head[0] === heading ? block.rows : []
+  );
+}
+
+const loopSchema = z.object({
+  phases: z.array(
+    z.object({
+      id: z.string(),
+      gates: z.array(
+        z.object({
+          type: z.string(),
+          stage: z.string().default(''),
+          spec: z.string().default(''),
+        })
+      ),
+    })
+  ),
+});
+
+/** The gates of a shipped flow that fix what the work owes or run its checks, in the order a run meets them. */
+function standardsGates(flow: string): ReadonlyArray<{
+  readonly phase: string;
+  readonly stage: string;
+  readonly spec: string;
+}> {
+  const file = new URL(
+    `../../../harness/flows/${flow}/loops/${flow}.json`,
+    import.meta.url
+  );
+  const loop = loopSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')));
+  return loop.phases.flatMap(phase =>
+    phase.gates
+      .filter(
+        gate =>
+          gate.type === 'standards' &&
+          (gate.stage === 'resolve' || gate.stage === 'enforce')
+      )
+      .map(gate => ({phase: phase.id, stage: gate.stage, spec: gate.spec}))
+  );
+}
+
 /** Every example of one kind, as the data a project would write. */
 function examples(kind: DocDefinition): unknown[] {
   return STANDARDS.topics
@@ -121,40 +168,45 @@ describe('what the guide says of the rule library', () => {
 
 describe('what the guide says of the phases', () => {
   it('marks as a gate exactly the phases of the feature flow that have one', () => {
-    // Arrange
-    const loop = z
-      .object({
-        phases: z.array(
-          z.object({
-            id: z.string(),
-            gates: z.array(z.object({type: z.string()})),
-          })
-        ),
-      })
-      .parse(
-        JSON.parse(
-          fs.readFileSync(
-            new URL(
-              '../../../harness/flows/feature/loops/feature.json',
-              import.meta.url
-            ),
-            'utf8'
-          )
-        )
-      );
-
     // Act
-    const marked = blocksOf('standards-phases')
-      .flatMap(block => (block.kind === 'table' ? block.rows : []))
+    const marked = tableRows('standards-phases', 'Phase')
       .filter(row => row[2]?.startsWith('**Gate.**'))
       .map(row => plain(row[0] ?? ''));
 
     // Assert
-    expect(marked).toEqual(
-      loop.phases
-        .filter(phase => phase.gates.some(gate => gate.type === 'standards'))
-        .map(phase => phase.id)
+    expect(marked).toEqual(standardsGates('feature').map(gate => gate.phase));
+  });
+
+  it('lists every flow that has these gates, the document its tags are in, and the phases', () => {
+    // Arrange
+    const flows = new URL('../../../harness/flows/', import.meta.url);
+    const held = fs
+      .readdirSync(flows)
+      .filter(name =>
+        fs.existsSync(new URL(`${name}/loops/${name}.json`, flows))
+      )
+      .flatMap(name => {
+        const gates = standardsGates(name);
+        const at = (stage: string): string =>
+          gates
+            .filter(gate => gate.stage === stage)
+            .map(gate => gate.phase)
+            .join(', then ');
+        const docs = new Set(gates.map(gate => gate.spec.split('/').at(-1)));
+        return gates.length === 0
+          ? []
+          : [[name, [...docs].join(), at('resolve'), at('enforce')]];
+      });
+
+    // Act
+    const listed = tableRows('standards-phases', 'Flow').map(row =>
+      row.map(plain)
     );
+
+    // Assert
+    const byName = (a: readonly string[], b: readonly string[]): number =>
+      (a[0] ?? '') < (b[0] ?? '') ? -1 : 1;
+    expect(listed.sort(byName)).toEqual(held.sort(byName));
   });
 });
 

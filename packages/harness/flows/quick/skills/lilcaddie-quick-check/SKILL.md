@@ -26,9 +26,10 @@ No file. One evidence record of kind `checked`. A fix, if the scanners or your r
 
 1. For each line of the diff ask: can input from outside reach this, and what happens with input I did not expect? Is anything logged, stored or sent that should not be?
 2. Check each acceptance criterion against the diff: is it met, and does a test show it?
-3. Fix what you find, and run the tests again.
-4. Call `evidence_add` with kind `checked` and a summary of what you read and what you looked for.
-5. Call `loop_advance`. The gate runs the scanners; fix what they report in this change.
+3. Where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check` and read each line. The gate runs the same checks. One that needs the running service needs it running now. Treat a rule that fails as you treat a criterion that fails.
+4. Fix what you find, and run the tests again.
+5. Call `evidence_add` with kind `checked` and a summary of what you read and what you looked for.
+6. Call `loop_advance`. The gate runs the scanners; fix what they report in this change.
 
 ## 4. You MUST
 
@@ -57,6 +58,7 @@ Do not guess and continue.
 The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - Each scanner the project has set ran and found nothing.
+- Where the project uses rule packs: every rule the work owes passes its check, run by lilcaddie, or a person set it aside.
 - One evidence record of kind `checked` was made in this phase.
 - The tests still pass, and the run still changed at most 10 files since it began, a fix made in this phase included.
 

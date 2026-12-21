@@ -1290,12 +1290,12 @@ lilcaddie start --goal "Emails with a plus sign cannot log in"   # or /lilcaddie
 A project set up before `init` installed it does not have it:
 `lilcaddie flow install quick --set test_command="pnpm test"` adds it.
 
-| Phase   | What happens                                                            | What the gate checks                                        |
-| ------- | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `plan`  | One page, `docs/changes/<slug>/change.md`: what changes, why, done when | The three sections, and at least one numbered `AC-1`        |
-| `build` | The change, and a test for each criterion                               | The change is small; lilcaddie runs the tests itself        |
-| `check` | The agent reads the diff again as a reviewer                            | The scanners come back clean; tests still pass; still small |
-| `ship`  | The agent shows what was done against each criterion                    | A person's approval                                         |
+| Phase   | What happens                                                                          | What the gate checks                                                           |
+| ------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `plan`  | One page, `docs/changes/<slug>/change.md`: what changes, why, done when, capabilities | The four sections, at least one numbered `AC-1`, and the rules the change owes |
+| `build` | The change, and a test for each criterion                                             | The change is small; lilcaddie runs the tests itself                           |
+| `check` | The agent reads the diff again as a reviewer                                          | The scanners come back clean; tests still pass; still small                    |
+| `ship`  | The agent shows what was done against each criterion                                  | A person's approval                                                            |
 
 It drops the documents, not the checks: the tests, the three scanners, your
 invariants and the final approval are all still there. `check` also runs the
@@ -2097,8 +2097,8 @@ colour only for terminals, no prompts without one, layered configuration and
 a clean Ctrl-C. A tag is a decision to build the pattern, so none of these
 is given to a project by its size alone.
 
-The `feature` and `task` flows, the two that build from a specification, use
-the rules phase by phase. Until a project has a profile, their gates pass and
+Eight flows use the rules phase by phase: every one whose work changes what an
+application does or how it is built. Until a project has a profile, their gates pass and
 say so.
 
 | Phase of `feature` | What happens                                                                                                                                                                                                                                   |
@@ -2111,12 +2111,37 @@ say so.
 | `implement`        | The agent builds so that each rule holds                                                                                                                                                                                                       |
 | `verify`           | **Gate**, stage `enforce`. Resolves again and runs every obligation's checks. A rule that fails names its control and the standards it answers to. A rule that cannot be judged fails too, saying what it needs                                |
 
-`task` has the `resolve` gate at the end of `spec` and the `enforce` gate at
-`check`, and reads the rules in `plan`, `tests` and `build`. It has no
-architecture phase, so work whose design turns on a pattern belongs in
-`feature`. The other flows do not run these checks; a loop of your own does once
-it has both gates. Between the gates the agent is told what to do and nothing
-checks that it did: the check that counts is the last one.
+The others work the same way, each with the phases it has:
+
+| Flow        | `## Capabilities` tags in | `resolve` gate at      | `enforce` gate at |
+| ----------- | ------------------------- | ---------------------- | ----------------- |
+| `feature`   | `spec.md`                 | `spec`, `architecture` | `verify`          |
+| `task`      | `spec.md`                 | `spec`                 | `check`           |
+| `quick`     | `change.md`               | `plan`                 | `check`           |
+| `bug`       | `root-cause.md`           | `root-cause`           | `verify`          |
+| `migration` | `scope.md`                | `scope`, `plan`        | `verify`          |
+| `tech-debt` | `scope.md`                | `scope`, `plan`        | `verify`          |
+| `incident`  | `root-cause.md`           | `root-cause`           | `verify`          |
+| `security`  | `scope.md`                | `scope`                | `rescan`          |
+
+A second `resolve` adds the patterns the design or the plan chose. A flow with
+one `resolve` has no phase to choose them in, so work whose design turns on a
+new pattern belongs in `feature`. Between the gates the agent is told what to do
+and nothing checks that it did: the check that counts is the last one.
+
+A small fix can meet a rule the code broke long ago. In `quick`, `bug`,
+`migration`, `tech-debt` and `incident` the agent is told to run
+`lilcaddie standards check` before it changes any code. If a rule fails that
+this work is not meant to fix, it stops and tells the person, who fixes it first
+in a run of its own or sets it aside for this run with
+`lilcaddie standards not-applicable <control> --reason "…" --run <id>`. In
+`security`, a rule that fails becomes a finding.
+
+`perf`, `testing`, `spike`, `teach`, `tune`, `pr-sync`, `product-idea`,
+`onboard`, `bind` and `agent-instructions` have no such gates: `perf` replaces
+one piece of code with one proven to give the same answers, `testing` changes
+only tests, and the rest write documents, plans or notes, or handle a pull
+request. A loop of your own is held to the rules once it has both gates.
 
 A flow is copied into the repository when it is installed. One installed by an
 earlier version keeps the gates it came with until it is installed again, with

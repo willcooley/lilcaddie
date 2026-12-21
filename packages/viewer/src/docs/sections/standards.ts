@@ -168,7 +168,7 @@ export const STANDARDS: DocSection = {
       'standards-phases',
       'Where a run uses them',
       text(
-        'Two flows are held to the rules: `feature` and `task`, the two that build from a specification. lilcaddie judges at the phases marked **Gate** below. In the phases between, the phase’s skill tells the agent what to do with the rules, and lilcaddie does not check that it did until the last gate. These are the phases of `feature`:'
+        'Eight flows are held to the rules: every one whose work changes what an application does or how it is built. lilcaddie judges at the phases marked **Gate** below. In the phases between, the phase’s skill tells the agent what to do with the rules, and lilcaddie does not check that it did until the last gate. These are the phases of `feature`:'
       ),
       table(
         ['Phase', 'What the agent does', 'What lilcaddie does'],
@@ -209,10 +209,32 @@ export const STANDARDS: DocSection = {
         ]
       ),
       text(
-        '`task` is shorter and works the same way: a gate at the end of `spec`, the rules read in `plan`, `tests` and `build`, and the checks run by the gate at `check`. It has no architecture phase, so work whose design turns on a pattern belongs in `feature`.'
+        'The others work the same way, each with the phases it has. The document named here holds the `## Capabilities` tags:'
+      ),
+      table(
+        [
+          'Flow',
+          'Tags what it touches in',
+          'Fixes the list at',
+          'Runs the checks at',
+        ],
+        ['`feature`', '`spec.md`', '`spec`, then `architecture`', '`verify`'],
+        ['`task`', '`spec.md`', '`spec`', '`check`'],
+        ['`quick`', '`change.md`', '`plan`', '`check`'],
+        ['`bug`', '`root-cause.md`', '`root-cause`', '`verify`'],
+        ['`migration`', '`scope.md`', '`scope`, then `plan`', '`verify`'],
+        ['`tech-debt`', '`scope.md`', '`scope`, then `plan`', '`verify`'],
+        ['`incident`', '`root-cause.md`', '`root-cause`', '`verify`'],
+        ['`security`', '`scope.md`', '`scope`', '`rescan`']
       ),
       text(
-        'The other flows, such as `quick`, `bug` and `migration`, do not run these checks. To hold a loop of your own to them, put the first of these gates at the end of its specification and the second where it verifies:'
+        'Where a flow fixes the list twice, the second time adds the patterns the design or the plan chose. The others have no such phase, so work whose design turns on a new pattern belongs in `feature`.'
+      ),
+      text(
+        '**A rule that was already failing.** A small fix can meet a rule the code broke long ago. In `quick`, `bug`, `migration`, `tech-debt` and `incident` the agent runs the checks before it changes any code. If a rule fails that this work is not meant to fix, it stops and tells you, and you choose: fix it first in a run of its own, or set it aside for this run with `lilcaddie standards not-applicable <rule> --reason "…" --run <id>`. In `security`, a rule that fails becomes a finding to fix.'
+      ),
+      text(
+        'The remaining flows do not run these checks. `perf` replaces one piece of code with a faster one proven to give the same answers, and `testing` changes only tests. The rest write documents, plans or notes, or handle a pull request. To hold a loop of your own to the rules, put the first of these gates where its scope is settled and the second where it verifies:'
       ),
       code(
         'json',
@@ -222,7 +244,7 @@ export const STANDARDS: DocSection = {
         ])
       ),
       note(
-        'A flow is copied into the repository when it is installed, so one installed by an earlier version keeps the gates it came with. Install it again to get these: `lilcaddie flow install feature`, with `--force` if it says files differ. `--force` replaces your own edits to those files.'
+        'A flow is copied into the repository when it is installed, so one installed by an earlier version keeps the gates it came with. Install it again to get these, for example `lilcaddie flow install bug`, with `--force` if it says files differ. `--force` replaces your own edits to those files.'
       )
     ),
     topic(

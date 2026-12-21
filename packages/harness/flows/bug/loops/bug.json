@@ -92,7 +92,7 @@
       "id": "root-cause",
       "title": "Root cause",
       "skill": "lilcaddie-bug-root-cause",
-      "instructions": "Find why the bug happens, from the code: follow the failing test to the first wrong step. Write root-cause.md, including where else the same mistake exists. Record what you ran as evidence of kind `investigation`. Leave nothing fixed.",
+      "instructions": "Find why the bug happens, from the code: follow the failing test to the first wrong step. Write root-cause.md, including where else the same mistake exists and, under \"Capabilities\", a tag for each thing the code to be fixed does that published rules cover, or `- none`. Record what you ran as evidence of kind `investigation`. Leave nothing fixed.",
       "gates": [
         {
           "type": "custom",
@@ -122,6 +122,13 @@
             "report": "__TEST_REPORT__",
             "unlessSet": ["review_verdict", "summary"]
           }
+        },
+        {
+          "id": "standards-resolve",
+          "type": "standards",
+          "stage": "resolve",
+          "spec": "docs/bugs/{{outputs.slug}}/root-cause.md",
+          "requireSetup": false
         }
       ],
       "protect": ["docs/bugs/*/proof/**"]
@@ -591,6 +598,13 @@
             "key": "verify_verdict",
             "equals": "pass"
           }
+        },
+        {
+          "id": "standards-enforce",
+          "type": "standards",
+          "stage": "enforce",
+          "spec": "docs/bugs/{{outputs.slug}}/root-cause.md",
+          "requireSetup": false
         }
       ],
       "onFail": {

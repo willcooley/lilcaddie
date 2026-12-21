@@ -8,6 +8,7 @@ const {
   emit,
   gatesFor,
   startCommand,
+  standardsGate,
   shipLoop,
   researchLoop,
   impactLoop,
@@ -655,6 +656,9 @@ Every other place with the same mistake, or "Searched for <pattern> in <where>: 
 
 ## Blast radius of the fix
 What else calls the code that must change, and what a fix could break.
+
+## Capabilities
+- none
 `,
             steps: [
               "Start from the failing test. Follow the data from the test's input to the wrong output, one step at a time.",
@@ -664,7 +668,9 @@ What else calls the code that must change, and what a fix could break.
               'Call §evidence_add§ with kind §investigation§, a one-line summary, and what you ran and saw in §data§.',
               'Search the code for the same mistake elsewhere. Record the search you ran and what it found.',
               'Find what calls the code that must change.',
-              'Write §root-cause.md§ with the four headings above.',
+              'Write §root-cause.md§ with the five headings above.',
+              P.CAPABILITIES_STEP,
+              'Tag what the code the fix will change does, not what the whole application does.',
               'If this is a pitfall a future session would hit, call §memory_write§ with one sentence.',
               'Call §loop_advance§.',
             ],
@@ -688,6 +694,8 @@ What else calls the code that must change, and what a fix could break.
             done: [
               `§${F}/root-cause.md§ exists.`,
               'It has the sections "Cause", "Why it was not caught", "Where else", "Blast radius of the fix", and none is empty.',
+              P.CAPABILITIES_DONE,
+              P.OBLIGATIONS_FIXED_DONE,
               'At least one evidence record of kind §investigation§ was added in this phase.',
               "The project's test command still exits non-zero: nothing was fixed yet.",
             ],
@@ -697,7 +705,7 @@ What else calls the code that must change, and what a fix could break.
         ),
         loop: {
           instructions:
-            'Find why the bug happens, from the code: follow the failing test to the first wrong step. Write root-cause.md, including where else the same mistake exists. Record what you ran as evidence of kind `investigation`. Leave nothing fixed.',
+            'Find why the bug happens, from the code: follow the failing test to the first wrong step. Write root-cause.md, including where else the same mistake exists and, under "Capabilities", a tag for each thing the code to be fixed does that published rules cover, or `- none`. Record what you ran as evidence of kind `investigation`. Leave nothing fixed.',
           gates: [
             g.doc('root-cause', [
               'Cause',
@@ -707,6 +715,7 @@ What else calls the code that must change, and what a fix could break.
             ]),
             g.evidence('investigation'),
             g.tests('__TEST_COMMAND__', 'fail'),
+            standardsGate('bugs', 'resolve', {doc: 'root-cause'}),
           ],
         },
       },
@@ -717,6 +726,7 @@ What else calls the code that must change, and what a fix could break.
         over: {
           read: [
             'Read §{F}/bug.md§ (what is wrong), §{F}/tests.md§ (the failing tests) and §{F}/root-cause.md§ (why), in full.',
+            P.OBLIGATIONS_READ,
           ],
           template: `
 # <Bug name> — plan
@@ -744,6 +754,7 @@ Depends on: U-1
           steps: [
             'REVIEW. Compare the three documents with each other. Check: (a) the cause in §root-cause.md§ explains every symptom in the report; (b) every §AC-§ id has a failing test in §tests.md§; (c) every place listed under "Where else" is real.',
             'Write what the review found under "Review of inputs", one line per check. Write "No conflicts" where there are none. If a check fails, STOP and tell the user which check failed and why.',
+            P.OBLIGATIONS_BEFORE_STEP,
             'Write the tasks that fix the CAUSE, not the symptom. Add a task for each place listed under "Where else".',
             'List every file any task touches.',
             'ISOLATE. Group the tasks into work units so that every file belongs to EXACTLY ONE unit. Two tasks that touch the same file MUST be in the same unit.',
@@ -790,6 +801,7 @@ Depends on: U-1
           read: [
             'Read §{F}/plan.md§, §{F}/root-cause.md§ and §{F}/tests.md§.',
             'If §{F}/review.md§ exists, this is a rework: read its Findings and fix every Critical and Important one.',
+            P.OBLIGATIONS_READ,
           ],
         },
         loop: buildLoop(g, 'Make the fix', 'plan'),
@@ -840,6 +852,7 @@ Depends on: U-1
             'If the §has_ui§ output is §true§: capture a screenshot of the corrected behaviour into the §screenshots/§ folder, as a §.png§ file, and LOOK AT it.',
             P.VISUAL_REVIEW_STEP,
             'List each screenshot under "Visual checks". If §has_ui§ is §false§, write "No user interface."',
+            P.OBLIGATIONS_CHECK_STEP,
             P.VERIFY_VERDICT_STEP,
             'Call §loop_advance§.',
           ],
@@ -848,7 +861,8 @@ Depends on: U-1
           g,
           'fix',
           {from: 'bug', ids: 'AC', answer: P.RESULT_ANSWER},
-          ['Functional checks', 'Visual checks', 'Integration tests']
+          ['Functional checks', 'Visual checks', 'Integration tests'],
+          [standardsGate('bugs', 'enforce', {doc: 'root-cause'})]
         ),
       },
       {
@@ -968,6 +982,8 @@ ${REVIEWED_REPORT_TAIL}`,
             ...cfg.scopeSteps,
             'Write "Behaviours to preserve" as numbered items §B-1§, §B-2§, … Each is one thing the code does today that must still be true afterwards, in the form "WHEN <trigger> THE SYSTEM SHALL <response>".',
             'Write "Done means" as conditions a command or a search can decide.',
+            P.CAPABILITIES_STEP,
+            P.leavePatternsStep('plan'),
             'Call §output_set§ with key §has_ui§: the boolean §true§ if anything this touches is visible on a screen, otherwise §false§.',
             'Call §loop_advance§.',
           ],
@@ -991,6 +1007,8 @@ ${REVIEWED_REPORT_TAIL}`,
             `§${F}/scope.md§ exists.`,
             `It has the sections ${sourceSections.map(s => `"${s}"`).join(', ')}, and none is empty.`,
             'It contains at least one id of the form §B-<number>§.',
+            P.CAPABILITIES_DONE,
+            P.OBLIGATIONS_FIXED_DONE,
             'The §has_ui§ output is set to a boolean.',
           ],
           handoff:
@@ -1010,7 +1028,10 @@ ${REVIEWED_REPORT_TAIL}`,
                 'True if anything this touches is visible on a screen.',
             },
           },
-          gates: [g.doc('scope', sourceSections, {ids: 'B'})],
+          gates: [
+            g.doc('scope', sourceSections, {ids: 'B'}),
+            standardsGate(cfg.area, 'resolve', {doc: 'scope'}),
+          ],
         },
       },
       {
@@ -1218,11 +1239,14 @@ The tool, the exact command, and the files it mutated. Or: "By hand", with the l
           read: [
             'Read §{F}/scope.md§ (what must stay true), §{F}/investigation.md§ (where), §{F}/research.md§ (which options exist), §{F}/impact.md§ (what to watch), §{F}/tests.md§ and §{F}/mutation.md§ (the safety net), in full.',
             'If §{F}/plan-audit.md§ exists, this is a revision: read it, and fix every finding it lists.',
+            P.OBLIGATIONS_READ,
           ],
           steps: [
             'REVIEW. Compare the documents with each other. Check: (a) every §B-§ id has a test in §tests.md§; (b) the mutation score in §mutation.md§ is at least 80; (c) every risk in the impact analysis can be covered by a task; (d) the option the research recommends fits the constraints the investigation found.',
             'Write what the review found under "Review of inputs", one line per check. Write "No conflicts" where there are none. If a check fails, STOP and tell the user which check failed and why.',
             'Under "Approach", name the option from §research.md§ you will follow, by its §OPT-§ id, and say why each other option was not chosen, by id.',
+            P.patternsStep('scope.md', 'under "Approach"'),
+            P.OBLIGATIONS_BEFORE_STEP,
             'Write the tasks. Each task leaves the code WORKING and the tests PASSING when it is done: small steps, never one big switch.',
             'For each risk in §impact.md§, confirm a task addresses it. If none does, add one.',
             'List every file any task touches.',
@@ -1239,7 +1263,7 @@ The tool, the exact command, and the files it mutated. Or: "By hand", with the l
             'You MUST NOT plan around a package or an approach that §research.md§ does not list.',
             'You MUST NOT write tasks for tests. The safety net already exists.',
             'You MUST NOT write code in this phase.',
-            'You MUST NOT change any earlier document. If one is wrong, STOP.',
+            'You MUST NOT change any earlier document, but for the §- pattern: <id>§ lines under "Capabilities" in §scope.md§. If one is wrong, STOP.',
           ],
           done: [
             '§{F}/plan.md§ exists.',
@@ -1248,6 +1272,7 @@ The tool, the exact command, and the files it mutated. Or: "By hand", with the l
             'It has at least one §### U-<number>§ unit; every task line is inside a unit; every unit has tasks, a §Files:§ line with at least one backticked path, and a §Depends on:§ line.',
             'No file is owned by two units, and every unit depends only on units written above it.',
             'Every §B-<number>§ id in §scope.md§ and every §OPT-<number>§ id in §research.md§ appears in §plan.md§.',
+            P.PATTERNS_FIXED_DONE('scope.md'),
           ],
         },
         loop: {
@@ -1260,6 +1285,10 @@ The tool, the exact command, and the files it mutated. Or: "By hand", with the l
             g.units(),
             g.trace('scope', 'B', ['plan']),
             g.trace('research', 'OPT', ['plan']),
+            standardsGate(cfg.area, 'resolve', {
+              doc: 'scope',
+              id: 'standards-patterns',
+            }),
           ],
         },
       },
@@ -1271,6 +1300,7 @@ The tool, the exact command, and the files it mutated. Or: "By hand", with the l
             'Check that the scope, the safety net and the plan agree, before any code is changed. In this phase you are an auditor, not an author.',
           read: [
             'Read §{F}/scope.md§, §{F}/tests.md§, §{F}/mutation.md§ and §{F}/plan.md§, in full.',
+            P.OBLIGATIONS_READ,
           ],
           template: `
 # ${cfg.Name} — plan audit
@@ -1295,6 +1325,7 @@ pass or revise, and the reason in one sentence.
             'Check each task leaves the code working when it is done, on its own.',
             'Check for extras: a task that changes behaviour, or that the scope does not ask for.',
             'Check no file is listed under two work units.',
+            P.OBLIGATIONS_AUDIT_STEP,
             'Write one row in "Findings" per problem, with an id §F-1§, §F-2§, … If there are none, write "No findings" under the table.',
             'Give each finding a severity: §Critical§ (a behaviour with no test; a task that changes behaviour), §Important§ (must be fixed before changing code), §Minor§ (noted only).',
             'Call §output_set§ with key §plan_verdict§: §pass§ if no Critical and no Important finding exists, otherwise §revise§.',
@@ -1350,6 +1381,7 @@ pass or revise, and the reason in one sentence.
           read: [
             'Read §{F}/plan.md§, §{F}/scope.md§ and §{F}/tests.md§.',
             'If §{F}/review.md§ exists, this is a rework: read its Findings and fix every Critical and Important one.',
+            P.OBLIGATIONS_READ,
           ],
         },
         loop: buildLoop(g, cfg.verb, 'plan'),
@@ -1459,6 +1491,7 @@ ${cfg.completeExample}
             'If the §has_ui§ output is §true§: capture a screenshot of each affected screen into the §screenshots/§ folder, as §.png§ files, and LOOK AT each. If §false§, write "No user interface."',
             P.VISUAL_REVIEW_STEP,
             ...cfg.completeSteps,
+            P.OBLIGATIONS_CHECK_STEP,
             P.VERIFY_VERDICT_STEP,
             'Call §loop_advance§.',
           ],
@@ -1469,6 +1502,7 @@ ${cfg.completeExample}
             "The project's integration test command exits with code 0, without timing out.",
             'If §has_ui§ is §true§: at least one real screenshot exists in §{F}/screenshots/§: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.',
             'At least one evidence record of kind §verification§ was added in this phase.',
+            P.OBLIGATIONS_PASS_DONE,
             P.verifyVerdictDone(cfg.changeId),
           ],
         },
@@ -1481,7 +1515,8 @@ ${cfg.completeExample}
             'Visual checks',
             'Integration tests',
             cfg.completeHeading,
-          ]
+          ],
+          [standardsGate(cfg.area, 'enforce', {doc: 'scope'})]
         ),
       },
       {
@@ -1526,7 +1561,7 @@ preserving({
   scopePurpose:
     'State what is moving, from what to what, and everything that must be exactly the same afterwards. A migration changes how the code is built. It changes nothing a user or a caller can observe.',
   scopeInstructions:
-    'Write scope.md: what moves from what to what, what is in and out of scope, the behaviours that must be exactly the same afterwards as numbered items (B-1, ...), and what "done" means. Set `slug` first, then `has_ui`.',
+    'Write scope.md: what moves from what to what, what is in and out of scope, the behaviours that must be exactly the same afterwards as numbered items (B-1, ...), what "done" means, and under "Capabilities" a tag for each thing the code in scope does that published rules cover, or `- none`. Set `slug` first, then `has_ui`.',
   scopeSections: [
     'From',
     'To',
@@ -1558,6 +1593,9 @@ What stays as it is, and anything noticed that is not part of the move.
 - No file imports the old library.
 - The old library is not in the dependency list.
 - Every test passes.
+
+## Capabilities
+- none
 `,
   scopeSteps: [
     'Write "From" and "To" with exact names and versions.',
@@ -1615,7 +1653,7 @@ preserving({
   scopePurpose:
     'State which debt is being paid down, what it costs to leave it, and everything that must be exactly the same afterwards. This run changes how the code is built. It changes nothing a user or a caller can observe.',
   scopeInstructions:
-    'Write scope.md: the debt, what it costs to leave it, what is in and out of scope, the behaviours that must be exactly the same afterwards as numbered items (B-1, ...), and a measurable "done". Set `slug` first, then `has_ui`.',
+    'Write scope.md: the debt, what it costs to leave it, what is in and out of scope, the behaviours that must be exactly the same afterwards as numbered items (B-1, ...), a measurable "done", and under "Capabilities" a tag for each thing the code in scope does that published rules cover, or `- none`. Set `slug` first, then `has_ui`.',
   scopeSections: [
     'The debt',
     'Why now',
@@ -1647,6 +1685,9 @@ What stays as it is, and any other debt noticed nearby.
 - §OrderService§ is under 300 lines.
 - No function in it does both validation and storage.
 - Every test passes.
+
+## Capabilities
+- none
 `,
   scopeSteps: [
     'Write "The debt" with something measured: a line count, a duplication, a cycle, a time.',
