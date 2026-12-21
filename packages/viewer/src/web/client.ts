@@ -30,6 +30,7 @@ import {
   type LiveRunsView,
   type RecordsView,
   type ReportView,
+  type ResidueView,
   type RunDetailView,
   type SandboxAsk,
   type SandboxPlanView,
@@ -90,9 +91,16 @@ async function answered<T>(
   return parsed.data;
 }
 
-async function read<T>(url: string, schema: z.ZodType<T>): Promise<T> {
+async function read<T>(
+  url: string,
+  schema: z.ZodType<T>,
+  signal?: AbortSignal
+): Promise<T> {
   return answered(
-    await fetch(url, {headers: {accept: 'application/json'}}),
+    await fetch(url, {
+      headers: {accept: 'application/json'},
+      ...(signal === undefined ? {} : {signal}),
+    }),
     schema
   );
 }
@@ -108,6 +116,60 @@ export async function readDocument(
     `${API.document}${encodeURIComponent(runId)}?${query.toString()}`,
     documentTextSchema
   );
+}
+
+/** One run's detail, as the run's page shows it; `signal` aborts the request. */
+async function readRunDetail(
+  runId: string,
+  signal?: AbortSignal
+): Promise<RunDetailView> {
+  return read(
+    scoped(`${API.run}${encodeURIComponent(runId)}`),
+    runDetailSchema,
+    signal
+  );
+}
+
+/**
+ * What a run rested on, read from its detail for the dialog that approves
+ * it. Refuses with the viewer's words where it refuses, and where it has
+ * not answered within `limitMs`. The request is aborted when the limit
+ * passes and when `signal` aborts, as when the dialog closes.
+ */
+export async function readResidueForApproval(
+  runId: string,
+  limitMs: number,
+  signal?: AbortSignal
+): Promise<ResidueView> {
+  // One controller of its own, not `AbortSignal.any`, which Safari before 17.4 lacks.
+  const sent = new AbortController();
+  const callerAborted = (): void => {
+    sent.abort(signal?.reason);
+  };
+  if (signal?.aborted === true) callerAborted();
+  else signal?.addEventListener('abort', callerAborted, {once: true});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Refuses on its own as well: a request that ignores its abort still ends at the limit.
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `What the run rested on did not arrive within ${limitMs / 1000} seconds. Close this and press the button again.`
+        )
+      );
+      sent.abort();
+    }, limitMs);
+  });
+  try {
+    const detail = await Promise.race([
+      readRunDetail(runId, sent.signal),
+      limit,
+    ]);
+    return detail.residue;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', callerAborted);
+  }
 }
 
 /** Asks the viewer to do what a button stands for; answers what it did. */
@@ -236,12 +298,7 @@ export function useWatched(selectedRun: string | null): Watched {
           read(scoped(API.records), recordsSchema),
           read(scoped(API.teach), teachSchema),
           read(scoped(API.agents), agentsSchema),
-          run === null
-            ? Promise.resolve(null)
-            : read(
-                scoped(`${API.run}${encodeURIComponent(run)}`),
-                runDetailSchema
-              ),
+          run === null ? Promise.resolve(null) : readRunDetail(run),
         ]);
       setState(nextState);
       setRecords(nextRecords);

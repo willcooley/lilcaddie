@@ -11,6 +11,7 @@ export const DEVICE_PAGE = `<!doctype html>
       <p class="brand">lilcaddie</p>
       <h1 id="title">One moment</h1>
       <dl id="facts"></dl>
+      <section id="residue" aria-label="What the run rested on" tabindex="0" hidden></section>
       <p id="status" role="status" aria-live="polite">Reading what is asked…</p>
       <button id="act" type="button" hidden></button>
       <p class="small">
@@ -58,6 +59,17 @@ dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
+#residue {
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 0.75rem;
+  border: 1px solid rgb(127 127 127 / 40%);
+  border-radius: 0.5rem;
+}
+#residue p {
+  margin: 0 0 0.25rem;
+  overflow-wrap: anywhere;
+}
 #status {
   margin: 1rem 0;
   font-weight: 600;
@@ -82,7 +94,8 @@ button {
 button:disabled {
   opacity: 0.6;
 }
-button:focus-visible {
+button:focus-visible,
+#residue:focus-visible {
   outline: 3px solid #f79009;
   outline-offset: 2px;
 }
@@ -107,6 +120,7 @@ export const DEVICE_SCRIPT = String.raw`(function () {
   var status = document.getElementById('status');
   var act = document.getElementById('act');
   var facts = document.getElementById('facts');
+  var residue = document.getElementById('residue');
 
   function say(text, tone) {
     status.textContent = text;
@@ -158,6 +172,16 @@ export const DEVICE_SCRIPT = String.raw`(function () {
     detail.textContent = value;
     facts.appendChild(term);
     facts.appendChild(detail);
+  }
+
+  // Each line as text: a waiver's reason is an agent's words.
+  function rested(lines) {
+    for (var index = 0; index < lines.length; index += 1) {
+      var line = document.createElement('p');
+      line.textContent = lines[index];
+      residue.appendChild(line);
+    }
+    residue.hidden = false;
   }
 
   function answer(body) {
@@ -271,6 +295,17 @@ export const DEVICE_SCRIPT = String.raw`(function () {
       fact('Phase being approved', task.summary.phase);
       fact('Run', task.summary.run);
       fact('Note', task.summary.note);
+      if (!enrolling) {
+        if (!task.residue || !Array.isArray(task.residue.entries)) {
+          say('This page was not sent what the run rested on, so it does not offer to approve it.', 'bad');
+          return;
+        }
+        rested(task.residue.entries);
+        if (task.residue.readable !== true) {
+          say('What the run rested on could not be read, so this page does not offer to approve it.', 'bad');
+          return;
+        }
+      }
       if (!window.PublicKeyCredential || !navigator.credentials) {
         say(
           'This browser has no passkeys here. A passkey works on an https page, or on localhost.',

@@ -180,6 +180,7 @@ import {
   readCursor,
   requireLoop,
   stateDirectory,
+  resolveRun,
   type EngineContext,
   type EngineOptions,
 } from './context.js';
@@ -241,6 +242,7 @@ import {
 } from './records.js';
 import {issueInstructions, shownInstructions} from './instructions.js';
 import {renderRunArtifact, verifyArtifacts} from './run_artifacts.js';
+import {loopOfRun, runResidue, type RunResidue} from './residue.js';
 import {
   requestRetirement,
   retirementRequests,
@@ -433,8 +435,16 @@ export class Engine {
     rejectDecision(this.ctx, ...args);
   };
 
-  readonly approveRun: Bound<typeof approveRun> = (...args) =>
-    approveRun(this.ctx, ...args);
+  /**
+   * A run whose residue cannot be read is not approved, by any caller: its
+   * `E_STORE` is thrown as it is and nothing is recorded. An agent is refused
+   * as human-only first, so it learns that before anything about the record.
+   */
+  readonly approveRun: Bound<typeof approveRun> = (...args) => {
+    assertHuman('approve a run');
+    this.runResidue(args[0]);
+    return approveRun(this.ctx, ...args);
+  };
 
   readonly approvalToSign: Bound<typeof approvalToSign> = (...args) =>
     approvalToSign(this.ctx, ...args);
@@ -450,6 +460,16 @@ export class Engine {
 
   readonly verifyArtifacts: Bound<typeof verifyArtifacts> = (...args) =>
     verifyArtifacts(this.ctx, ...args);
+
+  /** What a run rested on, the current run's where none is named. */
+  runResidue(runId?: RunId): RunResidue {
+    const run = resolveRun(this.ctx, runId);
+    return runResidue(
+      this.ctx.store.db,
+      run.id,
+      loopOfRun(this.ctx.loops, run)
+    );
+  }
 
   readonly issueInstructions: Bound<typeof issueInstructions> = (...args) =>
     issueInstructions(this.ctx, ...args);

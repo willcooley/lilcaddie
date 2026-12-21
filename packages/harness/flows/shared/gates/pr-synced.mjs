@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import {tail} from './lib/commands.mjs';
 import {commandOf, notJudged, viewPullRequest} from './lib/pull-request.mjs';
-import {notApplicable} from './lib/work.mjs';
+import {notApplicableOutcome} from './lib/work.mjs';
 
 const VIEW = 'gh pr view --json number,url,state,baseRefName,headRefOid';
 const REF = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
@@ -35,8 +35,8 @@ function marked(root, files) {
 }
 
 export default async (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const options = gate.options ?? {};
   const remote = options.remote ?? 'origin';
   if (typeof remote !== 'string' || !REF.test(remote)) {

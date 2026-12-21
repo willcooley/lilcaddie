@@ -365,7 +365,7 @@ function approvalPayload(
   by: string,
   note: string | null
 ): EventPayload {
-  const tree = freshnessFingerprint(ctx);
+  const tree = freshnessFingerprint(ctx, run.id);
   return {
     phase: run.phase,
     note,

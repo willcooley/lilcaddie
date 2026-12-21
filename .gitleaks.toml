@@ -1,0 +1,12 @@
+# Gitleaks settings for this repository: the default rules, and the build output of other checkouts passed over.
+# https://github.com/gitleaks/gitleaks#configuration
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Build output in git worktrees of other sessions under .claude/worktrees: bundled and minified code, ignored by git there and here, that `gitleaks dir` reads because it does not read .gitignore. Their source is still scanned. Paths are read from the root, as `gitleaks dir .` gives them."
+paths = [
+  '''^\.claude[\\/]worktrees[\\/][^\\/]+[\\/](?:[^\\/]+[\\/])*dist[\\/]''',
+  '''^\.claude[\\/]worktrees[\\/][^\\/]+[\\/]packages[\\/]viewer[\\/]web[\\/]diagrams\.js$''',
+]

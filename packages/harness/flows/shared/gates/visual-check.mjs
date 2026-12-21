@@ -8,7 +8,13 @@ import {
   readTestReport,
   reportPath,
 } from './lib/reports.mjs';
-import {workFolder} from './lib/work.mjs';
+import {
+  BASIS_EXIT_CODE,
+  BASIS_REPORT,
+  BASIS_REPORTED,
+  notApplicableByOutput,
+  workFolder,
+} from './lib/work.mjs';
 
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 const TWENTY_MINUTES = 20 * 60 * 1000;
@@ -29,10 +35,11 @@ function imagesIn(directory) {
 export default async (context, gate) => {
   const hasUi = context.outputs().has_ui;
   if (hasUi === false) {
-    return {
-      pass: true,
-      message: 'No user interface, so no screenshots needed.',
-    };
+    return notApplicableByOutput(
+      'No user interface, so no screenshots needed.',
+      'has_ui',
+      hasUi
+    );
   }
   if (hasUi !== true) {
     return {
@@ -61,7 +68,10 @@ export default async (context, gate) => {
   const wanted = Number(options.min ?? 1);
   const minWidth = Number(options.minWidth ?? 200);
   const minHeight = Number(options.minHeight ?? 200);
-  const evidence = {basis: command === '' ? 'files' : 'command', dir: relDir};
+  const evidence = {
+    basis: command === '' ? BASIS_REPORTED : BASIS_EXIT_CODE,
+    dir: relDir,
+  };
   const problems = [];
   let before = null;
 
@@ -100,6 +110,7 @@ export default async (context, gate) => {
         );
       } else {
         Object.assign(evidence, {
+          basis: BASIS_REPORT,
           report: where.rel,
           reportSha256: read.sha256,
           passed: read.passed.length,

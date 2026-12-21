@@ -1,8 +1,13 @@
-import {idsIn, readDoc, withoutCode, notApplicable} from './lib/work.mjs';
+import {
+  idsIn,
+  readDoc,
+  withoutCode,
+  notApplicableOutcome,
+} from './lib/work.mjs';
 
 export default (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const {from, ids, in: targets} = gate.options;
   const source = readDoc(context, gate, String(from));
   if (!source.ok) {

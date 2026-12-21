@@ -3,8 +3,10 @@ import {
   LilCaddieError,
   canonicalJson,
   hashFiles,
+  namedFew,
   newId,
   nowIso,
+  oneLine,
   withoutSecrets,
   type RunId,
 } from '@lilcaddie/shared';
@@ -22,6 +24,7 @@ import {
 import {type Conn, type Tx} from '../store/store.js';
 import {
   MAIN_CURSOR,
+  MEANING_NOT_A_FILE,
   RUN_STATUS_EVENT,
   assertHuman,
   assertReadyOrHuman,
@@ -42,12 +45,15 @@ import {
   type EngineContext,
   type HumanAction,
   type PhaseSnapshot,
+  type Pins,
   type RoutedStart,
   type StartRunOptions,
 } from './context.js';
 import {moveCursor} from './cursor.js';
 import {invariantBaseline} from './invariants.js';
 import {emitHuman} from './signing.js';
+
+const MAX_NAMED_NOT_FILES = 10;
 
 export function startRun(
   ctx: EngineContext,
@@ -69,6 +75,10 @@ export function beginRun(
   const first = phaseAt(loop, 0);
   const snapshots = snapshotPhase(ctx, first);
   const pins = currentPins(ctx, loop);
+  assertMeaningFilesAreFiles(loop, pins, {
+    refused: 'No run was started',
+    hint: 'Name each file in `meaning`, or write a pattern such as "config/**" for the files of a folder.',
+  });
   const invariants = invariantBaseline(ctx);
   const head = headCommit(ctx.root);
   const tree =
@@ -169,6 +179,24 @@ export function beginRun(
   return getRun(ctx, id);
 }
 
+function assertMeaningFilesAreFiles(
+  loop: Loop,
+  pins: Pins,
+  refusal: {readonly refused: string; readonly hint: string}
+): void {
+  const notFiles = Object.entries(pins.meaning ?? {})
+    .filter(([, hash]) => hash === MEANING_NOT_A_FILE)
+    .map(([file]) => `"${oneLine(file)}"`);
+  if (notFiles.length === 0) return;
+  throw new LilCaddieError(
+    `${refusal.refused}: the meaning files of loop "${loop.name}" name ${namedFew(notFiles, MAX_NAMED_NOT_FILES)}, which ${notFiles.length === 1 ? 'is a folder or another thing that is' : 'are folders or other things that are'} not a file.`,
+    {
+      code: 'E_INVALID_DEFINITION',
+      hint: refusal.hint,
+    }
+  );
+}
+
 export function pause(ctx: EngineContext, runId?: RunId): RunRow {
   const run = requireActive(ctx, runId);
   ctx.store.write(tx => {
@@ -226,7 +254,11 @@ export function repin(
   if (pinDrift(ctx, run, loop) === null && run.pins !== null) {
     return {run, changed: false};
   }
-  const pins = currentPins(ctx, loop);
+  const pins = currentPins(ctx, loop, {forRepin: true});
+  assertMeaningFilesAreFiles(loop, pins, {
+    refused: `Run ${run.id} was not repinned`,
+    hint: 'A run is held only to files. Put the file back in the place of what stands there now, or a person aborts the run and starts a new one.',
+  });
   ctx.store.write(tx => {
     const now = findRun(tx, run.id);
     if (now?.status !== run.status) throw runChanged(run, now);

@@ -1,7 +1,8 @@
-import {readDoc, sectionBody} from './lib/work.mjs';
+import {BASIS_REPORTED, readDoc, sectionBody} from './lib/work.mjs';
 
 const SECTIONS = ['Tool and command', 'Score', 'Surviving mutants'];
 const AN_HOUR = 60 * 60 * 1000;
+const AS_REPORTED = 'as the agent reported it';
 
 export default async (context, gate) => {
   const options = gate.options;
@@ -11,7 +12,13 @@ export default async (context, gate) => {
   const problems = [];
 
   const doc = readDoc(context, gate, 'mutation');
-  if (!doc.ok) return {pass: false, message: doc.message};
+  if (!doc.ok) {
+    return {
+      pass: false,
+      message: doc.message,
+      evidence: {basis: BASIS_REPORTED},
+    };
+  }
   for (const section of SECTIONS) {
     const body = sectionBody(doc.text, section);
     if (body === null)
@@ -42,7 +49,8 @@ export default async (context, gate) => {
     }
   }
 
-  let evidence = {score, min};
+  let evidence = {basis: BASIS_REPORTED, score, min};
+  let measured = `, ${AS_REPORTED}: lilcaddie did not measure it`;
   if (typeof options.command === 'string' && options.command.trim() !== '') {
     const result = await context.exec(options.command, {
       timeoutMs: Number(options.timeoutMs ?? AN_HOUR),
@@ -53,6 +61,7 @@ export default async (context, gate) => {
       code: result.code,
       timedOut: result.timedOut,
     };
+    measured = `: \`${options.command}\` exited 0, while the score itself is ${AS_REPORTED}`;
     if (result.timedOut) {
       problems.push(`\`${options.command}\` did not finish in time`);
     } else if (result.code !== 0) {
@@ -65,7 +74,7 @@ export default async (context, gate) => {
   return problems.length === 0
     ? {
         pass: true,
-        message: `Mutation score ${score}% (at least ${min}% required).`,
+        message: `Mutation score ${score}% (at least ${min}% required)${measured}.`,
         evidence,
       }
     : {

@@ -3,9 +3,16 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {z} from 'zod';
 
-import {PROMPT_ACTIVITY, TOKENS_ACTIVITY, openProject} from '@lilcaddie/core';
-import {isLilCaddieError} from '@lilcaddie/shared';
+import {
+  PROMPT_ACTIVITY,
+  TOKENS_ACTIVITY,
+  breakGlass,
+  openProject,
+  openStore,
+} from '@lilcaddie/core';
+import {isLilCaddieError, parseId} from '@lilcaddie/shared';
 import {
   allowLongTests,
   stubFetchHeaders,
@@ -99,6 +106,74 @@ async function getState(url: string): Promise<StateView> {
   expect(response.status).toBe(200);
   return stateSchema.parse(await response.json());
 }
+
+/** The residue a run's detail carries for its approval: the lines a person is shown before approving and whether it could be read, and nothing else. */
+const residueServedSchema = z.object({
+  residue: z
+    .object({
+      entries: z.array(z.string()),
+      readable: z.boolean(),
+    })
+    .strict(),
+});
+
+/** A run of a loop whose one gate is a person's approval, waiting for it having rested on nothing. Gives its id. */
+async function waitingOnNothing(): Promise<string> {
+  writeFixture(root, '.lilcaddie/loops/ship.json', {
+    name: 'ship',
+    phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+  });
+  const session = openProject(root, {actor: 'test'});
+  try {
+    const runId = session.engine.startRun('ship').id;
+    await session.engine.advance();
+    return runId;
+  } finally {
+    session.close();
+  }
+}
+
+/**
+ * Gives the run a break-glass row whose paths are not JSON, made by event #1:
+ * its residue cannot then be read whole.
+ */
+function breakGlassUnreadable(runId: string): void {
+  const store = openStore(
+    path.join(root, '.lilcaddie', 'state', 'lilcaddie.db')
+  );
+  try {
+    store.write(tx => {
+      tx.insert(breakGlass)
+        .values({
+          runId: parseId('run', runId),
+          reason: 'Unreadable on purpose.',
+          by: 'ada',
+          paths: 'not json',
+          expiresAt: '2026-01-10T13:00:00.000Z',
+          eventSeq: 1,
+          createdAt: '2026-01-10T12:00:00.000Z',
+        })
+        .run();
+    });
+  } finally {
+    store.close();
+  }
+}
+
+/** The lines that say why the residue of a run given an unreadable break-glass row could not be read, and what to do. */
+const UNREADABLE_LINES = [
+  "The run's residue could not be read: The record of a break-glass made by event #1 cannot be read, so the residue of its run cannot be given whole.",
+  'Nothing was changed. Run `lilcaddie ledger verify` to see whether the record was edited.',
+];
+
+const approvals = (): number => {
+  const session = openProject(root, {actor: 'test'});
+  try {
+    return session.engine.queryLedger({kind: 'approval.granted'}).events.length;
+  } finally {
+    session.close();
+  }
+};
 
 function rawRequest(
   port: number,
@@ -370,6 +445,107 @@ describe('the viewer', () => {
       expect(response.status).toBe(status);
       expect(problemSchema.parse(await response.json()).error).not.toBe('');
     }
+  });
+
+  it('serves with a run that waits for approval the lines of its residue, as `lilcaddie residue` prints them, and their total', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/loops/checked.json', {
+      name: 'checked',
+      phases: [
+        {
+          id: 'check',
+          gates: [
+            {id: 'tested', type: 'evidence', kind: 'tests'},
+            {type: 'approval'},
+          ],
+        },
+      ],
+    });
+    const session = openProject(root, {actor: 'test'});
+    let runId: string;
+    try {
+      runId = session.engine.startRun('checked').id;
+      session.engine.addEvidence({kind: 'tests', summary: 'They pass.'});
+      await session.engine.advance();
+    } finally {
+      session.close();
+    }
+    const {url} = await start();
+
+    // Act
+    const response = await fetch(`${url}api/runs/${runId}`);
+
+    // Assert
+    expect(response.status).toBe(200);
+    const served = residueServedSchema.safeParse(await response.json());
+    expect(served.success ? served.data.residue : null).toEqual({
+      entries: [
+        'What this run rested on (1):',
+        `- gate: "tested" passed, basis: reported (the agent's word)`,
+      ],
+      readable: true,
+    });
+  });
+
+  it('serves with a run that waits for approval having rested on nothing the one line that says so, and a total of 0', async () => {
+    // Arrange
+    const runId = await waitingOnNothing();
+    const {url} = await start();
+
+    // Act
+    const response = await fetch(`${url}api/runs/${runId}`);
+
+    // Assert
+    expect(response.status).toBe(200);
+    const served = residueServedSchema.safeParse(await response.json());
+    expect(served.success ? served.data.residue : null).toEqual({
+      entries: [
+        'The run rested on no exceptions, and on no reported or exit-code-only passes.',
+      ],
+      readable: true,
+    });
+  });
+
+  it('declares in a run detail’s own schema whether the residue could be read, true where it could', async () => {
+    // Arrange
+    const runId = await waitingOnNothing();
+    const {url} = await start();
+
+    // Act
+    const response = await fetch(`${url}api/runs/${runId}`);
+
+    // Assert
+    expect(response.status).toBe(200);
+    const detail = runDetailSchema.safeParse(await response.json());
+    expect(detail.success ? detail.data.residue : null).toEqual({
+      entries: [
+        'The run rested on no exceptions, and on no reported or exit-code-only passes.',
+      ],
+      readable: true,
+    });
+  });
+
+  it('still serves a run’s detail where its residue could not be read, the residue saying why and marked not readable, approving nothing', async () => {
+    // Arrange
+    const runId = await waitingOnNothing();
+    breakGlassUnreadable(runId);
+    const {url} = await start();
+
+    // Act
+    const response = await fetch(`${url}api/runs/${runId}`);
+
+    // Assert
+    expect(response.status).toBe(200);
+    const detail = runDetailSchema.safeParse(await response.json());
+    expect(detail.success ? detail.data.run.id : null).toBe(runId);
+    const residue = detail.success ? detail.data.residue : null;
+    expect(residue).toMatchObject({readable: false});
+    expect(Object.keys(residue ?? {}).sort()).toEqual(['entries', 'readable']);
+    // The message may carry its hint on a line of its own: each line is read.
+    const lines = (residue?.entries ?? []).flatMap(entry => entry.split('\n'));
+    expect(lines[0]).toBe(UNREADABLE_LINES[0]);
+    expect(lines).toContain(UNREADABLE_LINES[1]);
+    expect(approvals()).toBe(0);
   });
 
   it('serves the page, and nothing else from disk', async () => {
