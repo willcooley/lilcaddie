@@ -10,7 +10,7 @@
       "id": "plan",
       "title": "Plan",
       "skill": "lilcaddie-quick-plan",
-      "instructions": "Say what this change is on one page. Choose a slug and set it as the `slug` output first, then write docs/changes/<slug>/change.md with three sections: \"What changes\", \"Why\", and \"Done when\" (numbered AC-1, AC-2, …: things a test can check). Change no code yet.",
+      "instructions": "Say what this change is on one page. Choose a slug and set it as the `slug` output first, then write docs/changes/<slug>/change.md with four sections: \"What changes\", \"Why\", \"Done when\" (numbered AC-1, AC-2, …: things a test can check), and \"Capabilities\" (a tag for each thing the change touches that published rules cover, or `- none`). Change no code yet.",
       "outputs": {
         "slug": {
           "pattern": "^[a-z][a-z0-9-]*$",
@@ -28,6 +28,13 @@
             "ids": "AC",
             "minIds": 1
           }
+        },
+        {
+          "id": "standards-resolve",
+          "type": "standards",
+          "stage": "resolve",
+          "spec": "docs/changes/{{outputs.slug}}/change.md",
+          "requireSetup": false
         }
       ]
     },
@@ -122,6 +129,13 @@
             "expect": "pass",
             "report": "__TEST_REPORT__"
           }
+        },
+        {
+          "id": "standards-enforce",
+          "type": "standards",
+          "stage": "enforce",
+          "spec": "docs/changes/{{outputs.slug}}/change.md",
+          "requireSetup": false
         }
       ],
       "onFail": {

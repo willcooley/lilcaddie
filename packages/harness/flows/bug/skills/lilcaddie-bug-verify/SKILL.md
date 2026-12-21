@@ -53,8 +53,9 @@ The command run, its exit code, and the counts of passed and failed.
 6. If the `has_ui` output is `true`: capture a screenshot of the corrected behaviour into the `screenshots/` folder, as a `.png` file, and LOOK AT it.
 7. If `has_ui` is `true`: use the `lilcaddie-visual-review` skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in `lilcaddie view`. Under "Visual checks", write each finding it gives beside the screenshot it was found in.
 8. List each screenshot under "Visual checks". If `has_ui` is `false`, write "No user interface."
-9. Call `output_set` with key `verify_verdict`: `pass` only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise `fail`.
-10. Call `loop_advance`.
+9. Where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check` and read each line. The gate runs the same checks. One that needs the running service needs it running now. Treat a rule that fails as you treat a criterion that fails.
+10. Call `output_set` with key `verify_verdict`: `pass` only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise `fail`.
+11. Call `loop_advance`.
 
 ## 4. You MUST
 

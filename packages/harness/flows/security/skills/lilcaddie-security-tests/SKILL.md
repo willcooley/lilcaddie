@@ -16,8 +16,9 @@ so; do not work around it.
 
 1. Call `loop_status`. Confirm the phase is `tests`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/security/<slug>/findings.md`, `docs/security/<slug>/plan.md`.
-3. Read up to two existing test files near the code you will change, and copy their conventions.
-4. Know the commands lilcaddie itself runs at this phase's gate. Run the same ones, so you see what the gate will see: the tests, `__TEST_COMMAND__`. An empty command is not run.
+3. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
+4. Read up to two existing test files near the code you will change, and copy their conventions.
+5. Know the commands lilcaddie itself runs at this phase's gate. Run the same ones, so you see what the gate will see: the tests, `__TEST_COMMAND__`. An empty command is not run.
 
 ## 2. Write
 

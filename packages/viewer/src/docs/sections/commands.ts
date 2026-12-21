@@ -431,7 +431,7 @@ export const COMMANDS: DocSection = {
       'commands-standards',
       'Hold work to published standards',
       text(
-        'Rule packs from OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and architecture patterns, each checked by a fixed test the agent cannot edit, skip or pass. The `feature` and `task` flows resolve what a specification owes and run the checks before the work can ship. This starts once a person has run `lilcaddie standards init`; until then its gates pass and say that nothing is checked against published standards. [Rules and architecture patterns](#standards) lists them all, and [Hold a feature to published standards](#howto-standards) sets them up.'
+        'Rule packs from OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and architecture patterns, each checked by a fixed test the agent cannot edit, skip or pass. The flows that change an application’s code work out what the work owes and run the checks before it can ship. This starts once a person has run `lilcaddie standards init`; until then its gates pass and say that nothing is checked against published standards. [Rules and architecture patterns](#standards) lists them all, and [Hold a feature to published standards](#howto-standards) sets them up.'
       ),
       table(
         ['Command', 'Does'],

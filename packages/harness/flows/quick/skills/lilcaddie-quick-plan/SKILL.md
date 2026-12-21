@@ -27,8 +27,9 @@ One output, `slug`, and exactly one file: `docs/changes/<slug>/change.md`.
 ## 3. Steps
 
 1. Choose a slug: lower case, digits and hyphens. Call `output_set` with key `slug`.
-2. Write `docs/changes/<slug>/change.md` with these three sections, each under a `##` heading: "What changes" (the behaviour, and the files you expect to touch), "Why" (who needs it, in a sentence or two), "Done when" (acceptance criteria numbered `AC-1`, `AC-2`, …, each something a test can check).
-3. Call `loop_advance`.
+2. Write `docs/changes/<slug>/change.md` with these four sections, each under a `##` heading: "What changes" (the behaviour, and the files you expect to touch), "Why" (who needs it, in a sentence or two), "Done when" (acceptance criteria numbered `AC-1`, `AC-2`, …, each something a test can check), "Capabilities".
+3. Under "Capabilities", list each capability the work has, one tag to a bullet: `handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, or a tag of the project’s own pack. `standards_explain` says what a tag means. Write `- none` when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.
+4. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -58,6 +59,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - `docs/changes/<slug>/change.md` exists with "What changes", "Why" and "Done when", none of them empty.
 - It has at least one numbered `AC-<n>` item.
+- It has a "Capabilities" section listing one tag to a bullet, or `- none`.
 - The `slug` output is set.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

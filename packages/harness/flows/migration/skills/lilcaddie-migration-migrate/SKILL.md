@@ -16,6 +16,7 @@ so; do not work around it.
 
 1. Call `loop_status`. Confirm the phase is `migrate`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/migrations/<slug>/plan.md`, `docs/migrations/<slug>/scope.md` and `docs/migrations/<slug>/tests.md`.
+3. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
 
 ## 2. Write
 

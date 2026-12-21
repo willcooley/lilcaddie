@@ -10,7 +10,7 @@
       "id": "scope",
       "title": "Scope",
       "skill": "lilcaddie-security-scope",
-      "instructions": "Write scope.md: what is assessed (folders and commit), the assets it protects, its trust boundaries, the ASVS level it is held to and why, and what is out of scope. Set `slug` first, then `asvs_level` and `has_ui`. Assess only what the user has authorised.",
+      "instructions": "Write scope.md: what is assessed (folders and commit), the assets it protects, its trust boundaries, the ASVS level it is held to and why, what is out of scope, and under \"Capabilities\" a tag for each thing the target does that published rules cover, or `- none`. Set `slug` first, then `asvs_level` and `has_ui`. Assess only what the user has authorised.",
       "outputs": {
         "slug": {
           "pattern": "^[a-z][a-z0-9-]*$",
@@ -40,6 +40,13 @@
               "Out of scope"
             ]
           }
+        },
+        {
+          "id": "standards-resolve",
+          "type": "standards",
+          "stage": "resolve",
+          "spec": "docs/security/{{outputs.slug}}/scope.md",
+          "requireSetup": false
         }
       ]
     },
@@ -425,6 +432,13 @@
         {
           "type": "evidence",
           "kind": "security-scan"
+        },
+        {
+          "id": "standards-enforce",
+          "type": "standards",
+          "stage": "enforce",
+          "spec": "docs/security/{{outputs.slug}}/scope.md",
+          "requireSetup": false
         }
       ],
       "onFail": {
