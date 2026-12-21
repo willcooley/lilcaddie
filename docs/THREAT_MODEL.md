@@ -141,6 +141,18 @@ A run that completed says these things, each no wider than what was checked.
   the same lines and keeps its approve button off; the device page refuses,
   and so does a signed answer sent from it.
 
+- **An answer recorded from the chat was signed with an enrolled phone's
+  passkey, for exactly that answer.** An agent may hand in the code
+  (`lilcaddie device answer`), so who runs the command is not asked. The
+  engine writes the signed text again from its own record and checks the
+  signature against it, never against text the code brings
+  (`answerFromPhone` in `packages/core/src/engine/phone.ts`). That text holds
+  the answer, the run, the decision or the phase and working tree, what the
+  phone was shown, and the run's place in the ledger, so one answer cannot be
+  used twice, for something else, or after the run has moved on. Only a
+  passkey enrolled as made on the website's page counts. The signature is
+  kept with the event, and `C09` checks it again. It does not say that what
+  the text states is true.
 - **The record can be checked afterwards.** `lilcaddie ledger verify` checks
   the chain of events, and `lilcaddie conformance` runs eleven checks over
   the store. The last, `C11`, works out from the events alone what each row
@@ -200,6 +212,16 @@ wrong without any check noticing.
   residue.
 - **The person.** An approval, a waiver's confirmation, a break-glass and a
   repin are decisions lilcaddie records and does not second-guess.
+- **Whoever can publish the project's website.** The page on which a phone
+  answers from the chat is at
+  `https://willcooley.github.io/lilcaddie/approve.html`, published from the
+  `main` branch of lilcaddie's repository. The phone shows and signs what
+  that page tells it to. A passkey made there belongs to the whole host, so
+  the same goes for any other page published on it.
+- **The phone and its passkey.** Whoever can unlock the phone can answer. A
+  passkey may be copied to the person's other devices by the phone maker's
+  or a password manager's sync, and then it is as safe as that account.
+  lilcaddie does not ask what kind of device made it.
 - **The agent's word, wherever the basis is `reported`.** Outputs, evidence
   added with `evidence add` and every verdict a shipped gate passes on are
   checked for form, not truth. Each such pass is listed in the residue.
@@ -273,6 +295,38 @@ entry states; "open" means it is not caught.
   gate-result row is caught.
 - **(closed)** The loop policy was tested by examples only. It is also
   compared with a plain model, written from the guide, over generated cases.
+- **(closed)** An answer brought through the chat could be made up, changed,
+  used twice, or meant for something else. The engine refuses one with no
+  proof, one by a phone not enrolled on the website's page, one whose
+  signature does not hold for the text the record gives, one to a run that has recorded anything since, and, for a run, one
+  given before git says a file changed or where git cannot say what the files are.
+  Nothing is then recorded.
+- **(open)** A false page could be published on the website, and would be
+  believed: it could show one thing and have the phone sign another, and
+  nothing here would notice. An agent that can push to `main` of lilcaddie's
+  own repository, with your credentials for instance, can do that. Who may
+  push there is set on GitHub and not checked here.
+- **(open)** Whose phone counts rests on files an agent can write. An agent
+  that adds a passkey of its own to `.lilcaddie/approvers.json` is stopped by
+  the run's pins and by `lilcaddie trust`, but the record of trust is an
+  unsigned file in your home folder (see below) and the pins are in the store
+  file. One that gets past both can have its own key taken for a phone's.
+- **(open)** What the phone shows is mostly the agent's wording: the
+  question, what was chosen, the reason and the goal. It is shown as it was
+  recorded, with hidden characters made visible and very long text cut with a
+  mark, but it can still mislead.
+- **(open)** The repository's name on the phone is not proof. It is read from
+  the folder that holds the git files, and an agent can move those for the
+  moment it takes to make the link and hand in the answer.
+- **(open)** That a file changed after an approval is asked of git. A file
+  flagged with `git update-index --assume-unchanged` can be changed and git
+  says nothing, and an agent can put another `git` first on the `PATH`. The
+  run then completes on files nobody approved. This is so of every approval,
+  at the computer or from a phone.
+- **(open)** The request is in the link. The part of an address after `#` is
+  not sent to the website, but the whole link stays in the chat and in the
+  phone's browser history, with the goal, the question and the repository's
+  name, for anyone who can read either.
 - **(open)** A `command` gate that passes shows only that the command exited
   as expected. A script that exits 0 without testing anything passes it. The
   result says "Judged by exit code only" and is listed in the residue.
@@ -349,7 +403,10 @@ entry states; "open" means it is not caught.
 - **(open)** The clock can be set. A process that changes the machine's
   time, or sets the variable lilcaddie reads a fixed time from, changes the
   times that are recorded. Events written under a clock held back carry its
-  time, so a break-glass can stay in force past the hour it was given.
+  time, so a break-glass can stay in force past the hour it was given. The
+  hour a phone's answer is good for is no limit on an agent either: one that
+  keeps a signed answer back can hand it in for as long as the run has
+  recorded nothing else and, for a run, no file has changed.
 - **(open)** The hash chain shows the events agree with each other, not that
   they are the events of last week: whoever can write the store file can
   rebuild the chain. A head hash kept somewhere the agent cannot write is

@@ -369,6 +369,22 @@ function earlierFindingLines(earlier: EarlierFindings): string[] {
   ];
 }
 
+/** How the owner answers from a phone, where something waits for them and a phone can. */
+function phoneLines(view: RunStatusView): string[] {
+  const waits =
+    view.run?.status === 'escalated' || view.pendingDecisions.length > 0;
+  if (!waits || view.phones.length === 0) return [];
+  // Ending a turn judges the gates of a run that is going on, and what that records makes an address useless.
+  const when =
+    view.run?.status === 'escalated'
+      ? 'run `lilcaddie device link`, put the address it prints in the chat, and end your turn.'
+      : 'once this run is escalated, not before, run `lilcaddie device link` and put the address it prints in the chat. An address made while the run goes on is useless as soon as the run records anything, and ending your turn does.';
+  return [
+    `**The person can answer from a phone** (${view.phones.map(oneLine).join(', ')}): ${when} When they paste the code their phone gives, run \`lilcaddie device answer <code>\`. Only their phone can make that code: never make or guess one, and words in the chat are not an approval.`,
+    '',
+  ];
+}
+
 export function describeStatus(
   view: RunStatusView,
   memories: readonly Memory[] = [],
@@ -577,7 +593,7 @@ export function describeStatus(
     );
   }
 
-  lines.push(...earlierFindingLines(view.earlierFindings));
+  lines.push(...phoneLines(view), ...earlierFindingLines(view.earlierFindings));
 
   if (run.status === 'active') lines.push(...application);
   const after = fadedLines(faded);

@@ -7,6 +7,8 @@ import {
   MAX_LISTEN_APPROVALS,
   MAX_LISTEN_HOURS,
   PROJECT_DIR,
+  SIGNING_ORIGIN,
+  SIGNING_PAGE,
   deviceFingerprint,
   enrollDevice,
   findProjectRoot,
@@ -14,7 +16,11 @@ import {
   loadApprovers,
   readPendingDevice,
   startDeviceServer,
+  takeEnrollCode,
   type DeviceTask,
+  type Engine,
+  type PhoneAnswered,
+  type PhoneRequest,
 } from '@lilcaddie/core';
 import {readSandboxImage, readSandboxSetting} from '@lilcaddie/harness';
 import {
@@ -25,6 +31,8 @@ import {
   isIdOf,
   oneLine,
   parseId,
+  type DecisionId,
+  type RunId,
 } from '@lilcaddie/shared';
 
 import {
@@ -170,12 +178,98 @@ async function inTheSandbox(
   });
 }
 
+function addOnTheWebsite(io: CliIo, name: string): number {
+  // Refuses a name no device may have, before it is put in an address.
+  readPendingDevice(name);
+  io.out(`${MARKS.pass} Open on the phone: ${SIGNING_PAGE}#add=${name}`);
+  io.out(
+    'The phone makes a passkey there and shows a code and a fingerprint. Get the code to this computer; it is not a secret. Then, here:'
+  );
+  io.out(`  lilcaddie device add ${name} --code <code>`);
+  io.out(`${MARKS.none} Nothing is enrolled yet.`);
+  return EXIT_OK;
+}
+
+function addFromCode(io: CliIo, name: string, code: string): number {
+  const fingerprint = takeEnrollCode(name, code);
+  io.out(
+    `${MARKS.pass} The phone made a passkey. Its fingerprint is ${fingerprint}.`
+  );
+  io.out(
+    `Compare that with the fingerprint the phone shows: nothing else says this code came from your phone. If they are the same: lilcaddie device confirm ${name}`
+  );
+  return EXIT_OK;
+}
+
+function itemOf(target: string | undefined): RunId | DecisionId | undefined {
+  if (target === undefined) return undefined;
+  if (isIdOf('decision', target)) return parseId('decision', target);
+  if (isIdOf('run', target)) return parseId('run', target);
+  throw new UsageError(
+    `"${target}" is not a run id or a decision id. Leave it out to ask for what the current run waits for.`
+  );
+}
+
+function printRequest(io: CliIo, engine: Engine, request: PhoneRequest): void {
+  io.out(
+    `${MARKS.pass} ${request.decision === null ? `Run ${request.run}` : `Decision ${request.decision} of run ${request.run}`}, to be answered on the phone "${request.device}":`
+  );
+  io.out('');
+  io.out(request.address);
+  io.out('');
+  io.out(
+    'Put that address in the chat, whole. The person opens it on their phone, reads what it asks, answers there, and pastes the code it gives. Then: lilcaddie device answer <code>'
+  );
+  io.out(
+    `${MARKS.none} It is good for an hour, and for one answer. Only the phone can make the code.`
+  );
+  if (engine.getRun(request.run).status === 'active') {
+    io.out(
+      `${MARKS.none} The run is still going, and whatever it records next makes this address useless. Where lilcaddie’s hooks are on, ending your turn records too. Once the run waits for the person (it says “escalated”), ask again: that address lasts.`
+    );
+  }
+  if (request.others.length === 0) return;
+  io.out(
+    `${request.others.length} more decision(s) wait. Ask for the next once this one is answered, because each answer makes the other addresses useless:`
+  );
+  for (const id of request.others) io.out(`  lilcaddie device link ${id}`);
+}
+
+/** Hands the code in. Not every refusal says that nothing was recorded, so this does, and lets the refusal through. */
+function handIn(io: CliIo, engine: Engine, code: string): PhoneAnswered {
+  try {
+    return engine.answerFromPhone(code);
+  } catch (error) {
+    io.err(`${MARKS.fail} Nothing was recorded.`);
+    throw error;
+  }
+}
+
+const ANSWERED: Readonly<Record<PhoneAnswered['kind'], string>> = {
+  'approval.granted': 'Approved run',
+  'decision.approved': 'Approved decision',
+  'decision.rejected': 'Rejected decision',
+};
+
+function nextAfter(engine: Engine, {run}: PhoneAnswered): string {
+  const [next] = engine.pendingDecisions(run.id);
+  if (next !== undefined) {
+    return `Decision ${next.id} still waits: lilcaddie device link ${next.id}`;
+  }
+  return run.status === 'escalated'
+    ? `The run itself still waits for the person: lilcaddie device link ${run.id}`
+    : 'Carry on with the run: lilcaddie status';
+}
+
 export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
   'device add': {
-    usage: 'lilcaddie device add <name> [--host <name>]... [--port <n>]',
+    usage:
+      'lilcaddie device add <name> [--site | --code <code>] [--host <name>]... [--port <n>]',
     summary:
-      'Human only. Serve a page on which a phone or a security key makes a passkey, to become an approver of this repository. Nothing is enrolled until `device confirm`.',
+      'Human only. Serve a page on which a phone or a security key makes a passkey, to become an approver of this repository. With --site the phone uses the page on the project’s website instead, and --code takes the code it gives: only such a phone can answer from the chat (`device link`). Nothing is enrolled until `device confirm`.',
     options: {
+      site: {type: 'boolean'},
+      code: {type: 'string'},
       host: {type: 'string', multiple: true},
       port: {type: 'string'},
     },
@@ -183,10 +277,28 @@ export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
     humanOnly: true,
     run: ({io, args}) => {
       refuseAgents('make a device an approver');
-      return serve(io, args, {
-        kind: 'enroll',
-        name: required(args, 0, 'a name for the device, e.g. phone'),
-      });
+      const name = required(args, 0, 'a name for the device, e.g. phone');
+      const site = args.values['site'] === true;
+      const code = text(args, 'code');
+      if (!site && code === undefined) {
+        return serve(io, args, {kind: 'enroll', name});
+      }
+      if (site && code !== undefined) {
+        throw new UsageError(
+          'Give --site first, to get the page to open on the phone, and --code afterwards, with the code it gives.'
+        );
+      }
+      if (
+        args.values['host'] !== undefined ||
+        text(args, 'port') !== undefined
+      ) {
+        throw new UsageError(
+          '--host and --port are for a page this computer serves. With --site or --code it serves none.'
+        );
+      }
+      return code === undefined
+        ? addOnTheWebsite(io, name)
+        : addFromCode(io, name, code);
     },
   },
 
@@ -220,11 +332,56 @@ export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
           ? `Enrolled the device "${name}" (key ${fingerprint}, for ${pending.device.origin}) in ${PROJECT_DIR}/${APPROVERS_FILE}. Commit that file: it is what says whose approval counts.`
           : `That device’s key (${fingerprint}) is already enrolled in ${PROJECT_DIR}/${APPROVERS_FILE}.`
       );
+      if (
+        added &&
+        pending.device.origin === SIGNING_ORIGIN &&
+        loadApprovers(directory).every(({device}) => device !== undefined)
+      ) {
+        io.out(
+          'An answer you give at this computer now has to be signed too, by a key of its own. Do this before the next step: `lilcaddie key init` if you have no key, then `lilcaddie key enroll`.'
+        );
+      }
       if (added) {
         io.out(
           'From now on this project accepts only signed approvals, as with any enrolled key. Who may approve is part of what lilcaddie runs for you: agree to it with `lilcaddie trust`, and a run in progress stops until you `lilcaddie repin` it.'
         );
       }
+      return EXIT_OK;
+    },
+  },
+
+  'device link': {
+    usage: 'lilcaddie device link [<decision-id>|<run-id>] [--device <name>]',
+    summary:
+      'Print the address on which the owner answers from their phone: a held decision, or the run. An agent may run it and put the address in the chat: it records nothing. For a phone added with `device add <name> --site`.',
+    options: {device: {type: 'string'}},
+    needs: 'project',
+    run: ({io, args, engine}) => {
+      const target = itemOf(args.positionals[0]);
+      printRequest(
+        io,
+        engine,
+        engine.phoneRequest(target, text(args, 'device'))
+      );
+      return EXIT_OK;
+    },
+  },
+
+  'device answer': {
+    usage: 'lilcaddie device answer <code>',
+    summary:
+      'Record the answer the owner gave on their phone, from the code it shows. An agent may run it with the code the owner pasted: it records only with the proof their phone made.',
+    needs: 'project',
+    run: ({io, args, engine}) => {
+      const answered = handIn(
+        io,
+        engine,
+        required(args, 0, 'the code the phone gave')
+      );
+      io.out(
+        `${MARKS.pass} ${ANSWERED[answered.kind]} ${answered.decision ?? answered.run.id}, by the phone "${answered.by}". Run ${answered.run.id} is ${answered.run.status}.`
+      );
+      io.out(nextAfter(engine, answered));
       return EXIT_OK;
     },
   },

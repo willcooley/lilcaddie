@@ -33,10 +33,11 @@ import {
   toBase64Url,
   type ApproverDevice,
 } from '../engine/passkey.js';
+import {SIGNING_ORIGIN, readEnrollCode} from '../engine/phone_code.js';
 import {residueSent, type ResidueSent} from '../engine/residue.js';
 import {findProjectRoot} from '../project/locate.js';
 import {openProject} from '../project/project.js';
-import {DEVICE_PAGE, DEVICE_SCRIPT, DEVICE_STYLE} from './page.js';
+import {DEVICE_NAME, DEVICE_PAGE, DEVICE_SCRIPT, DEVICE_STYLE} from './page.js';
 
 export const DEFAULT_DEVICE_PORT = 4748;
 export const DEVICE_SERVER_MS = 10 * 60_000;
@@ -53,8 +54,11 @@ const KEY_PARAM = 'key';
 const KEY_BYTES = 32;
 const MAX_HOSTS = 8;
 const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?$/;
-const DEVICE_NAME = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 const PENDING_DIRECTORY = 'devices';
+/** The number WebAuthn gives the one kind of key lilcaddie checks. */
+const ES256 = -7;
+const NOT_ES256 =
+  'The device made a passkey of a kind lilcaddie does not check (it must be ES256).';
 const NOT_THIS_SERVER =
   'This page answers only when opened from the address lilcaddie printed, which carries its key. Open that address.';
 
@@ -148,17 +152,21 @@ function invalid(message: string, hint: string): LilCaddieError {
   return new LilCaddieError(message, {code: 'E_INVALID_INPUT', hint});
 }
 
-function pendingFile(name: string): string {
-  return path.join(userDirectory(), PENDING_DIRECTORY, `${name}.json`);
-}
-
-export function readPendingDevice(name: string): PendingDevice | null {
+function assertDeviceName(name: string): void {
   if (!DEVICE_NAME.test(name)) {
     throw invalid(
       `"${name}" is not a name for a device.`,
       'Use lower-case letters, digits, ".", "_" and "-", e.g. "phone".'
     );
   }
+}
+
+function pendingFile(name: string): string {
+  return path.join(userDirectory(), PENDING_DIRECTORY, `${name}.json`);
+}
+
+export function readPendingDevice(name: string): PendingDevice | null {
+  assertDeviceName(name);
   let text: string;
   try {
     text = fs.readFileSync(pendingFile(name), 'utf8');
@@ -188,6 +196,42 @@ export function forgetPendingDevice(name: string): void {
 export function deviceFingerprint(publicKeyPem: string): string | null {
   const key = passkeyKeyOf(publicKeyPem);
   return key === null ? null : keyIdOf(key);
+}
+
+/** Keeps a passkey for a person to confirm, and gives its fingerprint. */
+function keepPendingDevice(pending: PendingDevice): string {
+  const file = pendingFile(pending.name);
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  fs.writeFileSync(file, `${JSON.stringify(pending, null, 2)}\n`, {
+    mode: 0o600,
+  });
+  return deviceFingerprint(pending.publicKey) ?? '';
+}
+
+/**
+ * Keeps the passkey a phone made on the website's page, from the code the page
+ * gave, for a person to confirm. Gives its fingerprint, to compare with the
+ * one the phone shows: nothing else says the code came from that phone.
+ */
+export function takeEnrollCode(name: string, code: string): string {
+  assertHuman('make a phone an approver');
+  assertDeviceName(name);
+  const made = readEnrollCode(code);
+  const again = `Make the passkey again on the phone, on the page \`lilcaddie device add ${name} --site\` names.`;
+  if (made.algorithm !== ES256) throw invalid(NOT_ES256, again);
+  const publicKey = passkeyPem(made.publicKey);
+  if (publicKey === null) {
+    throw invalid('The passkey’s public key could not be read.', again);
+  }
+  return keepPendingDevice({
+    name,
+    publicKey,
+    device: {
+      credentialId: made.credentialId,
+      rpId: new URL(SIGNING_ORIGIN).hostname,
+      origin: SIGNING_ORIGIN,
+    },
+  });
 }
 
 function sameSecret(given: string, expected: string): boolean {
@@ -232,12 +276,7 @@ export async function startDeviceServer(
     );
   }
   const {task} = options;
-  if (!DEVICE_NAME.test(task.name)) {
-    throw invalid(
-      `"${task.name}" is not a name for a device.`,
-      'Use lower-case letters, digits, ".", "_" and "-", e.g. "phone".'
-    );
-  }
+  assertDeviceName(task.name);
   const listenHours =
     task.kind === 'listen' ? (task.hours ?? DEFAULT_LISTEN_HOURS) : 0;
   if (
@@ -379,11 +418,8 @@ export async function startDeviceServer(
       refuse(response, 'That is not a passkey as a browser sends one.');
       return;
     }
-    if (parsed.data.algorithm !== -7) {
-      refuse(
-        response,
-        'The device made a passkey of a kind lilcaddie does not check (it must be ES256).'
-      );
+    if (parsed.data.algorithm !== ES256) {
+      refuse(response, NOT_ES256);
       return;
     }
     const origin = originOf(host);
@@ -412,12 +448,7 @@ export async function startDeviceServer(
       publicKey,
       device: about.data,
     };
-    const file = pendingFile(task.name);
-    fs.mkdirSync(path.dirname(file), {recursive: true});
-    fs.writeFileSync(file, `${JSON.stringify(pending, null, 2)}\n`, {
-      mode: 0o600,
-    });
-    const fingerprint = deviceFingerprint(publicKey) ?? '';
+    const fingerprint = keepPendingDevice(pending);
     sendJson(response, 200, {fingerprint});
     end({kind: 'enrolled', name: task.name, fingerprint});
   };

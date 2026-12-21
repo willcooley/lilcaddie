@@ -26,6 +26,12 @@ export * from './engine/exposure.js';
 export * from './engine/history.js';
 export * from './engine/instructions.js';
 export * from './engine/learning.js';
+export {
+  websitePhones,
+  type PhoneAnswered,
+  type PhoneRequest,
+} from './engine/phone.js';
+export {SIGNING_ORIGIN, SIGNING_PAGE} from './engine/phone_code.js';
 export * from './engine/report.js';
 export * from './engine/retirement.js';
 export * from './engine/roles.js';

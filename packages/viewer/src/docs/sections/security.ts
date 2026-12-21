@@ -106,7 +106,8 @@ export const SECURITY: DocSection = {
       bullets(
         'Each refuses to run inside an agent process, and there is deliberately no MCP tool for any of them.',
         'What changes a run is recorded with who did it. `lilcaddie conformance` check `C04` fails if an approval, a rejection, a break-glass or a re-pin was recorded by an agent.',
-        'That refusal is a check of the environment, not proof of who typed. To make an approval prove a person was there, [sign it](#security-signing). `lilcaddie doctor` says so wherever a loop waits for an approval and no approver is enrolled.'
+        'That refusal is a check of the environment, not proof of who typed. To make an approval prove a person was there, [sign it](#security-signing). `lilcaddie doctor` says so wherever a loop waits for an approval and no approver is enrolled.',
+        'An agent may hand in one kind of answer: one [your phone signed](#security-phone).'
       )
     ),
     topic(
@@ -316,6 +317,20 @@ export const SECURITY: DocSection = {
       ),
       text(
         'What a passphrase does not stop is an agent that watches you type it, or that replaces the program you type it into. Keeping that out means keeping the agent off your machine: [run the harness in the sandbox](#security-sandbox-harness).'
+      )
+    ),
+    topic(
+      'security-phone',
+      'Answering from your phone, through the chat',
+      text(
+        'Away from the computer, you can approve or reject a held decision, or approve a run, with a passkey on your phone. The agent runs `lilcaddie device link` and gives you the address. You read what is asked on the project’s website, sign with the phone’s own lock, and paste the code it gives in the chat. The agent hands it in with `lilcaddie device answer`. You enroll the phone once, at the computer, with `lilcaddie device add <name> --site`.'
+      ),
+      bullets(
+        '**What it proves.** That an enrolled phone’s passkey signed exactly that answer, to that request. lilcaddie writes the signed text again from its own record and checks the signature against it, so a made-up, changed or reused answer is refused.',
+        '**What makes a link useless.** An hour, anything the run records after it, a changed file where it is for a run, or its one use.',
+        '**What is trusted.** Whoever can publish the project’s website, since a false page there could show one thing and have another signed; and your phone, with whatever account its passkeys are synced to.',
+        '**What it does not stop.** Most of what you read was written by the agent, and can mislead; the repository’s name is read from a folder it can move. A changed file is noticed only as far as git says so. An agent that rewrites your trust file and the record, as well as the list of approvers, can have a key of its own taken for your phone’s. The hour is kept by this machine’s clock, which an agent can set, so do not count on it to void an answer you signed. The link stays in the chat and in the phone’s history.',
+        '**Where it stands.** The page is on the website only once a release has put it on `main`, and no real phone has been tried yet.'
       )
     ),
     topic(
