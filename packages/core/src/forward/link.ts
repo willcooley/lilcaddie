@@ -81,9 +81,8 @@ export function cleanedText(text: string): string {
 
 /** Text from outside on one short line, without a secret or a character that cannot be printed. */
 export function toldText(text: string): string {
-  // The text is on one line already; the only line break left is the one `truncate` writes before its note.
-  // nosemgrep: javascript.lang.security.audit.incomplete-sanitization.incomplete-sanitization
-  return truncate(cleanedText(text), MAX_TOLD_CHARS).replace('\n', ' ');
+  // `truncate` writes a line break before its note.
+  return truncate(cleanedText(text), MAX_TOLD_CHARS).replaceAll('\n', ' ');
 }
 
 async function readResponseText(response: Response): Promise<string> {

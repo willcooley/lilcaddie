@@ -457,7 +457,11 @@ export function recallByKeyPrefix(
 }
 
 function scopeCovers(glob: string, file: string): boolean {
-  const pattern = toPosix(glob).replace(/^\.\//, '').replace(/\/+$/, '');
+  const relative = toPosix(glob).replace(/^\.\//, '');
+  // Counted, not matched: `/\/+$/` takes quadratic time on a long run of slashes.
+  let end = relative.length;
+  while (relative.endsWith('/', end)) end -= 1;
+  const pattern = relative.slice(0, end);
   return file.startsWith(`${pattern}/`) || compileGlob(pattern).test(file);
 }
 
