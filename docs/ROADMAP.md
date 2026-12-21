@@ -980,6 +980,9 @@ a feature has been tried.
 | The dashboard shows the runs going at once, across checkouts and applications.                                                               | [`docs/features/parallel-runs-view`](features/parallel-runs-view)       |
 | The dashboard's components come from an openly licensed kit.                                                                                 | [`docs/features/open-component-kit`](features/open-component-kit)       |
 
-Also built, with no folder of documents: the gate
+Also built, with no folder of documents: rule packs, the `standards` gate
+and the `bind` flow, designed in
+[`docs/design/rule-packs.md`](design/rule-packs.md), which work is held to
+published standards through fixed checks; and the gate
 `citations-resolve`, which holds each `path:line` a review, an
 investigation or a findings document cites to a line that exists.

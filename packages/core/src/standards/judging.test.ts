@@ -1,0 +1,370 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+
+import {canonicalJson} from '@lilcaddie/shared';
+import {writeFixture} from '@lilcaddie/testing';
+
+import {MAX_GATE_EVIDENCE_CHARS, NOT_JUDGED} from '../loop/definition.js';
+import {builtInBasis} from '../loop/gates.js';
+import {
+  judgeCases,
+  judgeCommand,
+  quoteArgument,
+  readAnswers,
+} from './checks.js';
+import {fitted} from './gate.js';
+import {judgeGrep, memoryFiles} from './grep.js';
+import {bundledLibrary} from './library.js';
+import {readBindings, readProjectPacks} from './project.js';
+import type {StandardsRecord} from './record.js';
+import {readTags} from './spec.js';
+
+const library = bundledLibrary();
+
+describe('an "absent" grep check', () => {
+  const grep = {
+    type: 'grep' as const,
+    flags: '',
+    absent: true,
+    every: false,
+  };
+
+  it('is not judged when no file matches its paths, rather than passing on nothing', () => {
+    // Arrange
+    const files = memoryFiles([
+      {path: 'orders/src/main/java/Shop.java', content: 'class Shop {}\n'},
+    ]);
+
+    // Act
+    const verdict = judgeGrep(
+      {...grep, paths: ['src/main/**/*.java'], pattern: 'System\\.out'},
+      files,
+      {}
+    );
+
+    // Assert
+    expect(verdict.status).toBe('unjudged');
+    expect(verdict.detail).toContain('No file matches src/main/**/*.java');
+  });
+
+  it('passes when the files it reads do not hold the pattern', () => {
+    // Arrange
+    const files = memoryFiles([
+      {path: 'src/main/java/Shop.java', content: 'class Shop {}\n'},
+    ]);
+
+    // Act
+    const verdict = judgeGrep(
+      {...grep, paths: ['src/main/**/*.java'], pattern: 'System\\.out'},
+      files,
+      {}
+    );
+
+    // Assert
+    expect(verdict.status).toBe('pass');
+  });
+});
+
+describe('a case that requires a value not to match', () => {
+  const escape = library.library.controls.find(
+    one => one.id === 'files.name-cannot-escape'
+  );
+  const check = escape?.checks[0];
+  if (check?.type !== 'cases') throw new Error('expected a cases check');
+
+  it('fails when the adapter leaves the value out', () => {
+    // Act
+    const verdict = judgeCases(check, {
+      ok: true,
+      answers: readAnswers('{"case":0,"output":{"accepted":true}}'),
+    });
+
+    // Assert
+    expect(verdict.status).toBe('fail');
+    expect(verdict.detail).toContain('storedAs = null');
+  });
+
+  it('passes when the adapter says the file is stored nowhere', () => {
+    // Act
+    const verdict = judgeCases(check, {
+      ok: true,
+      answers: readAnswers(
+        '{"case":0,"output":{"accepted":false,"storedAs":null}}'
+      ),
+    });
+
+    // Assert
+    expect(verdict.status).toBe('pass');
+  });
+
+  it('fails when the stored name climbs out of its folder', () => {
+    // Act
+    const verdict = judgeCases(check, {
+      ok: true,
+      answers: readAnswers(
+        '{"case":0,"output":{"accepted":true,"storedAs":"../../escape.png"}}'
+      ),
+    });
+
+    // Assert
+    expect(verdict.status).toBe('fail');
+  });
+});
+
+describe('a Capabilities bullet', () => {
+  it('is refused when it lists more than one tag', () => {
+    // Act
+    const read = readTags(
+      '## Capabilities\n\n- serves-http, has-sessions\n- pattern: saga; pattern: cqrs\n'
+    );
+
+    // Assert
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.problem).toContain('list more than one tag');
+    expect(read.problem).toContain('"serves-http, has-sessions"');
+  });
+
+  it('keeps words after a comma that are not a tag of their own', () => {
+    // Act
+    const read = readTags(
+      '## Capabilities\n\n- handles-passwords, for the sign-in form\n'
+    );
+
+    // Assert
+    expect(read).toEqual({
+      ok: true,
+      tags: {capabilities: ['handles-passwords'], patterns: []},
+    });
+  });
+});
+
+describe('a binding with an adapter', () => {
+  let root: string;
+  const BINDING = '.lilcaddie/standards/bindings/express.json';
+  const binding = {
+    framework: 'express',
+    adapter: {
+      command: 'node scripts/adapter.mjs',
+      files: ['scripts/adapter.mjs'],
+    },
+  };
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-adapter-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  it('has a hash that changes when a file its adapter runs changes', () => {
+    // Arrange
+    writeFixture(root, BINDING, JSON.stringify(binding));
+    writeFixture(root, 'scripts/adapter.mjs', 'answer(realCode);\n');
+    const [before] = readBindings(root);
+    writeFixture(root, 'scripts/adapter.mjs', 'answer(whatIsExpected);\n');
+
+    // Act
+    const [after] = readBindings(root);
+
+    // Assert
+    expect(before?.ok).toBe(true);
+    expect(after?.ok).toBe(true);
+    if (before?.ok !== true || after?.ok !== true) return;
+    expect(after.hash).not.toBe(before.hash);
+  });
+
+  it('cannot be read when a file its adapter runs is missing', () => {
+    // Arrange
+    writeFixture(root, BINDING, JSON.stringify(binding));
+
+    // Act
+    const [read] = readBindings(root);
+
+    // Assert
+    expect(read?.ok).toBe(false);
+    if (read?.ok !== false) return;
+    expect(read.problem).toContain('scripts/adapter.mjs could not be read');
+  });
+
+  it('is invalid when it names no file its adapter runs', () => {
+    // Arrange
+    writeFixture(
+      root,
+      BINDING,
+      JSON.stringify({
+        framework: 'express',
+        adapter: {command: 'node scripts/adapter.mjs'},
+      })
+    );
+
+    // Act
+    const [read] = readBindings(root);
+
+    // Assert
+    expect(read?.ok).toBe(false);
+  });
+});
+
+describe('the evidence a standards gate keeps', () => {
+  const record = (controls: number): StandardsRecord => ({
+    stage: 'resolve',
+    manifest: 'm'.repeat(64),
+    library: {version: '0.3.0', hash: 'h'.repeat(64)},
+    level: 2,
+    controls: Array.from(
+      {length: controls},
+      (_, index) => `org.rule-number-${index}`
+    ),
+  });
+
+  it('is kept whole when it fits', () => {
+    // Act
+    const evidence = fitted(record(3), {changes: {added: ['a'], removed: []}});
+
+    // Assert
+    expect(evidence).toEqual({
+      standards: record(3),
+      changes: {added: ['a'], removed: []},
+    });
+  });
+
+  it('gives its long lists as counts, so the record stays readable', () => {
+    // Arrange
+    const added = Array.from(
+      {length: 600},
+      (_, index) => `org.added-rule-${index}`
+    );
+
+    // Act
+    const evidence = fitted(record(300), {changes: {added, removed: []}});
+
+    // Assert
+    expect(evidence).toEqual({
+      standards: record(300),
+      changes: {added: {count: 600}, removed: {count: 0}},
+    });
+  });
+
+  it('leaves room for the basis the gate runner adds', () => {
+    // Arrange
+    const spare = (length: number) => ({spec: 's'.repeat(length)});
+    const used = canonicalJson({standards: record(3), ...spare(0)}).length;
+
+    // Act
+    const longest = Array.from({length: 100}, (_, less) =>
+      fitted(record(3), spare(MAX_GATE_EVIDENCE_CHARS - used - less))
+    ).find(one => one !== null);
+
+    // Assert
+    expect(
+      canonicalJson({...longest, basis: NOT_JUDGED}).length
+    ).toBeLessThanOrEqual(MAX_GATE_EVIDENCE_CHARS);
+  });
+
+  it('is refused when the record alone does not fit', () => {
+    // Act
+    const evidence = fitted(record(900), {});
+
+    // Assert
+    expect(evidence).toBeNull();
+  });
+});
+
+describe('what a standards gate says its verdict rests on', () => {
+  it('claims no more than what the project’s adapter or command said, at enforce', () => {
+    // Act
+    const bases = (['resolve', 'bindings', 'approved', 'enforce'] as const).map(
+      stage =>
+        builtInBasis({
+          id: `standards-${stage}`,
+          type: 'standards',
+          stage,
+          requireSetup: true,
+        })
+    );
+
+    // Assert
+    expect(bases).toEqual(['files', 'files', 'approval', 'exit-code']);
+  });
+});
+
+describe('the packs of a project', () => {
+  let root: string;
+  const PACKS = '.lilcaddie/standards/packs';
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-packs-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  it('are none when it has no folder for them', () => {
+    expect(readProjectPacks(root)).toEqual([]);
+  });
+
+  it('say so when there are more files than are read', () => {
+    // Arrange
+    for (let pack = 0; pack < 51; pack++)
+      writeFixture(root, `${PACKS}/pack-${pack}.json`, '{}');
+
+    // Act
+    const last = readProjectPacks(root).at(-1);
+
+    // Assert
+    expect(last).toMatchObject({ok: false, path: PACKS});
+    expect(last?.ok === false ? last.problem : '').toContain(
+      'holds 51 JSON files'
+    );
+  });
+
+  it('say so when the folder cannot be read', () => {
+    // Arrange
+    writeFixture(root, PACKS, 'a file where the folder should be');
+
+    // Act
+    const read = readProjectPacks(root);
+
+    // Assert
+    expect(read).toHaveLength(1);
+    expect(read[0]).toMatchObject({ok: false, path: PACKS});
+  });
+});
+
+describe('a path given to a shell command', () => {
+  it('is in single quotes on POSIX, so nothing in it is run', () => {
+    expect(quoteArgument("/tmp/it's $(touch x)", 'linux')).toBe(
+      `'/tmp/it'\\''s $(touch x)'`
+    );
+  });
+
+  it('is in double quotes on Windows', () => {
+    expect(quoteArgument('C:\\my app', 'win32')).toBe('"C:\\my app"');
+  });
+
+  it('reaches the command as it is when it holds a replacement pattern', async () => {
+    // Arrange
+    const ran: string[] = [];
+    const target = '/tmp/a$&b$$c';
+
+    // Act
+    await judgeCommand(
+      {type: 'command', run: 'check {{target}}', expectExit: 0},
+      {
+        exec: command => {
+          ran.push(command);
+          return Promise.resolve({code: 0, timedOut: false, output: ''});
+        },
+      },
+      target
+    );
+
+    // Assert
+    expect(ran).toEqual([`check ${quoteArgument(target)}`]);
+  });
+});

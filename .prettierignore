@@ -38,3 +38,5 @@ site/docs.html
 site/run-graph.js
 # Written by apps/clubhouse-web/scripts/write_theme.mjs; a test holds it to the shared theme.
 apps/clubhouse-web/src/theme.css
+# Written by packages/core/scripts/standards_page.mjs; a test holds it to the library's JSON.
+docs/standards/library.md

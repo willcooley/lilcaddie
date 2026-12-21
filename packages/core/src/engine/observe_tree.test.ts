@@ -603,8 +603,14 @@ describe('observing a command after which the work cannot be read', () => {
 /** How many files lilcaddie is recorded as having written, the most `observe` reads. */
 const WRITTEN_READ = 500;
 
-/** Characters in each name: 500 of them are more than any system lets one command line carry. */
+/** Characters in each name: 500 of them are more than Windows or macOS lets one command line carry. */
 const LONG_NAME_CHARS = 5000;
+
+/**
+ * Characters in the first name: more than Linux lets one argument carry (128 KiB), whatever the stack limit. Linux
+ * sizes a whole command line by the stack, up to 6 MB, so a runner with a large stack takes 500 names of 5000.
+ */
+const ONE_ARGUMENT_TOO_LONG = 140_000;
 
 describe('observing a command when the fingerprint of the work cannot be taken', () => {
   it('refuses, recording nothing, when git cannot be asked for the fingerprint because the files lilcaddie wrote are too many to name to it', async () => {
@@ -620,7 +626,7 @@ describe('observing a command when the fingerprint of the work cannot be taken',
           .values({
             runId,
             name: 'notes',
-            path: `notes-${index}-${'x'.repeat(LONG_NAME_CHARS)}.md`,
+            path: `notes-${index}-${'x'.repeat(index === 0 ? ONE_ARGUMENT_TOO_LONG : LONG_NAME_CHARS)}.md`,
             sha256: 'f'.repeat(64),
             templateSha256: 'f'.repeat(64),
             dataSha256: 'f'.repeat(64),
@@ -666,7 +672,7 @@ describe('observing a command when the fingerprint of the work cannot be taken, 
           .values({
             runId,
             name: 'notes',
-            path: `notes-${index}-${'x'.repeat(LONG_NAME_CHARS)}.md`,
+            path: `notes-${index}-${'x'.repeat(index === 0 ? ONE_ARGUMENT_TOO_LONG : LONG_NAME_CHARS)}.md`,
             sha256: 'f'.repeat(64),
             templateSha256: 'f'.repeat(64),
             dataSha256: 'f'.repeat(64),
@@ -694,7 +700,7 @@ describe('observing a command when the fingerprint of the work cannot be taken, 
   });
 });
 
-/** Records `count` files with names too long for git's command line together, as written by lilcaddie for `runId`; none of them exists. */
+/** Records `count` files with names too long for git's command line together (the first too long on its own), as written by lilcaddie for `runId`; none of them exists. */
 function recordWritten(runId: RunId | null, count: number): void {
   const lastSeq = eventSeqs().at(-1) ?? 0;
   store.write(tx => {
@@ -703,7 +709,7 @@ function recordWritten(runId: RunId | null, count: number): void {
         .values({
           runId,
           name: 'notes',
-          path: `notes-${index}-${'x'.repeat(LONG_NAME_CHARS)}.md`,
+          path: `notes-${index}-${'x'.repeat(index === 0 ? ONE_ARGUMENT_TOO_LONG : LONG_NAME_CHARS)}.md`,
           sha256: 'f'.repeat(64),
           templateSha256: 'f'.repeat(64),
           dataSha256: 'f'.repeat(64),

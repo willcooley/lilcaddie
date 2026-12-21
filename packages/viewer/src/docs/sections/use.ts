@@ -173,7 +173,7 @@ export const USE: DocSection = {
       'use-flows',
       'Pick a ready-made flow',
       text(
-        'A flow is a ready-made way of working: a loop, the checks that judge each phase, one skill per phase telling the agent exactly what to do, the commands that start it, and a report template. lilcaddie ships seventeen. `setup` installs `quick`, `feature` and `onboard`. Install the others when you want them:'
+        'A flow is a ready-made way of working: a loop, the checks that judge each phase, one skill per phase telling the agent exactly what to do, the commands that start it, and a report template. lilcaddie ships eighteen. `setup` installs `quick`, `feature` and `onboard`. Install the others when you want them:'
       ),
       code(
         'sh',
@@ -268,6 +268,11 @@ export const USE: DocSection = {
           '`agent-instructions`',
           '`/lilcaddie-agent-instructions <the project>`',
           'Writing or refining the instructions coding agents work from: the project surveyed, official sources for the versions it uses, rules and decision trees you approve, then `AGENTS.md`, conventions and templates, audited against those rules. It changes no source code',
+        ],
+        [
+          '`bind`',
+          '`/lilcaddie-bind <the framework>`',
+          'Binding the rule packs to your framework: what each concept is in it, a check for each proven on good and bad samples, and the adapter. You approve the binding exactly as it stands',
         ]
       ),
       text(

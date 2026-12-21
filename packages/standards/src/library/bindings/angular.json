@@ -1,0 +1,267 @@
+{
+  "framework": "angular",
+  "language": "typescript",
+  "detect": {
+    "file": "package.json",
+    "pattern": "\"@angular/core\""
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "Settings that differ between deployments live in src/environments/environment*.ts, swapped per build configuration by fileReplacements, and code under src/app imports them from there.",
+      "scaffold": "npx ng generate environments, then import {environment} from '../../environments/environment' where a setting is needed",
+      "check": {
+        "type": "grep",
+        "paths": ["src/app/**/*.ts"],
+        "exclude": ["src/**/*.spec.ts"],
+        "pattern": "from ['\"](\\.\\.?/)+environments/environment['\"]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/orders/orders.service.ts",
+            "content": "import {Injectable, inject} from '@angular/core';\nimport {HttpClient} from '@angular/common/http';\nimport {environment} from '../../environments/environment';\n\n@Injectable({providedIn: 'root'})\nexport class OrdersService {\n  private readonly http = inject(HttpClient);\n\n  list() {\n    return this.http.get<readonly string[]>(`${environment.apiUrl}/orders`);\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/orders/orders.service.ts",
+            "content": "import {Injectable, inject} from '@angular/core';\nimport {HttpClient} from '@angular/common/http';\n\n@Injectable({providedIn: 'root'})\nexport class OrdersService {\n  private readonly http = inject(HttpClient);\n\n  list() {\n    return this.http.get<readonly string[]>('https://api.example.com/orders');\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "state-store": {
+      "means": "A feature's shared state is an NgRx SignalStore (signalStore from @ngrx/signals) or an NgRx Store feature (createFeature from @ngrx/store), changed only through its methods or actions.",
+      "scaffold": "npm install @ngrx/signals, then src/app/<feature>/<feature>.store.ts with signalStore({providedIn: 'root'}, withState(...), withMethods(...))",
+      "check": {
+        "type": "grep",
+        "paths": ["src/app/**/*.ts"],
+        "exclude": ["src/**/*.spec.ts"],
+        "pattern": "\\bsignalStore\\(|\\bcreateFeature\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/cart/cart.store.ts",
+            "content": "import {patchState, signalStore, withMethods, withState} from '@ngrx/signals';\n\ninterface CartState {\n  readonly items: readonly string[];\n}\n\nexport const CartStore = signalStore(\n  {providedIn: 'root'},\n  withState<CartState>({items: []}),\n  withMethods(store => ({\n    add(item: string): void {\n      patchState(store, {items: [...store.items(), item]});\n    },\n  })),\n);\n"
+          },
+          {
+            "path": "src/app/cart/cart.feature.ts",
+            "content": "import {createFeature, createReducer, on} from '@ngrx/store';\nimport {itemAdded} from './cart.actions';\n\nexport const cartFeature = createFeature({\n  name: 'cart',\n  reducer: createReducer(\n    {items: [] as readonly string[]},\n    on(itemAdded, (state, {item}) => ({items: [...state.items, item]})),\n  ),\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/cart/cart.service.ts",
+            "content": "import {Injectable} from '@angular/core';\n\n@Injectable({providedIn: 'root'})\nexport class CartService {\n  items: string[] = [];\n}\n"
+          }
+        ]
+      }
+    },
+    "ui-component": {
+      "means": "Each presentational component under a components/ folder is a standalone component that takes its data through signal inputs (input(), input.required(), model()) or @Input().",
+      "scaffold": "npx ng generate component <feature>/components/<name>, then declare readonly name = input.required<string>()",
+      "check": {
+        "type": "grep",
+        "paths": ["src/app/**/components/**/*.component.ts"],
+        "pattern": "=\\s*(input|model)(\\.required)?\\s*(<.*>)?\\(|@Input\\(",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/users/components/user-card/user-card.component.ts",
+            "content": "import {Component, input} from '@angular/core';\n\n@Component({\n  selector: 'app-user-card',\n  template: '<p>{{ name() }}</p>',\n})\nexport class UserCardComponent {\n  readonly name = input.required<string>();\n}\n"
+          },
+          {
+            "path": "src/app/shared/components/badge/badge.component.ts",
+            "content": "import {Component, input} from '@angular/core';\n\n@Component({\n  selector: 'app-badge',\n  template: '<span>{{ label() }}</span>',\n})\nexport class BadgeComponent {\n  readonly label = input<string>('new');\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/users/components/user-card/user-card.component.ts",
+            "content": "import {Component, inject} from '@angular/core';\nimport {SessionService} from '../../../session.service';\n\n@Component({\n  selector: 'app-user-card',\n  template: '<p>{{ session.userName }}</p>',\n})\nexport class UserCardComponent {\n  protected readonly session = inject(SessionService);\n}\n"
+          }
+        ]
+      }
+    },
+    "injectable-unit": {
+      "means": "Every *.service.ts declares an @Injectable() class, obtained with inject() rather than constructed with new.",
+      "scaffold": "npx ng generate service <name>",
+      "check": {
+        "type": "grep",
+        "paths": ["src/app/**/*.service.ts"],
+        "pattern": "@Injectable\\(",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/users/users.service.ts",
+            "content": "import {Injectable} from '@angular/core';\n\n@Injectable({providedIn: 'root'})\nexport class UsersService {\n  list(): readonly string[] {\n    return [];\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/users/users.service.ts",
+            "content": "export class UsersService {\n  list(): readonly string[] {\n    return [];\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "layering": {
+      "means": "Components never inject HttpClient; only services (and stores) call the back end, and components use those.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/app/**/*.component.ts"],
+        "pattern": "\\bHttpClient\\b",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/orders/order-list.component.ts",
+            "content": "import {Component, inject} from '@angular/core';\nimport {toSignal} from '@angular/core/rxjs-interop';\nimport {OrdersService} from './orders.service';\n\n@Component({\n  selector: 'app-order-list',\n  template: '@for (order of orders(); track order) { <p>{{ order }}</p> }',\n})\nexport class OrderListComponent {\n  protected readonly orders = toSignal(inject(OrdersService).list(), {initialValue: []});\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/orders/order-list.component.ts",
+            "content": "import {Component, inject} from '@angular/core';\nimport {HttpClient} from '@angular/common/http';\nimport {toSignal} from '@angular/core/rxjs-interop';\n\n@Component({\n  selector: 'app-order-list',\n  template: '@for (order of orders(); track order) { <p>{{ order }}</p> }',\n})\nexport class OrderListComponent {\n  protected readonly orders = toSignal(inject(HttpClient).get<string[]>('/api/orders'), {initialValue: []});\n}\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "An HTTP interceptor registered with provideHttpClient(withInterceptors([...])) puts a time limit on every request with the RxJS timeout() operator.",
+      "scaffold": "npx ng generate interceptor core/timeout, return next(req).pipe(timeout(10_000)), and add it to withInterceptors([...]) in app.config.ts",
+      "check": {
+        "type": "grep",
+        "paths": ["src/app/**/*.interceptor.ts"],
+        "pattern": "\\btimeout\\(\\s*[\\w{]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/core/timeout.interceptor.ts",
+            "content": "import {HttpInterceptorFn} from '@angular/common/http';\nimport {timeout} from 'rxjs';\n\nexport const timeoutInterceptor: HttpInterceptorFn = (req, next) => next(req).pipe(timeout(10_000));\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/core/auth.interceptor.ts",
+            "content": "import {HttpInterceptorFn} from '@angular/common/http';\n\nexport const authInterceptor: HttpInterceptorFn = (req, next) =>\n  next(req.clone({setHeaders: {'X-Requested-With': 'XMLHttpRequest'}}));\n"
+          }
+        ]
+      }
+    },
+    "retry-backoff": {
+      "means": "Requests are retried with RxJS retry({count, delay}) where delay is a function whose wait grows; never retry() with no count, a fixed numeric delay, or the deprecated retryWhen.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/app/**/*.ts"],
+        "exclude": ["src/**/*.spec.ts"],
+        "pattern": "\\bretry\\(\\s*\\)|\\bretryWhen\\(|\\bretry\\(\\s*\\{[^}]*\\bdelay\\s*:\\s*[\\d_]+\\s*[,}]",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/core/retry.interceptor.ts",
+            "content": "import {HttpInterceptorFn} from '@angular/common/http';\nimport {retry, timer} from 'rxjs';\n\nexport const retryInterceptor: HttpInterceptorFn = (req, next) =>\n  next(req).pipe(retry({count: 3, delay: (_error, attempt) => timer(Math.min(500 * 2 ** attempt, 10_000))}));\n"
+          },
+          {
+            "path": "src/app/shared/fade.ts",
+            "content": "import {animate, style, transition, trigger} from '@angular/animations';\n\nexport const fade = trigger('fade', [transition(':enter', [style({opacity: 0}), animate(300)])]);\nexport const toastOptions = {delay: 300, position: 'top'};\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/core/retry.interceptor.ts",
+            "content": "import {HttpInterceptorFn} from '@angular/common/http';\nimport {retry} from 'rxjs';\n\nexport const retryInterceptor: HttpInterceptorFn = (req, next) => next(req).pipe(retry({count: 5, delay: 1000}));\n"
+          },
+          {
+            "path": "src/app/orders/orders.service.ts",
+            "content": "import {Injectable, inject} from '@angular/core';\nimport {HttpClient} from '@angular/common/http';\nimport {retry} from 'rxjs';\n\n@Injectable({providedIn: 'root'})\nexport class OrdersService {\n  private readonly http = inject(HttpClient);\n  list() {\n    return this.http.get<readonly string[]>('/api/orders').pipe(retry());\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A service or interceptor sends an Idempotency-Key header with unsafe requests.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/app/**/*.ts"],
+        "exclude": ["src/**/*.spec.ts"],
+        "pattern": "['\"]Idempotency-Key['\"]\\s*[:,]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/payments/payments.service.ts",
+            "content": "import {Injectable, inject} from '@angular/core';\nimport {HttpClient} from '@angular/common/http';\n\n@Injectable({providedIn: 'root'})\nexport class PaymentsService {\n  private readonly http = inject(HttpClient);\n  pay(body: unknown) {\n    return this.http.post('/api/payments', body, {headers: {'Idempotency-Key': crypto.randomUUID()}});\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/payments/payments.service.ts",
+            "content": "import {Injectable, inject} from '@angular/core';\nimport {HttpClient} from '@angular/common/http';\n\n@Injectable({providedIn: 'root'})\nexport class PaymentsService {\n  private readonly http = inject(HttpClient);\n  pay(body: unknown) {\n    return this.http.post('/api/payments', body);\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "Application code reports through one logging service (src/app/**/logger.service.ts), never by calling console directly; main.ts keeps the CLI's bootstrap catch.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "exclude": [
+          "src/**/*.spec.ts",
+          "src/main.ts",
+          "src/**/logger.service.ts"
+        ],
+        "pattern": "\\bconsole\\.(log|debug|info|warn|error|trace)\\(",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/orders/orders.service.ts",
+            "content": "import {Injectable, inject} from '@angular/core';\nimport {LoggerService} from '../core/logger.service';\n\n@Injectable({providedIn: 'root'})\nexport class OrdersService {\n  private readonly logger = inject(LoggerService);\n  cancel(id: string): void {\n    this.logger.info('order cancelled', {id});\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/orders/orders.service.ts",
+            "content": "import {Injectable} from '@angular/core';\n\n@Injectable({providedIn: 'root'})\nexport class OrdersService {\n  cancel(id: string): void {\n    console.log('order cancelled', id);\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "frontend-calls-own-backend": {
+      "means": "No source file sends an HttpClient request or a fetch to an absolute http or https URL; requests go to the front end's own origin.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/app/**/*.ts"],
+        "pattern": "\\.(get|post|put|patch|delete|request|head|options)(<[^>]*>)?\\(\\s*['\"`]https?://|\\bfetch\\(\\s*['\"`]https?://",
+        "exclude": ["src/**/*.spec.ts"],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app/orders/orders.service.ts",
+            "content": "import {HttpClient} from '@angular/common/http';\nimport {Injectable, inject} from '@angular/core';\n@Injectable({providedIn: 'root'})\nexport class OrdersService {\n  private readonly http = inject(HttpClient);\n  list() { return this.http.get<Order[]>('/api/orders'); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app/orders/orders.service.ts",
+            "content": "import {HttpClient} from '@angular/common/http';\nimport {Injectable, inject} from '@angular/core';\n@Injectable({providedIn: 'root'})\nexport class OrdersService {\n  private readonly http = inject(HttpClient);\n  list() { return this.http.get<Order[]>('https://orders.internal.example.com/v1/orders'); }\n}\n"
+          }
+        ]
+      }
+    }
+  }
+}

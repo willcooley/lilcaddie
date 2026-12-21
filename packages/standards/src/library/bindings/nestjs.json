@@ -1,0 +1,506 @@
+{
+  "framework": "nestjs",
+  "language": "typescript",
+  "detect": {
+    "file": "package.json",
+    "pattern": "\"@nestjs/core\""
+  },
+  "adapter": {
+    "command": "node scripts/lilcaddie-adapter.mjs",
+    "files": ["scripts/lilcaddie-adapter.mjs"]
+  },
+  "service": {
+    "baseUrl": "http://localhost:3000",
+    "sessionCookie": "__Host-sid"
+  },
+  "endpoints": {
+    "home": {
+      "method": "GET",
+      "path": "/"
+    },
+    "session-start": {
+      "method": "POST",
+      "path": "/auth/login",
+      "json": {
+        "email": "standards-test@example.com",
+        "password": "<the test account's password>"
+      }
+    },
+    "authenticated": {
+      "method": "GET",
+      "path": "/me"
+    },
+    "logout": {
+      "method": "POST",
+      "path": "/auth/logout"
+    },
+    "state-change": {
+      "method": "POST",
+      "path": "/me/settings",
+      "json": {
+        "theme": "dark"
+      }
+    },
+    "login-fail": {
+      "method": "POST",
+      "path": "/auth/login",
+      "json": {
+        "email": "standards-test@example.com",
+        "password": "certainly-not-the-password"
+      }
+    },
+    "bad-request": {
+      "method": "POST",
+      "path": "/auth/login",
+      "body": "{not json",
+      "headers": {
+        "content-type": "application/json"
+      }
+    }
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "ConfigModule.forRoot() in the root module; settings read through ConfigService.",
+      "scaffold": "npm install @nestjs/config, then add ConfigModule.forRoot({isGlobal: true}) to AppModule",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "ConfigModule\\.forRoot\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app.module.ts",
+            "content": "import {Module} from '@nestjs/common';\nimport {ConfigModule} from '@nestjs/config';\n@Module({imports: [ConfigModule.forRoot({isGlobal: true})]})\nexport class AppModule {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app.module.ts",
+            "content": "import {Module} from '@nestjs/common';\nconst DATABASE_URL = 'postgres://localhost/app';\n@Module({})\nexport class AppModule {}\n"
+          }
+        ]
+      }
+    },
+    "layering": {
+      "means": "A controller injects services, never a repository, an ORM or the database client.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.controller.ts"],
+        "pattern": "InjectRepository|PrismaService|from ['\"](typeorm|@prisma/client|mongoose|@mikro-orm/core)['\"]",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/users/users.controller.ts",
+            "content": "import {Controller, Get} from '@nestjs/common';\nimport {UsersService} from './users.service';\n@Controller('users')\nexport class UsersController {\n  constructor(private readonly users: UsersService) {}\n  @Get() list() { return this.users.list(); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/users/users.controller.ts",
+            "content": "import {Controller, Get} from '@nestjs/common';\nimport {InjectRepository} from '@nestjs/typeorm';\nimport {Repository} from 'typeorm';\n@Controller('users')\nexport class UsersController {\n  constructor(@InjectRepository(User) private readonly repo: Repository<User>) {}\n  @Get() list() { return this.repo.find(); }\n}\n"
+          }
+        ]
+      }
+    },
+    "injectable-unit": {
+      "means": "Every *.service.ts declares an @Injectable() provider.",
+      "scaffold": "npx nest generate service <name>",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.service.ts"],
+        "pattern": "@Injectable\\(",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/users/users.service.ts",
+            "content": "import {Injectable} from '@nestjs/common';\n@Injectable()\nexport class UsersService { list() { return []; } }\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/users/users.service.ts",
+            "content": "export class UsersService { list() { return []; } }\n"
+          }
+        ]
+      }
+    },
+    "request-validation": {
+      "means": "A global ValidationPipe, so every DTO is validated before a handler sees it.",
+      "scaffold": "npm install class-validator class-transformer, then app.useGlobalPipes(new ValidationPipe({whitelist: true})) in main.ts",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "new ValidationPipe\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.ts",
+            "content": "import {ValidationPipe} from '@nestjs/common';\nconst app = await NestFactory.create(AppModule);\napp.useGlobalPipes(new ValidationPipe({whitelist: true}));\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.ts",
+            "content": "const app = await NestFactory.create(AppModule);\nawait app.listen(3000);\n"
+          }
+        ]
+      }
+    },
+    "rate-limiting": {
+      "means": "@nestjs/throttler with its guard.",
+      "scaffold": "npm install @nestjs/throttler, then ThrottlerModule.forRoot([...]) and APP_GUARD: ThrottlerGuard",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "ThrottlerModule\\.forRoot|ThrottlerGuard"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app.module.ts",
+            "content": "@Module({imports: [ThrottlerModule.forRoot([{ttl: 60000, limit: 10}])]})\nexport class AppModule {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app.module.ts",
+            "content": "@Module({imports: []})\nexport class AppModule {}\n"
+          }
+        ]
+      }
+    },
+    "health-endpoint": {
+      "means": "A @nestjs/terminus health check.",
+      "scaffold": "npm install @nestjs/terminus, then a HealthController with @HealthCheck()",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "@HealthCheck\\(|HealthCheckService"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/health/health.controller.ts",
+            "content": "@Controller('health')\nexport class HealthController {\n  constructor(private health: HealthCheckService) {}\n  @Get() @HealthCheck() check() { return this.health.check([]); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/health/health.controller.ts",
+            "content": "@Controller('health')\nexport class HealthController { @Get() check() { return 'ok'; } }\n"
+          }
+        ]
+      }
+    },
+    "auth-event-logging": {
+      "means": "The authentication service logs every attempt through Nest's Logger.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*auth*.ts"],
+        "pattern": "logger\\.\\w+\\([^)]*(log(ged)?[ -]?in|sign(ed)?[ -]?in|authenticat)",
+        "flags": "i"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/auth/auth.service.ts",
+            "content": "async login(email, password) {\n  const ok = await this.check(email, password);\n  this.logger.log(`login ${ok ? 'succeeded' : 'failed'} for ${email}`);\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/auth/auth.service.ts",
+            "content": "async login(email, password) {\n  return this.check(email, password);\n}\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "A module that registers an HTTP client gives it a timeout of more than zero.",
+      "scaffold": "npm install @nestjs/axios axios, then HttpModule.register({timeout: 5000}) in the module that calls out",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.module.ts"],
+        "pattern": "\\btimeout\\s*:\\s*[1-9]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/payments/payments.module.ts",
+            "content": "import {HttpModule} from '@nestjs/axios';\nimport {Module} from '@nestjs/common';\n@Module({\n  imports: [\n    HttpModule.register({\n      timeout: 5000,\n      maxRedirects: 5,\n    }),\n  ],\n})\nexport class PaymentsModule {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/payments/payments.module.ts",
+            "content": "import {HttpModule} from '@nestjs/axios';\nimport {Module} from '@nestjs/common';\n@Module({imports: [HttpModule.register({maxRedirects: 5})]})\nexport class PaymentsModule {}\n"
+          }
+        ]
+      }
+    },
+    "structured-logs": {
+      "means": "The application logs through ConsoleLogger with json: true, or through nestjs-pino.",
+      "scaffold": "NestFactory.create(AppModule, {logger: new ConsoleLogger({json: true})}) in main.ts",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "new ConsoleLogger\\(.*\\bjson\\s*:\\s*true|LoggerModule\\.forRoot\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.ts",
+            "content": "import {ConsoleLogger} from '@nestjs/common';\nimport {NestFactory} from '@nestjs/core';\nimport {AppModule} from './app.module';\nconst app = await NestFactory.create(AppModule, {logger: new ConsoleLogger({json: true})});\nawait app.listen(3000);\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.ts",
+            "content": "import {NestFactory} from '@nestjs/core';\nimport {AppModule} from './app.module';\nconst app = await NestFactory.create(AppModule);\nawait app.listen(3000);\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "No application file calls console.log, info, warn, error or debug; tests may.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "\\bconsole\\.(log|info|warn|error|debug)\\(",
+        "exclude": ["**/*.spec.ts", "**/*.test.ts"],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/orders/orders.service.ts",
+            "content": "import {Injectable, Logger} from '@nestjs/common';\n@Injectable()\nexport class OrdersService {\n  private readonly logger = new Logger(OrdersService.name);\n  place() { this.logger.log('order placed'); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/orders/orders.service.ts",
+            "content": "import {Injectable} from '@nestjs/common';\n@Injectable()\nexport class OrdersService {\n  place() { console.log('order placed'); }\n}\n"
+          }
+        ]
+      }
+    },
+    "graceful-shutdown": {
+      "means": "main.ts turns on Nest's shutdown hooks, which are off by default.",
+      "scaffold": "app.enableShutdownHooks() in main.ts, before app.listen",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "\\.enableShutdownHooks\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.ts",
+            "content": "import {NestFactory} from '@nestjs/core';\nimport {AppModule} from './app.module';\nconst app = await NestFactory.create(AppModule);\napp.enableShutdownHooks();\nawait app.listen(3000);\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.ts",
+            "content": "import {NestFactory} from '@nestjs/core';\nimport {AppModule} from './app.module';\nconst app = await NestFactory.create(AppModule);\nawait app.listen(3000);\n"
+          }
+        ]
+      }
+    },
+    "trace-propagation": {
+      "means": "OpenTelemetry's NodeSDK is started, from a file loaded before the application.",
+      "scaffold": "npm install @opentelemetry/sdk-node @opentelemetry/auto-instrumentations-node, then src/tracing.ts, imported first in main.ts",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "new NodeSDK\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/tracing.ts",
+            "content": "import {getNodeAutoInstrumentations} from '@opentelemetry/auto-instrumentations-node';\nimport {NodeSDK} from '@opentelemetry/sdk-node';\nconst sdk = new NodeSDK({instrumentations: [getNodeAutoInstrumentations()]});\nsdk.start();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.ts",
+            "content": "import {NestFactory} from '@nestjs/core';\nimport {AppModule} from './app.module';\nconst app = await NestFactory.create(AppModule);\nawait app.listen(3000);\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A handler of an unsafe request reads the Idempotency-Key header.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.controller.ts"],
+        "pattern": "@Headers\\(\\s*['\\\"]idempotency-key['\\\"]\\s*\\)",
+        "flags": "i"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/payments/payments.controller.ts",
+            "content": "import {Body, Controller, Headers, Post} from '@nestjs/common';\n@Controller('payments')\nexport class PaymentsController {\n  @Post()\n  pay(@Headers('idempotency-key') key: string, @Body() body: unknown) {\n    return {key, body};\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/payments/payments.controller.ts",
+            "content": "import {Body, Controller, Post} from '@nestjs/common';\n@Controller('payments')\nexport class PaymentsController {\n  @Post()\n  pay(@Body() body: unknown) {\n    return body;\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "repository": {
+      "means": "Raw queries (createQueryBuilder, dataSource.query, Prisma model calls) appear only in *.repository.ts files.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "\\bcreateQueryBuilder\\(|\\bdataSource\\.query\\(|\\bprisma\\.\\w+\\.(findMany|findUnique|findFirst|create|update|upsert|delete)\\(",
+        "exclude": ["**/*.repository.ts", "**/*.spec.ts", "**/*.test.ts"],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/orders/orders.service.ts",
+            "content": "import {Injectable} from '@nestjs/common';\nimport {OrdersRepository} from './orders.repository';\n@Injectable()\nexport class OrdersService {\n  constructor(private readonly orders: OrdersRepository) {}\n  open() { return this.orders.findOpen(); }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/orders/orders.service.ts",
+            "content": "import {Injectable} from '@nestjs/common';\nimport {DataSource} from 'typeorm';\n@Injectable()\nexport class OrdersService {\n  constructor(private readonly dataSource: DataSource) {}\n  open() { return this.dataSource.query('select * from orders where open'); }\n}\n"
+          }
+        ]
+      }
+    },
+    "api-version": {
+      "means": "main.ts turns on Nest's API versioning.",
+      "scaffold": "app.enableVersioning({type: VersioningType.URI}) in main.ts, and a version on each controller",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "\\.enableVersioning\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.ts",
+            "content": "import {VersioningType} from '@nestjs/common';\nimport {NestFactory} from '@nestjs/core';\nimport {AppModule} from './app.module';\nconst app = await NestFactory.create(AppModule);\napp.enableVersioning({type: VersioningType.URI});\nawait app.listen(3000);\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.ts",
+            "content": "import {NestFactory} from '@nestjs/core';\nimport {AppModule} from './app.module';\nconst app = await NestFactory.create(AppModule);\nawait app.listen(3000);\n"
+          }
+        ]
+      }
+    },
+    "cache-expiry": {
+      "means": "A module that registers the cache gives entries a time to live of more than zero.",
+      "scaffold": "npm install @nestjs/cache-manager cache-manager, then CacheModule.register({ttl: 60_000})",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.module.ts"],
+        "pattern": "\\bttl\\s*:\\s*[1-9]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/app.module.ts",
+            "content": "import {CacheModule} from '@nestjs/cache-manager';\nimport {Module} from '@nestjs/common';\n@Module({imports: [CacheModule.register({ttl: 60_000})]})\nexport class AppModule {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/app.module.ts",
+            "content": "import {CacheModule} from '@nestjs/cache-manager';\nimport {Module} from '@nestjs/common';\n@Module({imports: [CacheModule.register()]})\nexport class AppModule {}\n"
+          }
+        ]
+      }
+    },
+    "command-handlers": {
+      "means": "Commands are handled by classes decorated with @CommandHandler from @nestjs/cqrs.",
+      "scaffold": "npm install @nestjs/cqrs, then CqrsModule.forRoot() and one @CommandHandler class per command",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "@CommandHandler\\(",
+        "exclude": ["**/*.spec.ts", "**/*.test.ts"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/orders/place-order.handler.ts",
+            "content": "import {CommandHandler, ICommandHandler} from '@nestjs/cqrs';\nimport {PlaceOrderCommand} from './place-order.command';\n@CommandHandler(PlaceOrderCommand)\nexport class PlaceOrderHandler implements ICommandHandler<PlaceOrderCommand> {\n  async execute(command: PlaceOrderCommand) { return command.orderId; }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/orders/orders.service.ts",
+            "content": "import {Injectable} from '@nestjs/common';\n@Injectable()\nexport class OrdersService {\n  place(orderId: string) { return orderId; }\n}\n"
+          }
+        ]
+      }
+    },
+    "query-handlers": {
+      "means": "Queries are handled by classes decorated with @QueryHandler from @nestjs/cqrs.",
+      "scaffold": "one @QueryHandler class per query, run through QueryBus",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "@QueryHandler\\(",
+        "exclude": ["**/*.spec.ts", "**/*.test.ts"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/orders/get-order.handler.ts",
+            "content": "import {IQueryHandler, QueryHandler} from '@nestjs/cqrs';\nimport {GetOrderQuery} from './get-order.query';\n@QueryHandler(GetOrderQuery)\nexport class GetOrderHandler implements IQueryHandler<GetOrderQuery> {\n  async execute(query: GetOrderQuery) { return {id: query.orderId}; }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/orders/orders.service.ts",
+            "content": "import {Injectable} from '@nestjs/common';\n@Injectable()\nexport class OrdersService {\n  find(orderId: string) { return {id: orderId}; }\n}\n"
+          }
+        ]
+      }
+    },
+    "queued-work": {
+      "means": "A processor decorated with @Processor from @nestjs/bullmq takes jobs from a queue.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.ts"],
+        "pattern": "@Processor\\(",
+        "exclude": ["**/*.spec.ts", "**/*.test.ts"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/receipts/receipts.processor.ts",
+            "content": "import {Processor, WorkerHost} from '@nestjs/bullmq';\nimport {Job} from 'bullmq';\n@Processor('receipts')\nexport class ReceiptsProcessor extends WorkerHost {\n  async process(job: Job<{orderId: string}>) { return job.data.orderId; }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/orders/orders.service.ts",
+            "content": "import {Injectable} from '@nestjs/common';\n@Injectable()\nexport class OrdersService {\n  place(orderId: string) { return orderId; }\n}\n"
+          }
+        ]
+      },
+      "scaffold": "npm install @nestjs/bullmq bullmq, then BullModule.registerQueue({name}) and a @Processor class extending WorkerHost"
+    }
+  }
+}

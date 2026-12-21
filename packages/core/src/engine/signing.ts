@@ -590,6 +590,8 @@ export const HUMAN_EVENT_KINDS = [
   'decision.rejected',
   'invariant.break-glass',
   'run.repinned',
+  'standards.revoked',
+  'standards.signed',
   'waiver.confirmed',
   'waiver.recorded',
   'waiver.refused',

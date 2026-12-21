@@ -74,9 +74,9 @@ describe('what the documents say of the sizes of flow', () => {
     expect(row).toMatch(/\*\*not run by a model\*\*/);
   });
 
-  it('the guide and the web page count the flows that ship: seventeen', () => {
+  it('the guide and the web page count the flows that ship: eighteen', () => {
     // Assert
-    expect(document('docs/GUIDE.md')).toContain('lilcaddie ships seventeen.');
-    expect(document('site/index.html')).toContain('lilcaddie ships seventeen.');
+    expect(document('docs/GUIDE.md')).toContain('lilcaddie ships eighteen.');
+    expect(document('site/index.html')).toContain('lilcaddie ships eighteen.');
   });
 });
