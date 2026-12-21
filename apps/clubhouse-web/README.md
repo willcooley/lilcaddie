@@ -7,8 +7,14 @@ built here.
 
 ## Around every page
 
+The header above every page, the sign-in page among them, holds **the scheme
+control**: a button that changes between the light and the dark scheme. The
+page follows the system's scheme until a person chooses one. The choice is kept
+in the browser's local storage; a browser that refuses storage shows it until
+the page is loaded anew.
+
 Once a session is held, or the server has named who is signed in, the header
-above every page holds:
+also holds:
 
 - **The navigation bar**, with a link to each area: Projects, Repositories and
   Runs. Projects is offered only once the server names a role other than the
@@ -23,8 +29,8 @@ above every page holds:
   nothing of what was shown stays in memory; where it fails, the page says so
   and that the person is still signed in.
 
-The sign-in page is shown without them. Where the server fails to say who is
-signed in, the frame asks it again a few times, waiting longer each time, and
+The sign-in page is shown without these two. Where the server fails to say who
+is signed in, the frame asks it again a few times, waiting longer each time, and
 the header says less until it answers. Where a session is held and the server
 has still named nobody, the frame asks again on each page shown, as many times
 again. Once the server has answered in another shape than agreed, pages shown
@@ -116,17 +122,27 @@ two together, as the server's README says.
 
 ## What the server has to do with the build
 
-`dist/index.html` holds the text `{{nonce}}` wherever a nonce belongs: on the
+`dist/index.html` holds the text `{{nonce}}` wherever a nonce belongs: on each
 script, on the style sheet and on `<clubhouse-root>`, from which Angular takes
 it for the styles it adds. The server puts the nonce of its content security
-policy in place of every one of them, a fresh one on each request. The build
-writes no script and no style into the document itself.
+policy in place of every one of them, a fresh one on each request.
+
+The build writes no script and no style into the document itself. The one
+script written there is ours, in the head of `src/index.html`, and carries the
+nonce too. Before the first paint it sets the scheme kept in the browser, so
+that nobody sees the other one until Angular starts. Where none is kept, or the
+browser refuses to say, the page follows the system. The script can import
+nothing, so the key the choice is kept under, `lilcaddie.theme`, is written both
+there and in `src/app/colour_scheme.ts`. Change the two together: a test in
+`packages/harness` holds the script to that key, and `colour_scheme.test.ts` the
+other.
 
 ## Where things are
 
 - `src/app/app.ts` holds the header around every page: the navigation bar, the
-  Pages button that unfolds it and the Account menu. It asks the server who is
-  signed in, and asks again as [Around every page](#around-every-page) says.
+  Pages button that unfolds it, the Account menu and the scheme control. It asks
+  the server who is signed in, and asks again as
+  [Around every page](#around-every-page) says.
 - `src/app/addresses.ts` lists the areas the navigation bar links, in its
   order, and which of them the reader's key sees, and builds the address of
   every page but sign-in: an area's, a project's, a checkout's and a run's. The
@@ -145,8 +161,11 @@ writes no script and no style into the document itself.
   the pages, one to a file.
 - `src/app/page_help.ts` holds the Help button and the explanation it shows.
   Put a page's explanation of its terms in it.
-- `src/app/run_outcome.ts` says a run's status in words, alone or with its mark
-  in one sentence. Say a run's outcome through nothing else.
+- `src/app/run_state.ts` holds `<clubhouse-run-state>`, which shows a run's
+  state as a badge, alone or starting the sentence that also says its mark, with
+  the words and tones of `run_outcome.ts`. Show a run's state through nothing
+  else.
+- `src/app/run_outcome.ts` holds those words and tones, for `run_state.ts` alone.
 - `src/app/run_rows.ts` is the table of runs on the Runs and checkout pages,
   with the column of repositories only where asked for, and adds a further page
   of runs below those shown. Show a table of runs through nothing else.
@@ -176,10 +195,23 @@ writes no script and no style into the document itself.
 - `src/app/trust_mark.ts` shows a mark's word, and what the mark does and does
   not prove unless `explained` is false. The run tables show the word alone,
   and a run's page shows it explained. Show a mark through it, except within a
-  run's outcome, which `run_outcome.ts` says.
+  run's outcome, which `run_state.ts` shows.
 - `src/app/written_text.ts` shows text a person or an agent wrote, set apart
   and as plain text: today, the goal of a run. Show such text through nothing
   else. Names, those of repositories, loops, phases and checks, are shown as
   plain text where they stand, and are not set apart.
-- `src/styles.scss` holds the theme and the layout of every page, and the
-  widths below which the navigation bar folds and tables become cards.
+- `src/app/icon.ts` holds `<clubhouse-icon>`, the page's icons, copied from
+  lucide and hidden from assistive technology.
+- `src/app/colour_scheme.ts` holds the light or dark scheme: it follows the
+  system until a person chooses, and keeps the choice in the browser. The
+  document's own script, which
+  [the server's part](#what-the-server-has-to-do-with-the-build) describes, sets
+  a kept choice before this one starts.
+- `src/theme.css` holds the colours of both schemes, which are those of
+  lilcaddie's one theme, `packages/shared/src/theme.ts`. A script writes it, so
+  never edit it by hand. After the theme changes, build the shared package and
+  run `node scripts/write_theme.mjs` in `apps/clubhouse-web`; a test fails until
+  the two match.
+- `src/styles.scss` holds the look and the layout of every page, on the colours
+  of `theme.css`, and the widths below which the navigation bar folds and tables
+  become cards.

@@ -617,12 +617,15 @@ describe('a Clubhouse setting that cannot be examined for a reason other than no
       });
       const folder = path.join(root, '.lilcaddie');
       fs.chmodSync(folder, 0o000);
-      onTestFinished(() => {
-        fs.chmodSync(folder, 0o755);
-      });
 
       // Act
-      const refused = thrownBy(() => hostAgreementFolder(root));
+      let refused: unknown;
+      try {
+        refused = thrownBy(() => hostAgreementFolder(root));
+      } finally {
+        // Not in onTestFinished, which runs after afterEach has tried to delete the folder.
+        fs.chmodSync(folder, 0o755);
+      }
 
       // Assert
       expect(isLilCaddieError(refused, 'E_STORE')).toBe(true);

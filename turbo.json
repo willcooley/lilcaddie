@@ -65,6 +65,11 @@
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/turbo.json",
         "$TURBO_ROOT$/apps/clubhouse-api/Dockerfile.dockerignore",
+        "$TURBO_ROOT$/apps/clubhouse-web/angular.json",
+        "$TURBO_ROOT$/apps/clubhouse-web/src/index.html",
+        "$TURBO_ROOT$/apps/clubhouse-web/src/theme.css",
+        "$TURBO_ROOT$/apps/clubhouse-web/src/app/LICENSE-lucide.txt",
+        "$TURBO_ROOT$/apps/clubhouse-web/src/app/run_outcome.ts",
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/docs/GUIDE.md"
       ],

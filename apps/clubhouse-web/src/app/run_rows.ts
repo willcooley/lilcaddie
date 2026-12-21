@@ -3,7 +3,7 @@ import {ChangeDetectionStrategy, Component, input} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {runPageOf} from './addresses.js';
 import type {RunEverywhere} from './clubhouse_api.js';
-import {outcomeWords} from './run_outcome.js';
+import {RunState} from './run_state.js';
 import {TrustMark} from './trust_mark.js';
 
 /** A run as a table of runs shows it, with the address of its own page. */
@@ -43,7 +43,7 @@ export function withMoreRuns<Shown extends RunsShown>(
 @Component({
   selector: 'clubhouse-run-rows',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, TrustMark],
+  imports: [DatePipe, RouterLink, RunState, TrustMark],
   template: `
     <div class="table-area" role="region" aria-label="Runs" tabindex="0">
       <table class="rows" role="table">
@@ -63,16 +63,18 @@ export function withMoreRuns<Shown extends RunsShown>(
           @for (run of runs(); track run.runPage.join('/')) {
             <tr role="row">
               <td role="cell" data-label="Run">
-                <a [routerLink]="run.runPage">{{ run.id }}</a>
+                <a class="identifier" [routerLink]="run.runPage">{{
+                  run.id
+                }}</a>
               </td>
               @if (withRepository()) {
                 <td role="cell" data-label="Repository">
-                  {{ run.repository }}
+                  <span class="identifier">{{ run.repository }}</span>
                 </td>
               }
               <td role="cell" data-label="Kind of work">{{ run.loop }}</td>
               <td role="cell" data-label="Outcome">
-                {{ outcomeWords(run.state) }}
+                <clubhouse-run-state [state]="run.state" />
               </td>
               <td role="cell" data-label="Mark">
                 <clubhouse-trust-mark [mark]="run.mark" [explained]="false" />
@@ -92,5 +94,4 @@ export function withMoreRuns<Shown extends RunsShown>(
 export class RunRows {
   readonly runs = input.required<readonly RunRow[]>();
   readonly withRepository = input(false);
-  protected readonly outcomeWords = outcomeWords;
 }

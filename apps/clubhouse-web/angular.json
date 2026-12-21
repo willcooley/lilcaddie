@@ -16,7 +16,14 @@
             "index": "src/index.html",
             "tsConfig": "tsconfig.build.json",
             "outputPath": {"base": "dist", "browser": ""},
-            "styles": ["src/styles.scss"],
+            "assets": [
+              {
+                "glob": "LICENSE-lucide.txt",
+                "input": "src/app",
+                "output": "/"
+              }
+            ],
+            "styles": ["src/theme.css", "src/styles.scss"],
             "inlineStyleLanguage": "scss"
           },
           "configurations": {

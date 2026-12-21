@@ -30,14 +30,23 @@ import {
   withInMemoryScrolling,
 } from '@angular/router';
 import {filter, map} from 'rxjs';
-import {AREAS, areaPageOf} from './addresses.js';
+import {
+  type Area,
+  AREAS,
+  areaPageOf,
+  PROJECTS,
+  REPOSITORIES,
+  RUNS,
+} from './addresses.js';
 import {
   ClubhouseApi,
   isNotToBeAskedAgain,
   isToldToWait,
   problemText,
 } from './clubhouse_api.js';
+import {ColourScheme} from './colour_scheme.js';
 import {focusOn} from './heading_focus.js';
+import {Icon, type IconName} from './icon.js';
 import {MenuShownIn} from './menu_shown_in.js';
 import {areaOf, routes} from './routes.js';
 
@@ -53,6 +62,25 @@ const TOLD_TO_WAIT_MS = 60_000;
 /** The id of the navigation bar, which the button that unfolds it at narrow widths names. */
 const NAVIGATION = 'clubhouse-navigation';
 
+const AREA_ICONS: Readonly<Record<Area['name'], IconName>> = {
+  [PROJECTS.name]: 'projects',
+  [REPOSITORIES.name]: 'repositories',
+  [RUNS.name]: 'runs',
+};
+
+interface SchemeOffer {
+  readonly icon: IconName;
+  readonly name: string;
+}
+
+/** What the scheme control offers, by the scheme the page is shown in: always the other one. */
+const SCHEME_OFFERS: Readonly<
+  Record<ReturnType<ColourScheme['shown']>, SchemeOffer>
+> = {
+  light: {icon: 'moon', name: 'Use the dark scheme'},
+  dark: {icon: 'sun', name: 'Use the light scheme'},
+};
+
 export const appProviders: ReadonlyArray<Provider | EnvironmentProviders> = [
   provideBrowserGlobalErrorListeners(),
   provideHttpClient(),
@@ -67,6 +95,7 @@ export const appProviders: ReadonlyArray<Provider | EnvironmentProviders> = [
   selector: 'clubhouse-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Icon,
     MatButton,
     MatMenu,
     MatMenuItem,
@@ -88,7 +117,7 @@ export const appProviders: ReadonlyArray<Provider | EnvironmentProviders> = [
           [attr.aria-expanded]="navigationUnfolded()"
           (click)="navigationUnfolded.set(!navigationUnfolded())"
         >
-          Pages
+          <clubhouse-icon name="pages" />Pages
         </button>
         &ngsp;
         <nav
@@ -103,7 +132,8 @@ export const appProviders: ReadonlyArray<Provider | EnvironmentProviders> = [
                 shown.area.name === currentArea() ? 'page' : null
               "
               (click)="navigationUnfolded.set(false)"
-              >{{ shown.area.name }}</a>&ngsp;
+              ><clubhouse-icon [name]="shown.icon" />{{ shown.area.name }}</a
+            >&ngsp;
           }
         </nav>
         &ngsp;
@@ -113,7 +143,7 @@ export const appProviders: ReadonlyArray<Provider | EnvironmentProviders> = [
           [clubhouseMenuShownIn]="page"
           [matMenuTriggerFor]="account"
         >
-          Account
+          <clubhouse-icon name="account" />Account
         </button>
         <mat-menu #account="matMenu" xPosition="before">
           @if (signedInAs(); as who) {
@@ -124,6 +154,16 @@ export const appProviders: ReadonlyArray<Provider | EnvironmentProviders> = [
           </button>
         </mat-menu>
       }
+      &ngsp;
+      <button
+        matButton
+        type="button"
+        class="scheme"
+        [attr.aria-label]="schemeOffer().name"
+        (click)="scheme.toggle()"
+      >
+        <clubhouse-icon [name]="schemeOffer().icon" />
+      </button>
     </header>
     <main #page class="frame">
       @if (problem(); as text) {
@@ -142,6 +182,10 @@ export class App {
   private firstPageShown = false;
 
   protected readonly product = 'Clubhouse';
+  protected readonly scheme = inject(ColourScheme);
+  protected readonly schemeOffer = computed(
+    () => SCHEME_OFFERS[this.scheme.shown()]
+  );
   /** Somebody is known where a session is held or the server names who is signed in, whatever became of the page's own request. */
   protected readonly somebodyKnown = computed(
     () => this.api.signedIn() || this.api.caller() !== null
@@ -151,13 +195,14 @@ export class App {
     const caller = this.api.caller();
     return caller === null ? null : (caller.name ?? caller.role);
   });
-  /** The areas whoever is signed in may see, each with its page; the role-limited ones only once the server names a role that sees them. */
+  /** The areas whoever is signed in may see, each with its page and icon; the role-limited ones only once the server names a role that sees them. */
   protected readonly areas = computed(() => {
     const role = this.api.caller()?.role;
     const roleSeesEvery = role !== undefined && role !== 'reader';
     return AREAS.filter(area => area.forReader || roleSeesEvery).map(area => ({
       area,
       page: areaPageOf(area),
+      icon: AREA_ICONS[area.name],
     }));
   });
   private readonly navigationEnds = this.router.events.pipe(

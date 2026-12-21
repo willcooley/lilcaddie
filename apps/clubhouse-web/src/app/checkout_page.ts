@@ -25,6 +25,13 @@ import {tryAgainFocusing} from './heading_focus.js';
 import {type RunRow, RunRows, withMoreRuns} from './run_rows.js';
 import {loadMore, ShowMore} from './show_more.js';
 
+const SERVER_ADDRESS = /(https?:\/\/[%:.[\]\w-]*[\]\w])/u;
+
+/** The addresses stand at the odd places, with the text around them at the even ones. */
+function aroundAddresses(text: string): readonly string[] {
+  return text.split(SERVER_ADDRESS);
+}
+
 @Component({
   selector: 'clubhouse-checkout-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,7 +40,9 @@ import {loadMore, ShowMore} from './show_more.js';
     <nav aria-label="Way back">
       <a [routerLink]="wayBack">{{ wayBackName }}</a>
     </nav>
-    <h1 #pageHeading>Checkout {{ id() }}</h1>
+    <h1 #pageHeading>
+      Checkout <span class="identifier">{{ id() }}</span>
+    </h1>
 
     @if (list.error(); as error) {
       <p class="problem" role="alert">{{ error.message }}</p>
@@ -45,7 +54,7 @@ import {loadMore, ShowMore} from './show_more.js';
       <dl class="facts">
         <div>
           <dt>Repository</dt>
-          <dd>{{ shown.checkout.repository }}</dd>
+          <dd class="identifier">{{ shown.checkout.repository }}</dd>
         </div>
       </dl>
       @if (shown.checkout.revoked) {
@@ -68,7 +77,15 @@ import {loadMore, ShowMore} from './show_more.js';
                 <time [attr.datetime]="refusal.at">{{
                   refusal.at | date
                 }}</time>
-                <span>{{ refusal.reason }}</span>
+                <span>
+                  @for (part of aroundAddresses(refusal.reason); track $index) {
+                    @if ($odd) {
+                      <span class="identifier">{{ part }}</span>
+                    } @else {
+                      <ng-container>{{ part }}</ng-container>
+                    }
+                  }
+                </span>
               </li>
             }
           </ul>
@@ -148,6 +165,7 @@ export class CheckoutPage {
   private readonly api = inject(ClubhouseApi);
   protected readonly wayBack = areaPageOf(REPOSITORIES);
   protected readonly wayBackName = REPOSITORIES.name;
+  protected readonly aroundAddresses = aroundAddresses;
   private readonly injector = inject(Injector);
   private readonly revokedNote =
     viewChild<ElementRef<HTMLElement>>('revokedNote');

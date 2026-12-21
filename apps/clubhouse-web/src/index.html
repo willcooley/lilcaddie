@@ -6,6 +6,18 @@
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
+    <script nonce="{{nonce}}">
+      // Here, and not in the page's code, so that the first paint has the scheme
+      // chosen. The key and the schemes are those of app/colour_scheme.ts.
+      try {
+        const kept = localStorage.getItem('lilcaddie.theme');
+        if (kept === 'light' || kept === 'dark') {
+          document.documentElement.dataset.theme = kept;
+        }
+      } catch {
+        // A browser that refuses storage has kept no choice: the system's preference holds.
+      }
+    </script>
   </head>
   <body>
     <clubhouse-root ngCspNonce="{{nonce}}"></clubhouse-root>

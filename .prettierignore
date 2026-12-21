@@ -36,3 +36,5 @@ packages/viewer/.tailwind
 site/docs.html
 # Written by packages/viewer/scripts/site_graph.mjs; a test holds it to the viewer's code.
 site/run-graph.js
+# Written by apps/clubhouse-web/scripts/write_theme.mjs; a test holds it to the shared theme.
+apps/clubhouse-web/src/theme.css

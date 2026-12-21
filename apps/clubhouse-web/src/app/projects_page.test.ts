@@ -298,6 +298,24 @@ describe('the projects page', () => {
     expect(entryLinks('Tools')).toEqual([['Tools', '/projects/p_2']]);
   });
 
+  it('names the repositories of each project in one line, or says there are none yet', async () => {
+    // Arrange
+    await open({projects: [shop, tools]});
+
+    // Act
+    const lines = ['Shop', 'Tools'].map(name =>
+      [...entry(name).querySelectorAll('p')]
+        .map(line => line.textContent.replace(/\s+/g, ' ').trim())
+        .filter(line => line.startsWith('Repositories'))
+    );
+
+    // Assert
+    expect(lines).toEqual([
+      ['Repositories: acme/shop, tools'],
+      ['Repositories: none yet'],
+    ]);
+  });
+
   it('shows on the entry of a project that needs attention the reason in words', async () => {
     // Arrange
     const needing = {

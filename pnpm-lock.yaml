@@ -151,6 +151,9 @@ importers:
       '@lilcaddie/oxlint-config':
         specifier: workspace:*
         version: link:../../packages/oxlint-config
+      '@lilcaddie/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@lilcaddie/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config

@@ -1,44 +1,180 @@
 @use '@angular/material' as mat;
 
-// In ch, so the measure follows the letters of whichever font system-ui gives.
+$body-font:
+  Inter,
+  'Segoe UI Variable Text',
+  'Segoe UI',
+  -apple-system,
+  BlinkMacSystemFont,
+  system-ui,
+  'Helvetica Neue',
+  sans-serif;
+$heading-font:
+  Inter,
+  'Segoe UI Variable Display',
+  'Segoe UI',
+  -apple-system,
+  BlinkMacSystemFont,
+  system-ui,
+  'Helvetica Neue',
+  sans-serif;
+$monospace-font:
+  'Cascadia Code', 'Cascadia Mono', ui-monospace, 'SF Mono', Menlo, Consolas,
+  monospace;
+$body-tracking: -0.006em;
+$heading-tracking: -0.025em;
+$medium-weight: 500;
+$heading-weight: 600;
+
+// In ch, so the measure follows the letters of whichever font the reader's system gives.
 $running-text-measure: 55ch;
 
 // Material's own 40 px at the default text size, in rem so that it grows with the text.
 $button-least-height: 2.5rem;
 $button-room-around-label: 0.5rem;
+$button-room-beside-label: 16px;
+$text-button-room-beside-label: 8px;
+$button-room-beside-icon: 0.375rem;
 
-// Material's line for a label of the buttons' size. Without it a label takes the body's taller line, and a
-// bordered button passes its least height.
+// Material's line for a label of the buttons' size, which unlike the body's is the same at every width.
 $button-label-line-height: var(--mat-sys-label-large-line-height);
+
+// From here the viewer takes 15 pixels for its root's 16. This page's root stays as the reader set it, so its type
+// alone shrinks.
+$smaller-type-from: 1024px;
 
 // In em, which a media query takes from the browser's text size, so the cards come when larger text needs them.
 $tables-as-cards-below: 40em;
 
-// Below it the navigation bar folds behind one button, so that the header fits 320 pixels at the default text size.
+// Below it the navigation bar folds behind one button. At the default text size the header then fits one line of a
+// window 320 pixels wide; where a scrollbar takes some of that width, the scheme control goes to a second line.
 $navigation-folded-below: 36em;
 
-$thin-outline: 1px solid var(--mat-sys-outline-variant);
-$line-under-a-row: $thin-outline;
-$card-border: $thin-outline;
-$card-corner: 0.75rem;
+$edge: 1px solid var(--rule);
+$control-corner: 8px;
+$small-control-corner: 6px;
+$card-corner: 10px;
+$badge-corner: 20px;
+$focus-outline: 2px solid var(--accent);
+
+$on-accent: light-dark(#fff, var(--paper));
+$set-back: color-mix(in srgb, var(--ink) 4%, var(--panel));
+$hovered: color-mix(in srgb, var(--ink) 7%, var(--panel));
+$behind-a-dialog: color-mix(
+  in srgb,
+  light-dark(var(--ink), #000) 70%,
+  transparent
+);
+
+$shadow-of-a-card: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent);
+$shadow-of-a-menu:
+  0 12px 16px -4px color-mix(in srgb, var(--ink) 8%, transparent),
+  0 4px 6px -2px color-mix(in srgb, var(--ink) 3%, transparent),
+  0 2px 2px -1px color-mix(in srgb, var(--ink) 4%, transparent);
+$shadow-of-a-dialog:
+  0 20px 24px -4px color-mix(in srgb, var(--ink) 8%, transparent),
+  0 8px 8px -4px color-mix(in srgb, var(--ink) 3%, transparent),
+  0 3px 3px -1.5px color-mix(in srgb, var(--ink) 4%, transparent);
+
+@mixin type($step) {
+  font-size: var(--#{$step}-size);
+  line-height: var(--#{$step}-line);
+}
+
+@mixin card {
+  border: $edge;
+  border-radius: $card-corner;
+  background: var(--panel);
+}
 
 html {
-  color-scheme: light dark;
-  --clubhouse-good: light-dark(#14692e, #8bd99a);
+  --type-scale: 1;
+  --small-size: calc(0.75rem * var(--type-scale));
+  --small-line: calc(1.125rem * var(--type-scale));
+  --body-size: calc(0.875rem * var(--type-scale));
+  --body-line: calc(1.25rem * var(--type-scale));
+  --medium-size: calc(1rem * var(--type-scale));
+  --medium-line: calc(1.5rem * var(--type-scale));
+  --title-size: calc(1.125rem * var(--type-scale));
+  --title-line: calc(1.75rem * var(--type-scale));
+  --large-size: calc(1.25rem * var(--type-scale));
+  --large-line: calc(1.875rem * var(--type-scale));
+
+  // A field's name shrinks to three quarters above what is typed, so a field takes the medium size to stay readable.
   @include mat.theme(
     (
-      color: mat.$azure-palette,
-      typography: system-ui,
+      typography: (
+        plain-family: $body-font,
+        medium-weight: $medium-weight,
+      ),
       density: 0,
+    ),
+    (
+      body-small-size: var(--small-size),
+      body-small-line-height: var(--small-line),
+      body-small-tracking: $body-tracking,
+      body-medium-size: var(--body-size),
+      body-medium-line-height: var(--body-line),
+      body-medium-tracking: $body-tracking,
+      body-large-size: var(--medium-size),
+      body-large-line-height: var(--medium-line),
+      body-large-tracking: $body-tracking,
+      label-large-size: var(--body-size),
+      label-large-tracking: $body-tracking,
+      headline-small-size: var(--title-size),
+      headline-small-line-height: var(--title-line),
+      headline-small-tracking: $body-tracking,
+      headline-small-weight: $heading-weight,
+      corner-extra-small: $control-corner,
+      corner-extra-large: $card-corner,
+      corner-full: $control-corner,
+    )
+  );
+
+  // Material is given no palette of its own: a colour role that another kind of component needs has to be added here.
+  @include mat.theme-overrides(
+    (
+      primary: var(--accent),
+      on-primary: $on-accent,
+      surface: var(--panel),
+      surface-container: var(--panel),
+      surface-variant: var(--rule),
+      on-surface: var(--ink),
+      on-surface-variant: var(--soft),
+      outline: var(--soft),
+      error: var(--danger),
+      on-error-container: var(--danger),
+    )
+  );
+  @include mat.menu-overrides(
+    (
+      container-shape: $card-corner,
+      container-elevation-shadow: $shadow-of-a-menu,
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-elevation-shadow: $shadow-of-a-dialog,
     )
   );
 }
 
+@media (width >= $smaller-type-from) {
+  html {
+    --type-scale: 0.9375;
+  }
+}
+
 body {
+  @include type(body);
   margin: 0;
-  background: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-body-large);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: $body-font;
+  font-feature-settings: 'cv11', 'ss01', 'calt';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: $body-tracking;
   overflow-wrap: anywhere;
 }
 
@@ -54,7 +190,7 @@ header.frame,
 .listed li {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
 }
@@ -64,29 +200,49 @@ header.frame {
 
   nav {
     margin-inline-end: auto;
-    gap: 0 1rem;
+    gap: 0.25rem;
   }
 
   nav a {
+    position: relative;
     display: inline-flex;
     align-items: center;
+    gap: 0.5rem;
     box-sizing: border-box;
     min-height: $button-least-height;
-    padding-inline: 0.25rem;
-    border-block-end: 3px solid transparent;
-    color: var(--mat-sys-on-surface-variant);
-    font: var(--mat-sys-title-small);
+    padding-inline: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: $small-control-corner;
+    color: var(--ink);
+    font-weight: $medium-weight;
     text-decoration: none;
   }
 
-  nav a:hover {
-    color: var(--mat-sys-primary);
+  nav a clubhouse-icon {
+    color: var(--soft);
   }
 
-  // The current area is underlined as well as coloured, so that colour alone does not say it.
+  nav a:hover {
+    background: $hovered;
+  }
+
   nav a[aria-current='page'] {
-    border-block-end-color: currentcolor;
-    color: var(--mat-sys-primary);
+    border-color: var(--rule);
+    background: var(--panel);
+    box-shadow: $shadow-of-a-card;
+
+    clubhouse-icon {
+      color: var(--accent);
+    }
+
+    // The current area is underlined as well as coloured, so that colour alone does not say it.
+    &::after {
+      position: absolute;
+      inset-inline: 0.5rem;
+      inset-block-end: 0.125rem;
+      border-block-end: 2px solid var(--accent);
+      content: '';
+    }
   }
 
   // The element in the selector outranks Material's display, which comes later in the document.
@@ -97,7 +253,9 @@ header.frame {
 
 @media (width < $navigation-folded-below) {
   header.frame {
-    column-gap: 0.5rem;
+    column-gap: 0.125rem;
+    justify-content: flex-end;
+    padding-inline-end: 0.5rem;
 
     .product {
       margin-inline-end: auto;
@@ -113,7 +271,7 @@ header.frame {
       flex-direction: column;
       flex-basis: 100%;
       order: 1;
-      margin-inline-end: 0;
+      margin-inline-end: 0.5rem;
       padding-block-end: 0.5rem;
     }
 
@@ -124,10 +282,9 @@ header.frame {
 }
 
 .account-says {
-  padding: 0.5rem 1rem 0.75rem;
-  border-bottom: $line-under-a-row;
-  color: var(--mat-sys-on-surface-variant);
-  font: var(--mat-sys-body-medium);
+  padding: 0.5rem 0.75rem 0.75rem;
+  border-bottom: $edge;
+  color: var(--soft);
 }
 
 main.frame {
@@ -135,24 +292,26 @@ main.frame {
 }
 
 h1 {
+  @include type(large);
   margin-block: 1rem 0.5rem;
-  font: var(--mat-sys-headline-medium);
+  font-family: $heading-font;
+  letter-spacing: $heading-tracking;
 }
 
 .product {
   margin: 0;
-  font: var(--mat-sys-title-large);
 }
 
 h2 {
+  @include type(medium);
   margin-block: 2rem 0.5rem;
-  font: var(--mat-sys-title-large);
 }
 
 // Unlike the body's "anywhere", this breaks a word only when it alone is wider than the line.
 h1,
 h2,
 .product {
+  font-weight: $heading-weight;
   overflow-wrap: break-word;
 }
 
@@ -162,23 +321,75 @@ button[matButton] {
   @include mat.button-overrides(
     (
       filled-container-height: auto,
+      filled-horizontal-padding: $button-room-beside-label,
+      // On top of the shade a pointer gives, a ripple would leave the label too faint to read.
+      filled-ripple-color: transparent,
       outlined-container-height: auto,
+      outlined-horizontal-padding: $button-room-beside-label,
+      outlined-label-text-color: var(--ink),
+      outlined-outline-color: var(--rule),
+      outlined-state-layer-color: var(--ink),
       text-container-height: auto,
+      text-horizontal-padding: $text-button-room-beside-label,
+      text-label-text-color: var(--ink),
+      text-state-layer-color: var(--ink),
     )
   );
 
+  min-width: 0;
   min-height: $button-least-height;
   padding-block: $button-room-around-label;
   line-height: $button-label-line-height;
+
+  .mdc-button__label {
+    display: inline-flex;
+    align-items: center;
+    gap: $button-room-beside-icon;
+  }
 }
 
-// A button that has nothing left to show still says so.
+button[matButton='outlined'] {
+  background: var(--panel);
+}
+
+// A button that has nothing left to show, or is at work, still says so.
+button[matButton='filled'],
 button[matButton='outlined'] {
   @include mat.button-overrides(
     (
-      outlined-disabled-label-text-color: var(--mat-sys-on-surface-variant),
+      filled-disabled-label-text-color: var(--soft),
+      outlined-disabled-label-text-color: var(--soft),
     )
   );
+}
+
+button[matButton].scheme {
+  @include mat.button-overrides(
+    (
+      text-container-shape: $small-control-corner,
+      text-label-text-color: var(--soft),
+    )
+  );
+
+  min-width: $button-least-height;
+  padding-inline: 0;
+}
+
+.danger {
+  @include mat.button-overrides(
+    (
+      filled-container-color: var(--danger),
+    )
+  );
+}
+
+.mat-mdc-menu-panel,
+.mat-mdc-dialog-surface {
+  border: $edge;
+}
+
+.cdk-overlay-backdrop.cdk-overlay-dark-backdrop {
+  background: $behind-a-dialog;
 }
 
 p,
@@ -189,15 +400,20 @@ ol > li,
 }
 
 a {
-  color: var(--mat-sys-primary);
+  color: var(--accent);
 }
 
-a:focus-visible,
-button:focus-visible,
-h1:focus-visible,
-.table-area:focus-visible {
-  outline: 3px solid var(--mat-sys-primary);
+// Material takes the outline off its buttons with a class, later in the document; the element outranks it.
+:focus-visible,
+button:focus-visible {
+  outline: $focus-outline;
   outline-offset: 2px;
+}
+
+// Material takes it off a focused item with a class and a state. A menu cuts off what is drawn outside its items.
+.mat-mdc-menu-item.mat-mdc-menu-item:focus-visible {
+  outline: $focus-outline;
+  outline-offset: -2px;
 }
 
 nav {
@@ -206,9 +422,9 @@ nav {
   gap: 0.5rem 1.5rem;
 }
 
-code {
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 0.9em;
+code,
+.identifier {
+  font-family: $monospace-font;
 }
 
 li > code,
@@ -216,23 +432,29 @@ li > code,
   display: block;
   margin-block: 0.5rem;
   padding: 0.75rem;
-  border-radius: 0.5rem;
-  background: var(--mat-sys-surface-container-high);
+  border: $edge;
+  border-radius: $control-corner;
+  background: $set-back;
 }
 
 li {
   margin-block: 0.5rem;
 }
 
+time,
+mat-hint,
 .note {
-  display: block;
-  color: var(--mat-sys-on-surface-variant);
-  font: var(--mat-sys-body-medium);
+  color: var(--soft);
 }
 
-.problem {
-  color: var(--mat-sys-error);
-  font-weight: 500;
+.note {
+  display: block;
+}
+
+.problem,
+.attention {
+  color: var(--danger);
+  font-weight: $medium-weight;
 }
 
 .short-form {
@@ -254,7 +476,9 @@ li {
 
 // A table wider than the page scrolls within this box, not the page; the templates let Tab reach it.
 .table-area {
+  @include card;
   overflow-x: auto;
+  box-shadow: $shadow-of-a-card;
 }
 
 .rows {
@@ -263,26 +487,50 @@ li {
 
   th,
   td {
-    padding: 0.75rem 1rem 0.75rem 0;
-    border-bottom: $line-under-a-row;
-    vertical-align: top;
+    padding: 0.75rem 1rem;
+    border-bottom: $edge;
     // Unlike "anywhere", this keeps a column wide enough for its longest word.
     overflow-wrap: break-word;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
   }
 
   .note {
     overflow-wrap: anywhere;
   }
 
+  .state,
+  .mark {
+    white-space: nowrap;
+  }
+
   th {
-    color: var(--mat-sys-on-surface-variant);
-    font: var(--mat-sys-title-small);
+    padding-block: 0.5rem;
+    background: var(--paper);
     text-align: start;
   }
 }
 
+.rows th,
+.rows td::before,
+.facts dt,
+.written figcaption {
+  @include type(small);
+  color: var(--soft);
+  font-weight: $heading-weight;
+}
+
 // Laid out as blocks, a table loses its roles in some browsers, so the templates name them.
 @media (width < $tables-as-cards-below) {
+  .table-area {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
   .rows,
   .rows tbody,
   .rows tr,
@@ -299,11 +547,10 @@ li {
   }
 
   .rows tr {
+    @include card;
     box-sizing: border-box;
     margin-block: 0.75rem;
     padding: 0.5rem 1rem;
-    border: $card-border;
-    border-radius: $card-corner;
   }
 
   .rows td {
@@ -313,35 +560,47 @@ li {
 
   .rows td::before {
     display: block;
-    color: var(--mat-sys-on-surface-variant);
-    font: var(--mat-sys-label-medium);
     content: attr(data-label) / '';
+  }
+
+  .rows .state,
+  .rows .mark {
+    white-space: normal;
   }
 }
 
+.state,
 .mark {
+  @include type(small);
   display: inline-block;
-  padding: 0.1rem 0.6rem;
-  border: 1px solid currentcolor;
-  border-radius: 1rem;
-  font: var(--mat-sys-title-small);
+  padding-inline: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--tone) 25%, transparent);
+  border-radius: $badge-corner;
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  color: color-mix(in srgb, var(--tone) 82%, var(--ink));
+  font-weight: $medium-weight;
+}
 
-  &[data-mark='verified'] {
-    color: var(--clubhouse-good);
-  }
+.state[data-tone='proceed'],
+.mark[data-mark='verified'] {
+  --tone: var(--proceed);
+}
 
-  &[data-mark='signed'] {
-    color: var(--mat-sys-primary);
-  }
+.state[data-tone='caution'] {
+  --tone: var(--caution);
+}
 
-  &[data-mark='not verified'] {
-    color: var(--mat-sys-error);
-  }
+.mark[data-mark='signed'] {
+  --tone: var(--accent);
+}
+
+.state[data-tone='danger'],
+.mark[data-mark='not verified'] {
+  --tone: var(--danger);
 }
 
 .mark-says {
   display: block;
-  font: var(--mat-sys-body-large);
 }
 
 .refusals,
@@ -354,10 +613,10 @@ li {
 }
 
 .projects > li {
+  @include card;
   margin-block: 1rem;
   padding: 0 1rem 0.5rem;
-  border: $card-border;
-  border-radius: $card-corner;
+  box-shadow: $shadow-of-a-card;
 
   h2 {
     margin-block: 1rem 0.5rem;
@@ -372,46 +631,34 @@ li {
   margin-block: 0.25rem;
 }
 
-.attention {
-  color: var(--mat-sys-error);
-  font-weight: 500;
-}
-
 // Not given a display, which would show the explanation while its "hidden" says otherwise.
 .help-says {
+  @include card;
   margin-block: 0.5rem 1rem;
-  padding: 0 1rem;
-  border-radius: $card-corner;
-  background: var(--mat-sys-surface-container);
-  overflow: hidden;
+  padding: 0.75rem 1rem;
+
+  p {
+    margin-block: 0;
+  }
+
+  p + p {
+    margin-block-start: 0.75rem;
+  }
 }
 
 section + section {
   margin-block-start: 1rem;
 }
 
-.refusals {
-  time {
-    display: block;
-    color: var(--mat-sys-on-surface-variant);
-    font: var(--mat-sys-body-medium);
-  }
+.refusals time {
+  display: block;
 }
 
 .confirm {
+  @include card;
   margin-top: 1rem;
   padding: 0 1rem 1rem;
-  border: 1px solid var(--mat-sys-error);
-  border-radius: $card-corner;
-}
-
-.danger {
-  @include mat.button-overrides(
-    (
-      filled-container-color: var(--mat-sys-error),
-      filled-label-text-color: var(--mat-sys-on-error),
-    )
-  );
+  border-color: var(--danger);
 }
 
 .facts {
@@ -419,32 +666,21 @@ section + section {
   flex-wrap: wrap;
   gap: 0.75rem 2.5rem;
 
-  dt {
-    color: var(--mat-sys-on-surface-variant);
-    font: var(--mat-sys-label-medium);
-  }
-
   dd {
     margin: 0;
   }
 }
 
 .trust {
+  @include card;
   padding: 1rem;
-  border-radius: $card-corner;
-  background: var(--mat-sys-surface-container);
 }
 
 .written {
   margin: 1rem 0;
   padding: 0.75rem 1rem;
-  border-inline-start: 4px solid var(--mat-sys-outline);
-  background: var(--mat-sys-surface-container-low);
-
-  figcaption {
-    color: var(--mat-sys-on-surface-variant);
-    font: var(--mat-sys-label-medium);
-  }
+  border-inline-start: 4px solid var(--soft);
+  background: $set-back;
 
   blockquote {
     margin: 0.5rem 0 0;
@@ -453,20 +689,37 @@ section + section {
 }
 
 .listed {
+  @include card;
   max-width: 40rem;
 
   li {
-    padding-block: 0.5rem;
-    border-bottom: $line-under-a-row;
+    margin: 0;
+    padding: 0.5rem 1rem;
+    border-bottom: $edge;
+  }
+
+  li:last-child {
+    border-bottom: 0;
   }
 }
 
 .checks {
   strong {
-    color: var(--clubhouse-good);
+    color: var(--proceed);
   }
 
   strong.failed {
-    color: var(--mat-sys-error);
+    color: var(--danger);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

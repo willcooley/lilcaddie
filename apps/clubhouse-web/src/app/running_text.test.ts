@@ -13,7 +13,8 @@ import {TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
 import {RouterTestingHarness} from '@angular/router/testing';
 import {of} from 'rxjs';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {systemPrefers} from '../testing/system_preference.js';
 import {App} from './app.js';
 import {routes} from './routes.js';
 import {SignInPage} from './sign_in_page.js';
@@ -23,7 +24,7 @@ import {WrittenText} from './written_text.js';
 /**
  * The page's own stylesheet, which a unit test does not load by itself, for as long as a test lasts; the text size a
  * test sets on the page goes with it. jsdom takes a `ch` as half the font's size, since it lays no glyph out: at the
- * body's 16 pixels a measure of 55 characters is 440 pixels wide.
+ * body's 13.125 pixels a measure of 55 characters is 360.9375 pixels wide, which jsdom gives to three places.
  */
 @Component({
   selector: 'clubhouse-page-styles',
@@ -47,6 +48,7 @@ const sayingToSignInByKey: HttpInterceptorFn = (request, next) =>
     : next(request);
 
 beforeEach(async () => {
+  systemPrefers('light');
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(withInterceptors([sayingToSignInByKey])),
@@ -60,6 +62,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   server.verify();
 });
 
@@ -101,7 +104,7 @@ describe('running text', () => {
     const measures = widths(shown, 'p');
 
     // Assert
-    expect(measures).toEqual(['440px', '440px', '440px']);
+    expect(measures).toEqual(['360.938px', '360.938px', '360.938px']);
   });
 
   it('holds every step of a list of steps to a measure of 55 characters', async () => {
@@ -112,7 +115,12 @@ describe('running text', () => {
     const measures = widths(shown, 'ol > li');
 
     // Assert
-    expect(measures).toEqual(['440px', '440px', '440px', '440px']);
+    expect(measures).toEqual([
+      '360.938px',
+      '360.938px',
+      '360.938px',
+      '360.938px',
+    ]);
   });
 
   it('holds the goal set apart under "written by the agent or developer" to a measure of 55 characters', () => {
@@ -125,7 +133,7 @@ describe('running text', () => {
     const measures = widths(fixture.nativeElement as HTMLElement, 'blockquote');
 
     // Assert
-    expect(measures).toEqual(['440px']);
+    expect(measures).toEqual(['360.938px']);
   });
 
   it('holds the sentence beside a mark to a measure of 55 characters', () => {
@@ -142,7 +150,7 @@ describe('running text', () => {
     const style = getComputedStyle(says);
 
     // Assert
-    expect([style.display, style.maxWidth]).toEqual(['block', '440px']);
+    expect([style.display, style.maxWidth]).toEqual(['block', '360.938px']);
   });
 
   it('keeps the measure at 55 characters when the text is at 200%', async () => {
@@ -154,11 +162,11 @@ describe('running text', () => {
 
     // Assert
     expect(widths(shown, 'p, ol > li')).toEqual(
-      Array.from({length: 7}, () => '880px')
+      Array.from({length: 7}, () => '721.875px')
     );
   });
 
-  it('sets the sentence beside a mark at the size of running text, 16 pixels', () => {
+  it('sets the sentence beside a mark at the size of running text, 13.125 pixels', () => {
     // Arrange
     const fixture = TestBed.createComponent(TrustMark);
     fixture.componentRef.setInput('mark', 'signed');
@@ -171,7 +179,12 @@ describe('running text', () => {
       '.mark-says'
     );
     if (says === null) throw new Error('No sentence is beside the mark.');
-    expect(getComputedStyle(says).font).toBe('16px / 24px system-ui');
+    const style = getComputedStyle(says);
+    expect([style.fontFamily, style.fontSize, style.lineHeight]).toEqual([
+      'Inter, Segoe UI Variable Text, Segoe UI, -apple-system, BlinkMacSystemFont, system-ui, Helvetica Neue, sans-serif',
+      '13.125px',
+      '18.75px',
+    ]);
   });
 });
 
@@ -496,7 +509,7 @@ describe('the navigation bar', () => {
         rule.conditionText,
         [...rule.cssRules]
           .filter(inner => inner instanceof CSSStyleRule)
-          .filter(inner => /\bnav\b/.test(inner.selectorText))
+          .filter(inner => /\bnav\b|\.unfold\b/.test(inner.selectorText))
           .map(inner => [inner.selectorText, inner.style.display]),
       ]);
 
@@ -505,6 +518,7 @@ describe('the navigation bar', () => {
       [
         '(width < 36em)',
         [
+          ['header.frame button.unfold', 'inline-flex'],
           ['header.frame nav', 'none'],
           ['header.frame nav.unfolded', 'flex'],
         ],

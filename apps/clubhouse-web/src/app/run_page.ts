@@ -21,20 +21,24 @@ import {
 } from './addresses.js';
 import {ClubhouseApi, problemText} from './clubhouse_api.js';
 import {tryAgainFocusing} from './heading_focus.js';
-import {outcomeOf} from './run_outcome.js';
+import {RunState} from './run_state.js';
 import {TrustMark} from './trust_mark.js';
 import {WrittenText} from './written_text.js';
 
 @Component({
   selector: 'clubhouse-run-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, RouterLink, TrustMark, WrittenText],
+  imports: [DatePipe, MatButton, RouterLink, RunState, TrustMark, WrittenText],
   template: `
     <nav aria-label="Way back">
       <a [routerLink]="runsPage">{{ runsArea }}</a>
-      <a [routerLink]="checkoutPage()">Checkout {{ ids().checkout }}</a>
+      <a [routerLink]="checkoutPage()"
+        >Checkout <span class="identifier">{{ ids().checkout }}</span></a
+      >
     </nav>
-    <h1 #pageHeading>Run {{ ids().run }}</h1>
+    <h1 #pageHeading>
+      Run <span class="identifier">{{ ids().run }}</span>
+    </h1>
 
     @if (held.error(); as error) {
       <p class="problem" role="alert">{{ error.message }}</p>
@@ -43,7 +47,7 @@ import {WrittenText} from './written_text.js';
       </button>
     } @else if (held.hasValue()) {
       @let run = held.value();
-      <p>{{ outcomeOf(run.state, run.mark) }}</p>
+      <p><clubhouse-run-state [state]="run.state" [mark]="run.mark" /></p>
       <dl class="facts">
         <div>
           <dt>Kind of work</dt>
@@ -137,7 +141,6 @@ export class RunPage {
   protected readonly checkoutPage = computed(() =>
     checkoutPageOf(this.ids().checkout)
   );
-  protected readonly outcomeOf = outcomeOf;
   protected readonly held = resource({
     params: () => this.ids(),
     loader: ({params: {checkout, run}}) => this.api.run(checkout, run),

@@ -1421,6 +1421,23 @@ describe('the page of one checkout', () => {
     expect(said()).toContain('Event 4 does not agree.');
   });
 
+  it('shows a refusal for another server’s address in the server’s words', async () => {
+    // Arrange
+    const reason =
+      'This was signed for another server. This one is https://clubhouse.example:8443.';
+    const list = {
+      ...checkout('reader'),
+      refusals: [{at: RECEIVED, reason}],
+    };
+
+    // Act
+    await open('/checkouts/c1', '/api/checkouts/c1/runs', list);
+
+    // Assert
+    const shown = page().querySelector('.refusals li > span');
+    expect(shown?.textContent).toBe(reason);
+  });
+
   it('revokes only once an administrator confirmed', async () => {
     // Arrange
     await open(

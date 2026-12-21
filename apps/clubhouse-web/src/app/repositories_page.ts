@@ -23,6 +23,7 @@ import {
   type LinkCode,
 } from './clubhouse_api.js';
 import {tryAgainFocusing} from './heading_focus.js';
+import {Icon} from './icon.js';
 import {PageHelp} from './page_help.js';
 import {HOW_TO_GET_A_LINK_CODE, IN_NO_PROJECT} from './role_words.js';
 import {loadMore, ShowMore} from './show_more.js';
@@ -55,6 +56,7 @@ const asRow = (checkout: Checkout): CheckoutRow => ({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
+    Icon,
     MatButton,
     MatFormField,
     MatHint,
@@ -77,12 +79,13 @@ const asRow = (checkout: Checkout): CheckoutRow => ({
       @let shown = list.value();
       @if (shown.role === 'administrator') {
         <button
-          matButton="outlined"
+          matButton="filled"
           type="button"
           [attr.aria-expanded]="linking()"
           [attr.aria-controls]="linkingId"
           (click)="toggleLinking()"
         >
+          <clubhouse-icon name="add" />
           Link a checkout
         </button>
         <div [id]="linkingId">
@@ -138,7 +141,7 @@ const asRow = (checkout: Checkout): CheckoutRow => ({
 
       @for (repository of repositories(); track repository.name) {
         <section>
-          <h2>{{ repository.name }}</h2>
+          <h2 class="identifier">{{ repository.name }}</h2>
           <div
             class="table-area"
             role="region"
@@ -157,9 +160,11 @@ const asRow = (checkout: Checkout): CheckoutRow => ({
                 @for (checkout of repository.checkouts; track checkout.id) {
                   <tr role="row">
                     <td role="cell" data-label="Checkout">
-                      <a [routerLink]="checkout.checkoutPage">{{
-                        checkout.id
-                      }}</a>
+                      <a
+                        class="identifier"
+                        [routerLink]="checkout.checkoutPage"
+                        >{{ checkout.id }}</a
+                      >
                       @if (checkout.revoked) {
                         <span class="note">
                           revoked: nothing more is taken from it
@@ -200,7 +205,8 @@ const asRow = (checkout: Checkout): CheckoutRow => ({
               </li>
               <li>
                 In the checkout, run this command. The address is this server’s,
-                {{ address }}, and the code works until the time shown with it.
+                <span class="identifier">{{ address }}</span>, and the code
+                works until the time shown with it.
                 <code
                   >lilcaddie clubhouse link &lt;address&gt; &lt;code&gt;</code
                 >

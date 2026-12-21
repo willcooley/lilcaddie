@@ -23,6 +23,7 @@ import {provideRouter, Router} from '@angular/router';
 import axe from 'axe-core';
 import {of, throwError} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {systemPrefers} from '../testing/system_preference.js';
 import {App, appProviders, DATE_FORMAT} from './app.js';
 import {routes} from './routes.js';
 
@@ -42,8 +43,13 @@ let sessionFails: boolean;
 beforeEach(() => {
   // A test that failed with a request still open leaves its page set up; the next one starts without it.
   TestBed.resetTestingModule();
+  systemPrefers('light');
   session = BY_KEYS;
   sessionFails = false;
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 /**
@@ -288,8 +294,9 @@ function button(
   return found;
 }
 
+/** What each button of the page itself says, in order, without those of its header. */
 const buttons = (fixture: ComponentFixture<App>): string[] =>
-  [...shown(fixture).querySelectorAll('button')].map(found =>
+  [...shown(fixture).querySelectorAll('main button')].map(found =>
     found.textContent.trim()
   );
 

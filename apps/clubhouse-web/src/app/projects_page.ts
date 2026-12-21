@@ -17,6 +17,7 @@ import {RouterLink} from '@angular/router';
 import {projectPageOf} from './addresses.js';
 import {ClubhouseApi, problemText, type Project} from './clubhouse_api.js';
 import {tryAgainFocusing} from './heading_focus.js';
+import {Icon} from './icon.js';
 import {LatestRuns} from './latest_runs.js';
 import {PageHelp} from './page_help.js';
 import {
@@ -38,11 +39,10 @@ const NOT_A_PROJECT_NAME = `A name has 1 to ${LONGEST_PROJECT_NAME} characters.`
 const whatAProjectIs = (limits: boolean): string =>
   `A project lists repositories and names people.${limits ? ' Those people see the checkouts of those repositories, and of no others.' : ''}`;
 
-/** A project as the list shows it: the address of its own page, and its attention, repositories and people in words. */
+/** A project as the list shows it: the address of its own page, and its attention and people in words. */
 interface ProjectRow extends Project {
   readonly projectPage: readonly string[];
   readonly attentionText: string;
-  readonly repositoriesText: string;
   readonly peopleText: string;
 }
 
@@ -54,10 +54,6 @@ const asRow = (project: Project): ProjectRow => ({
   ...project,
   projectPage: projectPageOf(project.id),
   attentionText: project.attention.join('; '),
-  repositoriesText:
-    project.repositories.length > 0
-      ? project.repositories.join(', ')
-      : 'none yet',
   peopleText: peopleCounted(project),
 });
 
@@ -65,6 +61,7 @@ const asRow = (project: Project): ProjectRow => ({
   selector: 'clubhouse-projects-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Icon,
     LatestRuns,
     MatButton,
     MatFormField,
@@ -104,8 +101,17 @@ const asRow = (project: Project): ProjectRow => ({
                   Needs attention: {{ project.attentionText }}.
                 </p>
               }
-              <p>Repositories: {{ project.repositoriesText }}</p>
-              <p>{{ project.peopleText }}</p>
+              <p>
+                Repositories:
+                @for (repository of project.repositories; track repository) {
+                  <span class="identifier">{{ repository }}</span>{{
+                    $last ? '' : ','
+                  }}
+                } @empty {
+                  <span>none yet</span>
+                }
+              </p>
+              <p class="note">{{ project.peopleText }}</p>
               @if (project.latestRuns.length > 0) {
                 <clubhouse-latest-runs [runs]="project.latestRuns" />
               } @else {
@@ -130,11 +136,12 @@ const asRow = (project: Project): ProjectRow => ({
 
       @if (administrator()) {
         <button
-          matButton="outlined"
+          matButton="filled"
           type="button"
           [attr.aria-expanded]="formShown()"
           (click)="toggleForm()"
         >
+          <clubhouse-icon name="add" />
           Make a project
         </button>
         @if (formShown()) {

@@ -31,10 +31,16 @@ interface Asked {
     MatDialogTitle,
   ],
   template: `
-    <h2 mat-dialog-title>Remove {{ asked.named }}?</h2>
+    <h2 mat-dialog-title>
+      <ng-container
+        >Remove <span class="identifier">{{ asked.named }}</span>?</ng-container
+      >
+    </h2>
+    &ngsp;
     <mat-dialog-content>
       <p [id]="described">
-        {{ asked.named }} will be removed from this project.
+        <span class="identifier">{{ asked.named }}</span> will be removed from
+        this project.
       </p>
     </mat-dialog-content>
     <mat-dialog-actions>

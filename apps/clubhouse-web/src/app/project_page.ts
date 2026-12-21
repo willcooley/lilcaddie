@@ -8,6 +8,7 @@ import {
   type ElementRef,
   inject,
   Injector,
+  input,
   linkedSignal,
   resource,
   signal,
@@ -26,6 +27,7 @@ import {firstValueFrom} from 'rxjs';
 import {areaPageOf, PROJECT_PARAMETER, PROJECTS} from './addresses.js';
 import {ClubhouseApi, problemText, type Project} from './clubhouse_api.js';
 import {focusOn, tryAgainFocusing} from './heading_focus.js';
+import {Icon} from './icon.js';
 import {LatestRuns} from './latest_runs.js';
 import {MenuShownIn} from './menu_shown_in.js';
 import {PageHelp} from './page_help.js';
@@ -123,12 +125,28 @@ const KINDS: readonly Kind[] = [
   },
 ];
 
+/** A sentence the page says about one item of a list: the item, and the words that follow it. */
+interface ItemSaid {
+  readonly item: string;
+  readonly words: string;
+}
+
+@Component({
+  selector: 'clubhouse-item-sentence',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<span class="identifier">{{ said().item }}</span
+    >&ngsp;{{ said().words }}`,
+})
+class ItemSentence {
+  readonly said = input.required<ItemSaid>();
+}
+
 /** One of a project's two lists as the page holds it: its words, and where a change to it stands. */
 interface Part extends Kind {
   readonly formShown: WritableSignal<boolean>;
   readonly typed: WritableSignal<string>;
   readonly changing: WritableSignal<boolean>;
-  readonly changed: WritableSignal<string | null>;
+  readonly changed: WritableSignal<ItemSaid | null>;
   readonly notAdded: WritableSignal<string | null>;
   readonly notRemoved: WritableSignal<string | null>;
 }
@@ -137,6 +155,8 @@ interface Part extends Kind {
   selector: 'clubhouse-project-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Icon,
+    ItemSentence,
     LatestRuns,
     MatButton,
     MatFormField,
@@ -173,11 +193,15 @@ interface Part extends Kind {
         <p class="problem" role="alert">{{ error.message }}</p>
       }
       <div role="status">
-        @for (text of changes(); track text) {
-          <p>{{ text }}</p>
+        @for (said of changes(); track said.item + said.words) {
+          <p><clubhouse-item-sentence [said]="said" /></p>
         }
       </div>
-      <p role="status">{{ notRemovedWhileAsking() }}</p>
+      <p role="status">
+        @if (notRemovedWhileAsking(); as said) {
+          <clubhouse-item-sentence [said]="said" />
+        }
+      </p>
       <button matButton="outlined" type="button" (click)="tryAgain()">
         Try again
       </button>
@@ -189,11 +213,12 @@ interface Part extends Kind {
           <h2 #heading>{{ part.heading }}</h2>
           @if (administrator()) {
             <button
-              matButton="outlined"
+              matButton="filled"
               type="button"
               [attr.aria-expanded]="part.formShown()"
               (click)="toggleForm(part)"
             >
+              <clubhouse-icon name="add" />
               Add
             </button>
             @if (part.formShown()) {
@@ -230,7 +255,7 @@ interface Part extends Kind {
             <ul class="listed" role="list">
               @for (item of items; track item) {
                 <li #row>
-                  <span>{{ item }}</span>
+                  <span class="identifier">{{ item }}</span>
                   @if (administrator()) {
                     <button
                       matButton="outlined"
@@ -240,6 +265,7 @@ interface Part extends Kind {
                       [matMenuTriggerFor]="actions"
                       [attr.aria-label]="'Actions for ' + item"
                     >
+                      <clubhouse-icon name="more" />
                       Actions
                     </button>
                     <mat-menu #actions="matMenu">
@@ -267,8 +293,8 @@ interface Part extends Kind {
             <p class="problem" role="alert">{{ text }}</p>
           }
           <div role="status">
-            @if (part.changed(); as text) {
-              <p>{{ text }}</p>
+            @if (part.changed(); as said) {
+              <p><clubhouse-item-sentence [said]="said" /></p>
             }
           </div>
         </section>
@@ -336,18 +362,17 @@ export class ProjectPage {
     formShown: this.ofThisProject(false),
     typed: this.ofThisProject(''),
     changing: this.ofThisProject(false),
-    changed: this.ofThisProject<string | null>(null),
+    changed: this.ofThisProject<ItemSaid | null>(null),
     notAdded: this.ofThisProject<string | null>(null),
     notRemoved: this.ofThisProject<string | null>(null),
   }));
   /** What was changed on this visit, for where the project could not be loaded again after it. */
   protected readonly changes = computed(() =>
-    this.parts.map(part => part.changed()).filter(text => text !== null)
+    this.parts.map(part => part.changed()).filter(said => said !== null)
   );
   /** What a removal confirmed after the lists went while the dialog asked did not do. */
-  protected readonly notRemovedWhileAsking = this.ofThisProject<string | null>(
-    null
-  );
+  protected readonly notRemovedWhileAsking =
+    this.ofThisProject<ItemSaid | null>(null);
 
   private readonly fields = viewChildren<ElementRef<HTMLInputElement>>('field');
   /** Whether a list was changed and the project as it now is has not come back since. */
@@ -401,7 +426,7 @@ export class ProjectPage {
     const added = await this.change(
       part,
       part.notAdded,
-      `${item} was added to this project.`,
+      {item, words: 'was added to this project.'},
       project => part.adding(this.api, project, item)
     );
     if (added) part.typed.set('');
@@ -428,9 +453,10 @@ export class ProjectPage {
       // of the project can no longer be trusted, so nothing is removed.
       this.timesTold.update(times => times + 1);
       if (confirmed === true) {
-        this.notRemovedWhileAsking.set(
-          `${item} was not removed: the project could not be loaded again.`
-        );
+        this.notRemovedWhileAsking.set({
+          item,
+          words: 'was not removed: the project could not be loaded again.',
+        });
       }
       focusOn(this.pageHeading().nativeElement);
       return;
@@ -447,7 +473,7 @@ export class ProjectPage {
     const removed = await this.change(
       part,
       part.notRemoved,
-      `${item} was removed from this project.`,
+      {item, words: 'was removed from this project.'},
       project => part.removing(this.api, project, item)
     );
     // The button that held the focus goes with the item it removed.
@@ -461,7 +487,7 @@ export class ProjectPage {
   private async change(
     part: Part,
     problem: WritableSignal<string | null>,
-    done: string,
+    done: ItemSaid,
     ask: (project: string) => Promise<void>
   ): Promise<boolean> {
     if (part.changing()) return false;
