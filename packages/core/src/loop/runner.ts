@@ -4,6 +4,7 @@ import * as http from 'node:http';
 import {LilCaddieError, errorChain, isLilCaddieError} from '@lilcaddie/shared';
 
 import {gitHere} from '../orchestrator/worktree.js';
+import {MAX_GATE_TIMEOUT_MS} from './definition.js';
 import {execCommandHere} from './gates.js';
 import {execRequestSchema, gitRequestSchema} from './remote_exec.js';
 
@@ -87,8 +88,14 @@ export async function startCommandRunner(root: string): Promise<CommandRunner> {
         reply(response, 400, {error: 'the request was not a command to run'});
         return;
       }
+      const {command, cwd, timeoutMs} = asked.data;
+      if (timeoutMs !== undefined && timeoutMs > MAX_GATE_TIMEOUT_MS) {
+        reply(response, 400, {
+          error: `a command may run for ${MAX_GATE_TIMEOUT_MS}ms at most, and this one asked for ${timeoutMs}ms`,
+        });
+        return;
+      }
       try {
-        const {command, cwd, timeoutMs} = asked.data;
         reply(
           response,
           200,
