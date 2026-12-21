@@ -252,7 +252,8 @@ harness with no hooks installed records none of its own tools, so only
 lilcaddie's are drawn. Of a command only the program and its subcommand are
 named (`pnpm verify`), and nothing outside the repository is named at all.
 Where the reader's system asks for less movement the picture is still
-until "Show it moving" is pressed. It is drawn on a canvas by
+until "Show it moving" is pressed, and "Hold it still" stops it for anyone.
+While it is off the screen or paused it asks the browser for no frames. It is drawn on a canvas by
 `src/web/run_graph_stage.ts`, with a layout of its own and no library, and
 nothing of React's; `src/web/run_graph.tsx` is the part of the run's page
 it is shown in. What is said about a call, and the pace of a replay, are in

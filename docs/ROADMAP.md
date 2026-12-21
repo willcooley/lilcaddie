@@ -872,8 +872,11 @@ Not built, and not established:
 
 - The web viewer's Inbox does not show the new parts: it does not use the
   catch-up, and was left alone.
-- An answer with a choice from a phone: `lilcaddie device approve` signs a
-  run's approval and carries no choice.
+- An answer with a choice on the device page: `lilcaddie device approve`
+  signs a run's approval and carries no choice. A held decision has since
+  been answerable from a phone with `lilcaddie device link` and
+  `device answer` (`docs/features/approve-while-away/`), not yet tried on a
+  real phone.
 - A signed approval with a choice has been tested with a stand-in signer
   that records what it was asked to sign, not with a real key.
 - A run stopped by failing checks has no recommendation: the agent is not
@@ -984,6 +987,7 @@ a feature has been tried.
 | The dashboard's components come from an openly licensed kit.                                                                                 | [`docs/features/open-component-kit`](features/open-component-kit)       |
 | Each gate result says what it rests on, and a person sees what a run rested on before approving it.                                          | [`docs/features/honest-verdicts`](features/honest-verdicts)             |
 | A run's gate evidence can be put on its pull request, and a CI job can set a commit status.                                                  | [`docs/features/pr-evidence`](features/pr-evidence)                     |
+| A person away from the computer can approve a run, or approve or reject a held decision, by signing on a phone.                              | [`docs/features/approve-while-away`](features/approve-while-away)       |
 | The process fits the change: the `task` flow, a default flow for `start`, and a size limit counted over the whole run.                       | [`docs/features/flow-sizing`](features/flow-sizing)                     |
 
 Also built, with no folder of documents: rule packs, the `standards` gate
