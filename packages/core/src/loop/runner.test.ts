@@ -12,6 +12,7 @@ import {
   standInSandbox,
 } from '@lilcaddie/testing';
 
+import {MAX_GATE_TIMEOUT_MS} from './definition.js';
 import {execCommand} from './gates.js';
 import {
   changeSince,
@@ -107,6 +108,30 @@ describe('a command sent to a runner', () => {
     );
     expect(sent.timedOut).toBe(true);
     expect(sent.output).toContain('timed out after 400ms');
+  });
+
+  it('is refused, and not run, when it asks for longer than a gate may take', async () => {
+    // Arrange
+    const command = `node -e "require('fs').writeFileSync('ran', '')"`;
+    const marker = path.join(there, 'ran');
+    const send = (timeoutMs: number) =>
+      withCommandRunner(runner.localAddress, () =>
+        execCommand(here, command, {timeoutMs})
+      );
+
+    // Act
+    const tooLong = await send(MAX_GATE_TIMEOUT_MS + 1);
+    const ranWhenTooLong = fs.existsSync(marker);
+    const longest = await send(MAX_GATE_TIMEOUT_MS);
+
+    // Assert
+    expect(tooLong).toMatchObject({code: 1, ran: false});
+    expect(tooLong.output).toContain(
+      `a command may run for ${MAX_GATE_TIMEOUT_MS}ms at most`
+    );
+    expect(ranWhenTooLong).toBe(false);
+    expect(longest.code).toBe(0);
+    expect(fs.existsSync(marker)).toBe(true);
   });
 
   it('is refused for a working directory outside the repository, on either side', async () => {
