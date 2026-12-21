@@ -24,7 +24,7 @@ No file, unless the person asks for a change.
 ## 3. Steps
 
 1. Show the person each concept: what it means here, its check and its samples.
-2. Show the endpoints, the service and the adapter command.
+2. Show the endpoints, the service, the adapter command and the files under adapter.files: the person’s approval covers what those files say.
 3. List the two or three checks you are least sure of, and why.
 4. Tell the person to run `lilcaddie standards approve .lilcaddie/standards/bindings/<framework>.json --reason "<what you checked>"` in their own terminal, which approves the binding, and then `lilcaddie approve`, which ends the run. End your turn.
 5. If they ask for a change, make it, call `standards_check_binding`, show it again and end your turn: the approval is of the file as it stands.

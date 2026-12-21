@@ -71,7 +71,7 @@ const PHASES = [
         'Make each check fail its bad sample and pass its good one. Prefer a check that names the framework’s own construct over one that matches any text.',
         'Under §endpoints§, say how to send each request the library names (§lilcaddie standards concepts§ lists them with §standards_explain§): method, path, and the body. Write a test account’s password as §"<the test account’s password>"§, never a real one.',
         'Under §service§, give §baseUrl§, the address the service listens on in a test, and §sessionCookie§, the name of its session cookie.',
-        'Run §lilcaddie standards adapter <language>§, save it in the project, fill in each operation by calling the project’s own code, and name the command that runs it under §adapter.command§.',
+        'Run §lilcaddie standards adapter <language>§, save it in the project, fill in each operation by calling the project’s own code, name the command that runs it under §adapter.command§, and list every file that command runs under §adapter.files§. The approval covers those files too.',
         'Call §standards_check_binding§. Fix every check it says cannot tell its samples apart.',
         'Call §loop_advance§.',
       ],
@@ -116,7 +116,7 @@ const PHASES = [
       write: 'No file, unless the person asks for a change.',
       steps: [
         'Show the person each concept: what it means here, its check and its samples.',
-        'Show the endpoints, the service and the adapter command.',
+        'Show the endpoints, the service, the adapter command and the files under adapter.files: the person’s approval covers what those files say.',
         'List the two or three checks you are least sure of, and why.',
         'Tell the person to run §lilcaddie standards approve .lilcaddie/standards/bindings/<framework>.json --reason "<what you checked>"§ in their own terminal, which approves the binding, and then §lilcaddie approve§, which ends the run. End your turn.',
         'If they ask for a change, make it, call §standards_check_binding§, show it again and end your turn: the approval is of the file as it stands.',

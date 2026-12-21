@@ -392,18 +392,19 @@ export const projectPackSchema = z.strictObject({
 });
 export type ProjectPack = z.output<typeof projectPackSchema>;
 
+/** A path relative to a folder that cannot leave it: no `..` step, no root, no drive. */
+const relativePath = z
+  .string()
+  .min(1)
+  .max(300)
+  .refine(
+    one =>
+      !one.split(/[\\/]/).includes('..') && !/^[\\/]|^[A-Za-z]:/.test(one),
+    {error: 'must be a relative path that stays inside its folder'}
+  );
+
 const sampleSchema = z.strictObject({
-  path: z
-    .string()
-    .min(1)
-    .max(300)
-    .refine(
-      one =>
-        !one.split(/[\\/]/).includes('..') && !/^[\\/]|^[A-Za-z]:/.test(one),
-      {
-        error: 'must be a relative path that stays inside the sample folder',
-      }
-    ),
+  path: relativePath,
   content: z.string().max(MAX_SAMPLE_CHARS),
 });
 
@@ -437,7 +438,14 @@ export const bindingSchema = z.strictObject({
     .optional(),
   fileSets: z.record(z.string(), fileSetSchema).default({}),
   adapter: z
-    .strictObject({command: z.string().trim().min(1).max(2_000)})
+    .strictObject({
+      command: z.string().trim().min(1).max(2_000),
+      /**
+       * The files the adapter's command runs, relative to the root. A person's approval of the binding covers their
+       * content too: once one changes, the binding needs approving again.
+       */
+      files: z.array(relativePath).min(1).max(20),
+    })
     .optional(),
   service: z
     .strictObject({

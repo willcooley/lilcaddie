@@ -295,10 +295,6 @@
           {
             "path": "src/main/java/org/acme/orders/OrderService.java",
             "content": "package org.acme.orders;\nimport jakarta.enterprise.context.ApplicationScoped;\nimport java.util.List;\n@ApplicationScoped\npublic class OrderService {\n  private final OrderRepository orders;\n  OrderService(OrderRepository orders) { this.orders = orders; }\n  public List<Order> list() { return orders.listAll(); }\n}\n"
-          },
-          {
-            "path": "src/main/java/org/acme/orders/OrderRepository.java",
-            "content": "package org.acme.orders;\nimport io.quarkus.hibernate.orm.panache.PanacheRepository;\nimport jakarta.enterprise.context.ApplicationScoped;\n@ApplicationScoped\npublic class OrderRepository implements PanacheRepository<Order> {}\n"
           }
         ],
         "bad": [

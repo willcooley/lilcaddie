@@ -14,6 +14,8 @@ const HEADING = /^(#{1,6})\s+capabilities\s*#*\s*$/i;
 const ANY_HEADING = /^(#{1,6})\s/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const TAG = /^`?(pattern\s*:\s*)?([a-z][a-z0-9-]*)`?(?=\s|$|[,.;:—–-])/;
+/** What follows a tag when the bullet lists another: a comma or semicolon, then a word ending there or at a separator. */
+const ANOTHER_TAG = /^\s*[,;]\s*`?(pattern\s*:\s*)?[a-z][a-z0-9-]*`?\s*([,;]|$)/;
 
 /**
  * Reads the tags under the specification's `## Capabilities` heading: one bullet each, the tag first, any words after
@@ -35,6 +37,7 @@ export function readTags(markdown: string): ReadTags {
   const patterns: string[] = [];
   let none = false;
   const unread: string[] = [];
+  const crowded: string[] = [];
   let inFence = false;
   for (const line of lines.slice(start + 1)) {
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
@@ -47,6 +50,10 @@ export function readTags(markdown: string): ReadTags {
     const tag = TAG.exec(content);
     if (tag?.[2] === undefined) {
       unread.push(content);
+      continue;
+    }
+    if (ANOTHER_TAG.test(content.slice(tag[0].length))) {
+      crowded.push(content);
       continue;
     }
     if (tag[1] === undefined && tag[2] === 'none') {
@@ -64,6 +71,17 @@ export function readTags(markdown: string): ReadTags {
         .join(
           ', '
         )}. Start each with the tag itself, such as "- handles-passwords" or "- pattern: api-gateway".`,
+    };
+  }
+  if (crowded.length > 0) {
+    return {
+      ok: false,
+      problem: `These bullets under "Capabilities" list more than one tag: ${crowded
+        .slice(0, 5)
+        .map(one => `"${one.slice(0, 60)}"`)
+        .join(
+          ', '
+        )}. Only the first tag of a bullet is read, so give each tag a bullet of its own.`,
     };
   }
   if (capabilities.length + patterns.length > MAX_TAGS) {

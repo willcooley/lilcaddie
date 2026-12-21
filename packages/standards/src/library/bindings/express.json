@@ -24,10 +24,6 @@
       "samples": {
         "good": [
           {
-            "path": "src/config.ts",
-            "content": "function required(name: string): string {\n  const value = process.env[name];\n  if (!value) throw new Error(`${name} is not set`);\n  return value;\n}\nexport const config = {\n  port: Number(process.env.PORT ?? 3000),\n  databaseUrl: required('DATABASE_URL'),\n};\n"
-          },
-          {
             "path": "src/server.ts",
             "content": "import {app} from './app.js';\nimport {config} from './config.js';\napp.listen(config.port);\n"
           }
@@ -365,10 +361,6 @@
           {
             "path": "src/services/orders.ts",
             "content": "import {findOpenOrders} from '../repositories/orders.js';\nexport async function openOrders() {\n  return findOpenOrders();\n}\n"
-          },
-          {
-            "path": "src/repositories/orders.ts",
-            "content": "import {pool} from '../db.js';\nexport async function findOpenOrders() {\n  const {rows} = await pool.query('select id, total from orders where open');\n  return rows;\n}\n"
           }
         ],
         "bad": [

@@ -257,9 +257,21 @@ Everything above, with these limits, each said where it applies:
 - The feature flow's two standards gates take a project up only when it has
   `.lilcaddie/standards/profile.json`; without one they pass and say so. A
   loop of a project's own can require it (`requireSetup`, the default).
-- The profile is a file in the repository: what it held when is git's
-  record, not lilcaddie's. Only a lower level than its risk calls for needs a
-  person's sign-off.
+- The profile is a file in the repository, and it counts only as a person
+  approved it, by its hash: `standards init` records that approval, and an
+  edited profile needs approving again, since an agent could otherwise lower
+  the level or drop the signals by editing it. Once a person has approved a
+  profile, or a run has resolved under one, removing it fails the gates
+  instead of taking the project out of rule packs. A level lower than the
+  risk calls for still needs its own sign-off.
+- A binding's approval covers the files its adapter runs, listed under
+  `adapter.files`: an adapter rewritten after the approval could answer the
+  library's cases with whatever they expect.
+- An `absent` check that matches no file is not judged, rather than passed:
+  a binding whose paths do not fit the project's layout would otherwise pass
+  every "must not appear" rule having read nothing. A good sample made only
+  of a file its check excludes proves nothing, and the examples have none.
+- A check reads at most 50,000 files, the tree walked once for each judging.
 - A project's own pack may hold `command` checks; they run at verification
   only once a person has approved the pack's hash, and on the host, as a
   `command` gate does.

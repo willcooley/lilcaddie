@@ -27,6 +27,7 @@ const OPERATIONS = {
   // },
   // 'password.change': async ({actual, given, next}) => { ... return {accepted}; },
   // 'upload.check': async ({filename, size, contentBase64}) => { ... return {accepted, storedAs}; },
+  //   storedAs is where the file would be kept, or null when it is refused; leaving it out fails the case.
 };
 
 const input = process.argv[2] ? fs.createReadStream(process.argv[2]) : process.stdin;
@@ -68,7 +69,8 @@ import sys
 OPERATIONS = {
     # "password.check": lambda case: {"accepted": myapp.auth.accepts_password(case["password"])},
     # "password.change": lambda case: {...},
-    # "upload.check": lambda case: {...},
+    # "upload.check": lambda case: {"accepted": ..., "storedAs": ...},
+    #   storedAs is where the file would be kept, or None when it is refused; leaving it out fails the case.
 }
 
 

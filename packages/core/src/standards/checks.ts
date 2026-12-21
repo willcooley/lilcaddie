@@ -353,7 +353,9 @@ const notPatternSchema = z.strictObject({$notPattern: z.string()});
 function meets(expected: unknown, actual: unknown): boolean {
   const notPattern = notPatternSchema.safeParse(expected);
   if (notPattern.success) {
-    if (actual === undefined || actual === null) return true;
+    // null says there is none, as for a file refused and stored nowhere; a value left out says nothing.
+    if (actual === null) return true;
+    if (actual === undefined) return false;
     if (typeof actual !== 'string') return false;
     // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     return !new RegExp(notPattern.data.$notPattern).test(actual);

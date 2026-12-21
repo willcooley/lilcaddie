@@ -381,10 +381,6 @@
           {
             "path": "src/Orders.Api/Services/OrderService.cs",
             "content": "namespace Orders.Api.Services;\npublic sealed class OrderService(IOrderRepository orders) : IOrderService\n{\n    public Task<Order?> FindAsync(Guid id) => orders.FindAsync(id);\n}\n"
-          },
-          {
-            "path": "src/Orders.Api/Data/OrderRepository.cs",
-            "content": "using Microsoft.EntityFrameworkCore;\nnamespace Orders.Api.Data;\npublic sealed class OrderRepository(OrdersDbContext db) : IOrderRepository\n{\n    public Task<Order?> FindAsync(Guid id) => db.Orders.FirstOrDefaultAsync(o => o.Id == id);\n}\n"
           }
         ],
         "bad": [

@@ -515,10 +515,6 @@
           {
             "path": "app/services/orders.py",
             "content": "from sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.repositories import orders as orders_repo\n\n\nasync def open_orders(session: AsyncSession):\n    return await orders_repo.list_open(session)\n"
-          },
-          {
-            "path": "app/repositories/orders.py",
-            "content": "from sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.models import Order\n\n\nasync def list_open(session: AsyncSession):\n    result = await session.scalars(select(Order).where(Order.open))\n    return result.all()\n"
           }
         ],
         "bad": [

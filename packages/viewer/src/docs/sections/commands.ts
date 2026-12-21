@@ -462,11 +462,11 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie standards init --profile <prototype|internal|public|regulated> [--sensitive <money|health|identity>]...`',
-          '**Human only.** Writes the risk profile: ASVS level 2 for any project, 3 for regulated work or money, health or identity data; and the signals patterns go by',
+          '**Human only.** Writes the risk profile and approves it as written: ASVS level 2 for any project, 3 for regulated work or money, health or identity data; and the signals patterns go by. An edited profile counts once a person approves it again',
         ],
         [
           '`lilcaddie standards approve <file> --reason <what you checked>`',
-          '**Human only.** Approves a binding or a project pack exactly as it stands, by its hash. A binding must pass its trial first',
+          '**Human only.** Approves the profile, a binding or a project pack exactly as it stands, by its hash; a binding’s hash covers the files its adapter runs. A binding must pass its trial first',
         ],
         [
           '`lilcaddie standards not-applicable <control|capability:<tag>> --reason <why> [--run <id>]`',

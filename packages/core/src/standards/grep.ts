@@ -1,13 +1,13 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {compileGlob, matchFiles} from '@lilcaddie/shared';
+import {compileGlob, walkFiles} from '@lilcaddie/shared';
 
 import type {FileSet, GrepCheck} from './schema.js';
 
 /** The largest file read, the most files read, and the most matches named. */
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
-export const MAX_GREP_FILES = 5_000;
+export const MAX_GREP_FILES = 50_000;
 const MAX_NAMED = 20;
 const MAX_LINE_CHARS = 10_000;
 
@@ -20,8 +20,14 @@ export interface FileSource {
 }
 
 export function repositoryFiles(root: string): FileSource {
+  // One judging lists files for many checks: walk the tree once, when the first asks.
+  let all: readonly string[] | null = null;
   return {
-    list: globs => matchFiles(root, globs),
+    list: globs => {
+      all ??= walkFiles(root);
+      const matchers = globs.map(glob => compileGlob(glob));
+      return all.filter(file => matchers.some(one => one.test(file)));
+    },
     read: file => {
       const absolute = path.join(root, file);
       try {
@@ -136,6 +142,12 @@ export function judgeGrep(
     return {
       status: 'unjudged',
       detail: `${unread.length} file(s) could not be read, so /${check.pattern}/ cannot be said to hold for all of ${where}: ${unread.slice(0, MAX_NAMED).join(', ')}.`,
+    };
+  }
+  if (check.absent && files.length === 0) {
+    return {
+      status: 'unjudged',
+      detail: `No file matches ${where}, so nothing shows that /${check.pattern}/ is absent. Point the check at where the code is; if the project truly has no such file, a person marks the rule not applicable.`,
     };
   }
   if (check.absent) {

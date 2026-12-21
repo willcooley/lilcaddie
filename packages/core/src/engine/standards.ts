@@ -26,7 +26,13 @@ import {
   parseLibrary,
   type HashedLibrary,
 } from '../standards/library.js';
-import {readProjectPacks, readStandardsDocument} from '../standards/project.js';
+import {
+  BINDINGS_DIR,
+  PACKS_DIR,
+  PROFILE_FILE,
+  readProjectPacks,
+  readStandardsDocument,
+} from '../standards/project.js';
 import {
   standardsRecordSchema,
   type RecordedStandards,
@@ -285,8 +291,8 @@ async function checkSubject(
       const read = readStandardsDocument(ctx.root, input.subject);
       if (read === null) {
         throw invalid(
-          `${input.subject} is not a binding or a pack.`,
-          'Give the path of a file in .lilcaddie/standards/bindings or .lilcaddie/standards/packs, relative to the repository’s root. Nothing was recorded.'
+          `${input.subject} is not the profile, a binding or a pack.`,
+          `Give ${PROFILE_FILE}, or the path of a file in ${BINDINGS_DIR} or ${PACKS_DIR}, relative to the repository’s root. Nothing was recorded.`
         );
       }
       const {document} = read;

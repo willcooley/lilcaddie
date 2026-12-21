@@ -6,7 +6,8 @@
     "pattern": "\"@nestjs/core\""
   },
   "adapter": {
-    "command": "node scripts/lilcaddie-adapter.mjs"
+    "command": "node scripts/lilcaddie-adapter.mjs",
+    "files": ["scripts/lilcaddie-adapter.mjs"]
   },
   "service": {
     "baseUrl": "http://localhost:3000",
@@ -373,10 +374,6 @@
           {
             "path": "src/orders/orders.service.ts",
             "content": "import {Injectable} from '@nestjs/common';\nimport {OrdersRepository} from './orders.repository';\n@Injectable()\nexport class OrdersService {\n  constructor(private readonly orders: OrdersRepository) {}\n  open() { return this.orders.findOpen(); }\n}\n"
-          },
-          {
-            "path": "src/orders/orders.repository.ts",
-            "content": "import {Injectable} from '@nestjs/common';\nimport {DataSource} from 'typeorm';\n@Injectable()\nexport class OrdersRepository {\n  constructor(private readonly dataSource: DataSource) {}\n  findOpen() { return this.dataSource.query('select * from orders where open'); }\n}\n"
           }
         ],
         "bad": [

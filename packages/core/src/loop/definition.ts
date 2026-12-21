@@ -13,6 +13,8 @@ import {
 import {STANDARDS_STAGES} from '../standards/schema.js';
 
 export const DEFAULT_GATE_TIMEOUT_MS = 10 * 60_000;
+/** The most of a gate's evidence its result row keeps whole; longer evidence is cut, and is then no longer JSON. */
+export const MAX_GATE_EVIDENCE_CHARS = 16_000;
 export const MAX_GATE_TIMEOUT_MS = 60 * 60_000;
 export const MAX_LOOP_ITERATIONS = 1_000;
 export const MAX_PHASE_RETRIES = 20;

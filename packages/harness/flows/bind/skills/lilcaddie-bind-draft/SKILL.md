@@ -29,7 +29,7 @@ One file, `.lilcaddie/standards/bindings/<framework>.json`. And the adapter, whe
 3. Make each check fail its bad sample and pass its good one. Prefer a check that names the framework’s own construct over one that matches any text.
 4. Under `endpoints`, say how to send each request the library names (`lilcaddie standards concepts` lists them with `standards_explain`): method, path, and the body. Write a test account’s password as `"<the test account’s password>"`, never a real one.
 5. Under `service`, give `baseUrl`, the address the service listens on in a test, and `sessionCookie`, the name of its session cookie.
-6. Run `lilcaddie standards adapter <language>`, save it in the project, fill in each operation by calling the project’s own code, and name the command that runs it under `adapter.command`.
+6. Run `lilcaddie standards adapter <language>`, save it in the project, fill in each operation by calling the project’s own code, name the command that runs it under `adapter.command`, and list every file that command runs under `adapter.files`. The approval covers those files too.
 7. Call `standards_check_binding`. Fix every check it says cannot tell its samples apart.
 8. Call `loop_advance`.
 

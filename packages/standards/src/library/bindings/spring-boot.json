@@ -6,7 +6,11 @@
     "pattern": "spring-boot"
   },
   "adapter": {
-    "command": "./gradlew -q lilcaddieAdapter --args"
+    "command": "./gradlew -q lilcaddieAdapter --args",
+    "files": [
+      "build.gradle.kts",
+      "src/lilcaddieAdapter/java/LilcaddieAdapter.java"
+    ]
   },
   "service": {
     "baseUrl": "http://localhost:8080",
@@ -372,10 +376,6 @@
           {
             "path": "src/main/java/com/example/orders/OrderService.java",
             "content": "package com.example.orders;\nclass OrderService {\n  private final OrderRepository orders;\n  OrderService(OrderRepository orders) { this.orders = orders; }\n}\n"
-          },
-          {
-            "path": "src/main/java/com/example/orders/OrderRepository.java",
-            "content": "package com.example.orders;\nimport org.springframework.jdbc.core.simple.JdbcClient;\nclass OrderRepository {\n  private final JdbcClient jdbc;\n  OrderRepository(JdbcClient jdbc) { this.jdbc = jdbc; }\n}\n"
           }
         ],
         "bad": [

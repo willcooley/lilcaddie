@@ -10,7 +10,7 @@ import {
 } from '@lilcaddie/shared';
 
 import {compileTemplate} from '../artifact/template.js';
-import type {GateOf} from '../loop/definition.js';
+import {MAX_GATE_EVIDENCE_CHARS, type GateOf} from '../loop/definition.js';
 import type {GateContext, GateOutcome} from '../loop/gates.js';
 import {backstop} from './backstop.js';
 import {
@@ -40,14 +40,18 @@ import type {
   StandardsRecord,
 } from './record.js';
 import {manifestMarkdown, verdictLines} from './render.js';
-import {approvedPacks, resolveObligations, type Manifest} from './resolve.js';
+import {
+  approvedPacks,
+  resolveObligations,
+  type ApprovedPack,
+  type Manifest,
+} from './resolve.js';
 import {readTags} from './spec.js';
 
 type StandardsGate = GateOf<'standards'>;
 
-/** The longest specification read, and the most a record may hold before the gate refuses it. */
+/** The longest specification read. */
 const MAX_SPEC_BYTES = 512 * 1024;
-const MAX_RECORD_CHARS = 12_000;
 const MAX_MESSAGE_LINES = 60;
 
 /** Where the resolved obligations are written for the builder, relative to the root. */
@@ -202,22 +206,85 @@ function droppedWithoutSignoff(
     .sort();
 }
 
+/**
+ * Why a missing profile is not a project that never took rule packs up: a person approved one, or this run resolved
+ * obligations under one. Null when it is.
+ */
+function profileRemoved(
+  signoffs: readonly Signoff[],
+  recorded: readonly RecordedStandards[],
+  requireSetup: boolean
+): string | null {
+  const approved = signoffs.some(
+    one => one.kind === 'approve' && one.subject === PROFILE_FILE
+  );
+  // With requireSetup off, a judging without a profile records nothing, so a record means there was one.
+  const resolvedUnderOne =
+    !requireSetup &&
+    recorded.some(
+      one => one.record.stage === 'resolve' || one.record.stage === 'enforce'
+    );
+  if (!approved && !resolvedUnderOne) return null;
+  return `${PROFILE_FILE} is gone, and ${approved ? 'a person set it up' : 'this run fixed its obligations under it'}. Removing it does not take the project out of rule packs: put it back as it was. Only a person changes it, and approves it again with \`lilcaddie standards approve ${PROFILE_FILE}\`.`;
+}
+
+/** Why the profile cannot be judged by as it stands: no person approved this text of it. Null when one did. */
+function profileUnapproved(
+  hash: string,
+  signoffs: readonly Signoff[]
+): string | null {
+  const approved = signoffs.some(
+    one =>
+      one.kind === 'approve' && one.subject === PROFILE_FILE && one.hash === hash
+  );
+  return approved
+    ? null
+    : `${PROFILE_FILE} is not the profile a person approved: it sets the level the project is held to and the signals patterns go by, so it counts only as a person approved it. If it was changed on purpose, a person reads it and runs \`lilcaddie standards approve ${PROFILE_FILE}\` in their own terminal; otherwise put it back. Do not edit it to get past a gate.`;
+}
+
+/** A control id that two approved project packs both define: only one definition could be checked. */
+function sharedControlIds(packs: readonly ApprovedPack[]): readonly string[] {
+  const where = new Map<string, string[]>();
+  for (const one of packs) {
+    for (const control of one.pack.controls) {
+      const paths = where.get(control.id) ?? [];
+      paths.push(one.path);
+      where.set(control.id, paths);
+    }
+  }
+  return [...where]
+    .filter(([, paths]) => paths.length > 1)
+    .map(
+      ([id, paths]) =>
+        `The control ${id} is defined in ${paths.join(' and ')}. A control's id names one rule: give each its own id.`
+    )
+    .sort();
+}
+
 async function obligationsStage(
   ctx: GateContext,
   gate: StandardsGate,
   access: StandardsAccess
 ): Promise<GateOutcome> {
   const profile = readProfile(ctx.root);
-  if (!profile.found && !gate.requireSetup) {
-    return {
-      pass: true,
-      message: `This project has not taken up rule packs: there is no ${PROFILE_FILE}. Nothing is checked against published standards. \`lilcaddie standards init\` sets them up.`,
-      evidence: {setUp: false},
-    };
-  }
-  if (profile.found && !profile.document.ok)
-    return fail(profile.document.problem);
   const recorded = access.recorded();
+  const signoffs = access.signoffs();
+  if (!profile.found) {
+    const removed = profileRemoved(signoffs, recorded, gate.requireSetup);
+    if (removed !== null) return fail(removed);
+    if (!gate.requireSetup) {
+      return {
+        pass: true,
+        message: `This project has not taken up rule packs: there is no ${PROFILE_FILE}. Nothing is checked against published standards. \`lilcaddie standards init\` sets them up.`,
+        evidence: {setUp: false},
+      };
+    }
+  }
+  if (profile.found) {
+    if (!profile.document.ok) return fail(profile.document.problem);
+    const unapproved = profileUnapproved(profile.document.hash, signoffs);
+    if (unapproved !== null) return fail(unapproved);
+  }
   if (
     gate.stage === 'enforce' &&
     access.runId !== null &&
@@ -232,11 +299,11 @@ async function obligationsStage(
   const spec = readSpecTags(ctx, gate, access.runId);
   if (!spec.ok) return fail(spec.problem);
 
-  const signoffs = access.signoffs();
   const packs = approvedPacks(readProjectPacks(ctx.root), signoffs);
   const problems = [...packs.waiting];
   for (const one of packs.approved)
     problems.push(...checkProjectPack(library.library, one.pack, one.path));
+  problems.push(...sharedControlIds(packs.approved));
   const resolved = resolveObligations({
     library,
     tags: {capabilities: spec.capabilities, patterns: spec.patterns},
@@ -272,7 +339,8 @@ async function obligationsStage(
     const cleared = signoffs.some(
       signoff =>
         signoff.kind === 'not-applicable' &&
-        signoff.subject === `capability:${one.capability}`
+        signoff.subject === `capability:${one.capability}` &&
+        (signoff.runId === null || signoff.runId === access.runId)
     );
     if (cleared) continue;
     problems.push(
@@ -367,7 +435,8 @@ function outcome(
   record: StandardsRecord,
   more: Readonly<Record<string, unknown>>
 ): GateOutcome {
-  if (canonicalJson(record).length > MAX_RECORD_CHARS) {
+  const evidence = fitted(record, more);
+  if (evidence === null) {
     return fail(
       `The obligations are too many to record (${record.controls.length} controls). Split the feature, so that each run owes fewer.`
     );
@@ -377,8 +446,40 @@ function outcome(
     message: pass
       ? summary
       : `${listed(problems)}\n${truncate(summary, 8_000)}`,
-    evidence: {standards: record, ...more},
+    evidence,
   };
+}
+
+/**
+ * The evidence of a judging, small enough that its row keeps it whole: a later judging reads the record back from it,
+ * and evidence that is cut is no longer JSON. Lists other than the record give way to their counts first; null when
+ * the record alone does not fit.
+ */
+export function fitted(
+  record: StandardsRecord,
+  more: Readonly<Record<string, unknown>>
+): Readonly<Record<string, unknown>> | null {
+  const whole = {standards: record, ...more};
+  if (canonicalJson(whole).length <= MAX_GATE_EVIDENCE_CHARS) return whole;
+  const counted = Object.fromEntries(
+    Object.entries(more).map(([key, value]) => [key, countsOf(value)])
+  );
+  const short = {standards: record, ...counted};
+  return canonicalJson(short).length <= MAX_GATE_EVIDENCE_CHARS ? short : null;
+}
+
+/** A list as its length, and an object's lists as theirs; anything else as it is. */
+function countsOf(value: unknown): unknown {
+  if (Array.isArray(value)) return {count: value.length};
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [
+        key,
+        Array.isArray(inner) ? {count: inner.length} : inner,
+      ])
+    );
+  }
+  return value;
 }
 
 async function enforce(

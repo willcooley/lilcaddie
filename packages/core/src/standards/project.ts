@@ -2,7 +2,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {PROJECT_DIR, errorChain, sha256, stripBom} from '@lilcaddie/shared';
+import {
+  PROJECT_DIR,
+  canonicalJson,
+  errorChain,
+  isInside,
+  sha256,
+  stripBom,
+} from '@lilcaddie/shared';
 
 import {
   bindingSchema,
@@ -112,11 +119,51 @@ export function readProfile(root: string): ReadProfile {
   };
 }
 
+/**
+ * A binding as a person approves it: its own text and, where it names an adapter, the text of every file the adapter
+ * runs. The hash covers both, so an adapter changed after the approval makes the binding unapproved again.
+ */
+function withAdapterFiles(
+  root: string,
+  document: ReadDocument<Binding>
+): ReadDocument<Binding> {
+  if (!document.ok || document.value.adapter === undefined) return document;
+  const files: Record<string, string> = {};
+  for (const file of document.value.adapter.files) {
+    const absolute = path.resolve(root, file);
+    if (!isInside(root, absolute)) {
+      return {
+        ok: false,
+        path: document.path,
+        problem: `${document.path}: the adapter file ${file} is not inside the repository.`,
+      };
+    }
+    try {
+      if (fs.statSync(absolute).size > MAX_FILE_BYTES) {
+        return {
+          ok: false,
+          path: document.path,
+          problem: `${document.path}: the adapter file ${file} is larger than ${MAX_FILE_BYTES} bytes.`,
+        };
+      }
+      files[file.replace(/\\/g, '/')] = fs.readFileSync(absolute, 'utf8');
+    } catch (error) {
+      return {
+        ok: false,
+        path: document.path,
+        problem: `${document.path}: the adapter file ${file} could not be read: ${errorChain(error)}. Write it, or name the files the adapter command runs under adapter.files.`,
+      };
+    }
+  }
+  const body = canonicalJson({binding: document.body, adapter: files});
+  return {...document, body, hash: sha256(body)};
+}
+
 export function readBindings(
   root: string
 ): ReadonlyArray<ReadDocument<Binding>> {
   return jsonFilesIn(root, BINDINGS_DIR).map(file =>
-    readDocument(root, file, bindingSchema)
+    withAdapterFiles(root, readDocument(root, file, bindingSchema))
   );
 }
 
@@ -128,19 +175,29 @@ export function readProjectPacks(
   );
 }
 
-/** One file of the project's standards folder, by its path relative to the root, if it is a binding or a pack. */
+/** One file of the project's standards folder, by its path relative to the root, if it is its profile, a binding or a pack. */
 export function readStandardsDocument(
   root: string,
   relative: string
 ):
   | {readonly kind: 'binding'; readonly document: ReadDocument<Binding>}
   | {readonly kind: 'pack'; readonly document: ReadDocument<ProjectPack>}
+  | {readonly kind: 'profile'; readonly document: ReadDocument<Profile>}
   | null {
   const posix = relative.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (posix === PROFILE_FILE) {
+    return {
+      kind: 'profile',
+      document: readDocument(root, posix, profileSchema),
+    };
+  }
   if (path.posix.dirname(posix) === BINDINGS_DIR && posix.endsWith('.json')) {
     return {
       kind: 'binding',
-      document: readDocument(root, posix, bindingSchema),
+      document: withAdapterFiles(
+        root,
+        readDocument(root, posix, bindingSchema)
+      ),
     };
   }
   if (path.posix.dirname(posix) === PACKS_DIR && posix.endsWith('.json')) {

@@ -297,10 +297,6 @@
           {
             "path": "internal/orders/service.go",
             "content": "package orders\n\nimport \"context\"\n\ntype Store interface {\n\tList(ctx context.Context) ([]Order, error)\n}\n\ntype Order struct{ ID string }\n\ntype Service struct{ Store Store }\n\nfunc (s *Service) List(ctx context.Context) ([]Order, error) {\n\treturn s.Store.List(ctx)\n}\n"
-          },
-          {
-            "path": "internal/store/orders.go",
-            "content": "package store\n\nimport (\n\t\"context\"\n\t\"database/sql\"\n)\n\ntype Orders struct{ DB *sql.DB }\n\nfunc (o Orders) Count(ctx context.Context) (int, error) {\n\tvar n int\n\terr := o.DB.QueryRowContext(ctx, \"SELECT count(*) FROM orders\").Scan(&n)\n\treturn n, err\n}\n"
           }
         ],
         "bad": [

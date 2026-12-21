@@ -379,8 +379,13 @@ export const waivers = sqliteTable(
   t => [index('waivers_state').on(t.state, t.runId)]
 );
 
-/** What the rule packs keep a copy of, by hash: the library a run was resolved with, a binding or a pack a person approved. */
-export const STANDARD_DOCUMENT_KINDS = ['library', 'binding', 'pack'] as const;
+/** What the rule packs keep a copy of, by hash: the library a run was resolved with, a profile, binding or pack a person approved. */
+export const STANDARD_DOCUMENT_KINDS = [
+  'library',
+  'binding',
+  'pack',
+  'profile',
+] as const;
 export type StandardDocumentKind = (typeof STANDARD_DOCUMENT_KINDS)[number];
 
 /**

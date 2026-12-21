@@ -427,7 +427,7 @@ export const STANDARDS_COMMANDS: Readonly<Record<string, Command>> = {
   'standards init': {
     usage:
       'lilcaddie standards init --profile <prototype|internal|public|regulated> [--sensitive <money|health|identity>]... [--services <n>] [--team-size <n>] [--frontend] [--cli] [--scale <small|medium|large>]',
-    summary: `Human only. Set the project’s risk profile in ${PROFILE_FILE}: it says what level the project is held to (ASVS level 2 for any, 3 for regulated work or money, health or identity data) and the signals architecture patterns go by. Lowering the level is a separate sign-off.`,
+    summary: `Human only. Set the project’s risk profile in ${PROFILE_FILE}, and approve it as written: it says what level the project is held to (ASVS level 2 for any, 3 for regulated work or money, health or identity data) and the signals architecture patterns go by. A profile edited later counts once a person approves it again. Lowering the level is a separate sign-off.`,
     options: {
       profile: {type: 'string'},
       sensitive: {type: 'string', multiple: true},
@@ -439,7 +439,7 @@ export const STANDARDS_COMMANDS: Readonly<Record<string, Command>> = {
     },
     needs: 'project',
     humanOnly: true,
-    run: ({io, args, engine}) => {
+    run: async ({io, args, engine}) => {
       const target = path.join(engine.standardsRoot(), PROFILE_FILE);
       if (fs.existsSync(target)) {
         throw new UsageError(
@@ -467,16 +467,27 @@ export const STANDARDS_COMMANDS: Readonly<Record<string, Command>> = {
       }
       fs.mkdirSync(path.dirname(target), {recursive: true});
       writeFileWhole(target, `${JSON.stringify(parsed.data, null, 2)}\n`);
+      const described = `${parsed.data.profile}${parsed.data.sensitive.length === 0 ? '' : `, holding ${parsed.data.sensitive.join(', ')} data`}`;
+      try {
+        await engine.recordStandardsSignoff({
+          kind: 'approve',
+          subject: PROFILE_FILE,
+          reason: `Set with lilcaddie standards init: ${described}.`,
+        });
+      } catch (error) {
+        // A profile no person approved counts for nothing: leave none behind.
+        fs.rmSync(target, {force: true});
+        throw error;
+      }
       io.out(
-        `Wrote ${PROFILE_FILE}: ${parsed.data.profile}${parsed.data.sensitive.length === 0 ? '' : `, holding ${parsed.data.sensitive.join(', ')} data`}. Commit it with the code.`
+        `Wrote and approved ${PROFILE_FILE}: ${described}. Commit it with the code.`
       );
       return EXIT_OK;
     },
   },
   'standards approve': {
     usage: 'lilcaddie standards approve <file> --reason <what you checked>',
-    summary:
-      'Human only. Approve a binding or a project pack exactly as it now stands, after reading it. Its hash is recorded; once the file changes, it needs approving again. A binding is refused if its checks cannot tell its samples apart.',
+    summary: `Human only. Approve the profile (${PROFILE_FILE}), a binding or a project pack exactly as it now stands, after reading it. Its hash is recorded, a binding's with the files its adapter runs; once one changes, it needs approving again. A binding is refused if its checks cannot tell its samples apart.`,
     options: {reason: {type: 'string'}},
     needs: 'project',
     humanOnly: true,
