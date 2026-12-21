@@ -34,7 +34,7 @@ export type MarkdownBlock =
 
 const MAX_LIST_DEPTH = 4;
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/;
-const HEADING = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+const HEADING = /^ {0,3}(#{1,6})\s(.*)$/;
 const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const QUOTE = /^ {0,3}>\s?(.*)$/;
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
@@ -49,6 +49,14 @@ function cells(line: string): string[] {
   return inner
     .split(/(?<!\\)\|/)
     .map(cell => cell.trim().replaceAll('\\|', '|'));
+}
+
+/** A heading's words, without the number signs that may close it. */
+function headingText(rest: string): string {
+  const text = rest.trim();
+  let end = text.length;
+  while (text.charAt(end - 1) === '#') end -= 1;
+  return text.slice(0, end).trimEnd();
 }
 
 function startsBlock(line: string, next: string | undefined): boolean {
@@ -97,7 +105,7 @@ export function markdownBlocks(text: string): MarkdownBlock[] {
       blocks.push({
         kind: 'heading',
         level: (heading[1] ?? '#').length,
-        text: heading[2] ?? '',
+        text: headingText(heading[2] ?? ''),
       });
       at++;
       continue;

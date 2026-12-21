@@ -26,6 +26,15 @@ allowLongTests();
 
 const REPO = 'repo';
 
+describe('namedIn, a long run of punctuation', () => {
+  it('is read in time that does not grow with the square of its length', () => {
+    const long = `${'!'.repeat(100_000)}x`;
+    const began = performance.now();
+    namedIn(REPO, long);
+    expect(performance.now() - began).toBeLessThan(2_000);
+  });
+});
+
 describe('namedIn, a path in the text', () => {
   it('takes a path with forward slashes', () => {
     // Arrange

@@ -74,6 +74,15 @@ function said(reply: Awaited<ReturnType<typeof hook>>): string | null {
   return reply.output === null ? null : JSON.stringify(reply.output);
 }
 
+describe('a shell line with a long run of brackets', () => {
+  it('is read in time that does not grow with the square of its length', () => {
+    const long = `git status ${')'.repeat(100_000)}x`;
+    const began = performance.now();
+    discardingGit(long);
+    expect(performance.now() - began).toBeLessThan(2_000);
+  });
+});
+
 describe('a git command that throws working-tree changes away', () => {
   it.each([
     ['git reset --hard', null],

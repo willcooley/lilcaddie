@@ -16,6 +16,7 @@ import {
   isLilCaddieError,
   reachesOutsideRepository,
   sha256,
+  withoutTrailing,
 } from '@lilcaddie/shared';
 
 import {STANDARDS_STAGES} from '../standards/schema.js';
@@ -24,6 +25,9 @@ export const DEFAULT_GATE_TIMEOUT_MS = 10 * 60_000;
 /** The most of a gate's evidence its result row keeps whole; longer evidence is cut, and is then no longer JSON. */
 export const MAX_GATE_EVIDENCE_CHARS = 16_000;
 export const MAX_GATE_TIMEOUT_MS = 60 * 60_000;
+
+/** The longest a Node timer waits. One set for longer goes off at once. */
+export const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * The basis of a result whose gate judged nothing: it threw, was not registered, answered malformed, said it did not
@@ -438,7 +442,7 @@ function bareCommand(part: string): string {
       }
     }
   }
-  return command.replace(/[\s"')}]+$/, '');
+  return withoutTrailing(command, /[\s"')}]/);
 }
 
 export interface WantedRun {
