@@ -50,7 +50,17 @@ class PageRoutes(
     }
 
     /** One document for each of the page's own addresses: its script shows what belongs at which. */
-    @GetMapping("/", "/index.html", "/checkouts/**", "/projects/**", "/repositories", "/runs")
+    @GetMapping(
+        "/",
+        "/index.html",
+        "/change-password",
+        "/checkouts/**",
+        "/people",
+        "/projects/**",
+        "/repositories",
+        "/runs",
+        "/set-password",
+    )
     fun document(
         @RequestAttribute(PAGE_NONCE) nonce: ContentSecurityPolicyNonce,
     ): ResponseEntity<String> {

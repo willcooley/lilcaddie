@@ -3,6 +3,7 @@ package io.github.willcooley.clubhouse.access
 import io.github.willcooley.clubhouse.http.Refusal
 import io.github.willcooley.clubhouse.time.now
 import jakarta.servlet.DispatcherType
+import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
@@ -19,6 +20,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.access.AccessDeniedHandler
+import org.springframework.security.web.access.intercept.AuthorizationFilter
 import org.springframework.security.web.authentication.HttpStatusEntryPoint
 import org.springframework.security.web.context.SecurityContextHolderFilter
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository
@@ -29,6 +31,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler
 import org.springframework.security.web.csrf.CsrfTokenRequestHandler
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
+import org.springframework.web.filter.OncePerRequestFilter
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.util.function.Supplier
@@ -64,10 +67,13 @@ private val PAGE =
         "/*.js",
         "/*.css",
         "/media/*",
+        "/change-password",
         "/checkouts/**",
+        "/people",
         "/projects/**",
         "/repositories",
         "/runs",
+        "/set-password",
     )
 
 /** A checkout proves itself by what it signs, with no cookie another site could make a browser send. */
@@ -81,7 +87,15 @@ private val PROJECTS = arrayOf("/api/projects", "/api/projects/**")
 /** A member reads projects too: which of them, the store decides for each caller. The reader key reads none. */
 private val PROJECTS_READ = arrayOf("/api/projects", "/api/projects/*")
 
+private val ALL_ACCOUNTS = arrayOf(ACCOUNTS, "$ACCOUNTS/**")
+
+/** Whoever holds a setup link has no password yet to sign in with. */
+private val SETUP_LINKS = arrayOf(OPEN_SETUP_LINK, SET_PASSWORD)
+
 private val NOT_ALLOWED = Refusal(HttpStatus.FORBIDDEN, "You are signed in, but may not do this.")
+
+private val NO_ACCOUNTS_HERE =
+    Refusal(HttpStatus.NOT_FOUND, "This server has no accounts of its own: people sign in with their company account.")
 
 /**
  * The page's own way with its token, as `csrf.spa()` sets it up: sent as the cookie's own text in a header, or masked
@@ -132,10 +146,36 @@ private class NotAllowed(
             return
         }
         useRecord.add(caller.who, UseKind.REFUSED, "${request.method} ${request.requestURI}")
-        response.status = NOT_ALLOWED.status
-        response.contentType = MediaType.APPLICATION_JSON_VALUE
-        json.writeValue(response.outputStream, NOT_ALLOWED)
+        json.answer(response, NOT_ALLOWED)
     }
+}
+
+/**
+ * Answers, where company sign-in is set, that there are no accounts, at every address for them. It stands after the
+ * check of who may call each, and before anything that would read an account or count an attempt.
+ */
+private class NoAccountsHere(
+    private val json: JsonMapper,
+) : OncePerRequestFilter() {
+    private val addresses =
+        listOf(*ALL_ACCOUNTS, *SETUP_LINKS, CHANGE_PASSWORD).map { PathPatternRequestMatcher.withDefaults().matcher(it) }
+
+    override fun doFilterInternal(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        chain: FilterChain,
+    ) {
+        if (addresses.any { it.matches(request) }) json.answer(response, NO_ACCOUNTS_HERE) else chain.doFilter(request, response)
+    }
+}
+
+private fun JsonMapper.answer(
+    response: HttpServletResponse,
+    refusal: Refusal,
+) {
+    response.status = refusal.status
+    response.contentType = MediaType.APPLICATION_JSON_VALUE
+    writeValue(response.outputStream, refusal)
 }
 
 /** Says who may call which address. One that is not named here is refused to everyone. */
@@ -173,14 +213,19 @@ class AccessRules {
         http: HttpSecurity,
         csrfTokens: CsrfTokenRepository,
         companySignIn: CompanySignIn,
+        accounts: AccountStore,
         useRecord: UseRecord,
         json: JsonMapper,
         clock: Clock,
     ): SecurityFilterChain {
         val signedIn = Role.entries.map { it.name }.toTypedArray()
-        if (companySignIn.isSet) http.oauth2Login(companySignIn::configure)
+        if (companySignIn.isSet) {
+            http.oauth2Login(companySignIn::configure)
+            http.addFilterAfter(NoAccountsHere(json), AuthorizationFilter::class.java)
+        }
         return http
             .addFilterAfter(SignInAge(clock), SecurityContextHolderFilter::class.java)
+            .addFilterAfter(AccountStanding(accounts), SignInAge::class.java)
             .authorizeHttpRequests {
                 // The server's own answer to a failure, which would otherwise become a 401.
                 it.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -189,6 +234,9 @@ class AccessRules {
                 it.requestMatchers(HttpMethod.GET, SESSION).permitAll()
                 it.requestMatchers(HttpMethod.POST, SESSION).permitAll()
                 it.requestMatchers(HttpMethod.DELETE, SESSION).hasAnyAuthority(*signedIn)
+                it.requestMatchers(HttpMethod.POST, CHANGE_PASSWORD).hasAnyAuthority(*signedIn)
+                it.requestMatchers(HttpMethod.POST, *SETUP_LINKS).permitAll()
+                it.requestMatchers(*ALL_ACCOUNTS).hasAuthority(Role.ADMINISTRATOR.name)
                 it.requestMatchers(HttpMethod.GET, *READ).hasAnyAuthority(*signedIn)
                 it.requestMatchers(HttpMethod.POST, "/api/checkouts/*/runs/*/check").hasAnyAuthority(*signedIn)
                 it

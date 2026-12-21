@@ -4,6 +4,7 @@ import com.nimbusds.jose.jwk.source.JWKSourceBuilder
 import com.nimbusds.jose.proc.SecurityContext
 import com.nimbusds.jose.util.DefaultResourceRetriever
 import io.github.willcooley.clubhouse.http.isUnseen
+import io.github.willcooley.clubhouse.http.nameIn
 import io.github.willcooley.clubhouse.http.serverAddressText
 import io.github.willcooley.clubhouse.settings.secretOrNull
 import io.github.willcooley.clubhouse.settings.settingOrNull
@@ -73,7 +74,6 @@ private const val REFUSAL_MARK = "sign-in"
 private const val ISSUER_SETTING = "clubhouse.sign-in.issuer"
 private const val CLIENT_ID_SETTING = "clubhouse.sign-in.client-id"
 private const val CLIENT_SECRET_SETTING = "clubhouse.sign-in.client-secret"
-private const val ADMINISTRATORS_SETTING = "clubhouse.administrators"
 
 private val ISSUER = variableOf(ISSUER_SETTING)
 
@@ -90,10 +90,6 @@ private const val ISSUER_EXPECTED =
 
 private const val CLIENT_ID_EXPECTED = "Set it to the client id the identity provider gave for this server."
 
-private const val ADMINISTRATORS_EXPECTED =
-    "Set it to the email addresses of the administrators, separated by commas, such as ada@example.com,grace@example.com; " +
-        "or leave it empty."
-
 /** How long the identity provider may take to be connected to, and then to answer, each time it is called. */
 private val PROVIDER_ANSWERS_WITHIN: Duration = Duration.ofSeconds(5)
 
@@ -109,9 +105,6 @@ private const val THIS_MACHINE = "localhost"
 
 private const val LONGEST_SUBJECT = 255
 private const val LONGEST_NAME_OF_A_PERSON = 200
-
-/** The zero-width non-joiner and joiner, which a reader does not see and some names are written with. */
-private val JOINERS = setOf(0x200C, 0x200D)
 
 /** What is said of an address the provider's configuration gives that names no host. */
 private const val NO_ADDRESS = "is no address of a host"
@@ -148,16 +141,13 @@ private class Provider(
 class CompanySignIn(
     environment: ConfigurableEnvironment,
     json: JsonMapper,
+    private val administrators: Administrators,
     private val people: People,
     private val useRecord: UseRecord,
     private val sessions: OpenedSessions,
     clock: Clock,
 ) {
     private val pending = PendingSignIns(clock)
-
-    /** In lower case, as a person's address is compared. */
-    private val administrators: Set<String> =
-        settingOrNull(environment, ADMINISTRATORS_SETTING, String::class.java, ADMINISTRATORS_EXPECTED, ::addressesIn).orEmpty()
 
     private val provider: Provider? = givenIn(environment)?.let { providerOf(it, returnAddress(serverAddressText(environment)), json) }
 
@@ -200,8 +190,7 @@ class CompanySignIn(
         val token = (answered.principal as? OidcUser)?.idToken ?: return refuse(response, RefusedSignIn.NOT_CHECKED)
         val person = personIn(token) { return refuse(response, it) }
         val signedInAt = people.signedIn(person)
-        val role = if (person.email in administrators) Role.ADMINISTRATOR else Role.MEMBER
-        sessions.open(sessionOf(Caller(role, signedInAt, person.email, person.name)), request, response)
+        sessions.open(sessionOf(Caller(administrators.roleOf(person.email), signedInAt, person.email, person.name)), request, response)
         response.sendRedirect(PAGE_ADDRESS)
     }
 
@@ -247,16 +236,6 @@ private inline fun personIn(
     if (token.emailVerified != true) refused(RefusedSignIn.NO_VERIFIED_EMAIL)
     return Person(subject, email, name)
 }
-
-/**
- * A person's name as it is kept: without what a reader would not see, and without the space and the [JOINERS] at its
- * ends, in whatever order they stand there. A joiner is kept only inside the name, where a script may be written with
- * it, and so are joiners that stand together there. Nobody is refused for what their name holds, and a name of
- * nothing a reader would see is empty.
- */
-private fun nameIn(given: String): String =
-    buildString { given.codePoints().filter { it in JOINERS || !isUnseen(it) }.forEach { appendCodePoint(it) } }
-        .trim { it.isWhitespace() || it.code in JOINERS }
 
 /**
  * The token's address in lower case. One too long to be kept is refused as the other texts are; one that is no address
@@ -324,14 +303,6 @@ private fun isThisMachine(host: String): Boolean =
         } catch (_: IllegalArgumentException) {
             false
         }
-
-private fun addressesIn(given: String): Set<String>? =
-    given
-        .split(',')
-        .map(String::trim)
-        .filter(String::isNotEmpty)
-        .map { emailAddressIn(it) ?: return null }
-        .toSet()
 
 /** Where the identity provider sends a person back to: the address it is registered with there. */
 private fun returnAddress(serverAddress: String): String = "$serverAddress$RETURNS_OF_SIGN_INS/$REGISTRATION"

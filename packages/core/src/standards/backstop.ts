@@ -60,9 +60,9 @@ export function backstop(input: {
   }
   const signals = watched.map(one => ({
     id: one.id,
-    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     patterns: one.signals
       .filter(signal => !signal.absent)
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
       .map(signal => new RegExp(signal.pattern, signal.flags)),
   }));
   const seen = new Map<string, string[]>();

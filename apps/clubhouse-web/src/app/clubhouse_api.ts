@@ -3,7 +3,7 @@ import {
   HttpErrorResponse,
   HttpStatusCode,
 } from '@angular/common/http';
-import {inject, Injectable, signal, type Signal} from '@angular/core';
+import {computed, inject, Injectable, signal, type Signal} from '@angular/core';
 import {Router} from '@angular/router';
 import {
   catchError,
@@ -21,18 +21,26 @@ const ANSWER_LIMIT_MS = 30_000;
 
 const NO_ANSWER = 0;
 const OK = HttpStatusCode.Ok;
+const NOT_VALID: number = HttpStatusCode.BadRequest;
 const NOT_SIGNED_IN: number = HttpStatusCode.Unauthorized;
 const NOT_ALLOWED: number = HttpStatusCode.Forbidden;
+const NOT_FOUND: number = HttpStatusCode.NotFound;
+const CONFLICT: number = HttpStatusCode.Conflict;
 const TOLD_TO_WAIT: number = HttpStatusCode.TooManyRequests;
+const TOO_LARGE: number = HttpStatusCode.PayloadTooLarge;
 
 /** The statuses the server refuses with while saying why in words for the reader. */
 const REFUSALS: ReadonlySet<number> = new Set([
-  HttpStatusCode.BadRequest,
+  NOT_VALID,
   NOT_ALLOWED,
   HttpStatusCode.NotFound,
   HttpStatusCode.Conflict,
+  TOLD_TO_WAIT,
+  HttpStatusCode.ServiceUnavailable,
 ]);
 const REASON_LIMIT = 500;
+/** How many characters the secret of a setup link has. */
+const SECRET_LENGTH = 43;
 const NOT_TO_BE_ASKED_AGAIN: ReadonlySet<number> = new Set([OK, TOLD_TO_WAIT]);
 
 const PROBLEMS: ReadonlyMap<number, string> = new Map([
@@ -42,7 +50,7 @@ const PROBLEMS: ReadonlyMap<number, string> = new Map([
   ],
   [OK, 'The server gave an answer this page does not understand.'],
   [
-    HttpStatusCode.BadRequest,
+    NOT_VALID,
     'The server did not accept what was typed. Change it, then try again.',
   ],
   [NOT_SIGNED_IN, 'You need to sign in to see this.'],
@@ -62,8 +70,8 @@ const REVOKED_NOT_LOADED_AGAIN =
 export const NOT_SPACES_ALONE = '.*\\S.*';
 
 const KEY_ROLES = ['administrator', 'reader'] as const;
-const ROLES = [...KEY_ROLES, 'member'] as const;
-const WAYS = ['company', 'keys'] as const;
+export const ROLES = [...KEY_ROLES, 'member'] as const;
+export const WAYS = ['company', 'keys'] as const;
 const LEVELS = ['results', 'full'] as const;
 const MARKS = ['verified', 'signed', 'not verified'] as const;
 /** The states a record can leave its run in. */
@@ -94,11 +102,39 @@ const COUNT = z.number().int().nonnegative();
 
 const REFUSAL = z.object({reason: z.string().min(1).max(REASON_LIMIT)});
 
-const SIGNED_IN = z.object({role: KEY_ROLE});
-const CALLER = z.object({role: ROLE, name: z.string().nullable()});
+const SIGNED_IN_BY_KEY = z.object({role: KEY_ROLE});
+const CALLER = z.object({
+  role: ROLE,
+  name: z.string().nullable(),
+  /** Whether an account of the server's own is signed in, and not a key or a company account. */
+  account: z.boolean(),
+});
+const SIGNED_IN_BY_PASSWORD = CALLER.pick({role: true});
 const SESSION = z.object({way: WAY, caller: CALLER.nullable()});
 const LINK_CODE = z.object({code: z.string().min(1), expiresAt: TIME});
 const NOTHING_TO_READ = z.object({}).nullable();
+
+const ACCOUNT = z.object({
+  id: ID,
+  name: z.string(),
+  email: z.string(),
+  on: z.boolean(),
+  passwordSet: z.boolean(),
+  lastSignedInAt: TIME.nullable(),
+  /** Whether it is the account the caller is signed in with. */
+  own: z.boolean(),
+});
+
+const ACCOUNT_LIST = z.object({accounts: z.array(ACCOUNT)});
+
+const SETUP_LINK = z.object({
+  secret: z.base64url().length(SECRET_LENGTH),
+  expiresAt: TIME,
+});
+
+const ACCOUNT_ADDED = SETUP_LINK.extend({id: ID});
+
+const SETUP_LINK_OPENED = ACCOUNT.pick({name: true, email: true});
 
 const CHECKOUT_LIST = z.object({
   role: ROLE,
@@ -178,11 +214,17 @@ export type State = (typeof STATES)[number];
 export type LinkCode = z.infer<typeof LINK_CODE>;
 export type CheckoutList = z.infer<typeof CHECKOUT_LIST>;
 export type Session = z.infer<typeof SESSION>;
-export type ProjectList = z.infer<typeof PROJECT_LIST>;
+type ProjectList = z.infer<typeof PROJECT_LIST>;
 export type Project = z.infer<typeof PROJECT>;
 export type RunEverywhere = z.infer<typeof RUN_EVERYWHERE>;
 type RunsEverywhere = z.infer<typeof RUNS_EVERYWHERE>;
-type SignedIn = z.infer<typeof SIGNED_IN>;
+export type Account = z.infer<typeof ACCOUNT>;
+export type AccountList = z.infer<typeof ACCOUNT_LIST>;
+export type SetupLink = z.infer<typeof SETUP_LINK>;
+type SetupLinkOpened = z.infer<typeof SETUP_LINK_OPENED>;
+type AccountAdded = z.infer<typeof ACCOUNT_ADDED>;
+type SignedInByKey = z.infer<typeof SIGNED_IN_BY_KEY>;
+type SignedInByPassword = z.infer<typeof SIGNED_IN_BY_PASSWORD>;
 type Caller = z.infer<typeof CALLER>;
 type ProjectMade = z.infer<typeof PROJECT_MADE>;
 type RunList = z.infer<typeof RUN_LIST>;
@@ -214,8 +256,19 @@ function reasonOf(error: unknown): string | undefined {
 }
 
 /** Whether the server refused because the caller holds a session and may not do this. */
-const isNotAllowed = (error: unknown): boolean =>
-  error instanceof ServerProblem && error.status === NOT_ALLOWED;
+export function isNotAllowed(error: unknown): boolean {
+  return error instanceof ServerProblem && error.status === NOT_ALLOWED;
+}
+
+/** Whether the server holds nothing of what was asked for, or says so. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ServerProblem && error.status === NOT_FOUND;
+}
+
+/** Whether the server refused a change that does not go with what it holds by now. */
+export function isConflict(error: unknown): boolean {
+  return error instanceof ServerProblem && error.status === CONFLICT;
+}
 
 /** Whether the error is the one this client throws for any request that failed. */
 export function isServerProblem(error: unknown): boolean {
@@ -225,6 +278,16 @@ export function isServerProblem(error: unknown): boolean {
 /** Whether the server refused because the caller holds no session. */
 export function isNotSignedIn(error: unknown): boolean {
   return error instanceof ServerProblem && error.status === NOT_SIGNED_IN;
+}
+
+/** Whether the server refused what was sent as not valid. */
+export function isNotValid(error: unknown): boolean {
+  return error instanceof ServerProblem && error.status === NOT_VALID;
+}
+
+/** Whether the server found the request larger than it reads, as it does one that carries a password of thousands of characters. */
+export function isTooLarge(error: unknown): boolean {
+  return error instanceof ServerProblem && error.status === TOO_LARGE;
 }
 
 /** Whether asking the same again soon is of no use: the server said to wait, or answered in another shape than agreed. */
@@ -256,6 +319,11 @@ export class ClubhouseApi {
   readonly signedIn = this.sessionHeld.asReadonly();
   /** Who the server last said is signed in; nobody until `session` has asked it. */
   readonly caller: Signal<Caller | null> = this.callerTold.asReadonly();
+
+  /** Somebody is known where a session is held or the server names who is signed in, whatever became of the page's own request. */
+  readonly somebodyKnown = computed(
+    () => this.signedIn() || this.caller() !== null
+  );
   /** How the server last said people sign in here; unknown until `session` has asked it. */
   readonly way: Signal<Way | null> = this.wayTold.asReadonly();
 
@@ -271,13 +339,16 @@ export class ClubhouseApi {
     return this.sessionAsked;
   }
 
-  async signIn(key: string): Promise<SignedIn> {
-    const session = await this.parsed(
-      this.post('/api/session', {key}),
-      SIGNED_IN
-    );
-    this.sessionHeld.set(true);
-    return session;
+  async signIn(key: string): Promise<SignedInByKey> {
+    return this.openSession({key}, SIGNED_IN_BY_KEY);
+  }
+
+  /** Signs in with an account of the server's own; the server answers every wrong attempt alike, with a 401. */
+  async signInWithPassword(
+    email: string,
+    password: string
+  ): Promise<SignedInByPassword> {
+    return this.openSession({email, password}, SIGNED_IN_BY_PASSWORD);
   }
 
   /** Ends the session; one the server no longer holds is ended already. */
@@ -348,6 +419,53 @@ export class ClubhouseApi {
     await this.change(`${peopleAddress(project)}/removal`, {email});
   }
 
+  /** Every account the server holds, by name and then by email address. */
+  async accounts(): Promise<AccountList> {
+    return this.ask(this.get('/api/accounts'), ACCOUNT_LIST);
+  }
+
+  /** Adds an account, and gives its first setup link, whose secret the server tells only this once. */
+  async addAccount(name: string, email: string): Promise<AccountAdded> {
+    return this.ask(this.post('/api/accounts', {name, email}), ACCOUNT_ADDED);
+  }
+
+  /** Makes a setup link in place of any before it; the server tells its secret only this once. */
+  async makeSetupLink(account: string): Promise<SetupLink> {
+    return this.ask(
+      this.post(`${accountAddress(account)}/setup-link`, {}),
+      SETUP_LINK
+    );
+  }
+
+  async switchOff(account: string): Promise<void> {
+    await this.change(`${accountAddress(account)}/off`, {});
+  }
+
+  async switchOn(account: string): Promise<void> {
+    await this.change(`${accountAddress(account)}/on`, {});
+  }
+
+  /** Whose account a setup link is for, which whoever holds its secret may ask without a session. */
+  async openSetupLink(secret: string): Promise<SetupLinkOpened> {
+    return this.parsed(
+      this.post('/api/setup-links/opening', {secret}),
+      SETUP_LINK_OPENED
+    );
+  }
+
+  /** Sets a password by a setup link, which needs no session and opens none. */
+  async setPassword(secret: string, password: string): Promise<void> {
+    await this.parsed(
+      this.post('/api/setup-links/password', {secret, password}),
+      NOTHING_TO_READ
+    );
+  }
+
+  /** Changes the password of who is signed in, whose session goes on; a wrong present one is refused with a 403. */
+  async changePassword(present: string, password: string): Promise<void> {
+    await this.change('/api/session/password', {present, password});
+  }
+
   /**
    * Revokes a checkout, then gives its runs as the server lists them now.
    * Where only that reload fails, the problem says the revocation was made.
@@ -373,6 +491,13 @@ export class ClubhouseApi {
       RUN_LIST,
       REVOKED_NOT_LOADED_AGAIN
     );
+  }
+
+  /** Opens a session. A refusal is for the page that asked, so it leads to no sign-in page. */
+  private async openSession<T>(body: object, shape: z.ZodType<T>): Promise<T> {
+    const signedIn = await this.parsed(this.post('/api/session', body), shape);
+    this.sessionHeld.set(true);
+    return signedIn;
   }
 
   private async askSession(): Promise<Session> {
@@ -449,6 +574,9 @@ const runsAddress = (checkout: string): string =>
 
 const runAddress = (checkout: string, run: string): string =>
   `${runsAddress(checkout)}/${encodeURIComponent(run)}`;
+
+const accountAddress = (account: string): string =>
+  `/api/accounts/${encodeURIComponent(account)}`;
 
 const projectAddress = (project: string): string =>
   `/api/projects/${encodeURIComponent(project)}`;

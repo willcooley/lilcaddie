@@ -8,6 +8,7 @@ import io.github.willcooley.clubhouse.checkout.CheckoutStore
 import io.github.willcooley.clubhouse.checkout.NO_SUCH_CHECKOUT
 import io.github.willcooley.clubhouse.checkout.NO_SUCH_PAGE
 import io.github.willcooley.clubhouse.http.ForwardedAddress
+import io.github.willcooley.clubhouse.http.NO_CLIENT_ADDRESS
 import io.github.willcooley.clubhouse.http.PAGE_SIZE
 import io.github.willcooley.clubhouse.http.Refusal
 import io.github.willcooley.clubhouse.http.isName
@@ -55,9 +56,6 @@ private val TOO_MANY_AT_ONCE =
 private const val PIECE_LET_GO = 64 * 1024
 
 private val NO_SUCH_RUN = Refusal(HttpStatus.NOT_FOUND, "No run is held under this id.")
-
-private val NO_CLIENT_ADDRESS =
-    Refusal(HttpStatus.BAD_REQUEST, "The proxy this came through named no IP address as the one it came from.")
 
 /** Two refusals for good, told apart by their codes: lilcaddie does not send such a record again, as it does after 503. */
 private const val TOO_LARGE_FOR_MEMORY = "too-large-for-memory"

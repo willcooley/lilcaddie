@@ -36,13 +36,13 @@ const NOT_FOUND = {status: 404, statusText: 'Not Found'};
 const SERVER_FAILED = {status: 500, statusText: 'Internal Server Error'};
 const OTHER_PROBLEM =
   'The server could not do this. Try again, and tell whoever runs it if it keeps happening.';
-const KEYS_SHOW_EVERYTHING =
-  'This server takes keys, so everybody who signs in sees every checkout.';
+const WHO_SEES_WHAT_BY_KEYS =
+  'Administrators, and whoever signs in with a key, see every checkout. Anyone else with an account sees only those of the projects that name them.';
 
 /** What the server answers `GET /api/session` with once an administrator signed in with a company account. */
 const ADMINISTRATOR = {
   way: 'company',
-  caller: {role: 'administrator', name: 'Grace Hopper'},
+  caller: {role: 'administrator', name: 'Grace Hopper', account: false},
 };
 
 let harness: RouterTestingHarness;
@@ -372,7 +372,10 @@ const WITH_THE_PERSON_FORM = [
 ];
 
 /** What the server answers `GET /api/session` with once a member signed in with a company account. */
-const MEMBER = {way: 'company', caller: {role: 'member', name: 'Ada Lovelace'}};
+const MEMBER = {
+  way: 'company',
+  caller: {role: 'member', name: 'Ada Lovelace', account: false},
+};
 
 /** A run of one of the project's repositories, as the project gives it among its latest runs. */
 const runOf = (id: string, checkout: string, state: string): object => ({
@@ -799,7 +802,10 @@ describe('the page of one project', () => {
   it('says in the server’s words why the reader key is refused a project’s people, and keeps them signed in', async () => {
     // Arrange
     const reason = 'The reader’s key may not see a project.';
-    session = {way: 'keys', caller: {role: 'reader', name: null}};
+    session = {
+      way: 'keys',
+      caller: {role: 'reader', name: null, account: false},
+    };
 
     // Act
     await open({reason}, NOT_ALLOWED);
@@ -1214,6 +1220,55 @@ describe('the page of one project', () => {
     expect(alerts()).toEqual([]);
   });
 
+  it('takes the email address of a person in a text field that asks for the keyboard for addresses, so that no browser refuses or rewrites accented letters', async () => {
+    // Arrange
+    await open(project);
+
+    // Act
+    formOpened('People');
+
+    // Assert
+    expect(field('Email address').type).toBe('text');
+    expect(field('Email address').getAttribute('inputmode')).toBe('email');
+  });
+
+  it.each([
+    ['repository', 'Repositories', 'Repository'],
+    ['person', 'People', 'Email address'],
+  ] as const)(
+    'asks the browser neither to begin with a capital letter nor to check the spelling in the field for a %s',
+    async (_kind, section, name) => {
+      // Arrange
+      await open(project);
+
+      // Act
+      formOpened(section);
+
+      // Assert
+      expect(field(name).getAttribute('autocapitalize')).toBe('none');
+      expect(field(name).getAttribute('spellcheck')).toBe('false');
+    }
+  );
+
+  it('adds a person whose email address has accented letters, sending it as it was typed', async () => {
+    // Arrange
+    await open(project);
+    formOpened('People');
+    type('Email address', 'zoë@exämple.com');
+
+    // Act
+    button('Add the person').click();
+
+    // Assert
+    const added = server.expectOne({method: 'POST', url: PEOPLE});
+    expect(added.request.body).toEqual({email: 'zoë@exämple.com'});
+    added.flush(null, NO_CONTENT);
+    const again = await askedForTheProjectAgain();
+    again.flush(project);
+    await drained();
+    expect(alerts()).toEqual([]);
+  });
+
   it('shows no refusal of what was typed before while what is now typed is being added', async () => {
     // Arrange
     await open(project);
@@ -1612,9 +1667,12 @@ describe('the page of one project', () => {
     expect(mainHeading()).toBe('Project');
   });
 
-  it('says that projects limit nothing yet on a server that takes keys', async () => {
+  it('says on a server that takes keys that administrators and a key see every checkout, and any other account those of the projects that name its person', async () => {
     // Arrange
-    session = {way: 'keys', caller: {role: 'administrator', name: null}};
+    session = {
+      way: 'keys',
+      caller: {role: 'administrator', name: null, account: false},
+    };
     await TestBed.inject(ClubhouseApi).session();
 
     // Act
@@ -1622,24 +1680,25 @@ describe('the page of one project', () => {
 
     // Assert
     expect(
-      paragraphs().filter(line => line === KEYS_SHOW_EVERYTHING)
+      paragraphs().filter(line => line === WHO_SEES_WHAT_BY_KEYS)
     ).toHaveLength(1);
   });
 
-  it('says on a server that takes keys, of a project with no repository and nobody named, nothing of who sees its checkouts', async () => {
+  it('says on a server that takes keys, of a project with no repository and nobody named, not that only administrators see its checkouts, since a key shows them all', async () => {
     // Arrange
-    session = {way: 'keys', caller: {role: 'administrator', name: null}};
+    session = {
+      way: 'keys',
+      caller: {role: 'administrator', name: null, account: false},
+    };
     await TestBed.inject(ClubhouseApi).session();
 
     // Act
     await open({...project, repositories: [], people: []});
 
     // Assert
-    expect(page().textContent).not.toContain('shows its people no checkout');
-    expect(page().textContent).not.toContain('The people named here see');
     expect(page().textContent).not.toContain('only administrators see');
     expect(
-      paragraphs().filter(line => line === KEYS_SHOW_EVERYTHING)
+      paragraphs().filter(line => line === WHO_SEES_WHAT_BY_KEYS)
     ).toHaveLength(1);
   });
 
@@ -1677,7 +1736,7 @@ describe('the page of one project', () => {
     expect(page().textContent).not.toContain('shows its people no checkout');
     expect(page().textContent).not.toContain('The people named here see');
     expect(page().textContent).not.toContain('only administrators see');
-    expect(paragraphs()).not.toContain(KEYS_SHOW_EVERYTHING);
+    expect(paragraphs()).not.toContain(WHO_SEES_WHAT_BY_KEYS);
   });
 
   it('moves the focus to the page’s heading where a repository was removed and only loading the project again failed', async () => {
@@ -1929,13 +1988,16 @@ describe('the page of one project', () => {
     await open(project);
 
     // Assert
-    expect(paragraphs()).not.toContain(KEYS_SHOW_EVERYTHING);
+    expect(paragraphs()).not.toContain(WHO_SEES_WHAT_BY_KEYS);
     expect(page().textContent).not.toMatch(/\bkeys?\b/i);
   });
 
-  it('says above the lists only that everybody who signs in sees every checkout, on a server that takes keys', async () => {
+  it('says above the lists only what keys and accounts show, on a server that takes keys', async () => {
     // Arrange
-    session = {way: 'keys', caller: {role: 'administrator', name: null}};
+    session = {
+      way: 'keys',
+      caller: {role: 'administrator', name: null, account: false},
+    };
     const withRuns = {...project, latestRuns: [runOf('r_1', 'c1', 'failed')]};
 
     // Act
@@ -1943,13 +2005,16 @@ describe('the page of one project', () => {
 
     // Assert
     expect(paragraphs()).toEqual([
-      'This server takes keys, so everybody who signs in sees every checkout.',
+      'Administrators, and whoever signs in with a key, see every checkout. Anyone else with an account sees only those of the projects that name them.',
     ]);
   });
 
-  it('says in its help, on a server that takes keys, that projects limit what people see once company sign-in is set', async () => {
+  it('says in its help, on a server that takes keys, what the people of a project see, and nothing of company sign-in', async () => {
     // Arrange
-    session = {way: 'keys', caller: {role: 'administrator', name: null}};
+    session = {
+      way: 'keys',
+      caller: {role: 'administrator', name: null, account: false},
+    };
     await open(project);
 
     // Act
@@ -1965,8 +2030,9 @@ describe('the page of one project', () => {
         : explanation.textContent.replace(/\s+/g, ' ').trim();
     expect(button('Help').getAttribute('aria-expanded')).toBe('true');
     expect(says).toContain(
-      'Projects limit what people see once company sign-in is set.'
+      'The people named here see the checkouts of this project’s repositories.'
     );
+    expect(says).not.toContain('company sign-in');
   });
 
   it('moves the focus to the page’s heading where the project loads after "Try again"', async () => {

@@ -165,7 +165,8 @@ abstract class ServerTest {
         fun json(text: String): JsonNode = mapper.readTree(text)
 
         private val postgres: PostgreSQLContainer by lazy {
-            PostgreSQLContainer("postgres:18.7").also {
+            // Each configuration of the server a test class asks for stays open, with a pool of connections of its own.
+            PostgreSQLContainer("postgres:18.7").withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300").also {
                 it.start()
                 migrate(it)
             }

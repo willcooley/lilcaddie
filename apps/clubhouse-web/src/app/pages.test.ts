@@ -16,6 +16,7 @@ import {RouterTestingHarness} from '@angular/router/testing';
 import axe from 'axe-core';
 import {of} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {fieldLabelled, typeInto} from '../testing/page_parts.js';
 import {DATE_FORMAT} from './app.js';
 import {ClubhouseApi} from './clubhouse_api.js';
 import {routes} from './routes.js';
@@ -32,14 +33,20 @@ const BY_KEYS = {way: 'keys', caller: null};
 /** What a server that takes keys answers `GET /api/session` with once the administrator's key signed in. */
 const ADMINISTRATOR = {
   way: 'keys',
-  caller: {role: 'administrator', name: null},
+  caller: {role: 'administrator', name: null, account: false},
 };
 
 /** What the server answers `GET /api/session` with once a member signed in with a company account. */
-const MEMBER = {way: 'company', caller: {role: 'member', name: 'Ada Lovelace'}};
+const MEMBER = {
+  way: 'company',
+  caller: {role: 'member', name: 'Ada Lovelace', account: false},
+};
 
 /** What a server that takes keys answers `GET /api/session` with once the reader's key signed in. */
-const READER = {way: 'keys', caller: {role: 'reader', name: null}};
+const READER = {
+  way: 'keys',
+  caller: {role: 'reader', name: null, account: false},
+};
 
 let harness: RouterTestingHarness;
 let server: HttpTestingController;
@@ -381,8 +388,8 @@ describe('the page of checkouts', () => {
     await settled();
 
     // Assert
-    expect(page().querySelector('input')?.type).toBe('password');
-    expect(buttons()).toEqual(['Sign in']);
+    expect(fieldLabelled(page(), 'Key').type).toBe('password');
+    expect(buttons()).toEqual(['Sign in', 'Sign in with a key']);
   });
 
   it('shows until when a link code works in the page’s own date format, as every other time', async () => {
@@ -1202,7 +1209,7 @@ describe('the runs page', () => {
 
     // Assert
     expect(page().querySelector('h1')?.textContent.trim()).toBe('Sign in');
-    expect(page().querySelector('input')?.type).toBe('password');
+    expect(fieldLabelled(page(), 'Key').type).toBe('password');
   });
 });
 
@@ -1642,8 +1649,8 @@ describe('the page of one checkout', () => {
     );
     reload.flush(null, {status: 401, statusText: 'Unauthorized'});
     await settled();
-    expect(page().querySelector('input')?.type).toBe('password');
-    expect(buttons()).toEqual(['Sign in']);
+    expect(fieldLabelled(page(), 'Key').type).toBe('password');
+    expect(buttons()).toEqual(['Sign in', 'Sign in with a key']);
   });
 
   it('says the checkout was revoked where loading it again gives an answer the page does not understand', async () => {
@@ -2429,14 +2436,11 @@ describe('the sign-in page', () => {
       .expectOne('/api/checkouts/c1/runs')
       .flush(null, {status: 401, statusText: 'Unauthorized'});
     await settled();
-    const field = page().querySelector('input');
-    if (field === null) throw new Error('No field asks for a key.');
-    field.value = 'a-key-made-for-a-test';
-    field.dispatchEvent(new Event('input'));
+    typeInto(page(), 'Key', 'a-key-made-for-a-test');
     harness.detectChanges();
 
     // Act
-    button('Sign in').click();
+    button('Sign in with a key').click();
 
     // Assert
     server.expectOne('/api/session').flush({role: 'reader'});
@@ -2707,6 +2711,9 @@ describe('every page', () => {
     ];
     expect(report.violations.map(violation => violation.id)).toEqual([]);
     expect(controls.map(control => control.tagName)).toEqual([
+      'INPUT',
+      'INPUT',
+      'BUTTON',
       'INPUT',
       'BUTTON',
     ]);

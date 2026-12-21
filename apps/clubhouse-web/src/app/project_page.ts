@@ -25,17 +25,23 @@ import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {firstValueFrom} from 'rxjs';
 import {areaPageOf, PROJECT_PARAMETER, PROJECTS} from './addresses.js';
-import {ClubhouseApi, problemText, type Project} from './clubhouse_api.js';
+import {
+  ClubhouseApi,
+  problemText,
+  type Project,
+  type Way,
+} from './clubhouse_api.js';
+import {isEmailAddress, NOT_AN_ADDRESS} from './email_address.js';
 import {focusOn, tryAgainFocusing} from './heading_focus.js';
 import {Icon} from './icon.js';
 import {LatestRuns} from './latest_runs.js';
 import {MenuShownIn} from './menu_shown_in.js';
 import {PageHelp} from './page_help.js';
 import {
-  keysShowEverything,
-  limitsOnceCompanySignIn,
   mayChangeProjects,
+  onlyAdministratorsSeeTheRest,
   projectsLimit,
+  whoSeesWhatByKeys,
 } from './project_rules.js';
 import {askBeforeRemoving, type RemoveDialog} from './remove_dialog.js';
 import {howToLink} from './role_words.js';
@@ -43,29 +49,24 @@ import {howToLink} from './role_words.js';
 const LONGEST_REPOSITORY_NAME = 200;
 const NOT_A_REPOSITORY_NAME = `A repository's name has 1 to ${LONGEST_REPOSITORY_NAME} characters.`;
 
-const LONGEST_ADDRESS = 254;
-const NOT_AN_ADDRESS = `An email address is text, one @, text, with no space, and at most ${LONGEST_ADDRESS} characters.`;
-/** One @ with text on both sides of it, and nowhere a space or a character a reader would not see: the server's own rule. */
-const ADDRESS = /^[^@\p{Z}\p{C}]+@[^@\p{Z}\p{C}]+$/u;
-
 /** What an empty list says to somebody who may not add to it. */
 const AN_ADMINISTRATOR_ADDS = 'An administrator can add the first one.';
 
 /**
  * The words for one of the two lists a project holds, and the calls that change it.
- * `about` and `none` say who sees what only where they are told that projects limit it; an empty list shows both,
+ * `about` and `none` say who sees what only as far as it holds for the way people sign in; an empty list shows both,
  * and `first`, what an administrator does first.
  * `fits` says whether the server would take an item, as typed without the spaces around it, and `doesNotFit` what to say where not.
  */
 interface Kind {
   readonly heading: string;
-  readonly about: (limits: boolean) => string;
-  readonly none: (limits: boolean) => string;
+  readonly about: (way: Way | null) => string;
+  readonly none: (way: Way | null) => string;
   readonly first: string;
   readonly label: string;
   readonly hint: string;
   readonly fieldName: string;
-  readonly fieldType: 'text' | 'email';
+  readonly keyboard: 'text' | 'email';
   readonly add: string;
   readonly fits: (item: string) => boolean;
   readonly doesNotFit: string;
@@ -87,13 +88,13 @@ const KINDS: readonly Kind[] = [
     heading: 'Repositories',
     about: () =>
       'Every checkout of a repository listed here belongs to this project. A repository is in one project at most.',
-    none: limits =>
-      `No repository is listed yet${limits ? ', so this project shows its people no checkout' : ''}.`,
+    none: way =>
+      `No repository is listed yet${projectsLimit(way) ? ', so this project shows its people no checkout' : ''}.`,
     first: 'Add the first one below.',
     label: 'Repository',
     hint: 'The name its checkouts are listed under',
     fieldName: 'repository',
-    fieldType: 'text',
+    keyboard: 'text',
     add: 'Add the repository',
     fits: item => item.length > 0 && item.length <= LONGEST_REPOSITORY_NAME,
     doesNotFit: NOT_A_REPOSITORY_NAME,
@@ -103,21 +104,17 @@ const KINDS: readonly Kind[] = [
   },
   {
     heading: 'People',
-    about: limits =>
-      `${limits ? 'The people named here see the checkouts of this project’s repositories. ' : ''}A person can be added before they first sign in.`,
-    none: limits =>
-      `Nobody is named yet${limits ? ', so only administrators see this project’s checkouts' : ''}.`,
+    about: way =>
+      `${projectsLimit(way) ? 'The people named here see the checkouts of this project’s repositories. ' : ''}A person can be added before they first sign in.`,
+    none: way =>
+      `Nobody is named yet${onlyAdministratorsSeeTheRest(way) ? ', so only administrators see this project’s checkouts' : ''}.`,
     first: 'Add the first person below.',
     label: 'Email address',
-    hint: 'The address of their company account',
+    hint: 'The address they sign in with',
     fieldName: 'email',
-    fieldType: 'email',
+    keyboard: 'email',
     add: 'Add the person',
-    // The server keeps an address in lower case, and measures and matches it so.
-    fits: item => {
-      const kept = item.toLowerCase();
-      return kept.length <= LONGEST_ADDRESS && ADDRESS.test(kept);
-    },
+    fits: isEmailAddress,
     doesNotFit: NOT_AN_ADDRESS,
     listed: project => project.people,
     adding: (api, project, item) => api.addPerson(project, item),
@@ -177,10 +174,7 @@ interface Part extends Kind {
     <h1 #pageHeading>{{ heading() }}</h1>
     <clubhouse-page-help>
       @for (part of parts; track part.heading) {
-        <p>{{ part.about(limits()) }}</p>
-      }
-      @if (limitsNote(); as note) {
-        <p>{{ note }}</p>
+        <p>{{ part.about(way()) }}</p>
       }
     </clubhouse-page-help>
     @if (keysNote(); as note) {
@@ -228,9 +222,12 @@ interface Part extends Kind {
                   <input
                     #field
                     matInput
+                    autocapitalize="none"
+                    spellcheck="false"
                     autocomplete="off"
                     required
-                    [type]="part.fieldType"
+                    type="text"
+                    [attr.inputmode]="part.keyboard"
                     [name]="part.fieldName"
                     [value]="part.typed()"
                     (input)="part.typed.set(field.value)"
@@ -283,9 +280,9 @@ interface Part extends Kind {
               }
             </ul>
           } @else {
-            <p>{{ part.about(limits()) }}</p>
+            <p>{{ part.about(way()) }}</p>
             <p>
-              {{ part.none(limits()) }}
+              {{ part.none(way()) }}
               {{ administrator() ? part.first : anAdministratorAdds }}
             </p>
           }
@@ -349,13 +346,8 @@ export class ProjectPage {
   protected readonly heading = computed(() =>
     this.held.hasValue() ? `Project ${this.held.value().name}` : 'Project'
   );
-  protected readonly keysNote = computed(() =>
-    keysShowEverything(this.api.way())
-  );
-  protected readonly limitsNote = computed(() =>
-    limitsOnceCompanySignIn(this.api.way())
-  );
-  protected readonly limits = computed(() => projectsLimit(this.api.way()));
+  protected readonly way = this.api.way;
+  protected readonly keysNote = computed(() => whoSeesWhatByKeys(this.way()));
 
   protected readonly parts: readonly Part[] = KINDS.map(kind => ({
     ...kind,

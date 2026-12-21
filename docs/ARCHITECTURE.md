@@ -311,19 +311,21 @@ sides share no code. They share examples that lilcaddie generates, in
   is a stored record that no longer agrees with itself. None of them shows
   that a checkout left nothing out.
 
-**Who may look, on the server.** A session of the server's page is opened in
-one of two ways, and whoever installs the server chooses which: with one of two
-shared keys, an administrator's and a reader's, or, where the settings of an
-identity provider are given, with a company account. The keys are refused once
-company sign-in is set. Either way a sign-in lasts 8 hours.
+**Who may look, on the server.** Whoever installs the server chooses how a
+session of its page is opened. Where the settings of an identity provider are
+given, it is with a company account and nothing else. Where they are not, it is
+with an account of the server's own, by email address and password, or with one
+of two shared keys, an administrator's and a reader's. Whichever way it was
+made, a sign-in lasts at most 8 hours.
 
 - _Who a caller is._ The session's principal is one type, `Caller`
   (`access/Caller.kt`), whichever way the session was opened. It carries a
   role, which is administrator, member or reader, and for a person who they
-  are; a key's session is a `Caller` with a role and no person. A person is an
-  administrator where their email address is in the server's list of
-  administrators, and a member otherwise; the role is decided once, at signing
-  in.
+  are, with the account they signed in with where the server keeps it; a key's
+  session is a `Caller` with a role and no person. A person is an administrator
+  where their email address is in the server's list of administrators
+  (`access/Administrators.kt`), whichever kind of account they sign in with, and
+  a member otherwise; the role is decided once, at signing in.
 - _Company sign-in._ The trip to the organisation's identity provider is
   Spring Security's OAuth 2 client, as an OpenID Connect login. That client is
   the one place that checks what comes back: the state, and the identity
@@ -334,35 +336,62 @@ company sign-in is set. Either way a sign-in lasts 8 hours.
   session's cookie stays `SameSite=Strict`. The provider's configuration is
   read when the server starts, and the server refuses to start where it cannot
   be read.
+- _The server's own accounts._ An administrator adds a person, and sends them by
+  hand the setup link the server gives, by which they set their password. The
+  server keeps a salted hash of the password and a hash of the link's secret,
+  and neither text. An account counts how often its sign-ins were ended, and a
+  session holds the count it was opened at. `AccountStanding` compares the two on
+  every request and lets one with an earlier count go on as nobody's, so switching
+  an account off, or setting its password by a link, has its sessions refused
+  from the next request on; changing the password spares only the session it was
+  changed in.
+- _Wrong attempts._ Every attempt at a password, a key or a setup link passes
+  through `SignInAttempts`, which counts it before anything is compared: by the
+  network address it comes from, all of one IPv6 network of 64 bits together,
+  and one at a password by the email address too. Only a wrong one stays counted.
+  Once a limit is reached, further ones are refused for 15 minutes with 429,
+  right or wrong. The counts are kept in the server's memory, for a bounded
+  number of addresses.
 - _Projects._ An administrator groups repositories into projects and names
   each project's people by email address (`project/`). A repository is in one
-  project at most. People are kept in a table of their own, written at
-  sign-in, so a person can be named before they first sign in.
+  project at most. The people who came with a company account and the server's
+  own accounts are kept in tables of their own, so a person can be named before
+  they first sign in or have an account.
 - _What a caller sees._ `AccessRules` is the one place that judges whether a
   role may call an address: nobody signed in is answered 401, and a caller who
-  is signed in and may not is answered 403. For a list or a lookup the route
+  is signed in and may not is answered 403. The accounts are an administrator's
+  alone, and where company sign-in is set the server answers that it has none.
+  For a list or a lookup the route
   passes a member's email address to `CheckoutStore`, and the query itself
   joins the project's repositories and people, so a checkout of no project of
   theirs is not found and is answered as an id that does not exist. No route
   filters rows it has already read. For an administrator or a key nothing is
   left out. The join is read on every request, so removing a person or a
   repository takes effect on the next one.
-- _The record of use._ A sign-in, a refused sign-in, a change to a project and
-  a request refused with 403 each add a row saying when, who and what
-  (`access/UseRecord.kt`). A sign-in's row and a project's change are written
-  in the same transaction as what they record. A refused sign-in's row holds a
-  fixed phrase and nothing of the provider's answer. Nothing trims it yet.
+- _The record of use._ A person's sign-in, a refused sign-in, a change to a
+  project or an account, and a request refused with 403 for the role of whoever
+  is signed in each add a row saying when, who and what (`access/UseRecord.kt`).
+  A sign-in with a key adds none, and neither does another kind of 403: one to a
+  checkout, or to a key that asks to change a password. A sign-in's row, and that
+  of a change to a project or an account, are written in the same transaction as
+  what they record. A sign-in counts as refused where the identity provider's
+  answer did not complete it, where a password, a key or a setup link was wrong,
+  and where further attempts begin to be held off. Its row holds a fixed phrase,
+  and nothing of the provider's answer or of what was offered. Nothing trims the
+  record yet.
 - _What may import what._ The server's folders point one way. `access` imports
   nothing of `project`, `record` or `checkout`; `project` imports nothing of
   `record`, `checkout` or `install`. The record of use sits in `access`
   because both `access` and `project` write to it.
 
 The design and its reasons are in
-[`docs/features/clubhouse-company-sign-in/architecture.md`](features/clubhouse-company-sign-in/architecture.md);
-the settings, and what is kept about a person, are in
-`apps/clubhouse-api/README.md`. Company sign-in is tested against a stand-in
-for an identity provider served in the test; no real identity provider has
-been tried.
+[`docs/features/clubhouse-company-sign-in/architecture.md`](features/clubhouse-company-sign-in/architecture.md)
+and, for the server's own accounts, in
+[`docs/features/clubhouse-accounts/architecture.md`](features/clubhouse-accounts/architecture.md);
+the settings, the limits and what is kept about a person are in
+[`apps/clubhouse-api/README.md`](../apps/clubhouse-api/README.md#signing-in).
+Company sign-in is tested against a stand-in for an identity provider served in
+the test; no real identity provider has been tried.
 
 A run a sandbox kept on a record of its own, taken in with `--own-record`, is
 queued like any other, where the checkout is linked; its bundle is kept in
@@ -2073,8 +2102,8 @@ the measured problem.
 | `sync` (in `@lilcaddie/harness`)                  | skills and commands written out per harness, with a lockfile                                                                                                                                                                                                                                                                                                                    | BUILT                                                                                                                                                                                                                 |
 | `@lilcaddie/mcp` (`apps/mcp`)                     | MCP server over stdio                                                                                                                                                                                                                                                                                                                                                           | BUILT                                                                                                                                                                                                                 |
 | `lilcaddie` (`apps/cli`)                          | commands, including human-only approval                                                                                                                                                                                                                                                                                                                                         | BUILT                                                                                                                                                                                                                 |
-| `@lilcaddie/clubhouse-api` (`apps/clubhouse-api`) | the Clubhouse server, in Kotlin and Spring Boot with PostgreSQL: links checkouts, checks and keeps their records, and shows them to people signed in with a key or a company account, a member only those of their own projects. Building it needs JDK 25; its tests need Docker                                                                                                | BUILT; its tests have run against PostgreSQL in Docker, and it was started from the supplied containers on one Windows machine; company sign-in tested against a stand-in for an identity provider only; not released |
-| `@lilcaddie/clubhouse-web` (`apps/clubhouse-web`) | the server's web page, in Angular: the checkouts and their runs, and for an administrator the projects                                                                                                                                                                                                                                                                          | BUILT; not released                                                                                                                                                                                                   |
+| `@lilcaddie/clubhouse-api` (`apps/clubhouse-api`) | the Clubhouse server, in Kotlin and Spring Boot with PostgreSQL: links checkouts, checks and keeps their records, and shows them to people signed in with a key, an account of the server's own or a company account, a member only those of their own projects. Building it needs JDK 25; its tests need Docker                                                                | BUILT; its tests have run against PostgreSQL in Docker, and it was started from the supplied containers on one Windows machine; company sign-in tested against a stand-in for an identity provider only; not released |
+| `@lilcaddie/clubhouse-web` (`apps/clubhouse-web`) | the server's web page, in Angular: the checkouts and their runs, the projects, and for an administrator the accounts                                                                                                                                                                                                                                                            | BUILT; not released                                                                                                                                                                                                   |
 | `@lilcaddie/viewer`                               | `lilcaddie view`: a local web page of runs, decisions, prompts, activity and token use; started by a person at a terminal, its buttons approve, reject, end a run, agree to definitions, stop sandbox containers and clear what the sandbox left in Docker                                                                                                                      | BUILT                                                                                                                                                                                                                 |
 | `@lilcaddie/testing`                              | mechanical helpers shared by the test suites, and the record examples the Clubhouse server is also held to (private)                                                                                                                                                                                                                                                            | BUILT                                                                                                                                                                                                                 |
 | hub (in `@lilcaddie/core`)                        | `lilcaddie hub`: records agents' messages in the ledger and hands each at once to its subscribers, over a named pipe or Unix socket. A harness session is handed its messages by its hooks, which read the ledger, not the hub; that has not been run in a harness                                                                                                              | BUILT                                                                                                                                                                                                                 |

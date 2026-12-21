@@ -11,7 +11,8 @@ clubhouse:
     issuer: ${CLUBHOUSE_SIGN_IN_ISSUER:}
     client-id: ${CLUBHOUSE_SIGN_IN_CLIENT_ID:}
     client-secret: ${CLUBHOUSE_SIGN_IN_CLIENT_SECRET:}
-  # The email addresses, separated by commas, of who is an administrator under company sign-in; nobody where not given.
+  # The email addresses, separated by commas, of the people who are administrators, whether they sign in
+  # with an account of this server's or a company account; nobody where not given.
   administrators: ${CLUBHOUSE_ADMINISTRATORS:}
   # The proxies whose forwarded client address is believed; none where not given.
   trusted-proxies: ${CLUBHOUSE_TRUSTED_PROXIES:}

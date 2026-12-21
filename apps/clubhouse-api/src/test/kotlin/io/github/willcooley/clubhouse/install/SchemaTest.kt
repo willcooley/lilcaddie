@@ -4,10 +4,14 @@ import io.github.willcooley.clubhouse.ClubhouseApplication
 import io.github.willcooley.clubhouse.testing.ADMINISTRATOR
 import io.github.willcooley.clubhouse.testing.READER
 import io.github.willcooley.clubhouse.testing.messagesOf
+import io.github.willcooley.clubhouse.testing.projectIn
+import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -62,5 +66,28 @@ class SchemaTest {
 
         // Assert
         assertEquals(true, "records" in tables())
+    }
+
+    @Test
+    fun `adds the accounts to a storage in use, keeping what it holds and taking the new kinds of use`() {
+        // Arrange
+        val storage = Flyway.configure().dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
+        storage.target("4").load().migrate()
+        val database = JdbcClient.create(DriverManagerDataSource(postgres.jdbcUrl, postgres.username, postgres.password))
+        projectIn(database, "p_shop", "Shop", repositories = listOf("shop"), people = listOf("ada@example.com"))
+        val add = "insert into use_record (happened_at, who, kind, what) values (now(), 'ada@example.com', :kind, '')"
+        database.sql(add).param("kind", "signed-in").update()
+        val held = listOf("projects", "project_repositories", "project_people", "use_record")
+        val rows = { held.map { table -> database.sql("select row_to_json($table)::text from $table").query(String::class.java).list() } }
+        val before = rows()
+
+        // Act
+        storage.target("latest").load().migrate()
+
+        // Assert
+        assertEquals(true, "accounts" in tables())
+        assertEquals(before, rows())
+        val kinds = listOf("account-added", "account-switched-on", "account-switched-off", "setup-link-made", "password-set", "password-changed")
+        assertEquals(List(6) { 1 }, kinds.map { database.sql(add).param("kind", it).update() })
     }
 }

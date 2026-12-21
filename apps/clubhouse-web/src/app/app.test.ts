@@ -23,6 +23,7 @@ import {provideRouter, Router} from '@angular/router';
 import axe from 'axe-core';
 import {of, throwError} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {buttonSaying, textsOf, typeInto} from '../testing/page_parts.js';
 import {systemPrefers} from '../testing/system_preference.js';
 import {App, appProviders, DATE_FORMAT} from './app.js';
 import {routes} from './routes.js';
@@ -150,6 +151,21 @@ const runsEverywhere = {
   next: null,
 };
 
+/** The accounts, as `GET /api/accounts` gives them. */
+const accounts = {
+  accounts: [
+    {
+      id: 'a_1',
+      name: 'Ada Example',
+      email: 'ada@example.com',
+      on: true,
+      passwordSet: true,
+      lastSignedInAt: RECEIVED,
+      own: false,
+    },
+  ],
+};
+
 const runs = {
   role: 'administrator',
   checkout: {id: 'c1', repository: 'shop', revoked: false},
@@ -186,16 +202,40 @@ const TOO_MANY_REQUESTS = {status: 429, statusText: 'Too Many Requests'};
 /** What the server answers `GET /api/session` with once an administrator signed in with a company account. */
 const ADMINISTRATOR = {
   way: 'company',
-  caller: {role: 'administrator', name: 'Grace Hopper'},
+  caller: {role: 'administrator', name: 'Grace Hopper', account: false},
 };
 
 /** What the server answers `GET /api/session` with once a member signed in with a company account. */
-const MEMBER = {way: 'company', caller: {role: 'member', name: 'Ada Lovelace'}};
+const MEMBER = {
+  way: 'company',
+  caller: {role: 'member', name: 'Ada Lovelace', account: false},
+};
 
 /** What a server that takes keys answers `GET /api/session` with once the reader's key signed in: a role and no name. */
-const READER = {way: 'keys', caller: {role: 'reader', name: null}};
+const READER = {
+  way: 'keys',
+  caller: {role: 'reader', name: null, account: false},
+};
 
-/** The three links of the navigation bar, as an administrator or a member is offered them. */
+/** What a server that takes keys answers `GET /api/session` with once a member signed in with an account of the server's own. */
+const WITH_AN_ACCOUNT = {
+  way: 'keys',
+  caller: {role: 'member', name: 'Ada Example', account: true},
+};
+
+/** What a server that takes keys answers `GET /api/session` with once an administrator signed in with an account of the server's own. */
+const ADMINISTRATOR_WITH_AN_ACCOUNT = {
+  way: 'keys',
+  caller: {role: 'administrator', name: 'Grace Example', account: true},
+};
+
+/** What a server that takes keys answers `GET /api/session` with once the administrator's key signed in. */
+const ADMINISTRATOR_BY_KEY = {
+  way: 'keys',
+  caller: {role: 'administrator', name: null, account: false},
+};
+
+/** The three links of the navigation bar, as an administrator or a member with a company account is offered them. */
 const EVERY_AREA: Array<[string, string]> = [
   ['Projects', '/projects'],
   ['Repositories', '/repositories'],
@@ -281,17 +321,6 @@ function answerTheFirstAsking(
   if (answerEachAsking(answer, status) === 0) {
     throw new Error('The page did not ask who is signed in.');
   }
-}
-
-function button(
-  fixture: ComponentFixture<App>,
-  name: string
-): HTMLButtonElement {
-  const found = [...shown(fixture).querySelectorAll('button')].find(
-    candidate => candidate.textContent.trim() === name
-  );
-  if (found === undefined) throw new Error(`No button says "${name}".`);
-  return found;
 }
 
 /** What each button of the page itself says, in order, without those of its header. */
@@ -433,6 +462,13 @@ describe('App', () => {
     ['/projects', '/api/projects', projects, 'Projects'],
     ['/projects/p_1', '/api/projects/p_1', project, 'Project Shop'],
     ['/runs', '/api/runs', runsEverywhere, 'Runs'],
+    ['/people', '/api/accounts', accounts, 'People'],
+    [
+      '/set-password#a-made-up-link',
+      '/api/setup-links/opening',
+      {name: 'Ada Example', email: 'ada@example.com'},
+      'Set your password',
+    ],
   ])(
     'has exactly one main heading, the page’s own: %s',
     async (path, request, answer, title) => {
@@ -616,6 +652,56 @@ describe('the navigation bar and the account menu', () => {
     expect(headerLinks(fixture)).toEqual(EVERY_AREA);
   });
 
+  it.each([
+    ['an account of the server’s own', ADMINISTRATOR_WITH_AN_ACCOUNT],
+    ['the administrator’s key', ADMINISTRATOR_BY_KEY],
+  ])(
+    'offers an administrator who signed in with %s the link People after Runs',
+    async (_way, signedIn) => {
+      // Arrange
+      session = signedIn;
+
+      // Act
+      const fixture = await opened(
+        '/repositories',
+        '/api/checkouts',
+        checkouts
+      );
+
+      // Assert
+      expect(navigationLinks(fixture)).toEqual([
+        ['Projects', '/projects'],
+        ['Repositories', '/repositories'],
+        ['Runs', '/runs'],
+        ['People', '/people'],
+      ]);
+    }
+  );
+
+  it('offers an administrator no link People where people sign in with their company account', async () => {
+    // Arrange
+    session = ADMINISTRATOR;
+
+    // Act
+    const fixture = await opened('/repositories', '/api/checkouts', checkouts);
+
+    // Assert
+    const names = navigationLinks(fixture).map(([name]) => name);
+    expect(names).toContain('Runs');
+    expect(names).not.toContain('People');
+  });
+
+  it('offers a member who signed in with an account of the server’s own the links Projects, Repositories and Runs, and no link People', async () => {
+    // Arrange
+    session = WITH_AN_ACCOUNT;
+
+    // Act
+    const fixture = await opened('/projects', '/api/projects', projects);
+
+    // Assert
+    expect(navigationLinks(fixture)).toEqual(EVERY_AREA);
+  });
+
   it('leaves the Projects link out of the navigation bar for the reader key', async () => {
     // Arrange
     session = READER;
@@ -653,6 +739,17 @@ describe('the navigation bar and the account menu', () => {
       expect(currentAreas(fixture)).toEqual([area]);
     }
   );
+
+  it('marks the link People as the current page, and no other, on the page of accounts', async () => {
+    // Arrange
+    session = ADMINISTRATOR_WITH_AN_ACCOUNT;
+
+    // Act
+    const fixture = await opened('/people', '/api/accounts', accounts);
+
+    // Assert
+    expect(currentAreas(fixture)).toEqual(['People']);
+  });
 
   it('shows the projects page when an administrator uses the link', async () => {
     // Arrange
@@ -700,6 +797,83 @@ describe('the navigation bar and the account menu', () => {
 
     // Assert
     expect(menuSays()).toBe('Signed in as reader Sign out');
+  });
+
+  it('offers a person signed in with an account Change password in the account menu, beside their name and Sign out', async () => {
+    // Arrange
+    session = WITH_AN_ACCOUNT;
+    const fixture = await opened('/projects', '/api/projects', projects);
+
+    // Act
+    await accountMenuOpened(fixture);
+
+    // Assert
+    const items = textsOf(document, '[role=menuitem]');
+    expect(menuSays()).toContain('Signed in as Ada Example');
+    expect(items).toHaveLength(2);
+    expect(items).toContain('Change password');
+    expect(items).toContain('Sign out');
+  });
+
+  it.each([
+    ['a member', MEMBER],
+    ['an administrator', ADMINISTRATOR],
+  ])(
+    'offers %s no Change password in the account menu where people sign in with their company account',
+    async (_who, signedIn) => {
+      // Arrange
+      session = signedIn;
+      const fixture = await opened('/projects', '/api/projects', projects);
+
+      // Act
+      await accountMenuOpened(fixture);
+
+      // Assert
+      expect(textsOf(document, '[role=menuitem]')).toEqual(['Sign out']);
+    }
+  );
+
+  it('shows the page that changes a password where Change password is chosen in the account menu', async () => {
+    // Arrange
+    session = WITH_AN_ACCOUNT;
+    const fixture = await opened('/projects', '/api/projects', projects);
+    await accountMenuOpened(fixture);
+
+    // Act
+    menuItem('Change password').click();
+
+    // Assert
+    await turned(fixture);
+    await settled(fixture);
+    expect(textsOf(shown(fixture), 'h1')).toEqual(['Change your password']);
+    expect(TestBed.inject(Location).path()).toBe('/change-password');
+    expect(currentAreas(fixture)).toEqual([]);
+  });
+
+  it('shows the name of who signed in with an email address and a password in the account menu, on the page that was asked for', async () => {
+    // Arrange
+    const fixture = await opened(
+      '/projects',
+      '/api/projects',
+      null,
+      NOT_SIGNED_IN
+    );
+    typeInto(shown(fixture), 'Email address', 'ada@example.com');
+    typeInto(shown(fixture), 'Password', 'some made up words');
+    fixture.detectChanges();
+    session = WITH_AN_ACCOUNT;
+
+    // Act
+    buttonSaying(shown(fixture), 'Sign in').click();
+
+    // Assert
+    server.expectOne('/api/session').flush({role: 'member'});
+    const asked = await vi.waitFor(() => server.expectOne('/api/projects'));
+    asked.flush(projects);
+    await settled(fixture);
+    await accountMenuOpened(fixture);
+    expect(textsOf(shown(fixture), 'h1')).toEqual(['Projects']);
+    expect(menuSays()).toContain('Signed in as Ada Example');
   });
 
   it('says of the account button that it opens a menu, and whether the menu is open', async () => {
@@ -1617,14 +1791,11 @@ describe('signing out from the account menu', () => {
         null,
         NOT_SIGNED_IN
       );
-      const field = shown(fixture).querySelector('input');
-      if (field === null) throw new Error('No field asks for a key.');
-      field.value = 'a-key-made-for-a-test';
-      field.dispatchEvent(new Event('input'));
+      typeInto(shown(fixture), 'Key', 'a-key-made-for-a-test');
       fixture.detectChanges();
 
       // Act
-      button(fixture, 'Sign in').click();
+      buttonSaying(shown(fixture), 'Sign in with a key').click();
 
       // Assert
       server.expectOne('/api/session').flush({role: 'reader'});

@@ -105,7 +105,7 @@ class CompanySignInTest : CompanyServerTest() {
 
         // Assert
         assertEquals(listOf<Any?>(302, "/"), listOf(result.response.status, sentTo(result)))
-        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada Example"}}""", callerOf(sessionOf(result)))
+        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada Example","account":false}}""", callerOf(sessionOf(result)))
     }
 
     @Test
@@ -117,7 +117,7 @@ class CompanySignInTest : CompanyServerTest() {
         val session = signedInAs(shouting)
 
         // Assert
-        assertEquals("""{"way":"company","caller":{"role":"administrator","name":"Grace Example"}}""", callerOf(session))
+        assertEquals("""{"way":"company","caller":{"role":"administrator","name":"Grace Example","account":false}}""", callerOf(session))
     }
 
     @Test
@@ -129,7 +129,7 @@ class CompanySignInTest : CompanyServerTest() {
         val session = signedInAs(nearly)
 
         // Assert
-        assertEquals("""{"way":"company","caller":{"role":"member","name":"Mallory"}}""", callerOf(session))
+        assertEquals("""{"way":"company","caller":{"role":"member","name":"Mallory","account":false}}""", callerOf(session))
     }
 
     @Test
@@ -218,7 +218,7 @@ class CompanySignInTest : CompanyServerTest() {
 
         // Assert
         assertEquals(listOf<Any?>(302, "/"), listOf(result.response.status, sentTo(result)))
-        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada Example"}}""", callerOf(sessionOf(result)))
+        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada Example","account":false}}""", callerOf(sessionOf(result)))
     }
 
     @Test
@@ -252,8 +252,8 @@ class CompanySignInTest : CompanyServerTest() {
         assertEquals(listOf<String?>("/", "/"), results.map(::sentTo))
         assertEquals(
             listOf(
-                """{"way":"company","caller":{"role":"member","name":"Ada Example"}}""",
-                """{"way":"company","caller":{"role":"member","name":"Bob Example"}}""",
+                """{"way":"company","caller":{"role":"member","name":"Ada Example","account":false}}""",
+                """{"way":"company","caller":{"role":"member","name":"Bob Example","account":false}}""",
             ),
             results.map { callerOf(sessionOf(it)) },
         )
@@ -414,7 +414,7 @@ class CompanySignInTest : CompanyServerTest() {
         // Assert
         assertEquals("/", sentTo(result))
         assertEquals(listOf("Ada Lovelace"), namesKept())
-        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada Lovelace"}}""", callerOf(sessionOf(result)))
+        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada Lovelace","account":false}}""", callerOf(sessionOf(result)))
     }
 
     @Test
@@ -429,7 +429,7 @@ class CompanySignInTest : CompanyServerTest() {
         // Assert
         assertEquals("/", sentTo(result))
         assertEquals(listOf(name), namesKept())
-        assertEquals("""{"way":"company","caller":{"role":"member","name":"$name"}}""", callerOf(sessionOf(result)))
+        assertEquals("""{"way":"company","caller":{"role":"member","name":"$name","account":false}}""", callerOf(sessionOf(result)))
     }
 
     @Test
@@ -443,7 +443,7 @@ class CompanySignInTest : CompanyServerTest() {
         // Assert
         assertEquals("/", sentTo(result))
         assertEquals(listOf(""), namesKept())
-        assertEquals("""{"way":"company","caller":{"role":"member","name":""}}""", callerOf(sessionOf(result)))
+        assertEquals("""{"way":"company","caller":{"role":"member","name":"","account":false}}""", callerOf(sessionOf(result)))
     }
 
     @Test
@@ -470,7 +470,7 @@ class CompanySignInTest : CompanyServerTest() {
         // Assert
         assertEquals("/", sentTo(result))
         assertEquals(listOf(""), namesKept())
-        assertEquals("""{"way":"company","caller":{"role":"member","name":""}}""", callerOf(sessionOf(result)))
+        assertEquals("""{"way":"company","caller":{"role":"member","name":"","account":false}}""", callerOf(sessionOf(result)))
     }
 
     @Test
@@ -484,7 +484,7 @@ class CompanySignInTest : CompanyServerTest() {
         // Assert
         assertEquals("/", sentTo(result))
         assertEquals(listOf("Ada"), namesKept())
-        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada"}}""", callerOf(sessionOf(result)))
+        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada","account":false}}""", callerOf(sessionOf(result)))
     }
 
     @Test
@@ -498,7 +498,7 @@ class CompanySignInTest : CompanyServerTest() {
         // Assert
         assertEquals("/", sentTo(result))
         assertEquals(listOf("Ada"), namesKept())
-        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada"}}""", callerOf(sessionOf(result)))
+        assertEquals("""{"way":"company","caller":{"role":"member","name":"Ada","account":false}}""", callerOf(sessionOf(result)))
     }
 
     @Test

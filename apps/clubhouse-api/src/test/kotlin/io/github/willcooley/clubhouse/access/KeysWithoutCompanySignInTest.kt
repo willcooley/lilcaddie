@@ -43,8 +43,8 @@ class KeysWithoutCompanySignInTest : ServerTest() {
         // Assert
         assertEquals(
             listOf(
-                """{"way":"keys","caller":{"role":"reader","name":null}}""",
-                """{"way":"keys","caller":{"role":"administrator","name":null}}""",
+                """{"way":"keys","caller":{"role":"reader","name":null,"account":false}}""",
+                """{"way":"keys","caller":{"role":"administrator","name":null,"account":false}}""",
             ),
             answers,
         )

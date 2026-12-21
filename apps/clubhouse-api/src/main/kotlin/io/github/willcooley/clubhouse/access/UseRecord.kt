@@ -23,9 +23,15 @@ enum class UseKind(
     PERSON_ADDED("person-added"),
     PERSON_REMOVED("person-removed"),
     REFUSED("refused"),
+    ACCOUNT_ADDED("account-added"),
+    ACCOUNT_SWITCHED_ON("account-switched-on"),
+    ACCOUNT_SWITCHED_OFF("account-switched-off"),
+    SETUP_LINK_MADE("setup-link-made"),
+    PASSWORD_SET("password-set"),
+    PASSWORD_CHANGED("password-changed"),
 }
 
-/** The record of use: who signed in, who was refused, and who changed which project. Rows are only ever added. */
+/** The record of use: who signed in, who was refused, and who changed which project or account. Rows are only ever added. */
 @Repository
 @Transactional(timeout = STORAGE_SECONDS)
 class UseRecord(

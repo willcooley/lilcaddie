@@ -7,6 +7,7 @@ import io.github.willcooley.clubhouse.access.randomText
 import io.github.willcooley.clubhouse.http.LONGEST_BODY
 import io.github.willcooley.clubhouse.http.LONGEST_NAME
 import io.github.willcooley.clubhouse.http.Refusal
+import io.github.willcooley.clubhouse.http.answerTo
 import io.github.willcooley.clubhouse.http.bodyOf
 import io.github.willcooley.clubhouse.http.isName
 import io.github.willcooley.clubhouse.json.textIn
@@ -129,5 +130,3 @@ class ProjectRoutes(
     /** The body's "email" in lower case; null where the body gives no address. */
     private fun addressIn(request: HttpServletRequest): String? = textIn(json.bodyOf(request), "email")?.let(::emailAddressIn)
 }
-
-private fun answerTo(refusal: Refusal?): ResponseEntity<*> = refusal?.answer() ?: ResponseEntity.noContent().build<Any>()

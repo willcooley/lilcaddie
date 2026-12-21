@@ -9,7 +9,9 @@ statements: the server keeps the bytes of the latest record of a run only, and
 an earlier record keeps its digest (so records are changed, not only added);
 and `isNotifyAddress` is now `isServerAddress`. Signing in with a company account, and projects, are
 designed in
-[`docs/features/clubhouse-company-sign-in`](../../docs/features/clubhouse-company-sign-in/architecture.md).
+[`docs/features/clubhouse-company-sign-in`](../../docs/features/clubhouse-company-sign-in/architecture.md),
+and the server's own accounts in
+[`docs/features/clubhouse-accounts`](../../docs/features/clubhouse-accounts/architecture.md).
 
 ## Building and testing it
 
@@ -76,7 +78,8 @@ Spring or the database may show it, as they show any value.
 this machine only. People and checkouts elsewhere need a proxy in front of it
 that gives HTTPS, with its address in `CLUBHOUSE_ADDRESS`. Name in
 `CLUBHOUSE_TRUSTED_PROXIES` the address the proxy's requests arrive from, so
-that the server counts each request by the client the proxy names in
+that the server counts each record sent, and each
+[wrong try at signing in](#wrong-tries), by the client the proxy names in
 `X-Forwarded-For`. A proxy on this machine reaches the server through the
 published port, so its requests arrive from the gateway of the `outside`
 network that `compose.yaml` creates, `172.30.42.1` unless
@@ -106,12 +109,20 @@ services:
 ```
 
 The server believes no proxy where none is given, and then everybody
-behind the proxy comes from one address and shares its limit.
+behind the proxy comes from one address and shares its limits: 30 wrong tries at
+signing in, whoever makes them, then hold off everybody's, with a key too.
+A trusted proxy that sends no `X-Forwarded-For` has the same effect.
+
+The proxy must add the address each request reached it from to the end of
+`X-Forwarded-For`, or write that address in place of what the header held. The
+server reads the header from its end, and takes the first address that is not a
+trusted proxy's. A proxy that passes the header on as it came lets anybody
+choose the address they are counted by.
 
 The proxy must write bare IP addresses in `X-Forwarded-For`: no port and no
 `unknown`. Where a trusted proxy names anything else as the address a request
-came from, the server refuses every request with 400, which lilcaddie takes as
-refused for good.
+came from, the server answers 400 to every record, which lilcaddie takes as
+refused for good, and to every try at a password, a key or a setup link.
 
 ## Running it without Docker
 
@@ -157,23 +168,23 @@ answered with 503 where no more than about 2 MB of it is left to arrive, the
 most Tomcat reads of a body after answering, and cut off where more is left.
 lilcaddie sends it again either way.
 
-| Setting                           | What it is                                                                                      | Where it is not given, or given empty                                                   |
-| --------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `CLUBHOUSE_ADDRESS`               | The public address: scheme, host, and port if not the usual one                                 | `http://localhost:8080`                                                                 |
-| `CLUBHOUSE_ADMINISTRATOR_KEY`     | The key an administrator signs in with, 32 characters or more, where company sign-in is not set | The server does not start, unless company sign-in is set                                |
-| `CLUBHOUSE_READER_KEY`            | The key a reader signs in with, 32 characters or more, where company sign-in is not set         | The server does not start, unless company sign-in is set                                |
-| `CLUBHOUSE_SIGN_IN_ISSUER`        | The issuer address of the organisation's identity provider                                      | Company sign-in is not set; the three sign-in settings are given together or not at all |
-| `CLUBHOUSE_SIGN_IN_CLIENT_ID`     | The client id the identity provider gave for this server                                        | As above                                                                                |
-| `CLUBHOUSE_SIGN_IN_CLIENT_SECRET` | The client secret that goes with it                                                             | As above                                                                                |
-| `CLUBHOUSE_ADMINISTRATORS`        | The email addresses of the administrators under company sign-in, separated by commas            | Nobody is named an administrator                                                        |
-| `CLUBHOUSE_DATABASE_URL`          | The JDBC address of the PostgreSQL database                                                     | `jdbc:postgresql://localhost:5432/clubhouse` (`clubhouse.database-where-not-given.url`) |
-| `CLUBHOUSE_DATABASE_USER`         | The database's user                                                                             | `clubhouse` (`clubhouse.database-where-not-given.user`)                                 |
-| `CLUBHOUSE_DATABASE_PASSWORD`     | That user's password                                                                            | Empty                                                                                   |
-| `CLUBHOUSE_PAGE`                  | The folder the page's build leaves                                                              | `../clubhouse-web/dist`                                                                 |
-| `CLUBHOUSE_UPLOAD_IDLE_LIMIT`     | How long an upload may send nothing before it is ended                                          | `10s`                                                                                   |
-| `CLUBHOUSE_LONGEST_UPLOAD`        | How long one upload may take before it is put off                                               | `30s`                                                                                   |
-| `CLUBHOUSE_TRUSTED_PROXIES`       | The IP addresses of the proxies whose `X-Forwarded-For` is believed, separated by commas        | None                                                                                    |
-| `CLUBHOUSE_CHECKOUT_QUOTA`        | The bytes of records each checkout may keep                                                     | `1GB`                                                                                   |
+| Setting                           | What it is                                                                                                                 | Where it is not given, or given empty                                                   |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `CLUBHOUSE_ADDRESS`               | The public address: scheme, host, and port if not the usual one                                                            | `http://localhost:8080`                                                                 |
+| `CLUBHOUSE_ADMINISTRATOR_KEY`     | The key an administrator signs in with, 32 characters or more, where company sign-in is not set                            | The server does not start, unless company sign-in is set                                |
+| `CLUBHOUSE_READER_KEY`            | The key a reader signs in with, 32 characters or more, where company sign-in is not set                                    | The server does not start, unless company sign-in is set                                |
+| `CLUBHOUSE_SIGN_IN_ISSUER`        | The issuer address of the organisation's identity provider                                                                 | Company sign-in is not set; the three sign-in settings are given together or not at all |
+| `CLUBHOUSE_SIGN_IN_CLIENT_ID`     | The client id the identity provider gave for this server                                                                   | As above                                                                                |
+| `CLUBHOUSE_SIGN_IN_CLIENT_SECRET` | The client secret that goes with it                                                                                        | As above                                                                                |
+| `CLUBHOUSE_ADMINISTRATORS`        | The email addresses of the people who are administrators, whichever kind of account they sign in with, separated by commas | Nobody is named an administrator; the administrator's key still is one                  |
+| `CLUBHOUSE_DATABASE_URL`          | The JDBC address of the PostgreSQL database                                                                                | `jdbc:postgresql://localhost:5432/clubhouse` (`clubhouse.database-where-not-given.url`) |
+| `CLUBHOUSE_DATABASE_USER`         | The database's user                                                                                                        | `clubhouse` (`clubhouse.database-where-not-given.user`)                                 |
+| `CLUBHOUSE_DATABASE_PASSWORD`     | That user's password                                                                                                       | Empty                                                                                   |
+| `CLUBHOUSE_PAGE`                  | The folder the page's build leaves                                                                                         | `../clubhouse-web/dist`                                                                 |
+| `CLUBHOUSE_UPLOAD_IDLE_LIMIT`     | How long an upload may send nothing before it is ended                                                                     | `10s`                                                                                   |
+| `CLUBHOUSE_LONGEST_UPLOAD`        | How long one upload may take before it is put off                                                                          | `30s`                                                                                   |
+| `CLUBHOUSE_TRUSTED_PROXIES`       | The IP addresses of the proxies whose `X-Forwarded-For` is believed, separated by commas                                   | None                                                                                    |
+| `CLUBHOUSE_CHECKOUT_QUOTA`        | The bytes of records each checkout may keep                                                                                | `1GB`                                                                                   |
 
 The database's defaults are the keys `clubhouse.database-where-not-given.url` and
 `.user` in `application.yaml`; an empty `CLUBHOUSE_DATABASE_URL` or
@@ -182,23 +193,154 @@ The database's defaults are the keys `clubhouse.database-where-not-given.url` an
 The session cookie is `Secure`, so signing in needs HTTPS, except on the
 machine itself.
 
+## Going back to the version before
+
+Make a backup of the database before the first start of a new version. The
+version that brought accounts adds a table to the storage, and the version
+before it refuses to start on a storage prepared so. Nothing takes the change
+back: going back means restoring a backup made before, without what was kept
+since. With Docker, `docker compose up` prepares the storage by itself, so make
+the backup before running it.
+
 ## Signing in
 
-A server takes one of two ways of signing in, and refuses to start where it is
-given neither, naming both.
+People sign in with a company account where company sign-in is set. Where it is
+not, they sign in with an account of the server's own or with one of two keys.
+The server refuses to start where it is given neither company sign-in nor the
+two keys, naming both.
 
-**With the two keys.** Where company sign-in is not set, an administrator signs
-in with `CLUBHOUSE_ADMINISTRATOR_KEY` and a reader with `CLUBHOUSE_READER_KEY`.
-Both keys are then needed. A reader's key sees every checkout.
+Who sees what:
 
-**With a company account.** Company sign-in is set where
-`CLUBHOUSE_SIGN_IN_ISSUER`, `CLUBHOUSE_SIGN_IN_CLIENT_ID` and
-`CLUBHOUSE_SIGN_IN_CLIENT_SECRET` are all given. Give all three or none: with
+| Signed in with                                                  | Sees                                                              |
+| --------------------------------------------------------------- | ----------------------------------------------------------------- |
+| The administrator's key                                         | Every checkout, run and project, and the accounts                 |
+| An account whose email address is in `CLUBHOUSE_ADMINISTRATORS` | The same; under company sign-in there are no accounts to see      |
+| Any other account: a member                                     | The projects that name them, with the checkouts and runs of those |
+| The reader's key                                                | Every checkout and run, and no project                            |
+
+Only an administrator, by key or by account, changes projects and accounts,
+makes link codes and revokes checkouts.
+
+### With the two keys
+
+Where company sign-in is not set, whoever holds `CLUBHOUSE_ADMINISTRATOR_KEY`
+signs in with it as an administrator, and whoever holds `CLUBHOUSE_READER_KEY`
+as a reader. Both keys are then needed, whether or not people have accounts. A
+key names nobody: the record of use says which key did something, not who.
+
+### With an account of the server's own
+
+Where company sign-in is not set, a person can have an account, and signs in
+with their email address and a password. Nobody can sign themselves up.
+
+**The first administrator.** There is no account to begin with.
+
+1. Put the person's email address in `CLUBHOUSE_ADMINISTRATORS` and start the
+   server, which reads the list only then.
+2. Sign in with the administrator's key, open **People**, and add the person by
+   name and by that same address.
+3. Send them the setup link the page shows. Once they have set a password by it,
+   they sign in as an administrator and can add others themselves.
+
+A person whose address is not in the list is a member, and sees nothing until
+[a project](#projects) names them by the address of their account. The role is
+decided when they sign in.
+
+**Setup links.** The page shows one when a person is added, and whenever an
+administrator uses **Make a setup link**, as for somebody who forgot their
+password.
+
+- The server sends no email. The administrator sends the link by hand, in a way
+  that only that person reads: whoever uses it first sets the password.
+- It is shown once. The server keeps only a hash of its secret, and cannot show
+  it again.
+- It works once, and for 72 hours. A new link replaces the one before it. It
+  ends too where the account is switched off, or that of the administrator who
+  made it, or its person changes their password meanwhile.
+- It begins with the address the administrator opened the page at. Open the page
+  at its public address first: a link made at `http://localhost:8080` leads
+  nobody on another machine to the server.
+- Making a link changes nothing else. The old password, and the sign-ins made
+  with it, stay good until the link is used to set another.
+
+**Passwords.** A password has 15 to 128 characters. It may not be the person's
+own email address or name, nor one of the commonly used passwords the server
+knows, in any letter case. That list,
+[`common-passwords.txt`](src/main/resources/common-passwords.txt), holds those of
+15 to 128 characters among the first million of a list in
+[SecLists](https://github.com/danielmiessler/SecLists), under the MIT licence,
+whose text stands at its head with the exact source.
+
+The server keeps no password, only a salted hash of it: PBKDF2 with
+HMAC-SHA-256, 600,000 rounds and a random salt of 16 bytes. A hash is slow to
+make by design, so at most half the processors, and at least one, make hashes at
+once, each on one processor, and the rest go on with everything else. At most 50
+more tries wait for a turn. One beyond those is answered 503 at once, and one
+that waits 5 seconds without a turn is answered so then. Neither counts as a
+wrong one.
+
+A person changes their password from the **Account** menu, giving the present
+one. That ends every other sign-in of theirs, and a setup link not yet used.
+Setting one by a setup link ends
+them all.
+
+**Taking access away.** An administrator switches an account off on the People
+page, and its sign-ins are refused from the next request on. Nobody can switch
+off the account they are signed in with. An account switched on again takes the
+password it had, so where somebody else may know that password, have the person
+set another by a new setup link. Switching an account off also ends every setup
+link not yet used that its owner made for others, but none that somebody else
+or a key made: whoever holds an unused link can set that account's password, an
+administrator's too, without signing in. So where the administrator's key may
+be known to the person who leaves, change it, and make a new link for each
+account whose link they may have seen. An account cannot be deleted, nor its name or
+email address changed. There may be 1,000 accounts, counting those that are off.
+
+### Wrong tries
+
+Where company sign-in is not set, the server holds off whoever guesses:
+
+- **By email address:** 10 wrong passwords for one address within 15 minutes, at
+  signing in or as the present password when changing it, hold off further ones
+  for that address, whether or not it has an account.
+- **By network address:** 30 wrong tries from one address, or from one IPv6
+  network of 64 bits, within 15 minutes, at a password, a key or a setup link, hold off every further one from there.
+
+Either lasts until 15 minutes after the wrong try that reached the limit. A try
+made meanwhile, even a right one, is answered 429 with the minutes left.
+
+**Anybody can hold a person off.** Ten wrong tries by anybody who knows a
+person's email address keep that person both from signing in and from changing
+their password for up to 15 minutes, and can be made again after that. Whoever
+is signed in already stays so. The limit by email address does not hold off the
+keys; the one by network address does.
+
+**Whoever has many network addresses can still slow signing in.** Each address,
+or each IPv6 network of 64 bits, has a limit of its own, and one provider can
+hand out thousands of such networks. Tries from many at once can take every turn
+at making a hash, and a person signing in with a password, or setting or changing
+one, is then answered 503. The keys, everything else that those signed in
+already do and the records checkouts send are not held up.
+Where that matters, limit requests to `/api/session` and `/api/setup-links` at the
+proxy.
+
+The counts are held in memory, for at most 10,000 addresses of each kind: a
+restart forgets them, and one address more makes the server forget the one not
+heard of for longest. The limit by network address counts people, and not the
+proxy in front of them, only where the proxy is named in
+`CLUBHOUSE_TRUSTED_PROXIES` and sends `X-Forwarded-For` as
+[Installing it with Docker](#installing-it-with-docker) says.
+
+### With a company account
+
+Company sign-in is set where `CLUBHOUSE_SIGN_IN_ISSUER`,
+`CLUBHOUSE_SIGN_IN_CLIENT_ID` and `CLUBHOUSE_SIGN_IN_CLIENT_SECRET` are all
+given. Give all three or none: with
 only some of them the server refuses to start and names each that is missing.
-The page then shows "Sign in with your company account" in place of the field
-for a key, and each person signs in as themselves through the organisation's
-identity provider, which must speak OpenID Connect. One server takes one
-identity provider.
+The page then shows "Sign in with your company account" in place of the forms
+for a password and for a key, and each person signs in as themselves through the
+organisation's identity provider, which must speak OpenID Connect. One server
+takes one identity provider.
 
 - **The issuer's address begins with `https://`.** The client secret and the
   person's sign-in travel to it. An address beginning with `http://` is taken
@@ -214,6 +356,15 @@ identity provider.
 - **The keys stop working.** Once company sign-in is set, the two keys are
   refused with 401 and need not be given. Unsetting the three settings goes
   back to the keys, which must then be given again.
+- **The server's own accounts are off.** A password is refused with 401, and the
+  addresses for accounts, setup links and changing a password answer 404 to
+  whoever could otherwise use them. Accounts made before stay in the storage, and
+  can be used again once the three settings are unset.
+- **Before going back to accounts,** remember that nobody could switch one off
+  meanwhile: somebody who left since can sign in again with the password they
+  had. Switch off every account that is no longer needed before setting company
+  sign-in. After unsetting it, sign in with the administrator's key before
+  telling anybody, and switch off on the People page those who left since.
 - **What to register with the identity provider.** The return address is
   `<CLUBHOUSE_ADDRESS>/login/oauth2/code/company`, so `CLUBHOUSE_ADDRESS` has to
   be the address people reach the server by. The scopes asked for are
@@ -233,23 +384,26 @@ identity provider.
   it cannot, naming the setting. A server under Docker therefore has to reach
   the identity provider from its container.
 
-Either way, a sign-in lasts at most 8 hours, a key's too, and one that is
-left idle lasts as long; after that the person signs in again. How long a
+### How long a sign-in lasts
+
+Whichever way it was made, a sign-in lasts at most 8 hours, a key's too, and one
+that is left idle lasts as long; after that the person signs in again. How long a
 session left unused lasts is the property `server.servlet.session.timeout`,
 8 hours in `application.yaml`; the server rounds it down to whole minutes, one at
-least, and takes 0 or less to mean no limit. A request made after that is refused with 401. "Sign out" ends the
-Clubhouse session only: the person stays signed in at the identity provider.
+least, and takes 0 or less to mean no limit. A request made after that is
+refused with 401. "Sign out" ends the Clubhouse session only: a person who came
+with a company account stays signed in at the identity provider.
 
 A request from nobody signed in is refused with 401. One from somebody signed
 in who is not allowed to make it is refused with 403.
 
 ## Projects
 
-Under company sign-in, an administrator groups repositories into projects on
-the page's projects page: they make a project, add repositories to it by name,
-and add its people by email address. A person can be added before they first
-sign in. Only an administrator may change a project: anyone else who asks is
-refused with 403. Adding a person the project already names, in any letter
+An administrator groups repositories into projects on the page's projects page:
+they make a project, add repositories to it by name, and add its people by the
+email address of their account, the server's own or a company's. A person can be
+added before they first sign in, or have an account. Only an administrator may
+change a project: anyone else who asks is refused with 403. Adding a person the project already names, in any letter
 case, is refused with 409 and changes nothing.
 
 Who may read projects, through `GET /api/projects` and
@@ -283,7 +437,8 @@ The list gives the projects by name.
   project cannot be renamed or deleted.
 
 Where the keys are in use, the administrator's key makes and changes projects
-too, and both keys see every checkout whatever its project.
+too, and both keys see every checkout whatever its project. A person with an
+account of the server's own is limited to their projects there all the same.
 
 ## Runs across checkouts
 
@@ -301,8 +456,8 @@ that form is refused with 400.
 ## The page
 
 The server serves the page's one document at `/`, `/index.html`,
-`/checkouts/…`, `/projects/…`, `/repositories` and `/runs`, to anyone, signed
-in or not: it holds no data, and the page's script shows what belongs at each.
+`/checkouts/…`, `/projects/…`, `/repositories`, `/runs`, `/people`,
+`/set-password` and `/change-password`, to anyone, signed in or not: it holds no data, and the page's script shows what belongs at each.
 
 ## What is kept about people and about use
 
@@ -312,26 +467,42 @@ address, and the times of their first and latest sign-in. It keeps nothing
 else of them, and no password or token of the identity provider. A project's
 people are kept by email address.
 
+Of each account of its own the server keeps the person's name and email address,
+whether it is on, a hash of the password, a hash of the secret of its latest
+setup link with who made that link, until it is used, replaced or ended, how
+often its sign-ins were ended, and the times it was added, its setup link was
+made and it was last signed in with. It keeps neither the password nor the
+secret.
+
 The server also keeps a record of use, which says when, who and what for each
 of:
 
-- a person's sign-in with a company account;
+- a person's sign-in, with a company account or one of the server's own;
+- a wrong password, key or setup link, where company sign-in is not set: which
+  of these it was, and nothing of what was given. It names nobody, except that a
+  wrong present password, given to change it, is recorded as that person's;
+- the start of each time tries are held off: whether by email address or by
+  network address. It too names nobody but a person changing their password. The
+  tries refused meanwhile are not recorded;
+- an account added, switched on or switched off, a further setup link made, and a
+  password set by a link or changed: who did it, and the email address of the
+  account;
 - a return from the identity provider that was refused, where it answers a
   sign-in this server began, once for each: with why in a fixed phrase and
   nothing of what the identity provider sent;
 - a change to a project, its repositories or its people;
-- a request refused with 403.
+- a request refused with 403 for the role of whoever is signed in.
 
-A sign-in with a key is not recorded, nor a key that was refused, nor a return
-that answers no sign-in this server began. The browser keeps the cookie that
-names a sign-in for an hour, so a return that comes later than that names none
+A sign-in with a key is not recorded, nor a key or password offered where
+company sign-in is set, nor a return that answers no sign-in this server began.
+The browser keeps the cookie that names a sign-in for an hour, so a return that comes later than that names none
 and is not recorded. The server itself forgets a sign-in under way only when
 it is answered, or when more than 10,000 are under way, where it drops the one
 begun longest ago; a return to one it dropped is not recorded either.
 
-Names and email addresses are personal data. Nothing trims either the people
-or the record of use yet: both stay, and the record of use grows. No page
-shows the record of use.
+Names and email addresses are personal data. Nothing trims the people, the
+accounts or the record of use yet: all stay, and the record of use grows. No
+page shows the record of use.
 
 ## Changing a dependency
 

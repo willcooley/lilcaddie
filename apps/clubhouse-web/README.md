@@ -16,15 +16,19 @@ the page is loaded anew.
 Once a session is held, or the server has named who is signed in, the header
 also holds:
 
-- **The navigation bar**, with a link to each area: Projects, Repositories and
-  Runs. Projects is offered only once the server names a role other than the
-  reader's key, since it shows the reader's key no project. The link of the
-  area the page belongs to is marked as the current one: a checkout's page
-  belongs to Repositories, and a run's page to Runs. At narrow widths the bar
-  folds behind a **Pages** button, which shows and hides it; every page shown
-  folds it again.
+- **The navigation bar**, with a link to each area: Projects, Repositories, Runs
+  and People. Projects is offered only once the server names a role other than
+  the reader's key, since it shows the reader's key no project. People is
+  offered only to an administrator, by key or by account, and only where company
+  sign-in is not set: a server with it set has no accounts to show. The link
+  of the area the page belongs to is marked as the current one: a checkout's
+  page belongs to Repositories, and a run's page to Runs. At narrow widths the
+  bar folds behind a **Pages** button, which shows and hides it; every page
+  shown folds it again.
 - **Account**, a menu that holds **Sign out** and, once the server has said who
-  is signed in, their name, or their role where it gives no name. The menu is
+  is signed in, their name, or their role where it gives no name. Somebody
+  signed in with an account of the server's own also finds **Change password**
+  there; a key and a company account have no password here to change. The menu is
   shown inside the page's main part. Signing out loads the page anew, so that
   nothing of what was shown stays in memory; where it fails, the page says so
   and that the person is still signed in.
@@ -38,8 +42,9 @@ no longer ask, for good; once it has said to wait, they ask again only when a
 minute has passed since that answer, and the next page shown then starts a new
 round. A session lost or gained is asked about whatever the last answer was.
 Two askings may still follow straight after the server said to wait: the first
-page's, where that answer was to the home address's own asking, so where it
-goes is not known yet; and the one for a session gained on a first load whose
+page's, where that answer was to an asking made on the way to it, the home
+address's or that of the page that changes a password, so how people sign in is
+not known yet; and the one for a session gained on a first load whose
 asking that answer was to. Where another page is shown, the focus moves to its
 heading; where **Try again** loads what a page shows anew, the focus moves to
 the page's heading once it has come.
@@ -50,8 +55,8 @@ signed in, the server does not say who is, or asking it failed, it shows the
 Repositories page, which shows the sign-in page in its place where it needs
 one.
 
-Projects, a project, Repositories and Runs each have a **Help** button beside
-their heading, which shows and hides what the page's terms mean. Where a list
+Projects, a project, Repositories, Runs and People each have a **Help** button
+beside their heading, which shows and hides what the page's terms mean. Where a list
 is empty, the page says what belongs there and what to do first, in words for
 the role signed in: an administrator is told what to do, anyone else whom to
 ask. Where the role is not known yet, the page speaks as to a member.
@@ -61,10 +66,15 @@ ask. Where the role is not known yet, the page speaks as to a member.
 - **Sign in** is shown in place of whichever page needs it. Where the server
   has company sign-in set, it offers "Sign in with your company account", which
   sends the browser to the organisation's identity provider, and the person
-  lands on the home address afterwards; otherwise it asks for the reader's or
-  the administrator's key, and the page they asked for comes back. It says so
-  when the identity provider's answer was refused. It needs HTTPS, except on
-  the machine the server runs on.
+  lands on the home address afterwards. It says so when the identity provider's
+  answer was refused. Where company sign-in is not set, it offers two ways, each
+  with a form of its own: an email address and a password, for an account of the
+  server's own, and beneath it, under "Sign in with a key", the reader's or the
+  administrator's key. By either, the page they asked for comes back. A wrong
+  email address, a wrong password and an account that is off are told in the same
+  words, and whoever is held off after too many wrong tries is told how many
+  minutes are left. Signing in needs HTTPS, except on the machine the server
+  runs on.
 - **Projects** lists the projects the server gives: an administrator sees every
   one, a member those that name them. Each shows its name, linking to its page,
   what needs attention in it (a run waiting for a person, a run that failed, a
@@ -72,9 +82,9 @@ ask. Where the role is not known yet, the page speaks as to a member.
   and its latest runs, each with its repository, its outcome and its mark in
   one sentence. A member in no project is told so. An administrator makes a
   project with **Make a project**, which shows the form for it. Where the
-  server takes keys, the page says that everybody who signs in sees every
-  checkout, and its Help that projects limit what people see once company
-  sign-in is set.
+  server takes keys, the page says that administrators, and whoever signs in
+  with a key, see every checkout, and anyone else with an account only those of
+  the projects that name them.
 - **A project** lists its repositories, its people by email address, and its
   latest runs as the Projects page shows them, each linking to its run page.
   Where no run has come yet, it says how to link a checkout of one of its
@@ -82,9 +92,7 @@ ask. Where the role is not known yet, the page speaks as to a member.
   administrator adds to either list with its **Add** button, which shows the
   form for it, and removes an item through its **Actions** menu, after a dialog
   asks whether to; anyone else is told that an administrator can add the first.
-  Where the server takes keys, the page says that everybody who signs in sees
-  every checkout, and its Help that projects limit what people see once company
-  sign-in is set.
+  Where the server takes keys, it says who sees what as the Projects page does.
 - **Repositories** lists each repository with its checkouts beneath it, each
   linking to its page, with what it last sent and when, and whether it is
   revoked. A member sees those of their own projects, and is told when they are
@@ -105,6 +113,27 @@ ask. Where the role is not known yet, the page speaks as to a member.
   where the record holds that, and its phases with the result of each check.
   It checks the stored record again when asked, and links back to Runs and to
   its checkout.
+- **People** lists the server's own accounts for an administrator: each person's
+  name and email address, whether the account is on, whether a password is set
+  and when it was last signed in with. **Add a person** adds an account and
+  shows its setup link, which **Copy** copies. The server tells the link only
+  this once and sends no email, so the administrator sends it by hand. **Make a
+  setup link** makes a new one in place of any before it. **Switch off** asks
+  first, in a dialog that names the person; **Switch on** does not. The account
+  the administrator is signed in with offers no Switch off.
+- **Set your password** is what a setup link opens, for somebody signed in or
+  not. It says whose account the link is for, and asks for the new password. The
+  link's secret follows the `#` of the address, which a browser sends to no
+  server, and the page takes it out of the address and the browser's history at
+  once. The page loaded anew therefore no longer has it, and says to open the
+  link again. Once the password is set, it leads to the sign-in form, or, where
+  somebody is signed in, says to sign out first.
+- **Change your password** asks somebody signed in with an account for the
+  present password and a new one. They stay signed in there, and nowhere else.
+  Where nobody is signed in, the sign-in page is shown in its place.
+
+What a password has to be, how long a setup link works and when tries are held
+off are in [the server's README](../clubhouse-api/README.md#signing-in).
 
 ## Build and test it
 
@@ -144,21 +173,32 @@ other.
   the server who is signed in, and asks again as
   [Around every page](#around-every-page) says.
 - `src/app/addresses.ts` lists the areas the navigation bar links, in its
-  order, and which of them the reader's key sees, and builds the address of
-  every page but sign-in: an area's, a project's, a checkout's and a run's. The
+  order, with the roles that see each and the ways of signing in where it is
+  shown, and builds the address of every page but sign-in: an area's, a
+  project's, a checkout's, a run's, and those that set and change a password. The
   routes, the navigation bar and every link to a page take their addresses from
   it.
 - `src/app/routes.ts` says which page is at which address and which area each
-  belongs to, from the addresses in `addresses.ts`, and where the home address
-  sends each role. It writes the sign-in page's address itself.
+  belongs to, from the addresses in `addresses.ts`, where the home address
+  sends each role, and that the page that changes a password needs somebody
+  signed in. It writes the sign-in page's address itself.
 - `src/app/clubhouse_api.ts` is the only file that calls the server. It parses
   every answer, and turns a failure into words for the reader. A new address is
   added here, with the shape of its answer. It writes the sign-in page's
   address itself, where it shows that page, since it sits below
   `addresses.ts`.
 - `src/app/projects_page.ts`, `project_page.ts`, `repositories_page.ts`,
-  `checkout_page.ts`, `runs_page.ts`, `run_page.ts` and `sign_in_page.ts` are
+  `checkout_page.ts`, `runs_page.ts`, `run_page.ts`, `people_page.ts`,
+  `set_password_page.ts`, `change_password_page.ts` and `sign_in_page.ts` are
   the pages, one to a file.
+- `src/app/email_address.ts` holds the rule for an email address and what to say
+  where one breaks it, for every form that takes one.
+- `src/app/invalid_field.ts` marks a field as invalid by the page's own rule, for
+  a screen reader and in its look. Mark one through nothing else.
+- `src/app/new_password_field.ts` is the field for a new password, on the pages
+  that set and change one. It states the rules beforehand, and shows beside
+  itself why the server refused the password. Ask for a new password through
+  nothing else.
 - `src/app/page_help.ts` holds the Help button and the explanation it shows.
   Put a page's explanation of its terms in it.
 - `src/app/run_state.ts` holds `<clubhouse-run-state>`, which shows a run's
@@ -176,8 +216,9 @@ other.
   a link code, what somebody does to link a checkout, and what somebody in no
   project is told. Put such words there.
 - `src/app/project_rules.ts` says what the pages of projects need to know of
-  the server: whether projects limit what people see, what the pages and their
-  Help say where the server takes keys, and whether the caller may change
+  the server: whether projects limit what the people they name see, what the
+  pages say where the server takes keys, whether only administrators see a
+  checkout no project shows its people, and whether the caller may change
   projects.
 - `src/app/menu_shown_in.ts` shows the menu of the button it is put on inside
   the landmark the page names, or, where it names none, the `main` the button
@@ -185,6 +226,8 @@ other.
   and a project's Actions menus.
 - `src/app/remove_dialog.ts` is the dialog a project's page asks with before it
   removes something.
+- `src/app/switch_off_dialog.ts` is the dialog the People page asks with before
+  it switches an account off.
 - `src/app/heading_focus.ts` moves the focus to a heading, and holds what **Try
   again** does on every page, the sign-in page among them: it loads what the
   page shows anew, then moves the focus to the page's heading once it has come.

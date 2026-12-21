@@ -7,6 +7,7 @@ import {
   resource,
   signal,
   viewChild,
+  type WritableSignal,
 } from '@angular/core';
 import {MatButton} from '@angular/material/button';
 import {MatFormField, MatLabel} from '@angular/material/form-field';
@@ -15,6 +16,8 @@ import {Router} from '@angular/router';
 import {ClubhouseApi, isNotSignedIn, problemText} from './clubhouse_api.js';
 import {tryAgainFocusing} from './heading_focus.js';
 
+const PASSWORD_REFUSED =
+  'The email address or the password is not right, or the account is off.';
 const KEY_REFUSED = 'The server did not take that key. Check it and try again.';
 
 /** The server's address that begins a sign-in with a company account. */
@@ -64,24 +67,38 @@ const REFUSALS: ReadonlyMap<string, string> = new Map([
         </button>
       } @else {
         <p>
-          Clubhouse shows what it holds only to people who have a key. Ask
-          whoever runs this server for the reader’s key, or for the
-          administrator’s key if you link checkouts.
+          Clubhouse shows what it holds only to people who are signed in. If you
+          have no account yet, ask an administrator to add you.
         </p>
-        <form class="short-form" (submit)="signIn($event)">
+        <form class="short-form" (submit)="signInWithPassword($event)">
           <mat-form-field appearance="outline">
-            <mat-label>Key</mat-label>
+            <mat-label>Email address</mat-label>
             <input
-              #field
+              #emailField
               matInput
-              type="password"
-              name="key"
-              autocomplete="current-password"
+              type="text"
+              name="email"
+              inputmode="email"
+              autocapitalize="none"
+              spellcheck="false"
+              autocomplete="username"
               required
-              (input)="key.set(field.value)"
+              (input)="email.set(emailField.value)"
             />
           </mat-form-field>
-          @if (problem(); as text) {
+          <mat-form-field appearance="outline">
+            <mat-label>Password</mat-label>
+            <input
+              #passwordField
+              matInput
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              required
+              (input)="password.set(passwordField.value)"
+            />
+          </mat-form-field>
+          @if (passwordProblem(); as text) {
             <p class="problem" role="alert">{{ text }}</p>
           }
           <button
@@ -91,6 +108,37 @@ const REFUSALS: ReadonlyMap<string, string> = new Map([
             disabledInteractive
           >
             Sign in
+          </button>
+        </form>
+
+        <h2>Sign in with a key</h2>
+        <p>
+          Whoever runs this server can give you the reader’s key, or the
+          administrator’s key if you link checkouts.
+        </p>
+        <form class="short-form" (submit)="signInWithKey($event)">
+          <mat-form-field appearance="outline">
+            <mat-label>Key</mat-label>
+            <input
+              #keyField
+              matInput
+              type="password"
+              name="key"
+              autocomplete="current-password"
+              required
+              (input)="key.set(keyField.value)"
+            />
+          </mat-form-field>
+          @if (keyProblem(); as text) {
+            <p class="problem" role="alert">{{ text }}</p>
+          }
+          <button
+            matButton="outlined"
+            type="submit"
+            [disabled]="busy()"
+            disabledInteractive
+          >
+            Sign in with a key
           </button>
         </form>
       }
@@ -110,9 +158,13 @@ export class SignInPage {
     !('isSecureContext' in globalThis) || isSecureContext;
   protected readonly how = resource({loader: () => this.api.session()});
   protected readonly refusal = this.refusalRead();
+  protected readonly email = signal('');
+  protected readonly password = signal('');
   protected readonly key = signal('');
+  /** Whether either form is signing in: one sign-in is under way at a time. */
   protected readonly busy = signal(false);
-  protected readonly problem = signal<string | null>(null);
+  protected readonly passwordProblem = signal<string | null>(null);
+  protected readonly keyProblem = signal<string | null>(null);
   private readonly pageHeading =
     viewChild.required<ElementRef<HTMLElement>>('pageHeading');
   protected readonly tryAgain = tryAgainFocusing(this.how, () =>
@@ -141,18 +193,41 @@ export class SignInPage {
     this.document.location.assign(COMPANY_SIGN_IN);
   }
 
-  protected async signIn(submitted: Event): Promise<void> {
+  protected async signInWithPassword(submitted: Event): Promise<void> {
     submitted.preventDefault();
+    await this.signIn(
+      () => this.api.signInWithPassword(this.email().trim(), this.password()),
+      this.passwordProblem,
+      PASSWORD_REFUSED
+    );
+  }
+
+  protected async signInWithKey(submitted: Event): Promise<void> {
+    submitted.preventDefault();
+    await this.signIn(
+      () => this.api.signIn(this.key()),
+      this.keyProblem,
+      KEY_REFUSED
+    );
+  }
+
+  /** Signs in, then shows the page that was asked for; `problem` is given why not, which is `refused` where the server did not take what was typed. */
+  private async signIn(
+    asking: () => Promise<unknown>,
+    problem: WritableSignal<string | null>,
+    refused: string
+  ): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
-    this.problem.set(null);
+    this.passwordProblem.set(null);
+    this.keyProblem.set(null);
     try {
-      await this.api.signIn(this.key());
+      await asking();
       await this.router.navigateByUrl(this.location.path(), {
         replaceUrl: true,
       });
     } catch (error) {
-      this.problem.set(isNotSignedIn(error) ? KEY_REFUSED : problemText(error));
+      problem.set(isNotSignedIn(error) ? refused : problemText(error));
     } finally {
       this.busy.set(false);
     }

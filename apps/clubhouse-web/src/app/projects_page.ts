@@ -21,10 +21,10 @@ import {Icon} from './icon.js';
 import {LatestRuns} from './latest_runs.js';
 import {PageHelp} from './page_help.js';
 import {
-  keysShowEverything,
-  limitsOnceCompanySignIn,
   mayChangeProjects,
+  onlyAdministratorsSeeTheRest,
   projectsLimit,
+  whoSeesWhatByKeys,
 } from './project_rules.js';
 import {IN_NO_PROJECT} from './role_words.js';
 
@@ -74,9 +74,6 @@ const asRow = (project: Project): ProjectRow => ({
     <h1 #pageHeading>Projects</h1>
     <clubhouse-page-help>
       <p>{{ definition() }}</p>
-      @if (limitsNote(); as note) {
-        <p>{{ note }}</p>
-      }
     </clubhouse-page-help>
     @if (keysNote(); as note) {
       <p>{{ note }}</p>
@@ -125,7 +122,9 @@ const asRow = (project: Project): ProjectRow => ({
         @if (administrator()) {
           <p>
             No project is made yet{{
-              limits() ? ', so only administrators see any checkout' : ''
+              administratorsAlone()
+                ? ', so only administrators see any checkout'
+                : ''
             }}. Make the first project below, then add its repositories and its
             people on its page.
           </p>
@@ -188,13 +187,14 @@ export class ProjectsPage {
 
   protected readonly inNoProject = IN_NO_PROJECT;
   protected readonly keysNote = computed(() =>
-    keysShowEverything(this.api.way())
+    whoSeesWhatByKeys(this.api.way())
   );
-  protected readonly limitsNote = computed(() =>
-    limitsOnceCompanySignIn(this.api.way())
+  protected readonly administratorsAlone = computed(() =>
+    onlyAdministratorsSeeTheRest(this.api.way())
   );
-  protected readonly limits = computed(() => projectsLimit(this.api.way()));
-  protected readonly definition = computed(() => whatAProjectIs(this.limits()));
+  protected readonly definition = computed(() =>
+    whatAProjectIs(projectsLimit(this.api.way()))
+  );
   protected readonly administrator = computed(() =>
     mayChangeProjects(this.api)
   );

@@ -1,21 +1,17 @@
 import type {ClubhouseApi, Way} from './clubhouse_api.js';
 
-const takesKeys = (way: Way | null): boolean => way === 'keys';
-
 /** What the pages of projects say above their lists where the server takes keys, which no project limits; nothing elsewhere. */
-export const keysShowEverything = (way: Way | null): string | null =>
-  takesKeys(way)
-    ? 'This server takes keys, so everybody who signs in sees every checkout.'
+export const whoSeesWhatByKeys = (way: Way | null): string | null =>
+  way === 'keys'
+    ? 'Administrators, and whoever signs in with a key, see every checkout. Anyone else with an account sees only those of the projects that name them.'
     : null;
 
-/** What the Help of the pages of projects adds where the server takes keys; nothing elsewhere. */
-export const limitsOnceCompanySignIn = (way: Way | null): string | null =>
-  takesKeys(way)
-    ? 'Projects limit what people see once company sign-in is set.'
-    : null;
+/** Whether projects limit what the people they name see; not known to until the server has said how people sign in. */
+export const projectsLimit = (way: Way | null): boolean => way !== null;
 
-/** Whether projects limit what people see here, as they do where company sign-in is set; not known to until the server has said how people sign in. */
-export const projectsLimit = (way: Way | null): boolean => way === 'company';
+/** Whether only administrators see a checkout no project shows its people, which the reader's key shows too where the server takes keys. */
+export const onlyAdministratorsSeeTheRest = (way: Way | null): boolean =>
+  way === 'company';
 
 /** Whether the caller the server last told of may change projects. */
 export const mayChangeProjects = (api: ClubhouseApi): boolean =>

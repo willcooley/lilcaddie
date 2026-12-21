@@ -27,6 +27,14 @@ nobody else offers.
   summary of the proof on the Jira issue, with a link to the full record.
   Serves: product owner of an agent-built product. Tests: A-4.
 
+**Changed by the owner on 2026-12-21.** F-3 stands above as it was first
+decided, with company accounts only. The owner has since chosen that the product
+has accounts of its own too, so that the server knows people by name where an
+organisation has no identity provider. A person with such an account signs in
+with an email address and a password, and sees only the work of their own
+projects, as in F-3. Company sign-in stays, and where it is set the product's own
+accounts are off. [`security.md`](security.md) says what this asks of the product.
+
 The approver of a release and the team lead across several repositories get
 nothing of their own in the first version. The six features also carry
 security work that is not a feature anyone sees: what `security.md` requires

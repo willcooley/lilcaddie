@@ -1,5 +1,6 @@
 import {inject} from '@angular/core';
 import {
+  RedirectCommand,
   Router,
   type ActivatedRouteSnapshot,
   type Routes,
@@ -9,22 +10,28 @@ import {
   AREAS,
   type Area,
   areaPageOf,
+  CHANGE_PASSWORD_PATH,
   CHECKOUT_PAGE_PATH,
   CHECKOUT_PARAMETER,
+  PEOPLE,
   PROJECT_PAGE_PATH,
   PROJECTS,
   REPOSITORIES,
   RUN_PAGE_PATH,
   RUN_PARAMETER,
   RUNS,
+  SET_PASSWORD_PATH,
 } from './addresses.js';
+import {ChangePasswordPage} from './change_password_page.js';
 import {CheckoutPage} from './checkout_page.js';
 import {ClubhouseApi, isServerProblem, type Session} from './clubhouse_api.js';
+import {PeoplePage} from './people_page.js';
 import {ProjectPage} from './project_page.js';
 import {ProjectsPage} from './projects_page.js';
 import {RepositoriesPage} from './repositories_page.js';
 import {RunPage} from './run_page.js';
 import {RunsPage} from './runs_page.js';
+import {SetPasswordPage} from './set_password_page.js';
 import {SignInPage} from './sign_in_page.js';
 
 /** The key in a route's `data` that names the area its page belongs to. */
@@ -39,6 +46,8 @@ export function areaOf(route: ActivatedRouteSnapshot): Area | null {
   const named: unknown = deepest.data[AREA];
   return AREAS.find(area => area.name === named) ?? null;
 }
+
+const SIGN_IN_PATH = 'sign-in';
 
 const titled = (page: string): string => `${page} – Clubhouse`;
 
@@ -65,6 +74,26 @@ async function homeOfTheRole(): Promise<true | UrlTree> {
   if (session.caller === null) return true;
   const home = session.caller.role === 'reader' ? REPOSITORIES : PROJECTS;
   return router.createUrlTree(areaPageOf(home));
+}
+
+/**
+ * Shows the sign-in page in place of a page that asks the server for nothing as it opens, where nobody is signed in.
+ * Where the server does not say who is, the page is shown, and what it asks for later says what is wrong.
+ */
+async function somebodySignedIn(): Promise<true | RedirectCommand> {
+  const api = inject(ClubhouseApi);
+  const router = inject(Router);
+  if (api.caller() !== null) return true;
+  try {
+    const session = await api.session();
+    if (session.caller !== null) return true;
+  } catch (error) {
+    if (!isServerProblem(error)) throw error;
+    return true;
+  }
+  return new RedirectCommand(router.createUrlTree(['/', SIGN_IN_PATH]), {
+    skipLocationChange: true,
+  });
 }
 
 export const routes: Routes = [
@@ -115,7 +144,24 @@ export const routes: Routes = [
     component: RunPage,
   },
   {
-    path: 'sign-in',
+    path: PEOPLE.path,
+    title: titled(PEOPLE.name),
+    data: inArea(PEOPLE),
+    component: PeoplePage,
+  },
+  {
+    path: SET_PASSWORD_PATH,
+    title: titled('Set your password'),
+    component: SetPasswordPage,
+  },
+  {
+    path: CHANGE_PASSWORD_PATH,
+    title: titled('Change your password'),
+    canActivate: [somebodySignedIn],
+    component: ChangePasswordPage,
+  },
+  {
+    path: SIGN_IN_PATH,
     title: titled('Sign in'),
     canMatch: [inPlaceOfAnotherPage],
     component: SignInPage,

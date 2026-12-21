@@ -46,6 +46,13 @@ const ICONS = {
     {kind: 'path', d: 'M21 9H3'},
     {kind: 'path', d: 'M21 15H3'},
   ],
+  // users
+  people: [
+    {kind: 'path', d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'},
+    {kind: 'path', d: 'M16 3.128a4 4 0 0 1 0 7.744'},
+    {kind: 'path', d: 'M22 21v-2a4 4 0 0 0-3-3.87'},
+    {kind: 'circle', cx: 9, cy: 7, r: 4},
+  ],
   // menu
   pages: [
     {kind: 'path', d: 'M4 5h16'},

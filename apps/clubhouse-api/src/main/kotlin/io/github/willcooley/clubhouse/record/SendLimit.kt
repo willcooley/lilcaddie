@@ -1,5 +1,6 @@
 package io.github.willcooley.clubhouse.record
 
+import io.github.willcooley.clubhouse.http.LatestEntries
 import java.time.Clock
 import java.time.Duration
 
@@ -11,17 +12,14 @@ private val MINUTE = Duration.ofMinutes(1).toMillis()
 class SendLimit(
     private val clock: Clock,
 ) {
-    /** When the records each sender sent in the last minute came. The sender heard of last is at the end. */
-    private val sent =
-        object : LinkedHashMap<String, ArrayDeque<Long>>() {
-            override fun removeEldestEntry(eldest: Map.Entry<String, ArrayDeque<Long>>): Boolean = size > SENDERS_REMEMBERED
-        }
+    /** When the records each sender sent in the last minute came. */
+    private val sent = LatestEntries<ArrayDeque<Long>>(SENDERS_REMEMBERED)
 
     /** Counts one more record of this sender, unless it has sent as many in the last minute as it may. */
     @Synchronized
     fun allows(sender: String): Boolean {
         val now = clock.millis()
-        val times = sent.remove(sender) ?: ArrayDeque()
+        val times = sent[sender] ?: ArrayDeque()
         sent[sender] = times
         // A time still to come was counted before the clock was set back.
         times.removeAll { it <= now - MINUTE || it > now }

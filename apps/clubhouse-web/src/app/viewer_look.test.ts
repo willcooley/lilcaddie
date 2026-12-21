@@ -14,12 +14,15 @@ import {TestBed} from '@angular/core/testing';
 import {MATERIAL_ANIMATIONS} from '@angular/material/core';
 import {provideRouter} from '@angular/router';
 import {RouterTestingHarness} from '@angular/router/testing';
+import axe from 'axe-core';
 import {of} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {typeInto} from '../testing/page_parts.js';
 import {systemPrefers} from '../testing/system_preference.js';
 import {App} from './app.js';
 import {ClubhouseApi} from './clubhouse_api.js';
 import {routes} from './routes.js';
+import {SignInPage} from './sign_in_page.js';
 
 /** The page's own stylesheet, which a unit test does not load by itself; the colours a test gives the page go with it. */
 @Component({
@@ -130,26 +133,25 @@ const project = {
 let harness: RouterTestingHarness;
 let server: HttpTestingController;
 
-/** Answers that an administrator is signed in with a company account; every other request waits for the test. */
-const administratorSignedIn: HttpInterceptorFn = (request, next) =>
+/** What the server says of how to sign in and who is signed in. */
+let session: object;
+
+/** Answers the open address that says who is signed in; every other request waits for the test. */
+const sayingWhoIsSignedIn: HttpInterceptorFn = (request, next) =>
   request.method === 'GET' && request.url === '/api/session'
-    ? of(
-        new HttpResponse({
-          status: 200,
-          body: {
-            way: 'company',
-            caller: {role: 'administrator', name: 'Grace Hopper'},
-          },
-        })
-      )
+    ? of(new HttpResponse({status: 200, body: session}))
     : next(request);
 
 beforeEach(async () => {
   TestBed.resetTestingModule();
   systemPrefers('light');
+  session = {
+    way: 'company',
+    caller: {role: 'administrator', name: 'Grace Hopper', account: false},
+  };
   TestBed.configureTestingModule({
     providers: [
-      provideHttpClient(withInterceptors([administratorSignedIn])),
+      provideHttpClient(withInterceptors([sayingWhoIsSignedIn])),
       provideHttpClientTesting(),
       provideRouter(routes),
       // Menus and the dialog open and close at once, with no animation to wait for.
@@ -244,6 +246,84 @@ const runPageWith = (mark: string): Promise<HTMLElement> =>
   });
 
 const runPage = (): Promise<HTMLElement> => runPageWith('signed');
+
+/** What a server that takes keys says once an administrator signed in with an account. */
+const WITH_AN_ACCOUNT = {
+  way: 'keys',
+  caller: {role: 'administrator', name: 'Grace Example', account: true},
+};
+
+/** The People page with one account, which may be switched off. */
+function peoplePage(): Promise<HTMLElement> {
+  session = WITH_AN_ACCOUNT;
+  return opened('/people', '/api/accounts', {
+    accounts: [
+      {
+        id: 'a_1',
+        name: 'Ada Example',
+        email: 'ada@example.com',
+        on: true,
+        passwordSet: true,
+        lastSignedInAt: RECEIVED,
+        own: false,
+      },
+    ],
+  });
+}
+
+const setPasswordPage = (): Promise<HTMLElement> =>
+  opened('/set-password#a-made-up-link', '/api/setup-links/opening', {
+    name: 'Ada Example',
+    email: 'ada@example.com',
+  });
+
+/** The page that sets a password, once the server refused one. */
+async function setPasswordPageRefusing(): Promise<HTMLElement> {
+  const shown = await setPasswordPage();
+  typeInto(shown, 'New password', 'some made up words');
+  harness.detectChanges();
+  control(shown, 'Set password').click();
+  server
+    .expectOne('/api/setup-links/password')
+    .flush(
+      {reason: 'A password has 15 to 128 characters. Nothing was changed.'},
+      {status: 400, statusText: 'Bad Request'}
+    );
+  await harness.fixture.whenStable();
+  harness.detectChanges();
+  return shown;
+}
+
+/** The page that changes a password, as it is opened; it asks the server for nothing. */
+async function changePasswordPage(): Promise<HTMLElement> {
+  session = WITH_AN_ACCOUNT;
+  await harness.navigateByUrl('/change-password');
+  const shown = harness.routeNativeElement;
+  if (shown === null) throw new Error('No page is shown.');
+  return shown;
+}
+
+/** The sign-in page of a server that takes keys, with its two forms. */
+async function signInPage(): Promise<HTMLElement> {
+  session = {way: 'keys', caller: null};
+  const fixture = TestBed.createComponent(SignInPage);
+  fixture.detectChanges();
+  // The page learns how to sign in from the server, a task after it is made.
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return fixture.nativeElement as HTMLElement;
+}
+
+/** Asks to switch off the account on the People page, and gives the surface of the dialog that asks. */
+async function switchOffDialog(): Promise<HTMLElement> {
+  const shown = await peoplePage();
+  control(shown, 'Switch off').click();
+  harness.detectChanges();
+  await vi.waitFor(() => one(document, '[role=alertdialog]'));
+  harness.detectChanges();
+  return one(document, '[role=alertdialog] .mat-mdc-dialog-surface');
+}
 
 /** The page of repositories where no checkout is linked, which says how to link the first. */
 const repositoriesPageEmpty = (): Promise<HTMLElement> =>
@@ -518,21 +598,70 @@ describe.each(['dark', 'light'] as const)('in the %s scheme', scheme => {
     expect(drawn).toEqual([colours.panel, '1px', colours.rule, '10px']);
   });
 
-  it('a dialog is a panel edged with a line of rule, with the viewer’s corner', async () => {
+  it.each([
+    ['a removal', removeDialog],
+    ['an account is switched off', switchOffDialog],
+  ])(
+    'the dialog that asks before %s is a panel edged with a line of rule, with the viewer’s corner',
+    async (_what, asking) => {
+      // Arrange
+      const dialog = await asking();
+
+      // Act
+      const drawn = surface(dialog);
+
+      // Assert
+      expect(drawn).toEqual([colours.panel, '1px', colours.rule, '10px']);
+    }
+  );
+
+  it('the refusal of a password is danger', async () => {
     // Arrange
-    const dialog = await removeDialog();
+    const shown = await setPasswordPageRefusing();
 
     // Act
-    const drawn = surface(dialog);
+    const {color} = getComputedStyle(one(shown, '[role=alert]'));
 
     // Assert
-    expect(drawn).toEqual([colours.panel, '1px', colours.rule, '10px']);
+    expect(color).toBe(colours.danger);
   });
+
+  it.each([
+    ['the People page', 'People', peoplePage],
+    ['the page a setup link opens', 'Set your password', setPasswordPage],
+    [
+      'the page that changes a password',
+      'Change your password',
+      changePasswordPage,
+    ],
+    ['the sign-in page with its two forms', 'Sign in', signInPage],
+  ])(
+    '%s breaks no rule of accessibility, drawn in the page’s own styles',
+    async (_what, heading, page) => {
+      // Arrange
+      const shown = await page();
+
+      // Act
+      const report = await axe.run(shown, {
+        rules: {'color-contrast': {enabled: false}},
+      });
+
+      // Assert
+      expect(one(shown, 'h1').textContent.trim()).toBe(heading);
+      expect(shown.querySelectorAll('form').length).toBe(
+        heading === 'Sign in' ? 2 : 1
+      );
+      expect(report.violations.map(violation => violation.id)).toEqual([]);
+    }
+  );
 
   it.each([
     ['Add', projectPage],
     ['Make a project', projectsPage],
     ['Link a checkout', repositoriesPage],
+    ['Add a person', peoplePage],
+    ['Set password', setPasswordPage],
+    ['Change password', changePasswordPage],
   ])(
     '"%s" is accent, its name in the colour that goes on it, with the viewer’s corner',
     async (label, page) => {
@@ -553,6 +682,7 @@ describe.each(['dark', 'light'] as const)('in the %s scheme', scheme => {
 
   it.each([
     ['a removal', 'Remove', removeDialog],
+    ['switching an account off', 'Switch off', switchOffDialog],
     ['revoking', 'Yes, revoke this checkout', checkoutPageRevoking],
   ])(
     'the button that confirms %s is danger, its name in the colour that goes on it',
@@ -1047,6 +1177,26 @@ describe('icons', () => {
       expect(icons).toEqual([true]);
     }
   );
+
+  it('"People" in the header shows an icon of its own beside its name', async () => {
+    // Arrange
+    session = WITH_AN_ACCOUNT;
+    await TestBed.inject(ClubhouseApi).session();
+    const shown = await header();
+
+    // Act
+    const drawn = [...shown.querySelectorAll('nav a')].map(link => [
+      link.textContent.trim(),
+      [...link.querySelectorAll('[aria-hidden="true"] svg, svg[aria-hidden]')]
+        .map(icon => icon.innerHTML)
+        .join(''),
+    ]);
+
+    // Assert
+    const icons = new Map(drawn.map(([name, icon]) => [name, icon]));
+    expect(icons.get('People') ?? '').not.toBe('');
+    expect(new Set(icons.values()).size).toBe(4);
+  });
 
   it.each([
     ['light', 'a moon', ICON.moon],

@@ -17,3 +17,6 @@ data class Refusal(
 
     fun answer(): ResponseEntity<*> = ResponseEntity.status(status).body(this)
 }
+
+/** The answer to a change that gives nothing back: why it was refused, or, where it was made, 204 with no body. */
+fun answerTo(refusal: Refusal?): ResponseEntity<*> = refusal?.answer() ?: ResponseEntity.noContent().build<Any>()

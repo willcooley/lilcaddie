@@ -32,8 +32,10 @@ import {
 import {filter, map} from 'rxjs';
 import {
   type Area,
-  AREAS,
   areaPageOf,
+  areasSeenBy,
+  CHANGE_PASSWORD_PAGE,
+  PEOPLE,
   PROJECTS,
   REPOSITORIES,
   RUNS,
@@ -66,6 +68,7 @@ const AREA_ICONS: Readonly<Record<Area['name'], IconName>> = {
   [PROJECTS.name]: 'projects',
   [REPOSITORIES.name]: 'repositories',
   [RUNS.name]: 'runs',
+  [PEOPLE.name]: 'people',
 };
 
 interface SchemeOffer {
@@ -149,6 +152,11 @@ export const appProviders: ReadonlyArray<Provider | EnvironmentProviders> = [
           @if (signedInAs(); as who) {
             <div class="account-says">Signed in as {{ who }}</div>
           }
+          @if (hasAccount()) {
+            <a mat-menu-item [routerLink]="changePasswordPage"
+              >Change password</a
+            >
+          }
           <button mat-menu-item type="button" (click)="signOut()">
             Sign out
           </button>
@@ -186,25 +194,25 @@ export class App {
   protected readonly schemeOffer = computed(
     () => SCHEME_OFFERS[this.scheme.shown()]
   );
-  /** Somebody is known where a session is held or the server names who is signed in, whatever became of the page's own request. */
-  protected readonly somebodyKnown = computed(
-    () => this.api.signedIn() || this.api.caller() !== null
-  );
+  protected readonly somebodyKnown = this.api.somebodyKnown;
   /** The name the server gives for who is signed in, or their role where it gives none; unknown until it says. */
   protected readonly signedInAs = computed(() => {
     const caller = this.api.caller();
     return caller === null ? null : (caller.name ?? caller.role);
   });
-  /** The areas whoever is signed in may see, each with its page and icon; the role-limited ones only once the server names a role that sees them. */
-  protected readonly areas = computed(() => {
-    const role = this.api.caller()?.role;
-    const roleSeesEvery = role !== undefined && role !== 'reader';
-    return AREAS.filter(area => area.forReader || roleSeesEvery).map(area => ({
+  /** Whether who is signed in has a password here to change; not before the server says so. */
+  protected readonly hasAccount = computed(
+    () => this.api.caller()?.account === true
+  );
+  protected readonly changePasswordPage = CHANGE_PASSWORD_PAGE;
+  /** The areas whoever is signed in may see, each with its page and icon. */
+  protected readonly areas = computed(() =>
+    areasSeenBy(this.api.caller()?.role ?? null, this.api.way()).map(area => ({
       area,
       page: areaPageOf(area),
       icon: AREA_ICONS[area.name],
-    }));
-  });
+    }))
+  );
   private readonly navigationEnds = this.router.events.pipe(
     filter(event => event instanceof NavigationEnd)
   );
@@ -226,7 +234,7 @@ export class App {
    * leaves no use in that, and the header says less until it answers. Once the last asking ended in such an answer, a
    * page shown starts no asking either: for good after an answer in another shape, and after a 429 until a minute has
    * passed since it was answered. Two askings may still follow straight after a 429: the first page's, where the
-   * 429 answered the home guard's own asking, which leaves the way unknown; and the one for a session gained on a first
+   * 429 answered a guard's own asking, which leaves the way unknown; and the one for a session gained on a first
    * load whose asking the 429 answered.
    */
   protected readonly session = resource({

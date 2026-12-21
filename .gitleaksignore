@@ -327,3 +327,16 @@ packages/testing/records/records.json:generic-api-key:1732
 .claude/worktrees/rule-packs/packages/core/src/engine/standards.test.ts:generic-api-key:332
 # The same checkout: an example input in its rule library's test cases.
 .claude/worktrees/rule-packs/packages/standards/src/library/controls.json:generic-api-key:46
+
+# This checkout's own source, in git: a made-up key a test writes to check that the rule for secrets finds it.
+packages/core/src/engine/standards.test.ts:generic-api-key:334
+# An example input among the test cases of the rule library, made up.
+packages/standards/src/library/controls.json:generic-api-key:46
+# Build output, not in git: that example, copied into the library's build and bundled into the two programs.
+packages/standards/dist/library/controls.json:generic-api-key:46
+apps/cli/dist/lilcaddie.js:generic-api-key:47276
+apps/cli/dist/lilcaddie-mcp.js:generic-api-key:45740
+apps/mcp/dist/lilcaddie-mcp.js:generic-api-key:45740
+# The page's test cache again, as it stands now: file names beside the hashes of their content.
+apps/clubhouse-web/.angular/cache/22.3.0/clubhouse-web/unit-test/vitest-module-cache/_manifest-clubhouse-web-7d3da40d.json:generic-api-key:23
+apps/clubhouse-web/.angular/cache/22.3.0/clubhouse-web/unit-test/vitest-module-cache/_manifest-clubhouse-web-7d3da40d.json:generic-api-key:36

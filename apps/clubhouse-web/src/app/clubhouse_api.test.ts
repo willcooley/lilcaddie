@@ -15,7 +15,10 @@ const NOT_UNDERSTOOD =
   'The server gave an answer this page does not understand.';
 
 /** What the server answers `GET /api/session` with once a member signed in with a company account. */
-const MEMBER = {way: 'company', caller: {role: 'member', name: 'Ada Lovelace'}};
+const MEMBER = {
+  way: 'company',
+  caller: {role: 'member', name: 'Ada Lovelace', account: false},
+};
 
 let api: ClubhouseApi;
 let server: HttpTestingController;
@@ -248,6 +251,48 @@ describe('ClubhouseApi', () => {
   });
 });
 
+describe('ClubhouseApi, told to wait or that the server is busy', () => {
+  it.each([
+    [
+      'the minutes to wait after too many wrong tries, with status 429',
+      {status: 429, statusText: 'Too Many Requests'},
+      'Too many wrong tries. Try again in 15 minutes.',
+    ],
+    [
+      'that it is busy with other sign-ins, with status 503',
+      {status: 503, statusText: 'Service Unavailable'},
+      'The server is busy with other sign-ins. Try again in a moment.',
+    ],
+  ])(
+    'gives the server’s own reason where the server says %s',
+    async (_kind, status, reason) => {
+      // Arrange
+      const asked = api.signIn('a-key-made-for-a-test');
+
+      // Act
+      server.expectOne('/api/session').flush({reason}, status);
+
+      // Assert
+      await expect(asked).rejects.toThrow(reason);
+    }
+  );
+
+  it('says to wait a minute where the server says to wait, with status 429, and gives no reason', async () => {
+    // Arrange
+    const asked = api.signIn('a-key-made-for-a-test');
+
+    // Act
+    server
+      .expectOne('/api/session')
+      .flush(null, {status: 429, statusText: 'Too Many Requests'});
+
+    // Assert
+    await expect(asked).rejects.toThrow(
+      'The server was asked too often. Wait a minute, then try again.'
+    );
+  });
+});
+
 describe('ClubhouseApi, asked who is signed in', () => {
   it('gives how people sign in and who is signed in as the server says, and holds that caller', async () => {
     // Arrange
@@ -262,10 +307,34 @@ describe('ClubhouseApi, asked who is signed in', () => {
     request.flush(MEMBER);
     expect(await asked).toEqual({
       way: 'company',
-      caller: {role: 'member', name: 'Ada Lovelace'},
+      caller: {role: 'member', name: 'Ada Lovelace', account: false},
     });
     expect(before).toBeNull();
-    expect(api.caller()).toEqual({role: 'member', name: 'Ada Lovelace'});
+    expect(api.caller()).toEqual({
+      role: 'member',
+      name: 'Ada Lovelace',
+      account: false,
+    });
+  });
+
+  it('holds whether an account of the server’s own is signed in, as the server says it', async () => {
+    // Arrange
+    const answer = {
+      way: 'keys',
+      caller: {role: 'member', name: 'Ada Example', account: true},
+    };
+
+    // Act
+    const asked = api.session();
+
+    // Assert
+    server.expectOne('/api/session').flush(answer);
+    await asked;
+    expect(api.caller()).toEqual({
+      role: 'member',
+      name: 'Ada Example',
+      account: true,
+    });
   });
 
   it('holds nobody as the caller where the server says nobody is signed in', async () => {
@@ -308,8 +377,14 @@ describe('ClubhouseApi, asked who is signed in', () => {
     for (const request of requests) request.flush(MEMBER);
     const answers = await Promise.all([first, second]);
     expect(answers).toEqual([
-      {way: 'company', caller: {role: 'member', name: 'Ada Lovelace'}},
-      {way: 'company', caller: {role: 'member', name: 'Ada Lovelace'}},
+      {
+        way: 'company',
+        caller: {role: 'member', name: 'Ada Lovelace', account: false},
+      },
+      {
+        way: 'company',
+        caller: {role: 'member', name: 'Ada Lovelace', account: false},
+      },
     ]);
   });
 
@@ -317,9 +392,16 @@ describe('ClubhouseApi, asked who is signed in', () => {
     ['a way of signing in it does not know', {way: 'other', caller: null}],
     [
       'a role it does not know',
-      {way: 'company', caller: {role: 'owner', name: 'Ada Lovelace'}},
+      {
+        way: 'company',
+        caller: {role: 'owner', name: 'Ada Lovelace', account: false},
+      },
     ],
     ['no word of who is signed in', {way: 'keys'}],
+    [
+      'no word of whether an account of the server’s own is signed in',
+      {way: 'keys', caller: {role: 'member', name: 'Ada Example'}},
+    ],
   ])('refuses an answer with %s, holding no caller', async (_kind, wrong) => {
     // Arrange
     const asked = api.session();
@@ -376,7 +458,11 @@ describe('ClubhouseApi, asked who is signed in', () => {
     server.expectOne('/api/projects').flush({reason}, NOT_ALLOWED);
     await expect(asked).rejects.toThrow(reason);
     expect(api.signedIn()).toBe(true);
-    expect(api.caller()).toEqual({role: 'member', name: 'Ada Lovelace'});
+    expect(api.caller()).toEqual({
+      role: 'member',
+      name: 'Ada Lovelace',
+      account: false,
+    });
     expect(shown.mock.calls).toEqual([]);
   });
 });

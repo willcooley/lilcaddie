@@ -6,18 +6,27 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import java.io.Serializable
 import java.time.Instant
 
+/** The account a session was opened with, and how often the account's sign-ins had been ended by then. */
+data class CallerAccount(
+    val id: String,
+    val signInsEnded: Int,
+) : Serializable
+
 /**
- * Who a session belongs to, as its principal: what they may do and when they signed in, and for a person who signed in
- * with a company account their email address, in lower case, and their name. A key's session names nobody.
+ * Who a session belongs to, as its principal: what they may do and when they signed in, and for a person their email
+ * address, in lower case, and their name, with the account they signed in with where it is one this server keeps. A
+ * key's session names nobody.
  */
 data class Caller(
     val role: Role,
     val signedInAt: Instant,
     val email: String? = null,
     val name: String? = null,
+    val account: CallerAccount? = null,
 ) : Serializable {
     init {
         require(role != Role.MEMBER || email != null) { "A member is a person, who has an email address." }
+        require(account == null || email != null) { "An account is a person's, who has an email address." }
     }
 
     /** The email address lookups are limited to: a member's; null for an administrator or a key, who see everything. */

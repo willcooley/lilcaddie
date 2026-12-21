@@ -14,17 +14,30 @@ import {TestBed, type ComponentFixture} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
 import {of} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {
+  buttonSaying,
+  fieldLabelled,
+  textsOf,
+  typeInto,
+} from '../testing/page_parts.js';
 import {SignInPage} from './sign_in_page.js';
 
 const WRONG = 'a-wrong-key-made-for-a-test';
+/** A made-up password, its last space a part of it. */
+const TYPED = 'some made up words ';
 
 /** What a server answers `GET /api/session` with where nobody is signed in: by its keys, or by a company account. */
 const BY_KEYS = {way: 'keys', caller: null};
 const BY_COMPANY_ACCOUNT = {way: 'company', caller: null};
 
+const NOT_SIGNED_IN = {status: 401, statusText: 'Unauthorized'};
+const TOO_MANY_REQUESTS = {status: 429, statusText: 'Too Many Requests'};
+const SERVER_BUSY = {status: 503, statusText: 'Service Unavailable'};
 const SERVER_FAILED = {status: 500, statusText: 'Internal Server Error'};
 const OTHER_PROBLEM =
   'The server could not do this. Try again, and tell whoever runs it if it keeps happening.';
+const NOT_UNDERSTOOD =
+  'The server gave an answer this page does not understand.';
 const NEEDS_HTTPS =
   'Signing in needs HTTPS. This page was opened without it, so what you send could be read on its way to the server. Open the address that starts with https:// instead, or ask whoever runs this server for it.';
 
@@ -114,19 +127,176 @@ function button(shown: HTMLElement, name: string): HTMLButtonElement {
   return found;
 }
 
+/** Types an email address and a password, and presses "Sign in". */
+function signInWithPassword(
+  fixture: ComponentFixture<SignInPage>,
+  shown: HTMLElement
+): void {
+  typeInto(shown, 'Email address', 'ada@example.com');
+  typeInto(shown, 'Password', TYPED);
+  fixture.detectChanges();
+  buttonSaying(shown, 'Sign in').click();
+}
+
+/** What the alerts say in the form that holds the button that says `name`. */
+function alertsOfTheFormWith(shown: HTMLElement, name: string): string[] {
+  const {form} = buttonSaying(shown, name);
+  if (form === null) throw new Error(`The button "${name}" is in no form.`);
+  return textsOf(form, '[role=alert]');
+}
+
+describe('SignInPage, where company sign-in is not set', () => {
+  it('shows a form for an email address and a password', async () => {
+    // Arrange
+    const fixture = TestBed.createComponent(SignInPage);
+
+    // Act
+    const shown = await shownOnceAnswered(fixture);
+
+    // Assert
+    const {form} = buttonSaying(shown, 'Sign in');
+    expect(form === null ? [] : textsOf(form, 'label')).toEqual([
+      'Email address',
+      'Password',
+    ]);
+    expect(fieldLabelled(shown, 'Password').type).toBe('password');
+    expect(alerts(shown)).toEqual([]);
+  });
+
+  it('offers signing in with a key in a second form, under a heading that says so', async () => {
+    // Arrange
+    const fixture = TestBed.createComponent(SignInPage);
+
+    // Act
+    const shown = await shownOnceAnswered(fixture);
+
+    // Assert
+    const {form} = buttonSaying(shown, 'Sign in with a key');
+    const forms = [...shown.querySelectorAll('form')];
+    expect(form === null ? [] : textsOf(form, 'label')).toEqual(['Key']);
+    expect(forms).toHaveLength(2);
+    expect(forms[1]).toBe(form);
+    expect(textsOf(shown, 'h2')).toEqual(['Sign in with a key']);
+  });
+
+  it('signs in with the email address and the password as they were typed, both in the body and neither in the address', async () => {
+    // Arrange
+    const fixture = TestBed.createComponent(SignInPage);
+    const shown = await shownOnceAnswered(fixture);
+
+    // Act
+    signInWithPassword(fixture, shown);
+
+    // Assert
+    const asked = server.expectOne({method: 'POST', url: '/api/session'});
+    expect(asked.request.body).toEqual({
+      email: 'ada@example.com',
+      password: TYPED,
+    });
+    expect(asked.request.urlWithParams).toBe('/api/session');
+    asked.flush({role: 'member'});
+    await shownOnceAnswered(fixture);
+    expect(alerts(shown)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'the email address or the password is not right, or the account is off',
+      null,
+      NOT_SIGNED_IN,
+      'The email address or the password is not right, or the account is off.',
+    ],
+    [
+      'too many wrong tries were made, with the minutes to wait',
+      {reason: 'Too many wrong tries. Try again in 15 minutes.'},
+      TOO_MANY_REQUESTS,
+      'Too many wrong tries. Try again in 15 minutes.',
+    ],
+    [
+      'the server is busy',
+      {
+        reason:
+          'The server is busy with other sign-ins. Try again in a moment.',
+      },
+      SERVER_BUSY,
+      'The server is busy with other sign-ins. Try again in a moment.',
+    ],
+    ['the server fails', null, SERVER_FAILED, OTHER_PROBLEM],
+    [
+      'the answer names a role the page does not know',
+      {role: 'owner'},
+      {status: 200, statusText: 'OK'},
+      NOT_UNDERSTOOD,
+    ],
+  ])(
+    'says in the form for a password alone why nobody was signed in, without showing the password, where %s',
+    async (_kind, answer, status, says) => {
+      // Arrange
+      const fixture = TestBed.createComponent(SignInPage);
+      const shown = await shownOnceAnswered(fixture);
+
+      // Act
+      signInWithPassword(fixture, shown);
+
+      // Assert
+      server
+        .expectOne({method: 'POST', url: '/api/session'})
+        .flush(answer, status);
+      await shownOnceAnswered(fixture);
+      expect(alertsOfTheFormWith(shown, 'Sign in')).toEqual([says]);
+      expect(alerts(shown)).toEqual([says]);
+      expect(shown.textContent).not.toContain('some made up words');
+    }
+  );
+
+  it('says in the form for a key alone in how many minutes to try again, where too many wrong tries were made', async () => {
+    // Arrange
+    const reason = 'Too many wrong tries. Try again in 1 minute.';
+    const fixture = TestBed.createComponent(SignInPage);
+    const shown = await shownOnceAnswered(fixture);
+    typeInto(shown, 'Key', WRONG);
+    fixture.detectChanges();
+
+    // Act
+    buttonSaying(shown, 'Sign in with a key').click();
+
+    // Assert
+    server
+      .expectOne({method: 'POST', url: '/api/session'})
+      .flush({reason}, TOO_MANY_REQUESTS);
+    await shownOnceAnswered(fixture);
+    expect(alertsOfTheFormWith(shown, 'Sign in with a key')).toEqual([reason]);
+    expect(alerts(shown)).toEqual([reason]);
+  });
+
+  it('sends one request to sign in where Sign in is clicked twice', async () => {
+    // Arrange
+    const fixture = TestBed.createComponent(SignInPage);
+    const shown = await shownOnceAnswered(fixture);
+    signInWithPassword(fixture, shown);
+    fixture.detectChanges();
+
+    // Act
+    buttonSaying(shown, 'Sign in').click();
+
+    // Assert
+    const asked = server.match({method: 'POST', url: '/api/session'});
+    expect(asked).toHaveLength(1);
+    for (const request of asked) request.flush(null, NOT_SIGNED_IN);
+    await shownOnceAnswered(fixture);
+  });
+});
+
 describe('SignInPage', () => {
   it('says a key was refused, without showing it', async () => {
     // Arrange
     const fixture = TestBed.createComponent(SignInPage);
     const shown = await shownOnceAnswered(fixture);
-    const field = shown.querySelector('input');
-    if (field === null) throw new Error('No field asks for a key.');
-    field.value = WRONG;
-    field.dispatchEvent(new Event('input'));
+    typeInto(shown, 'Key', WRONG);
     fixture.detectChanges();
 
     // Act
-    shown.querySelector('button')?.click();
+    buttonSaying(shown, 'Sign in with a key').click();
 
     // Assert
     server

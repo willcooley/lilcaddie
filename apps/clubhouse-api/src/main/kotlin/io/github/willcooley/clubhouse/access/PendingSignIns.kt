@@ -1,5 +1,6 @@
 package io.github.willcooley.clubhouse.access
 
+import io.github.willcooley.clubhouse.http.LatestEntries
 import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -43,11 +44,8 @@ private class Pending(
 class PendingSignIns(
     private val clock: Clock,
 ) : AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
-    /** By handle. The sign-in begun last is at the end. */
-    private val pending =
-        object : LinkedHashMap<String, Pending>() {
-            override fun removeEldestEntry(eldest: Map.Entry<String, Pending>): Boolean = size > SIGN_INS_KEPT
-        }
+    /** By handle. */
+    private val pending = LatestEntries<Pending>(SIGN_INS_KEPT)
 
     @Synchronized
     override fun loadAuthorizationRequest(request: HttpServletRequest): OAuth2AuthorizationRequest? =

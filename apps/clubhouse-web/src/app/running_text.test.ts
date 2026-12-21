@@ -48,6 +48,8 @@ const sayingToSignInByKey: HttpInterceptorFn = (request, next) =>
     : next(request);
 
 beforeEach(async () => {
+  // A test that failed with a request still open leaves its page set up; the next one starts without it.
+  TestBed.resetTestingModule();
   systemPrefers('light');
   TestBed.configureTestingModule({
     providers: [
@@ -106,6 +108,48 @@ describe('running text', () => {
     // Assert
     expect(measures).toEqual(['360.938px', '360.938px', '360.938px']);
   });
+
+  it.each([
+    [
+      'the People page',
+      '/people',
+      '/api/accounts',
+      'People',
+      {
+        accounts: [
+          {
+            id: 'a_1',
+            name: 'Ada Example',
+            email: 'ada@example.com',
+            on: true,
+            passwordSet: true,
+            lastSignedInAt: '2026-03-01T11:00:00.000Z',
+            own: false,
+          },
+        ],
+      },
+    ],
+    [
+      'the page a setup link opens',
+      '/set-password#a-made-up-link',
+      '/api/setup-links/opening',
+      'Set your password',
+      {name: 'Ada Example', email: 'ada@example.com'},
+    ],
+  ])(
+    'holds every paragraph of %s to a measure of 55 characters',
+    async (_page, path, request, heading, answer) => {
+      // Arrange
+      const shown = await opened(path, request, answer);
+
+      // Act
+      const measures = widths(shown, 'p');
+
+      // Assert
+      expect(shown.querySelector('h1')?.textContent.trim()).toBe(heading);
+      expect(measures.filter(measure => measure !== '360.938px')).toEqual([]);
+    }
+  );
 
   it('holds every step of a list of steps to a measure of 55 characters', async () => {
     // Arrange
@@ -379,6 +423,39 @@ describe('the filled and text buttons', () => {
     // Assert
     expect(box).toEqual(['auto', '40px', '8px', '8px']);
   });
+});
+
+describe('the two forms of the sign-in page', () => {
+  it('holds every paragraph beside them to a measure of 55 characters', async () => {
+    // Arrange
+    const shown = await signInPage();
+
+    // Act
+    const measures = widths(shown, 'p');
+
+    // Assert
+    expect(shown.querySelectorAll('form')).toHaveLength(2);
+    expect(measures.length).toBeGreaterThan(0);
+    expect([...new Set(measures)]).toEqual(['360.938px']);
+  });
+
+  it.each([
+    ['at the default text size', '100%', ['auto', '40px', '8px', '8px']],
+    ['when the text is at 200%', '200%', ['auto', '80px', '16px', '16px']],
+  ])(
+    'keep room above and below the label of "Sign in with a key" %s',
+    async (_size, fontSize, room) => {
+      // Arrange
+      document.documentElement.style.fontSize = fontSize;
+      const shown = await signInPage();
+
+      // Act
+      const box = boxOf(buttonSaying(shown, 'Sign in with a key'));
+
+      // Assert
+      expect(box).toEqual(room);
+    }
+  );
 });
 
 describe('headings and the name of the site', () => {

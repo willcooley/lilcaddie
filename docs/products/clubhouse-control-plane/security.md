@@ -15,6 +15,7 @@ content is written by agents and read by the people who judge their work.
 | Activity detail: the prompts given to agents, the commands they ran and their arguments, file paths | The organisation, and whoever is named in a prompt | Shown where a repository opts in to the highest level | **The most sensitive data the product would hold.** A prompt can contain anything a developer pasted: customer data, credentials, personal data of third parties |
 | Each checkout's key for signing what it sends                                                       | The organisation                                   | To tell one checkout's record from another's          | Secret; kept on the checkout, never on the server                                                                                                                |
 | Jira issue keys and titles, and a credential for the organisation's Jira                            | The organisation                                   | To show the proof on the issue                        | Confidential; the credential is secret                                                                                                                           |
+| Passwords of the product's own accounts, and the setup links that set them (added 2026-12-21)       | People in an organisation without company sign-in  | To sign people in where there is no identity provider | Secret; only a hash of each is kept                                                                                                                              |
 | Sign-in sessions and the server's own log of who opened what                                        | Employees                                          | To keep people signed in; to count use                | Personal data                                                                                                                                                    |
 
 The first version is not meant to hold health, payment, children's or
@@ -122,9 +123,26 @@ turns its purpose against them.
   kept as a secret outside the product's files, and is used only to write the
   proof summary. Relates to A01 Broken Access Control and A02 Security
   Misconfiguration.
-- **Signing in:** people sign in through the organisation's own identity
-  provider; the product keeps no passwords. Relates to A07 Authentication
-  Failures.
+- **Signing in, as first decided:** people sign in through the organisation's
+  own identity provider; the product keeps no passwords. Relates to A07
+  Authentication Failures.
+- **Signing in, as the owner changed it on 2026-12-21:** the product also has
+  accounts of its own, for an organisation without an identity provider, and so
+  keeps a hash of each password. Where company sign-in is set, what was first
+  decided still holds: those accounts are off and no password is taken. Where it
+  is not:
+  - a password is kept only as a slow, salted hash, has at least 15 characters,
+    and is not one that is commonly used;
+  - an administrator adds each person and hands them a link that sets the
+    password, once and within 72 hours; nobody signs themselves up;
+  - wrong tries are limited by email address and by network address, and
+    recorded. The price: anybody who knows a person's email address can keep that
+    person from signing in for up to 15 minutes at a time;
+  - switching an account off ends its sign-ins at once;
+  - there is no second factor.
+
+  Relates to A07 Authentication Failures and A04 Cryptographic Failures.
+
 - **Logging:** sign-ins, role changes, policy changes, revocations and
   refused requests are kept in a log that cannot be edited, without the
   content of the work. Relates to A09 Security Logging and Alerting Failures.

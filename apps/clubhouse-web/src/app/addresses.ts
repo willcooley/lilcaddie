@@ -1,25 +1,66 @@
-/** The Projects area, with the route path of its own page and whether the reader key sees it. */
+import {type Role, ROLES, type Way, WAYS} from './clubhouse_api.js';
+
+const ADMINISTRATORS: readonly Role[] = ['administrator'];
+const ALL_BUT_THE_READER: readonly Role[] = ['administrator', 'member'];
+const EVERY_ROLE: readonly Role[] = ROLES;
+
+const KEYS_ALONE: readonly Way[] = ['keys'];
+const EVERY_WAY: readonly Way[] = WAYS;
+
+/** The Projects area: the route path of its own page, the roles that see it, and the ways of signing in where it is shown. */
 export const PROJECTS = {
   name: 'Projects',
   path: 'projects',
-  forReader: false,
+  seenBy: ALL_BUT_THE_READER,
+  ways: EVERY_WAY,
 } as const;
 
-/** The Repositories area, with the route path of its own page and whether the reader key sees it. */
+/** The Repositories area, described as {@link PROJECTS} is. */
 export const REPOSITORIES = {
   name: 'Repositories',
   path: 'repositories',
-  forReader: true,
+  seenBy: EVERY_ROLE,
+  ways: EVERY_WAY,
 } as const;
 
-/** The Runs area, with the route path of its own page and whether the reader key sees it. */
-export const RUNS = {name: 'Runs', path: 'runs', forReader: true} as const;
+/** The Runs area, described as {@link PROJECTS} is. */
+export const RUNS = {
+  name: 'Runs',
+  path: 'runs',
+  seenBy: EVERY_ROLE,
+  ways: EVERY_WAY,
+} as const;
+
+/** The People area, described as {@link PROJECTS} is; a server with company sign-in has no accounts to show in it. */
+export const PEOPLE = {
+  name: 'People',
+  path: 'people',
+  seenBy: ADMINISTRATORS,
+  ways: KEYS_ALONE,
+} as const;
 
 /** The areas the navigation bar links, in its order. */
-export const AREAS = [PROJECTS, REPOSITORIES, RUNS] as const;
+export const AREAS = [PROJECTS, REPOSITORIES, RUNS, PEOPLE] as const;
 
 /** One of the areas the navigation bar links. */
 export type Area = (typeof AREAS)[number];
+
+/**
+ * The areas a role sees where people sign in this way, in the navigation bar's order.
+ * While the server has not named the role or the way, only the areas shown whichever it is.
+ */
+export function areasSeenBy(
+  role: Role | null,
+  way: Way | null
+): readonly Area[] {
+  const roles = role === null ? ROLES : [role];
+  const ways = way === null ? WAYS : [way];
+  return AREAS.filter(
+    area =>
+      roles.every(each => area.seenBy.includes(each)) &&
+      ways.every(each => area.ways.includes(each))
+  );
+}
 
 /** The name of the route parameter a project's own page reads its project by. */
 export const PROJECT_PARAMETER = 'project';
@@ -72,6 +113,19 @@ export const CHECKOUT_PAGE_PATH = routePathOf(
 export const RUN_PAGE_PATH = routePathOf(
   runSegments(parameter(CHECKOUT_PARAMETER), parameter(RUN_PARAMETER))
 );
+
+/** The route path of the page a setup link opens, which sets a password. */
+export const SET_PASSWORD_PATH = 'set-password';
+
+/** The route path of the page that changes the password of who is signed in. */
+export const CHANGE_PASSWORD_PATH = 'change-password';
+
+/** The address of the page that changes the password of who is signed in. */
+export const CHANGE_PASSWORD_PAGE = fromTheTop([CHANGE_PASSWORD_PATH]);
+
+/** Where a setup link leads on this server: its secret follows the `#`, which a browser sends to no server. */
+export const setupLinkPathOf = (secret: string): string =>
+  `/${SET_PASSWORD_PATH}#${secret}`;
 
 /** The address of a project's own page. */
 export const projectPageOf = (project: string): readonly string[] =>

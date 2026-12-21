@@ -3,6 +3,7 @@ package io.github.willcooley.clubhouse.http
 import io.github.willcooley.clubhouse.settings.settingOrNull
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.core.env.ConfigurableEnvironment
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import java.net.InetAddress
 
@@ -13,6 +14,10 @@ private const val TRUSTED_PROXIES_EXPECTED =
 
 /** Each proxy adds the address it was reached from to the end of this header, after what the request named already. */
 private const val FORWARDED_FOR = "X-Forwarded-For"
+
+/** What a request is answered whose address [ForwardedAddress] cannot give. */
+val NO_CLIENT_ADDRESS =
+    Refusal(HttpStatus.BAD_REQUEST, "The proxy this came through named no IP address as the one it came from.")
 
 /**
  * The address a request comes from. Only a proxy named in the setting is believed about the client it forwards for:
