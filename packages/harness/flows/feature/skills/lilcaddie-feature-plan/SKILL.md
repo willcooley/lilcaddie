@@ -17,6 +17,7 @@ so; do not work around it.
 1. Call `loop_status`. Confirm the phase is `plan`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/features/<slug>/spec.md` (what), `docs/features/<slug>/investigation.md` (where), `docs/features/<slug>/research.md` (which options exist) and `docs/features/<slug>/impact.md` (what to watch), in full.
 3. If `docs/features/<slug>/plan-audit.md` exists, this is a revision: read it, and fix every finding it lists.
+4. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
 
 ## 2. Write
 
@@ -64,14 +65,15 @@ Depends on: U-1
 2. Write what the review found under "Review of inputs", one line per check. Write "No conflicts" where there are none. If a check fails in a way you cannot resolve by planning, STOP and tell the user which check failed and why.
 3. List every `AC-` id from the spec. For each, write the tasks that deliver it.
 4. For each risk in `impact.md`, confirm a task addresses it. If none does, add one.
-5. List every file any task touches.
-6. ISOLATE. Group the tasks into work units so that every file belongs to EXACTLY ONE unit. Two tasks that touch the same file MUST be in the same unit.
-7. Give each unit a heading `### U-<n> <name>`, then a line `Files:` listing every file it owns in backticks, then a line `Depends on:` naming the units it needs finished first, or `none`.
-8. Order the units so each depends only on units above it. Order the tasks inside a unit so each depends only on tasks above it.
-9. Number the tasks `T-1`, `T-2`, … from top to bottom, with no gaps.
-10. Check: no file appears in two `Files:` lines. Check: every `AC-` id appears in at least one task.
-11. Write the Approach paragraph, saying which units can be built at the same time.
-12. Call `loop_advance`.
+5. For each obligation, confirm the code already holds it or a task makes it hold. If neither, add a task under the criterion it serves, with the id of the rule in its text.
+6. List every file any task touches.
+7. ISOLATE. Group the tasks into work units so that every file belongs to EXACTLY ONE unit. Two tasks that touch the same file MUST be in the same unit.
+8. Give each unit a heading `### U-<n> <name>`, then a line `Files:` listing every file it owns in backticks, then a line `Depends on:` naming the units it needs finished first, or `none`.
+9. Order the units so each depends only on units above it. Order the tasks inside a unit so each depends only on tasks above it.
+10. Number the tasks `T-1`, `T-2`, … from top to bottom, with no gaps.
+11. Check: no file appears in two `Files:` lines. Check: every `AC-` id appears in at least one task.
+12. Write the Approach paragraph, saying which units can be built at the same time.
+13. Call `loop_advance`.
 
 ## 4. You MUST
 

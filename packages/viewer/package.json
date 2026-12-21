@@ -24,6 +24,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint src && lilcaddie-no-inline-config src",
     "test": "vitest run",
+    "docs:library": "node scripts/library_summary.mjs",
     "docs:site": "node scripts/site_docs.mjs && node scripts/site_graph.mjs"
   },
   "dependencies": {

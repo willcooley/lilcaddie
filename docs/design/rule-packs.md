@@ -146,7 +146,12 @@ spec phase      standards gate, stage "resolve"
    │  read ## Capabilities, profile, library, approved project packs and bindings
    │  → obligations manifest, hashed into the gate's evidence (the ledger)
    ▼
-plan, build     the agent reads the obligations (standards_obligations): the bar, up front
+plan            the agent reads the obligations (standards_obligations): the bar, up front
+   ▼
+architecture    the agent tags the patterns its design uses; standards gate, stage "resolve"
+   │  resolve again: what the patterns require joins the manifest
+   ▼
+plan audit, tests, build     the obligations again: audited, tested, built to
    ▼
 verify phase    standards gate, stage "enforce"
    │  resolve again: nothing dropped without a person's signature
@@ -256,7 +261,12 @@ Everything above, with these limits, each said where it applies:
   A service that cannot be reached fails the check.
 - A check that cannot be judged (no approved binding, no adapter, an endpoint
   the binding does not name) fails the gate as well, saying what it needs.
-- The feature flow's two standards gates take a project up only when it has
+- Only the `feature` and `task` flows have standards gates: the obligations
+  are resolved from a specification's tags, and the other flows write none.
+- Patterns are tagged at the architecture phase, not in the specification
+  phase: a specification says what, never how, so the design is where a
+  pattern is chosen. `task` has no such phase and is not told to tag any.
+- Those flows' standards gates take a project up only when it has
   `.lilcaddie/standards/profile.json`; without one they pass and say so. A
   loop of a project's own can require it (`requireSetup`, the default).
 - The profile is a file in the repository, and it counts only as a person

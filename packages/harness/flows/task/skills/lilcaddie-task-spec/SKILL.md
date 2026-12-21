@@ -43,6 +43,10 @@ Two or three sentences: what changes for the user.
 
 What this will not do. Name specific things.
 
+## Capabilities
+
+- none
+
 ## Open questions
 
 None.
@@ -56,9 +60,10 @@ None.
 4. Write one acceptance criterion for each behaviour the goal asks for. Number them `AC-1`, `AC-2`, `AC-3`, … with no gaps.
 5. Add a criterion for each failure case: empty input, missing input, not allowed, too large, wrong type.
 6. Write "Non-goals": what a reader might expect of this change and will not get.
-7. Under "Open questions", write "None." once nothing is open. A question only the person can answer is asked now (section 6), and its answer is written into the criteria.
-8. Call `output_set` with key `has_ui`: the boolean `true` if a person will see any change on a screen, otherwise the boolean `false`. Pass a boolean, not the text "true".
-9. Call `loop_advance`.
+7. Under "Capabilities", list each capability the work has, one tag to a bullet: `handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, or a tag of the project’s own pack. `standards_explain` says what a tag means. Write `- none` when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.
+8. Under "Open questions", write "None." once nothing is open. A question only the person can answer is asked now (section 6), and its answer is written into the criteria.
+9. Call `output_set` with key `has_ui`: the boolean `true` if a person will see any change on a screen, otherwise the boolean `false`. Pass a boolean, not the text "true".
+10. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -102,6 +107,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - It contains at least one id of the form `AC-<number>`.
 - It does not contain the text `NEEDS CLARIFICATION`.
 - The `has_ui` output is set to a boolean.
+- It has a "Capabilities" section listing one tag to a bullet, or `- none`.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

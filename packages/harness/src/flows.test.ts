@@ -889,12 +889,12 @@ const DIAGRAM =
 const design = (names: readonly string[] = [...DESIGN, 'What was built']) =>
   sections(names, DIAGRAM);
 
-async function featureToPlan(run: Engine): Promise<void> {
+async function featureToPlan(run: Engine, spec = SPEC): Promise<void> {
   run.startRun('feature', {goal: 'Let users export their orders'});
   run.setOutput('slug', SLUG);
   doc(F, 'idea', sections(IDEA));
   await advanceTo(run, 'spec');
-  doc(F, 'spec', SPEC);
+  doc(F, 'spec', spec);
   run.setOutput('has_ui', true);
   await advanceTo(run, 'investigate');
   doc(
@@ -1320,6 +1320,85 @@ describe('the feature flow, run', () => {
     expect(await refusal(run)).toMatch(
       /architecture\.md does not mention OPT-1, OPT-3 from .*research\.md/
     );
+  });
+
+  it('the architecture adds the patterns it tagged to what the feature owes, and refuses one the project is too small for', async () => {
+    // Arrange
+    install('feature');
+    const profile = '.lilcaddie/standards/profile.json';
+    write(
+      profile,
+      JSON.stringify({profile: 'internal', signals: {services: 2}})
+    );
+    const person = openProject(root, {actor: 'cli:ada'});
+    sessions.push(person);
+    await person.engine.recordStandardsSignoff({
+      kind: 'approve',
+      subject: profile,
+      reason: 'It says what this project is.',
+    });
+    const tagged = (tag: string): void => {
+      doc(F, 'spec', `${SPEC}\n## Capabilities\n- ${tag}\n`);
+    };
+    const run = engine();
+    await featureToPlan(run, `${SPEC}\n## Capabilities\n- none\n`);
+    doc(F, 'plan', plan('AC', false));
+    await advanceTo(run, 'architecture');
+    doc(
+      F,
+      'architecture',
+      architecture('Chose OPT-2; rejected OPT-1 and OPT-3.')
+    );
+    doc(F, 'design', design(DESIGN));
+    const before = await run.previewStandards({stage: 'resolve'});
+
+    // Act
+    tagged('pattern: api-gateway');
+    const tooLarge = await refusal(run);
+    tagged('pattern: saga');
+    const advanced = await run.advance();
+
+    // Assert
+    expect(before.obligations).toContain('arch.graceful-shutdown');
+    expect(before.obligations).not.toContain('arch.saga');
+    expect(tooLarge).toContain('building more than the project needs');
+    expect(advanced.outcome).toBe('advanced');
+    const recorded =
+      advanced.outcome === 'advanced'
+        ? advanced.results.find(result => 'standards' in result.evidence)
+        : undefined;
+    expect(recorded?.evidence['standards']).toMatchObject({
+      controls: expect.arrayContaining(['arch.saga']) as string[],
+    });
+  });
+
+  it('every phase that shapes, builds or judges a feature is told to read what it owes', () => {
+    // Arrange
+    install('feature');
+    install('bug');
+    const told = (flow: string): string[] =>
+      (loadProject(root).loops.get(flow)?.phases ?? [])
+        .map(phase => phase.id)
+        .filter(id =>
+          /`standards_obligations`|`lilcaddie standards check`/.test(
+            read(`.lilcaddie/skills/lilcaddie-${flow}-${id}/SKILL.md`)
+          )
+        );
+
+    // Act
+    const feature = told('feature');
+    const bug = told('bug');
+
+    // Assert
+    expect(feature).toEqual([
+      'plan',
+      'architecture',
+      'plan-audit',
+      'tests',
+      'implement',
+      'verify',
+    ]);
+    expect(bug).toEqual([]);
   });
 
   it('the architecture phase needs a system design with a diagram drawn in it', async () => {

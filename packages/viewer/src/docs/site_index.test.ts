@@ -3,9 +3,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {openProject} from '@lilcaddie/core';
+import {bundledLibrary, exampleBindings, openProject} from '@lilcaddie/core';
 import {lf} from '@lilcaddie/shared';
 import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+
+import {DOCS, findDoc} from './index.js';
+import {librarySummary} from './library_summary.js';
 
 /** The project's front page, with every run of white space as one space: a sentence there may be wrapped over lines. */
 function frontPage(): string {
@@ -72,5 +75,42 @@ describe("the project's front page", () => {
     // Assert
     expect(checks).toBe(11);
     expect(counted).toBe(NUMBER_WORDS[checks]);
+  });
+
+  it('counts the rules, patterns and frameworks the library has, pack by pack', () => {
+    // Arrange
+    const {packs, patterns, frameworks} = librarySummary(
+      bundledLibrary().library,
+      exampleBindings()
+    );
+    const rules = packs.flatMap(pack => pack.rules).length;
+    const automatic = patterns.filter(one => one.auto).length;
+    const page = frontPage();
+
+    // Act
+    const missing = [
+      `${rules} security rules`,
+      `All ${rules} rules`,
+      `${patterns.length} architecture patterns`,
+      `${automatic} apply by the project's size`,
+      `The other ${patterns.length - automatic} are chosen`,
+      `examples for ${frameworks.length} frameworks`,
+      ...packs.map(
+        pack => `<td>${pack.title}</td> <td>${pack.rules.length}</td>`
+      ),
+    ].filter(words => !page.includes(words));
+
+    // Assert
+    expect(missing).toEqual([]);
+  });
+
+  it('links only to parts of the guide that exist', () => {
+    // Act
+    const missing = [...frontPage().matchAll(/href="docs\.html#([^"]+)"/g)]
+      .map(found => found[1] ?? '')
+      .filter(id => findDoc(DOCS, id) === null);
+
+    // Assert
+    expect(missing).toEqual([]);
   });
 });

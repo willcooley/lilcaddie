@@ -335,6 +335,7 @@ const DOCS_DESCRIPTION =
 const SITE_PAGES: ReadonlyArray<readonly [href: string, name: string]> = [
   ['index.html#top', 'Overview'],
   ['index.html#features', 'What it adds'],
+  ['index.html#rules', 'Rules'],
   ['index.html#setup', 'Setup'],
   ['index.html#use', 'Use'],
   ['index.html#agent', 'Connect an agent'],

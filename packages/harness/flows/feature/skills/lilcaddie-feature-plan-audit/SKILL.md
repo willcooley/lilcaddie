@@ -16,6 +16,7 @@ so; do not work around it.
 
 1. Call `loop_status`. Confirm the phase is `plan-audit`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/features/<slug>/spec.md`, `docs/features/<slug>/plan.md` and `docs/features/<slug>/architecture.md`, in full.
+3. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
 
 ## 2. Write
 
@@ -50,16 +51,17 @@ pass or revise, and the reason in one sentence.
 
 1. Write one row in "Spec coverage" for EVERY `AC-` id in the spec. Write "no" where no task delivers it.
 2. Check for gaps: a criterion with no task; a risk in the impact analysis that nothing addresses.
-3. Check for extras: a task or component that serves no criterion.
-4. Check for contradictions: the plan and the architecture describing different things; one thing under two names.
-5. Check for vagueness: a criterion no test could decide; a task that could not be ticked.
-6. Check placement: every file a task creates has a line under "File placement" in `architecture.md` at the same path, and that line names an existing file it copies.
-7. Check repetition: no task writes something that "Relevant code" in `investigation.md` lists as already existing.
-8. Check the edges of the design: every step of "Data flow" where data arrives from outside names where it is checked and where the caller is judged, and every step that reads something of uncontrolled size names its limit.
-9. Write one row in "Findings" per problem, with an id `F-1`, `F-2`, … If there are none, write "No findings" under the table.
-10. Give each finding a severity: `Critical` (a gap or a contradiction), `Important` (must be fixed before building), `Minor` (noted only).
-11. Call `output_set` with key `plan_verdict`: `pass` if no Critical and no Important finding exists, otherwise `revise`.
-12. Call `loop_advance`.
+3. Check the obligations: for each rule `standards_obligations` lists, either a task or a component delivers it, or the code already holds it. One that nothing delivers is an Important finding.
+4. Check for extras: a task or component that serves no criterion.
+5. Check for contradictions: the plan and the architecture describing different things; one thing under two names.
+6. Check for vagueness: a criterion no test could decide; a task that could not be ticked.
+7. Check placement: every file a task creates has a line under "File placement" in `architecture.md` at the same path, and that line names an existing file it copies.
+8. Check repetition: no task writes something that "Relevant code" in `investigation.md` lists as already existing.
+9. Check the edges of the design: every step of "Data flow" where data arrives from outside names where it is checked and where the caller is judged, and every step that reads something of uncontrolled size names its limit.
+10. Write one row in "Findings" per problem, with an id `F-1`, `F-2`, … If there are none, write "No findings" under the table.
+11. Give each finding a severity: `Critical` (a gap or a contradiction), `Important` (must be fixed before building), `Minor` (noted only).
+12. Call `output_set` with key `plan_verdict`: `pass` if no Critical and no Important finding exists, otherwise `revise`.
+13. Call `loop_advance`.
 
 ## 4. You MUST
 

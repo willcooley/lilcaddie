@@ -17,7 +17,8 @@ so; do not work around it.
 1. Call `loop_status`. Confirm the phase is `tests`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/tasks/<slug>/spec.md` and `docs/tasks/<slug>/plan.md`.
 3. Read up to two existing test files near the code you will change, and copy their conventions.
-4. Know the commands lilcaddie itself runs at this phase's gate. Run the same ones, so you see what the gate will see: the tests, `__TEST_COMMAND__`. An empty command is not run.
+4. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
+5. Know the commands lilcaddie itself runs at this phase's gate. Run the same ones, so you see what the gate will see: the tests, `__TEST_COMMAND__`. An empty command is not run.
 
 ## 2. Write
 
@@ -28,10 +29,11 @@ The test files themselves. No document.
 1. RETURN VISIT. If the `review_verdict` output is already set, the code review sent the work back, and the run is on its way forward again from the phase where tests are written. Do ONLY this step and skip the rest. Read the rows under "Findings" in `docs/tasks/<slug>/review.md`. For each one that says a test is missing, weak or wrong: add or correct that test. On a return visit a test you add may already pass, because the code exists; that is expected, the rule against tests that pass now does not apply, and neither does the gate that needs failing tests. You still MUST NOT weaken, skip, rename or delete an existing test. If no finding concerns the tests, change no test. Answer EVERY `R-` id in `docs/tasks/<slug>/plan.md`: for each Critical or Important finding that needs a change to the code, add one unticked task line in the unit that owns the file, written `- [ ] T-<n> [R-<n>] <what to do> (<files>)`; for any other finding, add one line under "Review of inputs" naming its id and saying how it is dealt with, or why it is left. Change nothing else in the plan. Then call `loop_advance`.
 2. For each acceptance criterion, choose the LOWEST level that can prove it: unit, then integration, then end to end.
 3. Write the tests. Each test has three parts, in this order, each marked with a comment: `// Arrange`, `// Act`, `// Assert`.
-4. Run the project's test command.
-5. Confirm the new tests FAIL. Read each failure message.
-6. Confirm each new test fails because the behaviour is missing, NOT because of a typo, a missing import or a syntax error. Fix any that fail for the wrong reason.
-7. Call `loop_advance`. The gate runs the test command itself.
+4. For each obligation about behaviour (a length that is refused, a cookie flag, a request that is turned away) that no test covers and the code does not hold yet, write a test, and name the id of the rule in its name or in a comment beside it.
+5. Run the project's test command.
+6. Confirm the new tests FAIL. Read each failure message.
+7. Confirm each new test fails because the behaviour is missing, NOT because of a typo, a missing import or a syntax error. Fix any that fail for the wrong reason.
+8. Call `loop_advance`. The gate runs the test command itself.
 
 ## 4. You MUST
 

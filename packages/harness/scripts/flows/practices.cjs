@@ -168,7 +168,33 @@ const CITES_MUST =
 const CITES_DONE = document =>
   `Every place §${document}§ cites as §path:line§ is there: the file has that line, or is one this repository has since deleted.`;
 
+const CAPABILITIES_STEP =
+  'Under "Capabilities", list each capability the work has, one tag to a bullet: §handles-passwords§, §has-sessions§, §serves-http§, §accepts-uploads§, §parses-user-input§, or a tag of the project’s own pack. §standards_explain§ says what a tag means. Write §- none§ when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.';
+const LEAVE_PATTERNS_STEP =
+  'Tag no architecture pattern here: the design is not made yet, and the architecture phase tags the ones it uses.';
+/** What a phase that shapes, builds or judges the work reads first: the bar the rule packs set for this run. */
+const OBLIGATIONS_READ =
+  'Call §standards_obligations§. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.';
+const OBLIGATIONS_PLAN_STEP =
+  'For each obligation, confirm the code already holds it or a task makes it hold. If neither, add a task under the criterion it serves, with the id of the rule in its text.';
+const PATTERNS_STEP =
+  'NAME THE PATTERNS. Run §lilcaddie standards list§ and compare the design with the architecture patterns it lists. For each one this design uses that §standards_obligations§ does not list yet (a saga, a circuit breaker, cache-aside), read it with §standards_explain§, add a line §- pattern: <id>§ under "Capabilities" in §spec.md§ in place of §- none§ if that stands there, and name the pattern in the decision that chose it. Then call §standards_obligations§ again: it lists what each pattern requires, and says so if the project is too small for one.';
+const OBLIGATIONS_AUDIT_STEP =
+  'Check the obligations: for each rule §standards_obligations§ lists, either a task or a component delivers it, or the code already holds it. One that nothing delivers is an Important finding.';
+const OBLIGATIONS_TEST_STEP =
+  'For each obligation about behaviour (a length that is refused, a cookie flag, a request that is turned away) that no test covers and the code does not hold yet, write a test, and name the id of the rule in its name or in a comment beside it.';
+const OBLIGATIONS_CHECK_STEP =
+  'Where the project uses rule packs (§.lilcaddie/standards/profile.json§ is there): run §lilcaddie standards check§ and read each line. The gate runs the same checks. One that needs the running service needs it running now. Treat a rule that fails as you treat a criterion that fails.';
+
 module.exports = {
+  CAPABILITIES_STEP,
+  LEAVE_PATTERNS_STEP,
+  OBLIGATIONS_READ,
+  OBLIGATIONS_PLAN_STEP,
+  PATTERNS_STEP,
+  OBLIGATIONS_AUDIT_STEP,
+  OBLIGATIONS_TEST_STEP,
+  OBLIGATIONS_CHECK_STEP,
   OUTSIDE_STEP,
   NOT_TOUCHED_STEP,
   CITES_MUST,
