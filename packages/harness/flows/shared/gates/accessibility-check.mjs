@@ -1,14 +1,20 @@
 import {couldNotStart, tail} from './lib/commands.mjs';
+import {
+  BASIS_EXIT_CODE,
+  BASIS_REPORTED,
+  notApplicableByOutput,
+} from './lib/work.mjs';
 
 const TWENTY_MINUTES = 20 * 60 * 1000;
 
 export default async (context, gate) => {
   const hasUi = context.outputs().has_ui;
   if (hasUi === false) {
-    return {
-      pass: true,
-      message: 'No user interface, so there is nothing to check.',
-    };
+    return notApplicableByOutput(
+      'No user interface, so there is nothing to check.',
+      'has_ui',
+      hasUi
+    );
   }
   if (hasUi !== true) {
     return {
@@ -24,13 +30,13 @@ export default async (context, gate) => {
       pass: true,
       message:
         "No accessibility command is set in the loop file, so that a tool was run, and what it found, rests on the agent's word.",
-      evidence: {basis: 'report'},
+      evidence: {basis: BASIS_REPORTED},
     };
   }
   const result = await context.exec(command, {
     timeoutMs: Number(gate.options.timeoutMs ?? TWENTY_MINUTES),
   });
-  const evidence = {basis: 'command', command, code: result.code};
+  const evidence = {basis: BASIS_EXIT_CODE, command, code: result.code};
   if (result.timedOut) {
     return {
       pass: false,

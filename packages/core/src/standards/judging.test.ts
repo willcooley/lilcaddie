@@ -5,6 +5,7 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {writeFixture} from '@lilcaddie/testing';
 
+import {builtInBasis} from '../loop/gates.js';
 import {judgeCases, readAnswers} from './checks.js';
 import {fitted} from './gate.js';
 import {judgeGrep, memoryFiles} from './grep.js';
@@ -247,5 +248,23 @@ describe('the evidence a standards gate keeps', () => {
 
     // Assert
     expect(evidence).toBeNull();
+  });
+});
+
+describe('what a standards gate says its verdict rests on', () => {
+  it('claims no more than what the project’s adapter or command said, at enforce', () => {
+    // Act
+    const bases = (['resolve', 'bindings', 'approved', 'enforce'] as const).map(
+      stage =>
+        builtInBasis({
+          id: `standards-${stage}`,
+          type: 'standards',
+          stage,
+          requireSetup: true,
+        })
+    );
+
+    // Assert
+    expect(bases).toEqual(['files', 'files', 'approval', 'exit-code']);
   });
 });

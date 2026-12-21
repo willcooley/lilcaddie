@@ -402,6 +402,8 @@ show them yet.
 
 `packages/core/src/engine/observe.ts`, `invariants.ts`, and `currentPins` in
 `context.ts`. Each is aimed at a way of passing a gate without doing the work. They are made with best effort and none is a guarantee.
+[`THREAT_MODEL.md`](THREAT_MODEL.md) lists what a passed run guarantees,
+what is trusted, and the holes known today, each marked open or closed.
 
 **Observed evidence.** An `evidence` gate counts records, and a record made
 with `evidence_add` is the agent's own sentence. With `"observed": true` the
@@ -409,12 +411,43 @@ gate counts only a command lilcaddie ran itself (`lilcaddie observe`,
 `evidence_observe`): it saw the exit code, and it recorded the working
 tree's fingerprint when the command finished. A run counts while the tree
 still has that fingerprint, so a run made before the last edit is stale. The
-fingerprint leaves out the artifacts lilcaddie renders itself; otherwise the
-report rendered just before the gates are judged would make every run stale.
+fingerprint leaves out the artifacts lilcaddie renders itself for this run;
+otherwise the report rendered just before the gates are judged would make
+every run stale. Another run's artifacts count like any other file.
 It needs git: outside a repository freshness cannot be judged, and the gate
 says so rather than passing or failing the work. Heuristics flag a run that
 tested nothing or only part of a suite; they add a caveat and block only
-where the gate asks, because a hint is not proof.
+where the gate asks, because a hint is not proof. `observe` reads the state
+of the tree before the command and compares it afterwards with
+`movedBetween`, the comparison `advance.ts` makes around the judging of
+gates. A file that differs, other than an artifact lilcaddie wrote for this
+run that is still as it wrote it, refuses the call with `E_CONCURRENT` and
+records no event: the result would stand for files the command did not run
+on. So does a change to the fingerprint of what git holds, taken leaving out
+the files lilcaddie wrote for this run, and the refusal names the files whose
+state in git may have changed: those that differed from `HEAD` before or
+after the command, other than the files lilcaddie wrote for this run.
+The only files a command may change are those its gate's `writes` names, in
+the loop file: they are left out of the fingerprints before and after the
+command, and kept in the one recorded. A command that writes any other file
+git does not ignore is refused too, and its hint says to ignore the file or
+name it in `writes`.
+
+**Basis.** Every gate built into the engine writes what its verdict rests on
+under `basis` in its evidence: `observed`, `reported`, `exit-code`, `files`
+or `approval` (`GATE_BASES` in `loop/gates.ts`). It is a key in the evidence
+and not a column, so stored rows and custom gates are unchanged; a custom
+gate states its own, any word. A gate that could not judge states
+`not-judged`. `residue.ts` reads it back for the report, and in `runResidue`
+for every place a run is approved and for `lilcaddie residue`; where it
+cannot be read, `approveRun` in `engine.ts` refuses with `E_STORE` and
+records nothing, so no place approves the run. A word a gate
+states is shown as stated, and a pass on any word but `files`, `observed` or
+`approval` is in the residue. A result that states none is given its built-in
+gate's basis only while the loop held is the one the run started with
+(`loopOfRun`: the same hash); otherwise, and for a custom gate, it is given
+as `files`. Evidence cut to the
+stored length keeps the key.
 
 **Scope.** `allow` on a phase is the inverse of `protect`: a `scope` gate
 fails when a file outside the globs changed since the phase was entered. At
@@ -426,13 +459,27 @@ during the phase is still seen.
 **Pins.** A run already recorded its loop's hash. It now also records the
 hash of the policy with the invariants, and of every file under
 `.lilcaddie/gates/` when its loop uses a custom gate, and each
-`gates.evaluated` event records them again. `positionOf` compares them on
+`gates.evaluated` event records the run's stored pins, those it was checked
+against before its gates ran, not a fresh read, since a gate's command may
+change a file; null where the run has none. `positionOf` compares them on
 every step and refuses with `E_DRIFT`, because the shortest way past a
 failing gate is to edit the gate or the retry count. The hashes are read
 from disk when asked, not when the engine was built: an MCP server holds one
 engine across many edits. `lilcaddie repin`, human-only and recorded, accepts
 a change for one run. The loop itself cannot be re-pinned: a run's position
 means nothing in another definition.
+
+A loop may also name `meaning` files: project files, such as
+`package.json`, that decide what a gate's command does. Their hashes are a
+fourth field of the pins, taken by `meaningHashes` in `engine/context.ts`
+when the run starts, so a change to one is the same drift, named by its
+file, and `repin` accepts it. A plain path is read where it is; a wildcard
+is matched by the file walk. More than 500 files, or one that cannot be
+read, refuse the start; in a run under way they are drift that `repin`
+cannot accept.
+They are not under `.lilcaddie/`, and are in neither the digest
+`lilcaddie trust` agrees to nor the paths `lilcaddie ci` compares with the
+base branch: a project's own files change in ordinary work.
 
 **Invariants.** `invariants.protect` in `config.json` names files no run may
 touch. They are not a gate of any loop, so no loop can omit them: the engine
@@ -445,10 +492,20 @@ new hashes, which becomes what the invariant expects from then on; that is
 why an accepted change still stands after the override expires and a later
 change does not.
 
-**Conformance.** `lilcaddie conformance` asks nine questions of the store —
+**Conformance.** `lilcaddie conformance` asks eleven questions of the store —
 is the chain intact, did anything advance past a failing gate, did an agent
 record what only a person may, do the tables agree with the ledger, is each
-human action signed by an enrolled approver — and answers each pass or fail. It reads; it never repairs.
+human action signed by an enrolled approver, does each row hold what its
+events state — and answers each pass or fail. It reads; it never repairs.
+The last, in `rebuild.ts`, works out from the events alone the rows of six
+tables and names those that differ; columns no event carries (a gate
+result's `attempt`, `message` and `evidence`) are reported as not
+comparable, and no field is added to an event to make them so.
+
+**The policy against a model.** `loop/policy_model.ts` states the loop policy
+a second time, as an ordered table of rules, and a test compares
+`decideAfterGates` with it for 1,000 generated cases, reduced to the
+smallest failing one where they differ.
 
 ### A person's choice in an approval
 
@@ -578,7 +635,9 @@ Details that matter in practice:
   (`instructions_issue`) in a phase whose loop names a `reviewer`. Their data is
   the specification's text and git's text of the change since the run's
   starting commit, with the reviewer's excluded paths, its own document, the
-  specification, every file lilcaddie wrote that is still as it wrote it, and
+  specification, every file lilcaddie wrote for this run that is still as it
+  wrote it (another run's reports in the same checkout show, as any other
+  change would), and
   this reviewer's earlier instructions (even once edited) left out, and nothing else from
   the record. The change's text is gathered only up to 200,000 characters;
   past that the data holds the first 2,000 changed files and a count of the
@@ -882,7 +941,7 @@ against a real CLI. Three points are known to be uncertain:
   directly is not held back by the lease: roles (`by`) decide that.
 - **A pass stands for the files it judged.** The advance notes the changed
   files of the working tree before its gates run and again after; where a
-  file differs that neither lilcaddie rendered nor a gate said it wrote
+  file differs that neither lilcaddie rendered for this run nor a gate said it wrote
   (`context.wrote`), a pass is not recorded, and the advance answers
   `concurrent` naming the files. A gate whose command writes files git does
   not ignore will therefore never pass; outside git there is no check.
@@ -1293,7 +1352,7 @@ latest comment is by whoever is signed in. It reads at most 100 threads
 and says it could not judge beyond that. Comments that are not on a
 review thread are not counted by any gate. In the flow's last phase these
 gates carry `afterApproval`, an option every shared gate that skips takes
-(`notApplicable` in `gates/lib/work.mjs`): until a person has approved the
+(`notApplicableOutcome` in `gates/lib/work.mjs`): until a person has approved the
 phase the gate passes saying it has not judged, so the first advance
 stops on the approval alone and the push is judged only after it. The flow is driven in
 `src/flows_pr_sync.test.ts` in a real git repository with a local remote,
@@ -1789,7 +1848,7 @@ the measured problem.
 | `sync` (in `@lilcaddie/harness`)                 | skills and commands written out per harness, with a lockfile                                                                                                                                                                                                                                                                                                                    | BUILT                                                                |
 | `@lilcaddie/mcp` (`apps/mcp`)                    | MCP server over stdio                                                                                                                                                                                                                                                                                                                                                           | BUILT                                                                |
 | `lilcaddie` (`apps/cli`)                         | commands, including human-only approval                                                                                                                                                                                                                                                                                                                                         | BUILT                                                                |
-| `@lilcaddie/viewer`                              | `lilcaddie view`: a local web page of runs, decisions, prompts, activity and token use; started by a person at a terminal, its buttons approve, reject, end a run and agree to definitions                                                                                                                                                                                      | BUILT                                                                |
+| `@lilcaddie/viewer`                              | `lilcaddie view`: a local web page of runs, decisions, prompts, activity and token use; started by a person at a terminal, its buttons approve, reject, end a run, agree to definitions, stop sandbox containers and clear what the sandbox left in Docker                                                                                                                      | BUILT                                                                |
 | `@lilcaddie/testing`                             | mechanical helpers shared by the test suites (private)                                                                                                                                                                                                                                                                                                                          | BUILT                                                                |
 | hub (in `@lilcaddie/core`)                       | `lilcaddie hub`: records agents' messages in the ledger and hands each at once to its subscribers, over a named pipe or Unix socket. A harness session is handed its messages by its hooks, which read the ledger, not the hub; that has not been run in a harness                                                                                                              | BUILT                                                                |
 | A2A server (in `@lilcaddie/core`, entry `./a2a`) | `lilcaddie a2a`: each agent reachable over the Agent2Agent protocol (v1.0, JSON-RPC, `@a2a-js/sdk`) on loopback with a token; no outside agent has called it                                                                                                                                                                                                                    | BUILT                                                                |

@@ -693,7 +693,7 @@ export const HOWTO: DocSection = {
         [
           'lilcaddie ledger verify                        # no event was edited; prints the head hash',
           'lilcaddie ledger verify --expect-head 9f2c…e41a  # and it is still the history you kept',
-          'lilcaddie conformance                          # ten numbered checks; exits 2 if any fails',
+          'lilcaddie conformance                          # eleven numbered checks; exits 2 if any fails',
         ].join('\n')
       ),
       text(
@@ -715,13 +715,13 @@ export const HOWTO: DocSection = {
       'howto-drift',
       'Continue a run that stopped because its rules changed',
       text(
-        'A run records the hash of its loop, the policy and invariants in `config.json`, and every custom gate it uses. If any of them changes while the run is in progress, the run stops: otherwise the shortest way past a failing gate would be to edit the gate.'
+        'A run records the hash of its loop, the policy and invariants in `config.json`, every custom gate it uses, and each meaning file its loop names. If any of them changes while the run is in progress, the run stops: otherwise the shortest way past a failing gate would be to edit the gate.'
       ),
       table(
         ['What changed', 'Do'],
         ['By accident', 'Put the file back. The run continues'],
         [
-          'The policy, an invariant, a custom gate, or the approvers, on purpose',
+          'The policy, an invariant, a custom gate, the approvers, or a meaning file, on purpose',
           '`lilcaddie repin`: a person accepts the change for that run, and it is recorded',
         ],
         [

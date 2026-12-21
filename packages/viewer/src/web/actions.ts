@@ -1,4 +1,4 @@
-import type {Action} from '../api.js';
+import type {Action, ResidueView} from '../api.js';
 
 /** A command a page shows that a button may carry out instead. */
 export interface ShownAction {
@@ -21,6 +21,38 @@ export function actionOf(command: string): ShownAction | null {
   const action = WITH_A_TARGET.find(known => known === found?.[1]);
   const target = found?.[2];
   return action === undefined || target === undefined ? null : {action, target};
+}
+
+/**
+ * How a decision's id begins, as `isIdOf` in `@lilcaddie/shared` reads it.
+ * The page cannot import that module (it needs `node:crypto`), and a shown
+ * command carries only the id.
+ */
+const DECISION_ID_START = 'd_';
+
+/**
+ * The run a shown action approves, or null where it approves a decision or
+ * does something else. The prefix decides only whether the dialog reads a
+ * residue; the viewer's server checks the whole id before it approves.
+ */
+export function runApprovedBy(shown: ShownAction): string | null {
+  return shown.action === 'approve' &&
+    shown.target !== null &&
+    !shown.target.startsWith(DECISION_ID_START)
+    ? shown.target
+    : null;
+}
+
+/**
+ * Whether the dialog may do a shown action, given the residue read for it so
+ * far (null until it arrives): approving a run waits for a residue that could
+ * be read; every other action goes ahead.
+ */
+export function mayApprove(
+  shown: ShownAction,
+  residue: ResidueView | null
+): boolean {
+  return runApprovedBy(shown) === null || residue?.readable === true;
 }
 
 interface Wording {

@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {and, asc, desc, eq, gt} from 'drizzle-orm';
 import {z} from 'zod';
@@ -7,11 +8,22 @@ import {
   LilCaddieError,
   NAME_PATTERN,
   agentEnvMarker,
+  type LilCaddieErrorOptions,
+  braceExpansions,
   canonicalJson,
+  compileGlob,
+  errorCode,
+  hashFile,
+  hasGlobSyntax,
   isInside,
+  namedFew,
   nowIso,
   hashTextFile,
+  oneLine,
   sha256,
+  toPosix,
+  walkFiles,
+  whyUnread,
   type RunId,
 } from '@lilcaddie/shared';
 import {type ArtifactTemplate} from '../artifact/artifact.js';
@@ -197,8 +209,18 @@ export const pinsSchema = z.object({
   policy: z.string(),
   gates: z.string().nullable(),
   artifacts: z.string().nullable().optional(),
+  /** Each meaning file's path with the hash of its content, `MEANING_ABSENT` or `MEANING_NOT_A_FILE`. Not there when the loop names none. */
+  meaning: z.record(z.string(), z.string()).optional(),
 });
 export type Pins = z.infer<typeof pinsSchema>;
+
+/** What is recorded for a meaning file named by its path that is not there, so that its appearing later differs. */
+const MEANING_ABSENT = 'absent';
+/** What is recorded where a meaning pattern with no wildcard names a folder, or anything else with no content of its own to hash. */
+export const MEANING_NOT_A_FILE = 'not a file';
+/** The most meaning files a run can be held to: each is read whenever its pins are compared. */
+const MAX_MEANING_FILES = 500;
+const MAX_DRIFTED_MEANING_FILES = 10;
 
 export interface EngineOptions {
   readonly store: Store;
@@ -619,15 +641,21 @@ export function positionOf(
       }
     );
   }
-  const drift = pinDrift(ctx, run, loop);
+  const drift = driftOf(ctx, run, loop);
   if (drift !== null) {
-    throw new LilCaddieError(drift, {
+    throw new LilCaddieError(drift.message, {
       code: 'E_DRIFT',
-      hint: "Put it back as it was when the run started. If the change is meant, that is a person's decision: they accept it for this run with `lilcaddie repin`, or abort the run and start a new one.",
+      hint: drift.hint,
     });
   }
   return {loop, phase: phaseAt(loop, run.phaseIndex)};
 }
+
+const CHANGED_HINT =
+  "Put it back as it was when the run started. If the change is meant, that is a person's decision: they accept it for this run with `lilcaddie repin`, or abort the run and start a new one.";
+// A repin reads the meaning files too, so it cannot accept a list it cannot read; nor can the loop change while the run lasts.
+const MEANING_UNREAD_HINT =
+  'Put the meaning files back so that they can be read as when the run started: make the file readable, put back as a folder one that was made a link out of the repository, or take out the files added since. If that cannot be done, a person aborts the run with `lilcaddie abort` and starts a new one.';
 
 function usesCustomGates(loop: Loop): boolean {
   return loop.phases.some(phase =>
@@ -635,19 +663,281 @@ function usesCustomGates(loop: Loop): boolean {
   );
 }
 
-export function currentPins(ctx: EngineContext, loop: Loop): Pins {
+/**
+ * Refuses where the meaning files cannot be read as pins: too many, one
+ * unreadable, a folder a wildcard is walked from that cannot be read, or one
+ * in a folder leading outside the repository. A repin's
+ * refusal asks for the files to be put back, since the loop of a run under
+ * way cannot change.
+ */
+export function currentPins(
+  ctx: EngineContext,
+  loop: Loop,
+  options: {readonly forRepin?: boolean} = {}
+): Pins {
+  const {pins, meaningUnread} = readPins(ctx, loop);
+  if (meaningUnread !== null) {
+    throw new LilCaddieError(
+      meaningUnread.reason,
+      options.forRepin === true
+        ? {...meaningUnread.refusal, hint: MEANING_UNREAD_HINT}
+        : meaningUnread.refusal
+    );
+  }
+  return pins;
+}
+
+/** Why the meaning files cannot be read as pins, and the code, hint and cause of the refusal that says so before a run starts. */
+interface MeaningUnread {
+  readonly kind: 'unread';
+  readonly reason: string;
+  readonly refusal: LilCaddieErrorOptions;
+}
+
+const meaningUnread = (
+  reason: string,
+  refusal: LilCaddieErrorOptions
+): MeaningUnread => ({kind: 'unread', reason, refusal});
+
+/** The hash of each meaning file, by its path. */
+interface MeaningRead {
+  readonly kind: 'read';
+  readonly hashes: Record<string, string>;
+}
+
+/** The pins as they stand, and the refusal that stands in for the meaning files where they cannot be read. */
+function readPins(
+  ctx: EngineContext,
+  loop: Loop
+): {readonly pins: Pins; readonly meaningUnread: MeaningUnread | null} {
   const short = (value: unknown): string =>
     sha256(canonicalJson(value)).slice(0, 16);
   const {maxTokens, ...unbudgeted} = ctx.policy;
+  const meaning = meaningHashes(ctx, loop);
   return {
-    policy: short({
-      policy: maxTokens === 0 ? unbudgeted : ctx.policy,
-      invariants: ctx.invariants,
-      ...(ctx.approvers.length === 0 ? {} : {approvers: ctx.approvers}),
-    }),
-    gates: usesCustomGates(loop) ? short(ctx.gateFiles()) : null,
-    artifacts: renderedTemplates(ctx, loop),
+    pins: {
+      policy: short({
+        policy: maxTokens === 0 ? unbudgeted : ctx.policy,
+        invariants: ctx.invariants,
+        ...(ctx.approvers.length === 0 ? {} : {approvers: ctx.approvers}),
+      }),
+      gates: usesCustomGates(loop) ? short(ctx.gateFiles()) : null,
+      artifacts: renderedTemplates(ctx, loop),
+      ...(meaning?.kind === 'read' ? {meaning: meaning.hashes} : {}),
+    },
+    meaningUnread: meaning?.kind === 'unread' ? meaning : null,
   };
+}
+
+/**
+ * Every file the loop's meaning patterns name is counted before any is read.
+ * Too many, one or the folder a wildcard is walked from that cannot be
+ * read, or one named in a folder that leads outside the repository is
+ * returned as the refusal rather than thrown, so that a run already under
+ * way reports it as drift.
+ */
+function meaningHashes(
+  ctx: EngineContext,
+  loop: Loop
+): MeaningRead | MeaningUnread | null {
+  if (loop.meaning.length === 0) return null;
+  const wildcards = loop.meaning.filter(hasGlobSyntax);
+  const named = loop.meaning
+    .filter(pattern => !hasGlobSyntax(pattern))
+    .map(pattern => toPosix(pattern).replace(/^\.\//, ''));
+  const matched = matchedMeaningFiles(ctx.root, loop, wildcards);
+  if (!Array.isArray(matched)) return matched;
+  // A named file is read where it is, not found by the walk, so a file under a folder the walk passes over is held too.
+  const files = new Set([...matched, ...named]);
+  if (files.size > MAX_MEANING_FILES) {
+    return meaningUnread(
+      `The meaning patterns of loop "${loop.name}" name ${files.size} files; a run can be held to at most ${MAX_MEANING_FILES}.`,
+      {
+        code: 'E_INVALID_DEFINITION',
+        hint: 'Narrow `meaning` in the loop file to the files that decide what its gates mean, such as "package.json" or a test configuration.',
+      }
+    );
+  }
+  for (const file of named) {
+    const folder = path.dirname(path.resolve(ctx.root, file));
+    if (folder !== path.resolve(ctx.root) && !isInside(ctx.root, folder)) {
+      return meaningUnread(
+        `The meaning file "${oneLine(file)}" of loop "${loop.name}" lies in a folder that leads outside the repository.`,
+        {
+          code: 'E_INVALID_DEFINITION',
+          hint: 'Name in `meaning` a file inside the repository, not one reached through a linked folder.',
+        }
+      );
+    }
+  }
+  const hashes: Record<string, string> = {};
+  for (const file of files) {
+    const hash = meaningFileHash(ctx.root, file);
+    if (typeof hash !== 'string') return hash;
+    hashes[file] = hash;
+  }
+  return {kind: 'read', hashes};
+}
+
+/**
+ * The files the wildcard meaning patterns match. Each pattern is walked only
+ * from its literal start, so one under a folder lists no other, and only as
+ * many folders deep as it has parts below that start, unless it holds `**`;
+ * the walk passes over what it passes over from the root.
+ */
+function matchedMeaningFiles(
+  root: string,
+  loop: Loop,
+  wildcards: readonly string[]
+): string[] | MeaningUnread {
+  const walks = wildcards.flatMap(literalStarts);
+  const outermost = [
+    ...new Set(
+      walks
+        .map(walk => walk.start)
+        .filter(
+          start =>
+            !walks.some(
+              ({start: other}) =>
+                other !== start &&
+                (other === '' || start.startsWith(`${other}/`))
+            )
+        )
+    ),
+  ];
+  const files: string[] = [];
+  for (const start of outermost) {
+    const found = filesUnder(root, loop, start, depthUnder(start, walks));
+    if (!Array.isArray(found)) return found;
+    files.push(...found);
+  }
+  const matchers = wildcards.map(pattern => compileGlob(pattern));
+  return files
+    .filter(file => matchers.some(matcher => matcher.test(file)))
+    .sort();
+}
+
+/** Where one `{a,b}` expansion of a wildcard is walked from, and how many folders below it the walk enters: none set where it holds `**`. */
+interface MeaningWalk {
+  readonly start: string;
+  readonly maxDepth: number | undefined;
+}
+
+/** The folders every file a wildcard can match lies under, one for each of its `{a,b}` expansions: the parts before the first that holds glob syntax, less the file's own; the folder parts after them are how deep it is walked. */
+function literalStarts(pattern: string): MeaningWalk[] {
+  return braceExpansions(toPosix(pattern)).map(expansion => {
+    const folders = expansion
+      .split('/')
+      .filter(part => part !== '.' && part !== '')
+      .slice(0, -1);
+    const wild = folders.findIndex(hasGlobSyntax);
+    const literal = wild === -1 ? folders : folders.slice(0, wild);
+    return {
+      start: literal.join('/'),
+      maxDepth: expansion.includes('**')
+        ? undefined
+        : folders.length - literal.length,
+    };
+  });
+}
+
+/** The deepest walk below `start` that any of `walks` lying at or under it needs; none where one has no limit. */
+function depthUnder(
+  start: string,
+  walks: readonly MeaningWalk[]
+): number | undefined {
+  const levels = (folder: string): number =>
+    folder === '' ? 0 : folder.split('/').length;
+  let deepest = 0;
+  for (const walk of walks) {
+    const under =
+      walk.start === start ||
+      start === '' ||
+      walk.start.startsWith(`${start}/`);
+    if (!under) continue;
+    if (walk.maxDepth === undefined) return undefined;
+    deepest = Math.max(
+      deepest,
+      walk.maxDepth + levels(walk.start) - levels(start)
+    );
+  }
+  return deepest;
+}
+
+/** The files under `start`, by their path from the root, where the walk from the root would reach it, entering at most `maxDepth` folders below it. */
+function filesUnder(
+  root: string,
+  loop: Loop,
+  start: string,
+  maxDepth: number | undefined
+): string[] | MeaningUnread {
+  if (start === '') return walkFiles(root, {links: true, maxDepth});
+  const full = path.join(root, start);
+  try {
+    if (!fs.statSync(full).isDirectory()) return [];
+    // The walk never follows a link, nor reads a folder by a name cased otherwise than it is.
+    const real = path.relative(
+      fs.realpathSync.native(root),
+      fs.realpathSync.native(full)
+    );
+    if (toPosix(real) !== start) return [];
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 'ENOENT' || code === 'ENOTDIR') return [];
+    return meaningUnread(
+      `The folder "${oneLine(start)}" that the meaning patterns of loop "${loop.name}" are read from cannot be read: ${whyUnread(error)}.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Make the folder readable, or take the patterns under it out of `meaning` in the loop file.',
+        cause: error,
+      }
+    );
+  }
+  const parts = start.split('/');
+  // Another checkout kept inside this one is not this repository's files, as the walk has it.
+  const inCheckout = parts.some((_, index) =>
+    fs.existsSync(path.join(root, ...parts.slice(0, index + 1), '.git'))
+  );
+  if (inCheckout) return [];
+  return walkFiles(full, {links: true, maxDepth}).map(
+    file => `${start}/${file}`
+  );
+}
+
+function meaningFileHash(root: string, file: string): string | MeaningUnread {
+  const full = path.join(root, file);
+  try {
+    const stats = fs.lstatSync(full);
+    if (!stats.isSymbolicLink() && !stats.isFile()) return MEANING_NOT_A_FILE;
+    return hashFile(full);
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 'ENOENT' || code === 'ENOTDIR') return MEANING_ABSENT;
+    return meaningUnread(
+      `The meaning file "${oneLine(file)}" cannot be read: ${whyUnread(error)}.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'Make the file readable, or take it out of `meaning` in the loop file.',
+        cause: error,
+      }
+    );
+  }
+}
+
+/** The meaning files that are not as recorded. A run whose pins hold no meaning files has none. */
+function driftedMeaningFiles(recorded: Pins, now: Pins): string[] {
+  if (recorded.meaning === undefined) return [];
+  const was = new Map(Object.entries(recorded.meaning));
+  const is = new Map(Object.entries(now.meaning ?? {}));
+  return [...new Set([...was.keys(), ...is.keys()])]
+    .filter(file => was.get(file) !== is.get(file))
+    .sort();
+}
+
+function namedMeaningFiles(files: readonly string[]): string {
+  if (files.length === 0) return '';
+  const named = namedFew(files.map(oneLine), MAX_DRIFTED_MEANING_FILES);
+  return `${files.length === 1 ? 'the meaning file' : 'the meaning files'} ${named}`;
 }
 
 function renderedTemplates(ctx: EngineContext, loop: Loop): string | null {
@@ -680,9 +970,19 @@ export function pinDrift(
   run: RunRow,
   loop: Loop
 ): string | null {
+  return driftOf(ctx, run, loop)?.message ?? null;
+}
+
+/** What changed of what judges the run, and what a person can do about it; `null` where nothing did. */
+function driftOf(
+  ctx: EngineContext,
+  run: RunRow,
+  loop: Loop
+): {readonly message: string; readonly hint: string} | null {
   const recorded = recordedPins(run);
   if (recorded === null) return null;
-  const now = currentPins(ctx, loop);
+  const {pins: now, meaningUnread} = readPins(ctx, loop);
+  const unread = recorded.meaning === undefined ? null : meaningUnread;
   const changed = [
     recorded.policy === now.policy
       ? ''
@@ -691,9 +991,25 @@ export function pinDrift(
     recorded.artifacts === undefined || recorded.artifacts === now.artifacts
       ? ''
       : 'an artifact template under .lilcaddie/artifacts/',
+    unread === null
+      ? namedMeaningFiles(driftedMeaningFiles(recorded, now))
+      : '',
   ].filter(part => part !== '');
-  if (changed.length === 0) return null;
-  return `What judges run ${run.id} changed while it was in progress: ${changed.join(', and ')}. A run is held to the rules it started under, so that nothing it is checked by can be edited to let it pass.`;
+  const sentences = [
+    changed.length === 0
+      ? ''
+      : `What judges run ${run.id} changed while it was in progress: ${changed.join(', and ')}. A run is held to the rules it started under, so that nothing it is checked by can be edited to let it pass.`,
+    unread === null
+      ? ''
+      : `Run ${run.id} cannot be checked against the meaning files it started under: ${unread.reason.charAt(0).toLowerCase()}${unread.reason.slice(1)}`,
+  ].filter(sentence => sentence !== '');
+  if (sentences.length === 0) return null;
+  // The meaning files come first: a repin, which the other hint offers, is refused until they can be read.
+  const hints = [
+    unread === null ? '' : MEANING_UNREAD_HINT,
+    changed.length === 0 ? '' : CHANGED_HINT,
+  ].filter(hint => hint !== '');
+  return {message: sentences.join(' '), hint: hints.join(' ')};
 }
 
 export function phaseAt(loop: Loop, index: number): Phase {

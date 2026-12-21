@@ -1,11 +1,15 @@
 import {couldNotStart, tail} from './lib/commands.mjs';
-import {notApplicable} from './lib/work.mjs';
+import {
+  BASIS_EXIT_CODE,
+  BASIS_REPORTED,
+  notApplicableOutcome,
+} from './lib/work.mjs';
 
 const HALF_AN_HOUR = 30 * 60 * 1000;
 
 export default async (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const tools = Array.isArray(gate.options.tools) ? gate.options.tools : [];
   const mode = gate.options.mode === 'ran' ? 'ran' : 'clean';
   if (tools.length === 0) {
@@ -54,19 +58,19 @@ export default async (context, gate) => {
     return {
       pass: true,
       message: `No security tool is set to run in this phase.${skipped} The review in the phase's document is the only check.`,
-      evidence: {notRun},
+      evidence: {basis: BASIS_REPORTED, notRun},
     };
   }
   return problems.length === 0
     ? {
         pass: true,
         message: `${results.map(result => result.name).join(', ')} ${mode === 'clean' ? 'found nothing that blocks' : 'ran'}.${skipped}`,
-        evidence: {results, notRun},
+        evidence: {basis: BASIS_EXIT_CODE, results, notRun},
       }
     : {
         pass: false,
         evaluated: missing.length < problems.length,
         message: `Security scan: ${problems.join(' | ')}${skipped}`,
-        evidence: {results, notRun, missing},
+        evidence: {basis: BASIS_EXIT_CODE, results, notRun, missing},
       };
 };

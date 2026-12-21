@@ -540,3 +540,67 @@ describe('a gate marked as a quick check', () => {
     );
   });
 });
+
+describe('a phase whose onFail goes to another phase', () => {
+  it('refuses the loop, naming the phase and the later phase it would go to', () => {
+    // Arrange
+    const input = {
+      name: 'x',
+      phases: [
+        {id: 'plan'},
+        {id: 'build', onFail: {then: {goto: 'ship'}}},
+        {id: 'ship'},
+      ],
+    };
+
+    // Act
+    const said = rejection(input);
+
+    // Assert
+    expect(said).toContain('"build"');
+    expect(said).toContain('"ship"');
+  });
+
+  it('refuses the loop when the later phase is the one just after it', () => {
+    // Arrange
+    const input = {
+      name: 'x',
+      phases: [{id: 'a', onFail: {retry: 1, then: {goto: 'b'}}}, {id: 'b'}],
+    };
+
+    // Act
+    const said = rejection(input);
+
+    // Assert
+    expect(said).toContain('"a"');
+    expect(said).toContain('"b"');
+  });
+
+  it('accepts a goto to the same phase', () => {
+    // Arrange
+    const input = {
+      name: 'x',
+      phases: [{id: 'a'}, {id: 'b', onFail: {then: {goto: 'b'}}}],
+    };
+
+    // Act
+    const loop = parseLoop(input, 'test.json');
+
+    // Assert
+    expect(loop.phases[1]?.onFail).toEqual({then: {goto: 'b'}});
+  });
+
+  it('accepts a goto to the first phase from the last', () => {
+    // Arrange
+    const input = {
+      name: 'x',
+      phases: [{id: 'a'}, {id: 'b'}, {id: 'c', onFail: {then: {goto: 'a'}}}],
+    };
+
+    // Act
+    const loop = parseLoop(input, 'test.json');
+
+    // Assert
+    expect(loop.phases[2]?.onFail).toEqual({then: {goto: 'a'}});
+  });
+});

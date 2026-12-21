@@ -5,6 +5,7 @@ import {
   canonicalJson,
   compileGlob,
   hashFiles,
+  namedFew,
   nowIso,
   type RunId,
 } from '@lilcaddie/shared';
@@ -63,9 +64,22 @@ export function invariantBaseline(ctx: EngineContext): FileHashes | null {
   return hashes;
 }
 
+/** The paths a break-glass row's stored `paths` names, or null where they are not a JSON list of strings. */
+export function breakGlassPaths(paths: string): string[] | null {
+  let stored: unknown;
+  try {
+    stored = JSON.parse(paths);
+  } catch {
+    // Null is the failure itself: every caller lets an unreadable row excuse nothing, so the parse error adds nothing.
+    return null;
+  }
+  const parsed = globsSchema.safeParse(stored);
+  return parsed.success ? parsed.data : null;
+}
+
+/** An unreadable row covers nothing, so a change it might have excused is refused. */
 function coveredGlobs(row: BreakGlassRow): string[] {
-  const parsed = globsSchema.safeParse(JSON.parse(row.paths) as unknown);
-  return parsed.success ? parsed.data : [];
+  return breakGlassPaths(row.paths) ?? [];
 }
 
 export function activeBreakGlass(conn: Conn, runId: RunId): BreakGlassRow[] {
@@ -156,8 +170,11 @@ export function evaluateInvariants(
     });
   }
   const excusedBy = new Map<string, BreakGlassRow>();
+  const unreadable: number[] = [];
   for (const row of activeBreakGlass(ctx.store.db, run.id)) {
-    const patterns = coveredGlobs(row).map(glob => compileGlob(glob));
+    const globs = breakGlassPaths(row.paths);
+    if (globs === null) unreadable.push(row.id);
+    const patterns = (globs ?? []).map(glob => compileGlob(glob));
     for (const file of changed) {
       if (!excusedBy.has(file) && patterns.some(p => p.test(file))) {
         excusedBy.set(file, row);
@@ -186,10 +203,20 @@ export function evaluateInvariants(
     );
   }
   const shown = refused.slice(0, MAX_REPORTED);
+  const unreadNames = namedFew(
+    unreadable.map(id => `break-glass #${id}`),
+    MAX_REPORTED
+  );
+  const unreadNote =
+    unreadable.length === 0
+      ? ''
+      : unreadable.length === 1
+        ? ` The paths stored for ${unreadNames} cannot be read, so it covers nothing: a person must give a new one.`
+        : ` The paths stored for ${unreadNames} cannot be read, so they cover nothing: a person must give new ones.`;
   return done(
     {
       pass: false,
-      message: `These files are protected by the project's invariants and were added, changed or removed during this run: ${shown.join(', ')}. Put them back exactly as they were. No loop can relax an invariant. If the change is truly needed, stop and tell the user why: only a person can allow it, from their own terminal, with \`lilcaddie break-glass\`.`,
+      message: `These files are protected by the project's invariants and were added, changed or removed during this run: ${shown.join(', ')}. Put them back exactly as they were. No loop can relax an invariant. If the change is truly needed, stop and tell the user why: only a person can allow it, from their own terminal, with \`lilcaddie break-glass\`.${unreadNote}`,
       evidence: {changed: shown, total: refused.length},
     },
     acceptance

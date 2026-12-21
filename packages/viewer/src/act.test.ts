@@ -4,12 +4,14 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
+  breakGlass,
   createSigningKey,
   openProject,
+  openStore,
   recordTrust,
   type LedgerEvent,
 } from '@lilcaddie/core';
-import {ENV} from '@lilcaddie/shared';
+import {ENV, parseId} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -104,6 +106,33 @@ async function waitingRun(): Promise<string> {
     return run.id;
   } finally {
     session.close();
+  }
+}
+
+/**
+ * Gives the run a break-glass row whose paths are not JSON, made by event #1:
+ * its residue cannot then be read whole.
+ */
+function breakGlassUnreadable(run: string): void {
+  const store = openStore(
+    path.join(root, '.lilcaddie', 'state', 'lilcaddie.db')
+  );
+  try {
+    store.write(tx => {
+      tx.insert(breakGlass)
+        .values({
+          runId: parseId('run', run),
+          reason: 'Unreadable on purpose.',
+          by: 'ada',
+          paths: 'not json',
+          expiresAt: '2099-01-10T13:00:00.000Z',
+          eventSeq: 1,
+          createdAt: '2026-01-10T12:00:00.000Z',
+        })
+        .run();
+    });
+  } finally {
+    store.close();
   }
 }
 
@@ -204,6 +233,30 @@ describe('a viewer a person started', () => {
     expect(refusedWith(ended)).toContain(run);
     expect(unnamed.status).toBe(400);
     expect(refusedWith(unnamed)).toContain('Nothing was named to reject');
+  });
+
+  it('refuses to approve a run whose residue could not be read, saying why, and records nothing', async () => {
+    // Arrange
+    const started = await start();
+    recordTrust(root);
+    const run = await waitingRun();
+    breakGlassUnreadable(run);
+    const before = events();
+
+    // Act
+    const answer = await post(started, {action: 'approve', target: run});
+
+    // Assert
+    expect(answer.status).toBe(409);
+    const error = refusedWith(answer);
+    expect(error).toContain(
+      'The record of a break-glass made by event #1 cannot be read, so the residue of its run cannot be given whole.'
+    );
+    expect(error).toContain(
+      'Nothing was changed. Run `lilcaddie ledger verify` to see whether the record was edited.'
+    );
+    expect(events()).toEqual(before);
+    expect(before.some(event => event.kind === 'approval.granted')).toBe(false);
   });
 
   it('acts only for its own page: the key, the origin and the shape are all checked', async () => {

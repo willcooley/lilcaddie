@@ -57,6 +57,23 @@ export function tailLines(text: string, count: number): string {
     .join('\n')}`;
 }
 
+/**
+ * The first `limit` items, separated by commas, then " and N more" for the
+ * rest; empty for an empty list, whatever `total` says. A caller that holds
+ * only some of the items passes how many there are in all as `total`, so the
+ * ones it does not hold are counted too.
+ */
+export function namedFew(
+  items: readonly string[],
+  limit: number,
+  total = items.length
+): string {
+  if (items.length === 0) return '';
+  const shown = items.slice(0, limit);
+  const more = total - shown.length;
+  return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(', ');
+}
+
 export function firstLine(text: string, max = 160): string {
   return (text.split('\n')[0] ?? '').slice(0, max);
 }

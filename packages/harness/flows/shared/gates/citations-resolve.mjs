@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {couldNotStart, tail} from './lib/commands.mjs';
-import {notApplicable, readDoc, withoutCode} from './lib/work.mjs';
+import {notApplicableOutcome, readDoc, withoutCode} from './lib/work.mjs';
 
 const MAX_PATH = 200;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -99,8 +99,8 @@ function unjudged(doc, files, problem) {
 }
 
 export default async (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const doc = readDoc(context, gate, String(gate.options?.doc));
   if (!doc.ok) return {pass: false, message: doc.message};
 

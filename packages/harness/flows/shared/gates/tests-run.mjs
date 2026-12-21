@@ -7,7 +7,14 @@ import {
   readTestReport,
   reportPath,
 } from './lib/reports.mjs';
-import {notApplicable, returnVisit, workFolder} from './lib/work.mjs';
+import {
+  BASIS_EXIT_CODE,
+  BASIS_REPORT,
+  notApplicableOutcome,
+  returnVisit,
+  returnVisitReason,
+  workFolder,
+} from './lib/work.mjs';
 
 const TWENTY_MINUTES = 20 * 60 * 1000;
 const NOT_FOUND_CODES = new Set([127, 9009]);
@@ -227,7 +234,7 @@ function judgeGreen(context, gate, command, result, report, where, evidence) {
   };
 }
 
-async function onReturnVisit(context, gate, skip) {
+async function onReturnVisit(context, gate, skip, set) {
   const {command} = gate.options;
   const wanted = String(gate.options.report ?? '').trim();
   if (
@@ -236,7 +243,7 @@ async function onReturnVisit(context, gate, skip) {
     typeof command !== 'string' ||
     command.trim() === ''
   ) {
-    return {pass: true, message: skip};
+    return skip;
   }
   const folder = workFolder(context, gate);
   if (!folder.ok) return {pass: false, message: folder.message};
@@ -262,12 +269,12 @@ async function onReturnVisit(context, gate, skip) {
   const recorded = record(folder, 'added', command, where.rel, present);
   return {
     pass: true,
-    message: `${skip} The suite now holds ${present.length} test(s) that run (${report.failed.length} failing). Each is recorded in ${folder.rel}/proof/${PROOF_FILE} and must pass, unchanged in name, before this run can finish.`,
+    message: `${returnVisitReason(set, context.outputs()[set])} The suite now holds ${present.length} test(s) that run (${report.failed.length} failing). Each is recorded in ${folder.rel}/proof/${PROOF_FILE} and must pass, unchanged in name, before this run can finish.`,
     evidence: {
       command,
       code: result.code,
       timedOut: false,
-      basis: 'report',
+      basis: BASIS_REPORT,
       report: where.rel,
       format: report.format,
       sha256: report.sha256,
@@ -281,10 +288,11 @@ async function onReturnVisit(context, gate, skip) {
 
 export default async (context, gate) => {
   const {command, expect} = gate.options;
-  const skip = notApplicable(context, gate);
+  const skip = notApplicableOutcome(context, gate);
   if (skip !== null) {
-    if (returnVisit(context, gate) !== null) {
-      return onReturnVisit(context, gate, skip);
+    const set = returnVisit(context, gate);
+    if (set !== null) {
+      return onReturnVisit(context, gate, skip, set);
     }
     const folder = workFolder(context, gate);
     if (
@@ -294,7 +302,7 @@ export default async (context, gate) => {
     ) {
       record(folder, 'red', String(command ?? ''), '', []);
     }
-    return {pass: true, message: skip};
+    return skip;
   }
   if (typeof command !== 'string' || command.trim() === '') {
     return {
@@ -320,13 +328,16 @@ export default async (context, gate) => {
     return {
       pass: false,
       message: `\`${command}\` did not finish in time. Find what hangs.\n${tail(result.output, 20)}`,
-      evidence: {...base, basis: where === null ? 'exit-code' : 'report'},
+      evidence: {
+        ...base,
+        basis: where === null ? BASIS_EXIT_CODE : BASIS_REPORT,
+      },
     };
   }
   if (where === null) {
     return judgeByExitCode(command, expect, result, {
       ...base,
-      basis: 'exit-code',
+      basis: BASIS_EXIT_CODE,
     });
   }
   const report = readTestReport(where.file, where.rel);
@@ -334,12 +345,12 @@ export default async (context, gate) => {
     return {
       pass: false,
       message: `\`${command}\` exited ${result.code}, and ${report.message}. Without the report nothing is proven either way.\n${tail(result.output, 20)}`,
-      evidence: {...base, basis: 'report'},
+      evidence: {...base, basis: BASIS_REPORT},
     };
   }
   const evidence = {
     ...base,
-    basis: 'report',
+    basis: BASIS_REPORT,
     report: where.rel,
     format: report.format,
     sha256: report.sha256,

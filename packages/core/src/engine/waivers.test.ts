@@ -759,7 +759,7 @@ describe('the list of waivers', () => {
 
     // Assert
     expect(stored).toEqual([
-      `{"cut":true,"waivedCount":60,"waivers":["${waiver.id}"]}`,
+      `{"basis":"files","cut":true,"waivedCount":60,"waivers":["${waiver.id}"]}`,
     ]);
     expect(waivers.map(listed => listed.unused)).toEqual([false]);
   });

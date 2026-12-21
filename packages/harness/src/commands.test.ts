@@ -367,17 +367,20 @@ describe('installCommands from a local directory', () => {
     expect(exists('.lilcaddie')).toBe(false);
   });
 
-  it.each(['../outside.md', '/etc/passwd', 'C:/Windows/x.md'])(
-    'refuses a path that leaves the source: %s',
-    stated => {
-      declare(
-        `[[commands]]\nname = "fix-issue"\nsource = "${local().replaceAll('\\', '/')}"\npath = "${stated}"\n`
-      );
-      const error = thrownBy(() => installCommands(root));
-      expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
-      expect(String(error)).toMatch(/leaves its source/);
-    }
-  );
+  it.each([
+    '../outside.md',
+    '/etc/passwd',
+    'C:/Windows/x.md',
+    // A TOML string, so the path stated is `..\outside.md`: a parent folder written with a backslash.
+    '..\\\\outside.md',
+  ])('refuses a path that leaves the source: %s', stated => {
+    declare(
+      `[[commands]]\nname = "fix-issue"\nsource = "${local().replaceAll('\\', '/')}"\npath = "${stated}"\n`
+    );
+    const error = thrownBy(() => installCommands(root));
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(String(error)).toMatch(/leaves its source/);
+  });
 
   it('refuses a file that is not a usable command, naming where it came from', () => {
     writeFixture(upstream, 'commands/empty.md', '---\ndescription: x\n---\n');

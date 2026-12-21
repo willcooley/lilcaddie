@@ -113,7 +113,7 @@ export const SECURITY: DocSection = {
       'security-buttons',
       'Buttons on the dashboard',
       text(
-        'A dashboard you started yourself, at a terminal, puts a button beside four of the commands it shows: approve, reject, end a run, and agree to run a repository’s definitions. A button asks first, then does exactly what its command does, recorded as done by you through the viewer.'
+        'A dashboard you started yourself, at a terminal, puts a button beside four of the commands it shows: approve, reject, end a run, and agree to run a repository’s definitions. A button asks first, then does exactly what its command does, recorded as done by you through the viewer. Its Sandbox page has two more, which stop sandbox containers and clear what the sandbox left in Docker; each lists what it would stop or remove before it asks, and neither writes to the record.'
       ),
       bullets(
         '**When there are none.** A dashboard started by an agent, through a pipe or a script, or in the sandbox has no buttons; neither has one given `--host`, `--listen`, `--keep-key` or `--read-only`. It shows commands to copy, as before.',
@@ -137,7 +137,7 @@ export const SECURITY: DocSection = {
         'Read the list. It is the same decision as running a script someone sent you. Until you have agreed, `advance`, `check`, `observe`, `route`, `artifact render`, the agent’s tools and the stop hook refuse, saying so, and run nothing. What only reads (`status`, the ledger, the code map, a dry-run route) works as always.'
       ),
       bullets(
-        'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `orchestrator.json`, `config.json` and `approvers.json`.',
+        'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`, `commands/`, `gate-tests/`, `orchestrator.json`, `config.json` and `approvers.json`.',
         'It is kept in your own lilcaddie directory (`~/.lilcaddie/trusted.json`), by repository, and never in the repository.',
         '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `lilcaddie trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
         '`trust` is human-only, like `approve`: it needs a terminal, or the button of a dashboard you started at one. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'
@@ -179,7 +179,7 @@ export const SECURITY: DocSection = {
       'security-pinning',
       'A run is held to the rules it started under',
       text(
-        'When a run starts, lilcaddie records the hash of its loop and of everything else that judges it: the policy and invariants in `config.json`, every custom gate file, and `.lilcaddie/approvers.json`. Each gate evaluation records them again. If any of them changes while the run is in progress, the run stops, because otherwise the shortest way past a failing gate would be to edit the gate.'
+        'When a run starts, lilcaddie records the hash of its loop and of everything else that judges it: the policy and invariants in `config.json`, every custom gate file, `.lilcaddie/approvers.json`, and each meaning file its loop names. Each gate evaluation records them again. If any of them changes while the run is in progress, the run stops, because otherwise the shortest way past a failing gate would be to edit the gate.'
       ),
       text(
         'Put the file back and the run continues. If the change is meant, a person accepts it for that run with `lilcaddie repin`, which is recorded. A changed loop file cannot be accepted: abort the run and start another.'
@@ -242,7 +242,7 @@ export const SECURITY: DocSection = {
         [
           'lilcaddie ledger verify                          # the chain is intact; prints the head',
           'lilcaddie ledger verify --expect-head 9f2c…e41a  # and still holds the head you kept',
-          'lilcaddie conformance                            # ten numbered checks',
+          'lilcaddie conformance                            # eleven numbered checks',
         ].join('\n')
       ),
       table(
@@ -277,7 +277,11 @@ export const SECURITY: DocSection = {
           '`C09`',
           'Every human-only action since an approver was enrolled is validly signed',
         ],
-        ['`C10`', 'Every piece of work has the source its ledger event gave it']
+        [
+          '`C10`',
+          'Every piece of work has the source its ledger event gave it',
+        ],
+        ['`C11`', 'Every stored row holds what its ledger events state']
       ),
       note(
         'The chain shows the events agree with each other. It cannot show they are the events you had last week: someone who can write the file can rebuild the whole chain. Keep a head hash somewhere the store’s writers cannot reach (a commit message, a ticket, a report in git) and check it with `--expect-head`.'
@@ -349,8 +353,8 @@ export const SECURITY: DocSection = {
       'security-dashboard',
       'What the dashboard answers, and to whom',
       bullets(
-        'It listens on `127.0.0.1` only.',
-        'It answers `GET` and nothing else. Nothing can be approved, started or changed through it.',
+        'It listens on `127.0.0.1` unless started with `--listen`.',
+        'Started by you at a terminal, it also takes approvals, rejections, the end of a run and your agreement to definitions, and stops sandbox containers and clears what the sandbox left in Docker, by `POST` from its own page and as you. Started with `--read-only`, `--keep-key`, `--host` or `--listen`, in the sandbox, or with no terminal (by an agent, through a pipe or a script), it takes no action and only shows the record.',
         'It shows the record only to a page opened from the address `lilcaddie view` prints. That address carries a key made anew each time the viewer starts; the page keeps it as a cookie no script can read, and without it nothing of the record is answered. That is meant to keep another program on your machine that finds the port from reading the record.',
         'It refuses a request whose `Host` header is not `127.0.0.1` or `localhost` at its port, a measure against a web page elsewhere reading it by pointing a name of its own at your machine.',
         'Whatever path is asked for, it serves only its own page, scripts, stylesheet and typefaces.',

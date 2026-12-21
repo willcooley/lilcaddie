@@ -942,6 +942,31 @@ describe('conformance and how much of the queue it compared', () => {
     });
   });
 
+  it('names the first five of seven differing pieces and says how many more there are (R-111)', () => {
+    // Arrange
+    const engine = engineAs('cli:chris');
+    const ids: string[] = [];
+    for (let index = 0; index < 7; index++) {
+      ids.push(
+        engine.addLinkedWork(
+          {goal: `Fix the login form, part ${index}`},
+          {source: 'github', external: `acme/app#${index + 1}`, seenHash: HASH}
+        ).id
+      );
+    }
+    store.db.run(sql`UPDATE work_items SET external = external || '-moved'`);
+    const named = ids.toSorted().slice(0, 5).join(', ');
+
+    // Act
+    const check = sourceCheck(engine);
+
+    // Assert
+    expect(check).toMatchObject({
+      pass: false,
+      detail: `7 of 7 pieces do not match the event that added them: ${named} and 2 more.`,
+    });
+  });
+
   it('holds a piece to its id, source, issue name and seen hash, and to nothing else in the record (AC-20)', () => {
     // Arrange
     const engine = engineAs('cli:chris');
