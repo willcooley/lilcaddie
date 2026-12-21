@@ -51,6 +51,79 @@ export type GuardMode = (typeof GUARD_MODES)[number];
 
 const DECISION_RUNS_ACCEPTED = `Expected a whole number from 0 to ${MAX_DECISION_RUNS}, or "${ALWAYS_SHOWN}".`;
 
+const MAX_SETUP_COMMANDS = 10;
+const MAX_SETUP_COMMAND_CHARS = 1_000;
+const MAX_COPIED_FILES = 20;
+const MIN_SETUP_MINUTES = 1;
+const MAX_SETUP_MINUTES = 60;
+const SETUP_MINUTES = 15;
+
+/** A path that names a file inside the repository: relative, and never climbing out of it. */
+function staysInside(file: string): boolean {
+  const slashed = file.replaceAll('\\', '/');
+  if (path.posix.isAbsolute(slashed) || path.win32.isAbsolute(file)) {
+    return false;
+  }
+  const normal = path.posix.normalize(slashed);
+  return normal !== '..' && !normal.startsWith('../');
+}
+
+const SETUP_MINUTES_ACCEPTED = `Expected a whole number from ${MIN_SETUP_MINUTES} to ${MAX_SETUP_MINUTES} minutes.`;
+
+const preparationSchema = z.strictObject({
+  setup: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(MAX_SETUP_COMMAND_CHARS, {
+          error: `A command is at most ${MAX_SETUP_COMMAND_CHARS} characters.`,
+        })
+    )
+    .max(MAX_SETUP_COMMANDS, {
+      error: `There are at most ${MAX_SETUP_COMMANDS} commands.`,
+    })
+    .default([]),
+  copy: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .superRefine((file, ctx) => {
+          if (!staysInside(file)) {
+            ctx.addIssue({
+              code: 'custom',
+              message: `"${file}" is not a path inside the repository.`,
+            });
+          }
+        })
+    )
+    .max(MAX_COPIED_FILES, {
+      error: `There are at most ${MAX_COPIED_FILES} files to copy.`,
+    })
+    .default([]),
+  minutes: z
+    .number({error: SETUP_MINUTES_ACCEPTED})
+    .int({error: SETUP_MINUTES_ACCEPTED})
+    .min(MIN_SETUP_MINUTES, {error: SETUP_MINUTES_ACCEPTED})
+    .max(MAX_SETUP_MINUTES, {error: SETUP_MINUTES_ACCEPTED})
+    .default(SETUP_MINUTES),
+});
+
+/** What makes a new checkout ready: commands run in it, and ignored files copied into it. */
+export type Preparation = Readonly<z.infer<typeof preparationSchema>>;
+
+const NO_PREPARATION: Preparation = {
+  setup: [],
+  copy: [],
+  minutes: SETUP_MINUTES,
+};
+
+/** Whether a preparation states any command to run or file to copy. */
+export function hasPreparation(preparation: Preparation): boolean {
+  return preparation.setup.length > 0 || preparation.copy.length > 0;
+}
+
 const configSchema = z.strictObject({
   $schema: z.string().optional(),
   policy: z
@@ -113,6 +186,7 @@ const configSchema = z.strictObject({
         .default(DECISION_RUNS),
     })
     .default({decisionRuns: DECISION_RUNS}),
+  worktree: preparationSchema.default(NO_PREPARATION),
 });
 
 export interface RecordSettings {
@@ -162,6 +236,7 @@ export interface Project {
   readonly oneWriter: boolean;
   readonly guardMode: GuardMode;
   readonly decisionRuns: DecisionRuns;
+  readonly preparation: Preparation;
   readonly approvers: readonly Approver[];
   readonly gates: GateRegistry;
   readonly gateFiles: Readonly<Record<string, string>>;
@@ -343,6 +418,7 @@ export function loadProject(start: string): Project {
   let oneWriter = false;
   let guardMode: GuardMode = 'enforce';
   let decisionRuns: DecisionRuns = DECISION_RUNS;
+  let preparation: Preparation = NO_PREPARATION;
   const configFile = path.join(directory, 'config.json');
   if (fs.existsSync(configFile)) {
     const label = `${PROJECT_DIR}/config.json`;
@@ -361,6 +437,7 @@ export function loadProject(start: string): Project {
     oneWriter = parsed.data.checkout.oneWriter;
     guardMode = parsed.data.guard.mode;
     decisionRuns = parsed.data.memory.decisionRuns;
+    preparation = parsed.data.worktree;
   }
 
   const loops = loadLoops(directory);
@@ -386,6 +463,7 @@ export function loadProject(start: string): Project {
     oneWriter,
     guardMode,
     decisionRuns,
+    preparation,
     approvers: loadApprovers(directory),
     gates: loadCustomGates(directory),
     gateFiles: hashGateFiles(directory),

@@ -245,6 +245,7 @@ function queueView(root: string): QueueItemView[] {
                   : ('waiting' as const),
           blockedBy: [...item.blockedBy],
           addedBy: item.addedBy,
+          external: item.external,
           claimedBy: item.status === 'claimed' ? item.claimedBy : null,
           claimExpires: item.status === 'claimed' ? item.claimExpires : null,
           createdAt: item.createdAt,

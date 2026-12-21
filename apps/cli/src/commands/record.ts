@@ -326,6 +326,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
     usage: 'lilcaddie memory recall [<query>] [--scope <scope>] [--limit <n>]',
     summary: 'Search what earlier sessions learned.',
     options: {scope: {type: 'string'}, limit: {type: 'string'}},
+    joinsWords: true,
     needs: 'project',
     run: ({io, args, engine}) => {
       const scope = text(args, 'scope');

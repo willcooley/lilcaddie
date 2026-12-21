@@ -2,7 +2,7 @@
   "name": "@lilcaddie/viewer",
   "version": "0.1.0",
   "private": true,
-  "description": "lilcaddie viewer: a local, read-only web page that shows loops in progress, their gates, and each run's ledger and activity, live.",
+  "description": "lilcaddie viewer: a local web page that shows loops in progress, their gates, and each run's ledger and activity, live, with buttons for a person's approvals.",
   "type": "module",
   "license": "MIT",
   "exports": {

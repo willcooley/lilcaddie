@@ -32,12 +32,15 @@ import {
 import {type GateDecision, type Policy} from '../loop/policy.js';
 import type {DecisionRuns} from '../memory/decay.js';
 import {recallByKeyPrefix} from '../memory/memory.js';
+import {COMMIT_NAME} from '../orchestrator/git_copy.js';
 import {type WorktreeState} from '../orchestrator/worktree.js';
 import type {Approver, Signer} from './signing.js';
 import {type Orchestrator, type RouteTrace} from '../orchestrator/routes.js';
 import {
   appendEvent,
   latestEventWhere,
+  parsePayload,
+  queryEvents,
   type EventKind,
   type EventPayload,
   type LedgerEvent,
@@ -48,6 +51,7 @@ import {
   REVERSIBILITY,
   cursors,
   decisions,
+  events,
   gateResults,
   outputs,
   runs,
@@ -174,6 +178,10 @@ const worktreeStateSchema = z.object({
 
 export const phaseEntryPayloadSchema = z.object({
   snapshots: z.record(z.string(), z.record(z.string(), z.string())),
+  tree: worktreeStateSchema.nullable().optional(),
+});
+
+const runStartPayloadSchema = z.object({
   tree: worktreeStateSchema.nullable().optional(),
 });
 
@@ -317,6 +325,72 @@ export interface HeldAdvance {
   readonly results: readonly GateResult[];
 }
 
+/** What a `checkout.prepared` event says, as written by preparing a checkout and read back by the status. */
+export const checkoutPreparedSchema = z.strictObject({
+  ready: z.boolean(),
+  commands: z.array(
+    z.strictObject({
+      command: z.string(),
+      code: z.number().int(),
+      seconds: z.number().int().min(0),
+    })
+  ),
+  copied: z.array(z.string()),
+  notCopied: z.array(
+    z.strictObject({
+      path: z.string(),
+      why: z.enum([
+        'missing',
+        'folder',
+        'link',
+        'tracked',
+        'too-large',
+        'failed',
+      ]),
+    })
+  ),
+  failed: z
+    .strictObject({command: z.string(), code: z.number().int()})
+    .nullable(),
+  timedOut: z.boolean(),
+});
+export type CheckoutPrepared = Readonly<z.infer<typeof checkoutPreparedSchema>>;
+
+/** The failed command of a checkout whose preparation did not finish. */
+export type NotReady = Readonly<
+  NonNullable<CheckoutPrepared['failed']> & Pick<CheckoutPrepared, 'timedOut'>
+>;
+
+const commitNameSchema = z.string().regex(COMMIT_NAME);
+
+/** What a `gates.evaluated` event says of the working tree it judged; each is null where git could not say. */
+export const judgedTreeSchema = z.object({
+  head: commitNameSchema.nullable(),
+  dirty: z.boolean().nullable(),
+});
+export type JudgedTree = Readonly<z.infer<typeof judgedTreeSchema>>;
+
+const LEDGER_HASH = /^[0-9a-f]{64}$/;
+const MAX_ADDRESS_CHARS = 2_000;
+
+/** An address on the web as lilcaddie keeps one: `https`, and no longer than a page's address is. */
+export const httpsAddressSchema = z
+  .string()
+  .startsWith('https://')
+  .max(MAX_ADDRESS_CHARS);
+
+/** What a `pr.commented` event says: the comment that was posted, and what it quoted. */
+export const prCommentedSchema = z.strictObject({
+  pullRequest: z.number().int().positive(),
+  url: httpsAddressSchema,
+  commentId: z.number().int().positive(),
+  replaced: z.boolean(),
+  judgedCommit: commitNameSchema.nullable(),
+  headCommit: commitNameSchema,
+  ledgerHead: z.string().regex(LEDGER_HASH),
+});
+export type PrCommented = Readonly<z.infer<typeof prCommentedSchema>>;
+
 export interface RunStatusView {
   readonly cursor: CursorRow;
   readonly run: RunRow | null;
@@ -326,6 +400,8 @@ export interface RunStatusView {
   /** The findings earlier reviews of the current phase kept, which this visit's review must answer. */
   readonly earlierFindings: EarlierFindings;
   readonly drift: string | null;
+  /** Set while this checkout's last preparation failed and no run has started since. */
+  readonly notReady: NotReady | null;
   readonly invariants: {
     readonly protect: readonly string[];
     readonly excused: readonly string[];
@@ -398,6 +474,56 @@ const AGENT_ACTORS = ['mcp:', 'hook:', 'harness:'] as const;
 
 export function isAgentActor(actor: string): boolean {
   return AGENT_ACTORS.some(prefix => actor.startsWith(prefix));
+}
+
+/**
+ * The failure of this checkout's last preparation, while no run has started
+ * after it. A record that cannot be read says nothing.
+ */
+export function notReadyHere(ctx: EngineContext): NotReady | null {
+  const last = ctx.store.db
+    .select({seq: events.seq, payload: events.payload})
+    .from(events)
+    .where(eq(events.kind, 'checkout.prepared'))
+    .orderBy(desc(events.seq))
+    .limit(1)
+    .get();
+  if (last === undefined) return null;
+  const parsed = checkoutPreparedSchema.safeParse(parsePayload(last.payload));
+  if (!parsed.success || parsed.data.ready || parsed.data.failed === null) {
+    return null;
+  }
+  const startedSince = ctx.store.db
+    .select({seq: events.seq})
+    .from(events)
+    .where(and(eq(events.kind, 'run.started'), gt(events.seq, last.seq)))
+    .limit(1)
+    .get();
+  if (startedSince !== undefined) return null;
+  return {
+    command: parsed.data.failed.command,
+    code: parsed.data.failed.code,
+    timedOut: parsed.data.timedOut,
+  };
+}
+
+/**
+ * Refuses an agent a run in a checkout whose preparation failed. A run
+ * started there ends "not ready", so starting one is how the person says the
+ * checkout is put right.
+ */
+export function assertReadyOrHuman(ctx: EngineContext): void {
+  const notReady = notReadyHere(ctx);
+  if (notReady === null) return;
+  if (agentEnvMarker() === undefined && !isAgentActor(ctx.actor)) return;
+  const {command, code, timedOut} = notReady;
+  throw new LilCaddieError(
+    `No run was started: this checkout is not ready. \`${command}\` ${timedOut ? 'timed out' : `failed with exit code ${code}`} when it was prepared.`,
+    {
+      code: 'E_HUMAN_ONLY',
+      hint: 'Stop and tell the person: preparing this checkout failed, and only they start a run in it, once it is put right.',
+    }
+  );
 }
 
 export function parseInput<S extends z.ZodType>(
@@ -657,6 +783,21 @@ export function phaseEntry(
     snapshots: parsed.success ? parsed.data.snapshots : {},
     tree: parsed.success ? (parsed.data.tree ?? null) : null,
   };
+}
+
+/** How the working tree stood when the run began; null when that was not recorded. */
+export function runEntryTree(
+  ctx: EngineContext,
+  runId: RunId
+): WorktreeState | null {
+  const [started] = queryEvents(ctx.store.db, {
+    runId,
+    kind: 'run.started',
+    limit: 1,
+  }).events;
+  if (started === undefined) return null;
+  const parsed = runStartPayloadSchema.safeParse(started.payload);
+  return parsed.success ? (parsed.data.tree ?? null) : null;
 }
 
 export function lastResults(

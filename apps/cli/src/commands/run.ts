@@ -1,19 +1,45 @@
 import {LilCaddieError, parseId} from '@lilcaddie/shared';
-import {gatesPass, startBeside, type Engine} from '@lilcaddie/core';
+import {
+  assertHuman,
+  describePrepared,
+  gatesPass,
+  startBeside,
+  type Engine,
+} from '@lilcaddie/core';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
   UsageError,
   nonEmpty,
   printStatus,
-  required,
   requiresTrust,
   resultLine,
   text,
+  whoami,
   type CliIo,
   type Command,
 } from '../command.js';
 import {evaluatedGateJson, printJson, wantsJson} from '../json.js';
+import {DEFAULT_FLOW, installDefaultFlow, startWork} from './project.js';
+
+const CLI = 'lilcaddie';
+
+const NAME_A_LOOP = `${CLI} start <loop>`;
+
+const NOTHING_TO_START = `Nothing to start. Give a goal with --goal, which starts \`${DEFAULT_FLOW}\` where the project has it: ${startWork(CLI)}. Or name a loop.`;
+
+const DEFAULT_BEGUN = `No loop was named: starting \`${DEFAULT_FLOW}\`, the short flow for a small change. For larger work, name the loop: ${NAME_A_LOOP}`;
+
+function defaultLoop(engine: Engine): string {
+  if (engine.loopNames().includes(DEFAULT_FLOW)) return DEFAULT_FLOW;
+  throw new LilCaddieError(
+    `No loop was named, and this project has no \`${DEFAULT_FLOW}\` loop.`,
+    {
+      code: 'E_NOT_FOUND',
+      hint: `Install it with: ${installDefaultFlow(CLI)}. Or name one of this project’s loops: ${NAME_A_LOOP}  (\`lilcaddie loops\` lists them).`,
+    }
+  );
+}
 
 /** The run has ended whatever happens here, so what was not sent is only a warning. */
 async function sendEndedRun(io: CliIo, engine: Engine): Promise<void> {
@@ -25,9 +51,8 @@ async function sendEndedRun(io: CliIo, engine: Engine): Promise<void> {
 export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   start: {
     usage:
-      'lilcaddie start <loop> [--goal <text>] [--force] [--worktree <name>]',
-    summary:
-      'Start a loop. --force aborts a live run first. --worktree <name> starts it in a new checkout beside this one instead; only a person may.',
+      'lilcaddie start [<loop>] [--goal <text>] [--force] [--worktree <name>]',
+    summary: `Start a loop; with none named, \`${DEFAULT_FLOW}\`. --force aborts a live run first. --worktree <name> starts it in a new checkout beside this one instead; only a person may.`,
     options: {
       goal: {type: 'string'},
       force: {type: 'boolean'},
@@ -45,6 +70,13 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           }
         );
       }
+      if (force) assertHuman('end a live run early');
+      const named = args.positionals[0];
+      const defaulted = named === undefined || named === '';
+      const goal = nonEmpty(args, 'goal');
+      if (defaulted && goal === undefined) {
+        throw new UsageError(NOTHING_TO_START);
+      }
       const beside = nonEmpty(args, 'worktree');
       if (beside !== undefined) {
         if (force) {
@@ -61,23 +93,37 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
             }
           );
         }
-        const started = startBeside(io.cwd, {
-          loop: required(args, 0, 'the loop name'),
-          goal: nonEmpty(args, 'goal'),
+        const started = await startBeside(io.cwd, {
+          loop: defaulted ? defaultLoop(engine) : named,
+          goal,
           name: beside,
           requireTrust: requiresTrust(io),
+          actor: `cli:${whoami()}`,
         });
         io.out(`Made ${started.path} on branch ${started.branch}.`);
+        if (started.prepared !== null) {
+          for (const line of describePrepared(started.prepared, true)) {
+            io.out(line);
+          }
+        }
+        if (started.runId === null) {
+          io.out(
+            'No run was started there. The checkout and its branch are kept for you to look into; when it is put right, start the run in that folder.'
+          );
+          return EXIT_NOT_YET;
+        }
+        if (defaulted) io.out(DEFAULT_BEGUN);
         io.out(
           `Started ${started.runId} there. It runs beside whatever is going here; work on it in that folder: lilcaddie status`
         );
         return EXIT_OK;
       }
-      const run = engine.startRun(required(args, 0, 'the loop name'), {
-        goal: nonEmpty(args, 'goal'),
+      const run = engine.startRun(defaulted ? defaultLoop(engine) : named, {
+        goal,
         force,
         harness: 'cli',
       });
+      if (defaulted) io.out(DEFAULT_BEGUN);
       io.out(`Started ${run.id} (${run.loop}).`);
       if (force) await sendEndedRun(io, engine);
       io.out('');
@@ -213,6 +259,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'project',
     humanOnly: true,
     run: ({io, engine}) => {
+      assertHuman('resume a paused run');
       io.out(`Resumed run ${engine.resume().id}.`);
       return EXIT_OK;
     },
@@ -226,6 +273,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'project',
     humanOnly: true,
     run: async ({io, args, engine}) => {
+      assertHuman('end a run early');
       const target = args.positionals[0];
       const run = engine.abort(
         target === undefined ? undefined : parseId('run', target),
@@ -245,6 +293,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'project',
     humanOnly: true,
     run: ({io, args, engine}) => {
+      assertHuman('begin a new epoch');
       const cursor = engine.resetCursor({goal: nonEmpty(args, 'goal')});
       io.out(`Cursor ${cursor.id} is idle at epoch ${cursor.epoch}.`);
       return EXIT_OK;

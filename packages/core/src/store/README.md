@@ -53,6 +53,26 @@ Database triggers abort any `UPDATE` or `DELETE` on `events`. If someone edits
 the file behind lilcaddie's back anyway, `verifyChain` reports the first event
 whose hash no longer matches (`lilcaddie ledger verify`).
 
+## Where a piece of work came from
+
+`work_items` says for each piece where it came from, in three columns:
+
+| Column      | Holds                                                                   |
+| ----------- | ----------------------------------------------------------------------- |
+| `source`    | `local` or `github`, from `WORK_SOURCES`. `local` for a row from before |
+| `external`  | The issue a linked piece names, as `owner/name#number`; null if local   |
+| `seen_hash` | The SHA-256 of the issue's title and body as taken in; null if local    |
+
+A unique index on `external` holds one piece to an issue. It compares the
+name as written, so the name is kept in lower case by the code that adds a
+piece. SQLite counts every null as different from every other, so any number
+of local pieces name none.
+The `work.added` event carries the same three as `source`, `external` and
+`seenHash`; an event from before has none, and is read as local.
+
+`work.synced` records that a linked piece was looked at again and its issue
+found changed, closed or reopened. Nothing writes it yet.
+
 ## Rules
 
 - **Never write a projection without its event**, and never the reverse. (D8)

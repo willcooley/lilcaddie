@@ -22,8 +22,9 @@ import {
 } from 'react';
 
 import type {GateState, PhaseState, PhaseView} from '../api.js';
-import {PHASE_ICON, PHASE_WORDS, between, duration} from './format.js';
+import {PHASE_ICON, PHASE_WORDS, duration} from './format.js';
 import {StateIcon} from './icons.js';
+import {timeSpent} from './story.js';
 import {cx} from './ui/index.js';
 
 const SPACING = 286;
@@ -64,9 +65,8 @@ type PhaseData = Record<string, unknown> & {
 type PhaseNode = Node<PhaseData, 'phase'>;
 
 export function timeIn(phase: PhaseView, until: string | null): string | null {
-  if (phase.enteredAt === null) return null;
-  const end = phase.leftAt ?? until;
-  return end === null ? null : duration(between(phase.enteredAt, end));
+  const spent = timeSpent(phase, until);
+  return spent === null ? null : duration(spent);
 }
 
 const ICON_TONE: Readonly<Record<PhaseState, string>> = {
@@ -183,7 +183,7 @@ function PhaseCard({data}: NodeProps<PhaseNode>): ReactElement {
           {PHASE_WORDS[phase.state]}
         </span>
         {spent !== null && <span>· {spent}</span>}
-        {phase.visits > 1 && <span>· {phase.visits} visits</span>}
+        {phase.visits.length > 1 && <span>· {phase.visits.length} visits</span>}
       </p>
       {phase.gates.length > 0 && (
         <>

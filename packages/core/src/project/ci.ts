@@ -119,6 +119,7 @@ export async function judgeFolder(
       phaseSnapshot: () => ({}),
       fingerprint: () => worktreeFingerprint(folder),
       changes: () => null,
+      runChanges: () => null,
       memories: () => [],
       instructions: () => null,
       wrote: () => undefined,

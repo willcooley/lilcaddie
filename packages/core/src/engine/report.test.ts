@@ -86,6 +86,8 @@ describe('the report', () => {
       runs: [],
       runsMore: 0,
       checks: [],
+      neverFailed: [],
+      neverFailedMore: 0,
       harnesses: [],
       refusals: [],
       queue: {proposed: 0, ready: 0, claimed: 0},
@@ -173,6 +175,97 @@ describe('the report', () => {
     expect(page).toContain('| tests | build | 4× | 2 runs |');
     expect(page).toContain('| loop_advance | E_NOT_YOURS | 3 |');
     expect(describeReport(found)).toBe(page);
+  });
+
+  describe('checks that never failed', () => {
+    const passOnce = (loop: string, exit = 0): Promise<void> => {
+      writeFixture(root, `.lilcaddie/loops/${loop}.json`, {
+        name: loop,
+        phases: [
+          {
+            id: 'build',
+            gates: [{type: 'command', id: 'tests', run: exitWith(exit)}],
+            protect: ['docs/**'],
+            onFail: {retry: 0, then: 'escalate'},
+          },
+        ],
+      });
+      return withEngine('test', async engine => {
+        const run = engine.startRun(loop, {goal: 'Go', force: true});
+        await engine.advance(run.id);
+      });
+    };
+    const times = async (
+      wanted: number,
+      loop: string,
+      exit = 0
+    ): Promise<void> => {
+      for (let done = 0; done < wanted; done += 1) await passOnce(loop, exit);
+    };
+
+    it('lists one judged in five runs that passed each time, by workflow, and not the protected files', async () => {
+      at('2026-11-30T06:00:00.000Z');
+      await times(5, 'steady');
+      await times(4, 'young');
+      at('2026-11-30T12:00:00.000Z');
+
+      const found = await report();
+
+      expect(found.neverFailed).toEqual([
+        {loop: 'steady', phase: 'build', gate: 'tests', judged: 5, runs: 5},
+      ]);
+      expect(describeReport(found)).toContain(
+        '| tests | steady | build | 5× | 5 runs |'
+      );
+    });
+
+    it('leaves out one that failed once', async () => {
+      at('2026-11-30T06:00:00.000Z');
+      await times(5, 'steady');
+      await times(1, 'steady', 1);
+      at('2026-11-30T12:00:00.000Z');
+
+      const found = await report();
+
+      expect(found.neverFailed).toEqual([]);
+      expect(describeReport(found)).not.toContain('never failed');
+    });
+
+    it('counts only what was judged in the hours asked for', async () => {
+      at('2026-11-28T06:00:00.000Z');
+      await times(5, 'steady');
+      at('2026-11-30T12:00:00.000Z');
+
+      expect((await report()).neverFailed).toEqual([]);
+      expect((await report(72)).neverFailed).toHaveLength(1);
+    });
+  });
+
+  it('counts work taken in from issues apart from work an agent proposed', async () => {
+    // Arrange
+    await withEngine('mcp:claude', engine => {
+      engine.addWork({goal: 'Ship it'});
+    });
+    await withEngine('test', engine => {
+      engine.addLinkedWork(
+        {goal: 'Fix the login form'},
+        {source: 'github', external: 'acme/app#12', seenHash: 'a'.repeat(64)}
+      );
+      engine.addLinkedWork(
+        {goal: 'Avatar upload fails'},
+        {source: 'github', external: 'acme/app#13', seenHash: 'b'.repeat(64)}
+      );
+    });
+
+    // Act
+    const found = await report();
+
+    // Assert
+    expect(found.queue).toEqual({proposed: 3, ready: 0, claimed: 0});
+    expect(found.worthALook).toEqual([
+      '1 piece of work an agent proposed waits for you to accept: `lilcaddie work list`.',
+      '2 pieces of work taken in from issues wait for you to accept: `lilcaddie work list`.',
+    ]);
   });
 
   it('says who worked, by harness, and when tokens were not counted for one', async () => {

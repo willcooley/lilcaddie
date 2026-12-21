@@ -89,7 +89,7 @@ into its own `dist/`.
 | Module       | Holds                                                                      |
 | ------------ | -------------------------------------------------------------------------- |
 | `bin.ts`     | The executable: serves the project in the current directory                |
-| `server.ts`  | `createMcpServer`: the thirty tools                                        |
+| `server.ts`  | `createMcpServer`: the thirty-two tools                                    |
 | `build.ts`   | `watchBuild`: refuses once the code on disk is not what this server loaded |
 | `observe.ts` | Watches the transport so every call is recorded, even rejected ones        |
 | `serve.ts`   | `connectRecorded`: a server plus that recording                            |

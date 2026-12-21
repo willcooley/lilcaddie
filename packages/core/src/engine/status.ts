@@ -8,6 +8,7 @@ import {
   MAIN_CURSOR,
   findRun,
   lastResults,
+  notReadyHere,
   outputsFor,
   pendingDecisions,
   phaseEntry,
@@ -77,6 +78,7 @@ export function readStatus(
       run === null || loop === null || phase === null
         ? null
         : pinDrift(ctx, run, loop),
+    notReady: notReadyHere(ctx),
     invariants: invariantView(ctx, run),
     lastResults:
       run === null || phase === null ? [] : currentResults(ctx, run, phase),

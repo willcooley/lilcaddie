@@ -8,6 +8,7 @@ import {
   isIdOf,
   newId,
   nowIso,
+  oneLine,
   pageLimit,
   truncate,
   withoutSecrets,
@@ -17,9 +18,12 @@ import {
 
 import {appendEvent} from '../store/ledger.js';
 import {
+  WORK_SOURCES,
+  WORK_STATUSES,
   runs,
   workItems,
   type WorkItemRow,
+  type WorkSource,
   type WorkStatus,
 } from '../store/schema.js';
 import type {Conn, Tx} from '../store/store.js';
@@ -34,6 +38,15 @@ export const MAX_CLAIMED = 8;
 export const MAX_CLAIMED_CEILING = 64;
 export const DEFAULT_CLAIM_MINUTES = 240;
 export const MAX_CLAIM_MINUTES = 1_440;
+/** Above the longest issue name GitHub can make: an owner of 39, a name of 100, and the number. */
+export const MAX_EXTERNAL_CHARS = 200;
+const EXTERNAL_PATTERN =
+  /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+#[1-9][0-9]*$/;
+const SEEN_HASH_PATTERN = /^[0-9a-f]{64}$/;
+
+const workIdSchema = z
+  .string()
+  .refine((id): id is WorkId => isIdOf('work', id), 'must be a work id');
 
 export const workInputSchema = z.strictObject({
   goal: z
@@ -42,13 +55,46 @@ export const workInputSchema = z.strictObject({
     .min(1, 'say what is to be done, in a sentence')
     .max(MAX_GOAL_CHARS),
   loop: z.string().regex(NAME_PATTERN, 'must be a loop name').optional(),
-  dependsOn: z
-    .array(z.string().refine(id => isIdOf('work', id), 'must be a work id'))
-    .max(MAX_DEPENDENCIES)
-    .default([]),
+  dependsOn: z.array(workIdSchema).max(MAX_DEPENDENCIES).default([]),
 });
 export type WorkInput = z.input<typeof workInputSchema>;
 export type ParsedWorkInput = z.output<typeof workInputSchema>;
+
+/** Where a linked piece came from: the issue it names, and the hash of the issue's text as taken in. */
+export const workLinkSchema = z.strictObject({
+  source: z.literal('github'),
+  external: z
+    .string()
+    .max(MAX_EXTERNAL_CHARS)
+    .regex(EXTERNAL_PATTERN, 'must name an issue as owner/name#number')
+    // GitHub reads an owner and a name without regard to case, so one form is kept.
+    .transform(name => name.toLowerCase()),
+  seenHash: z
+    .string()
+    .regex(SEEN_HASH_PATTERN, 'must be 64 lower-case hexadecimal digits'),
+});
+export type WorkLink = z.input<typeof workLinkSchema>;
+export type ParsedWorkLink = z.output<typeof workLinkSchema>;
+
+/** A `work.added` payload. One written before a piece named its source has none, and reads as local. */
+export const workAddedSchema = z.object({
+  id: workIdSchema,
+  goal: z.string(),
+  loop: z.string().nullable(),
+  dependsOn: z.array(z.string()),
+  status: z.enum(WORK_STATUSES),
+  source: z.enum(WORK_SOURCES).default('local'),
+  external: z.string().nullable().default(null),
+  seenHash: z.string().nullable().default(null),
+});
+
+export const WORK_SYNC_FINDINGS = ['changed', 'closed', 'reopened'] as const;
+
+/** A `work.synced` payload: what was found when a linked piece's issue was looked at again. */
+export const workSyncedSchema = z.strictObject({
+  id: workIdSchema,
+  found: z.enum(WORK_SYNC_FINDINGS),
+});
 
 const dependenciesSchema = z.array(z.string());
 
@@ -58,6 +104,9 @@ export interface WorkItem {
   readonly loop: string | null;
   readonly dependsOn: readonly WorkId[];
   readonly status: WorkStatus;
+  readonly source: WorkSource;
+  /** The issue a linked piece names, as owner/name#number; null for a local piece. */
+  readonly external: string | null;
   readonly blockedBy: readonly WorkId[];
   readonly ready: boolean;
   readonly addedBy: string;
@@ -68,6 +117,11 @@ export interface WorkItem {
   readonly runId: RunId | null;
   readonly note: string | null;
   readonly createdAt: string;
+}
+
+/** The words a line of the queue says a piece's issue in; none for a local piece. */
+export function fromIssue(item: Pick<WorkItem, 'external'>): string {
+  return item.external === null ? '' : ` · from ${oneLine(item.external)}`;
 }
 
 function dependenciesOf(row: WorkItemRow): WorkId[] {
@@ -117,6 +171,8 @@ function toItem(conn: Conn, row: WorkItemRow, now: string): WorkItem {
     loop: row.loop,
     dependsOn,
     status,
+    source: row.source,
+    external: row.external,
     blockedBy,
     ready: status === 'open' && blockedBy.length === 0,
     addedBy: row.addedBy,
@@ -164,7 +220,12 @@ function swap(
 export function addWork(
   tx: Tx,
   input: ParsedWorkInput,
-  context: {readonly actor: string; readonly proposed: boolean}
+  context: {
+    readonly actor: string;
+    readonly proposed: boolean;
+    /** The issue the piece is taken in from; without it the piece is local. */
+    readonly link?: ParsedWorkLink | undefined;
+  }
 ): {id: WorkId; status: WorkStatus} {
   const dependsOn = [...new Set(input.dependsOn)]
     .filter((id): id is WorkId => isIdOf('work', id))
@@ -189,14 +250,37 @@ export function addWork(
       }
     );
   }
+  const source: WorkSource = context.link?.source ?? 'local';
+  const external = context.link?.external.toLowerCase() ?? null;
+  const seenHash = context.link?.seenHash ?? null;
+  if (external !== null) {
+    // This check and the insert below are one step in the caller's transaction. The unique index on
+    // `external` refuses another writer the same name; it compares the name as written, case and all.
+    const holder = tx
+      .select({id: workItems.id})
+      .from(workItems)
+      .where(eq(workItems.external, external))
+      .get();
+    if (holder !== undefined) {
+      throw new LilCaddieError(
+        `Work ${holder.id} already names the issue ${external}: one issue has one piece of work.`,
+        {
+          code: 'E_INVALID_INPUT',
+          hint: 'Nothing was added. See the piece that has it: `lilcaddie work list --all`.',
+        }
+      );
+    }
+  }
   const id = newId('work');
   const goal = withoutSecrets(input.goal);
   const loop = input.loop ?? null;
-  const status: WorkStatus = context.proposed ? 'proposed' : 'open';
+  // An issue's text may be a stranger's, so a linked piece waits for a person whoever adds it.
+  const status: WorkStatus =
+    context.proposed || context.link !== undefined ? 'proposed' : 'open';
   const event = appendEvent(tx, {
     kind: 'work.added',
     actor: context.actor,
-    payload: {id, goal, loop, dependsOn, status},
+    payload: {id, goal, loop, dependsOn, status, source, external, seenHash},
   });
   tx.insert(workItems)
     .values({
@@ -205,6 +289,9 @@ export function addWork(
       loop,
       dependsOn: canonicalJson(dependsOn),
       status,
+      source,
+      external,
+      seenHash,
       addedBy: context.actor,
       eventSeq: event.seq,
       createdAt: event.createdAt,
@@ -322,7 +409,7 @@ export function claimWork(
         code: 'E_INVALID_INPUT',
         hint:
           status === 'proposed'
-            ? 'It was filed by an agent and waits for a person: `lilcaddie work accept` is theirs to run.'
+            ? 'It is a proposal and waits for a person: `lilcaddie work accept` is theirs to run.'
             : 'Take other work: `lilcaddie work list --ready`.',
       }
     );

@@ -851,7 +851,7 @@ that points the agent at both.
 **The portable layer needs no adapter.** All four harnesses support MCP, Agent
 Skills (`SKILL.md`) and a context file. The MCP server (`apps/mcp`, built on
 the official SDK) is therefore the universal interface: an agent reads and
-writes loop state, evidence, outputs, decisions, memory and the work queue through thirty
+writes loop state, evidence, outputs, decisions, memory and the work queue through thirty-two
 workflow-shaped tools, and the state lands in SQLite rather than in the
 harness.
 
@@ -1314,7 +1314,7 @@ reading its source, not from running it).
 list | install | new`. A flow is a folder of definitions installed into a
 project's `.lilcaddie/`: a loop, custom gates, one skill per phase, commands and
 an artifact template, with `__VARIABLE__` tokens filled in at install time.
-Sixteen ship: `quick`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
+Seventeen ship: `quick`, `task`, `feature`, `bug`, `incident`, `migration`, `tech-debt`, `product-idea`,
 `security`, `onboard`, `teach`, `tune`, `perf`, `spike`, `testing`, `pr-sync` and `agent-instructions`. They `include` `flows/shared`, which holds the gates they all
 use:
 
@@ -1324,6 +1324,7 @@ use:
 | `criteria-verifiable` | Every acceptance criterion in spec.md has a `Verified by test:`, `Verified by command:` or `Verified by hand:` line that says more than a stock phrase, uses no word of taste outside quotation or code marks, and is not verified by hand when it makes a technical claim; at most 200 criteria. The word lists come from the loop file (used by `feature`, phase `spec`)                                                                                                                                                                |
 | `spec-compliance`     | Every criterion of the run's source document (`AC-` in spec.md or bug.md, `B-` in scope.md) has a line under "Spec compliance" in review.md answering `met`; none is unanswered, `not met`, or an id the source does not hold; and once all are met, "Code quality" does not begin with "Not reviewed"; at most 200 criteria. The source, the id kind and the section names come from the loop file (used by `feature`, `bug`, `migration` and `tech-debt`, phase `review`)                                                               |
 | `findings-answered`   | The review document's findings are rows of its table with distinct ids and a severity of Critical, Important or Minor, at most 200; every finding an earlier review of the same work kept has a line under "Earlier findings" answering `closed` or `open` with a reason; an approving verdict leaves no earlier Critical or Important finding open. Hands the findings back for the ledger                                                                                                                                               |
+| `citations-resolve`   | Every place a run document cites in code marks as `path:line` is there: the file is in the repository and has that line. A path may be shortened to its last folders. A file git knows was deleted, a bare file name nothing matches, and a path outside the repository are not held against the work; whether the line says what is claimed is not checked. Used on the review, the investigation and the security findings                                                                                                              |
 | `ids-traced`          | Every id of a kind in one document (`AC-1`, `OPT-1`, `TM-1`) appears in others                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `spec-clarified`      | A feature's specification has its record of what was checked and asked: every category named as clear, asked or assumed, every question answered, or a statement that nothing needed asking                                                                                                                                                                                                                                                                                                                                               |
 | `units-isolated`      | The plan's tasks sit in work units, no file belongs to two units, and units depend only on earlier ones; with `placed`, every file the plan creates is named in the section that says where it goes                                                                                                                                                                                                                                                                                                                                       |

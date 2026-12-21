@@ -361,7 +361,7 @@ describe('the gate that holds a review to the criteria first', () => {
     'tech-debt': {from: 'scope', ids: 'B'},
   } as const;
 
-  it('is named by the review phase of the feature, bug, migration and debt loops, and by no other phase of any flow', () => {
+  it('is named by the review phase of the feature, task, bug, migration and debt loops, and by no other phase of any flow', () => {
     // Arrange
     for (const flow of listFlows()) installFlow(root, flow);
 
@@ -383,6 +383,7 @@ describe('the gate that holds a review to the criteria first', () => {
       'bug/review',
       'feature/review',
       'migration/review',
+      'task/review',
       'tech-debt/review',
     ]);
   });

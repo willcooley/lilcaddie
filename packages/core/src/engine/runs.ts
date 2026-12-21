@@ -24,6 +24,7 @@ import {
   MAIN_CURSOR,
   RUN_STATUS_EVENT,
   assertHuman,
+  assertReadyOrHuman,
   currentPins,
   emit,
   findCursor,
@@ -62,6 +63,7 @@ export function beginRun(
   options: StartRunOptions,
   routed: RoutedStart | null
 ): RunRow {
+  assertReadyOrHuman(ctx);
   const cursorId = options.cursorId ?? MAIN_CURSOR;
   readCursor(ctx, cursorId);
   const first = phaseAt(loop, 0);
@@ -69,6 +71,8 @@ export function beginRun(
   const pins = currentPins(ctx, loop);
   const invariants = invariantBaseline(ctx);
   const head = headCommit(ctx.root);
+  const tree =
+    snapshots.tree === undefined ? worktreeState(ctx.root) : snapshots.tree;
   const id = newId('run');
   ctx.store.write(tx => {
     const before = requireCursor(tx, cursorId);
@@ -132,6 +136,7 @@ export function beginRun(
         pins,
         ...(invariants === null ? {} : {invariants}),
         ...(head === null ? {} : {head}),
+        tree,
       },
       id
     );

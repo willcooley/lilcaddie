@@ -133,7 +133,7 @@ out(
   `
 ---
 name: lilcaddie-visual-review
-description: Use when a user interface has to be checked by eye: after building or changing a screen, in a lilcaddie verification phase whose work has a user interface, or when someone asks whether a page looks right, is usable, is accessible or follows good design practice. It says which screenshots to take, the rules each one is held to, and how to record the result.
+description: 'Use when a user interface has to be checked by eye: after building or changing a screen, in a lilcaddie verification phase whose work has a user interface, or when someone asks whether a page looks right, is usable, is accessible or follows good design practice. It says which screenshots to take, the rules each one is held to, and how to record the result.'
 ---
 
 # Reviewing a user interface from screenshots

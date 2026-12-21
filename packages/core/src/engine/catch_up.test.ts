@@ -134,6 +134,26 @@ describe('catching up', () => {
     ]);
     expect(brief.needsYou[1]?.what).toBe('An agent proposed work: Ship it');
   });
+
+  it('names the issue a proposed piece came from, and does not say an agent proposed it', () => {
+    // Arrange
+    const person = engineAs('test');
+    const linked = person.addLinkedWork(
+      {goal: 'Fix the login form'},
+      {source: 'github', external: 'acme/app#12', seenHash: 'a'.repeat(64)}
+    );
+
+    // Act
+    const brief = catchUp(person);
+
+    // Assert
+    expect(brief.needsYou).toEqual([
+      {
+        what: 'Work was proposed · from acme/app#12: Fix the login form',
+        command: `lilcaddie work accept ${linked.id}`,
+      },
+    ]);
+  });
 });
 
 describe('a notice', () => {

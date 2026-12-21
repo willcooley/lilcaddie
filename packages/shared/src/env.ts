@@ -34,6 +34,10 @@ export const ENV = {
   forceColor: 'FORCE_COLOR',
   terminalColors: 'COLORFGBG',
   term: 'TERM',
+  ghToken: 'GH_TOKEN',
+  githubToken: 'GITHUB_TOKEN',
+  ghEnterpriseToken: 'GH_ENTERPRISE_TOKEN',
+  githubEnterpriseToken: 'GITHUB_ENTERPRISE_TOKEN',
 } as const;
 
 export type EnvName = (typeof ENV)[keyof typeof ENV];
@@ -130,15 +134,48 @@ const NOT_INHERITED: readonly EnvName[] = [
   ENV.helperToken,
 ];
 
+/** The variables the `gh` program, and GitHub's own tools, take a token from. */
+export const GITHUB_TOKEN_ENV: readonly EnvName[] = [
+  ENV.ghToken,
+  ENV.githubToken,
+  ENV.ghEnterpriseToken,
+  ENV.githubEnterpriseToken,
+];
+
+let tokensWithheld = 0;
+
+/**
+ * Runs `work` with the GitHub tokens kept out of every process lilcaddie
+ * starts until it ends, so that a command a gate runs cannot write to GitHub
+ * with the token a CI job gave lilcaddie. Windows does not tell `gh_token`
+ * from `GH_TOKEN`, so neither is passed on.
+ */
+export async function withGitHubTokensWithheld<T>(
+  work: () => Promise<T>
+): Promise<T> {
+  tokensWithheld++;
+  try {
+    return await work();
+  } finally {
+    tokensWithheld--;
+  }
+}
+
+function inheritedBy(name: string): boolean {
+  if (NOT_INHERITED.some(dropped => dropped === name)) return false;
+  const upper = name.toUpperCase();
+  return !(
+    tokensWithheld > 0 && GITHUB_TOKEN_ENV.some(token => token === upper)
+  );
+}
+
 const NO_CURRENT_DIRECTORY_LOOKUP = 'NoDefaultCurrentDirectoryInExePath';
 
 export function childEnv(
   extra: Readonly<Partial<Record<EnvName, string>>> = {}
 ): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) => !NOT_INHERITED.some(dropped => dropped === name)
-    )
+    Object.entries(process.env).filter(([name]) => inheritedBy(name))
   );
   return {
     ...inherited,

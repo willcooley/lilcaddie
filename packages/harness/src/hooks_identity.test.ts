@@ -67,6 +67,14 @@ describe('a shell command that changes who is acting', () => {
     expect(refused).toContain('this session is \\"claude\\"');
   });
 
+  it('is refused in Claude Code’s PowerShell tool as in its Bash tool', async () => {
+    const refused = said(
+      await runs("$env:LILCADDIE_AGENT = 'reviewer'", 'PowerShell')
+    );
+
+    expect(refused).toContain('this command was not run');
+  });
+
   it('is refused in monitor mode too, since the guard mode does not cover who is acting', async () => {
     writeFixture(root, '.lilcaddie/config.json', {guard: {mode: 'monitor'}});
 

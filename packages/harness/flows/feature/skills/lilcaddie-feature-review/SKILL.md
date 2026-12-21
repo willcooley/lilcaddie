@@ -70,6 +70,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - At least one evidence record of kind `review` that states its `method` was made during this visit to the phase.
 - Every finding an earlier review of this work kept is answered `closed` or `open`, with an explanation, under "Earlier findings" in `review.md`; with the verdict `approve`, no earlier Critical or Important finding is answered `open`.
 - No two findings share an id, each has the severity Critical, Important or Minor, and there are at most 200; with the verdict `changes`, at least one is a row of the table under "Findings".
+- Every place `review.md` cites as `path:line` is there: the file has that line, or is one this repository has since deleted.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

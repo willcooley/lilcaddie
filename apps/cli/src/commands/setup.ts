@@ -51,10 +51,15 @@ import {
 import {mcpStartFor, selfCommands} from '../self.js';
 import {
   DEFAULT_FLOW,
+  INSTALLED_FLOW_NAMES,
+  LARGER_FLOW,
   ensureOnboardFlow,
-  reportDefaultFlowTools,
+  hasLoopFile,
+  installDefaultFlow,
+  reportInstalledFlowTools,
   reportTestCommand,
   scaffoldProject,
+  startWork,
 } from './project.js';
 import {DONE, FOUND} from './sync.js';
 import {
@@ -325,10 +330,10 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
         reportOnboardFlow(io, root);
       } else {
         io.out(
-          `✓ Created ${PROJECT_DIR}/ with an example loop, and the \`${DEFAULT_FLOW}\` and \`${ONBOARD_LOOP}\` flows.`
+          `✓ Created ${PROJECT_DIR}/ with an example loop, and the ${INSTALLED_FLOW_NAMES} flows.`
         );
         reportTestCommand(io, scaffolded);
-        reportDefaultFlowTools(io, scaffolded);
+        reportInstalledFlowTools(io, scaffolded);
       }
       const toml = ensureAgentsToml(root, harnesses);
       io.out(
@@ -424,9 +429,16 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const onboard = onboardHint(context, self.cli);
       if (onboard !== null) io.out(onboard);
-      io.out(`  ${self.cli} start example --goal "Try lilcaddie"`);
+      if (!hasLoopFile(root, DEFAULT_FLOW)) {
+        io.out(
+          `  This project has no \`${DEFAULT_FLOW}\` loop, which the next step starts. Install it first: ${installDefaultFlow(self.cli)}`
+        );
+      }
       io.out(
-        `  Or build something real: ${self.cli} start ${DEFAULT_FLOW} --goal "<your idea>"  (in your harness: ${shippedCommand(DEFAULT_FLOW)} <your idea>)`
+        `  ${startWork(self.cli)}  (in your harness: ${shippedCommand(DEFAULT_FLOW)} <what to change>)`
+      );
+      io.out(
+        `  For larger work: ${self.cli} start ${LARGER_FLOW} --goal "<your idea>"  (in your harness: ${shippedCommand(LARGER_FLOW)} <your idea>)`
       );
       io.out(
         '  Then open the repository in your harness and ask it to call loop_status.'

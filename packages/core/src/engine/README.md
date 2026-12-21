@@ -40,6 +40,7 @@ all take an `EngineContext` (the store, the loops, the policy, the actor).
 | `passkey.ts`         | Checking a device's signature: a passkey's WebAuthn assertion, with Node's own `crypto`                                                                                                                                           |
 | `report.ts`          | Read-only: what happened over a stretch of time, counted from the record, and that as a page of Markdown for a person                                                                                                             |
 | `attach.ts`          | `attachRun`: a completed run's record kept in the repository's history, naming the commits made since the run started (`run.attached`)                                                                                            |
+| `run_evidence.ts`    | Read-only: `runEvidence`, one run's facts for a reader who decides from them: the last result of each gate, the commit judged, the waivers used, the approvals, the phases not passed, the ledger's head                          |
 | `claims.ts`          | Read-only: for a range of commits, whether each run a commit claims has a record there that holds, is completed and signed, and names the commit                                                                                  |
 
 Modules import downwards only; `context.ts` imports only types, from

@@ -153,6 +153,48 @@ describe('the quick flow, run', () => {
     expect(await refusal(run)).toMatch(/touches 12 files; a short change/);
   });
 
+  it('stops a change that stays small in each phase and outgrows the flow across them', async () => {
+    // Arrange: nine files in the build phase, then three more in the check phase.
+    const run = await planned();
+    write('GREEN', 'tests pass\n');
+    for (let index = 0; index < 8; index++) {
+      write(`src/part${index}.js`, `export const part${index} = ${index};\n`);
+    }
+    expect((await run.advance()).outcome).toBe('advanced');
+    expect(run.status().phase?.id).toBe('check');
+    write('CLEAN', 'no findings\n');
+    write('src/late1.js', 'export const late1 = 1;\n');
+    write('src/late2.js', 'export const late2 = 2;\n');
+    run.addEvidence({kind: 'checked', summary: 'Read the diff.'});
+
+    // Act
+    const said = await refusal(run);
+
+    // Assert
+    expect(said).toMatch(/touches 12 files; a short change touches at most 10/);
+    expect(run.status().phase?.id).toBe('check');
+  });
+
+  it('says of a change within its size that the count is of the whole run', async () => {
+    // Arrange
+    const run = await planned();
+    write('src/login.js', 'export const login = () => true;\n');
+    write('GREEN', 'tests pass\n');
+
+    // Act
+    const advanced = await run.advance();
+
+    // Assert
+    expect(advanced.outcome).toBe('advanced');
+    const size =
+      advanced.outcome === 'advanced'
+        ? advanced.results.find(result => result.gate === 'custom:change-size')
+        : undefined;
+    expect(size?.message).toBe(
+      '2 file(s) changed since the run began, at most 10 allowed, and none of them sensitive.'
+    );
+  });
+
   it('does not count the page the change writes about itself', async () => {
     const run = await planned();
     write('GREEN', 'tests pass\n');

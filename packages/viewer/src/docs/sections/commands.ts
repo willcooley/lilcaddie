@@ -20,7 +20,10 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         ['`lilcaddie setup`', 'Sets this repository up'],
         ['`lilcaddie doctor`', 'Checks it is set up to work'],
-        ['`lilcaddie start <loop> --goal "…"`', 'Starts a piece of work'],
+        [
+          '`lilcaddie start --goal "…"`',
+          'Starts a piece of work: in the `quick` flow, or in the loop you name',
+        ],
         ['`lilcaddie status`', 'Where it stands, and what to do now'],
         [
           '`lilcaddie advance`',
@@ -94,7 +97,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie init`',
-          'Creates `.lilcaddie/` here, with an example loop',
+          'Creates `.lilcaddie/` here, with an example loop and the `quick`, `feature` and `onboard` flows',
         ],
         [
           '`lilcaddie validate`',
@@ -120,8 +123,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie start <loop> [--goal <text>] [--force] [--worktree <name>]`',
-          'Starts a loop. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions. Only a person may make one',
+          '`lilcaddie start [<loop>] [--goal <text>] [--force] [--worktree <name>]`',
+          'Starts a loop; with no loop named, `quick`, where the project has it. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
         ],
         [
           '`lilcaddie check`',
@@ -236,7 +239,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie work list [--ready] [--all]`',
-          'The queue, oldest first: what is ready to take, what waits on what, and who holds what',
+          'The queue, oldest first: what is ready to take, what waits on what, and who holds what. A piece taken in from a GitHub issue names it, as `from owner/name#number` in its line and as `source` and `external` in `--json`',
         ],
         [
           '`lilcaddie work claim <work-id> [--by <name>] [--minutes <n>]`',
@@ -244,7 +247,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie work start <work-id> [--minutes <n>]`',
-          '**Human only.** Claims a piece of ready work and makes a git worktree for it in a new folder beside the repository, on a new branch `work/<work-id>`, with the repository’s hooks switched off',
+          '**Human only.** Claims a piece of ready work and makes a git worktree for it in a new folder beside the repository, on a new branch `work/<work-id>`, with the repository’s hooks switched off. Copies in the repository’s definitions, then prepares the worktree where `.lilcaddie/config.json` says how (`worktree`: commands to run, ignored files to copy); a preparation that fails keeps the worktree and the claim for you, and exits `2`',
         ],
         [
           '`lilcaddie bundle export <run-id> [--out <file>]`',
@@ -332,7 +335,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie work accept <work-id>...`',
-          '**Human only.** Accepts work an agent proposed, so that it may be taken; several ids accept several at once. Read each goal first: it is what the next session is told to do',
+          '**Human only.** Accepts proposed work, so that it may be taken; several ids accept several at once. Read each goal first: it is what the next session is told to do',
         ],
         [
           '`lilcaddie brief`',
@@ -372,7 +375,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie report [--hours <n>] [--out <file.md>]`',
-          'What happened here over the last day (or `--hours`), as one page to read in a chat: what is worth a look, how the runs came out, which checks failed, who worked and what it used, what was refused. Counted from the record. `--out` also writes it to a Markdown file in the repository, over an earlier report and nothing else',
+          'What happened here over the last day (or `--hours`), as one page to read in a chat: what is worth a look, how the runs came out, which checks failed, which were judged in five runs or more and never failed (ask for more hours to see these, up to `--hours 672`), who worked and what it used, what was refused. Counted from the record. `--out` also writes it to a Markdown file in the repository, over an earlier report and nothing else',
         ],
         [
           '`lilcaddie work done <work-id> [--run <run-id> | --bundle <file>]`',
@@ -399,12 +402,16 @@ export const COMMANDS: DocSection = {
           'Tries a custom gate on its cases, the JSON files in `.lilcaddie/gate-tests/<gate>/`, without a run: each says what the gate is given (`options`, a `tree` of files, `outputs`, `evidence`) and what it should answer (`expect`). Exits `2` when one is not answered as expected. Records no result',
         ],
         [
-          '`lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>]`',
-          'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `lilcaddie trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`',
+          '`lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>] [--status]`',
+          'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `lilcaddie trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`; `--status` sets the commit status `lilcaddie/gates` on the checkout’s commit, through `gh`: `success`, `failure`, or `error` where the change could not be judged. The job needs `statuses: write` and a token in `GH_TOKEN`, and must check out the pull request’s head commit, or the status lands on a commit the pull request does not show. The commands the gates run are given no GitHub token. A status of another loop that failed is not replaced by this loop’s success. If the status cannot be set the exit code is `1`. Tested against recorded answers of `gh`; never run against a real pull request',
+        ],
+        [
+          '`lilcaddie pr evidence [--run <run-id>] [--post]`',
+          'Prints a run’s gate evidence as Markdown: the commit its gates were last judged at, each gate’s last result, the waivers in force that were used, who approved, the phases not passed and the ledger’s head. The run named, else the one being worked on, else the newest. `--post` makes it lilcaddie’s one comment on the open pull request of the branch, through `gh`, replacing its own earlier comment, and records that it was posted (`pr.commented`); it sets no status. Nothing is sent without `--post`, an agent’s process is refused, and it is refused where the record is kept in the sandbox: print it there and post it with `gh pr comment --body-file`. A run judged at a commit the pull request does not hold is posted only when named with `--run`. Values with the shape of a secret are replaced first, and the text is kept to 60,000 characters. Tested against recorded answers of `gh`; never run against a real pull request',
         ],
         [
           '`lilcaddie land (<branch>... | --from-queue) --onto <base> --loop <loop> [--prepare <command>]`',
-          'Human only. Combines finished branches (`sandbox/<work id>`, `work/<work id>`) on a base in a scratch worktree, judges the combination with a loop’s `command`, `file` and `grep` gates, judges halves of a combination that fails to find which branch breaks it, and leaves one new branch `landing/<time>` of the ones that pass together. Moves no branch: you take it with `git merge --ff-only`. `--prepare` runs a command once in the scratch worktree first, such as the one that installs dependencies; `--from-queue` takes the finished work in the queue, 12 at most. Exits `1` when a branch is left out',
+          'Human only. Combines finished branches (`sandbox/<work id>`, `work/<work id>`) on a base in a scratch worktree, judges the combination with a loop’s `command`, `file` and `grep` gates, judges halves of a combination that fails to find which branch breaks it, and leaves one new branch `landing/<time>` of the ones that pass together. Moves no branch: you take it with `git merge --ff-only`. `--prepare` runs a command once in the scratch worktree first, such as the one that installs dependencies, and without it the `worktree` setting’s `setup` commands run there; `--from-queue` takes the finished work in the queue, 12 at most. Exits `1` when a branch is left out',
         ],
         [
           '`lilcaddie memory list [--all] [--stale] [--limit <n>]`',
@@ -565,7 +572,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie conformance`',
-          'Checks the record backs what it claims: nine numbered checks',
+          'Checks the record backs what it claims: ten numbered checks',
         ],
         [
           '`lilcaddie artifact render <name>`',
@@ -750,7 +757,11 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`/lilcaddie-quick <the change>`',
-          'Starts the `quick` flow for a small change',
+          'Starts the `quick` flow for a small change of at most ten files',
+        ],
+        [
+          '`/lilcaddie-task <the change>`',
+          'Starts the `task` flow for a change of at most 25 files',
         ],
         [
           '`/lilcaddie-next`',
@@ -800,7 +811,7 @@ export const COMMANDS: DocSection = {
     topic(
       'commands-tools',
       'The agent’s tools',
-      text('Over MCP, an agent in any harness has thirty tools:'),
+      text('Over MCP, an agent in any harness has thirty-two tools:'),
       table(
         ['Tool', 'Does'],
         [
@@ -832,6 +843,14 @@ export const COMMANDS: DocSection = {
         [
           '`decision_record`',
           'Records a choice, with reversibility and confidence',
+        ],
+        [
+          '`waiver_record`',
+          'Records that one finding, or one file, of a gate of the current phase may stand, with the reason. It counts in this run at once, and the run is held when the phase’s gates pass until a person confirms or refuses it',
+        ],
+        [
+          '`waiver_list`',
+          'The waivers recorded here, newest first: what each covers, its state, who recorded it and why',
         ],
         ['`memory_write`', 'Keeps a lesson for future sessions'],
         [

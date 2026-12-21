@@ -41,6 +41,7 @@ export const EVENT_KINDS = [
   'work.claimed',
   'work.released',
   'work.closed',
+  'work.synced',
   'checkout.claimed',
   'checkout.renewed',
   'checkout.released',
@@ -49,6 +50,7 @@ export const EVENT_KINDS = [
   'record.deferred',
   'record.sent',
   'record.refused',
+  'checkout.prepared',
   'files.reserved',
   'files.released',
   'guard.would-refuse',
@@ -71,6 +73,7 @@ export const EVENT_KINDS = [
   'invariant.break-glass',
   'invariant.accepted',
   'agent.message',
+  'pr.commented',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 

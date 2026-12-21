@@ -64,7 +64,9 @@
         "$TURBO_ROOT$/mise.toml",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/turbo.json",
-        "$TURBO_ROOT$/apps/clubhouse-api/Dockerfile.dockerignore"
+        "$TURBO_ROOT$/apps/clubhouse-api/Dockerfile.dockerignore",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/docs/GUIDE.md"
       ],
       "outputs": []
     },

@@ -294,6 +294,7 @@ What you could not establish, and what it would take to find out.
       `§${F}/investigation.md§ exists.`,
       'It has the sections "How it works today", "Relevant code", "Constraints", "Unknowns", and none is empty.',
       'At least one evidence record of kind §investigation§ was added in this phase.',
+      P.CITES_DONE('investigation.md'),
     ],
     handoff:
       "Impact analysis and planning read §investigation.md§. The file paths you list are where the plan's tasks will point.",
@@ -334,6 +335,8 @@ How this is undone after it has shipped.
     steps: [
       'For each file under "Relevant code" in the investigation, search for everything that imports it, calls it, or reads what it writes.',
       'Fill in "Files and modules touched", one row per file.',
+      P.OUTSIDE_STEP,
+      P.NOT_TOUCHED_STEP,
       'Write "Behaviour that changes". If the change only adds, write "Nothing existing changes" and say how you know.',
       'Write at least one row under "Risks". For each, say how it will be caught. If the research recommends a new dependency, add a row for the risk of depending on it.',
       'Write "Data and migrations" and "Rollback". Write "None" plus one sentence if there is nothing.',
@@ -857,6 +860,7 @@ approve or changes, and the reason in one sentence.
           ]
         : []),
       'Give a file and line for every finding.',
+      P.CITES_MUST,
       ...P.REVIEW_MUST,
       'Say what to do about every finding.',
       'Base the verdict only on the Findings table.',

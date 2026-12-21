@@ -89,6 +89,53 @@ describe('lilcaddie start --worktree', () => {
     expect(here.out).toContain('no run');
   });
 
+  it('with no loop named, starts `quick` in the new checkout and says so', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/loops/quick.json', {
+      name: 'quick',
+      phases: [{id: 'plan', gates: [{type: 'evidence', kind: 'planned'}]}],
+    });
+    const folder = path.join(base, 'app.second');
+
+    // Act
+    const result = await runIn(root, [
+      'start',
+      '--goal',
+      'Fix the typo',
+      '--worktree',
+      'second',
+    ]);
+
+    // Assert
+    expect(result.code, result.err).toBe(EXIT_OK);
+    expect(result.out).toContain('No loop was named: starting `quick`');
+    const there = await runIn(folder, ['status']);
+    expect(there.out).toContain('quick · phase 1/1: plan');
+    expect(there.out).toContain('Fix the typo');
+  });
+
+  it('with no loop named and no `quick` loop, refuses, says how to install it and makes no checkout', async () => {
+    // Arrange
+    const folder = path.join(base, 'app.second');
+
+    // Act
+    const result = await runIn(root, [
+      'start',
+      '--goal',
+      'Fix the typo',
+      '--worktree',
+      'second',
+    ]);
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain(
+      'No loop was named, and this project has no `quick` loop'
+    );
+    expect(result.err).toContain('lilcaddie flow install quick');
+    expect(fs.existsSync(folder)).toBe(false);
+  });
+
   it('is refused where nobody is at a terminal, making no checkout and no branch', async () => {
     // Arrange
     const unattended = true;

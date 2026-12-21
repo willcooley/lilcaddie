@@ -171,6 +171,14 @@
           }
         },
         {
+          "type": "custom",
+          "name": "citations-resolve",
+          "options": {
+            "area": "features",
+            "doc": "investigation"
+          }
+        },
+        {
           "type": "evidence",
           "kind": "investigation"
         }
@@ -595,6 +603,14 @@
         {
           "type": "custom",
           "name": "findings-answered",
+          "options": {
+            "area": "features",
+            "doc": "review"
+          }
+        },
+        {
+          "type": "custom",
+          "name": "citations-resolve",
           "options": {
             "area": "features",
             "doc": "review"

@@ -22,6 +22,12 @@ const gateSchema = z.object({
 });
 export type GateView = Readonly<z.infer<typeof gateSchema>>;
 
+const visitSchema = z.object({
+  enteredAt: z.string(),
+  leftAt: z.string().nullable(),
+});
+export type VisitView = Readonly<z.infer<typeof visitSchema>>;
+
 const phaseSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -31,9 +37,7 @@ const phaseSchema = z.object({
   retries: z.number(),
   onFail: z.enum(ON_FAIL),
   goto: z.string().nullable(),
-  enteredAt: z.string().nullable(),
-  leftAt: z.string().nullable(),
-  visits: z.number(),
+  visits: z.array(visitSchema),
 });
 export type PhaseView = Readonly<z.infer<typeof phaseSchema>>;
 
@@ -533,6 +537,7 @@ const queueItemSchema = z.object({
   state: z.enum(QUEUE_STATES),
   blockedBy: z.array(z.string()),
   addedBy: z.string(),
+  external: z.string().nullable(),
   claimedBy: z.string().nullable(),
   claimExpires: z.string().nullable(),
   createdAt: z.string(),

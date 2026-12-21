@@ -116,8 +116,10 @@ import {
   listWork,
   releaseWork,
   workInputSchema,
+  workLinkSchema,
   type WorkInput,
   type WorkItem,
+  type WorkLink,
   type WorkListOptions,
 } from '../work/work.js';
 import {
@@ -200,6 +202,7 @@ import {
   type RunLease,
   type RunSessionStanding,
 } from './run_sessions.js';
+import {runEvidence} from './run_evidence.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
 import {
   listWaivers,
@@ -232,6 +235,7 @@ import {
   approvalToSign,
   approveRun,
   recordDecision,
+  recordPrComment,
   rejectDecision,
   setOutput,
 } from './records.js';
@@ -295,6 +299,8 @@ export type {
   HumanAction,
   AdvanceResult,
   HeldAdvance,
+  JudgedTree,
+  PrCommented,
   RunStatusView,
 } from './context.js';
 
@@ -432,6 +438,12 @@ export class Engine {
 
   readonly approvalToSign: Bound<typeof approvalToSign> = (...args) =>
     approvalToSign(this.ctx, ...args);
+
+  readonly runEvidence: Bound<typeof runEvidence> = (...args) =>
+    runEvidence(this.ctx, ...args);
+
+  readonly recordPrComment: Bound<typeof recordPrComment> = (...args) =>
+    recordPrComment(this.ctx, ...args);
 
   readonly renderArtifact: Bound<typeof renderRunArtifact> = (...args) =>
     renderRunArtifact(this.ctx, ...args);
@@ -753,6 +765,23 @@ export class Engine {
       isAgentActor(this.ctx.actor) || agentEnvMarker() !== undefined;
     return this.ctx.store.write(tx => {
       const added = addWork(tx, parsed, {actor: this.ctx.actor, proposed});
+      return getWork(tx, added.id);
+    });
+  }
+
+  /**
+   * Adds a piece taken in from an issue. It is always proposed, because an issue's text may be a
+   * stranger's.
+   */
+  addLinkedWork(input: WorkInput, link: WorkLink): WorkItem {
+    const parsed = parseInput(workInputSchema, input, 'work');
+    const parsedLink = parseInput(workLinkSchema, link, 'work link');
+    return this.ctx.store.write(tx => {
+      const added = addWork(tx, parsed, {
+        actor: this.ctx.actor,
+        proposed: true,
+        link: parsedLink,
+      });
       return getWork(tx, added.id);
     });
   }

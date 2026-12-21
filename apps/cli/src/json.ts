@@ -37,6 +37,7 @@ export const JSON_KINDS = [
   'bundle',
   'usage',
   'ci',
+  'pr-evidence',
   'landing',
   'gate-test',
   'rehearsal',
@@ -106,6 +107,7 @@ export function statusJson(engine: Engine): Readonly<Record<string, unknown>> {
   const {cursor, run, phase} = view;
   const shown = shownMemories(engine, view);
   return {
+    notReady: view.notReady,
     cursor: {
       id: cursor.id,
       epoch: cursor.epoch,

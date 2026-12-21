@@ -343,4 +343,96 @@ describe('describeStatus', () => {
     // Assert
     expect(text).not.toContain('no longer shown');
   });
+
+  it('cuts long notes to fit, so what to do next is never pushed out', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    for (let note = 0; note < MAX_SHOWN - 1; note++) {
+      tick();
+      engine.writeMemory({
+        content: `Lesson ${note}: ${'long '.repeat(390)}end.`,
+      });
+    }
+    tick();
+    engine.writeMemory({content: 'A short lesson, shown whole.'});
+    const view = engine.status();
+    const memories = relevantMemories(engine, view);
+
+    // Act
+    const text = describeStatus(view, memories);
+
+    // Assert
+    expect(memories).toHaveLength(MAX_SHOWN);
+    expect(text).toContain('## How to proceed');
+    expect(text).toContain('call loop_advance');
+    expect(text).not.toContain('[truncated');
+    expect(text).toContain('A short lesson, shown whole.');
+    for (let note = 0; note < MAX_SHOWN - 1; note++) {
+      expect(text).toContain(`Lesson ${note}: long`);
+    }
+    expect(text).toContain('memory_recall shows the whole note');
+  });
+
+  it('shows every note whole where they fit', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    tick();
+    engine.writeMemory({content: 'The build needs Node 22.'});
+    const view = engine.status();
+
+    // Act
+    const text = describeStatus(view, relevantMemories(engine, view));
+
+    // Assert
+    expect(text).toContain('The build needs Node 22.');
+    expect(text).not.toContain('memory_recall shows the whole note');
+  });
+});
+
+describe('a status in a checkout whose preparation failed', () => {
+  const NOT_READY = {command: 'pnpm install', code: 1, timedOut: false};
+
+  it('says the checkout is not ready, naming the failed command, where no run has started', () => {
+    // Arrange
+    const engine = project();
+
+    // Act
+    const text = describeStatus({...engine.status(), notReady: NOT_READY});
+
+    // Assert
+    expect(text).toContain(
+      'This checkout is not ready: `pnpm install` failed with exit code 1.'
+    );
+  });
+
+  it('tells the agent to stop and report to the person', () => {
+    // Arrange
+    const engine = project();
+
+    // Act
+    const text = describeStatus({...engine.status(), notReady: NOT_READY});
+
+    // Assert
+    expect(text).toContain(
+      'Stop and tell the person: preparing this checkout failed, and it needs them before any work starts here.'
+    );
+  });
+
+  it('says a command that ran past the limit timed out', () => {
+    // Arrange
+    const engine = project();
+
+    // Act
+    const text = describeStatus({
+      ...engine.status(),
+      notReady: {command: 'pnpm install', code: 124, timedOut: true},
+    });
+
+    // Assert
+    expect(text).toContain(
+      'This checkout is not ready: `pnpm install` timed out.'
+    );
+  });
 });

@@ -10,7 +10,12 @@ import {
 import {assertHuman} from '../engine/context.js';
 import {addWorktree, removeWorktree} from '../orchestrator/worktree.js';
 import {MAX_GOAL_CHARS} from '../work/work.js';
-import {loadProject, openProject} from './project.js';
+import {
+  prepareCheckout,
+  untrustedPreparation,
+  type Prepared,
+} from './prepare.js';
+import {hasPreparation, loadProject, openProject} from './project.js';
 import {trustProblem} from './trust.js';
 import {copyDefinitions} from './tune.js';
 
@@ -26,7 +31,10 @@ export interface BesideOptions {
 export interface Beside {
   readonly path: string;
   readonly branch: string;
-  readonly runId: RunId;
+  /** Null when preparing the checkout failed: no run is started in a checkout that is not ready. */
+  readonly runId: RunId | null;
+  /** What preparing the checkout did; null where the repository states nothing. */
+  readonly prepared: Prepared | null;
 }
 
 function refused(message: string, hint: string): never {
@@ -46,13 +54,19 @@ function leftBehind(cause: unknown, folder: string, branch: string): Error {
   );
 }
 
-export function startBeside(start: string, options: BesideOptions): Beside {
+export async function startBeside(
+  start: string,
+  options: BesideOptions
+): Promise<Beside> {
   assertHuman('start a run in a checkout of its own');
   return startRunBeside(start, options);
 }
 
 /** The same with no check of who asks: the caller decides who may. */
-export function startRunBeside(start: string, options: BesideOptions): Beside {
+export async function startRunBeside(
+  start: string,
+  options: BesideOptions
+): Promise<Beside> {
   const {loop, goal, name} = options;
   if (!NAME_PATTERN.test(name)) {
     refused(
@@ -73,13 +87,10 @@ export function startRunBeside(start: string, options: BesideOptions): Beside {
       hint: `Loops here: ${[...project.loops.keys()].sort().join(', ') || 'none'}.`,
     });
   }
-  if (options.requireTrust === true) {
+  if (options.requireTrust === true || hasPreparation(project.preparation)) {
     const problem = trustProblem(project.root);
     if (problem !== null) {
-      throw new LilCaddieError(`Nothing was made. ${problem}`, {
-        code: 'E_UNTRUSTED',
-        hint: 'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.',
-      });
+      throw untrustedPreparation(`Nothing was made. ${problem}`);
     }
   }
 
@@ -97,6 +108,13 @@ export function startRunBeside(start: string, options: BesideOptions): Beside {
   }
   try {
     copyDefinitions(project.root, made.path);
+    const prepared = await prepareCheckout(project.root, made.path, {
+      actor: options.actor,
+    });
+    // A checkout that is not ready is kept for the person to look into, with no run in it.
+    if (prepared !== null && !prepared.ready) {
+      return {path: made.path, branch, runId: null, prepared};
+    }
     const session = openProject(made.path, {
       actor: options.actor,
       requireTrust: options.requireTrust,
@@ -106,7 +124,7 @@ export function startRunBeside(start: string, options: BesideOptions): Beside {
         goal,
         harness: options.harness ?? 'cli',
       });
-      return {path: made.path, branch, runId: run.id};
+      return {path: made.path, branch, runId: run.id, prepared};
     } finally {
       session.close();
     }
