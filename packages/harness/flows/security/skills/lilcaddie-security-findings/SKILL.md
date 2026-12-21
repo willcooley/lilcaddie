@@ -55,13 +55,14 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
 ## 3. Steps
 
 1. Take every high or critical scanner finding, and every note from `owasp.md`. Decide for each: real, or false positive.
-2. Confirm each real one by reading the code. Number the real ones `SEC-1`, `SEC-2`, … in order of severity.
-3. For each, write: severity (`Critical`, `High`, `Medium`, `Low`), OWASP category, CWE, file and line, what is wrong, where it came from, how to fix it, and which `TM-` threats it relates to.
-4. Rate severity by what an attacker gains and how easily: `Critical` for remote takeover or mass data exposure with no sign-in; `High` for one user reaching another's data or acting as them; `Medium` for limited exposure or one that needs unusual access; `Low` for hardening.
-5. Fill in "Threats": one row for EVERY `TM-` id, answered by a finding or by the control that mitigates it, with its file and line.
-6. Write "False positives" and "Accepted risks". A risk is accepted only if the user said so.
-7. Call `output_set` with key `has_findings`: the boolean `true` if any `Critical`, `High` or `Medium` finding is to be fixed in this run, otherwise `false`.
-8. Call `loop_advance`.
+2. Do the same with every rule that does not pass in `scans/standards.txt`, where there is one. One that fails is a finding of at least `Medium`, with the id of the rule in its text. One that could not be judged needs what its line names: STOP and tell the user. A rule the user does not want fixed is an accepted risk, and only they can set it aside, with `lilcaddie standards not-applicable <rule> --run <run id> --reason "<why>"` in their own terminal.
+3. Confirm each real one by reading the code. Number the real ones `SEC-1`, `SEC-2`, … in order of severity.
+4. For each, write: severity (`Critical`, `High`, `Medium`, `Low`), OWASP category, CWE, file and line, what is wrong, where it came from, how to fix it, and which `TM-` threats it relates to.
+5. Rate severity by what an attacker gains and how easily: `Critical` for remote takeover or mass data exposure with no sign-in; `High` for one user reaching another's data or acting as them; `Medium` for limited exposure or one that needs unusual access; `Low` for hardening.
+6. Fill in "Threats": one row for EVERY `TM-` id, answered by a finding or by the control that mitigates it, with its file and line.
+7. Write "False positives" and "Accepted risks". A risk is accepted only if the user said so.
+8. Call `output_set` with key `has_findings`: the boolean `true` if any `Critical`, `High` or `Medium` finding is to be fixed in this run, otherwise `false`.
+9. Call `loop_advance`.
 
 ## 4. You MUST
 

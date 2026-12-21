@@ -1,6 +1,8 @@
-# Installing lilcaddie into Claude Code as a plugin: a design to decide on
+# Installing lilcaddie into Claude Code as a plugin
 
-**Status: proposed on 2026-12-18. Nothing here is built.** A hand-made
+**Status: the plugin was built on 2026-12-21; [What was built](#what-was-built)
+says how it differs from this design. The npm package carries it from 0.1.9;
+there is no marketplace yet.** The rest is the design as proposed on 2026-12-18, when a hand-made
 copy of the plugin was tried in Claude Code 2.1.337 on Windows the same
 day; [What was tried](#what-was-tried) says what passed and what did not.
 The claims about lilcaddie were read from the code
@@ -8,6 +10,49 @@ at `origin/develop` (`c96779f`) and are cited by `path:line`. The claims
 about Claude Code were read from its documentation on 2026-12-18 and are
 cited by page; the pages are listed [at the end](#pages-read). Where
 something is a guess, or was not checked, it says so.
+
+## What was built
+
+The npm package is the plugin, as proposed. `apps/cli/scripts/stage.mjs` lays
+out what is published in `apps/cli/npm/`, before every `pnpm pack`, so the
+release workflow did not have to change. The differences:
+
+- **How lilcaddie knows it runs from the plugin.** The design looked for a
+  `.claude-plugin/plugin.json` beside `dist/`. A globally installed package
+  has that file too, since it is the same package. The plugin instead starts
+  a program of its own, `dist/lilcaddie-plugin.js`, and the name of the
+  program that was started is what tells the two apart. That program also
+  checks that `better-sqlite3` loads before anything else does.
+- **Why the dependencies were not installed** (question 4 of
+  [What was tried](#what-was-tried)): Claude Code's loading reference, read
+  on 2026-12-21, says it skips the install when `package.json` and the
+  lockfile do not list the same dependencies.
+- **A command and a skill of one name**: the plugin ships only the skill,
+  which is a slash command too. That is `/lilcaddie:help`.
+- **The launchers are not rewritten at session start**, which question 5 asks
+  the owner about. `/lilcaddie:update` rewrites them, and `doctor` reports one
+  whose version is gone.
+- **What has to outlive a version** (a command written into a loop, git's
+  commit step) names the launcher, not the plugin's folder.
+- **`setup` from the plugin refuses** `--project`, `--hooks`, another harness
+  and a sandboxed repository, each of which would write the plugin's folder
+  for this version into a settings file.
+- **The hook runner does not look for `.orphaned_at`**; only the server does.
+- **The harness trial has no plugin mode**, and CI does not run
+  `claude plugin validate`.
+
+Tried on Windows with Claude Code 2.1.337, in a separate configuration folder,
+from a registry on the same machine that served the packed file: the npm
+source installed with its two dependencies in 11 seconds, an update from one
+version to the next left `.orphaned_at` in the old folder, and
+`claude plugin validate --strict` passed. In headless sessions the hooks
+stood aside for the ones already in the person's settings; with only the
+plugin there, the session-start hook gave the session its run, the stop hook
+judged nothing because nobody had agreed to the definitions, and the
+plugin's server answered about the session's repository. `setup` and `doctor`
+ran from the installed copy. Not tried: `trust` and a gated run from the
+plugin, `/reload-plugins`, an interactive session, macOS, Linux, and an
+install from npm itself.
 
 ## What it is for
 

@@ -50,10 +50,11 @@ Each tool the loop file leaves empty, or that could not run, and why.
 1. Confirm each scanner the loop file sets is installed: run it with `--version`. If one is not, STOP (section 6).
 2. Run each scanner over the target with machine-readable output saved into `docs/security/<slug>/scans/`: for example `semgrep scan --config p/default --metrics=off --json --output docs/security/<slug>/scans/semgrep.json <target>`, `trivy fs --scanners vuln,secret,misconfig --format json --output docs/security/<slug>/scans/trivy.json <target>`, `gitleaks dir --report-format json --report-path docs/security/<slug>/scans/gitleaks.json <target>`.
 3. If the loop file sets a dynamic scan, run it ONLY against the running system the scope names, and save its report the same way.
-4. Read each report. Count the findings, and the ones rated high or critical.
-5. Write `scans.md` with the three headings above.
-6. Call `evidence_add` with kind `security-scan`, a summary with each tool's counts, and the tools' summary output in `data`.
-7. Call `loop_advance`. The gate runs each scanner itself and requires that it RAN; findings do not fail this phase.
+4. Where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check`, save what it prints as `docs/security/<slug>/scans/standards.txt`, and add a row for it to "Results". The gate of the re-scan phase runs the same checks, and there each one has to pass.
+5. Read each report. Count the findings, and the ones rated high or critical.
+6. Write `scans.md` with the three headings above.
+7. Call `evidence_add` with kind `security-scan`, a summary with each tool's counts, and the tools' summary output in `data`.
+8. Call `loop_advance`. The gate runs each scanner itself and requires that it RAN; findings do not fail this phase.
 
 ## 4. You MUST
 

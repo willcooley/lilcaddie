@@ -16,10 +16,11 @@ so; do not work around it.
 
 1. Call `loop_status`. Confirm the phase is `architecture`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/features/<slug>/spec.md`, `docs/features/<slug>/investigation.md`, `docs/features/<slug>/research.md`, `docs/features/<slug>/impact.md` and `docs/features/<slug>/plan.md`.
+3. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
 
 ## 2. Write
 
-Two files: `docs/features/<slug>/architecture.md`, then `docs/features/<slug>/design.md`. And one `decision_record` call per decision. The headings below are those of `architecture.md`; step 8 gives those of `design.md`.
+Two files: `docs/features/<slug>/architecture.md`, then `docs/features/<slug>/design.md`. One `decision_record` call per decision. And, where the project uses rule packs, a `- pattern: <id>` line in `docs/features/<slug>/spec.md` for each library pattern the design uses. The headings below are those of `architecture.md`; step 9 gives those of `design.md`.
 
 Use exactly these headings, in this order:
 
@@ -63,10 +64,11 @@ The solution in one paragraph, and how it fits what already exists.
 4. List every real choice under "Decisions", numbered `D-1`, `D-2`, …, each with its reason and whether it can be undone.
 5. For EACH decision, call `decision_record` with: `question`, `chosen`, `rationale`, `options`, `reversibility` (`two-way` or `one-way`) and `confidence` (0 to 1).
 6. Answer EVERY option in `research.md` by its id. The one you choose goes under "Decisions" ("D-1 Use OPT-2 …"). Every other one goes under "Alternatives rejected", by id, with the specific reason it lost.
-7. If the architecture means a task should change, edit that task line in `plan.md` now.
-8. Write `docs/features/<slug>/design.md`: the system design, which a person who has read nothing else reads first. It is the same design as `architecture.md` told from further away, in plain words, with pictures. Give it exactly three sections, in this order. "What it does": two or three sentences on what a user can do once this exists. "The parts": a diagram of the components and what connects them, then one line for each box saying what it is and whether it is new or changed. "How it flows": a diagram following one request from start to finish, then one sentence on what it shows.
-9. Draw every diagram in `design.md` in Mermaid, as a fenced block whose opening line is three backticks followed by the word `mermaid`. Start "The parts" with the line `flowchart LR` and write one line per connection, such as `route[Orders route] --> export[Export builder]`. Start "How it flows" with `sequenceDiagram` and write one line per step, such as `Browser->>Orders route: GET /orders/export`. Name each box with the words "Components" uses. A diagram has at most twelve boxes: one that needs more is two diagrams.
-10. Call `loop_advance`.
+7. NAME THE PATTERNS. Run `lilcaddie standards list` and compare the design with the architecture patterns it lists. For each one this design uses that `standards_obligations` does not list yet (a saga, a circuit breaker, cache-aside), read it with `standards_explain`, add a line `- pattern: <id>` under "Capabilities" in `spec.md` in place of `- none` if that stands there, and name the pattern in the decision that chose it. Then call `standards_obligations` again: it lists what each pattern requires, and says so if the project is too small for one.
+8. If the architecture means a task should change, edit that task line in `plan.md` now.
+9. Write `docs/features/<slug>/design.md`: the system design, which a person who has read nothing else reads first. It is the same design as `architecture.md` told from further away, in plain words, with pictures. Give it exactly three sections, in this order. "What it does": two or three sentences on what a user can do once this exists. "The parts": a diagram of the components and what connects them, then one line for each box saying what it is and whether it is new or changed. "How it flows": a diagram following one request from start to finish, then one sentence on what it shows.
+10. Draw every diagram in `design.md` in Mermaid, as a fenced block whose opening line is three backticks followed by the word `mermaid`. Start "The parts" with the line `flowchart LR` and write one line per connection, such as `route[Orders route] --> export[Export builder]`. Start "How it flows" with `sequenceDiagram` and write one line per step, such as `Browser->>Orders route: GET /orders/export`. Name each box with the words "Components" uses. A diagram has at most twelve boxes: one that needs more is two diagrams.
+11. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -94,7 +96,8 @@ The solution in one paragraph, and how it fits what already exists.
 - You MUST NOT leave an option from the research unanswered. Rejecting it with a reason is required.
 - You MUST NOT put in `design.md` a part, a step or a decision that `architecture.md` does not have.
 - You MUST NOT write code in this phase.
-- You MUST NOT change `spec.md`.
+- You MUST NOT change anything in `spec.md` but the `- pattern: <id>` lines under its "Capabilities" heading.
+- You MUST NOT tag a pattern to look thorough. A tag is a decision to build it, and its checks then have to pass.
 - You MUST NOT declare this phase finished. Only `loop_advance` decides that.
 - You MUST NOT do the work of a later phase. Finish this one and advance.
 - You MUST NOT change the wording of a gate, a loop file, or anything under `.lilcaddie/`.
@@ -117,6 +120,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - Every `OPT-<number>` id that appears in `research.md` also appears in `architecture.md`.
 - `plan.md` still isolates the work, and every file in one of its `Files:` lines that does not exist yet is named, by that exact path, under "File placement".
 - `docs/features/<slug>/design.md` exists, has the sections "What it does", "The parts", "How it flows" with none empty, and holds at least one Mermaid diagram that is not empty.
+- Where the project uses rule packs: every library pattern the work uses is tagged in `spec.md`, and lilcaddie has fixed what the work owes again, with those patterns in it.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

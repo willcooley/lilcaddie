@@ -889,12 +889,12 @@ const DIAGRAM =
 const design = (names: readonly string[] = [...DESIGN, 'What was built']) =>
   sections(names, DIAGRAM);
 
-async function featureToPlan(run: Engine): Promise<void> {
+async function featureToPlan(run: Engine, spec = SPEC): Promise<void> {
   run.startRun('feature', {goal: 'Let users export their orders'});
   run.setOutput('slug', SLUG);
   doc(F, 'idea', sections(IDEA));
   await advanceTo(run, 'spec');
-  doc(F, 'spec', SPEC);
+  doc(F, 'spec', spec);
   run.setOutput('has_ui', true);
   await advanceTo(run, 'investigate');
   doc(
@@ -1320,6 +1320,56 @@ describe('the feature flow, run', () => {
     expect(await refusal(run)).toMatch(
       /architecture\.md does not mention OPT-1, OPT-3 from .*research\.md/
     );
+  });
+
+  it('the architecture adds the patterns it tagged to what the feature owes, and refuses one the project is too small for', async () => {
+    // Arrange
+    install('feature');
+    const profile = '.lilcaddie/standards/profile.json';
+    write(
+      profile,
+      JSON.stringify({profile: 'internal', signals: {services: 2}})
+    );
+    const person = openProject(root, {actor: 'cli:ada'});
+    sessions.push(person);
+    await person.engine.recordStandardsSignoff({
+      kind: 'approve',
+      subject: profile,
+      reason: 'It says what this project is.',
+    });
+    const tagged = (tag: string): void => {
+      doc(F, 'spec', `${SPEC}\n## Capabilities\n- ${tag}\n`);
+    };
+    const run = engine();
+    await featureToPlan(run, `${SPEC}\n## Capabilities\n- none\n`);
+    doc(F, 'plan', plan('AC', false));
+    await advanceTo(run, 'architecture');
+    doc(
+      F,
+      'architecture',
+      architecture('Chose OPT-2; rejected OPT-1 and OPT-3.')
+    );
+    doc(F, 'design', design(DESIGN));
+    const before = await run.previewStandards({stage: 'resolve'});
+
+    // Act
+    tagged('pattern: api-gateway');
+    const tooLarge = await refusal(run);
+    tagged('pattern: saga');
+    const advanced = await run.advance();
+
+    // Assert
+    expect(before.obligations).toContain('arch.graceful-shutdown');
+    expect(before.obligations).not.toContain('arch.saga');
+    expect(tooLarge).toContain('building more than the project needs');
+    expect(advanced.outcome).toBe('advanced');
+    const recorded =
+      advanced.outcome === 'advanced'
+        ? advanced.results.find(result => 'standards' in result.evidence)
+        : undefined;
+    expect(recorded?.evidence['standards']).toMatchObject({
+      controls: expect.arrayContaining(['arch.saga']) as string[],
+    });
   });
 
   it('the architecture phase needs a system design with a diagram drawn in it', async () => {
@@ -2100,11 +2150,11 @@ describe('the migration flow, run', () => {
   );
   const MUTATION = sections(['Tool and command', 'Score', 'Surviving mutants']);
 
-  async function toMutation(run: Engine): Promise<void> {
+  async function toMutation(run: Engine, scope = SCOPE): Promise<void> {
     write('GREEN', 'legacy\n');
     run.startRun('migration', {goal: 'Move from moment to date-fns'});
     run.setOutput('slug', SLUG);
-    doc(M, 'scope', SCOPE);
+    doc(M, 'scope', scope);
     run.setOutput('has_ui', false);
     await advanceTo(run, 'investigate');
     doc(
@@ -2226,6 +2276,47 @@ describe('the migration flow, run', () => {
     const report = await approveAndFinish(run, `docs/${M}/${SLUG}/report.md`);
     expect(report).toContain('| Mutation score, before | 88%');
     expect(report).toContain('| Mutation score, after  | 90%');
+  });
+
+  it('the plan adds the patterns it tagged to what the migration owes, and refuses one the project is too small for', async () => {
+    // Arrange
+    install('migration');
+    const profile = '.lilcaddie/standards/profile.json';
+    write(
+      profile,
+      JSON.stringify({profile: 'internal', signals: {services: 2}})
+    );
+    const person = openProject(root, {actor: 'cli:ada'});
+    sessions.push(person);
+    await person.engine.recordStandardsSignoff({
+      kind: 'approve',
+      subject: profile,
+      reason: 'It says what this project is.',
+    });
+    const tagged = (tag: string): string =>
+      `${SCOPE}\n## Capabilities\n- ${tag}\n`;
+    const run = engine();
+    await toMutation(run, tagged('none'));
+    doc(M, 'mutation', MUTATION);
+    run.setOutput('mutation_score', 88);
+    run.addEvidence({kind: 'mutation', summary: '41 mutants, 36 killed'});
+    await advanceTo(run, 'plan');
+    doc(
+      M,
+      'plan',
+      plan('B', false, UNITS('B'), 'Following OPT-2; not OPT-1 or OPT-3.')
+    );
+
+    // Act
+    doc(M, 'scope', tagged('pattern: api-gateway'));
+    const tooLarge = await refusal(run);
+    doc(M, 'scope', tagged('pattern: strangler-fig'));
+    await advanceTo(run, 'plan-audit');
+    const owed = await run.previewStandards({stage: 'resolve'});
+
+    // Assert
+    expect(tooLarge).toContain('building more than the project needs');
+    expect(owed.obligations).toContain('arch.strangler-fig');
   });
 
   it('the safety net must pass on the unchanged code', async () => {

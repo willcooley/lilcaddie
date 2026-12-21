@@ -10,7 +10,7 @@
       "id": "scope",
       "title": "Scope",
       "skill": "lilcaddie-tech-debt-scope",
-      "instructions": "Write scope.md: the debt, what it costs to leave it, what is in and out of scope, the behaviours that must be exactly the same afterwards as numbered items (B-1, ...), and a measurable \"done\". Set `slug` first, then `has_ui`.",
+      "instructions": "Write scope.md: the debt, what it costs to leave it, what is in and out of scope, the behaviours that must be exactly the same afterwards as numbered items (B-1, ...), a measurable \"done\", and under \"Capabilities\" a tag for each thing the code in scope does that published rules cover, or `- none`. Set `slug` first, then `has_ui`.",
       "outputs": {
         "slug": {
           "pattern": "^[a-z][a-z0-9-]*$",
@@ -38,6 +38,13 @@
             ],
             "ids": "B"
           }
+        },
+        {
+          "id": "standards-resolve",
+          "type": "standards",
+          "stage": "resolve",
+          "spec": "docs/debt/{{outputs.slug}}/scope.md",
+          "requireSetup": false
         }
       ]
     },
@@ -261,6 +268,13 @@
             "in": ["plan"]
           },
           "id": "trace:OPT:research>plan"
+        },
+        {
+          "id": "standards-patterns",
+          "type": "standards",
+          "stage": "resolve",
+          "spec": "docs/debt/{{outputs.slug}}/scope.md",
+          "requireSetup": false
         }
       ],
       "protect": ["docs/debt/*/proof/**"]
@@ -773,6 +787,13 @@
             "key": "verify_verdict",
             "equals": "pass"
           }
+        },
+        {
+          "id": "standards-enforce",
+          "type": "standards",
+          "stage": "enforce",
+          "spec": "docs/debt/{{outputs.slug}}/scope.md",
+          "requireSetup": false
         }
       ],
       "onFail": {

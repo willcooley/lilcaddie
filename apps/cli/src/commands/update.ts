@@ -28,7 +28,7 @@ import {
   unsyncable,
   type Command,
 } from '../command.js';
-import {mcpStartFor, selfCommands} from '../self.js';
+import {lastingCli, mcpStartFor, selfCommandsFor} from '../self.js';
 import {installKeepingScannersOut, selfVariables} from './flow.js';
 import {
   chooseHarnesses,
@@ -43,6 +43,7 @@ import {
   installForUser,
   installHooksFor,
   installMcpFor,
+  writePluginLaunchers,
 } from './wiring.js';
 
 export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
@@ -58,20 +59,25 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
     run: async ({io, args}) => {
       const root = findProjectRoot(io.cwd);
       const harnesses = chooseHarnesses(io, root, harnessesIn(args));
-      const self = selfCommands();
+      const self = selfCommandsFor(io);
+      const fromPlugin = io.fromPlugin === true;
       const sandboxed = readSandboxSetting(root) !== null;
       const mcpStart = mcpStartFor(sandboxed);
       const home = userHome();
       const userWide = userInstallPresent(userDirectory());
 
-      if (userWide) {
+      if (fromPlugin) {
+        writePluginLaunchers(io);
+      } else if (userWide) {
         installForUser(io, harnesses, {hooks: 'existing', repository: root});
       }
 
+      // What names a program by its path belongs to the installation that wrote it, not to the plugin.
+      const wired = fromPlugin ? [] : harnesses;
       installMcpFor(
         io,
         root,
-        harnesses.filter(
+        wired.filter(
           harness => !userWide || sandboxed || hasMcpEntry(root, harness)
         ),
         mcpStart,
@@ -80,12 +86,15 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
           `Rewriting that file would lose its comments. \`lilcaddie mcp config ${harness} --project\` prints the current one.`
       );
 
-      const hooked: HarnessId[] = harnesses.filter(harness =>
+      const hooked: HarnessId[] = wired.filter(harness =>
         hasLilCaddieHooks(root, harness)
       );
       if (hooked.length > 0) {
         installHooksFor(io, root, hooked, self.cli, false);
-      } else if (!harnesses.some(harness => hasLilCaddieHooks(home, harness))) {
+      } else if (
+        !fromPlugin &&
+        !harnesses.some(harness => hasLilCaddieHooks(home, harness))
+      ) {
         io.out(
           '· No lilcaddie hooks are installed here, so none were refreshed. `lilcaddie setup` adds them.'
         );
@@ -99,7 +108,7 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
           const {install: installed, without} = installKeepingScannersOut(
             root,
             flow,
-            selfVariables(flow, self.cli)
+            selfVariables(flow, lastingCli(io))
           );
           const kept =
             without.length === 0
@@ -157,10 +166,7 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
       const onboard = onboardHint(context, self.cli);
       if (onboard !== null) io.out(`Next:\n${onboard}`);
 
-      if (
-        self.located &&
-        harnesses.some(harness => hasMcpEntry(root, harness))
-      ) {
+      if (self.located && wired.some(harness => hasMcpEntry(root, harness))) {
         io.out(
           'Note: the settings in this repository name this checkout by its full path, so they suit this machine.'
         );

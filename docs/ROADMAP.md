@@ -641,8 +641,11 @@ Still open, gathered from the rows above, section 6 and the status table in
   `setup` write the installed package's full path into settings, so a Node
   installed elsewhere needs `install` again. Releases go through
   `release.yml` and its staged approval.
-- **Installing as a Claude Code plugin.** Proposed, not agreed or built
-  ([`docs/design/plugin-install.md`](design/plugin-install.md)).
+- **Installing as a Claude Code plugin.** The npm package is built as one
+  ([`docs/design/plugin-install.md`](design/plugin-install.md)) and carries it
+  from 0.1.9. Still open: the marketplace that names it, a try on macOS and
+  Linux, and `claude plugin validate` in CI. Anthropic's own directory
+  would refuse it today: two files in `dist/` are over its 5 MiB limit.
 - **The other three harnesses.** A scripted session per harness is not
   built, and Codex, Gemini CLI and OpenCode have not been tried.
 - **Pull requests.** `lilcaddie ci` has never run in a real CI job, and a

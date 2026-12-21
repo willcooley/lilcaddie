@@ -28,10 +28,11 @@ Updated reports in `docs/security/<slug>/scans/`, and a section "After the fixes
 2. Call `evidence_add` with kind `test-run`, the counts, and the real output.
 3. Run every scanner again, saving reports into `scans/` with the suffix `-after` (for example `semgrep-after.json`).
 4. Add a section "## After the fixes" to `scans.md`: each tool, its exit code, and its findings now.
-5. For a remaining finding that is a false positive: suppress it ONLY in the way the tool documents, on that one line, with the reason beside it, and record it under "False positives" in `findings.md`.
-6. For a remaining finding that is accepted by the user: record it under "Accepted risks" in `findings.md` with who decided.
-7. Call `evidence_add` with kind `security-scan` and the real output.
-8. Call `loop_advance`. The gate runs the suite and every scanner itself; all must exit 0.
+5. Where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check` and read each line. The gate runs the same checks. One that needs the running service needs it running now. Treat a rule that fails as you treat a criterion that fails.
+6. For a remaining finding that is a false positive: suppress it ONLY in the way the tool documents, on that one line, with the reason beside it, and record it under "False positives" in `findings.md`.
+7. For a remaining finding that is accepted by the user: record it under "Accepted risks" in `findings.md` with who decided.
+8. Call `evidence_add` with kind `security-scan` and the real output.
+9. Call `loop_advance`. The gate runs the suite and every scanner itself; all must exit 0.
 
 ## 4. You MUST
 
@@ -63,6 +64,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - The project's test command exits with code 0.
 - Every scanner the loop file sets exits with code 0.
+- Where the project uses rule packs: every rule the work owes passes its check, run by lilcaddie, or a person set it aside.
 - Evidence of kinds `test-run` and `security-scan` was added in this phase.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

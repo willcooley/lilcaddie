@@ -2234,6 +2234,7 @@
           <ul class="nav-links">
             <li><a href="#top">Overview</a></li>
             <li><a href="#features">What it adds</a></li>
+            <li><a href="#rules">Rules</a></li>
             <li><a href="#setup">Setup</a></li>
             <li><a href="#use">Use</a></li>
             <li><a href="#agent">Connect an agent</a></li>
@@ -3298,19 +3299,13 @@ lilcaddie a2a --caller reviewer            # the same agents, over Agent2Agent</
             </p>
           </div>
 
-          <h3>Work held to published standards</h3>
+          <h3>Work held to published rules</h3>
           <p>
-            Rule packs turn OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and
-            thirty-eight architecture patterns into checks lilcaddie runs
-            itself. A specification says what the work does, such as
-            <code>handles-passwords</code>; lilcaddie fixes what that owes
-            before the code is written, and runs the checks at verification. The
-            agent cannot edit, skip or answer them. Example bindings for twenty
-            frameworks show how a rule finds your code. It is off until a person
-            says what the project is:
+            37 security rules from OWASP ASVS 5.0.0, NIST SP 800-63B and CWE,
+            and 38 architecture patterns, each with checks lilcaddie runs
+            itself.
+            <a href="#rules">See the rules and where a run uses them</a>.
           </p>
-          <pre><code>lilcaddie standards init --profile internal   # the risk profile, which sets the level
-lilcaddie standards check                     # run the checks, as verification would</code></pre>
 
           <h3>What a passed gate rests on</h3>
           <p>
@@ -3710,6 +3705,282 @@ lilcaddie run --kept &lt;run-id&gt;           # drive it on from where it stoppe
               <code>--network allow</code>, which only Claude Code has been run
               through. A gate's command still runs the agent's own tests on your
               machine.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="rules" data-route="rules">
+        <div class="wrap">
+          <h2>Rules your agent did not write</h2>
+          <p class="intro">
+            An agent that writes both the code and its tests marks its own work.
+            lilcaddie carries a library of 37 security rules, from OWASP ASVS
+            5.0.0, NIST SP 800-63B and CWE, and 38 architecture patterns. The
+            agent reads the ones its work owes before it builds, and lilcaddie
+            runs the checks. The agent cannot edit, skip or pass one.
+          </p>
+
+          <h3>Where a run uses them</h3>
+          <figure class="fig">
+            <div class="fig-scroll">
+              <svg
+                viewBox="0 0 670 130"
+                role="img"
+                aria-label="Seven phases of the feature flow on one line: spec, plan, architecture, plan audit, tests, build, verify. lilcaddie judges the rules at three of them: spec, architecture and verify. In the other four the agent reads the rules and works to them."
+              >
+                <path class="wire" d="M40 62H630" />
+                <circle class="runner" cx="40" cy="62" r="6" />
+                <g class="stops">
+                  <circle class="person" style="--i: 0" cx="40" cy="62" r="8" />
+                  <circle style="--i: 1.67" cx="138.3" cy="62" r="8" />
+                  <circle
+                    class="person"
+                    style="--i: 3.33"
+                    cx="236.6"
+                    cy="62"
+                    r="8"
+                  />
+                  <circle style="--i: 5" cx="335" cy="62" r="8" />
+                  <circle style="--i: 6.67" cx="433.3" cy="62" r="8" />
+                  <circle style="--i: 8.33" cx="531.6" cy="62" r="8" />
+                  <circle
+                    class="person"
+                    style="--i: 10"
+                    cx="630"
+                    cy="62"
+                    r="8"
+                  />
+                </g>
+                <g class="small" text-anchor="middle">
+                  <text x="40" y="40">spec</text>
+                  <text x="138.3" y="40">plan</text>
+                  <text x="236.6" y="40">architecture</text>
+                  <text x="335" y="40">plan audit</text>
+                  <text x="433.3" y="40">tests</text>
+                  <text x="531.6" y="40">build</text>
+                  <text x="630" y="40">verify</text>
+                </g>
+                <g text-anchor="middle">
+                  <text class="hand" x="52" y="96">fixes the list</text>
+                  <text class="hand" x="236.6" y="96">adds the patterns</text>
+                  <text class="hand" x="612" y="96">runs every check</text>
+                </g>
+              </svg>
+            </div>
+            <figcaption>
+              The phases of the <code>feature</code> flow that use the rules. At
+              the three marked stops lilcaddie judges them at a gate. At the
+              others the agent is told to read them and work to them.
+            </figcaption>
+          </figure>
+          <ul class="points">
+            <li>
+              <h3>The specification says what the work does</h3>
+              <p>
+                One tag to a line, such as <code>handles-passwords</code> or
+                <code>accepts-uploads</code>. lilcaddie works out which rules
+                that owes and records the list. It also looks through the
+                changed code, so a tag left out is found.
+              </p>
+            </li>
+            <li>
+              <h3>The design names its patterns</h3>
+              <p>
+                When the design uses a saga or a circuit breaker, the
+                architecture phase tags it, and what the pattern requires joins
+                the list. A pattern the project is too small for is refused.
+              </p>
+            </li>
+            <li>
+              <h3>Verification runs the checks</h3>
+              <p>
+                lilcaddie reads the code, calls it with fixed cases and sends
+                requests to the running service. A rule that fails, or that
+                cannot be judged, sends the work back.
+              </p>
+            </li>
+            <li>
+              <h3>Only a person sets a rule aside</h3>
+              <p>
+                With a reason, in their own terminal, and it stays on the
+                record.
+              </p>
+            </li>
+          </ul>
+          <p>
+            <code>task</code>, <code>quick</code>, <code>bug</code>,
+            <code>migration</code>, <code>tech-debt</code>,
+            <code>incident</code> and <code>security</code> are held to them
+            too, each with the phases it has. A small fix that meets a rule the
+            code broke long ago stops and asks you before it changes anything.
+            <a href="docs.html#standards-phases">Every phase, step by step</a>.
+          </p>
+
+          <h3>The security rules</h3>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Pack</th>
+                  <th scope="col">Rules</th>
+                  <th scope="col">One of them</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Password handling</td>
+                  <td>11</td>
+                  <td>A password shorter than 8 characters is refused</td>
+                </tr>
+                <tr>
+                  <td>Session management</td>
+                  <td>9</td>
+                  <td>After logout the session no longer works</td>
+                </tr>
+                <tr>
+                  <td>Web front end</td>
+                  <td>9</td>
+                  <td>
+                    Responses carry Strict-Transport-Security with a max-age of
+                    a year or more
+                  </td>
+                </tr>
+                <tr>
+                  <td>File uploads</td>
+                  <td>3</td>
+                  <td>
+                    An upload larger than the application can handle is refused
+                  </td>
+                </tr>
+                <tr>
+                  <td>Input validation</td>
+                  <td>2</td>
+                  <td>
+                    Input is validated against what is expected, on the server
+                  </td>
+                </tr>
+                <tr>
+                  <td>Security logging</td>
+                  <td>2</td>
+                  <td>Every login, successful or not, is logged</td>
+                </tr>
+                <tr>
+                  <td>Secrets</td>
+                  <td>1</td>
+                  <td>No credential, key or token is written in the source</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Every project is held to ASVS level 2, and to level 3 when it is
+            regulated or holds money, health or identity data.
+            <a href="docs.html#standards-rules"
+              >All 37 rules, with the entries they answer to</a
+            >.
+          </p>
+
+          <h3>The architecture patterns</h3>
+          <p>
+            Each pattern names the problem it answers, so a design is asked for
+            it only when it has that problem. 16 apply by the project's size and
+            kind. The other 22 are chosen in the design, because each costs
+            something to build and to run.
+          </p>
+          <div class="table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">Patterns</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Any service</td>
+                  <td>
+                    Configuration from the environment, layers, injected units,
+                    structured logs, graceful shutdown
+                  </td>
+                </tr>
+                <tr>
+                  <td>One service calls another</td>
+                  <td>
+                    Time limits, retry with backoff, health checks, tracing,
+                    circuit breaker, bulkhead
+                  </td>
+                </tr>
+                <tr>
+                  <td>A change spans services</td>
+                  <td>
+                    Database per service, saga, transactional outbox, idempotent
+                    consumer
+                  </td>
+                </tr>
+                <tr>
+                  <td>Clients call from outside</td>
+                  <td>
+                    API gateway, backends for frontends, API versions,
+                    idempotency keys, paged collections
+                  </td>
+                </tr>
+                <tr>
+                  <td>Data and load grow</td>
+                  <td>
+                    Repository, cache-aside, queue-based load levelling, CQRS,
+                    event sourcing, sharding
+                  </td>
+                </tr>
+                <tr>
+                  <td>There is a front end</td>
+                  <td>Reusable components, a state store for each feature</td>
+                </tr>
+                <tr>
+                  <td>An old system is replaced</td>
+                  <td>Strangler fig</td>
+                </tr>
+                <tr>
+                  <td>A command-line program</td>
+                  <td>
+                    Parsed arguments, exit status, output streams, no secrets in
+                    arguments, machine-readable output, colour, no prompts
+                    without a terminal, layered configuration, a clean Ctrl-C
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            <a href="docs.html#standards-patterns-chosen"
+              >When to choose each pattern, and what is checked</a
+            >.
+          </p>
+
+          <h3>In your framework, and with your own rules</h3>
+          <p>
+            A pattern is written once, with no framework in it. A binding, one
+            JSON file, says what it looks like in yours; there are examples for
+            20 frameworks, from Express and Django to Spring Boot and Go. Rules
+            only your business knows, such as how a refund is worked out, go in
+            a pack of your own. The agent can draft either one, and neither
+            counts until you approve it.
+            <a href="docs.html#standards-binding"
+              >The file formats, with examples</a
+            >.
+          </p>
+          <p>It is off until a person says what the project is:</p>
+          <div class="code">
+            <pre><code>lilcaddie standards init --profile internal   # the risk profile, which sets the level
+lilcaddie standards list                      # every pack, rule and pattern
+lilcaddie standards check                     # run the checks, as verification would</code></pre>
+          </div>
+          <div class="callout">
+            <p>
+              Know before you rely on it: these checks find what they look for
+              and nothing else. Passing them is not an ASVS assessment. They are
+              built and tested, but no model has yet worked through a run with a
+              profile set.
             </p>
           </div>
         </div>
@@ -5199,6 +5470,7 @@ lilcaddie route             # take it</code></pre>
         const PAGES = [
           {id: 'top', name: 'Overview'},
           {id: 'features', name: 'What it adds'},
+          {id: 'rules', name: 'Rules'},
           {id: 'setup', name: 'Setup'},
           {id: 'use', name: 'How to use it'},
           {id: 'agent', name: 'Connect an agent'},

@@ -17,6 +17,7 @@ so; do not work around it.
 1. Call `loop_status`. Confirm the phase is `plan`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/debt/<slug>/scope.md` (what must stay true), `docs/debt/<slug>/investigation.md` (where), `docs/debt/<slug>/research.md` (which options exist), `docs/debt/<slug>/impact.md` (what to watch), `docs/debt/<slug>/tests.md` and `docs/debt/<slug>/mutation.md` (the safety net), in full.
 3. If `docs/debt/<slug>/plan-audit.md` exists, this is a revision: read it, and fix every finding it lists.
+4. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
 
 ## 2. Write
 
@@ -64,14 +65,16 @@ Depends on: U-1
 2. REVIEW. Compare the documents with each other. Check: (a) every `B-` id has a test in `tests.md`; (b) the mutation score in `mutation.md` is at least 80; (c) every risk in the impact analysis can be covered by a task; (d) the option the research recommends fits the constraints the investigation found.
 3. Write what the review found under "Review of inputs", one line per check. Write "No conflicts" where there are none. If a check fails, STOP and tell the user which check failed and why.
 4. Under "Approach", name the option from `research.md` you will follow, by its `OPT-` id, and say why each other option was not chosen, by id.
-5. Write the tasks. Each task leaves the code WORKING and the tests PASSING when it is done: small steps, never one big switch.
-6. For each risk in `impact.md`, confirm a task addresses it. If none does, add one.
-7. List every file any task touches.
-8. ISOLATE. Group the tasks into work units so that every file belongs to EXACTLY ONE unit. Two tasks that touch the same file MUST be in the same unit.
-9. Give each unit a heading `### U-<n> <name>`, then a line `Files:` listing every file it owns in backticks, then a line `Depends on:` naming the units it needs finished first, or `none`.
-10. Number the tasks `T-1`, `T-2`, … from top to bottom. Name the `B-` ids each must keep true.
-11. Check: no file appears in two `Files:` lines. Check: every `B-` id and every `OPT-` id appears in this file.
-12. Call `loop_advance`.
+5. NAME THE PATTERNS. Run `lilcaddie standards list` and compare the design with the architecture patterns it lists. For each one this design uses that `standards_obligations` does not list yet (a saga, a circuit breaker, cache-aside), read it with `standards_explain`, add a line `- pattern: <id>` under "Capabilities" in `scope.md` in place of `- none` if that stands there, and name the pattern under "Approach". Then call `standards_obligations` again: it lists what each pattern requires, and says so if the project is too small for one.
+6. On your first visit to this phase, where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check` now, before any code is changed, and read each rule that does not pass. If its line says it only needs the service running, start the service and run the check again. If this work is meant to make it pass, go on. Any other was failing before this run began, and the gate at the end will not pass while it does: STOP, and list those rules for the person with what each one says. They choose, for each: put it right first, in a run of its own, or set it aside for this run with `lilcaddie standards not-applicable <rule> --run <run id> --reason "<why>"` in their own terminal. You MUST NOT widen this work to fix it.
+7. Write the tasks. Each task leaves the code WORKING and the tests PASSING when it is done: small steps, never one big switch.
+8. For each risk in `impact.md`, confirm a task addresses it. If none does, add one.
+9. List every file any task touches.
+10. ISOLATE. Group the tasks into work units so that every file belongs to EXACTLY ONE unit. Two tasks that touch the same file MUST be in the same unit.
+11. Give each unit a heading `### U-<n> <name>`, then a line `Files:` listing every file it owns in backticks, then a line `Depends on:` naming the units it needs finished first, or `none`.
+12. Number the tasks `T-1`, `T-2`, … from top to bottom. Name the `B-` ids each must keep true.
+13. Check: no file appears in two `Files:` lines. Check: every `B-` id and every `OPT-` id appears in this file.
+14. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -94,7 +97,7 @@ Depends on: U-1
 - You MUST NOT plan around a package or an approach that `research.md` does not list.
 - You MUST NOT write tasks for tests. The safety net already exists.
 - You MUST NOT write code in this phase.
-- You MUST NOT change any earlier document. If one is wrong, STOP.
+- You MUST NOT change any earlier document, but for the `- pattern: <id>` lines under "Capabilities" in `scope.md`. If one is wrong, STOP.
 - You MUST NOT declare this phase finished. Only `loop_advance` decides that.
 - You MUST NOT do the work of a later phase. Finish this one and advance.
 - You MUST NOT change the wording of a gate, a loop file, or anything under `.lilcaddie/`.
@@ -120,6 +123,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - It has at least one `### U-<number>` unit; every task line is inside a unit; every unit has tasks, a `Files:` line with at least one backticked path, and a `Depends on:` line.
 - No file is owned by two units, and every unit depends only on units written above it.
 - Every `B-<number>` id in `scope.md` and every `OPT-<number>` id in `research.md` appears in `plan.md`.
+- Where the project uses rule packs: every library pattern the work uses is tagged in `scope.md`, and lilcaddie has fixed what the work owes again, with those patterns in it.
 - On a return visit (step 1), only step 1 applies: the items above that need failing tests, or work that step 1 told you to skip, do not.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

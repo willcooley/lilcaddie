@@ -6,7 +6,7 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {isLilCaddieError} from '@lilcaddie/shared';
 import {thrownBy, writeFixture} from '@lilcaddie/testing';
 
-import {buildIdentity, watchBuild} from './build.js';
+import {SUPERSEDED_MARKER, buildIdentity, watchBuild} from './build.js';
 
 let root: string;
 
@@ -75,6 +75,22 @@ describe('buildIdentity', () => {
 });
 
 describe('watchBuild', () => {
+  it('refuses once another version of the plugin took this one’s place, at once and with what to type', () => {
+    const marker = path.join(root, SUPERSEDED_MARKER);
+    const build = watchBuild([dist()], clock().now, marker);
+    build.assertCurrent();
+
+    fs.writeFileSync(marker, '');
+
+    const refusal = thrownBy(() => {
+      build.assertCurrent();
+    });
+    expect(isLilCaddieError(refusal, 'E_STALE_SERVER')).toBe(true);
+    expect(refusal).toMatchObject({
+      hint: expect.stringContaining('/reload-plugins') as unknown,
+    });
+  });
+
   it('lets calls through while the code on disk is what was loaded', () => {
     const time = clock();
     const build = watchBuild([dist()], time.now);

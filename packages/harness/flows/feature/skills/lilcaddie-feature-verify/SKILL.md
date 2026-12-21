@@ -50,12 +50,13 @@ The command run, its exit code, and the counts of passed and failed.
 3. Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Where a command shows it, call `evidence_observe` with kind `verification`, so that lilcaddie runs the command itself; where you saw it by hand, call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`. In the "Evidence" column name what shows the row holds: that record (`#12`), a screenshot (`screenshots/<name>.png`) or a test file by its path. One record may serve several rows when it shows each of them.
 4. Perform each failure case in the spec and observe the response.
 5. Run the project's integration test command. Read the output.
-6. If the `has_ui` output is `true`: capture one screenshot for each state a user sees (normal, empty, error) into the `screenshots/` folder, as `.png` files.
-7. Open and LOOK AT each screenshot. Confirm it shows the feature, not a blank page, a spinner or an error.
-8. If `has_ui` is `true`: use the `lilcaddie-visual-review` skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in `lilcaddie view`. Under "Visual checks", write each finding it gives beside the screenshot it was found in.
-9. List each screenshot under "Visual checks" with what it shows. If `has_ui` is `false`, write "No user interface."
-10. Call `output_set` with key `verify_verdict`: `pass` only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise `fail`.
-11. Call `loop_advance`.
+6. Where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check` and read each line. The gate runs the same checks. One that needs the running service needs it running now. Treat a rule that fails as you treat a criterion that fails.
+7. If the `has_ui` output is `true`: capture one screenshot for each state a user sees (normal, empty, error) into the `screenshots/` folder, as `.png` files.
+8. Open and LOOK AT each screenshot. Confirm it shows the feature, not a blank page, a spinner or an error.
+9. If `has_ui` is `true`: use the `lilcaddie-visual-review` skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in `lilcaddie view`. Under "Visual checks", write each finding it gives beside the screenshot it was found in.
+10. List each screenshot under "Visual checks" with what it shows. If `has_ui` is `false`, write "No user interface."
+11. Call `output_set` with key `verify_verdict`: `pass` only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise `fail`.
+12. Call `loop_advance`.
 
 ## 4. You MUST
 

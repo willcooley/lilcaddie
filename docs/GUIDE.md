@@ -704,6 +704,48 @@ follow each harness's documentation and **have not been run in a real
 harness from there**; the same shapes written into a repository have run in
 Claude Code.
 
+### As a Claude Code plugin
+
+**No marketplace yet.** From 0.1.9 the npm package carries what Claude Code
+needs to take it as a plugin, and that has been tried on Windows from a package
+served on the same machine. There is no marketplace to install it from yet, so
+install lilcaddie as the sections above say. This section says what the plugin
+does, for when there is one.
+
+A plugin gives Claude Code the hooks, the MCP server and lilcaddie's own
+commands by being installed, so `npm install -g lilcaddie` and
+`lilcaddie install` are not needed for it. It connects Claude Code only. Node
+22.18 or newer and npm must be on your `PATH`: Claude Code fetches the
+package, and the SQLite package it needs, with npm.
+
+| Step                                    | Who                                                 |
+| --------------------------------------- | --------------------------------------------------- |
+| Install the plugin from its marketplace | You                                                 |
+| `/lilcaddie:setup`, in a repository     | You ask, the agent runs it; it ends with `doctor`   |
+| The `trust` command that `setup` prints | **Only you**, in a terminal, after reading its list |
+
+- **Commands** are named `/lilcaddie:status`, `/lilcaddie:next` and so on: the
+  ones above without their prefix. `/lilcaddie:setup` and `/lilcaddie:update`
+  are the plugin's own. A flow's commands are written into the repository
+  after `trust`, under their usual names (`/lilcaddie-feature`).
+- **The tools** are named `mcp__plugin_lilcaddie_lilcaddie__…`, so a permission
+  rule you wrote for `mcp__lilcaddie__…` does not match them.
+- **`lilcaddie` in a terminal**: `setup` writes launchers to
+  `~/.lilcaddie/bin`, which you can add to your `PATH`. Do not run
+  `lilcaddie install` for it: that connects Claude Code a second time.
+- **After the plugin is updated**, type `/reload-plugins` or start a new
+  session. A server of the old version refuses every call from then on
+  (`E_STALE_SERVER`) and says so. Then `/lilcaddie:update` in each repository;
+  it also points the launchers at the new version, whose folder is a new one.
+- **With `lilcaddie install` as well**, the plugin's hooks stand aside for the
+  ones in your settings or the repository's, so no stop is judged twice, and
+  a message says so as each session starts. The server is listed twice.
+  `lilcaddie doctor` says what to take out.
+- **If the SQLite package could not be installed**, Claude Code does not say
+  so. lilcaddie does, as a session starts.
+- **A repository whose record is kept in the sandbox** is not set up by the
+  plugin: it needs a server and hooks of its own.
+
 Check it (from a clone, in a new terminal once `~/.lilcaddie/bin` is on your `PATH`):
 
 ```sh
@@ -1248,12 +1290,12 @@ lilcaddie start --goal "Emails with a plus sign cannot log in"   # or /lilcaddie
 A project set up before `init` installed it does not have it:
 `lilcaddie flow install quick --set test_command="pnpm test"` adds it.
 
-| Phase   | What happens                                                            | What the gate checks                                        |
-| ------- | ----------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `plan`  | One page, `docs/changes/<slug>/change.md`: what changes, why, done when | The three sections, and at least one numbered `AC-1`        |
-| `build` | The change, and a test for each criterion                               | The change is small; lilcaddie runs the tests itself        |
-| `check` | The agent reads the diff again as a reviewer                            | The scanners come back clean; tests still pass; still small |
-| `ship`  | The agent shows what was done against each criterion                    | A person's approval                                         |
+| Phase   | What happens                                                                          | What the gate checks                                                           |
+| ------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `plan`  | One page, `docs/changes/<slug>/change.md`: what changes, why, done when, capabilities | The four sections, at least one numbered `AC-1`, and the rules the change owes |
+| `build` | The change, and a test for each criterion                                             | The change is small; lilcaddie runs the tests itself                           |
+| `check` | The agent reads the diff again as a reviewer                                          | The scanners come back clean; tests still pass; still small                    |
+| `ship`  | The agent shows what was done against each criterion                                  | A person's approval                                                            |
 
 It drops the documents, not the checks: the tests, the three scanners, your
 invariants and the final approval are all still there. `check` also runs the
@@ -2055,14 +2097,55 @@ colour only for terminals, no prompts without one, layered configuration and
 a clean Ctrl-C. A tag is a decision to build the pattern, so none of these
 is given to a project by its size alone.
 
-In the feature flow, two gates do the rest. Until a project has a profile,
-both pass and say so.
+Eight flows use the rules phase by phase: every one whose work changes what an
+application does or how it is built. Until a project has a profile, their gates pass and
+say so.
 
-| Phase         | The `standards` gate                                                                                                                                                                                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| specification | Stage `resolve`. Reads the spec's `## Capabilities` tags (`handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, `pattern:<id>`, or `none`), resolves what the work owes, and records it, hashed, in the ledger |
-| build         | The agent reads what it owes with the MCP tool `standards_obligations`: the bar is set before the code is written                                                                                                                                    |
-| verification  | Stage `enforce`. Resolves again and runs every obligation's checks. A rule that fails names its control and the standards it answers to. A rule that cannot be judged fails too, saying what it needs                                                |
+| Phase of `feature` | What happens                                                                                                                                                                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spec`             | **Gate**, stage `resolve`. Reads the spec's `## Capabilities` tags (`handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, or `none`), resolves what the work owes, and records it, hashed, in the ledger |
+| `plan`             | The agent reads what it owes with the MCP tool `standards_obligations`, and plans a task for each rule the code does not hold yet                                                                                                              |
+| `architecture`     | The agent tags each library pattern the design uses, as `- pattern: saga` in the spec. **Gate**, stage `resolve` again: the patterns' rules join the list, and a pattern the project's signals do not call for is refused                      |
+| `plan-audit`       | The agent reports any rule that no task or component delivers, which sends the plan back                                                                                                                                                       |
+| `tests`            | The agent writes a failing test for each rule about behaviour that no test covers                                                                                                                                                              |
+| `implement`        | The agent builds so that each rule holds                                                                                                                                                                                                       |
+| `verify`           | **Gate**, stage `enforce`. Resolves again and runs every obligation's checks. A rule that fails names its control and the standards it answers to. A rule that cannot be judged fails too, saying what it needs                                |
+
+The others work the same way, each with the phases it has:
+
+| Flow        | `## Capabilities` tags in | `resolve` gate at      | `enforce` gate at |
+| ----------- | ------------------------- | ---------------------- | ----------------- |
+| `feature`   | `spec.md`                 | `spec`, `architecture` | `verify`          |
+| `task`      | `spec.md`                 | `spec`                 | `check`           |
+| `quick`     | `change.md`               | `plan`                 | `check`           |
+| `bug`       | `root-cause.md`           | `root-cause`           | `verify`          |
+| `migration` | `scope.md`                | `scope`, `plan`        | `verify`          |
+| `tech-debt` | `scope.md`                | `scope`, `plan`        | `verify`          |
+| `incident`  | `root-cause.md`           | `root-cause`           | `verify`          |
+| `security`  | `scope.md`                | `scope`                | `rescan`          |
+
+A second `resolve` adds the patterns the design or the plan chose. A flow with
+one `resolve` has no phase to choose them in, so work whose design turns on a
+new pattern belongs in `feature`. Between the gates the agent is told what to do
+and nothing checks that it did: the check that counts is the last one.
+
+A small fix can meet a rule the code broke long ago. In `quick`, `bug`,
+`migration`, `tech-debt` and `incident` the agent is told to run
+`lilcaddie standards check` before it changes any code. If a rule fails that
+this work is not meant to fix, it stops and tells the person, who fixes it first
+in a run of its own or sets it aside for this run with
+`lilcaddie standards not-applicable <control> --reason "…" --run <id>`. In
+`security`, a rule that fails becomes a finding.
+
+`perf`, `testing`, `spike`, `teach`, `tune`, `pr-sync`, `product-idea`,
+`onboard`, `bind` and `agent-instructions` have no such gates: `perf` replaces
+one piece of code with one proven to give the same answers, `testing` changes
+only tests, and the rest write documents, plans or notes, or handle a pull
+request. A loop of your own is held to the rules once it has both gates.
+
+A flow is copied into the repository when it is installed. One installed by an
+earlier version keeps the gates it came with until it is installed again, with
+`--force` where files differ, which replaces your edits to them.
 
 Three things keep it honest:
 
@@ -2091,6 +2174,10 @@ until it is approved again. `lilcaddie standards example nestjs` shows one;
 there are examples for Angular, Ionic, React and Vue on the front end; NestJS, Express, FastAPI, Django, Spring Boot, Quarkus, ASP.NET Core, Axum (Rust) and Go's net/http on the back end; and clap (Rust), cobra (Go), picocli (Java), CLI11 (C++), System.CommandLine (.NET), Typer (Python) and commander (Node) for command-line programs. Every pack, pattern
 and concept, with which example bindings define each concept, is in
 [`standards/library.md`](standards/library.md), generated from the library.
+The formats of the profile, a binding, a pack, the checks and the adapter, each
+with an example and every key explained, are in the built-in guide, under
+[Rules and architecture patterns](https://willcooley.github.io/lilcaddie/docs.html#standards)
+(also in `lilcaddie view`, under **Docs**).
 
 Rules of the project's own, such as how refunds are rounded, go in a pack in
 `.lilcaddie/standards/packs/`, and count once a person approves it. Such a pack,
@@ -5323,6 +5410,7 @@ understands JSON Schema:
 | `sandbox usage`, `sandbox clear`, the copies line in `doctor`                                                                                                                                                                                                                       | Built, tested without Docker. `sandbox usage` was run against Docker Desktop on Windows (2026-12-03) and matched `docker system df`. **`sandbox clear` has removed nothing yet**: it refuses where nobody is at a terminal, so its listing and `--remove` were tried only in tests, with what this machine's Docker printed as their data. No `--json`. The dashboard has a Sandbox page that reads the same figures, with the buttons that stop sandbox containers and clear what the sandbox left in Docker                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Sandbox: the files your machine runs afterwards read-only to the agent; the image at chosen versions                                                                                                                                                                                | Built, tested; run once in a real container on Windows. A run works on a copy unless `--in-place`. **The network is open unless `--network allow`**, which only Claude Code has been run through, and a gate's command still runs the agent's own tests on your machine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `install`, `uninstall`: lilcaddie in your own harness settings, for every repository                                                                                                                                                                                                | Built, tested, and its launchers run on Windows; **not run in a real harness from the home directory**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| The Claude Code plugin: the npm package as a plugin, with `setup`, `update` and `doctor` that know it                                                                                                                                                                               | Built, tested. Installed, updated and run in headless Claude Code 2.1.337 sessions on Windows, from an npm registry on the same machine; in the npm package from 0.1.9; **no marketplace to install it from yet, and not tried on macOS or Linux**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Published packages                                                                                                                                                                                                                                                                  | Yes, on npm: `lilcaddie` (the CLI, from 0.1.0) and `@lilcaddie/mcp` (the MCP server on its own, from 0.1.1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Tested on                                                                                                                                                                                                                                                                           | Windows 11 on the machine it is written on; CI runs the suite on Linux and Windows for every push                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 

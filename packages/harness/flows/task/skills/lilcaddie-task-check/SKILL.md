@@ -26,10 +26,11 @@ No document. If `has_ui` is `true`: screenshots in `docs/tasks/<slug>/screenshot
 
 1. Run each scanner the loop file sets, from the repository root, and read its full output. The gate runs them again itself.
 2. Run the project's integration test command. Read the output.
-3. If the `has_ui` output is `true`: capture one screenshot for each state a user sees (normal, empty, error) into the `screenshots/` folder, as `.png` files.
-4. Open and LOOK AT each screenshot. Confirm it shows the change, not a blank page, a spinner or an error.
-5. If the `has_ui` output is `true`: run the accessibility tool against every screen this change touches, set to check WCAG 2.2 level AA. Use the command the loop file sets ("Read first" shows it), or a tool this project already has. Then go through each of those screens using only the keyboard.
-6. Call `loop_advance`. If a scanner, the integration tests or a tool found a problem in this change, do not fix it here: call `loop_advance` each time it refuses, until the run returns to the `build` phase.
+3. Where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check` and read each line. The gate runs the same checks. One that needs the running service needs it running now. Treat a rule that fails as you treat a criterion that fails.
+4. If the `has_ui` output is `true`: capture one screenshot for each state a user sees (normal, empty, error) into the `screenshots/` folder, as `.png` files.
+5. Open and LOOK AT each screenshot. Confirm it shows the change, not a blank page, a spinner or an error.
+6. If the `has_ui` output is `true`: run the accessibility tool against every screen this change touches, set to check WCAG 2.2 level AA. Use the command the loop file sets ("Read first" shows it), or a tool this project already has. Then go through each of those screens using only the keyboard.
+7. Call `loop_advance`. If a scanner, the integration tests or a tool found a problem in this change, do not fix it here: call `loop_advance` each time it refuses, until the run returns to the `build` phase.
 
 ## 4. You MUST
 

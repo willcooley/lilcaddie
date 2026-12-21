@@ -2,6 +2,7 @@ const P = require('./practices.cjs');
 const {
   emit,
   gatesFor,
+  standardsGate,
   startCommand,
   adapt,
   REVIEWED_REPORT_TAIL,
@@ -172,6 +173,11 @@ L1, L2 or L3, and why. L1 is the minimum for any application; L2 is what most ap
 
 ## Out of scope
 What is not assessed, and why: third-party services, infrastructure, the build system.
+
+## Capabilities
+- handles-passwords
+- has-sessions
+- serves-http
 `,
           steps: [
             'Choose a slug: two to four words, lower case, hyphens, starting with a letter. Example: §api-auth-review§.',
@@ -180,6 +186,7 @@ What is not assessed, and why: third-party services, infrastructure, the build s
             'Write "Assets" and "Trust boundaries".',
             'Choose the ASVS level from the assets: L3 if a compromise would cause serious harm to people (health, money, safety, identity); L2 for anything that holds personal data or accounts; L1 otherwise. Write it and the reason.',
             'Call §output_set§ with key §asvs_level§ and exactly one of §L1§, §L2§, §L3§.',
+            P.CAPABILITIES_STEP,
             'Call §output_set§ with key §has_ui§: the boolean §true§ if the target has a user interface, otherwise §false§.',
             'Call §loop_advance§.',
           ],
@@ -199,6 +206,8 @@ What is not assessed, and why: third-party services, infrastructure, the build s
           done: [
             'The §slug§ output is set and matches §^[a-z][a-z0-9-]*$§.',
             `§${F}/scope.md§ exists, with the sections "Target", "Assets", "Trust boundaries", "ASVS level", "Out of scope", none empty.`,
+            P.CAPABILITIES_DONE,
+            P.OBLIGATIONS_FIXED_DONE,
             'The §asvs_level§ and §has_ui§ outputs are set.',
           ],
           handoff:
@@ -207,7 +216,7 @@ What is not assessed, and why: third-party services, infrastructure, the build s
       ),
       loop: {
         instructions:
-          'Write scope.md: what is assessed (folders and commit), the assets it protects, its trust boundaries, the ASVS level it is held to and why, and what is out of scope. Set `slug` first, then `asvs_level` and `has_ui`. Assess only what the user has authorised.',
+          'Write scope.md: what is assessed (folders and commit), the assets it protects, its trust boundaries, the ASVS level it is held to and why, what is out of scope, and under "Capabilities" a tag for each thing the target does that published rules cover, or `- none`. Set `slug` first, then `asvs_level` and `has_ui`. Assess only what the user has authorised.',
         outputs: {
           slug: {
             pattern: '^[a-z][a-z0-9-]*$',
@@ -231,6 +240,7 @@ What is not assessed, and why: third-party services, infrastructure, the build s
             'ASVS level',
             'Out of scope',
           ]),
+          standardsGate(AREA, 'resolve', {doc: 'scope'}),
         ],
       },
     },
@@ -333,6 +343,7 @@ Each tool the loop file leaves empty, or that could not run, and why.
             'Confirm each scanner the loop file sets is installed: run it with §--version§. If one is not, STOP (section 6).',
             `Run each scanner over the target with machine-readable output saved into §${F}/scans/§: for example §semgrep scan --config p/default --metrics=off --json --output ${F}/scans/semgrep.json <target>§, §trivy fs --scanners vuln,secret,misconfig --format json --output ${F}/scans/trivy.json <target>§, §gitleaks dir --report-format json --report-path ${F}/scans/gitleaks.json <target>§.`,
             'If the loop file sets a dynamic scan, run it ONLY against the running system the scope names, and save its report the same way.',
+            `Where the project uses rule packs (§.lilcaddie/standards/profile.json§ is there): run §lilcaddie standards check§, save what it prints as §${F}/scans/standards.txt§, and add a row for it to "Results". The gate of the re-scan phase runs the same checks, and there each one has to pass.`,
             'Read each report. Count the findings, and the ones rated high or critical.',
             'Write §scans.md§ with the three headings above.',
             "Call §evidence_add§ with kind §security-scan§, a summary with each tool's counts, and the tools' summary output in §data§.",
@@ -492,6 +503,7 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
 `,
           steps: [
             'Take every high or critical scanner finding, and every note from §owasp.md§. Decide for each: real, or false positive.',
+            'Do the same with every rule that does not pass in §scans/standards.txt§, where there is one. One that fails is a finding of at least §Medium§, with the id of the rule in its text. One that could not be judged needs what its line names: STOP and tell the user. A rule the user does not want fixed is an accepted risk, and only they can set it aside, with §lilcaddie standards not-applicable <rule> --run <run id> --reason "<why>"§ in their own terminal.',
             'Confirm each real one by reading the code. Number the real ones §SEC-1§, §SEC-2§, … in order of severity.',
             'For each, write: severity (§Critical§, §High§, §Medium§, §Low§), OWASP category, CWE, file and line, what is wrong, where it came from, how to fix it, and which §TM-§ threats it relates to.',
             "Rate severity by what an attacker gains and how easily: §Critical§ for remote takeover or mass data exposure with no sign-in; §High§ for one user reaching another's data or acting as them; §Medium§ for limited exposure or one that needs unusual access; §Low§ for hardening.",
@@ -559,7 +571,10 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
             title: 'Remediation plan',
             purpose:
               'Plan the fix for every finding to be fixed in this run, as atomic tasks grouped into work units that each own their own files.',
-            read: [`Read §${F}/findings.md§ and §${F}/owasp.md§, in full.`],
+            read: [
+              `Read §${F}/findings.md§ and §${F}/owasp.md§, in full.`,
+              P.OBLIGATIONS_READ,
+            ],
             steps: [
               NOTHING_TO_FIX,
               'REVIEW. Check each §SEC-§ finding to be fixed has a "Fix" that removes the cause, not only the symptom. Write the result under "Review of inputs".',
@@ -643,10 +658,6 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
           description: `${use('fix phase')}: fixing the planned findings one work unit at a time, against regression tests that must not be edited.`,
           spec: {
             ...base.spec,
-            // The feature's obligations are resolved from its specification; a security run has none.
-            read: base.spec.read.filter(
-              line => !line.includes('standards_obligations')
-            ),
             title: 'Fix',
             purpose:
               'Remove each vulnerability at its cause, one work unit at a time, until its regression test passes.',
@@ -689,6 +700,7 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
             'Call §evidence_add§ with kind §test-run§, the counts, and the real output.',
             'Run every scanner again, saving reports into §scans/§ with the suffix §-after§ (for example §semgrep-after.json§).',
             'Add a section "## After the fixes" to §scans.md§: each tool, its exit code, and its findings now.',
+            P.OBLIGATIONS_CHECK_STEP,
             'For a remaining finding that is a false positive: suppress it ONLY in the way the tool documents, on that one line, with the reason beside it, and record it under "False positives" in §findings.md§.',
             'For a remaining finding that is accepted by the user: record it under "Accepted risks" in §findings.md§ with who decided.',
             'Call §evidence_add§ with kind §security-scan§ and the real output.',
@@ -711,6 +723,7 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
           done: [
             "The project's test command exits with code 0.",
             'Every scanner the loop file sets exits with code 0.',
+            P.OBLIGATIONS_PASS_DONE,
             'Evidence of kinds §test-run§ and §security-scan§ was added in this phase.',
           ],
           handoff:
@@ -732,6 +745,7 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
           g.security({tools: ALL_TOOLS, mode: 'clean'}),
           {type: 'evidence', kind: 'test-run'},
           {type: 'evidence', kind: 'security-scan'},
+          standardsGate(AREA, 'enforce', {doc: 'scope'}),
         ],
         onFail: {retry: 2, then: {goto: 'fix'}},
       },

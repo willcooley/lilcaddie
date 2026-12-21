@@ -2,7 +2,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {toPosix} from '@lilcaddie/shared';
+import {PLUGIN_ENTRY, launcherDirectory} from '@lilcaddie/harness';
+import {toPosix, userDirectory} from '@lilcaddie/shared';
+
+import {type CliIo} from './command.js';
 
 export interface SelfCommands {
   readonly cli: string;
@@ -42,6 +45,34 @@ export function selfCommands(
     located: cli !== null && mcp !== null,
     scripts: cli !== null && mcp !== null ? {cli, mcp} : null,
   };
+}
+
+export function startedByPlugin(
+  program: string | undefined = process.argv[1]
+): boolean {
+  return program !== undefined && path.basename(program) === PLUGIN_ENTRY;
+}
+
+/** `selfCommands`, naming the plugin's own entry where lilcaddie was started by it, so that what a person runs next is still known to come from the plugin. */
+export function selfCommandsFor(
+  io: CliIo,
+  directory: string = path.dirname(fileURLToPath(import.meta.url))
+): SelfCommands {
+  const self = selfCommands(directory);
+  if (io.fromPlugin !== true || self.scripts === null) return self;
+  const cli = toPosix(path.join(directory, PLUGIN_ENTRY));
+  return {...self, cli: `node "${cli}"`, scripts: {...self.scripts, cli}};
+}
+
+/**
+ * How to run lilcaddie from a file that outlives this version of it. Each
+ * version of the plugin has a folder of its own, removed some time after an
+ * update; the launcher stays where it is, and `update` points it anew.
+ */
+export function lastingCli(io: CliIo): string {
+  return io.fromPlugin === true
+    ? `"${toPosix(path.join(launcherDirectory(userDirectory()), 'lilcaddie'))}"`
+    : selfCommands().cli;
 }
 
 export function selfDist(

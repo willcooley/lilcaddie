@@ -192,12 +192,12 @@ export const USE: DocSection = {
         [
           '`task`',
           '`/lilcaddie-task <the change>`',
-          'A change too large for `quick` that does not need `feature`, of at most 25 files: a spec, a plan, the tests written first, the build, a code review by a separate session, the scanners and the integration tests, approval. The same gate counts the files and refuses the same kinds of file',
+          'A change too large for `quick` that does not need `feature`, of at most 25 files: a spec, a plan, the tests written first, the build, a code review by a separate session, the scanners and the integration tests, approval. The same gate counts the files and refuses the same kinds of file. Once a person has set a risk profile, it is also [held to published rules](#standards-phases)',
         ],
         [
           '`feature`',
           '`/lilcaddie-feature <idea>`',
-          'Building something new, from an idea to a shipping approval. No limit on its size. Once a person has set a risk profile, it is also [held to published standards](#howto-standards)',
+          'Building something new, from an idea to a shipping approval. No limit on its size. Once a person has set a risk profile, it is also [held to published rules and architecture patterns](#standards-phases)',
         ],
         [
           '`bug`',

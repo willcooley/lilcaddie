@@ -20,7 +20,7 @@ import {
   type Command,
   type Parsed,
 } from '../command.js';
-import {selfCommands} from '../self.js';
+import {lastingCli, selfCommands} from '../self.js';
 
 const SELF_VARIABLE = 'lilcaddie_command';
 
@@ -254,7 +254,11 @@ export const FLOW_COMMANDS: Readonly<Record<string, Command>> = {
           ? emptied(Object.keys(scannerDefaults(flow)))
           : {};
       const result = installFlow(root, flow, {
-        variables: {...selfVariables(flow), ...cleared, ...given},
+        variables: {
+          ...selfVariables(flow, lastingCli(io)),
+          ...cleared,
+          ...given,
+        },
         force: args.values['force'] === true,
       });
       io.out(

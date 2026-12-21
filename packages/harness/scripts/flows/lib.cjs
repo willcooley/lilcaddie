@@ -620,12 +620,18 @@ function emit(cfg) {
     cfg.flow === 'feature' ? [] : [[FEATURE_F, F], ...cfg.replacements];
   const route = reworkRoute(cfg.phases);
   const stale = staleVerdictPhases(cfg.phases, route);
+  const held = cfg.phases.some(phase =>
+    phase.loop?.gates?.some(gate => gate.type === 'standards')
+  );
   const phases = cfg.phases.map((phase, index) => {
     const source = phase.spec ?? SPECS[phase.base ?? phase.id];
     if (source === undefined)
       throw new Error(`${cfg.flow}: no spec for ${phase.id}`);
     const adapted = phase.spec ? source : adapt(source, replacements);
-    const spec = {...adapted.spec, ...adapt(phase.over ?? {}, [['{F}', F]])};
+    const spec = {
+      ...(held ? adapted.spec : withoutObligations(adapted.spec)),
+      ...adapt(phase.over ?? {}, [['{F}', F]]),
+    };
     const first = returnStep(route, index, phase, F, cfg.phases);
     if (first !== null) {
       spec.steps = [first, ...spec.steps];
@@ -1357,7 +1363,7 @@ Rules:
             ),
             g.clarified(CLARIFY_CATEGORIES),
             g.criteria(),
-            standardsGate('resolve'),
+            standardsGate('features', 'resolve'),
           ],
         },
       },
@@ -1416,6 +1422,7 @@ Rules:
               ...g.doc('design', DESIGN_SECTIONS, {diagrams: 1}),
               id: 'design-drawn',
             },
+            standardsGate('features', 'resolve', {id: 'standards-patterns'}),
           ],
         },
       },
@@ -1479,7 +1486,7 @@ Rules:
           'implement',
           {from: 'spec', ids: 'AC', answer: P.RESULT_ANSWER},
           ['Functional checks', 'Visual checks', 'Integration tests'],
-          [standardsGate('enforce')]
+          [standardsGate('features', 'enforce')]
         ),
       },
       {
@@ -1589,18 +1596,39 @@ function reviewLoop(g, back, source) {
   };
 }
 /**
- * The rule packs' gate in the feature flow. At the end of the specification it fixes what the feature owes to the
- * published standards its Capabilities section pulls in; at verification it runs their checks. A project that has not
- * taken rule packs up (no .lilcaddie/standards/profile.json) passes both, and is told so.
+ * The rule packs' gate in the flows that build from a specification. At the end of the specification it fixes what the
+ * work owes to the published standards its Capabilities section pulls in; the feature flow fixes it again once the
+ * architecture has tagged the patterns it chose; before the work can ship it runs their checks. A project that has not
+ * taken rule packs up (no .lilcaddie/standards/profile.json) passes them all, and is told so.
  */
-function standardsGate(stage) {
+function standardsGate(
+  area,
+  stage,
+  {doc = 'spec', id = `standards-${stage}`} = {}
+) {
   return {
-    id: `standards-${stage}`,
+    id,
     type: 'standards',
     stage,
-    spec: 'docs/features/{{outputs.slug}}/spec.md',
+    spec: `docs/${area}/{{outputs.slug}}/${doc}.md`,
     requireSetup: false,
   };
+}
+
+/** What only a flow with a standards gate may say: an obligation is resolved from a specification that tags it. */
+const ABOUT_OBLIGATIONS =
+  /§standards_obligations§|§lilcaddie standards |obligation/i;
+
+/** A skill borrowed from a flow with a standards gate, without its lines about obligations. */
+function withoutObligations(spec) {
+  return Object.fromEntries(
+    Object.entries(spec).map(([key, value]) => [
+      key,
+      Array.isArray(value)
+        ? value.filter(line => !ABOUT_OBLIGATIONS.test(line))
+        : value,
+    ])
+  );
 }
 
 function verifyLoop(g, back, criteria, sections, extraGates = []) {
@@ -1719,6 +1747,7 @@ module.exports = {
   reviewLoop,
   verifyLoop,
   auditLoop,
+  standardsGate,
   VARIABLES,
   MUTATION_VARIABLE,
   REPORT_TAIL,

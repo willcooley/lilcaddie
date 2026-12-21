@@ -45,10 +45,11 @@ The integration tests, with the command and the result. Each case in "Works and 
 1. For each `AC-` id in `incident.md`, do what the affected people did, in a local run or the nearest thing to one, and write what you saw under "Symptom rechecked". Use the failing case from "Works and fails".
 2. Check the cases that worked before the incident still work. Write them under "Regression checks".
 3. Run the integration test command and write its result.
-4. If there was a containment made in this repository (a revert, a switch turned off) and the fix replaces it, undo it as "To undo" says, and run the tests again. If it is outside this repository, write the exact step for the person under "Containment".
-5. Write plainly what you could not check: production itself is the person’s to look at, after they deploy.
-6. Call `evidence_add` with kind `verification`, a one-line summary, and in `data` what you did and saw.
-7. Call `loop_advance`.
+4. Where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check` and read each line. The gate runs the same checks. One that needs the running service needs it running now. Treat a rule that fails as you treat a criterion that fails.
+5. If there was a containment made in this repository (a revert, a switch turned off) and the fix replaces it, undo it as "To undo" says, and run the tests again. If it is outside this repository, write the exact step for the person under "Containment".
+6. Write plainly what you could not check: production itself is the person’s to look at, after they deploy.
+7. Call `evidence_add` with kind `verification`, a one-line summary, and in `data` what you did and saw.
+8. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -82,6 +83,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - `docs/incidents/<slug>/verification.md` exists with the sections "Symptom rechecked", "Containment", "Regression checks", none of them empty.
 - `verification.md` names every `AC-` id in `incident.md`.
 - lilcaddie ran the integration test command and it passed.
+- Where the project uses rule packs: every rule the work owes passes its check, run by lilcaddie, or a person set it aside.
 - At least one evidence record of kind `verification` was added in this phase.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

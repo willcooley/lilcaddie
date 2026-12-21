@@ -1,9 +1,10 @@
 {
   "name": "lilcaddie",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Control plane for AI coding agents. The lilcaddie command line starts and inspects agent loops, and holds the human-only commands that approve, reject and abort them.",
   "type": "module",
   "license": "MIT",
+  "author": "Chris Cooley",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/willcooley/lilcaddie.git",
@@ -31,6 +32,7 @@
   "files": [
     "dist/lilcaddie.js",
     "dist/lilcaddie-mcp.js",
+    "dist/lilcaddie-plugin.js",
     "dist/LICENSE",
     "dist/THIRD_PARTY_LICENSES.txt",
     "dist/guide.md",
@@ -39,6 +41,9 @@
     "dist/grammars",
     "dist/viewer"
   ],
+  "publishConfig": {
+    "directory": "npm"
+  },
   "engines": {
     "node": ">=22.18"
   },
@@ -47,6 +52,8 @@
     "dev": "tsc -p tsconfig.build.json && node scripts/bundle.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint src && lilcaddie-no-inline-config src",
+    "stage": "node scripts/stage.mjs",
+    "prepack": "node scripts/stage.mjs",
     "test": "vitest run"
   },
   "dependencies": {

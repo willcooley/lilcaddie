@@ -340,6 +340,13 @@
             "diagrams": 1
           },
           "id": "design-drawn"
+        },
+        {
+          "id": "standards-patterns",
+          "type": "standards",
+          "stage": "resolve",
+          "spec": "docs/features/{{outputs.slug}}/spec.md",
+          "requireSetup": false
         }
       ]
     },

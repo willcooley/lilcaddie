@@ -16,6 +16,7 @@ so; do not work around it.
 
 1. Call `loop_status`. Confirm the phase is `plan`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/bugs/<slug>/bug.md` (what is wrong), `docs/bugs/<slug>/tests.md` (the failing tests) and `docs/bugs/<slug>/root-cause.md` (why), in full.
+3. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
 
 ## 2. Write
 
@@ -58,14 +59,15 @@ Depends on: U-1
 1. RETURN VISIT. If the `review_verdict` output is already set, the code review sent the work back, and the run is on its way forward again from the phase where tests are written. Do ONLY this step and skip the rest. Read the rows under "Findings" in `docs/bugs/<slug>/review.md`. Answer EVERY `R-` id in `docs/bugs/<slug>/plan.md`: for each Critical or Important finding that needs a change to the code, add one unticked task line in the unit that owns the file, written `- [ ] T-<n> [R-<n>] <what to do> (<files>)`; for any other finding, add one line under "Review of inputs" naming its id and saying how it is dealt with, or why it is left. Change nothing else in the plan. Then call `loop_advance`.
 2. REVIEW. Compare the three documents with each other. Check: (a) the cause in `root-cause.md` explains every symptom in the report; (b) every `AC-` id has a failing test in `tests.md`; (c) every place listed under "Where else" is real.
 3. Write what the review found under "Review of inputs", one line per check. Write "No conflicts" where there are none. If a check fails, STOP and tell the user which check failed and why.
-4. Write the tasks that fix the CAUSE, not the symptom. Add a task for each place listed under "Where else".
-5. List every file any task touches.
-6. ISOLATE. Group the tasks into work units so that every file belongs to EXACTLY ONE unit. Two tasks that touch the same file MUST be in the same unit.
-7. Give each unit a heading `### U-<n> <name>`, then a line `Files:` listing every file it owns in backticks, then a line `Depends on:` naming the units it needs finished first, or `none`.
-8. Number the tasks `T-1`, `T-2`, … from top to bottom. Name the `AC-` ids each serves.
-9. Check: no file appears in two `Files:` lines. Check: every `AC-` id appears in at least one task.
-10. Write the Approach paragraph: the smallest change that removes the cause.
-11. Call `loop_advance`.
+4. On your first visit to this phase, where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check` now, before any code is changed, and read each rule that does not pass. If its line says it only needs the service running, start the service and run the check again. If this work is meant to make it pass, go on. Any other was failing before this run began, and the gate at the end will not pass while it does: STOP, and list those rules for the person with what each one says. They choose, for each: put it right first, in a run of its own, or set it aside for this run with `lilcaddie standards not-applicable <rule> --run <run id> --reason "<why>"` in their own terminal. You MUST NOT widen this work to fix it.
+5. Write the tasks that fix the CAUSE, not the symptom. Add a task for each place listed under "Where else".
+6. List every file any task touches.
+7. ISOLATE. Group the tasks into work units so that every file belongs to EXACTLY ONE unit. Two tasks that touch the same file MUST be in the same unit.
+8. Give each unit a heading `### U-<n> <name>`, then a line `Files:` listing every file it owns in backticks, then a line `Depends on:` naming the units it needs finished first, or `none`.
+9. Number the tasks `T-1`, `T-2`, … from top to bottom. Name the `AC-` ids each serves.
+10. Check: no file appears in two `Files:` lines. Check: every `AC-` id appears in at least one task.
+11. Write the Approach paragraph: the smallest change that removes the cause.
+12. Call `loop_advance`.
 
 ## 4. You MUST
 

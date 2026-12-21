@@ -50,10 +50,11 @@ describe('marked text', () => {
 });
 
 describe('the guide', () => {
-  it('has its eight sections, each with a lead and topics', () => {
+  it('has its nine sections, each with a lead and topics', () => {
     expect(DOCS.map(section => section.id)).toEqual([
       'setup',
       'use',
+      'standards',
       'terms',
       'commands',
       'howto',

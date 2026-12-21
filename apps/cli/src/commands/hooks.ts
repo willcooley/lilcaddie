@@ -1,6 +1,7 @@
 import {findProjectRoot, limitsLine, recordLimits} from '@lilcaddie/core';
 import {
   handleHook,
+  hasLilCaddieHooks,
   hookConfig,
   opencodePlugin,
   installHooks,
@@ -37,6 +38,45 @@ const SESSION_ROOT_VARIABLES: readonly string[] = [
   'CLAUDE_PROJECT_DIR',
   'GEMINI_PROJECT_DIR',
 ];
+
+function sessionRoot(): string | undefined {
+  return SESSION_ROOT_VARIABLES.map(readEnv).find(value => value !== undefined);
+}
+
+function holdsHooks(base: string): boolean {
+  try {
+    return hasLilCaddieHooks(base, 'claude');
+  } catch {
+    // Settings lilcaddie cannot read are none Claude Code runs a hook from.
+    return false;
+  }
+}
+
+/**
+ * Whether a hook of the plugin's leaves the event to lilcaddie's hooks in
+ * the person's or the repository's own settings. Claude Code runs both, and
+ * a stop judged twice uses two of a phase's attempts. It is said once, as
+ * the session starts, where there is a project to say it about.
+ */
+export function pluginHookStandsAside(io: CliIo, args: Parsed): boolean {
+  if (io.fromPlugin !== true) return false;
+  const root = sessionRoot() ?? io.cwd;
+  if (!holdsHooks(userHome()) && !holdsHooks(root)) return false;
+  if (args.positionals[1] === 'session-start') {
+    try {
+      findProjectRoot(root);
+    } catch {
+      return true;
+    }
+    io.out(
+      JSON.stringify({
+        systemMessage:
+          'lilcaddie is connected twice: by its plugin, and by hooks in your settings or this repository’s. The plugin’s hooks stand aside, so nothing is judged twice. To keep only the plugin, run `lilcaddie uninstall --harness claude` (your settings) or `lilcaddie hooks uninstall claude --project` (this repository’s) in a terminal.',
+      })
+    );
+  }
+  return true;
+}
 
 export function harnessArgument(args: Parsed): HarnessId {
   const harness = required(args, 0, 'the harness');
@@ -91,9 +131,7 @@ export const HOOK_COMMANDS: Readonly<Record<string, Command>> = {
         {
           cwd: io.cwd,
           requireTrust: requiresTrust(io),
-          sessionRoot: SESSION_ROOT_VARIABLES.map(readEnv).find(
-            value => value !== undefined
-          ),
+          sessionRoot: sessionRoot(),
         }
       );
       if (reply.note !== undefined) io.err(reply.note);
