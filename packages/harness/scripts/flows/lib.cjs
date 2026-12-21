@@ -1346,6 +1346,7 @@ Rules:
             ),
             g.clarified(CLARIFY_CATEGORIES),
             g.criteria(),
+            standardsGate('resolve'),
           ],
         },
       },
@@ -1462,11 +1463,12 @@ Rules:
       {id: 'accessibility', loop: accessibilityLoop(g, 'implement')},
       {
         id: 'verify',
-        loop: verifyLoop(g, 'implement', [
-          'Functional checks',
-          'Visual checks',
-          'Integration tests',
-        ]),
+        loop: verifyLoop(
+          g,
+          'implement',
+          ['Functional checks', 'Visual checks', 'Integration tests'],
+          [standardsGate('enforce')]
+        ),
       },
       {
         id: 'audit',
@@ -1574,6 +1576,21 @@ function reviewLoop(g, back, source) {
     onFail: {retry: 1, then: {goto: back}},
   };
 }
+/**
+ * The rule packs' gate in the feature flow. At the end of the specification it fixes what the feature owes to the
+ * published standards its Capabilities section pulls in; at verification it runs their checks. A project that has not
+ * taken rule packs up (no .lilcaddie/standards/profile.json) passes both, and is told so.
+ */
+function standardsGate(stage) {
+  return {
+    id: `standards-${stage}`,
+    type: 'standards',
+    stage,
+    spec: 'docs/features/{{outputs.slug}}/spec.md',
+    requireSetup: false,
+  };
+}
+
 function verifyLoop(g, back, sections, extraGates = []) {
   return {
     instructions:

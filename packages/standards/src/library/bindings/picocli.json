@@ -1,0 +1,278 @@
+{
+  "framework": "picocli",
+  "language": "java",
+  "detect": {
+    "file": "{pom.xml,build.gradle,build.gradle.kts}",
+    "pattern": "info\\.picocli"
+  },
+  "concepts": {
+    "cli-arg-parser": {
+      "means": "main runs an @Command class through new CommandLine(...), whose @Option and @Parameters fields hold the arguments.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "\\bnew\\s+CommandLine\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/Copier.java",
+            "content": "package com.example.copier;\n\nimport java.util.concurrent.Callable;\nimport picocli.CommandLine;\nimport picocli.CommandLine.Command;\nimport picocli.CommandLine.Parameters;\n\n@Command(name = \"copier\", mixinStandardHelpOptions = true, version = \"copier 1.4.0\")\npublic class Copier implements Callable<Integer> {\n  @Parameters(index = \"0\", description = \"Store to read from\")\n  String source;\n\n  @Override\n  public Integer call() {\n    return 0;\n  }\n\n  public static void main(String[] args) {\n    System.exit(new CommandLine(new Copier()).execute(args));\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/Copier.java",
+            "content": "package com.example.copier;\n\npublic class Copier {\n  public static void main(String[] args) {\n    String source = args[0];\n    System.out.println(\"copying from \" + source);\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-help-version": {
+      "means": "@Command(mixinStandardHelpOptions = true, version = ...) adds --help and --version.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "mixinStandardHelpOptions\\s*=\\s*true"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/Copier.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\n\n@Command(\n    name = \"copier\",\n    mixinStandardHelpOptions = true,\n    version = \"copier 1.4.0\",\n    description = \"Copy records between stores\")\npublic class Copier implements Runnable {\n  @Override\n  public void run() {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/Copier.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\n\n@Command(name = \"copier\", description = \"Copy records between stores\")\npublic class Copier implements Runnable {\n  @Override\n  public void run() {}\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-exit-status": {
+      "means": "main passes the code execute() returns to System.exit (0 success, 1 for an exception, 2 for a usage error by default).",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "System\\.exit\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/Main.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine;\n\npublic final class Main {\n  public static void main(String[] args) {\n    int exitCode = new CommandLine(new Copier()).execute(args);\n    System.exit(exitCode);\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/Main.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine;\n\npublic final class Main {\n  public static void main(String[] args) {\n    new CommandLine(new Copier()).execute(args);\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-diagnostics-to-stderr": {
+      "means": "Errors and warnings go to spec.commandLine().getErr() or System.err, never System.out.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "System\\.out\\.print(ln|f)?\\s*\\(\\s*\"\\s*(error|warning|warn|fatal|failed)\\b",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/Report.java",
+            "content": "package com.example.copier;\n\nfinal class Report {\n  static void skipped(String name) {\n    System.err.println(\"warning: skipped \" + name);\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/Report.java",
+            "content": "package com.example.copier;\n\nfinal class Report {\n  static void skipped(String name) {\n    System.out.println(\"Warning: skipped \" + name);\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-secret-not-in-flag": {
+      "means": "An option named --password, --token, --secret or --api-key is declared interactive = true, so picocli prompts for it without echo instead of taking it from the command line.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "@Option\\s*\\((?!.*\\binteractive\\s*=\\s*true).*\"--(password|passwd|token|secret|api-key|apikey)\"",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/Login.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\nimport picocli.CommandLine.Option;\n\n@Command(name = \"login\")\npublic class Login implements Runnable {\n  @Option(names = {\"-p\", \"--password\"}, interactive = true, description = \"Asked for at the prompt\")\n  char[] password;\n\n  @Override\n  public void run() {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/Login.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\nimport picocli.CommandLine.Option;\n\n@Command(name = \"login\")\npublic class Login implements Runnable {\n  @Option(names = {\"-p\", \"--password\"}, description = \"Account password\")\n  String password;\n\n  @Override\n  public void run() {}\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-json-output": {
+      "means": "A command declares an @Option named --json or --format for structured output.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "@Option\\s*\\(.*\"--(json|format)\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/ListCommand.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\nimport picocli.CommandLine.Option;\n\n@Command(name = \"list\")\npublic class ListCommand implements Runnable {\n  @Option(names = \"--json\", description = \"Print the result as JSON\")\n  boolean json;\n\n  @Override\n  public void run() {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/ListCommand.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\nimport picocli.CommandLine.Option;\n\n@Command(name = \"list\")\npublic class ListCommand implements Runnable {\n  @Option(names = {\"-a\", \"--all\"}, description = \"Show hidden records\")\n  boolean all;\n\n  @Override\n  public void run() {}\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-no-color": {
+      "means": "Coloured text is printed through Help.Ansi.AUTO (picocli turns it off when NO_COLOR is set), or the code reads NO_COLOR itself.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "NO_COLOR|\\bAnsi\\.AUTO\\.(string|text)\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/Style.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Help.Ansi;\n\nfinal class Style {\n  static String ok(String text) {\n    return Ansi.AUTO.string(\"@|green \" + text + \"|@\");\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/Style.java",
+            "content": "package com.example.copier;\n\nfinal class Style {\n  static String ok(String text) {\n    return \"\\u001B[32m\" + text + \"\\u001B[0m\";\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-terminal-check": {
+      "means": "Before prompting, the code checks Console.isTerminal() (Java 22 and later) or, on older Java, that System.console() is null.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "\\.isTerminal\\s*\\(\\s*\\)|System\\.console\\(\\)\\s*==\\s*null"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/Prompt.java",
+            "content": "package com.example.copier;\n\nimport java.io.Console;\n\nfinal class Prompt {\n  static boolean canPrompt() {\n    Console console = System.console();\n    return console != null && console.isTerminal();\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/Prompt.java",
+            "content": "package com.example.copier;\n\nimport java.util.Scanner;\n\nfinal class Prompt {\n  static boolean confirm() {\n    return new Scanner(System.in).nextLine().equals(\"y\");\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-non-interactive-flag": {
+      "means": "An @Option named --yes, --no-input or --force lets a script skip every prompt.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "@Option\\s*\\(.*\"--(yes|no-input|assume-yes|non-interactive|force)\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/DeleteCommand.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\nimport picocli.CommandLine.Option;\n\n@Command(name = \"delete\")\npublic class DeleteCommand implements Runnable {\n  @Option(names = {\"-y\", \"--yes\"}, description = \"Do not ask for confirmation\")\n  boolean yes;\n\n  @Override\n  public void run() {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/DeleteCommand.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\n\n@Command(name = \"delete\")\npublic class DeleteCommand implements Runnable {\n  @Override\n  public void run() {}\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-env-binding": {
+      "means": "Options take their default from the environment with defaultValue = \"${env:APP_X}\", so a value on the command line wins.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "defaultValue\\s*=\\s*\"\\$\\{env:"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/Copier.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\nimport picocli.CommandLine.Option;\n\n@Command(name = \"copier\")\npublic class Copier implements Runnable {\n  @Option(names = \"--store\", defaultValue = \"${env:COPIER_STORE}\", description = \"Store to connect to\")\n  String store;\n\n  @Override\n  public void run() {}\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/Copier.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine.Command;\n\n@Command(name = \"copier\")\npublic class Copier implements Runnable {\n  String store = System.getenv(\"COPIER_STORE\");\n\n  @Override\n  public void run() {}\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-xdg-config": {
+      "means": "The config file path is built from XDG_CONFIG_HOME (falling back to ~/.config) or from dev.dirs ProjectDirectories.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "XDG_CONFIG_HOME|ProjectDirectories\\.from\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/ConfigPath.java",
+            "content": "package com.example.copier;\n\nimport java.nio.file.Path;\n\nfinal class ConfigPath {\n  static Path get() {\n    String xdg = System.getenv(\"XDG_CONFIG_HOME\");\n    Path base = (xdg == null || xdg.isEmpty())\n        ? Path.of(System.getProperty(\"user.home\"), \".config\")\n        : Path.of(xdg);\n    return base.resolve(\"copier\").resolve(\"config.properties\");\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/ConfigPath.java",
+            "content": "package com.example.copier;\n\nimport java.nio.file.Path;\n\nfinal class ConfigPath {\n  static Path get() {\n    return Path.of(System.getProperty(\"user.home\"), \".copierrc\");\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-interrupt-handler": {
+      "means": "A shutdown hook (Runtime.getRuntime().addShutdownHook) stops the work and cleans up when Ctrl-C ends the JVM.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/main/java/**/*.java"],
+        "pattern": "\\baddShutdownHook\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main/java/com/example/copier/Main.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine;\n\npublic final class Main {\n  public static void main(String[] args) {\n    Copier copier = new Copier();\n    Runtime.getRuntime().addShutdownHook(new Thread(copier::cleanUp));\n    System.exit(new CommandLine(copier).execute(args));\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main/java/com/example/copier/Main.java",
+            "content": "package com.example.copier;\n\nimport picocli.CommandLine;\n\npublic final class Main {\n  public static void main(String[] args) {\n    System.exit(new CommandLine(new Copier()).execute(args));\n  }\n}\n"
+          }
+        ]
+      }
+    }
+  }
+}

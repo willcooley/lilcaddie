@@ -1,0 +1,232 @@
+{
+  "framework": "vue",
+  "language": "typescript",
+  "detect": {
+    "file": "package.json",
+    "pattern": "\"vue\"\\s*:"
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "Settings that differ between deployments are read from import.meta.env.VITE_* (Vite's .env files) in one module, src/config.ts, and imported from there.",
+      "scaffold": "Create src/config.ts exporting the settings read from import.meta.env.VITE_*, declare them in src/env.d.ts (ImportMetaEnv), and import them from there",
+      "check": {
+        "type": "grep",
+        "paths": ["src/config.ts"],
+        "pattern": "import\\.meta\\.env\\.VITE_"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/config.ts",
+            "content": "export const config = {\n  apiUrl: import.meta.env.VITE_API_URL,\n} as const;\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/config.ts",
+            "content": "export const config = {\n  apiUrl: 'https://api.example.com',\n} as const;\n"
+          }
+        ]
+      }
+    },
+    "state-store": {
+      "means": "Shared state is a Pinia store: every module under src/stores/ defines one with defineStore and changes it only through its actions.",
+      "scaffold": "npm install pinia, app.use(createPinia()) in main.ts, then src/stores/<feature>.ts exporting use<Feature>Store = defineStore('<feature>', ...)",
+      "check": {
+        "type": "grep",
+        "paths": ["src/stores/**/*.ts"],
+        "pattern": "\\bdefineStore\\(",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/stores/cart.ts",
+            "content": "import {defineStore} from 'pinia';\nimport {ref} from 'vue';\n\nexport const useCartStore = defineStore('cart', () => {\n  const items = ref<string[]>([]);\n  function add(item: string): void {\n    items.value.push(item);\n  }\n  return {items, add};\n});\n"
+          },
+          {
+            "path": "src/stores/session.ts",
+            "content": "import {defineStore} from 'pinia';\n\nexport const useSessionStore = defineStore('session', {\n  state: () => ({userName: ''}),\n  actions: {\n    signedIn(name: string) {\n      this.userName = name;\n    },\n  },\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/stores/cart.ts",
+            "content": "import {reactive} from 'vue';\n\nexport const cart = reactive({items: [] as string[]});\n"
+          }
+        ]
+      }
+    },
+    "ui-component": {
+      "means": "Every single-file component under src/components/ takes its data as props, declared with defineProps (or defineModel) in <script setup>, or a props option.",
+      "scaffold": "src/components/<Name>.vue with <script setup lang=\"ts\"> const {name} = defineProps<{name: string}>()",
+      "check": {
+        "type": "grep",
+        "paths": ["src/components/**/*.vue"],
+        "pattern": "\\bdefine(Props|Model)\\s*(<.*>)?\\(|^\\s*props\\s*:",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/components/UserCard.vue",
+            "content": "<script setup lang=\"ts\">\nconst {name} = defineProps<{name: string}>();\n</script>\n\n<template>\n  <p>{{ name }}</p>\n</template>\n"
+          },
+          {
+            "path": "src/components/SearchBox.vue",
+            "content": "<script setup lang=\"ts\">\nconst query = defineModel<string>({required: true});\n</script>\n\n<template>\n  <input v-model=\"query\" type=\"search\" />\n</template>\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/components/UserCard.vue",
+            "content": "<script setup lang=\"ts\">\nimport {useSessionStore} from '../stores/session';\n\nconst session = useSessionStore();\n</script>\n\n<template>\n  <p>{{ session.userName }}</p>\n</template>\n"
+          }
+        ]
+      }
+    },
+    "layering": {
+      "means": "Components never call fetch or axios; requests live in modules under src/api/ (or in stores), and components use those.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/components/**/*.vue", "src/views/**/*.vue"],
+        "pattern": "\\bfetch\\(|from ['\"]axios['\"]",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/views/OrdersView.vue",
+            "content": "<script setup lang=\"ts\">\nimport {onMounted, ref} from 'vue';\nimport {listOrders} from '../api/orders';\n\nconst orders = ref<string[]>([]);\nonMounted(async () => {\n  orders.value = await listOrders();\n});\n</script>\n\n<template>\n  <p v-for=\"order in orders\" :key=\"order\">{{ order }}</p>\n</template>\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/views/OrdersView.vue",
+            "content": "<script setup lang=\"ts\">\nimport {onMounted, ref} from 'vue';\n\nconst orders = ref<string[]>([]);\nonMounted(async () => {\n  const response = await fetch('/api/orders');\n  orders.value = await response.json();\n});\n</script>\n\n<template>\n  <p v-for=\"order in orders\" :key=\"order\">{{ order }}</p>\n</template>\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "Every module under src/api/ gives its requests a time limit: fetch with AbortSignal.timeout, or a timeout option on the HTTP client (axios, ofetch).",
+      "check": {
+        "type": "grep",
+        "paths": ["src/api/**/*.ts"],
+        "pattern": "AbortSignal\\.timeout\\(|\\btimeout\\s*:\\s*[\\w.]+",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/api/orders.ts",
+            "content": "import {config} from '../config';\n\nexport async function listOrders(): Promise<string[]> {\n  const response = await fetch(`${config.apiUrl}/orders`, {signal: AbortSignal.timeout(5000)});\n  return response.json();\n}\n"
+          },
+          {
+            "path": "src/api/client.ts",
+            "content": "import axios from 'axios';\nimport {config} from '../config';\n\nexport const client = axios.create({baseURL: config.apiUrl, timeout: 5000});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/api/orders.ts",
+            "content": "import {config} from '../config';\n\nexport async function listOrders(): Promise<string[]> {\n  const response = await fetch(`${config.apiUrl}/orders`);\n  return response.json();\n}\n"
+          }
+        ]
+      }
+    },
+    "retry-backoff": {
+      "means": "Queries keep TanStack Vue Query's default retry, whose delay doubles, or set a bounded retry with a growing retryDelay function; no fixed delay and no endless retry.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,vue}"],
+        "pattern": "retryDelay\\s*:\\s*\\d+\\s*[,}]|\\bretry\\s*:\\s*(true|Infinity)\\b",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/queryClient.ts",
+            "content": "import {QueryClient} from '@tanstack/vue-query';\n\nexport const queryClient = new QueryClient({\n  defaultOptions: {queries: {retry: 3, retryDelay: attempt => Math.min(1000 * 2 ** attempt, 30_000)}},\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/queryClient.ts",
+            "content": "import {QueryClient} from '@tanstack/vue-query';\n\nexport const queryClient = new QueryClient({\n  defaultOptions: {queries: {retry: true, retryDelay: 1000}},\n});\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A module under src/api/ sends an Idempotency-Key header with its unsafe requests.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/api/**/*.ts"],
+        "pattern": "['\"]Idempotency-Key['\"]\\s*:"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/api/payments.ts",
+            "content": "export async function pay(body: unknown): Promise<Response> {\n  return fetch('/api/payments', {\n    method: 'POST',\n    headers: {'Idempotency-Key': crypto.randomUUID()},\n    body: JSON.stringify(body),\n    signal: AbortSignal.timeout(5000),\n  });\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/api/payments.ts",
+            "content": "export async function pay(body: unknown): Promise<Response> {\n  return fetch('/api/payments', {method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(5000)});\n}\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "Application code reports through one logging module (src/**/logger.ts), never by calling console directly.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,vue}"],
+        "exclude": ["src/**/*.{spec,test}.ts", "src/**/logger.ts"],
+        "pattern": "\\bconsole\\.(log|debug|info|warn|error|trace)\\(",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/stores/cart.ts",
+            "content": "import {defineStore} from 'pinia';\nimport {ref} from 'vue';\nimport {logger} from '../logger';\n\nexport const useCartStore = defineStore('cart', () => {\n  const items = ref<string[]>([]);\n  function add(item: string): void {\n    items.value.push(item);\n    logger.info('item added', {item});\n  }\n  return {items, add};\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/components/CartButton.vue",
+            "content": "<script setup lang=\"ts\">\nconst {item} = defineProps<{item: string}>();\nfunction add(): void {\n  console.log('adding', item);\n}\n</script>\n\n<template>\n  <button @click=\"add\">Add</button>\n</template>\n"
+          }
+        ]
+      }
+    },
+    "frontend-calls-own-backend": {
+      "means": "No source file calls fetch or axios with an absolute http or https URL; requests go to the front end's own origin.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,js,vue}"],
+        "pattern": "\\b(fetch|axios(\\.(get|post|put|patch|delete|request))?)\\(\\s*['\"`]https?://",
+        "exclude": ["**/*.test.*", "**/*.spec.*"],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/api/orders.ts",
+            "content": "export function listOrders(): Promise<Response> {\n  return fetch('/api/orders');\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/api/orders.ts",
+            "content": "import axios from 'axios';\nexport function listOrders() {\n  return axios.get('https://orders.internal.example.com/v1/orders');\n}\n"
+          }
+        ]
+      }
+    }
+  }
+}

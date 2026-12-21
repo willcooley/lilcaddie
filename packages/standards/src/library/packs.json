@@ -1,0 +1,94 @@
+[
+  {
+    "id": "auth-passwords",
+    "title": "Password handling",
+    "kind": "security",
+    "description": "ASVS chapter V6.2 and NIST SP 800-63B §3.1.1.2: how long a password may and must be, what is refused, how it is changed and stored.",
+    "when": {"all": ["handles-passwords"]},
+    "controls": [
+      "auth.password.min-length",
+      "auth.password.single-factor-length",
+      "auth.password.long-allowed",
+      "auth.password.no-composition-rules",
+      "auth.password.common-refused",
+      "auth.password.breached-refused",
+      "auth.password.change-needs-current",
+      "auth.password.no-forced-rotation",
+      "auth.password.paste-allowed",
+      "auth.password.hashed-with-kdf",
+      "auth.brute-force-limited"
+    ]
+  },
+  {
+    "id": "sessions",
+    "title": "Session management",
+    "kind": "security",
+    "description": "ASVS chapters V7 and V3.3: where session tokens come from, when they end, and the cookie that carries them.",
+    "when": {"all": ["has-sessions"]},
+    "controls": [
+      "session.token-unpredictable",
+      "session.renewed-on-login",
+      "session.ended-on-logout",
+      "session.ended-on-account-disabled",
+      "session.timeouts",
+      "session.cookie-secure",
+      "session.cookie-samesite",
+      "session.cookie-host-prefix",
+      "session.cookie-httponly"
+    ]
+  },
+  {
+    "id": "web-frontend",
+    "title": "Web front end",
+    "kind": "security",
+    "description": "ASVS chapters V3.4 and V3.5, with 13.4.1 and 16.5.1: the headers a browser is given, forged requests, and what an error shows.",
+    "when": {"all": ["serves-http"]},
+    "controls": [
+      "web.hsts",
+      "web.csp",
+      "web.nosniff",
+      "web.referrer-policy",
+      "web.frame-ancestors",
+      "web.csrf-refused",
+      "web.state-change-not-get",
+      "web.generic-errors",
+      "web.source-control-hidden"
+    ]
+  },
+  {
+    "id": "uploads",
+    "title": "File uploads",
+    "kind": "security",
+    "description": "ASVS chapter V5: how large an upload may be, what it may contain, and where it may land.",
+    "when": {"all": ["accepts-uploads"]},
+    "controls": [
+      "files.size-limited",
+      "files.type-checked",
+      "files.name-cannot-escape"
+    ]
+  },
+  {
+    "id": "input-validation",
+    "title": "Input validation",
+    "kind": "security",
+    "description": "ASVS chapter V2: input is checked against what is expected, on the server, and automation is limited.",
+    "when": {"all": ["parses-user-input"]},
+    "controls": ["input.validated-server-side", "input.anti-automation"]
+  },
+  {
+    "id": "security-logging",
+    "title": "Security logging",
+    "kind": "security",
+    "description": "ASVS chapter V16: what is logged about authentication, and what never is.",
+    "when": {"any": ["handles-passwords", "has-sessions"]},
+    "controls": ["auth.events-logged", "log.no-credentials"]
+  },
+  {
+    "id": "secrets",
+    "title": "Secrets",
+    "kind": "security",
+    "description": "ASVS 13.3.1: no credential in the source. It applies to every project.",
+    "when": {},
+    "controls": ["secrets.not-in-source"]
+  }
+]

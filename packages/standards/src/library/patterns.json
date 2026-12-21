@@ -1,0 +1,868 @@
+[
+  {
+    "id": "config-from-environment",
+    "name": "Configuration from the environment",
+    "reference": {
+      "standard": "twelve-factor",
+      "ref": "III",
+      "url": "https://12factor.net/config"
+    },
+    "problem": "Settings that differ between deployments (addresses, credentials, switches) end up written into the code.",
+    "context": "Any service that is deployed to more than one place.",
+    "forces": [
+      "The same build should run in every environment.",
+      "A credential in the code is a credential in every copy of the repository."
+    ],
+    "solution": "Read each such setting from the environment at start-up, in one place, and fail at start-up when one is missing.",
+    "requires": ["arch.config-from-environment"],
+    "leadsTo": ["layered-boundaries"],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": true
+  },
+  {
+    "id": "layered-boundaries",
+    "name": "Layered boundaries",
+    "problem": "Request handlers that talk to the database directly mix transport, rules and storage, so none can change alone.",
+    "context": "A service with request handlers and a store.",
+    "forces": [
+      "Handlers are easiest to write by reaching for the database.",
+      "Rules buried in handlers cannot be tested without the transport."
+    ],
+    "solution": "Handlers call services; only a data-access layer touches the store.",
+    "requires": ["arch.layered-boundaries"],
+    "leadsTo": ["reusable-injectable-unit"],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": true
+  },
+  {
+    "id": "reusable-injectable-unit",
+    "name": "Reusable injectable unit",
+    "problem": "Logic used in more than one place is copied, or reached through globals.",
+    "context": "A framework with dependency injection: Nest, Spring, Angular, ASP.NET.",
+    "forces": [
+      "A copy is quick and drifts.",
+      "A global is quick and cannot be replaced in a test."
+    ],
+    "solution": "Put the logic in a unit the framework creates and injects: a provider in Nest, a @Component or @Service in Spring.",
+    "requires": ["arch.injectable-unit"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": true
+  },
+  {
+    "id": "feature-state-store",
+    "name": "Feature-level state store",
+    "problem": "State several components share is passed down through each of them, or kept in two places that disagree.",
+    "context": "A front end with features of more than a page or two.",
+    "forces": [
+      "A small screen does not need a store.",
+      "A large one without a store has no single place where its state changes."
+    ],
+    "solution": "Keep a feature's shared state in a store (NgRx or a signal store in Angular, Redux or Zustand in React) and change it only through its actions.",
+    "requires": ["arch.feature-state-store"],
+    "leadsTo": ["reusable-ui-component"],
+    "appliesWhen": {
+      "frontend": true,
+      "scale": ["medium", "large"]
+    },
+    "auto": true
+  },
+  {
+    "id": "reusable-ui-component",
+    "name": "Reusable interface component",
+    "problem": "The same piece of interface is written again on each screen.",
+    "context": "A front end.",
+    "forces": ["Each copy is changed on its own, and they drift."],
+    "solution": "Make the repeated part a component that takes its data as inputs.",
+    "requires": ["arch.reusable-ui-component"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "frontend": true
+    },
+    "auto": true
+  },
+  {
+    "id": "health-check-api",
+    "name": "Health check API",
+    "reference": {
+      "standard": "microservices.io",
+      "ref": "Health Check API"
+    },
+    "problem": "A service that is running but cannot work goes on receiving requests.",
+    "context": "More than one service, behind something that routes to them.",
+    "forces": [
+      "A process that is up is not the same as a service that can answer."
+    ],
+    "solution": "Each service answers a health endpoint that checks what it depends on.",
+    "requires": ["arch.health-endpoint"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": true
+  },
+  {
+    "id": "api-gateway",
+    "name": "API gateway",
+    "reference": {
+      "standard": "microservices.io",
+      "ref": "API Gateway"
+    },
+    "problem": "Clients call many services directly, and each service authenticates and limits on its own.",
+    "context": "Several services that clients outside reach.",
+    "forces": [
+      "One more hop costs latency and is one more thing to run.",
+      "Without it, every service repeats authentication and rate limiting."
+    ],
+    "solution": "One entry point authenticates requests and limits their rate before routing them to a service.",
+    "requires": ["arch.auth-at-edge", "arch.rate-limit-at-edge"],
+    "leadsTo": ["circuit-breaker"],
+    "appliesWhen": {
+      "services": {
+        "min": 3
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "circuit-breaker",
+    "name": "Circuit breaker",
+    "reference": {
+      "standard": "microservices.io",
+      "ref": "Circuit Breaker"
+    },
+    "problem": "A service that is failing slowly takes the services that call it down with it.",
+    "context": "A service that calls another over the network.",
+    "forces": ["Retrying a failing service adds to its load."],
+    "solution": "Calls to another service go through a breaker that stops calling for a while after repeated failures.",
+    "requires": ["arch.circuit-breaker"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "outbound-call-timeout",
+    "name": "Timeouts on outbound calls",
+    "reference": {
+      "standard": "aws-builders-library",
+      "ref": "Timeouts, retries and backoff with jitter",
+      "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+    },
+    "problem": "A call to another service with no time limit can hold a request open for as long as the other side hangs.",
+    "context": "A process that calls another service over the network.",
+    "forces": [
+      "A limit too short fails calls that were only slow.",
+      "A limit too long ties up threads and connections while a dependency is down."
+    ],
+    "solution": "Give every network client an explicit time limit, read from configuration, and treat running out of it as a failure.",
+    "requires": ["arch.outbound-call-timeout"],
+    "leadsTo": ["retry-with-backoff"],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": true
+  },
+  {
+    "id": "retry-with-backoff",
+    "name": "Retry with exponential backoff",
+    "reference": {
+      "standard": "azure-architecture",
+      "ref": "Retry",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/retry"
+    },
+    "problem": "A brief network fault or throttling makes a call fail that would succeed if made again shortly after.",
+    "context": "Calls to other services or outside APIs whose failures are often transient.",
+    "forces": [
+      "Retrying at once and without limit adds load to a service that is already struggling.",
+      "A retried request that is not idempotent can take effect twice."
+    ],
+    "solution": "Retry only transient failures of idempotent operations, a bounded number of times, waiting longer each time.",
+    "requires": ["arch.retry-backoff"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": true
+  },
+  {
+    "id": "structured-logging",
+    "name": "Structured logs to standard output",
+    "reference": {
+      "standard": "twelve-factor",
+      "ref": "XI",
+      "url": "https://12factor.net/logs"
+    },
+    "problem": "Free-text messages printed from anywhere in the code cannot be searched, filtered or followed reliably.",
+    "context": "Any deployed back end.",
+    "forces": [
+      "People want logs they can read; the tools that collect them want fields.",
+      "A print bypasses log levels and whatever collects the logs."
+    ],
+    "solution": "Write one machine-readable record per event to standard output through the framework's logger, and never print directly.",
+    "requires": ["arch.structured-logging"],
+    "leadsTo": ["correlation-id-tracing"],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": true
+  },
+  {
+    "id": "graceful-shutdown",
+    "name": "Graceful shutdown",
+    "reference": {
+      "standard": "twelve-factor",
+      "ref": "IX",
+      "url": "https://12factor.net/disposability"
+    },
+    "problem": "A process stopped in the middle of a request drops the work and the connection, at every deploy.",
+    "context": "A back end run by a platform that stops it with a signal.",
+    "forces": [
+      "Work in progress should finish.",
+      "The platform waits only so long before it kills the process."
+    ],
+    "solution": "On the stop signal, take no new work, finish what is in progress within a bounded time, release resources, then exit.",
+    "requires": ["arch.graceful-shutdown"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": true
+  },
+  {
+    "id": "correlation-id-tracing",
+    "name": "Distributed tracing",
+    "reference": {
+      "standard": "microservices.io",
+      "ref": "Distributed tracing",
+      "url": "https://microservices.io/patterns/observability/distributed-tracing.html"
+    },
+    "problem": "When one request passes through several services, a failure cannot be followed from end to end.",
+    "context": "Two or more services, each writing its own logs.",
+    "forces": [
+      "Every hop must pass the trace on, and one client built by hand breaks the chain.",
+      "Recording every request costs more than sampling some."
+    ],
+    "solution": "Start a trace at the edge, pass its context on every outgoing call, and put its ids in every log record.",
+    "requires": ["arch.trace-propagation"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": true
+  },
+  {
+    "id": "repository",
+    "name": "Repository",
+    "reference": {
+      "standard": "fowler-poeaa",
+      "ref": "Repository",
+      "url": "https://martinfowler.com/eaaCatalog/repository.html"
+    },
+    "problem": "Queries written throughout the business logic tie its rules to the storage, and make both hard to test.",
+    "context": "A back end of some size that keeps domain data.",
+    "forces": [
+      "Most data libraries already offer repositories, and another layer can be ceremony.",
+      "A raw query is sometimes needed for speed."
+    ],
+    "solution": "Put all data access for a kind of record behind one repository that services depend on, and keep queries inside it.",
+    "requires": ["arch.repository"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      },
+      "scale": ["medium", "large"]
+    },
+    "auto": true
+  },
+  {
+    "id": "idempotency-key",
+    "name": "Idempotency keys on unsafe requests",
+    "reference": {
+      "standard": "ietf",
+      "ref": "draft-ietf-httpapi-idempotency-key-header-09",
+      "url": "https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/"
+    },
+    "problem": "A client that retries a create or a payment after a timeout may make the server do it twice.",
+    "context": "Requests that are not idempotent and whose repetition costs money or corrupts data.",
+    "forces": [
+      "Clients must be able to retry when they do not know whether a request arrived.",
+      "The server has to remember keys for a while, and refuse a key reused for a different request."
+    ],
+    "solution": "The client sends a unique key with each operation; the server records the key with the result and returns that result for a repeat.",
+    "requires": ["arch.idempotency-key"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "transactional-outbox",
+    "name": "Transactional outbox",
+    "reference": {
+      "standard": "microservices.io",
+      "ref": "Transactional outbox",
+      "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+    },
+    "problem": "Saving a change and publishing a message about it as two steps can leave one done and the other lost.",
+    "context": "A service that publishes events about changes to its own data.",
+    "forces": [
+      "A transaction across the database and the message broker is not available, or not wanted.",
+      "Consumers will then see some messages more than once."
+    ],
+    "solution": "Write the outgoing message to a table in the same transaction as the change, and have a separate relay publish it.",
+    "requires": ["arch.transactional-outbox"],
+    "leadsTo": ["idempotent-consumer"],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "idempotent-consumer",
+    "name": "Idempotent consumer",
+    "reference": {
+      "standard": "microservices.io",
+      "ref": "Idempotent Consumer",
+      "url": "https://microservices.io/patterns/communication-style/idempotent-consumer.html"
+    },
+    "problem": "A message delivered at least once reaches its consumer more than once.",
+    "context": "A consumer of messages or jobs.",
+    "forces": [
+      "The record of what was handled grows.",
+      "That record must be saved together with the change the message caused."
+    ],
+    "solution": "Record the id of each message handled, in the same transaction as its effect, and skip an id already recorded.",
+    "requires": ["arch.idempotent-consumer"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "api-versioning",
+    "name": "Explicit API versions",
+    "reference": {
+      "standard": "microsoft-api-guidelines",
+      "ref": "Versioning",
+      "url": "https://github.com/microsoft/api-guidelines"
+    },
+    "problem": "Changing a published API breaks the clients that cannot change at the same time.",
+    "context": "An API with clients outside the team's own releases.",
+    "forces": [
+      "Each version kept is a version to maintain.",
+      "Clients need warning before a version goes away."
+    ],
+    "solution": "Choose one way of naming versions, give every route a version, and retire old versions only after announcing it.",
+    "requires": ["arch.api-versioning"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "cache-aside",
+    "name": "Cache-aside",
+    "reference": {
+      "standard": "azure-architecture",
+      "ref": "Cache-Aside",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside"
+    },
+    "problem": "Reading the same slowly changing data again and again loads the database and slows responses.",
+    "context": "Data read far more often than it changes, which may be briefly out of date.",
+    "forces": [
+      "A longer life in the cache means more hits and older data.",
+      "A write must remove the cached copy, or readers keep seeing the old one."
+    ],
+    "solution": "Read from the cache and, on a miss, load from the store and cache the result with an expiry; on a write, update the store and evict the entry.",
+    "requires": ["arch.cache-expiry"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "cli-standard-arguments",
+    "name": "Arguments through a parser, with help and version",
+    "reference": {
+      "standard": "posix",
+      "ref": "XBD 12.2 Utility Syntax Guidelines",
+      "url": "https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap12.html"
+    },
+    "problem": "Arguments read from the raw argument list by position break on the first unexpected order, give no help and no useful error, and every command does it a little differently.",
+    "context": "Any program people or scripts start from a shell.",
+    "forces": [
+      "Reading argv[1] is quicker to write than declaring an option.",
+      "People expect short and long options, a -- that ends options, --help and --version, and they get them for free from a parser."
+    ],
+    "solution": "Declare every option, argument and subcommand to a well-established argument-parsing library, let it produce --help and --version, and never index the argument list by hand.",
+    "requires": ["arch.cli-parsed-arguments", "arch.cli-help-and-version"],
+    "leadsTo": ["cli-exit-status", "cli-output-streams"],
+    "appliesWhen": {
+      "cli": true
+    },
+    "auto": true
+  },
+  {
+    "id": "cli-exit-status",
+    "name": "Exit status that tells success from failure",
+    "reference": {
+      "standard": "clig",
+      "ref": "The Basics",
+      "url": "https://clig.dev/#the-basics"
+    },
+    "problem": "A program that prints an error and still exits with status zero tells every script, pipeline and CI job that it succeeded.",
+    "context": "Any command-line program, since a script or another program may run it.",
+    "forces": [
+      "The error message is visible to a person, so the missing status goes unnoticed until a script relies on it.",
+      "Many distinct codes are more than most programs need; zero and non-zero are not."
+    ],
+    "solution": "Decide the exit status in one place, at the top of the program: zero on success, non-zero on any failure, with usage errors given the parser's own code.",
+    "requires": ["arch.cli-exit-status"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "cli": true
+    },
+    "auto": true
+  },
+  {
+    "id": "cli-output-streams",
+    "name": "Results on standard output, diagnostics on standard error",
+    "reference": {
+      "standard": "clig",
+      "ref": "The Basics",
+      "url": "https://clig.dev/#the-basics"
+    },
+    "problem": "Errors and warnings printed to standard output end up inside the data a pipe or a redirect was meant to carry, and are hidden from the person at the terminal.",
+    "context": "Any command-line program whose output may be piped or redirected.",
+    "forces": [
+      "Printing everything one way is simplest.",
+      "A consumer of the output cannot tell an error line from a result line."
+    ],
+    "solution": "Write the program's result to standard output and every error, warning and progress message to standard error.",
+    "requires": ["arch.cli-diagnostics-to-stderr"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "cli": true
+    },
+    "auto": true
+  },
+  {
+    "id": "cli-secrets-not-in-arguments",
+    "name": "No secrets as argument values",
+    "reference": {
+      "standard": "cwe",
+      "ref": "214",
+      "url": "https://cwe.mitre.org/data/definitions/214.html"
+    },
+    "problem": "A password or token given as a flag value is visible to other users in the process list and is kept in shell history.",
+    "context": "A command-line program that needs a credential.",
+    "forces": [
+      "A --token flag is the obvious way to pass one.",
+      "Process listings and shell history are readable long after the command ran."
+    ],
+    "solution": "Take no secret as the value of a flag; read it from a file named by a flag, from standard input, or from a prompt that does not echo.",
+    "requires": ["arch.cli-no-secret-arguments"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "cli": true
+    },
+    "auto": true
+  },
+  {
+    "id": "cli-machine-readable-output",
+    "name": "Machine-readable output on request",
+    "reference": {
+      "standard": "clig",
+      "ref": "Output",
+      "url": "https://clig.dev/#output"
+    },
+    "problem": "Scripts parse text written for people, and break whenever its wording or layout changes.",
+    "context": "A command whose output other programs consume.",
+    "forces": [
+      "People want readable output by default.",
+      "Programs want a stable structure that does not change with the wording."
+    ],
+    "solution": "Keep human output as the default and offer a --json (or --format) option that prints the same result as structured data on standard output.",
+    "requires": ["arch.cli-json-output"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "cli": true
+    },
+    "auto": false
+  },
+  {
+    "id": "cli-colour-for-terminals-only",
+    "name": "Colour only for a terminal, and never against NO_COLOR",
+    "reference": {
+      "standard": "no-color",
+      "ref": "NO_COLOR",
+      "url": "https://no-color.org/"
+    },
+    "problem": "Colour escape codes written into a file, a pipe or a log make it unreadable, and some people cannot or do not want to read colour at all.",
+    "context": "A command-line program that colours its output.",
+    "forces": [
+      "Colour helps a person scan output at a terminal.",
+      "The same bytes are noise anywhere else."
+    ],
+    "solution": "Decide colour in one place: off when NO_COLOR is set to a non-empty value or the stream is not a terminal, with a flag that chooses explicitly.",
+    "requires": ["arch.cli-no-color", "arch.cli-terminal-check"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "cli": true
+    },
+    "auto": false
+  },
+  {
+    "id": "cli-safe-without-a-terminal",
+    "name": "Never wait for an answer that cannot come",
+    "reference": {
+      "standard": "clig",
+      "ref": "Interactivity",
+      "url": "https://clig.dev/#interactivity"
+    },
+    "problem": "A program that asks a question when no one is at a terminal hangs a script or a CI job until it is killed.",
+    "context": "A command-line program that prompts or asks for confirmation.",
+    "forces": [
+      "A prompt is friendly to a person.",
+      "In a pipeline nothing will ever answer it."
+    ],
+    "solution": "Prompt only when standard input is a terminal; otherwise fail with a message naming the flag to pass, and offer a flag (--yes, --no-input or --force) that answers or skips every prompt.",
+    "requires": ["arch.cli-terminal-check", "arch.cli-non-interactive-flag"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "cli": true
+    },
+    "auto": false
+  },
+  {
+    "id": "cli-layered-configuration",
+    "name": "Layered configuration: flags over environment over config file",
+    "reference": {
+      "standard": "clig",
+      "ref": "Configuration",
+      "url": "https://clig.dev/#configuration"
+    },
+    "problem": "Settings scattered between ad hoc dotfiles, environment variables read anywhere and flags have no clear order, so no one can tell which value wins.",
+    "context": "A command-line program with settings a person wants to keep between runs.",
+    "forces": [
+      "A setting typed on the command line should win for that run.",
+      "Dotfiles in the home folder pile up and are hard to find."
+    ],
+    "solution": "Resolve each setting in one order (flag, then environment variable, then the user's config file, then the default), binding environment variables through the parser and finding the config file in the user's config directory (XDG_CONFIG_HOME on Unix-like systems).",
+    "requires": ["arch.cli-env-binding", "arch.cli-xdg-config"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "cli": true
+    },
+    "auto": false
+  },
+  {
+    "id": "cli-clean-interrupt",
+    "name": "Clean exit on Ctrl-C",
+    "reference": {
+      "standard": "clig",
+      "ref": "Signals and control characters",
+      "url": "https://clig.dev/#signals-and-control-characters"
+    },
+    "problem": "A program interrupted part-way leaves temporary files, locks or half-written output behind, and the next run trips over them.",
+    "context": "A command-line program that writes files, holds locks or starts child processes.",
+    "forces": [
+      "The default on Ctrl-C is to die at once, which is right when there is nothing to undo.",
+      "Cleanup that can hang makes Ctrl-C useless."
+    ],
+    "solution": "Handle the interrupt: stop promptly, tidy up within a time limit, let a second Ctrl-C force the exit, and exit with a status above 128 (130 for SIGINT by shell convention).",
+    "requires": ["arch.cli-interrupt-handler"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "cli": true
+    },
+    "auto": false
+  },
+  {
+    "id": "saga",
+    "name": "Saga",
+    "reference": {
+      "standard": "microservices.io",
+      "ref": "Saga",
+      "url": "https://microservices.io/patterns/data/saga.html"
+    },
+    "problem": "An operation that changes data in several services cannot use one database transaction, so a failure part-way leaves the services disagreeing.",
+    "context": "A business operation that spans two or more services, each owning its own data.",
+    "forces": [
+      "A distributed transaction across the services is unavailable, or too slow and fragile to use.",
+      "Steps already done cannot simply be rolled back; they have to be undone by another action.",
+      "Other requests can see the data between steps."
+    ],
+    "solution": "Run the operation as a sequence of local transactions, each publishing the event or command that starts the next, and give every step a compensating action that undoes it when a later step fails.",
+    "requires": ["arch.saga"],
+    "leadsTo": ["transactional-outbox"],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "cqrs",
+    "name": "Command and query responsibility segregation",
+    "reference": {
+      "standard": "azure-architecture",
+      "ref": "CQRS",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs"
+    },
+    "problem": "One model that serves both reads and writes grows awkward for both when reads and writes need very different shapes or loads.",
+    "context": "A domain whose reads and writes differ greatly in shape, volume or rules.",
+    "forces": [
+      "Separate models are more code, and a read model may lag behind the writes.",
+      "For simple data, a single model is easier and enough."
+    ],
+    "solution": "Handle requests that change state as commands, and requests that read it as queries, each with handlers of its own, so each side can be shaped and scaled for its job.",
+    "requires": ["arch.cqrs"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "event-sourcing",
+    "name": "Event sourcing",
+    "reference": {
+      "standard": "azure-architecture",
+      "ref": "Event Sourcing",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing"
+    },
+    "problem": "Storing only the current state loses how it came to be, which some domains must be able to show or replay.",
+    "context": "A domain that needs a full history of changes: audit, rebuilding past states, or new views of old data.",
+    "forces": [
+      "Events once stored cannot be changed, so their shape must be versioned with care.",
+      "Rebuilding state from many events is slow without snapshots.",
+      "Reads usually need a separate, eventually consistent view."
+    ],
+    "solution": "Record every change to an entity as an event appended to its stream, never updated or deleted, and derive the current state by applying the events in order.",
+    "requires": ["arch.event-sourcing"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "database-per-service",
+    "name": "Database per service",
+    "reference": {
+      "standard": "microservices.io",
+      "ref": "Database per service",
+      "url": "https://microservices.io/patterns/data/database-per-service.html"
+    },
+    "problem": "Services that share a database are coupled through its tables: one cannot change its schema or scale its storage without the others.",
+    "context": "Two or more services, each meant to be built and released on its own.",
+    "forces": [
+      "Queries and transactions that span services become harder.",
+      "More data stores are more to run."
+    ],
+    "solution": "Give each service a data store, or at least a schema, that only it reads and writes, and have other services reach that data only through the owning service's API or events.",
+    "requires": ["arch.database-per-service"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "backends-for-frontends",
+    "name": "Backends for frontends",
+    "reference": {
+      "standard": "azure-architecture",
+      "ref": "Backends for Frontends",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/backends-for-frontends"
+    },
+    "problem": "A front end that calls many services directly takes on their addresses, their formats and their authentication, and every change to them breaks it.",
+    "context": "A front end, often one of several kinds of client, served by several back-end services.",
+    "forces": [
+      "A backend per kind of client is another thing to build and run.",
+      "Logic copied between those backends drifts apart."
+    ],
+    "solution": "Give each kind of front end a backend of its own that it alone calls, which gathers what that client needs from the services and holds its tokens.",
+    "requires": ["arch.backends-for-frontends"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "frontend": true,
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "bulkhead",
+    "name": "Bulkhead",
+    "reference": {
+      "standard": "azure-architecture",
+      "ref": "Bulkhead",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead"
+    },
+    "problem": "One slow dependency can take every thread or connection a service has, so calls that do not need it fail too.",
+    "context": "A service that calls several dependencies with different reliability.",
+    "forces": [
+      "Separate limits leave some capacity idle.",
+      "Limits too small refuse work that would have succeeded."
+    ],
+    "solution": "Give calls to each dependency a limit of their own on how many may run at once, and refuse or queue calls beyond it, so a failing dependency uses up only its own share.",
+    "requires": ["arch.bulkhead"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 2
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "strangler-fig",
+    "name": "Strangler fig",
+    "reference": {
+      "standard": "azure-architecture",
+      "ref": "Strangler Fig",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/strangler-fig"
+    },
+    "problem": "Replacing an old system all at once is risky, and its users cannot wait for a rewrite to finish.",
+    "context": "An existing system being replaced a piece at a time.",
+    "forces": [
+      "The facade must not become a bottleneck or a single point of failure.",
+      "Old and new parts may have to share data while both run."
+    ],
+    "solution": "Put a facade in front of the old system that sends each migrated route to the new code and forwards everything else to the old system, until nothing is left to forward.",
+    "requires": ["arch.strangler-fig"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "pagination",
+    "name": "Paged collections",
+    "reference": {
+      "standard": "microsoft-api-guidelines",
+      "ref": "Collections: server-driven paging",
+      "url": "https://github.com/microsoft/api-guidelines"
+    },
+    "problem": "An endpoint that returns a whole collection gets slower and larger as the data grows, until it fails or exhausts memory.",
+    "context": "An API that returns lists whose length grows with use.",
+    "forces": [
+      "Clients that want everything must make more requests.",
+      "Offset paging is simple but slow and unstable on large or changing data; cursors are harder to build."
+    ],
+    "solution": "Return every collection in pages of a bounded size, with a link or token for the next page, and never load a whole table to answer a request.",
+    "requires": ["arch.pagination"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "queue-based-load-levelling",
+    "name": "Queue-based load levelling",
+    "reference": {
+      "standard": "azure-architecture",
+      "ref": "Queue-Based Load Leveling",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling"
+    },
+    "problem": "Bursts of work sent straight to a service or a store can overload it, so requests fail or time out while it catches up.",
+    "context": "Work that can be done a little later than it is asked for, arriving in bursts.",
+    "forces": [
+      "The caller no longer gets the result in the same request.",
+      "A queue that grows without limit only moves the overload."
+    ],
+    "solution": "Put the work on a durable queue and have consumers take it at the rate the service can bear, so bursts wait in the queue instead of reaching the service.",
+    "requires": ["arch.queue-based-load-levelling"],
+    "leadsTo": ["idempotent-consumer"],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      }
+    },
+    "auto": false
+  },
+  {
+    "id": "sharding",
+    "name": "Sharding",
+    "reference": {
+      "standard": "azure-architecture",
+      "ref": "Sharding",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding"
+    },
+    "problem": "One data store eventually runs out of room, throughput or connections for all of the data.",
+    "context": "Data and load too large for a single store, at large scale.",
+    "forces": [
+      "Queries across shards are slow and hard to keep consistent.",
+      "A poor shard key leaves some shards hot and others idle, and is costly to change."
+    ],
+    "solution": "Split the data across several stores by a shard key, and route every read and write through one place that picks the shard from that key.",
+    "requires": ["arch.sharding"],
+    "leadsTo": [],
+    "appliesWhen": {
+      "services": {
+        "min": 1
+      },
+      "scale": ["large"]
+    },
+    "auto": false
+  }
+]

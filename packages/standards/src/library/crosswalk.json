@@ -1,0 +1,623 @@
+[
+  {
+    "control": "auth.password.min-length",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.2.1"
+  },
+  {
+    "control": "auth.password.min-length",
+    "standard": "nist-sp-800-63b",
+    "version": "4",
+    "ref": "3.1.1.2"
+  },
+  {
+    "control": "auth.password.min-length",
+    "standard": "cwe",
+    "ref": "521"
+  },
+  {
+    "control": "auth.password.single-factor-length",
+    "standard": "nist-sp-800-63b",
+    "version": "4",
+    "ref": "3.1.1.2"
+  },
+  {
+    "control": "auth.password.long-allowed",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.2.9"
+  },
+  {
+    "control": "auth.password.long-allowed",
+    "standard": "nist-sp-800-63b",
+    "version": "4",
+    "ref": "3.1.1.2"
+  },
+  {
+    "control": "auth.password.no-composition-rules",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.2.5"
+  },
+  {
+    "control": "auth.password.no-composition-rules",
+    "standard": "nist-sp-800-63b",
+    "version": "4",
+    "ref": "3.1.1.2"
+  },
+  {
+    "control": "auth.password.common-refused",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.2.4"
+  },
+  {
+    "control": "auth.password.common-refused",
+    "standard": "nist-sp-800-63b",
+    "version": "4",
+    "ref": "3.1.1.2"
+  },
+  {
+    "control": "auth.password.common-refused",
+    "standard": "cwe",
+    "ref": "521"
+  },
+  {
+    "control": "auth.password.breached-refused",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.2.12"
+  },
+  {
+    "control": "auth.password.breached-refused",
+    "standard": "nist-sp-800-63b",
+    "version": "4",
+    "ref": "3.1.1.2"
+  },
+  {
+    "control": "auth.password.change-needs-current",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.2.2"
+  },
+  {
+    "control": "auth.password.change-needs-current",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.2.3"
+  },
+  {
+    "control": "auth.password.no-forced-rotation",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.2.10"
+  },
+  {
+    "control": "auth.password.no-forced-rotation",
+    "standard": "nist-sp-800-63b",
+    "version": "4",
+    "ref": "3.1.1.2"
+  },
+  {
+    "control": "auth.password.paste-allowed",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.2.7"
+  },
+  {
+    "control": "auth.password.hashed-with-kdf",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "11.4.2"
+  },
+  {
+    "control": "auth.password.hashed-with-kdf",
+    "standard": "cwe",
+    "ref": "916"
+  },
+  {
+    "control": "auth.password.hashed-with-kdf",
+    "standard": "cwe",
+    "ref": "759"
+  },
+  {
+    "control": "auth.brute-force-limited",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.3.1"
+  },
+  {
+    "control": "auth.brute-force-limited",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "6.1.1"
+  },
+  {
+    "control": "auth.brute-force-limited",
+    "standard": "cwe",
+    "ref": "307"
+  },
+  {
+    "control": "auth.events-logged",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "16.3.1"
+  },
+  {
+    "control": "auth.events-logged",
+    "standard": "cwe",
+    "ref": "778"
+  },
+  {
+    "control": "log.no-credentials",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "16.2.5"
+  },
+  {
+    "control": "log.no-credentials",
+    "standard": "cwe",
+    "ref": "532"
+  },
+  {
+    "control": "session.token-unpredictable",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "7.2.3"
+  },
+  {
+    "control": "session.renewed-on-login",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "7.2.4"
+  },
+  {
+    "control": "session.renewed-on-login",
+    "standard": "cwe",
+    "ref": "384"
+  },
+  {
+    "control": "session.ended-on-logout",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "7.4.1"
+  },
+  {
+    "control": "session.ended-on-account-disabled",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "7.4.2"
+  },
+  {
+    "control": "session.timeouts",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "7.3.1"
+  },
+  {
+    "control": "session.timeouts",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "7.3.2"
+  },
+  {
+    "control": "session.cookie-secure",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.3.1"
+  },
+  {
+    "control": "session.cookie-secure",
+    "standard": "cwe",
+    "ref": "614"
+  },
+  {
+    "control": "session.cookie-samesite",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.3.2"
+  },
+  {
+    "control": "session.cookie-samesite",
+    "standard": "cwe",
+    "ref": "1275"
+  },
+  {
+    "control": "session.cookie-host-prefix",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.3.3"
+  },
+  {
+    "control": "session.cookie-httponly",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.3.4"
+  },
+  {
+    "control": "session.cookie-httponly",
+    "standard": "cwe",
+    "ref": "1004"
+  },
+  {
+    "control": "web.csrf-refused",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.5.1"
+  },
+  {
+    "control": "web.csrf-refused",
+    "standard": "cwe",
+    "ref": "352"
+  },
+  {
+    "control": "web.state-change-not-get",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.5.3"
+  },
+  {
+    "control": "web.state-change-not-get",
+    "standard": "cwe",
+    "ref": "352"
+  },
+  {
+    "control": "web.hsts",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.4.1"
+  },
+  {
+    "control": "web.hsts",
+    "standard": "cwe",
+    "ref": "319"
+  },
+  {
+    "control": "web.csp",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.4.3"
+  },
+  {
+    "control": "web.nosniff",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.4.4"
+  },
+  {
+    "control": "web.referrer-policy",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.4.5"
+  },
+  {
+    "control": "web.frame-ancestors",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "3.4.6"
+  },
+  {
+    "control": "web.frame-ancestors",
+    "standard": "cwe",
+    "ref": "1021"
+  },
+  {
+    "control": "web.generic-errors",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "16.5.1"
+  },
+  {
+    "control": "web.generic-errors",
+    "standard": "cwe",
+    "ref": "209"
+  },
+  {
+    "control": "web.source-control-hidden",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "13.4.1"
+  },
+  {
+    "control": "files.size-limited",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "5.2.1"
+  },
+  {
+    "control": "files.type-checked",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "5.2.2"
+  },
+  {
+    "control": "files.type-checked",
+    "standard": "cwe",
+    "ref": "434"
+  },
+  {
+    "control": "files.name-cannot-escape",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "5.3.2"
+  },
+  {
+    "control": "files.name-cannot-escape",
+    "standard": "cwe",
+    "ref": "22"
+  },
+  {
+    "control": "input.validated-server-side",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "2.2.1"
+  },
+  {
+    "control": "input.validated-server-side",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "2.2.2"
+  },
+  {
+    "control": "input.anti-automation",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "2.4.1"
+  },
+  {
+    "control": "secrets.not-in-source",
+    "standard": "asvs",
+    "version": "5.0.0",
+    "ref": "13.3.1"
+  },
+  {
+    "control": "secrets.not-in-source",
+    "standard": "cwe",
+    "ref": "798"
+  },
+  {
+    "control": "arch.config-from-environment",
+    "standard": "twelve-factor",
+    "ref": "III"
+  },
+  {
+    "control": "arch.health-endpoint",
+    "standard": "microservices.io",
+    "ref": "Health Check API"
+  },
+  {
+    "control": "arch.auth-at-edge",
+    "standard": "microservices.io",
+    "ref": "API Gateway"
+  },
+  {
+    "control": "arch.rate-limit-at-edge",
+    "standard": "microservices.io",
+    "ref": "API Gateway"
+  },
+  {
+    "control": "arch.circuit-breaker",
+    "standard": "microservices.io",
+    "ref": "Circuit Breaker"
+  },
+  {
+    "control": "arch.outbound-call-timeout",
+    "standard": "aws-builders-library",
+    "ref": "Timeouts, retries and backoff with jitter"
+  },
+  {
+    "control": "arch.retry-backoff",
+    "standard": "azure-architecture",
+    "ref": "Retry"
+  },
+  {
+    "control": "arch.structured-logging",
+    "standard": "twelve-factor",
+    "ref": "XI"
+  },
+  {
+    "control": "arch.graceful-shutdown",
+    "standard": "twelve-factor",
+    "ref": "IX"
+  },
+  {
+    "control": "arch.trace-propagation",
+    "standard": "microservices.io",
+    "ref": "Distributed tracing"
+  },
+  {
+    "control": "arch.idempotency-key",
+    "standard": "ietf",
+    "ref": "draft-ietf-httpapi-idempotency-key-header-09"
+  },
+  {
+    "control": "arch.repository",
+    "standard": "fowler-poeaa",
+    "ref": "Repository"
+  },
+  {
+    "control": "arch.transactional-outbox",
+    "standard": "microservices.io",
+    "ref": "Transactional outbox"
+  },
+  {
+    "control": "arch.idempotent-consumer",
+    "standard": "microservices.io",
+    "ref": "Idempotent Consumer"
+  },
+  {
+    "control": "arch.api-versioning",
+    "standard": "microsoft-api-guidelines",
+    "ref": "Versioning"
+  },
+  {
+    "control": "arch.cache-expiry",
+    "standard": "azure-architecture",
+    "ref": "Cache-Aside"
+  },
+  {
+    "control": "arch.cli-parsed-arguments",
+    "standard": "posix",
+    "version": "2024",
+    "ref": "XBD 12.2"
+  },
+  {
+    "control": "arch.cli-parsed-arguments",
+    "standard": "gnu-coding-standards",
+    "ref": "4.8"
+  },
+  {
+    "control": "arch.cli-parsed-arguments",
+    "standard": "clig",
+    "ref": "The Basics"
+  },
+  {
+    "control": "arch.cli-help-and-version",
+    "standard": "gnu-coding-standards",
+    "ref": "4.8.1"
+  },
+  {
+    "control": "arch.cli-help-and-version",
+    "standard": "gnu-coding-standards",
+    "ref": "4.8.2"
+  },
+  {
+    "control": "arch.cli-help-and-version",
+    "standard": "clig",
+    "ref": "Help"
+  },
+  {
+    "control": "arch.cli-exit-status",
+    "standard": "clig",
+    "ref": "The Basics"
+  },
+  {
+    "control": "arch.cli-exit-status",
+    "standard": "posix",
+    "version": "2024",
+    "ref": "XCU 2.8.2"
+  },
+  {
+    "control": "arch.cli-diagnostics-to-stderr",
+    "standard": "clig",
+    "ref": "The Basics"
+  },
+  {
+    "control": "arch.cli-no-secret-arguments",
+    "standard": "cwe",
+    "ref": "214"
+  },
+  {
+    "control": "arch.cli-no-secret-arguments",
+    "standard": "clig",
+    "ref": "Arguments and flags"
+  },
+  {
+    "control": "arch.cli-json-output",
+    "standard": "clig",
+    "ref": "Output"
+  },
+  {
+    "control": "arch.cli-no-color",
+    "standard": "no-color",
+    "ref": "NO_COLOR"
+  },
+  {
+    "control": "arch.cli-no-color",
+    "standard": "clig",
+    "ref": "Output"
+  },
+  {
+    "control": "arch.cli-terminal-check",
+    "standard": "clig",
+    "ref": "Interactivity"
+  },
+  {
+    "control": "arch.cli-non-interactive-flag",
+    "standard": "clig",
+    "ref": "Interactivity"
+  },
+  {
+    "control": "arch.cli-env-binding",
+    "standard": "clig",
+    "ref": "Configuration"
+  },
+  {
+    "control": "arch.cli-xdg-config",
+    "standard": "xdg-basedir",
+    "version": "0.8",
+    "ref": "Environment variables"
+  },
+  {
+    "control": "arch.cli-xdg-config",
+    "standard": "clig",
+    "ref": "Configuration"
+  },
+  {
+    "control": "arch.cli-interrupt-handler",
+    "standard": "clig",
+    "ref": "Signals and control characters"
+  },
+  {
+    "control": "arch.cli-interrupt-handler",
+    "standard": "posix",
+    "version": "2024",
+    "ref": "XCU 2.8.2"
+  },
+  {
+    "control": "arch.saga",
+    "standard": "microservices.io",
+    "ref": "Saga"
+  },
+  {
+    "control": "arch.cqrs",
+    "standard": "azure-architecture",
+    "ref": "CQRS"
+  },
+  {
+    "control": "arch.event-sourcing",
+    "standard": "azure-architecture",
+    "ref": "Event Sourcing"
+  },
+  {
+    "control": "arch.database-per-service",
+    "standard": "microservices.io",
+    "ref": "Database per service"
+  },
+  {
+    "control": "arch.backends-for-frontends",
+    "standard": "azure-architecture",
+    "ref": "Backends for Frontends"
+  },
+  {
+    "control": "arch.bulkhead",
+    "standard": "azure-architecture",
+    "ref": "Bulkhead"
+  },
+  {
+    "control": "arch.strangler-fig",
+    "standard": "azure-architecture",
+    "ref": "Strangler Fig"
+  },
+  {
+    "control": "arch.pagination",
+    "standard": "microsoft-api-guidelines",
+    "ref": "Collections: server-driven paging"
+  },
+  {
+    "control": "arch.pagination",
+    "standard": "cwe",
+    "ref": "770"
+  },
+  {
+    "control": "arch.queue-based-load-levelling",
+    "standard": "azure-architecture",
+    "ref": "Queue-Based Load Leveling"
+  },
+  {
+    "control": "arch.sharding",
+    "standard": "azure-architecture",
+    "ref": "Sharding"
+  }
+]

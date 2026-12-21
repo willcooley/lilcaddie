@@ -1,4 +1,4 @@
-import {oneLine, truncate} from '@lilcaddie/shared';
+import {assertNever, oneLine, truncate} from '@lilcaddie/shared';
 
 import {
   ALLOW_GATE_ID,
@@ -13,6 +13,7 @@ import {
   type Memory,
 } from '../memory/memory.js';
 import {isAppNote} from '../profile/app_context.js';
+import type {StandardsStage} from '../standards/schema.js';
 import type {Engine, RunStatusView} from './engine.js';
 import type {EarlierFindings} from './review_findings.js';
 import type {Instructions} from './instructions.js';
@@ -29,6 +30,24 @@ function gateIdNote(gate: Gate): string {
       ? gate.id !== plain
       : gate.id === PROTECT_GATE_ID || gate.id === ALLOW_GATE_ID;
   return named ? ` — reported as \`${gate.id}\`` : '';
+}
+
+function describeStandardsGate(
+  stage: StandardsStage,
+  spec: string | undefined
+): string {
+  switch (stage) {
+    case 'resolve':
+      return `standards: the rule packs the Capabilities section of ${spec ?? 'the specification'} pulls in are fixed as this run's obligations (standards_obligations shows them), and the code shows no capability it leaves untagged`;
+    case 'enforce':
+      return 'standards: every obligation fixed for this run passes its check, run by lilcaddie; none is dropped without a person’s sign-off';
+    case 'bindings':
+      return 'standards: each binding in .lilcaddie/standards/bindings is valid, and each concept’s check passes its good samples and fails its bad ones';
+    case 'approved':
+      return 'standards: a person approved the binding as it stands (`lilcaddie standards approve`), and all its checks, commands too, tell its samples apart';
+    default:
+      return assertNever(stage, 'standards stage');
+  }
 }
 
 export function describeGate(gate: Gate): string {
@@ -57,6 +76,8 @@ export function describeGate(gate: Gate): string {
       return `custom: ${gate.name}`;
     case 'instructed':
       return 'instructed: ask lilcaddie for the reviewer’s instructions (instructions_issue), give them unchanged to a session that has not seen the work, and have its document name their fingerprint';
+    case 'standards':
+      return describeStandardsGate(gate.stage, gate.spec);
   }
 }
 
@@ -229,27 +250,50 @@ function cutTo(content: string, share: number): string {
   return `${content.slice(0, Math.max(0, share - MEMORY_CUT.length))}${MEMORY_CUT}`;
 }
 
-/** The notes as a section that takes about `room` characters, each note cut to its share where they do not all fit whole. */
-function memoryLines(
-  memories: readonly Memory[],
-  room = Number.POSITIVE_INFINITY
-): string[] {
+function notShown(count: number): string {
+  return count === 1
+    ? '1 note from an earlier session did not fit here. `memory_recall` finds it.'
+    : `${count} notes from earlier sessions did not fit here. \`memory_recall\` finds them.`;
+}
+
+/**
+ * The notes as a section that takes at most `room` characters: the first of them, as many as fit at the least worth
+ * showing, each cut to its share where they do not all fit whole, and how many were left out.
+ */
+function memoryLines(memories: readonly Memory[], room: number): string[] {
   if (memories.length === 0) return [];
-  const notes = memories.map(memory => ({
+  const all = memories.map(memory => ({
     before: `- (${memory.kind}${memory.scope === 'repo' ? '' : `, ${memory.scope}`}) `,
     content: oneLine(memory.content),
     after: staleNote(memory),
   }));
   const heading = [MEMORY_HEADING, '', MEMORY_IS_NOT_INSTRUCTION, ''];
-  const fixed =
-    heading.join('\n').length +
-    notes.reduce(
-      (sum, note) => sum + note.before.length + note.after.length + 1,
-      2
-    );
+  const roomFor = (count: number): number =>
+    room -
+    all
+      .slice(0, count)
+      .reduce(
+        (sum, note) => sum + note.before.length + note.after.length + 1,
+        heading.join('\n').length +
+          2 +
+          (count < all.length ? notShown(all.length - count).length + 2 : 0)
+      );
+  const leastOf = (count: number): number =>
+    all
+      .slice(0, count)
+      .reduce(
+        (sum, note) =>
+          sum + Math.min(note.content.length, MIN_MEMORY_SHOWN_CHARS),
+        0
+      );
+  let fitting = all.length;
+  while (fitting > 0 && leastOf(fitting) > roomFor(fitting)) fitting--;
+  const left = all.length - fitting;
+  if (fitting === 0) return [notShown(left), ''];
+  const notes = all.slice(0, fitting);
   const shares = sharesOf(
     notes.map(note => note.content.length),
-    Math.max(0, room - fixed)
+    roomFor(fitting)
   );
   return [
     ...heading,
@@ -258,6 +302,7 @@ function memoryLines(
         `${note.before}${cutTo(note.content, shares[index] ?? 0)}${note.after}`
     ),
     '',
+    ...(left > 0 ? [notShown(left), ''] : []),
   ];
 }
 

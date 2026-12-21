@@ -30,3 +30,5 @@ site/run-graph.js
 site/approve.html
 site/approve.css
 site/approve.js
+# Written by packages/core/scripts/standards_page.mjs; a test holds it to the library's JSON.
+docs/standards/library.md

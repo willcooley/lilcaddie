@@ -1,0 +1,430 @@
+[
+  {
+    "id": "config-from-environment",
+    "meaning": "Settings that differ between deployments are read from environment variables, in one place.",
+    "hints": {
+      "nestjs": "ConfigModule / ConfigService from @nestjs/config, reading process.env",
+      "spring-boot": "@ConfigurationProperties or @Value bound to environment variables",
+      "express": "a config module that reads process.env at start-up",
+      "fastapi": "pydantic-settings BaseSettings"
+    }
+  },
+  {
+    "id": "layering",
+    "meaning": "Request handlers (controllers, routes) do not import the database client or repositories directly.",
+    "hints": {
+      "nestjs": "no import of TypeORM/Prisma/Mongoose in *.controller.ts; dependency-cruiser rule",
+      "spring-boot": "no @Repository injected into a @RestController; ArchUnit layeredArchitecture() (Java) or Konsist (Kotlin)",
+      "express": "route files import services, never the database module"
+    }
+  },
+  {
+    "id": "injectable-unit",
+    "meaning": "Reusable logic is a unit the framework creates and injects.",
+    "hints": {
+      "nestjs": "@Injectable() provider",
+      "spring-boot": "@Service or @Component",
+      "angular": "@Injectable({providedIn: ...}) service"
+    }
+  },
+  {
+    "id": "state-store",
+    "meaning": "A feature's shared state lives in a store and changes only through its actions.",
+    "hints": {
+      "angular": "NgRx store or signalStore",
+      "react": "Redux Toolkit slice, Zustand store",
+      "vue": "Pinia store"
+    }
+  },
+  {
+    "id": "ui-component",
+    "meaning": "A repeated piece of interface is a component that takes its data as inputs.",
+    "hints": {
+      "angular": "@Component with input()",
+      "react": "a function component with props",
+      "vue": "a single-file component with props"
+    }
+  },
+  {
+    "id": "health-endpoint",
+    "meaning": "The service answers a health check that looks at what it depends on.",
+    "hints": {
+      "nestjs": "@nestjs/terminus HealthCheckService",
+      "spring-boot": "Spring Boot Actuator /actuator/health"
+    }
+  },
+  {
+    "id": "auth-at-edge",
+    "meaning": "The gateway authenticates a request before routing it to a service.",
+    "hints": {
+      "spring-boot": "Spring Cloud Gateway with a security filter",
+      "nestjs": "a guard on the gateway application"
+    }
+  },
+  {
+    "id": "rate-limiting",
+    "meaning": "Requests are limited per client over time.",
+    "hints": {
+      "nestjs": "@nestjs/throttler ThrottlerGuard",
+      "spring-boot": "Bucket4j or Resilience4j RateLimiter",
+      "express": "express-rate-limit"
+    }
+  },
+  {
+    "id": "circuit-breaker",
+    "meaning": "Calls to another service go through a breaker that opens after repeated failures.",
+    "hints": {
+      "spring-boot": "Resilience4j @CircuitBreaker",
+      "nestjs": "opossum around the HTTP client"
+    }
+  },
+  {
+    "id": "request-validation",
+    "meaning": "Every request body and parameter is validated against a schema on the server before use.",
+    "hints": {
+      "nestjs": "a global ValidationPipe with class-validator DTOs, whitelist: true",
+      "spring-boot": "@Valid on @RequestBody with Jakarta Bean Validation",
+      "express": "a zod or joi schema parsed in each handler",
+      "fastapi": "pydantic models as parameters"
+    }
+  },
+  {
+    "id": "session-renewed-on-login",
+    "meaning": "Logging in issues a new session identifier and ends the one used before it.",
+    "hints": {
+      "express": "req.session.regenerate() in the login handler",
+      "spring-boot": "sessionManagement().sessionFixation().changeSessionId() (Spring Security's default)"
+    }
+  },
+  {
+    "id": "session-timeouts",
+    "meaning": "Sessions end after a period of inactivity and after an absolute lifetime.",
+    "hints": {
+      "express": "cookie maxAge plus rolling: false, and a stored absolute expiry",
+      "spring-boot": "server.servlet.session.timeout plus an absolute limit"
+    }
+  },
+  {
+    "id": "sessions-ended-on-disable",
+    "meaning": "Disabling or deleting an account ends every session it holds.",
+    "hints": {
+      "spring-boot": "SessionRegistry expireNow() on disable",
+      "express": "delete the account's sessions from the session store"
+    }
+  },
+  {
+    "id": "auth-event-logging",
+    "meaning": "Each login attempt, successful or failed, is logged with what kind of authentication it was.",
+    "hints": {
+      "spring-boot": "an AuthenticationEventPublisher listener",
+      "nestjs": "the auth service logs every attempt through the Logger"
+    }
+  },
+  {
+    "id": "client-timeout",
+    "meaning": "Every client that calls another service over the network has a time limit.",
+    "hints": {
+      "nestjs": "HttpModule.register({timeout}) from @nestjs/axios",
+      "spring-boot": "spring.http.clients connect-timeout and read-timeout, or a timeout on the RestClient",
+      "react": "fetch with signal: AbortSignal.timeout(ms)"
+    }
+  },
+  {
+    "id": "retry-backoff",
+    "meaning": "Transient failures are retried a bounded number of times, with a wait that grows each time.",
+    "hints": {
+      "spring-boot": "@Retryable with a backoff multiplier (Spring Retry, or Spring Framework 7's core retry), or resilience4j",
+      "react": "TanStack Query's default retry, which doubles its delay"
+    }
+  },
+  {
+    "id": "structured-logs",
+    "meaning": "Logs are written as machine-readable records to standard output, through a configured logger.",
+    "hints": {
+      "nestjs": "ConsoleLogger with json: true, or nestjs-pino",
+      "spring-boot": "logging.structured.format.console (ecs, logstash or gelf)"
+    }
+  },
+  {
+    "id": "no-raw-print",
+    "meaning": "Application code logs through the logger, never by printing to the console directly.",
+    "hints": {
+      "nestjs": "Logger from @nestjs/common instead of console.log",
+      "spring-boot": "SLF4J instead of System.out and printStackTrace"
+    }
+  },
+  {
+    "id": "graceful-shutdown",
+    "meaning": "On the stop signal the process finishes the work in progress before it exits.",
+    "hints": {
+      "nestjs": "app.enableShutdownHooks()",
+      "spring-boot": "server.shutdown=graceful, the default since Spring Boot 3.4"
+    }
+  },
+  {
+    "id": "trace-propagation",
+    "meaning": "A trace context is started for each request and passed on every outgoing call.",
+    "hints": {
+      "nestjs": "OpenTelemetry's NodeSDK, started before the application",
+      "spring-boot": "Micrometer Tracing with an OpenTelemetry or Brave bridge"
+    }
+  },
+  {
+    "id": "idempotency-key",
+    "meaning": "An unsafe request carries a key the server uses to recognise and answer a repeat once.",
+    "hints": {
+      "nestjs": "@Headers('idempotency-key') read in the handler",
+      "spring-boot": "@RequestHeader(\"Idempotency-Key\")",
+      "react": "an Idempotency-Key header set from crypto.randomUUID() for each operation"
+    }
+  },
+  {
+    "id": "repository",
+    "meaning": "Data access lives in repositories; no other code queries the store directly.",
+    "hints": {
+      "nestjs": "queries only in *.repository.ts files",
+      "spring-boot": "Spring Data repositories; EntityManager and JdbcTemplate only inside *Repository classes"
+    }
+  },
+  {
+    "id": "outbox",
+    "meaning": "Outgoing messages are written in the same transaction as the change, and a relay publishes them.",
+    "hints": {
+      "spring-boot": "Spring Modulith's event publication registry (spring-modulith-starter-jpa or -jdbc)"
+    }
+  },
+  {
+    "id": "idempotent-consumer",
+    "meaning": "A consumer records each message it has handled and skips a message it has seen.",
+    "hints": {}
+  },
+  {
+    "id": "api-version",
+    "meaning": "Every route of the API carries a version.",
+    "hints": {
+      "nestjs": "app.enableVersioning()",
+      "spring-boot": "/v1 in each controller's @RequestMapping, or the version attribute of Spring Framework 7"
+    }
+  },
+  {
+    "id": "cache-expiry",
+    "meaning": "Every cached entry expires.",
+    "hints": {
+      "nestjs": "CacheModule.register({ttl}) from @nestjs/cache-manager",
+      "spring-boot": "spring.cache.redis.time-to-live, or a Caffeine spec with expireAfterWrite"
+    }
+  },
+  {
+    "id": "cli-arg-parser",
+    "meaning": "Command-line arguments are declared to an argument-parsing library; no code reads the raw argument list by position.",
+    "hints": {
+      "clap": "#[derive(Parser)] struct, Cli::parse(); no std::env::args().collect()/nth()",
+      "cobra": "cobra.Command with Args validators and pflag flags; no os.Args[1]",
+      "cli11": "CLI::App with add_option/add_flag; no argv[1]",
+      "picocli": "@Command class run through new CommandLine(...); @Option and @Parameters fields"
+    }
+  },
+  {
+    "id": "cli-help-version",
+    "meaning": "The program answers --help and --version through its argument parser.",
+    "hints": {
+      "clap": "#[command(version, about)] (help is automatic)",
+      "cobra": "the Version field of the root cobra.Command (help is automatic)",
+      "cli11": "app.set_version_flag(\"--version\", ...) (help is automatic)",
+      "picocli": "@Command(mixinStandardHelpOptions = true, version = ...)"
+    }
+  },
+  {
+    "id": "cli-exit-status",
+    "meaning": "The exit status is set explicitly in one place: zero on success, non-zero on failure.",
+    "hints": {
+      "clap": "fn main() -> Result<..> or -> ExitCode, or std::process::exit(code)",
+      "cobra": "if err := rootCmd.Execute(); err != nil { os.Exit(1) }, or cobra.CheckErr",
+      "cli11": "CLI11_PARSE(app, argc, argv) or return app.exit(e) on CLI::ParseError",
+      "picocli": "System.exit(new CommandLine(new App()).execute(args))"
+    }
+  },
+  {
+    "id": "cli-diagnostics-to-stderr",
+    "meaning": "Errors and warnings are written to standard error, never to standard output.",
+    "hints": {
+      "clap": "eprintln!, not println!, for error: and warning: lines",
+      "cobra": "cmd.PrintErrln or fmt.Fprintln(os.Stderr, ...), not fmt.Println",
+      "cli11": "std::cerr, not std::cout",
+      "picocli": "spec.commandLine().getErr() or System.err, not System.out"
+    }
+  },
+  {
+    "id": "cli-secret-not-in-flag",
+    "meaning": "No flag or option takes a password, token or other secret as its value.",
+    "hints": {
+      "cobra": "no Flags().String(\"password\"|\"token\", ...); offer --token-file or stdin",
+      "cli11": "no add_option(\"--password\"|\"--token\", ...)",
+      "picocli": "a secret option is declared interactive = true, so picocli prompts without echo"
+    }
+  },
+  {
+    "id": "cli-json-output",
+    "meaning": "The program offers a --json or --format option that prints its result as structured data.",
+    "hints": {
+      "clap": "#[arg(long)] json: bool, or a ValueEnum format field",
+      "cobra": "cmd.Flags().BoolVar(&asJSON, \"json\", false, ...)",
+      "cli11": "app.add_flag(\"--json\", json, ...)",
+      "picocli": "@Option(names = \"--json\")"
+    }
+  },
+  {
+    "id": "cli-no-color",
+    "meaning": "Coloured output honours the NO_COLOR environment variable or a flag that turns colour off.",
+    "hints": {
+      "clap": "clap::ColorChoice for a --color flag; anstream honours NO_COLOR",
+      "cobra": "github.com/fatih/color honours NO_COLOR; or a --no-color flag",
+      "cli11": "read NO_COLOR with std::getenv; or a --no-color flag",
+      "picocli": "Help.Ansi.AUTO honours NO_COLOR; print colour through Ansi.AUTO.string(...)"
+    }
+  },
+  {
+    "id": "cli-terminal-check",
+    "meaning": "Before prompting or styling, the program checks whether the stream is a terminal.",
+    "hints": {
+      "clap": "std::io::IsTerminal::is_terminal()",
+      "cobra": "golang.org/x/term IsTerminal, or go-isatty",
+      "cli11": "isatty(fileno(stdin)) / _isatty on Windows",
+      "picocli": "System.console() and, on Java 22+, Console.isTerminal()"
+    }
+  },
+  {
+    "id": "cli-non-interactive-flag",
+    "meaning": "A flag such as --yes, --no-input or --force answers or skips every prompt.",
+    "hints": {
+      "clap": "#[arg(long)] yes: bool",
+      "cobra": "Flags().BoolVar(&yes, \"yes\", false, ...)",
+      "cli11": "app.add_flag(\"-y,--yes\", yes, ...)",
+      "picocli": "@Option(names = {\"-y\", \"--yes\"})"
+    }
+  },
+  {
+    "id": "cli-env-binding",
+    "meaning": "Options can be set from environment variables through the parser, and a flag on the command line wins over them.",
+    "hints": {
+      "clap": "#[arg(long, env = \"APP_X\")] (cargo feature env)",
+      "cobra": "viper.AutomaticEnv / BindEnv with BindPFlag",
+      "cli11": "->envname(\"APP_X\")",
+      "picocli": "defaultValue = \"${env:APP_X}\""
+    }
+  },
+  {
+    "id": "cli-xdg-config",
+    "meaning": "The config file is looked up in the user's config directory (XDG_CONFIG_HOME on Unix-like systems), not a hard-coded dotfile.",
+    "hints": {
+      "clap": "dirs::config_dir() or directories::ProjectDirs",
+      "cobra": "os.UserConfigDir() or github.com/adrg/xdg",
+      "cli11": "std::getenv(\"XDG_CONFIG_HOME\") with app.set_config(...)",
+      "picocli": "System.getenv(\"XDG_CONFIG_HOME\") or dev.dirs ProjectDirectories"
+    }
+  },
+  {
+    "id": "cli-interrupt-handler",
+    "meaning": "The program handles Ctrl-C (SIGINT) to stop and clean up rather than dying mid-write.",
+    "hints": {
+      "clap": "ctrlc::set_handler or tokio::signal::ctrl_c",
+      "cobra": "signal.NotifyContext(ctx, os.Interrupt) passed to ExecuteContext",
+      "cli11": "std::signal(SIGINT, ...) or sigaction",
+      "picocli": "Runtime.getRuntime().addShutdownHook(...)"
+    }
+  },
+  {
+    "id": "saga-compensation",
+    "meaning": "Each step of an operation spanning services has a compensating action that undoes it if a later step fails.",
+    "hints": {
+      "spring-boot": "Eventuate Tram Sagas' withCompensation, or a Camel saga route with compensation",
+      "quarkus": "MicroProfile LRA's @Compensate (quarkus-narayana-lra)",
+      "aspnet-core": "MassTransit Courier activities, whose Compensate undoes Execute (MassTransit 9 is commercially licensed)"
+    }
+  },
+  {
+    "id": "command-handlers",
+    "meaning": "Requests that change state are handled as commands, by command handlers.",
+    "hints": {
+      "nestjs": "@CommandHandler from @nestjs/cqrs",
+      "spring-boot": "Axon Framework's @CommandHandler"
+    }
+  },
+  {
+    "id": "query-handlers",
+    "meaning": "Requests that read state are handled as queries, by query handlers apart from the command handlers.",
+    "hints": {
+      "nestjs": "@QueryHandler from @nestjs/cqrs",
+      "spring-boot": "Axon Framework's @QueryHandler"
+    }
+  },
+  {
+    "id": "event-sourced-state",
+    "meaning": "State changes are appended as events to a stream, and current state is rebuilt by applying them.",
+    "hints": {
+      "spring-boot": "Axon Framework's @EventSourcingHandler on an aggregate",
+      "aspnet-core": "Marten's session.Events.StartStream and Append, or the KurrentDB (EventStoreDB) client's AppendToStreamAsync"
+    }
+  },
+  {
+    "id": "private-datastore",
+    "meaning": "Each service reads and writes a data store, or schema, of its own, and no service queries another's.",
+    "hints": {}
+  },
+  {
+    "id": "frontend-calls-own-backend",
+    "meaning": "The front end sends its requests only to its own backend, on its own origin; no absolute service URL is written in its code.",
+    "hints": {
+      "react": "fetch('/api/...'), with the backend for frontends on the same origin",
+      "angular": "HttpClient calls to relative /api paths, proxied in development by proxy.conf.json",
+      "vue": "fetch('/api/...'), with Vite's server.proxy in development"
+    }
+  },
+  {
+    "id": "concurrency-limit",
+    "meaning": "Calls to a dependency run within a limit of their own on how many may run at once.",
+    "hints": {
+      "spring-boot": "Resilience4j's @Bulkhead",
+      "quarkus": "MicroProfile Fault Tolerance's @Bulkhead",
+      "aspnet-core": "a Polly resilience pipeline with AddConcurrencyLimiter",
+      "go-http": "golang.org/x/sync/semaphore.NewWeighted around the client"
+    }
+  },
+  {
+    "id": "migration-facade",
+    "meaning": "A facade routes migrated paths to the new code and forwards every other request to the old system.",
+    "hints": {
+      "aspnet-core": "YARP's MapForwarder or MapReverseProxy, as in Microsoft's incremental migration guide",
+      "express": "createProxyMiddleware from http-proxy-middleware, mounted after the migrated routes"
+    }
+  },
+  {
+    "id": "paged-collections",
+    "meaning": "An endpoint that returns a collection returns one page of bounded size, never the whole collection.",
+    "hints": {
+      "spring-boot": "Spring Data repositories called with a Pageable, never findAll() with no arguments",
+      "quarkus": "Panache's findAll().page(...), never listAll() or streamAll()",
+      "django": "Django REST framework's DEFAULT_PAGINATION_CLASS and PAGE_SIZE"
+    }
+  },
+  {
+    "id": "queued-work",
+    "meaning": "Work that may wait is put on a durable queue and taken by consumers at their own rate.",
+    "hints": {
+      "spring-boot": "@RabbitListener, @KafkaListener, @JmsListener or @SqsListener",
+      "quarkus": "SmallRye Reactive Messaging's @Incoming",
+      "aspnet-core": "a MassTransit IConsumer, an Azure Service Bus processor, or a bounded Channel read by a BackgroundService",
+      "nestjs": "@Processor from @nestjs/bullmq",
+      "express": "a BullMQ Worker",
+      "django": "Celery tasks (@shared_task)",
+      "fastapi": "Celery tasks (@shared_task); FastAPI's BackgroundTasks run in the same process and are not a queue"
+    }
+  },
+  {
+    "id": "shard-routing",
+    "meaning": "Every read and write reaches the data through one routing point that picks the shard from the shard key.",
+    "hints": {
+      "spring-boot": "a subclass of AbstractRoutingDataSource whose determineCurrentLookupKey returns the shard"
+    }
+  }
+]

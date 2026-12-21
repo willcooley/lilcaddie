@@ -1,0 +1,358 @@
+{
+  "framework": "go-http",
+  "language": "go",
+  "detect": {
+    "file": "go.mod",
+    "pattern": "^go 1\\.(2[2-9]|[3-9]\\d)"
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "Settings are read from environment variables in one config package, with os.Getenv / os.LookupEnv or an env-struct loader (caarlos0/env, kelseyhightower/envconfig).",
+      "scaffold": "internal/config/config.go with a Config struct filled once at start by env.Parse(&cfg) or os.LookupEnv, then passed to the handlers",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\bos\\.(Getenv|LookupEnv)\\(|\\benv\\.(Parse|ParseAs)\\b|\\benvconfig\\.Process\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/config/config.go",
+            "content": "package config\n\nimport (\n\t\"fmt\"\n\t\"os\"\n)\n\ntype Config struct {\n\tDatabaseURL string\n\tAddr        string\n}\n\nfunc Load() (Config, error) {\n\turl, ok := os.LookupEnv(\"DATABASE_URL\")\n\tif !ok {\n\t\treturn Config{}, fmt.Errorf(\"DATABASE_URL is not set\")\n\t}\n\treturn Config{DatabaseURL: url, Addr: \":8080\"}, nil\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/config/config.go",
+            "content": "package config\n\nconst DatabaseURL = \"postgres://localhost/orders\"\n"
+          }
+        ]
+      }
+    },
+    "layering": {
+      "means": "HTTP handler code imports services, never a database driver or ORM (database/sql, pgx, sqlx, GORM, the MongoDB driver).",
+      "check": {
+        "type": "grep",
+        "paths": [
+          "**/handler/**/*.go",
+          "**/handlers/**/*.go",
+          "**/*handler*.go"
+        ],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\"(database/sql|gorm\\.io/gorm|github\\.com/jmoiron/sqlx|github\\.com/jackc/pgx/v\\d+(/pgxpool)?|go\\.mongodb\\.org/mongo-driver(/v2)?/mongo)\"",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/http/handlers/orders.go",
+            "content": "package handlers\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\n\t\"example.com/orders/internal/orders\"\n)\n\ntype Orders struct{ Service *orders.Service }\n\nfunc (h Orders) List(w http.ResponseWriter, r *http.Request) {\n\tlist, err := h.Service.List(r.Context())\n\tif err != nil {\n\t\thttp.Error(w, \"unavailable\", http.StatusServiceUnavailable)\n\t\treturn\n\t}\n\t_ = json.NewEncoder(w).Encode(list)\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/http/handlers/orders.go",
+            "content": "package handlers\n\nimport (\n\t\"database/sql\"\n\t\"net/http\"\n)\n\ntype Orders struct{ DB *sql.DB }\n\nfunc (h Orders) List(w http.ResponseWriter, r *http.Request) {\n\trows, err := h.DB.QueryContext(r.Context(), \"SELECT id FROM orders\")\n\tif err != nil {\n\t\thttp.Error(w, \"unavailable\", http.StatusServiceUnavailable)\n\t\treturn\n\t}\n\tdefer rows.Close()\n}\n"
+          }
+        ]
+      }
+    },
+    "health-endpoint": {
+      "means": "The mux serves a health route (/health, /healthz, /readyz or /livez) whose handler checks the service's dependencies.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\.(HandleFunc|Handle|Get)\\(\\s*\"(GET\\s+)?/(health|healthz|readyz|livez)/?\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/http/routes.go",
+            "content": "package http\n\nimport (\n\t\"database/sql\"\n\t\"net/http\"\n)\n\nfunc Routes(db *sql.DB) *http.ServeMux {\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /healthz\", func(w http.ResponseWriter, r *http.Request) {\n\t\tif err := db.PingContext(r.Context()); err != nil {\n\t\t\thttp.Error(w, \"database unavailable\", http.StatusServiceUnavailable)\n\t\t\treturn\n\t\t}\n\t\tw.WriteHeader(http.StatusOK)\n\t})\n\treturn mux\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/http/routes.go",
+            "content": "package http\n\nimport \"net/http\"\n\nfunc Routes(orders http.Handler) *http.ServeMux {\n\tmux := http.NewServeMux()\n\tmux.Handle(\"GET /v1/orders\", orders)\n\treturn mux\n}\n"
+          }
+        ]
+      }
+    },
+    "structured-logs": {
+      "means": "The program logs through log/slog with a JSON handler (or zap's production JSON logger).",
+      "scaffold": "slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil))) at the start of main",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\bslog\\.NewJSONHandler\\(|\\bzap\\.NewProduction\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "cmd/orders/main.go",
+            "content": "package main\n\nimport (\n\t\"log/slog\"\n\t\"os\"\n)\n\nfunc main() {\n\tlogger := slog.New(slog.NewJSONHandler(os.Stdout, nil))\n\tslog.SetDefault(logger)\n\tslog.Info(\"starting\", \"addr\", \":8080\")\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "cmd/orders/main.go",
+            "content": "package main\n\nimport \"log\"\n\nfunc main() {\n\tlog.Println(\"starting on :8080\")\n}\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "Code logs through slog; it never prints with fmt.Print* or the standard log package's Print* functions.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\b(fmt|log)\\.Print(ln|f)?\\(",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/orders/service.go",
+            "content": "package orders\n\nimport (\n\t\"context\"\n\t\"log/slog\"\n)\n\ntype Service struct{ Log *slog.Logger }\n\nfunc (s *Service) Place(ctx context.Context, id string) {\n\ts.Log.InfoContext(ctx, \"order placed\", \"order_id\", id)\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/orders/service.go",
+            "content": "package orders\n\nimport \"fmt\"\n\ntype Service struct{}\n\nfunc (s *Service) Place(id string) {\n\tfmt.Printf(\"order %s placed\\n\", id)\n}\n"
+          }
+        ]
+      }
+    },
+    "graceful-shutdown": {
+      "means": "The server is an http.Server the program can drain with Shutdown on the stop signal; never the package-level http.ListenAndServe, which cannot be shut down.",
+      "scaffold": "ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM); run srv.ListenAndServe() in a goroutine; <-ctx.Done(); srv.Shutdown(shutdownCtx)",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\bhttp\\.ListenAndServe(TLS)?\\(",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "cmd/orders/main.go",
+            "content": "package main\n\nimport (\n\t\"context\"\n\t\"errors\"\n\t\"log/slog\"\n\t\"net/http\"\n\t\"os\"\n\t\"os/signal\"\n\t\"syscall\"\n\t\"time\"\n)\n\nfunc main() {\n\tctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)\n\tdefer stop()\n\tsrv := &http.Server{Addr: \":8080\", Handler: http.NewServeMux(), ReadHeaderTimeout: 5 * time.Second}\n\tgo func() {\n\t\tif err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {\n\t\t\tslog.Error(\"server failed\", \"err\", err)\n\t\t}\n\t}()\n\t<-ctx.Done()\n\tshutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)\n\tdefer cancel()\n\t_ = srv.Shutdown(shutdownCtx)\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "cmd/orders/main.go",
+            "content": "package main\n\nimport (\n\t\"log/slog\"\n\t\"net/http\"\n)\n\nfunc main() {\n\tif err := http.ListenAndServe(\":8080\", http.NewServeMux()); err != nil {\n\t\tslog.Error(\"server failed\", \"err\", err)\n\t}\n}\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "Outgoing calls use an http.Client with a Timeout; nothing uses http.DefaultClient, the package-level http.Get/Post/Head, or an empty http.Client{}, none of which time out.",
+      "scaffold": "var client = &http.Client{Timeout: 10 * time.Second}",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\bhttp\\.DefaultClient\\b|\\bhttp\\.(Get|Post|PostForm|Head)\\(|\\bhttp\\.Client\\{\\s*\\}",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/payments/client.go",
+            "content": "package payments\n\nimport (\n\t\"context\"\n\t\"net/http\"\n\t\"time\"\n)\n\ntype Client struct{ http *http.Client }\n\nfunc New() *Client {\n\treturn &Client{http: &http.Client{Timeout: 10 * time.Second}}\n}\n\nfunc (c *Client) Status(ctx context.Context, url string) (int, error) {\n\treq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)\n\tif err != nil {\n\t\treturn 0, err\n\t}\n\tresp, err := c.http.Do(req)\n\tif err != nil {\n\t\treturn 0, err\n\t}\n\tdefer resp.Body.Close()\n\treturn resp.StatusCode, nil\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/payments/client.go",
+            "content": "package payments\n\nimport \"net/http\"\n\nfunc Status(url string) (int, error) {\n\tresp, err := http.Get(url)\n\tif err != nil {\n\t\treturn 0, err\n\t}\n\tdefer resp.Body.Close()\n\treturn resp.StatusCode, nil\n}\n"
+          }
+        ]
+      }
+    },
+    "retry-backoff": {
+      "means": "Transient failures are retried with exponential backoff, through cenkalti/backoff's ExponentialBackOff or hashicorp/go-retryablehttp (exponential by default).",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\bbackoff\\.NewExponentialBackOff\\(|\\bretryablehttp\\.NewClient\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/payments/client.go",
+            "content": "package payments\n\nimport (\n\t\"time\"\n\n\t\"github.com/hashicorp/go-retryablehttp\"\n)\n\nfunc NewHTTP() *retryablehttp.Client {\n\tc := retryablehttp.NewClient()\n\tc.RetryMax = 3\n\tc.HTTPClient.Timeout = 10 * time.Second\n\treturn c\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/payments/client.go",
+            "content": "package payments\n\nimport (\n\t\"net/http\"\n\t\"time\"\n)\n\nfunc Call(do func() (*http.Response, error)) (*http.Response, error) {\n\tvar err error\n\tfor i := 0; i < 3; i++ {\n\t\tvar resp *http.Response\n\t\tif resp, err = do(); err == nil {\n\t\t\treturn resp, nil\n\t\t}\n\t\ttime.Sleep(time.Second)\n\t}\n\treturn nil, err\n}\n"
+          }
+        ]
+      }
+    },
+    "circuit-breaker": {
+      "means": "Calls to another service go through a sony/gobreaker circuit breaker.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\bgobreaker\\.NewCircuitBreaker(\\[[^\\]]*\\])?\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/payments/breaker.go",
+            "content": "package payments\n\nimport (\n\t\"net/http\"\n\t\"time\"\n\n\t\"github.com/sony/gobreaker/v2\"\n)\n\nvar breaker = gobreaker.NewCircuitBreaker[*http.Response](gobreaker.Settings{\n\tName:    \"payments\",\n\tTimeout: 30 * time.Second,\n})\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/payments/breaker.go",
+            "content": "package payments\n\nimport \"net/http\"\n\nfunc call(c *http.Client, req *http.Request) (*http.Response, error) {\n\treturn c.Do(req)\n}\n"
+          }
+        ]
+      }
+    },
+    "trace-propagation": {
+      "means": "The module uses OpenTelemetry's otelhttp instrumentation, which starts a span per request (otelhttp.NewHandler) and passes the context on outgoing calls (otelhttp.NewTransport).",
+      "scaffold": "go get go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp; wrap the mux with otelhttp.NewHandler and clients' Transport with otelhttp.NewTransport",
+      "check": {
+        "type": "grep",
+        "paths": ["go.mod"],
+        "pattern": "go\\.opentelemetry\\.io/contrib/instrumentation/net/http/otelhttp\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "go.mod",
+            "content": "module example.com/orders\n\ngo 1.27\n\nrequire (\n\tgo.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.63.0\n\tgo.opentelemetry.io/otel v1.38.0\n)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "go.mod",
+            "content": "module example.com/orders\n\ngo 1.27\n\nrequire github.com/google/uuid v1.6.0\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A handler reads the Idempotency-Key request header.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\.Header\\.(Get|Values)\\(\\s*\"Idempotency-Key\"\\s*\\)",
+        "flags": "i"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/http/handlers/payments.go",
+            "content": "package handlers\n\nimport \"net/http\"\n\nfunc Pay(w http.ResponseWriter, r *http.Request) {\n\tkey := r.Header.Get(\"Idempotency-Key\")\n\tif key == \"\" {\n\t\thttp.Error(w, \"Idempotency-Key is required\", http.StatusBadRequest)\n\t\treturn\n\t}\n\tw.WriteHeader(http.StatusAccepted)\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/http/handlers/payments.go",
+            "content": "package handlers\n\nimport \"net/http\"\n\nfunc Pay(w http.ResponseWriter, r *http.Request) {\n\tw.WriteHeader(http.StatusAccepted)\n}\n"
+          }
+        ]
+      }
+    },
+    "repository": {
+      "means": "SQL is run only in repository or store packages; no other code calls QueryContext, ExecContext or a pgx Query/Exec.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": [
+          "**/*_test.go",
+          "vendor/**",
+          "**/repository/**",
+          "**/repositories/**",
+          "**/store/**",
+          "**/storage/**",
+          "**/postgres/**",
+          "**/*_repository.go",
+          "**/*_store.go",
+          "**/migrations/**"
+        ],
+        "pattern": "\\.(QueryContext|QueryRowContext|ExecContext|PrepareContext)\\(|\\.(Query|QueryRow|Exec|SendBatch)\\(\\s*ctx\\b",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/orders/service.go",
+            "content": "package orders\n\nimport \"context\"\n\ntype Store interface {\n\tList(ctx context.Context) ([]Order, error)\n}\n\ntype Order struct{ ID string }\n\ntype Service struct{ Store Store }\n\nfunc (s *Service) List(ctx context.Context) ([]Order, error) {\n\treturn s.Store.List(ctx)\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/orders/service.go",
+            "content": "package orders\n\nimport (\n\t\"context\"\n\t\"database/sql\"\n)\n\ntype Service struct{ DB *sql.DB }\n\nfunc (s *Service) Count(ctx context.Context) (int, error) {\n\tvar n int\n\terr := s.DB.QueryRowContext(ctx, \"SELECT count(*) FROM orders\").Scan(&n)\n\treturn n, err\n}\n"
+          }
+        ]
+      }
+    },
+    "api-version": {
+      "means": "The API's routes are registered or mounted under a /v<n> prefix (a ServeMux pattern such as \"GET /v1/orders\", or chi's r.Route(\"/v1\", ...)).",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "exclude": ["**/*_test.go", "vendor/**"],
+        "pattern": "\\.(HandleFunc|Handle|Route|Mount|Get|Post|Put|Patch|Delete)\\(\\s*\"((GET|POST|PUT|PATCH|DELETE)\\s+)?/v\\d+[/\"]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/http/routes.go",
+            "content": "package http\n\nimport \"net/http\"\n\nfunc Routes(list, create http.HandlerFunc) *http.ServeMux {\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /v1/orders\", list)\n\tmux.HandleFunc(\"POST /v1/orders\", create)\n\treturn mux\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/http/routes.go",
+            "content": "package http\n\nimport \"net/http\"\n\nfunc Routes(list, create http.HandlerFunc) *http.ServeMux {\n\tmux := http.NewServeMux()\n\tmux.HandleFunc(\"GET /orders\", list)\n\tmux.HandleFunc(\"POST /orders\", create)\n\treturn mux\n}\n"
+          }
+        ]
+      }
+    },
+    "concurrency-limit": {
+      "means": "Calls to a dependency acquire a weighted semaphore from golang.org/x/sync first.",
+      "scaffold": "sem := semaphore.NewWeighted(10), then sem.Acquire(ctx, 1) and defer sem.Release(1) around each call",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.go"],
+        "pattern": "\\bsemaphore\\.NewWeighted\\(",
+        "exclude": ["**/*_test.go", "vendor/**"]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "internal/payments/client.go",
+            "content": "package payments\nimport \"golang.org/x/sync/semaphore\"\ntype Client struct{ sem *semaphore.Weighted }\nfunc New() *Client { return &Client{sem: semaphore.NewWeighted(10)} }\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "internal/payments/client.go",
+            "content": "package payments\nimport \"net/http\"\ntype Client struct{ http *http.Client }\n"
+          }
+        ]
+      }
+    }
+  }
+}

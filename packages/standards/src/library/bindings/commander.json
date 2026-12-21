@@ -1,0 +1,368 @@
+{
+  "framework": "commander",
+  "language": "typescript",
+  "detect": {
+    "file": "package.json",
+    "pattern": "\"commander\"\\s*:"
+  },
+  "concepts": {
+    "cli-arg-parser": {
+      "means": "Commands, options and arguments are declared on a commander Command (program.command, .option, .argument) and read from the action's parameters or .opts(); no code indexes process.argv.",
+      "scaffold": "npm install commander; import { Command } from 'commander', declare .option/.argument/.action, then program.parseAsync()",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "\\bprocess\\.argv\\s*\\[\\s*[2-9]\\d*\\s*\\]|\\bprocess\\.argv\\.slice\\(\\s*2\\s*\\)\\s*\\[|\\[\\s*,\\s*,[^\\]]*\\]\\s*=\\s*process\\.argv\\b",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { Command } from 'commander';\nimport { copyFrom } from './copy.js';\n\nconst program = new Command();\nprogram\n  .name('copier')\n  .argument('<source>', 'store to read from')\n  .action(async (source: string) => {\n    await copyFrom(source);\n  });\n\nawait program.parseAsync();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { copyFrom } from './copy.js';\n\nconst source = process.argv[2];\nawait copyFrom(source);\n"
+          },
+          {
+            "path": "bin/copier.js",
+            "content": "#!/usr/bin/env node\nconst { copyFrom } = require('../lib/copy.js');\n\nconst [, , source] = process.argv;\ncopyFrom(source);\n"
+          }
+        ]
+      }
+    },
+    "cli-help-version": {
+      "means": "program.version(...) adds -V/--version; commander adds -h/--help and a help command on its own.",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "\\.version\\(\\s*[^)\\s]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { Command } from 'commander';\nimport packageJson from '../package.json' with { type: 'json' };\n\nexport const program = new Command()\n  .name('copier')\n  .description('Copy records between stores')\n  .version(packageJson.version);\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { Command } from 'commander';\n\nexport const program = new Command()\n  .name('copier')\n  .description('Copy records between stores');\n"
+          }
+        ]
+      }
+    },
+    "cli-exit-status": {
+      "means": "commander exits non-zero on its own parse errors; a command that fails sets process.exitCode to a non-zero value, calls program.error(...) (which exits 1), or exits non-zero, rather than logging and returning, which exits 0.",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "\\bprocess\\.exitCode\\s*=\\s*[^0\\s;]|\\bprocess\\.exit\\(\\s*[^0\\s)]|\\b(program|command|cmd|this)\\.error\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { Command } from 'commander';\nimport { copyFrom } from './copy.js';\n\nconst program = new Command('copier');\nprogram.argument('<source>').action(async (source: string) => {\n  try {\n    await copyFrom(source);\n  } catch (error) {\n    console.error(`error: ${String(error)}`);\n    process.exitCode = 1;\n  }\n});\n\nawait program.parseAsync();\n"
+          },
+          {
+            "path": "src/commands/copy.ts",
+            "content": "import type { Command } from 'commander';\n\nexport function checkSource(program: Command, source: string): void {\n  if (!source.includes(':')) {\n    program.error(`error: ${source} is not a store address`);\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { Command } from 'commander';\nimport { copyFrom } from './copy.js';\n\nconst program = new Command('copier');\nprogram.argument('<source>').action(async (source: string) => {\n  try {\n    await copyFrom(source);\n  } catch (error) {\n    console.error(`error: ${String(error)}`);\n  }\n});\n\nawait program.parseAsync();\n"
+          }
+        ]
+      }
+    },
+    "cli-diagnostics-to-stderr": {
+      "means": "Errors and warnings go to console.error / console.warn, process.stderr or program.error, never console.log or process.stdout.",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "\\b(console\\.(log|info)|process\\.stdout\\.write)\\(\\s*[`'\"]\\s*(error|warning|warn|fatal|failed)\\b",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/report.ts",
+            "content": "export function skipped(name: string): void {\n  console.warn(`warning: skipped ${name}`);\n}\n\nexport function printCount(count: number): void {\n  console.log(String(count));\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/report.ts",
+            "content": "export function skipped(name: string): void {\n  console.log(`Warning: skipped ${name}`);\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-secret-not-in-flag": {
+      "means": "No .option, .requiredOption or new Option declares --password, --token, --secret or --api-key (an .env(...) on it still leaves the flag); a secret comes from a --token-file option, process.env read in code, standard input, or a prompt that does not echo.",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "(\\.(option|requiredOption)|\\bnew\\s+Option)\\(\\s*[`'\"][^`'\"]*--(password|passwd|token|secret|api-key|apikey|api-token)\\b(?!-)",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/commands/login.ts",
+            "content": "import { readFile } from 'node:fs/promises';\nimport { Command } from 'commander';\nimport { startSession } from '../session.js';\n\nexport const login = new Command('login')\n  .option('--token-file <path>', 'file holding the API token (default: $COPIER_TOKEN)')\n  .action(async (options: { tokenFile?: string }) => {\n    const token = options.tokenFile\n      ? (await readFile(options.tokenFile, 'utf8')).trim()\n      : process.env.COPIER_TOKEN;\n    await startSession(token);\n  });\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/commands/login.ts",
+            "content": "import { Command } from 'commander';\nimport { startSession } from '../session.js';\n\nexport const login = new Command('login')\n  .requiredOption('-t, --token <token>', 'API token')\n  .action(async (options: { token: string }) => {\n    await startSession(options.token);\n  });\n"
+          },
+          {
+            "path": "src/commands/login.ts",
+            "content": "import { Command, Option } from 'commander';\nimport { startSession } from '../session.js';\n\nexport const login = new Command('login')\n  .addOption(new Option('--password <password>', 'account password').env('COPIER_PASSWORD'))\n  .action(async (options: { password: string }) => {\n    await startSession(options.password);\n  });\n"
+          }
+        ]
+      }
+    },
+    "cli-json-output": {
+      "means": "A command declares a --json or --format option that prints the result as structured data.",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "(\\.(option|requiredOption)|\\bnew\\s+Option)\\(\\s*[`'\"][^`'\"]*--(json|format)\\b(?!-)"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/commands/list.ts",
+            "content": "import { Command } from 'commander';\nimport { loadStores } from '../stores.js';\n\nexport const list = new Command('list')\n  .option('--json', 'print the result as JSON')\n  .action(async (options: { json?: boolean }) => {\n    const stores = await loadStores();\n    console.log(options.json ? JSON.stringify(stores) : stores.map((store) => store.name).join('\\n'));\n  });\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/commands/list.ts",
+            "content": "import { Command } from 'commander';\nimport { loadStores } from '../stores.js';\n\nexport const list = new Command('list')\n  .option('-l, --long', 'show every column')\n  .action(async () => {\n    const stores = await loadStores();\n    console.log(stores.map((store) => store.name).join('\\n'));\n  });\n"
+          }
+        ]
+      }
+    },
+    "cli-no-color": {
+      "means": "Colour goes through node:util styleText (which, since Node 22.8 / 20.18, respects NO_COLOR and whether the stream is a terminal) or picocolors (NO_COLOR friendly), or the code reads NO_COLOR or offers --no-color.",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "NO_COLOR|[`'\"]--no-color\\b|\\bstyleText\\b|['\"]picocolors['\"]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/ui.ts",
+            "content": "import { styleText } from 'node:util';\n\nexport function success(text: string): string {\n  return styleText('green', text);\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/ui.ts",
+            "content": "export function success(text: string): string {\n  return `\\x1b[32m${text}\\x1b[0m`;\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-terminal-check": {
+      "means": "Before prompting or styling, the code asks process.stdin.isTTY / process.stdout.isTTY (or tty.isatty).",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "\\.isTTY\\b|\\btty\\.isatty\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/prompt.ts",
+            "content": "import { createInterface } from 'node:readline/promises';\n\nexport async function confirm(question: string): Promise<boolean> {\n  if (!process.stdin.isTTY) {\n    throw new Error('no terminal to ask; pass --yes');\n  }\n  const rl = createInterface({ input: process.stdin, output: process.stderr });\n  try {\n    return (await rl.question(`${question} [y/N] `)).trim() === 'y';\n  } finally {\n    rl.close();\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/prompt.ts",
+            "content": "import { createInterface } from 'node:readline/promises';\n\nexport async function confirm(question: string): Promise<boolean> {\n  const rl = createInterface({ input: process.stdin, output: process.stderr });\n  try {\n    return (await rl.question(`${question} [y/N] `)).trim() === 'y';\n  } finally {\n    rl.close();\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-non-interactive-flag": {
+      "means": "A command declares a boolean option such as --yes, --no-input or --force that skips every prompt.",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "(\\.option|\\bnew\\s+Option)\\(\\s*[`'\"][^`'\"]*--(yes|no-input|assume-yes|non-interactive|force)\\b(?!-)"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/commands/delete.ts",
+            "content": "import { Command } from 'commander';\nimport { confirm } from '../prompt.js';\nimport { deleteStore } from '../stores.js';\n\nexport const remove = new Command('delete')\n  .argument('<name>')\n  .option('-y, --yes', 'do not ask for confirmation')\n  .action(async (name: string, options: { yes?: boolean }) => {\n    if (options.yes || (await confirm(`Delete ${name}?`))) {\n      await deleteStore(name);\n    }\n  });\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/commands/delete.ts",
+            "content": "import { Command } from 'commander';\nimport { confirm } from '../prompt.js';\nimport { deleteStore } from '../stores.js';\n\nexport const remove = new Command('delete')\n  .argument('<name>')\n  .action(async (name: string) => {\n    if (await confirm(`Delete ${name}?`)) {\n      await deleteStore(name);\n    }\n  });\n"
+          }
+        ]
+      }
+    },
+    "cli-env-binding": {
+      "means": "An option is declared with new Option(...).env('NAME'); commander takes the value from the environment only when the option is not given on the command line.",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "\\.env\\(\\s*[`'\"][A-Za-z_]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { Command, Option } from 'commander';\n\nexport const program = new Command('copier').addOption(\n  new Option('--store <name>', 'store to write to').env('COPIER_STORE').default('local'),\n);\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { Command } from 'commander';\n\nexport const program = new Command('copier').option('--store <name>', 'store to write to', 'local');\n\nexport function store(): string {\n  return process.env.COPIER_STORE ?? program.opts().store;\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-xdg-config": {
+      "means": "The config file path comes from env-paths (XDG_CONFIG_HOME or ~/.config on Linux) or xdg-basedir, or reads XDG_CONFIG_HOME itself, not a dotfile under os.homedir().",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "XDG_CONFIG_HOME|['\"](env-paths|xdg-basedir)['\"]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/config.ts",
+            "content": "import path from 'node:path';\nimport envPaths from 'env-paths';\n\nexport function configPath(): string {\n  return path.join(envPaths('copier', { suffix: '' }).config, 'config.json');\n}\n"
+          },
+          {
+            "path": "src/config.ts",
+            "content": "import os from 'node:os';\nimport path from 'node:path';\n\nexport function configPath(): string {\n  const base = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');\n  return path.join(base, 'copier', 'config.json');\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/config.ts",
+            "content": "import os from 'node:os';\nimport path from 'node:path';\n\nexport function configPath(): string {\n  return path.join(os.homedir(), '.copierrc.json');\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-interrupt-handler": {
+      "means": "The program listens for SIGINT with process.on/once('SIGINT', ...) to stop work, clean up and exit 130 instead of dying mid-write.",
+      "check": {
+        "type": "grep",
+        "paths": ["{src,bin}/**/*.{ts,mts,cts,js,mjs,cjs}"],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__tests__/**",
+          "**/*.test.*",
+          "**/*.spec.*"
+        ],
+        "pattern": "\\bprocess\\.(on|once|addListener)\\(\\s*[`'\"]SIGINT[`'\"]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { Command } from 'commander';\nimport { copyFrom } from './copy.js';\n\nconst controller = new AbortController();\nprocess.once('SIGINT', () => {\n  controller.abort();\n  process.exitCode = 130;\n});\n\nconst program = new Command('copier');\nprogram.argument('<source>').action(async (source: string) => {\n  await copyFrom(source, controller.signal);\n});\n\nawait program.parseAsync();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/cli.ts",
+            "content": "import { Command } from 'commander';\nimport { copyFrom } from './copy.js';\n\nconst program = new Command('copier');\nprogram.argument('<source>').action(async (source: string) => {\n  await copyFrom(source);\n});\n\nawait program.parseAsync();\n"
+          }
+        ]
+      }
+    }
+  }
+}

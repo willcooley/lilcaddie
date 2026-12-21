@@ -1,0 +1,180 @@
+{
+  "framework": "react",
+  "language": "typescript",
+  "detect": {
+    "file": "package.json",
+    "pattern": "\"react\""
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "Settings that differ between deployments are read from import.meta.env (Vite) in one module, src/config.ts.",
+      "scaffold": "Create src/config.ts exporting the settings read from import.meta.env.VITE_*, and import them from there",
+      "check": {
+        "type": "grep",
+        "paths": ["src/config.ts", "src/config.tsx"],
+        "pattern": "import\\.meta\\.env\\.VITE_"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/config.ts",
+            "content": "export const config = {\n  apiUrl: import.meta.env.VITE_API_URL,\n};\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/config.ts",
+            "content": "export const config = {\n  apiUrl: 'https://api.example.com',\n};\n"
+          }
+        ]
+      }
+    },
+    "state-store": {
+      "means": "A feature's shared state is a Redux Toolkit slice or a Zustand store under src/features/<feature>/, changed only through its actions.",
+      "scaffold": "npm install @reduxjs/toolkit react-redux, then src/features/<feature>/<feature>Slice.ts with createSlice",
+      "check": {
+        "type": "grep",
+        "paths": ["src/features/**/*.{ts,tsx}"],
+        "pattern": "createSlice\\(|from ['\"]zustand['\"]"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/features/cart/cartSlice.ts",
+            "content": "import {createSlice} from '@reduxjs/toolkit';\n\nexport const cartSlice = createSlice({\n  name: 'cart',\n  initialState: {items: [] as string[]},\n  reducers: {\n    added(state, action: {payload: string}) {\n      state.items.push(action.payload);\n    },\n  },\n});\n"
+          },
+          {
+            "path": "src/features/cart/useCart.ts",
+            "content": "import {create} from 'zustand';\n\nexport const useCart = create<{items: string[]}>(() => ({items: []}));\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/features/cart/Cart.tsx",
+            "content": "import {useState} from 'react';\n\nexport function Cart() {\n  const [items, setItems] = useState<string[]>([]);\n  return <button onClick={() => setItems([...items, 'x'])}>{items.length}</button>;\n}\n"
+          }
+        ]
+      }
+    },
+    "ui-component": {
+      "means": "Each file under src/components/ is a function component that takes its data as props.",
+      "scaffold": "src/components/<Name>.tsx exporting function <Name>({...}: <Name>Props)",
+      "check": {
+        "type": "grep",
+        "paths": ["src/components/**/*.tsx"],
+        "pattern": "(function [A-Z]\\w*|const [A-Z]\\w*(: [^=]+)? = )\\(\\s*(\\{|props\\b)",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/components/UserCard.tsx",
+            "content": "interface UserCardProps {\n  readonly name: string;\n}\n\nexport function UserCard({name}: UserCardProps) {\n  return <p>{name}</p>;\n}\n"
+          },
+          {
+            "path": "src/components/Badge.tsx",
+            "content": "export const Badge = (props: {readonly label: string}) => <span>{props.label}</span>;\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/components/UserCard.tsx",
+            "content": "declare const currentUser: {readonly name: string};\n\nexport function UserCard() {\n  return <p>{currentUser.name}</p>;\n}\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "Every module under src/api/ gives its fetch calls a time limit with AbortSignal.timeout.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/api/**/*.{ts,tsx}"],
+        "pattern": "AbortSignal\\.timeout\\(",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/api/orders.ts",
+            "content": "export async function listOrders(): Promise<unknown> {\n  const response = await fetch('/api/orders', {signal: AbortSignal.timeout(5000)});\n  return response.json();\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/api/orders.ts",
+            "content": "export async function listOrders(): Promise<unknown> {\n  const response = await fetch('/api/orders');\n  return response.json();\n}\n"
+          }
+        ]
+      }
+    },
+    "retry-backoff": {
+      "means": "Queries keep TanStack Query's default retry, whose delay doubles; no fixed delay and no endless retry.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,tsx}"],
+        "pattern": "retryDelay\\s*:\\s*\\d+\\s*[,}]|\\bretry\\s*:\\s*(true|Infinity)\\b",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/queryClient.ts",
+            "content": "import {QueryClient} from '@tanstack/react-query';\nexport const queryClient = new QueryClient({\n  defaultOptions: {queries: {retry: 3, retryDelay: attempt => Math.min(1000 * 2 ** attempt, 30_000)}},\n});\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/queryClient.ts",
+            "content": "import {QueryClient} from '@tanstack/react-query';\nexport const queryClient = new QueryClient({\n  defaultOptions: {queries: {retry: true, retryDelay: 1000}},\n});\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A module under src/api/ sends an Idempotency-Key header with its unsafe requests.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/api/**/*.{ts,tsx}"],
+        "pattern": "['\\\"]Idempotency-Key['\\\"]\\s*:"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/api/payments.ts",
+            "content": "export async function pay(body: unknown): Promise<Response> {\n  return fetch('/api/payments', {\n    method: 'POST',\n    headers: {'Idempotency-Key': crypto.randomUUID()},\n    body: JSON.stringify(body),\n  });\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/api/payments.ts",
+            "content": "export async function pay(body: unknown): Promise<Response> {\n  return fetch('/api/payments', {method: 'POST', body: JSON.stringify(body)});\n}\n"
+          }
+        ]
+      }
+    },
+    "frontend-calls-own-backend": {
+      "means": "No source file calls fetch or axios with an absolute http or https URL; requests go to the front end's own origin.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.{ts,tsx,js,jsx}"],
+        "pattern": "\\b(fetch|axios(\\.(get|post|put|patch|delete|request))?)\\(\\s*['\"`]https?://",
+        "exclude": ["**/*.test.*", "**/*.spec.*"],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/api/orders.ts",
+            "content": "export async function listOrders(): Promise<Response> {\n  return fetch('/api/orders', {signal: AbortSignal.timeout(5000)});\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/api/orders.ts",
+            "content": "export async function listOrders(): Promise<Response> {\n  return fetch('https://orders.internal.example.com/v1/orders');\n}\n"
+          }
+        ]
+      }
+    }
+  }
+}
