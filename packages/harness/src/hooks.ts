@@ -444,7 +444,7 @@ const RUN_WORK_TOOL = new RegExp(
 );
 /** The same done from a shell, with the command line. */
 const RUN_WORK_COMMAND =
-  /\blilcaddie(?:\.js|\.cmd)?["']?\s+(?:start|route|advance|check|observe|evidence\s+add|output\s+set|decision\s+record)\b/;
+  /\blilcaddie(?:-plugin)?(?:\.js|\.cmd)?["']?\s+(?:start|route|advance|check|observe|evidence\s+add|output\s+set|decision\s+record)\b/;
 
 /** Whether this tool call worked on a run, through lilcaddie's tools or its command line. Reading where a run stands does not. */
 function worksOnRun(payload: Payload): boolean {

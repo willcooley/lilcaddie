@@ -2,6 +2,7 @@
 import {runCli} from './cli.js';
 import {runLilCaddieInSandbox} from './commands/sandbox.js';
 import {readSecret} from './secret.js';
+import {startedByPlugin} from './self.js';
 import {colorWanted, paint, takeColorFlag, terminalMode} from './theme.js';
 
 const MAX_STDIN_BYTES = 4 * 1024 * 1024;
@@ -54,6 +55,7 @@ process.exitCode = await runCli(argv, {
   },
   stdin: readStdin,
   inSandbox: runLilCaddieInSandbox,
+  fromPlugin: startedByPlugin(),
   untilStopped,
   attended: process.stdin.isTTY && process.stderr.isTTY,
   terminal: process.stdout.isTTY,

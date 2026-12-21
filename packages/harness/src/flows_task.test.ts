@@ -597,3 +597,75 @@ describe('the task flow, run', () => {
     expect(run.status().phase?.id).toBe('check');
   });
 });
+
+describe('the task flow, in a project that has taken up rule packs', () => {
+  const PROFILE = '.lilcaddie/standards/profile.json';
+  const TAGGED = SPEC.replace(
+    '## Open questions',
+    '## Capabilities\n- none\n\n## Open questions'
+  );
+
+  /** A profile as `lilcaddie standards init` leaves it: written, and approved by a person. */
+  async function takeUpRulePacks(): Promise<void> {
+    write(PROFILE, JSON.stringify({profile: 'internal'}));
+    const session = openProject(root, {actor: 'cli:ada'});
+    sessions.push(session);
+    await session.engine.recordStandardsSignoff({
+      kind: 'approve',
+      subject: PROFILE,
+      reason: 'It says what this project is.',
+    });
+  }
+
+  it('fixes what the change owes at the end of its spec, and wants the capabilities listed', async () => {
+    // Arrange
+    await takeUpRulePacks();
+    const run = engine();
+    run.startRun(FLOW, {goal: 'Let users export their orders'});
+    run.setOutput('slug', SLUG);
+    run.setOutput('has_ui', false);
+    doc('spec', SPEC);
+
+    // Act
+    const withoutTags = await refusal(run);
+    doc('spec', TAGGED);
+    await advanceTo(run, 'plan');
+    const owed = await run.previewStandards({stage: 'resolve'});
+
+    // Assert
+    expect(withoutTags).toContain('has no "## Capabilities" section');
+    expect(owed.obligations).toContain('secrets.not-in-source');
+  });
+
+  it('runs the checks itself in the check phase, and refuses a rule that fails', async () => {
+    // Arrange
+    await takeUpRulePacks();
+    const run = engine();
+    run.startRun(FLOW, {goal: 'Let users export their orders'});
+    run.setOutput('slug', SLUG);
+    run.setOutput('has_ui', false);
+    doc('spec', TAGGED);
+    await advanceTo(run, 'plan');
+    doc('plan', plan(false));
+    await advanceTo(run, 'tests');
+    await advanceTo(run, 'build');
+    built(run);
+    write(
+      'src/export.js',
+      'export const rows = [1];\nexport const password = "an-obvious-fake";\n'
+    );
+    await advanceTo(run, 'review');
+    reviewed(run, 'approve');
+    await advanceTo(run, 'check');
+    write('CLEAN', 'no findings\n');
+    write('INTEGRATED', 'integration tests pass\n');
+
+    // Act
+    const said = await refusal(run);
+
+    // Assert
+    expect(said).toContain('secrets.not-in-source');
+    expect(said).toContain('1 of 1 obligation(s) do not pass');
+    expect(run.status().phase?.id).toBe('check');
+  });
+});

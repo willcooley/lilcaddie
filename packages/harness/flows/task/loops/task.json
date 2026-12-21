@@ -37,6 +37,13 @@
             "ids": "AC",
             "forbid": ["NEEDS CLARIFICATION"]
           }
+        },
+        {
+          "id": "standards-resolve",
+          "type": "standards",
+          "stage": "resolve",
+          "spec": "docs/tasks/{{outputs.slug}}/spec.md",
+          "requireSetup": false
         }
       ]
     },
@@ -348,6 +355,13 @@
             "area": "tasks",
             "command": "__ACCESSIBILITY_COMMAND__"
           }
+        },
+        {
+          "id": "standards-enforce",
+          "type": "standards",
+          "stage": "enforce",
+          "spec": "docs/tasks/{{outputs.slug}}/spec.md",
+          "requireSetup": false
         }
       ],
       "onFail": {

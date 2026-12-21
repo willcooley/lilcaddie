@@ -331,6 +331,11 @@ describe('what counts as working on a run', () => {
       {command: 'node apps/cli/dist/lilcaddie.js advance'},
     ],
     [
+      'the command line of the Claude Code plugin',
+      'Bash',
+      {command: 'node "C:/plugins/dist/lilcaddie-plugin.js" advance'},
+    ],
+    [
       'the command line recording evidence',
       'Bash',
       {command: 'lilcaddie evidence add --kind proof --summary done'},

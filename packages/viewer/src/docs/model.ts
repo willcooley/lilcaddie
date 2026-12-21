@@ -9,7 +9,14 @@ export const DOC_LANGUAGES = [
 ] as const;
 export type DocLanguage = (typeof DOC_LANGUAGES)[number];
 
-export const DOC_DEFINITIONS = ['loop', 'orchestrator'] as const;
+export const DOC_DEFINITIONS = [
+  'loop',
+  'orchestrator',
+  'standards-profile',
+  'standards-binding',
+  'standards-pack',
+  'standards-check',
+] as const;
 export type DocDefinition = (typeof DOC_DEFINITIONS)[number];
 
 export interface DocText {

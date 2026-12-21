@@ -1235,6 +1235,14 @@ one file with esbuild (`apps/cli/scripts/bundle.mjs`), and that file is what
 native addon resolved at run time, and the migrations, copied beside the
 bundle where the store looks for them.
 
+The published package is also a Claude Code plugin. `apps/cli/scripts/stage.mjs`
+lays it out in `apps/cli/npm/` before it is packed: the built files, the
+plugin's manifest, hooks, server entry, commands and skills (all written by
+`claudePluginFiles` from what `install` uses), and an `npm-shrinkwrap.json`,
+without which Claude Code installs no dependencies. The plugin starts
+`dist/lilcaddie-plugin.js`, and by that name lilcaddie knows it was started
+from the plugin.
+
 At 300 tool calls a session, the per-tool-call recorders now add about 35
 seconds instead of two and a half minutes. That is why `hooks install`
 still leaves them out unless asked (in Claude Code the post-tool hook then

@@ -58,7 +58,7 @@ import {MAP_COMMANDS} from './commands/map.js';
 import {ARTIFACT_COMMANDS} from './commands/artifact.js';
 import {LEDGER_COMMANDS} from './commands/ledger.js';
 import {SYNC_COMMANDS} from './commands/sync.js';
-import {HOOK_COMMANDS} from './commands/hooks.js';
+import {HOOK_COMMANDS, pluginHookStandsAside} from './commands/hooks.js';
 import {DRIVE_COMMANDS} from './commands/drive.js';
 import {SANDBOX_COMMANDS} from './commands/sandbox.js';
 import {SANDBOX_DISK_COMMANDS} from './commands/sandbox_disk.js';
@@ -611,6 +611,9 @@ async function execute(
           hint: 'If you are an agent: say what needs doing and end your turn; the person runs this themselves. If you are the person: run it in your own terminal, not through a pipe or a script.',
         }
       );
+    }
+    if (found.name === 'hook' && pluginHookStandsAside(io, parsed)) {
+      return {code: EXIT_OK, record: false};
     }
     const elsewhere = await runInItsSandbox(found, io, parsed);
     if (elsewhere !== undefined) return {code: elsewhere, record: false};

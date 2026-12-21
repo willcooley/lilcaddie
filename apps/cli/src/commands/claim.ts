@@ -12,7 +12,7 @@ import {
   type CliIo,
   type Command,
 } from '../command.js';
-import {selfCommands} from '../self.js';
+import {lastingCli} from '../self.js';
 
 function claimLiveRun(io: CliIo, file: string): void {
   const session = openProject(io.cwd, {
@@ -40,7 +40,7 @@ export const CLAIM_COMMANDS: Readonly<Record<string, Command>> = {
     run: ({io, args}) => {
       const installed = installClaimStep(
         io.cwd,
-        nonEmpty(args, 'command') ?? selfCommands().cli
+        nonEmpty(args, 'command') ?? lastingCli(io)
       );
       io.out(`Wrote git’s prepare-commit-msg step: ${installed.hook}`);
       io.out(

@@ -31,7 +31,9 @@ judges them (`packages/core/src/standards/`). Why it is built this way is in
    started keeps the version it was resolved with.
 5. Regenerate the page people read, `docs/standards/library.md`:
    `pnpm --filter @lilcaddie/core build && pnpm --filter @lilcaddie/core standards:page`.
-   A test fails while it differs from the JSON.
+   A test fails while it differs from the JSON. So does the guide's copy:
+   `pnpm --filter @lilcaddie/viewer... build`, `pnpm --filter @lilcaddie/viewer docs:library`,
+   `pnpm format`, then build again and `pnpm --filter @lilcaddie/viewer docs:site`.
 6. Run `pnpm --filter @lilcaddie/core test`. `checkLibrary` refuses a
    duplicate id, an unknown reference, an uncited security control, and an
    ASVS id the catalogue does not hold or holds at another level.

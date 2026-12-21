@@ -106,6 +106,8 @@ src/
   banner.ts     the name in block letters, shown to a person at a terminal by help and install
   secret.ts     reads a passphrase at a terminal, with nothing echoed
   self.ts       how to start this program and the MCP server, for install and setup
+  plugin_bin.ts    the executable the Claude Code plugin starts: checks SQLite loads, then runs bin.ts
+  plugin_start.ts  what that executable says when SQLite does not load
     guide.ts      searches the guide, for `lilcaddie ask`
   json.ts       what `--json` prints
   suggest.ts    the nearest name to one that was mistyped
@@ -135,6 +137,16 @@ hook.
 | `dist/viewer/`          | The viewer's page, copied from `packages/viewer/web`                                                                                                                                                  |
 | `dist/flows/`           | The built-in flows, copied from `packages/harness/flows`                                                                                                                                              |
 | `dist/guide.md`         | The guide, copied from `docs/GUIDE.md`, which `lilcaddie ask` searches                                                                                                                                |
+
+`dist/lilcaddie-plugin.js` is a third, small file: the plugin's entry, which
+loads `dist/lilcaddie.js` after checking that `better-sqlite3` is there.
+
+What is published is not this folder. `pnpm pack` first runs
+`scripts/stage.mjs`, which lays the package out in `npm/` (ignored by git):
+the files above, what makes the package a Claude Code plugin, a
+`package.json` without this repository's own fields, and an
+`npm-shrinkwrap.json`. To look at it, run `pnpm --filter lilcaddie stage`
+after a build, then `claude plugin validate apps/cli/npm --strict`.
 
 `pnpm dev` keeps both up to date: `tsc --watch` recompiles `dist/`, and
 `scripts/bundle.mjs --watch` rewrites the bundle whenever a compiled file

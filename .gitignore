@@ -26,3 +26,5 @@ CLAUDE.local.md
 .DS_Store
 # Compiled by Tailwind on the way to the viewer's bundle.
 packages/viewer/.tailwind/
+# What `pnpm pack` publishes of the CLI, laid out by its stage step.
+apps/cli/npm/

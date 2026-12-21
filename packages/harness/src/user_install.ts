@@ -70,7 +70,7 @@ function writeLock(
   );
 }
 
-function shippedFiles(): Map<string, string> {
+export function shippedFiles(): Map<string, string> {
   const files = new Map<string, string>();
   const flows = builtInFlowsDir();
   if (flows === null) return files;
@@ -240,6 +240,19 @@ export function isOnPath(
 
 export function launcherDirectory(userDirectory: string): string {
   return path.join(userDirectory, BIN_DIR);
+}
+
+/** The program the `lilcaddie` launcher starts, or null where there is no launcher or it was not written by lilcaddie. */
+export function launcherTarget(userDirectory: string): string | null {
+  try {
+    const text = fs.readFileSync(
+      path.join(launcherDirectory(userDirectory), 'lilcaddie'),
+      'utf8'
+    );
+    return /^exec node '([^']+)' "\$@"$/m.exec(text)?.[1] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function writeLaunchers(
