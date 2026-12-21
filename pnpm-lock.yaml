@@ -100,6 +100,7 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.1(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+    publishDirectory: npm
 
   apps/mcp:
     dependencies:

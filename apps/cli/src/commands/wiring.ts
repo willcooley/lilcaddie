@@ -1,4 +1,6 @@
 import {
+  PLUGIN_NAME,
+  claudePluginEnabled,
   detectHarnesses,
   hasLilCaddieHooks,
   hookConfig,
@@ -7,6 +9,7 @@ import {
   installSharedFiles,
   shownPath,
   syncHarnesses,
+  userInstallPresent,
   writeLaunchers,
   type InstallScope,
 } from '@lilcaddie/harness';
@@ -21,7 +24,7 @@ import {
 } from '@lilcaddie/shared';
 
 import {UsageError, type CliIo, type Options, type Parsed} from '../command.js';
-import {selfCommands} from '../self.js';
+import {selfCommands, selfCommandsFor} from '../self.js';
 
 export const HARNESS_NAME: Readonly<Record<HarnessId, string>> = {
   claude: 'Claude Code',
@@ -165,6 +168,36 @@ export function userHarnesses(
   return detected.map(found => found.harness);
 }
 
+/** `/lilcaddie:update` in Claude Code, and the like: a command the plugin adds. */
+export function pluginCommand(name: string): string {
+  return `/${PLUGIN_NAME}:${name}`;
+}
+
+/**
+ * All that a repository needs from the person's own folders when the plugin
+ * set it up: launchers, which start the plugin's copy. One that `lilcaddie
+ * install` wrote starts that installation, and is left to it.
+ */
+export function writePluginLaunchers(io: CliIo): void {
+  const own = userDirectory();
+  if (userInstallPresent(own)) {
+    io.out(
+      '· lilcaddie is also installed for you by `lilcaddie install`. Its launchers were left as they are, and `lilcaddie doctor` says what is there twice.'
+    );
+    return;
+  }
+  const {scripts} = selfCommandsFor(io);
+  if (scripts === null) return;
+  const launchers = writeLaunchers(own, [
+    {name: 'lilcaddie', script: scripts.cli},
+    {name: 'lilcaddie-mcp', script: scripts.mcp},
+  ]);
+  const directory = toPosix(launchers.directory);
+  io.out(
+    `✓ Launchers in ${directory} start this version of the plugin.${launchers.onPath ? '' : ' That folder is not on your PATH; add it to run `lilcaddie` by name.'}`
+  );
+}
+
 export interface UserInstallOptions {
   readonly hooks: 'install' | 'required' | 'existing' | 'none';
   readonly force?: boolean;
@@ -258,6 +291,11 @@ export function installForUser(
         );
       }
     }
+  }
+  if (harnesses.includes('claude') && claudePluginEnabled(home)) {
+    io.out(
+      `· ${HARNESS_NAME.claude}: the lilcaddie plugin is on there too, so its server is listed twice. The plugin’s hooks stand aside for these. To keep one: \`lilcaddie uninstall --harness claude\`, or turn the plugin off in /plugin.`
+    );
   }
   return [...untried];
 }

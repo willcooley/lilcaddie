@@ -40,6 +40,8 @@ export interface CliIo {
   /** What `out` writes is read by a person at a terminal, not piped or kept in a file. */
   readonly terminal?: boolean;
   readonly trustsDefinitions?: boolean;
+  /** lilcaddie was started by its Claude Code plugin, which gives Claude Code the hooks and the MCP server itself. */
+  readonly fromPlugin?: boolean;
   readonly inSandbox?: (request: SandboxRequest) => Promise<number>;
   untilStopped?(): Promise<void>;
   /** Runs the `gh` program. A test gives recorded answers here; left out, the real program is run. */

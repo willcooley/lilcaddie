@@ -31,6 +31,8 @@ const guide = path.join(packageDir, '..', '..', 'docs', 'GUIDE.md');
 const bundledGuide = path.join(dist, 'guide.md');
 const mcpEntry = path.join(packageDir, '..', 'mcp', 'dist', 'bin.js');
 const mcpOutfile = path.join(dist, 'lilcaddie-mcp.js');
+const pluginEntry = path.join(dist, 'plugin_bin.js');
+const pluginOutfile = path.join(dist, 'lilcaddie-plugin.js');
 
 for (const [what, location] of [
   ['the compiled CLI', entry],
@@ -104,6 +106,11 @@ if (process.argv.includes('--watch')) {
 if (process.argv.includes('--watch')) {
   await build({...options, entryPoints: [mcpEntry], outfile: mcpOutfile});
 }
+await build({
+  ...options,
+  entryPoints: [pluginEntry],
+  outfile: pluginOutfile,
+});
 
 fs.rmSync(bundledMigrations, {recursive: true, force: true});
 fs.cpSync(migrations, bundledMigrations, {recursive: true});

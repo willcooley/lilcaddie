@@ -32,15 +32,29 @@ export interface BuildWatch {
   assertCurrent(): void;
 }
 
+/** Claude Code leaves this in a plugin version's folder once another version, or none, is installed in its place. */
+export const SUPERSEDED_MARKER = '.orphaned_at';
+
+/** `superseded` is a file whose appearance says another version took this one's place, in a folder of its own, so that this code never changes. */
 export function watchBuild(
   directories: readonly string[],
-  clock: () => number = () => performance.now()
+  clock: () => number = () => performance.now(),
+  superseded?: string
 ): BuildWatch {
   const loaded = buildIdentity(directories);
   let checkedAt = clock();
   let current = loaded !== null;
   return {
     assertCurrent: () => {
+      if (superseded !== undefined && fs.existsSync(superseded)) {
+        throw new LilCaddieError(
+          'This lilcaddie server belongs to a version of the lilcaddie plugin that has been updated or removed since the session started.',
+          {
+            code: 'E_STALE_SERVER',
+            hint: 'Nothing was done. Tell the person: type /reload-plugins in Claude Code, or start a new session, so that the installed version answers.',
+          }
+        );
+      }
       if (current && clock() - checkedAt >= RECHECK_AFTER_MS) {
         checkedAt = clock();
         current = buildIdentity(directories) === loaded;

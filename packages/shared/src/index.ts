@@ -9,6 +9,7 @@ export * from './numbers.js';
 export * from './text.js';
 export * from './theme.js';
 export * from './program.js';
+export * from './published_package.js';
 export * from './redact.js';
 export * from './user_dir.js';
 export * from './write.js';

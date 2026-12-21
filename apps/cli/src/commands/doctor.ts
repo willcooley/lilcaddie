@@ -12,12 +12,14 @@ import {
   type ProjectRecord,
 } from '@lilcaddie/core';
 import {
+  claudePluginEnabled,
   detectHarnesses,
   findProgram,
   hasLilCaddieHooks,
   hasMcpEntry,
   hookConfig,
   installedHookCommand,
+  launcherTarget,
   mcpEntry,
   readSandboxCopies,
   sandboxCopiesDirectory,
@@ -29,6 +31,7 @@ import {
   MARKS,
   errorChain,
   firstLine,
+  userDirectory,
   userHome,
   type HarnessId,
 } from '@lilcaddie/shared';
@@ -37,6 +40,7 @@ import {EXIT_ERROR, EXIT_OK, type CliIo, type Command} from '../command.js';
 import {printJson, wantsJson} from '../json.js';
 import {driftFindings} from './note_drift.js';
 import {awayFindings, printFindings, type Finding} from './readiness.js';
+import {pluginCommand} from './wiring.js';
 
 const NODE_MAJOR = 22;
 const NODE_MINOR = 18;
@@ -204,17 +208,59 @@ function mcpFile(harness: HarnessId, scope: InstallScope): string {
   return shownPath(scope, mcpEntry(harness, 'lilcaddie-mcp', [], scope).file);
 }
 
-function launcherFinding(): Finding {
+/** `plugin`: Claude Code has lilcaddie from its plugin, so `lilcaddie install` would connect it a second time. */
+function launcherFinding(plugin: boolean): Finding {
+  const target = launcherTarget(userDirectory());
+  if (target !== null && !fs.existsSync(target)) {
+    return {
+      verdict: 'problem',
+      text: `The \`lilcaddie\` launcher starts ${target}, which is no longer there.`,
+      fix: plugin
+        ? `${pluginCommand('update')} in Claude Code  (it points the launcher at the installed version of the plugin)`
+        : 'Run `install` again from the lilcaddie you have now.',
+    };
+  }
   return findProgram('lilcaddie') === null
     ? {
         verdict: 'note',
         text: '`lilcaddie` is not on your PATH, so it does not run by name. Settings that name it by its full path still work.',
-        fix: 'lilcaddie install --add-to-path  (writes launchers to ~/.lilcaddie/bin and puts that folder on your PATH; a person runs it, not an agent)',
+        fix: plugin
+          ? 'Add ~/.lilcaddie/bin to your PATH yourself. Not `lilcaddie install`: the plugin already connects Claude Code.'
+          : 'lilcaddie install --add-to-path  (writes launchers to ~/.lilcaddie/bin and puts that folder on your PATH; a person runs it, not an agent)',
       }
     : {verdict: 'ok', text: '`lilcaddie` is on your PATH.'};
 }
 
-function harnessFindings(root: string): Finding[] {
+/** Claude Code's connection where the lilcaddie plugin makes it. */
+function pluginFindings(root: string): Finding[] {
+  const home = userHome();
+  const places = (
+    [
+      ['user', home],
+      ['project', root],
+    ] as const
+  ).filter(
+    ([scope, base]) =>
+      holds(() => hasMcpEntry(base, 'claude', scope)) ||
+      holds(() => hasLilCaddieHooks(base, 'claude'))
+  );
+  return [
+    {
+      verdict: 'ok',
+      text: 'claude: the lilcaddie plugin gives it the MCP server and the hooks.',
+    },
+    ...places.map(([scope]): Finding => ({
+      verdict: 'note',
+      text: `claude: lilcaddie is also in ${scope === 'user' ? 'your own settings' : 'this repository’s settings'}. The plugin's hooks stand aside for the ones there, and a server there is listed beside the plugin's.`,
+      fix:
+        scope === 'user'
+          ? 'lilcaddie uninstall --harness claude  (a person runs it, not an agent; it leaves the plugin)'
+          : `lilcaddie hooks uninstall claude --project  (a person runs it, not an agent), and take the lilcaddie entry out of ${mcpFile('claude', 'project')}`,
+    })),
+  ];
+}
+
+function harnessFindings(root: string, plugin: boolean): Finding[] {
   const home = userHome();
   const harnesses = detectHarnesses(root);
   if (harnesses.length === 0) {
@@ -227,6 +273,7 @@ function harnessFindings(root: string): Finding[] {
     ];
   }
   return harnesses.flatMap(({harness, because}): Finding[] => {
+    if (harness === 'claude' && plugin) return pluginFindings(root);
     const usedHere = because.endsWith('is in this repository');
     const mine = holds(() => hasMcpEntry(home, harness, 'user'));
     const here = holds(() => hasMcpEntry(root, harness, 'project'));
@@ -263,7 +310,10 @@ function harnessFindings(root: string): Finding[] {
           : {
               verdict: 'note',
               text: `${harness} is installed, and is not connected to lilcaddie: its MCP server is not in ${files}.`,
-              fix: 'lilcaddie install',
+              // Without a name it would connect every harness, Claude Code a second time.
+              fix: plugin
+                ? `lilcaddie install --harness ${harness}`
+                : 'lilcaddie install',
             },
       unrunnable[0] !== undefined
         ? {
@@ -310,18 +360,26 @@ interface Examination {
 }
 
 function examine(io: CliIo, away: boolean): Examination {
-  const findings: Finding[] = [nodeFinding(), launcherFinding()];
-  let root: string;
+  let root: string | null;
   try {
     root = findProjectRoot(io.cwd);
   } catch {
+    root = null;
+  }
+  const plugin =
+    io.fromPlugin === true ||
+    claudePluginEnabled(userHome(), root ?? undefined);
+  const findings: Finding[] = [nodeFinding(), launcherFinding(plugin)];
+  if (root === null) {
     return {
       findings: [
         ...findings,
         {
           verdict: 'problem',
           text: 'There is no lilcaddie project here, or in any folder above.',
-          fix: 'lilcaddie setup',
+          fix: plugin
+            ? `${pluginCommand('setup')} in Claude Code`
+            : 'lilcaddie setup',
         },
         ...(away ? awayFindings(null) : []),
       ],
@@ -357,7 +415,7 @@ function examine(io: CliIo, away: boolean): Examination {
       fix: 'git init',
     });
   }
-  findings.push(...harnessFindings(root));
+  findings.push(...harnessFindings(root, plugin));
   findings.push(...sandboxDiskFindings());
   if (away) findings.push(...awayFindings(root));
   return {findings, guardMode};
