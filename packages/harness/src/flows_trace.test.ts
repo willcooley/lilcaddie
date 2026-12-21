@@ -350,6 +350,76 @@ describe('the gate that judges acceptance criteria', () => {
   });
 });
 
+describe('the gate that holds a verification to each criterion', () => {
+  const GATE = 'criteria-verified';
+  const VERIFIED = {
+    feature: {from: 'spec', ids: 'AC', answer: 'Result'},
+    bug: {from: 'bug', ids: 'AC', answer: 'Result'},
+    migration: {from: 'scope', ids: 'B', answer: 'Same?'},
+    'tech-debt': {from: 'scope', ids: 'B', answer: 'Same?'},
+  } as const;
+
+  it('is named by the verify phase of the feature, bug, migration and debt loops, and by no other phase of any flow', () => {
+    // Arrange
+    for (const flow of listFlows()) installFlow(root, flow);
+
+    // Act
+    const named = [...loadProject(root).loops.values()]
+      .flatMap(loop =>
+        loop.phases
+          .filter(phase =>
+            phase.gates.some(
+              gate => gate.type === 'custom' && gate.name === GATE
+            )
+          )
+          .map(phase => `${loop.name}/${phase.id}`)
+      )
+      .sort();
+
+    // Assert
+    expect(named).toEqual([
+      'bug/verify',
+      'feature/verify',
+      'migration/verify',
+      'tech-debt/verify',
+    ]);
+  });
+
+  it.each(Object.entries(VERIFIED))(
+    'reads the %s flow’s criteria where its other gates do, and the columns its skill shows',
+    (name, expected) => {
+      // Arrange
+      const flow = listFlows().find(found => found.manifest.name === name);
+      if (flow === undefined) throw new Error(`There is no ${name} flow.`);
+      installFlow(root, flow);
+      const skill = fs.readFileSync(
+        path.join(flow.directory, `skills/lilcaddie-${name}-verify/SKILL.md`),
+        'utf8'
+      );
+
+      // Act
+      const gate = loadProject(root)
+        .loops.get(name)
+        ?.phases.find(phase => phase.id === 'verify')
+        ?.gates.find(found => found.type === 'custom' && found.name === GATE);
+      const options = gate?.type === 'custom' ? gate.options : {};
+
+      // Assert
+      expect({
+        from: options['from'],
+        ids: options['ids'],
+        answer: options['answer'],
+      }).toEqual(expected);
+      expect(skill).toContain(`## ${String(options['section'])}`);
+      expect(skill).toMatch(
+        new RegExp(
+          `\\| ${String(options['evidence'])} +\\| ${expected.answer.replace('?', '\\?')} +\\|`
+        )
+      );
+    }
+  );
+});
+
 describe('the gate that holds a review to the criteria first', () => {
   const GATE = 'spec-compliance';
   const REVIEWED = {

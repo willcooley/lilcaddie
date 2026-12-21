@@ -29,9 +29,9 @@ Use exactly these headings, in this order:
 
 ## Functional checks
 
-| Behaviour | What I did                                   | Before             | After              | Same? |
-| --------- | -------------------------------------------- | ------------------ | ------------------ | ----- |
-| B-1       | Requested /orders/export as a signed-in user | orders.csv, 3 rows | orders.csv, 3 rows | yes   |
+| Behaviour | What I did                                   | Before             | After              | Evidence | Same? |
+| --------- | -------------------------------------------- | ------------------ | ------------------ | -------- | ----- |
+| B-1       | Requested /orders/export as a signed-in user | orders.csv, 3 rows | orders.csv, 3 rows | #12      | yes   |
 
 ## Visual checks
 
@@ -50,12 +50,12 @@ The command run, its exit code, and the counts of passed and failed.
 
 1. Run the program for real.
 2. For EACH `B-` id, perform its trigger and observe the response yourself. Compare it with what the scope says the code did before. Write one row.
-3. Run the project's integration test command. Read the output.
-4. If the `has_ui` output is `true`: capture a screenshot of each affected screen into the `screenshots/` folder, as `.png` files, and LOOK AT each. If `false`, write "No user interface."
-5. If `has_ui` is `true`: use the `lilcaddie-visual-review` skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in `lilcaddie view`. Under "Visual checks", write each finding it gives beside the screenshot it was found in.
-6. For EACH condition under "Done means" in the scope, run the command that measures it. Record the value before (from the scope) and the value now, under "Improvement".
-7. If a condition is not met, write "not met" beside it. Do not adjust the condition.
-8. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`.
+3. Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Where a command shows it, call `evidence_observe` with kind `verification`, so that lilcaddie runs the command itself; where you saw it by hand, call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`. In the "Evidence" column name what shows the row holds: that record (`#12`), a screenshot (`screenshots/<name>.png`) or a test file by its path. One record may serve several rows when it shows each of them.
+4. Run the project's integration test command. Read the output.
+5. If the `has_ui` output is `true`: capture a screenshot of each affected screen into the `screenshots/` folder, as `.png` files, and LOOK AT each. If `false`, write "No user interface."
+6. If `has_ui` is `true`: use the `lilcaddie-visual-review` skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in `lilcaddie view`. Under "Visual checks", write each finding it gives beside the screenshot it was found in.
+7. For EACH condition under "Done means" in the scope, run the command that measures it. Record the value before (from the scope) and the value now, under "Improvement".
+8. If a condition is not met, write "not met" beside it. Do not adjust the condition.
 9. Call `output_set` with key `verify_verdict`: `pass` only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise `fail`.
 10. Call `loop_advance`.
 
@@ -69,6 +69,7 @@ The command run, its exit code, and the counts of passed and failed.
 ## 5. You MUST NOT
 
 - You MUST NOT write "pass" for anything you did not observe.
+- You MUST NOT name evidence that does not show the row it stands in. The gate checks that it is there; only you can see that it is the right one.
 - You MUST NOT write "it should work" or any other prediction in place of an observation.
 - You MUST NOT change any code or test in this phase. A failure is fixed in the `refactor` phase.
 - You MUST NOT save a screenshot you have not looked at.
@@ -93,7 +94,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - `docs/debt/<slug>/verification.md` exists.
 - It has the sections "Functional checks", "Visual checks", "Integration tests", "Improvement", and none is empty.
-- Every `B-<number>` id in `scope.md` appears in `verification.md`.
+- Every `B-<number>` id in `scope.md` has a row under "Functional checks", with the id in its first cell, "yes" under "Same?", and under "Evidence" an evidence record of this phase, a screenshot or a test file that is there. A gate reads each row: one that says anything else holds this phase, whatever `verify_verdict` says. Complete a row that left something out; a criterion that does not hold sends the work back.
 - The project's integration test command exits with code 0, without timing out.
 - If `has_ui` is `true`: at least one real screenshot exists in `docs/debt/<slug>/screenshots/`: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.
 - At least one evidence record of kind `verification` was added in this phase.
