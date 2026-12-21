@@ -113,6 +113,25 @@ describe('a case that requires a value not to match', () => {
   });
 });
 
+describe('a Capabilities heading', () => {
+  it('may be closed with number signs', () => {
+    expect(readTags('## Capabilities ##\n\n- none\n').ok).toBe(true);
+  });
+
+  it('is read in time that does not grow with the square of the spaces after it', () => {
+    // Arrange
+    const long = `## Capabilities${' '.repeat(200_000)}x\n`;
+
+    // Act
+    const began = performance.now();
+    const read = readTags(long);
+
+    // Assert
+    expect(read.ok).toBe(false);
+    expect(performance.now() - began).toBeLessThan(2_000);
+  });
+});
+
 describe('a Capabilities bullet', () => {
   it('is refused when it lists more than one tag', () => {
     // Act
@@ -345,6 +364,11 @@ describe('a path given to a shell command', () => {
 
   it('is in double quotes on Windows', () => {
     expect(quoteArgument('C:\\my app', 'win32')).toBe('"C:\\my app"');
+  });
+
+  it('does not take the closing quote with it when it ends in a backslash on Windows', () => {
+    expect(quoteArgument('C:\\', 'win32')).toBe('"C:\\\\"');
+    expect(quoteArgument('a\\"b', 'win32')).toBe('"a\\\\\\"b"');
   });
 
   it('reaches the command as it is when it holds a replacement pattern', async () => {

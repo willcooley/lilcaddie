@@ -10,9 +10,9 @@ export type ReadTags =
 
 /** The most tags a section may hold. */
 const MAX_TAGS = 100;
-const HEADING = /^(#{1,6})\s+capabilities\s*#*\s*$/i;
+const HEADING = /^(#{1,6})\s+capabilities[\s#]*$/i;
 const ANY_HEADING = /^(#{1,6})\s/;
-const BULLET = /^\s*[-*+]\s+(.*)$/;
+const BULLET = /^\s*[-*+]\s(.*)$/;
 const TAG = /^`?(pattern\s*:\s*)?([a-z][a-z0-9-]*)`?(?=\s|$|[,.;:—–-])/;
 /** What follows a tag when the bullet lists another: a comma or semicolon, then a word ending there or at a separator. */
 const ANOTHER_TAG =
