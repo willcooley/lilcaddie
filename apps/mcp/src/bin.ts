@@ -7,7 +7,7 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {openProject, sendMessage} from '@lilcaddie/core';
 import {inSandbox} from '@lilcaddie/shared';
 
-import {watchBuild} from './build.js';
+import {SUPERSEDED_MARKER, watchBuild} from './build.js';
 import {connectRecorded} from './serve.js';
 import {createMcpServer} from './server.js';
 
@@ -22,12 +22,13 @@ function builtIn(name: string): string | null {
   }
 }
 
+const directory = path.dirname(fileURLToPath(import.meta.url));
 const build = watchBuild(
-  [
-    path.dirname(fileURLToPath(import.meta.url)),
-    builtIn('@lilcaddie/core'),
-    builtIn('@lilcaddie/shared'),
-  ].filter(directory => directory !== null)
+  [directory, builtIn('@lilcaddie/core'), builtIn('@lilcaddie/shared')].filter(
+    each => each !== null
+  ),
+  undefined,
+  path.join(directory, '..', SUPERSEDED_MARKER)
 );
 const server = createMcpServer(
   actor => {

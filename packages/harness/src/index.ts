@@ -1,4 +1,5 @@
 export * from './agents_toml.js';
+export * from './claude_plugin.js';
 export * from './commands.js';
 export * from './config.js';
 export * from './context_file.js';

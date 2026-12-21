@@ -46,9 +46,10 @@ import {
   unsyncable,
   type CliIo,
   type Command,
+  type Parsed,
   whoami,
 } from '../command.js';
-import {mcpStartFor, selfCommands} from '../self.js';
+import {mcpStartFor, selfCommandsFor} from '../self.js';
 import {
   DEFAULT_FLOW,
   INSTALLED_FLOW_NAMES,
@@ -71,7 +72,32 @@ import {
   installHooksFor,
   installMcpFor,
   scopeIn,
+  writePluginLaunchers,
 } from './wiring.js';
+
+/**
+ * What the plugin's setup cannot do. It connects Claude Code only, by being
+ * there; what else would be written names the plugin's folder for this
+ * version, which an update leaves behind.
+ */
+function refuseBesidePlugin(args: Parsed, sandboxed: boolean): void {
+  const asked = harnessesIn(args) ?? [];
+  const problem = sandboxed
+    ? 'a record kept in the sandbox is reached through a server and hooks of the repository’s own'
+    : args.values['project'] === true || args.values['hooks'] === true
+      ? 'the plugin already gives Claude Code the hooks and the MCP server, and written out as well they would be there twice'
+      : asked.some(harness => harness !== 'claude')
+        ? 'the plugin connects Claude Code only'
+        : null;
+  if (problem === null) return;
+  throw new LilCaddieError(
+    `Nothing was set up: lilcaddie was started by its Claude Code plugin, and ${problem}.`,
+    {
+      code: 'E_INVALID_INPUT',
+      hint: 'For Claude Code, run setup without that option. For anything else, a person installs lilcaddie itself (`npm install -g lilcaddie`) and runs `lilcaddie setup` with it.',
+    }
+  );
+}
 
 function repositoryRoot(cwd: string): string {
   try {
@@ -266,17 +292,22 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
           }
         );
       }
+      const fromPlugin = io.fromPlugin === true;
+      if (fromPlugin) refuseBesidePlugin(args, sandboxed);
       const mcpStart = mcpStartFor(sandboxed);
       const scope = sandboxed ? 'project' : scopeIn(args);
       const home = userHome();
-      const harnesses = chooseHarnesses(io, root, harnessesIn(args));
+      const harnesses =
+        fromPlugin && readAgentsToml(root).harnesses === null
+          ? (['claude'] satisfies HarnessId[])
+          : chooseHarnesses(io, root, harnessesIn(args));
       const hooksRequired = args.values['hooks'] === true;
       const withHooks = args.values['no-hooks'] !== true;
       if (hooksRequired && !withHooks) {
         throw new UsageError('--hooks and --no-hooks cannot both be given.');
       }
       const withContextFiles = args.values['no-context-files'] !== true;
-      const self = selfCommands();
+      const self = selfCommandsFor(io);
       const hasProject = fs.existsSync(path.join(root, PROJECT_DIR));
       const declared = readAgentsToml(root).commands.length;
 
@@ -292,12 +323,14 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
           scope === 'user'
             ? 'in your own settings, for every repository'
             : 'in this repository';
-        if (scope === 'user') {
+        if (fromPlugin) {
+          io.out('· write launchers to ~/.lilcaddie/bin');
+        } else if (scope === 'user') {
           io.out(
             '· copy lilcaddie’s own commands and skill to ~/.lilcaddie, write them out for each harness in your home directory, and write launchers to ~/.lilcaddie/bin'
           );
         }
-        for (const harness of harnesses) {
+        for (const harness of fromPlugin ? [] : harnesses) {
           io.out(
             `· ${HARNESS_NAME[harness]}: add the lilcaddie MCP server ${where} (${[mcpStart.command, ...mcpStart.args].join(' ')})`
           );
@@ -353,7 +386,18 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       }
 
       const untried = new Set<HarnessId>();
-      if (scope === 'user') {
+      if (fromPlugin) {
+        io.out(
+          `✓ ${HARNESS_NAME.claude}: the plugin gives it the MCP server, the hooks and lilcaddie’s own commands. Nothing was added to its settings.`
+        );
+        const others = harnesses.filter(harness => harness !== 'claude');
+        if (others.length > 0) {
+          io.out(
+            `· ${others.map(harness => HARNESS_NAME[harness]).join(', ')}: not connected by the plugin. Install lilcaddie itself for that: npm install -g lilcaddie, then lilcaddie install${others.map(harness => ` --harness ${harness}`).join('')}`
+          );
+        }
+        writePluginLaunchers(io);
+      } else if (scope === 'user') {
         for (const harness of installForUser(io, harnesses, {
           hooks: !withHooks ? 'none' : hooksRequired ? 'required' : 'install',
           force: args.values['force'] === true,
@@ -457,7 +501,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
           'Note: the settings written name this checkout by its full path, so they suit this machine. Review them before committing.'
         );
       }
-      if (scope === 'user') {
+      if (scope === 'user' && !fromPlugin) {
         io.out(
           'Note: the MCP entry and hooks are in your own harness settings, so they work in every repository here and nothing machine-specific was written into this one. `lilcaddie setup --project` writes them into the repository instead.'
         );

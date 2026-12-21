@@ -704,6 +704,48 @@ follow each harness's documentation and **have not been run in a real
 harness from there**; the same shapes written into a repository have run in
 Claude Code.
 
+### As a Claude Code plugin
+
+**Not published yet.** The npm package is built so that Claude Code can take
+it as a plugin, and that has been tried on Windows from a package served on
+the same machine; no published version carries the plugin's files, and there
+is no marketplace to install it from. This section says what it does, for
+when there is.
+
+A plugin gives Claude Code the hooks, the MCP server and lilcaddie's own
+commands by being installed, so `npm install -g lilcaddie` and
+`lilcaddie install` are not needed for it. It connects Claude Code only. Node
+22.18 or newer and npm must be on your `PATH`: Claude Code fetches the
+package, and the SQLite package it needs, with npm.
+
+| Step                                    | Who                                                 |
+| --------------------------------------- | --------------------------------------------------- |
+| Install the plugin from its marketplace | You                                                 |
+| `/lilcaddie:setup`, in a repository     | You ask, the agent runs it; it ends with `doctor`   |
+| The `trust` command that `setup` prints | **Only you**, in a terminal, after reading its list |
+
+- **Commands** are named `/lilcaddie:status`, `/lilcaddie:next` and so on: the
+  ones above without their prefix. `/lilcaddie:setup` and `/lilcaddie:update`
+  are the plugin's own. A flow's commands are written into the repository
+  after `trust`, under their usual names (`/lilcaddie-feature`).
+- **The tools** are named `mcp__plugin_lilcaddie_lilcaddie__…`, so a permission
+  rule you wrote for `mcp__lilcaddie__…` does not match them.
+- **`lilcaddie` in a terminal**: `setup` writes launchers to
+  `~/.lilcaddie/bin`, which you can add to your `PATH`. Do not run
+  `lilcaddie install` for it: that connects Claude Code a second time.
+- **After the plugin is updated**, type `/reload-plugins` or start a new
+  session. A server of the old version refuses every call from then on
+  (`E_STALE_SERVER`) and says so. Then `/lilcaddie:update` in each repository;
+  it also points the launchers at the new version, whose folder is a new one.
+- **With `lilcaddie install` as well**, the plugin's hooks stand aside for the
+  ones in your settings or the repository's, so no stop is judged twice, and
+  a message says so as each session starts. The server is listed twice.
+  `lilcaddie doctor` says what to take out.
+- **If the SQLite package could not be installed**, Claude Code does not say
+  so. lilcaddie does, as a session starts.
+- **A repository whose record is kept in the sandbox** is not set up by the
+  plugin: it needs a server and hooks of its own.
+
 Check it (from a clone, in a new terminal once `~/.lilcaddie/bin` is on your `PATH`):
 
 ```sh
@@ -5323,6 +5365,7 @@ understands JSON Schema:
 | `sandbox usage`, `sandbox clear`, the copies line in `doctor`                                                                                                                                                                                                                       | Built, tested without Docker. `sandbox usage` was run against Docker Desktop on Windows (2026-12-03) and matched `docker system df`. **`sandbox clear` has removed nothing yet**: it refuses where nobody is at a terminal, so its listing and `--remove` were tried only in tests, with what this machine's Docker printed as their data. No `--json`. The dashboard has a Sandbox page that reads the same figures, with the buttons that stop sandbox containers and clear what the sandbox left in Docker                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Sandbox: the files your machine runs afterwards read-only to the agent; the image at chosen versions                                                                                                                                                                                | Built, tested; run once in a real container on Windows. A run works on a copy unless `--in-place`. **The network is open unless `--network allow`**, which only Claude Code has been run through, and a gate's command still runs the agent's own tests on your machine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `install`, `uninstall`: lilcaddie in your own harness settings, for every repository                                                                                                                                                                                                | Built, tested, and its launchers run on Windows; **not run in a real harness from the home directory**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| The Claude Code plugin: the npm package as a plugin, with `setup`, `update` and `doctor` that know it                                                                                                                                                                               | Built, tested. Installed, updated and run in headless Claude Code 2.1.337 sessions on Windows, from an npm registry on the same machine; **not published, and not tried on macOS or Linux**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Published packages                                                                                                                                                                                                                                                                  | Yes, on npm: `lilcaddie` (the CLI, from 0.1.0) and `@lilcaddie/mcp` (the MCP server on its own, from 0.1.1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Tested on                                                                                                                                                                                                                                                                           | Windows 11 on the machine it is written on; CI runs the suite on Linux and Windows for every push                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
