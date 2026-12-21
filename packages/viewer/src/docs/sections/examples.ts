@@ -84,6 +84,16 @@ export const EXAMPLES: DocSection = {
           'It is rendered and unedited',
         ],
         [
+          '`instructed`',
+          '`{"type": "instructed"}`',
+          'The review names the instructions lilcaddie issued in this visit, unedited and for the work as it is. The phase needs a `reviewer`',
+        ],
+        [
+          '`standards`',
+          '`{"type": "standards", "stage": "resolve", "spec": "docs/features/{{outputs.slug}}/spec.md"}`',
+          'What the stage asks for holds: `resolve` fixes the rules the specification owes, `enforce` runs their checks, `bindings` and `approved` judge a binding',
+        ],
+        [
           '`custom`',
           '`{"type": "custom", "name": "my-gate"}`',
           'Your own check in `.lilcaddie/gates/my-gate.mjs` says so',

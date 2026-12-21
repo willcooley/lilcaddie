@@ -438,7 +438,7 @@ export const STANDARDS_COMMANDS: Readonly<Record<string, Command>> = {
       scale: {type: 'string'},
     },
     needs: 'project',
-    humanOnly: true,
+    signs: true,
     run: async ({io, args, engine}) => {
       const target = path.join(engine.standardsRoot(), PROFILE_FILE);
       if (fs.existsSync(target)) {
@@ -490,7 +490,7 @@ export const STANDARDS_COMMANDS: Readonly<Record<string, Command>> = {
     summary: `Human only. Approve the profile (${PROFILE_FILE}), a binding or a project pack exactly as it now stands, after reading it. Its hash is recorded, a binding's with the files its adapter runs; once one changes, it needs approving again. A binding is refused if its checks cannot tell its samples apart.`,
     options: {reason: {type: 'string'}},
     needs: 'project',
-    humanOnly: true,
+    signs: true,
     run: ({io, args, engine}) =>
       signed(io, engine, {
         kind: 'approve',
@@ -505,7 +505,7 @@ export const STANDARDS_COMMANDS: Readonly<Record<string, Command>> = {
       'Human only. Set a rule aside where it does not apply, with the reason: in every run, or in one with --run. It is listed with every manifest, never silently gone. capability:<tag> clears a capability the backstop names wrongly.',
     options: {reason: {type: 'string'}, run: {type: 'string'}},
     needs: 'project',
-    humanOnly: true,
+    signs: true,
     run: ({io, args, engine}) => {
       const runId = text(args, 'run');
       return signed(io, engine, {
@@ -522,7 +522,7 @@ export const STANDARDS_COMMANDS: Readonly<Record<string, Command>> = {
       'Human only. Let a run drop an obligation an earlier phase of it fixed, as when the specification changed. Without this, a dropped obligation fails the gate.',
     options: {reason: {type: 'string'}, run: {type: 'string'}},
     needs: 'project',
-    humanOnly: true,
+    signs: true,
     run: ({io, args, engine}) =>
       signed(io, engine, {
         kind: 'drop',
@@ -537,7 +537,7 @@ export const STANDARDS_COMMANDS: Readonly<Record<string, Command>> = {
       'Human only. Let the project’s profile ask for a lower ASVS level than its risk calls for. The profile must ask for it too.',
     options: {level: {type: 'string'}, reason: {type: 'string'}},
     needs: 'project',
-    humanOnly: true,
+    signs: true,
     run: ({io, args, engine}) =>
       signed(io, engine, {
         kind: 'lower-level',
@@ -550,7 +550,7 @@ export const STANDARDS_COMMANDS: Readonly<Record<string, Command>> = {
     summary:
       'Human only. Take back a rule-pack sign-off; what it allowed counts no longer from the next judging.',
     needs: 'project',
-    humanOnly: true,
+    signs: true,
     run: ({io, args, engine}) => {
       const row = engine.revokeStandardsSignoff(
         required(args, 0, 'the id of the sign-off')

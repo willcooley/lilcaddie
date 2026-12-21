@@ -36,6 +36,7 @@ import type {StandardsAccess} from '../standards/record.js';
 import {commandRunner, execOnRunner} from './remote_exec.js';
 import {
   DEFAULT_GATE_TIMEOUT_MS,
+  LONGEST_TIMER_MS,
   NOT_JUDGED,
   checkOutput,
   isEnforced,
@@ -371,7 +372,10 @@ export async function execCommandHere(
   marks: ChildMarks = GATE_MARKS
 ): Promise<ExecResult> {
   const cwd = assertCwdInside(root, options);
-  const timeoutMs = options.timeoutMs ?? DEFAULT_GATE_TIMEOUT_MS;
+  const timeoutMs = Math.min(
+    options.timeoutMs ?? DEFAULT_GATE_TIMEOUT_MS,
+    LONGEST_TIMER_MS
+  );
   return new Promise<ExecResult>(resolve => {
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process, javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
     const child = spawn(command, {

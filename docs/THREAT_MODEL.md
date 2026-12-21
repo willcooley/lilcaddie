@@ -72,6 +72,13 @@ A run that completed says these things, each no wider than what was checked.
     `criteria-verifiable` and `criteria-verified`, state no basis. Each is
     shown as `files`, so its pass is left out of the residue, although what the documents say,
     the visual review's findings among it, is the agent's word.
+    - The other shipped gates that state no basis are shown as `files` too,
+      `detector`, `change-size`, `pr-ready` and the measuring gates (`bench-`,
+      `perf-`, `tune-`) among them, although `detector` and the measuring gates
+      run commands.
+  - `security-scan` states `exit-code` where it ran a scanner, and `reported`
+    where the loop file sets none, since then the written review is the only
+    check.
   - `mutation-score` states `reported`: the score is a number the agent set.
   - `accessibility-check` states `exit-code` when the loop gives it a
     command, and `reported` when it does not, since then that a tool was run
@@ -110,8 +117,8 @@ A run that completed says these things, each no wider than what was checked.
   but not enforced, and lists the run's exceptions** under an "Exceptions"
   heading: its waivers, break-glasses, repins and the changes accepted under
   a break-glass, or "None". This is true of the report templates the shipped
-  flows install. Four flows ship no report at all (`agent-instructions`,
-  `onboard`, `pr-sync` and `quick`), and a template of your own prints what
+  flows install. Five flows ship no report at all (`agent-instructions`,
+  `bind`, `onboard`, `pr-sync` and `quick`), and a template of your own prints what
   you wrote it to print.
 - **Where a person approves a run, the residue is listed first.** The
   residue is what the run rested on that is not a check confirming the
@@ -210,8 +217,8 @@ wrong without any check noticing.
 - **A custom gate's code.** It decides its own verdict and states its own
   basis, any word it likes, including one that keeps its pass out of the
   residue.
-- **The person.** An approval, a waiver's confirmation, a break-glass and a
-  repin are decisions lilcaddie records and does not second-guess.
+- **The person.** An approval, a waiver's confirmation, a break-glass, a
+  repin and a rule-pack sign-off are decisions lilcaddie records and does not second-guess.
 - **Whoever can publish the project's website.** The page on which a phone
   answers from the chat is at
   `https://willcooley.github.io/lilcaddie/approve.html`, published from the
@@ -222,6 +229,15 @@ wrong without any check noticing.
   passkey may be copied to the person's other devices by the phone maker's
   or a password manager's sync, and then it is as safe as that account.
   lilcaddie does not ask what kind of device made it.
+- **A rule pack's adapter and commands.** `.lilcaddie/standards/` is not
+  covered by `lilcaddie trust`: a file there counts only by the hash a person
+  approved (`lilcaddie standards approve`). Once approved, the adapter and
+  the `command` checks run on your machine, and what they answer is believed.
+  A `standards` gate with `requireSetup` set to false, as the feature flow
+  has it, passes as `not-judged` where no profile was ever set.
+- **The commands a gate runs in CI.** They run the change's own code. While
+  `lilcaddie ci` judges, the GitHub tokens in its environment are kept from
+  them; another secret in that environment is not.
 - **The agent's word, wherever the basis is `reported`.** Outputs, evidence
   added with `evidence add` and every verdict a shipped gate passes on are
   checked for form, not truth. Each such pass is listed in the residue.

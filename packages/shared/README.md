@@ -11,8 +11,13 @@ it imports nothing else from this repository.
 | `ids.ts`         | Branded ids: `newId`, `parseId`                                                               |
 | `env.ts`         | The one registry of environment variables, and the clock                                      |
 | `glob.ts`        | Globbing, file hashing, `isInside` (path-escape check)                                        |
-| `text.ts`        | `truncate`, `tailLines`, `firstLine`, `stripBom`                                              |
+| `text.ts`        | `truncate`, `tailLines`, `firstLine`, `stripBom`, `withoutTrailing`                           |
 | `numbers.ts`     | `requireWhole`, `pageLimit`: checked page sizes and positions                                 |
+| `redact.ts`      | `redactSecrets`, `redactValue`: secrets taken out of what is recorded                         |
+| `write.ts`       | `writeFileWhole`, `removeTree`: a file replaced whole, a folder removed                       |
+| `program.ts`     | `resolveProgram`: where a program is on the `PATH`                                            |
+| `user_dir.ts`    | `userDirectory`: the person's own `.lilcaddie` folder                                         |
+| `notices.ts`     | The licence notices of the packages a build bundles                                           |
 | `harness_ids.ts` | The supported harnesses, the hook events lilcaddie understands, `PROJECT_DIR`, `NAME_PATTERN` |
 | `theme.ts`       | The theme the command line and the viewer share: colours, what each means, as CSS and as ANSI |
 | `index.ts`       | The package's exports (the theme has its own entry, `@lilcaddie/shared/theme`)                |

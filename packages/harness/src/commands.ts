@@ -17,6 +17,7 @@ import {
   stripBom,
   tailLines,
   toPosix,
+  withoutTrailing,
 } from '@lilcaddie/shared';
 
 import {
@@ -93,7 +94,7 @@ function candidatePaths(declaration: CommandDeclaration): string[] {
     }
     return stated.endsWith(COMMAND_EXTENSION)
       ? [stated]
-      : [`${stated.replace(/\/+$/, '')}/${file}`];
+      : [`${withoutTrailing(stated, /\//)}/${file}`];
   }
   return [
     `commands/${file}`,

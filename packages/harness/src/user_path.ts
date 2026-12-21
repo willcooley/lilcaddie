@@ -13,6 +13,7 @@ import {
   resolveProgram,
   stripBom,
   userHome,
+  withoutTrailing,
 } from '@lilcaddie/shared';
 
 import {isOnPath} from './user_install.js';
@@ -141,7 +142,7 @@ export function assertPersonChangesPath(): void {
 
 function sameWindowsEntry(left: string, right: string): boolean {
   const normal = (entry: string): string =>
-    entry.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase();
+    withoutTrailing(entry.replaceAll('/', '\\'), /\\/).toLowerCase();
   return normal(left) === normal(right);
 }
 

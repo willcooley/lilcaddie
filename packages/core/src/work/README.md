@@ -110,8 +110,8 @@ yet. `conformance` checks each piece's three columns against its
 ## What it does not do
 
 It starts no run. `Engine.startWork` (human-only) claims a piece and makes
-its git worktree with `addWorktree` in `../orchestrator/worktree.ts`: the
-one git command lilcaddie runs that writes, never sent to a runner, with the
+its git worktree with `addWorktree` in `../orchestrator/worktree.ts`: one
+of the three git commands lilcaddie runs that write, never sent to a runner, with the
 repository's hooks and filters off. An agent claims with `claimWork` and
 makes its own worktree.
 

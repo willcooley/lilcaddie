@@ -53,7 +53,9 @@ or closed. Read these before relying on it:
   that a person pressed.
 - **What leaves your machine**: lilcaddie has no account, no service and no
   telemetry. A notice goes only to the address in your own `notify.json`,
-  and says nothing of the work.
+  and says nothing of the work. `lilcaddie pr evidence --post` puts a run's
+  gate evidence on its pull request and `lilcaddie ci --status` sets a commit
+  status, both through your own `gh` and only when asked.
 
 An agent that runs as you, outside the sandbox, can read and write what you
 can. lilcaddie makes what it did visible and keeps it from passing a gate it

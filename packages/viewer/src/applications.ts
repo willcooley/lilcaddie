@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {findProjectRoot, listGitWorktrees} from '@lilcaddie/core';
+import {findProjectRoot} from '@lilcaddie/core';
 import {
   ENV,
   LilCaddieError,
@@ -12,7 +12,13 @@ import {
 import {z} from 'zod';
 
 import type {ApplicationView, ApplicationsView} from './api.js';
-import {checkoutId, workView, type KeptCheckouts} from './work.js';
+import {
+  checkoutId,
+  checkouts,
+  workView,
+  type Checkouts,
+  type KeptCheckouts,
+} from './work.js';
 
 const MAX_APPLICATIONS = 50;
 
@@ -102,10 +108,6 @@ export function forgetApplication(where: string): boolean {
   return true;
 }
 
-function mainCheckout(root: string): string {
-  return listGitWorktrees(root)?.find(tree => tree.main)?.path ?? root;
-}
-
 export function readableRoots(started: string): string[] {
   try {
     return [started, ...readApplications()];
@@ -122,7 +124,8 @@ function applicationView(
   main: string,
   started: string,
   here: boolean,
-  kept: KeptCheckouts | undefined
+  kept: KeptCheckouts | undefined,
+  found: Checkouts
 ): ApplicationView {
   const base = {
     id: checkoutId(main),
@@ -148,7 +151,8 @@ function applicationView(
         started,
         kept === undefined
           ? undefined
-          : {...kept, changesKeptMs: LISTED_CHANGES_KEPT_MS}
+          : {...kept, changesKeptMs: LISTED_CHANGES_KEPT_MS},
+        found
       ).items,
     };
   } catch (error) {
@@ -170,12 +174,20 @@ export function applicationsView(
   const seen = new Set<string>();
   const applications: ApplicationView[] = [];
   for (const root of [started, ...listed].slice(0, MAX_APPLICATIONS + 1)) {
-    const main = mainCheckout(root);
+    const found = checkouts(root);
+    const main = found.trees.find(tree => tree.main)?.path ?? root;
     const key = canonical(main);
     if (seen.has(key)) continue;
     seen.add(key);
     applications.push(
-      applicationView(root, main, started, applications.length === 0, kept)
+      applicationView(
+        root,
+        main,
+        started,
+        applications.length === 0,
+        kept,
+        found
+      )
     );
   }
   return {file: applicationsFile(), problem, applications};

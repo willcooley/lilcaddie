@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import {asc, eq, inArray} from 'drizzle-orm';
 
-import {isInside, type MemoryId} from '@lilcaddie/shared';
+import {isInside, withoutTrailing, type MemoryId} from '@lilcaddie/shared';
 
 import {chunks} from '../codemap/codemap.js';
 import {languageOf} from '../codemap/languages.js';
@@ -131,7 +131,7 @@ const DATA_FILE_ENDINGS: ReadonlySet<string> = new Set([
 ]);
 
 const TOKEN_BREAK = /[\s`'"<>|,;(){}]+/;
-const TRAILING_PUNCTUATION = /[.:!?…]+$/;
+const PUNCTUATION = /[.:!?…]/;
 const LINE_SUFFIX = /(?::\d+){1,2}$|#L\d+$/;
 const WEB_ADDRESS = /:\/\/|^www\./i;
 const DRIVE_LETTER = /^[A-Za-z]:/;
@@ -212,10 +212,10 @@ export function namedIn(scope: string, text: string): Named {
   const files = new Set<string>();
   for (const raw of text.split(TOKEN_BREAK)) {
     if (raw === '' || WEB_ADDRESS.test(raw)) continue;
-    const token = raw
-      .replace(TRAILING_PUNCTUATION, '')
-      .replace(LINE_SUFFIX, '')
-      .replace(TRAILING_PUNCTUATION, '');
+    const token = withoutTrailing(
+      withoutTrailing(raw, PUNCTUATION).replace(LINE_SUFFIX, ''),
+      PUNCTUATION
+    );
     if (token.includes('/')) {
       const rooted = rootedPath(token);
       if (rooted?.includes('/') === true) paths.add(rooted);

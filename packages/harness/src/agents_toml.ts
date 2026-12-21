@@ -10,6 +10,7 @@ import {
   errorChain,
   isHarnessId,
   stripBom,
+  withoutTrailing,
   type HarnessId,
 } from '@lilcaddie/shared';
 
@@ -212,10 +213,7 @@ function locationOf(url: string): string | null {
     ? `${scp[1] ?? ''}/${scp[2] ?? ''}`
     : /^(?:https|git|ssh):\/\/(?:[^@/]+@)?(.+)$/.exec(url)?.[1];
   if (rest === undefined) return null;
-  return rest
-    .replace(/\.git$/, '')
-    .replace(/\/+$/, '')
-    .toLowerCase();
+  return withoutTrailing(rest.replace(/\.git$/, ''), /\//).toLowerCase();
 }
 
 export function parseCommandSource(
@@ -283,7 +281,7 @@ export function distrust(
       return null;
   }
   const allowed = trust.gitDomains.some(entry => {
-    const prefix = entry.toLowerCase().replace(/\/+$/, '');
+    const prefix = withoutTrailing(entry.toLowerCase(), /\//);
     return location === prefix || location.startsWith(`${prefix}/`);
   });
   return allowed
