@@ -398,8 +398,7 @@ const relativePath = z
   .min(1)
   .max(300)
   .refine(
-    one =>
-      !one.split(/[\\/]/).includes('..') && !/^[\\/]|^[A-Za-z]:/.test(one),
+    one => !one.split(/[\\/]/).includes('..') && !/^[\\/]|^[A-Za-z]:/.test(one),
     {error: 'must be a relative path that stays inside its folder'}
   );
 

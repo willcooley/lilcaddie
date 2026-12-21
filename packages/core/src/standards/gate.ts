@@ -235,7 +235,9 @@ function profileUnapproved(
 ): string | null {
   const approved = signoffs.some(
     one =>
-      one.kind === 'approve' && one.subject === PROFILE_FILE && one.hash === hash
+      one.kind === 'approve' &&
+      one.subject === PROFILE_FILE &&
+      one.hash === hash
   );
   return approved
     ? null

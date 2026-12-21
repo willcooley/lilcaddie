@@ -15,7 +15,8 @@ const ANY_HEADING = /^(#{1,6})\s/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const TAG = /^`?(pattern\s*:\s*)?([a-z][a-z0-9-]*)`?(?=\s|$|[,.;:—–-])/;
 /** What follows a tag when the bullet lists another: a comma or semicolon, then a word ending there or at a separator. */
-const ANOTHER_TAG = /^\s*[,;]\s*`?(pattern\s*:\s*)?[a-z][a-z0-9-]*`?\s*([,;]|$)/;
+const ANOTHER_TAG =
+  /^\s*[,;]\s*`?(pattern\s*:\s*)?[a-z][a-z0-9-]*`?\s*([,;]|$)/;
 
 /**
  * Reads the tags under the specification's `## Capabilities` heading: one bullet each, the tag first, any words after

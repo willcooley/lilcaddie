@@ -117,7 +117,9 @@ describe('the project’s profile', () => {
 
     // Assert
     expect(unapproved.pass).toBe(false);
-    expect(unapproved.message).toContain('is not the profile a person approved');
+    expect(unapproved.message).toContain(
+      'is not the profile a person approved'
+    );
     expect(approved.pass).toBe(true);
     expect((approved.evidence['standards'] as {level: number}).level).toBe(3);
     expect(edited.pass).toBe(false);
