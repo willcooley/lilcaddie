@@ -72,6 +72,7 @@ export interface CommandBase {
   readonly summary: string;
   readonly options?: Options;
   readonly unrecorded?: true;
+  /** A person's command whose record is signed: their key is unlocked first, and given to the sandbox. It implies `humanOnly`. */
   readonly signs?: true;
   readonly humanOnly?: true;
   readonly json?: true;
