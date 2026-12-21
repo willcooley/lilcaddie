@@ -197,7 +197,7 @@ export const USE: DocSection = {
         [
           '`feature`',
           '`/lilcaddie-feature <idea>`',
-          'Building something new, from an idea to a shipping approval. No limit on its size',
+          'Building something new, from an idea to a shipping approval. No limit on its size. Once a person has set a risk profile, it is also [held to published standards](#howto-standards)',
         ],
         [
           '`bug`',
@@ -332,6 +332,14 @@ export const USE: DocSection = {
           'Every run, sortable and searchable. Open one to read it start to finish. Its page lists the documents the run wrote (the reports lilcaddie rendered and the files in the run’s folder, such as the spec and the plan) and opens each to be read there. Where the run wrote a system design (`design.md`, which the feature flow writes), the page shows it near the top with its diagrams drawn. Its page draws what the run reached for as a network that lights up: the agent in the middle, its tools around it, and beyond them the files of your code map, gathered by where they are in the repository and joined by their imports. Each call the hooks recorded travels as a pulse from the agent through the tool to what it reached; a working run plays each call as it happens, and “Play it back” replays a finished one from its first call, in half a minute at most. A call that failed travels in red. It shows what the agent asked its tools for, not what a model computed, and a harness with no hooks installed shows only lilcaddie’s own tools',
         ],
         [
+          '**Work › Who is working**',
+          'Which sessions were heard from in the last day, across my applications?',
+        ],
+        [
+          '**Work › Sandbox**',
+          'Which sandbox containers are there, and what did the sandbox leave in Docker?',
+        ],
+        [
           '**Runs › Teaching**',
           'How a student model is scoring against a teacher, measurement by measurement. The tab appears once a run has taught',
         ],
@@ -353,9 +361,10 @@ export const USE: DocSection = {
           'What happened, as sentences, each opening to exactly what was recorded',
         ],
         [
-          '**Usage**',
+          '**Token use**',
           'Tokens used, in total and by workflow and run. Listed once there is a reading',
         ],
+        ['**The last day**', 'What happened over the last day, as one page'],
         ['**Docs**', 'This guide']
       ),
       text(
@@ -376,7 +385,7 @@ export const USE: DocSection = {
         ['`Esc`', 'Closes what is open']
       ),
       note(
-        'Wherever a page asks you to do something, it gives the command as a terminal line with a Copy button. In a dashboard you started yourself at a terminal, four of them also have a button that does the same thing after asking you: approve, reject, end a run, and agree to definitions. Starting a run stays at the command line. The dashboard listens on `127.0.0.1` only. See [Buttons on the dashboard](#security-buttons).'
+        'Wherever a page asks you to do something, it gives the command as a terminal line with a Copy button. In a dashboard you started yourself at a terminal, four of them also have a button that does the same thing after asking you: approve, reject, end a run, and agree to definitions. The Sandbox page has two more: stop sandbox containers, and clear what the sandbox left in Docker. Starting a run stays at the command line. The dashboard listens on `127.0.0.1` unless started with `--listen`. See [Buttons on the dashboard](#security-buttons).'
       )
     ),
     topic(

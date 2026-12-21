@@ -88,10 +88,10 @@ export const FAQ: DocSection = {
       'faq-data',
       'Where is my data kept, and does anything leave my machine?',
       text(
-        'Everything lilcaddie records is in one SQLite file in the repository, `.lilcaddie/state/lilcaddie.db`, or in a Docker volume on your machine if you use the sandbox. lilcaddie sends it nowhere. The dashboard listens on `127.0.0.1` only, answers nothing but reads, and shows the record only to a page opened from the address it printed. What looks like a secret is [taken out](#security-secrets) before anything is written.'
+        'Everything lilcaddie records is in one SQLite file in the repository, `.lilcaddie/state/lilcaddie.db`, or in a Docker volume on your machine if you use the sandbox. lilcaddie sends it nowhere unless you ask. The dashboard listens on `127.0.0.1` unless started with `--listen`, shows the record only to a page opened from the address it printed, and acts only through its own buttons. What looks like a secret is [taken out](#security-secrets) before anything is written.'
       ),
       text(
-        'What does use the network is what you ask for: `lilcaddie commands install` uses your `git` to fetch commands, the security scanners download their rules and databases, and your harness talks to its model as it always does.'
+        'What does use the network is what you ask for: `lilcaddie commands install` uses your `git` to fetch commands, the security scanners download their rules and databases, and your harness talks to its model as it always does. `lilcaddie pr evidence --post` puts a run’s gate evidence on its pull request and `lilcaddie ci --status` sets a commit status, both through your own `gh`; the `pr-ready` gate reads the pull request through `gh`; and notices and the heartbeat go to the addresses in your `notify.json`.'
       )
     ),
     topic(
@@ -100,7 +100,7 @@ export const FAQ: DocSection = {
       table(
         ['Path', 'Commit?'],
         [
-          '`.lilcaddie/loops`, `config.json`, `orchestrator.json`, `gates`, `artifacts`, `skills`, `commands`, `schema`',
+          '`.lilcaddie/loops`, `config.json`, `orchestrator.json`, `gates`, `artifacts`, `skills`, `commands`, `schema`, `standards`',
           'Yes. They are the project’s definitions',
         ],
         [
@@ -117,7 +117,7 @@ export const FAQ: DocSection = {
         ],
         [
           'Settings `setup --project` wrote (`.mcp.json`, hook settings)',
-          'Review first: until lilcaddie is published they name your clone by its full path',
+          'Review first: they name lilcaddie by its full path on your machine',
         ]
       )
     ),
@@ -155,7 +155,7 @@ export const FAQ: DocSection = {
       'faq-self-approve',
       'Can the agent approve its own work?',
       text(
-        'It is built not to. There is no agent tool for approving anything, and `approve`, `reject`, `break-glass` and `repin` refuse to run inside an agent process. `lilcaddie conformance` checks afterwards that none of them was recorded by an agent.'
+        'It is built not to. There is no agent tool for approving anything, and `approve`, `reject`, `break-glass`, `repin` and the rule-pack sign-offs refuse to run inside an agent process. `lilcaddie conformance` checks afterwards that none of them was recorded by an agent.'
       ),
       text(
         'That refusal is a guardrail, not authentication: an agent with a shell runs as you. To make an approval prove a person was there, sign with a key that has a passphrase; see [Check the record is what happened](#howto-verify).'
@@ -165,14 +165,14 @@ export const FAQ: DocSection = {
       'faq-dashboard-act',
       'Can I approve or start things from the dashboard?',
       text(
-        'Four things, when you started the dashboard yourself at a terminal: approve a run or a decision, reject a decision, end a run, and agree to run a repository’s definitions. Each has a button beside its command, and asks before it acts. Everything else, starting a run included, is a command the page shows with a Copy button, for you to run in a terminal. See [Buttons on the dashboard](#security-buttons) for what a button proves and when there are none.'
+        'Four things, when you started the dashboard yourself at a terminal: approve a run or a decision, reject a decision, end a run, and agree to run a repository’s definitions. Each has a button beside its command, and asks before it acts. The Sandbox page has two more: stop sandbox containers, and clear what the sandbox left in Docker. Everything else, starting a run included, is a command the page shows with a Copy button, for you to run in a terminal. See [Buttons on the dashboard](#security-buttons) for what a button proves and when there are none.'
       )
     ),
     topic(
       'faq-dashboard-empty',
-      'Why are Prompts or Usage empty on the dashboard?',
+      'Why are Prompts or Token use empty on the dashboard?',
       text(
-        'Both are recorded by lilcaddie’s hooks, so a run made without hooks shows neither. Token counts are read for Claude Code only, and the Usage page is listed once there is a reading. `lilcaddie doctor` says whether hooks are installed.'
+        'Both are recorded by lilcaddie’s hooks, so a run made without hooks shows neither. Token counts are read for Claude Code only, and the Token use page is listed once there is a reading. `lilcaddie doctor` says whether hooks are installed.'
       )
     ),
     topic(
@@ -217,7 +217,7 @@ export const FAQ: DocSection = {
       'faq-edit-loop',
       'I edited a loop file and the run stopped. Why?',
       text(
-        'A run is held to the rules it started under, because the shortest way past a failing gate would otherwise be to edit the gate. Put the file back and the run continues. If the change to a loop is meant, abort the run and start another; a change to the policy, an invariant or a custom gate can instead be accepted for that run by a person with `lilcaddie repin`. See [Continue a run that stopped because its rules changed](#howto-drift).'
+        'A run is held to the rules it started under, because the shortest way past a failing gate would otherwise be to edit the gate. Put the file back and the run continues. If the change to a loop is meant, abort the run and start another; a change to the policy, an invariant, a custom gate or a [meaning file](#terms-engine) can instead be accepted for that run by a person with `lilcaddie repin`. See [Continue a run that stopped because its rules changed](#howto-drift).'
       )
     ),
     topic(

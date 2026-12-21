@@ -55,6 +55,8 @@ lists what would go, as planned at that moment, before anything goes
   viewer's own, a JSON body of one known shape, and at most 16 KB.
 - Agreeing to definitions sends the digest of what the page listed; if the
   files changed since, nothing is agreed to.
+- Before a run is approved, the dialog lists what the run rested on. Its
+  button stays off while that is being read, or where it cannot be.
 - A signing key with a passphrase: the dialog asks for it, the server uses
   it for that one signature and keeps nothing.
 - **What it does not prove.** A press shows that someone holding the
@@ -75,7 +77,7 @@ you. Another user is on it, and so is any container that can reach the port.
 The `Host` check stops a web page elsewhere; it does not stop them.
 
 **From another device of yours.** The viewer listens on the loopback
-address and nowhere else. `--host <name>` adds a name it answers to: the
+address unless `--listen` names another. `--host <name>` adds a name it answers to: the
 one your private network gives the machine, whose own proxy, or a port your
 SSH app forwards, carries the request here. `--keep-key` holds requests to
 a key kept in `~/.lilcaddie/viewer.key` in place of a new one, so a saved
@@ -193,8 +195,8 @@ words are the guide's (`src/docs/sections/terms.ts`), whose Terminology
 section has every other term.
 
 Wherever a page asks a person to do something, it shows the command the same
-way, as a terminal line with a Copy button (`CommandLine` in `src/web/kit.tsx`). The
-viewer never acts itself.
+way, as a terminal line with a Copy button (`CommandLine` in `src/web/kit.tsx`). What a
+button does not cover is given as a command to copy.
 
 ### Home (`#/`)
 
@@ -362,13 +364,13 @@ wide table becomes a list of cards; two panes become one above the other.
 
 ### Keyboard
 
-| Key               | Does                                                                                                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Ctrl K` / `⌘K`   | Opens the palette: type to jump to any workflow, run or topic of the guide                                                                                                                       |
-| `G` then a letter | Goes to a page: `E` applications, `I` work in this one, `H` home, `R` runs, `T` teach, `M` agents (their messages), `W` workflows, `D` decisions, `P` prompts, `A` activity, `U` usage, `O` docs |
-| `/`               | Focuses the search (workflows page)                                                                                                                                                              |
-| `J` `K`           | Moves down and up the workflows                                                                                                                                                                  |
-| `Esc`             | Closes the palette or the opened phase                                                                                                                                                           |
+| Key               | Does                                                                                                                                                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Ctrl K` / `⌘K`   | Opens the palette: type to jump to any workflow, run or topic of the guide                                                                                                                                                                                 |
+| `G` then a letter | Goes to a page: `E` all applications, `I` this repository, `F` who is working, `S` sandbox, `H` home, `R` runs, `T` teach, `M` agents (their messages), `W` workflows, `D` decisions, `P` prompts, `A` activity, `U` token use, `Y` the last day, `O` docs |
+| `/`               | Focuses the search (workflows page)                                                                                                                                                                                                                        |
+| `J` `K`           | Moves down and up the workflows                                                                                                                                                                                                                            |
+| `Esc`             | Closes the palette or the opened phase                                                                                                                                                                                                                     |
 
 The button at the foot of the navigation switches between the light and dark
 themes; with no choice made, the page follows the system.
@@ -397,8 +399,9 @@ it never holds the store between requests.
 
 ## Why it is safe to leave running
 
-- It listens on `127.0.0.1` only.
-- It answers `GET` and nothing else.
+- It listens on `127.0.0.1` unless `--listen` names another address.
+- It answers `GET`, and `POST` only on `/api/act`, `/api/sandbox/plan` and
+  `/api/sandbox/act`.
 - It refuses a request whose `Host` header is not `127.0.0.1` or `localhost`
   at its port,
   which is what stops a web page elsewhere from reading it by pointing a name
@@ -479,7 +482,7 @@ the classes the page's source uses) into `.tailwind/`, and bundles
 To work on the page: `node scripts/bundle_web.mjs --watch` in one terminal,
 `lilcaddie view` in another, and reload.
 
-React, React Flow, React Aria Components, Tailwind and their types are
+React, React Flow, Base UI, Tailwind and their types are
 development dependencies: they are in
 the bundle, not installed with lilcaddie.
 

@@ -12,6 +12,9 @@ and what they do not prove, are in
 | `page.ts`         | That page, its stylesheet and its script, as text; and the styles and passkey helpers both pages use |
 | `signing_page.ts` | The website's page, as text: a phone makes a passkey there, or answers a request                     |
 
+The page lists what the run rested on before it asks for the passkey, and
+offers no approval where that cannot be read.
+
 The check of a passkey's signature is not here: it is
 `../engine/passkey.ts`, because every gate that reads an approval uses it
 (`signatureProblem` in `../engine/signing.ts`).

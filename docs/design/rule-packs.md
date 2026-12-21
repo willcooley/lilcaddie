@@ -93,13 +93,13 @@ approves it again.
 
 The rules never know which language they test. A check is one of:
 
-| Check     | What the runner does                                                                                       |
-| --------- | ---------------------------------------------------------------------------------------------------------- |
-| `grep`    | Reads files for a pattern that must be present or absent: "no MD5 for passwords" reads the same everywhere |
-| `cases`   | Sends cases as JSON lines to the project's **adapter**, a 50-line shim that calls the real function        |
-| `http`    | Sends a request to the running service and checks the status, headers and body                             |
-| `concept` | Runs the check the approved binding gives for that concept                                                 |
-| `command` | Runs a command, in a binding only: Semgrep, dependency-cruiser, ArchUnit, Konsist                          |
+| Check     | What the runner does                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `grep`    | Reads files for a pattern that must be present or absent: "no MD5 for passwords" reads the same everywhere                      |
+| `cases`   | Sends cases as JSON lines to the project's **adapter**, a 50-line shim that calls the real function                             |
+| `http`    | Sends a request to the running service and checks the status, headers and body                                                  |
+| `concept` | Runs the check the approved binding gives for that concept                                                                      |
+| `command` | Runs a command, in a binding or a project's own pack, each approved by a person: Semgrep, dependency-cruiser, ArchUnit, Konsist |
 
 ### The spec's tags, and a backstop
 
@@ -206,7 +206,9 @@ Everything above, with these limits, each said where it applies:
 - `detect` in a binding says how to recognise its framework; nothing reads
   it yet. Go's matches any module on Go 1.22 or later, since `net/http` is
   in the standard library.
-- The file walk skips `.git` and `node_modules` only, so bindings for
+- The file walk skips `.git`, `.hg`, `.svn`, `node_modules`, `.turbo`,
+  lilcaddie's own state and any folder that is another checkout, and nothing
+  else, so bindings for
   Python, .NET and Go exclude their own virtual environments and build
   folders (`.venv`, `bin`, `obj`, `vendor`) in each check.
 - Command-line programs have a pattern family of their own, taken when the

@@ -203,17 +203,18 @@ call or hook opens the project, does one thing and closes it.
 
 ## What is in the box
 
-| Feature          | In one line                                                                                                                                                                                                                             | Guide                                                            |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Flows            | Seventeen ready-made loops with gates, skills and commands: quick, task, feature, bug and more                                                                                                                                          | [Flows](docs/GUIDE.md#flows)                                     |
-| Your own loops   | Phases, gates, outputs, policy and budgets in a JSON file                                                                                                                                                                               | [Writing loops](docs/GUIDE.md#writing-loops)                     |
-| Custom gates     | A gate as a module of your own, with tests                                                                                                                                                                                              | [Custom gates](docs/GUIDE.md#custom-gates)                       |
-| Work queue       | Several pieces of work, each claimed by one agent in its own worktree                                                                                                                                                                   | [The queue](docs/GUIDE.md#the-queue-more-than-one-piece-of-work) |
-| Viewer           | A live dashboard: runs, gates, token use, subscription limits, a run's call graph, and buttons for your approvals                                                                                                                       | [`packages/viewer`](packages/viewer/README.md)                   |
-| Sandbox          | A harness, or lilcaddie's record, in a Docker container on a copy of the repository                                                                                                                                                     | [The sandbox](docs/GUIDE.md#the-sandbox)                         |
-| Unattended runs  | `lilcaddie run` drives a harness round after round in the sandbox and judges the gates                                                                                                                                                  | [Driving a run](docs/GUIDE.md#driving-a-run-with-nobody-there)   |
-| Signed approvals | A person's approval signed with a key or a passkey                                                                                                                                                                                      | [Signing](docs/GUIDE.md#signing-what-you-approve)                |
-| CI               | `lilcaddie ci` runs a loop's repository-only gates on a pull request and, with `--status`, sets a commit status a branch rule can require; `lilcaddie pr evidence --post` puts a run's gate evidence on the pull request as one comment | [In a CI job](docs/GUIDE.md#in-a-ci-job)                         |
+| Feature          | In one line                                                                                                                                                                                                                             | Guide                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Flows            | Eighteen ready-made loops with gates, skills and commands: quick, task, feature, bug and more                                                                                                                                           | [Flows](docs/GUIDE.md#flows)                                                             |
+| Rule packs       | Work held to published standards (OWASP ASVS, NIST SP 800-63B, CWE) by fixed checks lilcaddie runs                                                                                                                                      | [Holding work to published standards](docs/GUIDE.md#holding-work-to-published-standards) |
+| Your own loops   | Phases, gates, outputs, policy and budgets in a JSON file                                                                                                                                                                               | [Writing loops](docs/GUIDE.md#writing-loops)                                             |
+| Custom gates     | A gate as a module of your own, with tests                                                                                                                                                                                              | [Custom gates](docs/GUIDE.md#custom-gates)                                               |
+| Work queue       | Several pieces of work, each claimed by one agent in its own worktree                                                                                                                                                                   | [The queue](docs/GUIDE.md#the-queue-more-than-one-piece-of-work)                         |
+| Viewer           | A live dashboard: runs, gates, token use, subscription limits, a run's call graph, and buttons for your approvals                                                                                                                       | [`packages/viewer`](packages/viewer/README.md)                                           |
+| Sandbox          | A harness, or lilcaddie's record, in a Docker container on a copy of the repository                                                                                                                                                     | [The sandbox](docs/GUIDE.md#the-sandbox)                                                 |
+| Unattended runs  | `lilcaddie run` drives a harness round after round in the sandbox and judges the gates                                                                                                                                                  | [Driving a run](docs/GUIDE.md#driving-a-run-with-nobody-there)                           |
+| Signed approvals | A person's approval signed with a key or a passkey                                                                                                                                                                                      | [Signing](docs/GUIDE.md#signing-what-you-approve)                                        |
+| CI               | `lilcaddie ci` runs a loop's repository-only gates on a pull request and, with `--status`, sets a commit status a branch rule can require; `lilcaddie pr evidence --post` puts a run's gate evidence on the pull request as one comment | [In a CI job](docs/GUIDE.md#in-a-ci-job)                                                 |
 
 ## Security
 
@@ -221,7 +222,7 @@ lilcaddie takes measures around an agent's work. It does not make an agent
 safe to run.
 
 - Gates are run by lilcaddie, not reported by the agent.
-- `approve`, `reject`, `trust` and the install commands refuse to run inside
+- `approve`, `reject`, `trust`, the rule-pack sign-offs and the install commands refuse to run inside
   an agent process.
 - A run is held to the loop definition it started under.
 - The ledger is hash-chained: an edit breaks the chain and `ledger verify`
@@ -267,6 +268,7 @@ apps/cli             the command line (`lilcaddie`)
 apps/mcp             the MCP server (`lilcaddie-mcp`)
 packages/shared      zero-dependency primitives
 packages/core        the engine: store, loops, gates, orchestrator, memory
+packages/standards   the rule-pack library: controls, patterns, example bindings, adapters
 packages/harness     hook adapters, setup, sync, the flows, the sandbox
 packages/viewer      the dashboard behind `lilcaddie view`
 packages/testing     test helpers

@@ -33,7 +33,7 @@ export const HOWTO: DocSection = {
         ].join('\n')
       ),
       text(
-        'A checkout has one live run at a time. `lilcaddie start <loop> --force` aborts the live run first. To work on two things at once, use a git worktree for each: every checkout has its own record, and the dashboard’s **Work in this one** page shows them side by side.'
+        'A checkout has one live run at a time. `lilcaddie start <loop> --force` aborts the live run first. To work on two things at once, use a git worktree for each: every checkout has its own record, and the dashboard’s **Work › This repository** page shows them side by side.'
       )
     ),
     topic(
@@ -143,7 +143,7 @@ export const HOWTO: DocSection = {
         ].join('\n')
       ),
       text(
-        'Approving a run that was handed to you lets it continue from the phase it stopped in. These commands are yours alone: run from inside an agent, they are refused. The dashboard shows the exact line for each thing that waits, with a Copy button.'
+        'Before it records the approval of a run, `approve` prints what the run rested on: its waivers, its accepted changes, and each gate that passed on something lilcaddie did not see for itself. `lilcaddie residue` prints the same and approves nothing. Approving a run that was handed to you lets it continue from the phase it stopped in. These commands are yours alone: run from inside an agent, they are refused. The dashboard shows the exact line for each thing that waits, with a Copy button.'
       )
     ),
     topic(
@@ -198,6 +198,7 @@ export const HOWTO: DocSection = {
       code('sh', 'lilcaddie observe --kind test-run -- npm test'),
       bullets(
         'lilcaddie records the exit code it saw and a fingerprint of the working tree. The run counts only while **nothing has been edited since**, which needs a git repository; `"fresh": false` drops that.',
+        'Nothing is recorded where a file changed **while the command ran**. Where the command itself writes files git does not ignore, such as a report, name them in the gate: `"writes": ["reports/**"]`.',
         '`commands` names the run the gate asks for. Without it, any observed command of that kind counts, and `lilcaddie observe --kind test-run -- true` exits 0.',
         'A run that proves little is flagged: no tests ran, or the command selects part of a suite. `"rejectWeak": true` refuses it.',
         'An agent does the same with the `evidence_observe` tool. With hooks installed, an agent that starts the command in its own shell is refused once and told the line to run instead.'
@@ -230,7 +231,7 @@ export const HOWTO: DocSection = {
         '`"needsMethod": true` counts only the records that state a method. A record that does not is left out, and the gate says how many were.',
         '`"rejectWeak": true` leaves out every record that carries a caveat, so with both set only a `separate` review passes the phase.',
         'Without either, the gate counts records as it always has, and states the caveat of any it counted.',
-        'The code review phase of the shipped `feature`, `bug`, `migration`, `security` and `tech-debt` flows sets `needsMethod`. It accepts an `author` review and its report says, under the verdicts, that the review was the weaker kind. A loop installed before this keeps the gate it has until its flow is installed again.'
+        'The code review phase of the shipped `feature`, `task`, `bug`, `migration`, `security` and `tech-debt` flows sets `needsMethod`. It accepts an `author` review and its report says, under the verdicts, that the review was the weaker kind. A loop installed before this keeps the gate it has until its flow is installed again.'
       ),
       text(
         'A review that states its method is answered with **what the checks of the run let through**: each waiver that set a finding aside, with its gate, scope and reason, and each caveat on the run’s evidence. At most 50 are listed, with the total. The list comes in the answer, so the verdict is on the record before the reviewer is shown what the checks did not confirm. If the list changes a finding, the review is corrected and recorded again; a second review recorded in the same visit to the phase is marked as made after the list was shown, and the report says which each was.'
@@ -243,7 +244,7 @@ export const HOWTO: DocSection = {
         'When a code review sends the work back, its document is rewritten by the next review, and a finding can vanish in the rewrite without anyone deciding it was fixed. So lilcaddie keeps the findings: at every judging of a review phase the gate `findings-answered` reads the table under "Findings" and puts each row’s id, severity and the first 300 characters of its problem, with the verdict, into the ledger.'
       ),
       text(
-        'On the next visit the status lists the earlier findings, and so do the instructions a feature run’s reviewer is given. The review answers each one under a heading of its own:'
+        'On the next visit the status lists the earlier findings, and so do the instructions the reviewer of a `feature` or `task` run is given. The review answers each one under a heading of its own:'
       ),
       code(
         'markdown',
@@ -259,7 +260,7 @@ export const HOWTO: DocSection = {
         'The run’s report lists each finding of a review that sent the work back with how it ended: `closed`, `open`, or not answered.'
       ),
       text(
-        '**What this does not do.** `closed` is the reviewer’s word: lilcaddie makes sure every finding is answered and that the answer is on the record, and does not check that the problem is gone. The review phase of the shipped `feature`, `bug`, `migration`, `security` and `tech-debt` flows has the gate; a loop installed before this keeps the gates it has until its flow is installed again.'
+        '**What this does not do.** `closed` is the reviewer’s word: lilcaddie makes sure every finding is answered and that the answer is on the record, and does not check that the problem is gone. The review phase of the shipped `feature`, `task`, `bug`, `migration`, `security` and `tech-debt` flows has the gate; a loop installed before this keeps the gates it has until its flow is installed again.'
       )
     ),
     topic(
@@ -619,7 +620,7 @@ export const HOWTO: DocSection = {
         'A phase'
       ),
       text(
-        'A template can read `run`, `loop`, `phases`, `decisions`, `evidence`, `outputs` and `ledger`. It has values, a few filters (`json`, `len`, `upper`, `lower`, `trim`, `mark`, `passfail`) and `each`, `if` and `unless` blocks. It has no clock and no I/O, which is what makes a render reproducible.'
+        'A template can read `run`, `loop`, `phases`, `decisions`, `evidence`, `outputs`, `review`, `findings`, `exceptions` and `ledger`; each gate in `phases` says in `basis` what it rested on. It has values, a few filters (`json`, `len`, `upper`, `lower`, `trim`, `mark`, `passfail`) and `each`, `if` and `unless` blocks. It has no clock and no I/O, which is what makes a render reproducible.'
       ),
       note(
         'Never edit a rendered artifact: an edited report fails its gate. Record what is missing and render again. `lilcaddie artifact verify` checks every one.'
@@ -752,7 +753,7 @@ export const HOWTO: DocSection = {
       'howto-scanners',
       'Set up, change or do without the security scanners',
       text(
-        'The security phase of every code flow runs Semgrep, Trivy and Gitleaks by default. lilcaddie does not install them: `setup` and `flow install` name the ones that are missing.'
+        'The security phase of the `feature`, `bug`, `migration` and `tech-debt` flows, and the `check` phase of `quick` and `task`, run Semgrep, Trivy and Gitleaks by default. lilcaddie does not install them: `setup` and `flow install` name the ones that are missing. In a new project, `init` and `setup` leave out a scanner that is not on your machine, and print the command that adds it.'
       ),
       code(
         'sh',
@@ -779,6 +780,57 @@ export const HOWTO: DocSection = {
       ),
       text(
         '**Work › All applications** then shows each repository with one sentence on how its work stands. **Work › This repository** shows a repository checkout by checkout: the branch each is on, the run going on there, and how many files are changed and not committed. Opening a checkout shows every page for that checkout, with a strip across the top saying so.'
+      )
+    ),
+    topic(
+      'howto-standards',
+      'Hold a feature to published standards',
+      text(
+        'Rule packs turn OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and architecture patterns into checks lilcaddie runs itself. Nothing is checked until you say what the project is:'
+      ),
+      steps(
+        'Set the risk profile, at your own terminal: `lilcaddie standards init --profile internal`. Commit the file it writes.',
+        'In a feature’s specification, the agent lists what the work does under `## Capabilities`, one tag to a bullet: `handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, a pattern as `pattern:<id>`, or `none`.',
+        'The specification phase resolves what those tags owe and records it. The verification phase runs the checks. A rule that fails names its control and the standards it answers to; one that cannot be judged fails too, and says what it needs.',
+        'Where a rule has to know your framework, bind it: `lilcaddie flow install bind`, then `/lilcaddie-bind <framework>`. You approve the binding with `lilcaddie standards approve <file> --reason "…"`.'
+      ),
+      code(
+        'sh',
+        [
+          'lilcaddie standards obligations   # what the work owes, without recording anything',
+          'lilcaddie standards check         # runs the checks, as verification would',
+          'lilcaddie standards signoffs      # what a person approved or set aside',
+        ].join('\n')
+      ),
+      text(
+        'A file under `.lilcaddie/standards/` counts only as a person approved it: once it is edited it needs approving again, and once an approved pack is deleted the gate fails until you run `lilcaddie standards revoke <id>`. [Hold work to published standards](#commands-standards) lists every command.'
+      ),
+      note(
+        'Built and tested, and not yet run by a model. Adapters ship for Node and Python only, and an `http` check needs your service already running.'
+      )
+    ),
+    topic(
+      'howto-pr-evidence',
+      'Show a run’s gates on its pull request',
+      text(
+        'Two commands reach GitHub, both through your own `gh` and only when you ask. The first puts what the gates found on the pull request, as one comment that later posts replace:'
+      ),
+      code(
+        'sh',
+        [
+          'lilcaddie pr evidence          # print it and send nothing',
+          'lilcaddie pr evidence --post   # put it on the branch’s open pull request',
+        ].join('\n')
+      ),
+      text(
+        'The second runs in a CI job, judges the checkout again by a loop’s gates, and sets a commit status, `lilcaddie/gates`, that a branch rule can require:'
+      ),
+      code(
+        'sh',
+        'lilcaddie ci --loop feature --base origin/main --trust-base --status'
+      ),
+      note(
+        'Tested against recorded answers of `gh`; never run against a real pull request. [The command reference](#commands-record) says what the job needs.'
       )
     ),
     topic(

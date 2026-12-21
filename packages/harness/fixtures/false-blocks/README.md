@@ -58,9 +58,9 @@ A case for a gate that runs a command gives the command a script among its
 
 ## Where the cases come from
 
-`seen` says so for each, and there are three kinds:
+`seen` says so for each, and there are four kinds:
 
-- **4 are seeds** (`"seen": "seed"`), written when the corpus was created to
+- **5 are seeds** (`"seen": "seed"`), written when the corpus was created to
   pin behaviour worth keeping. The gates already passed them.
 - **9 were found by reading the gates** on 2026-11-28 and looking for correct
   work written in a way the gate did not expect: a byte-order mark, headings
@@ -69,5 +69,6 @@ A case for a gate that runs a command gives the command a script among its
   against the gate and seen to be blocked before the gate was fixed. They are
   real faults in the gates, and they are not incidents: nobody was held up by
   them.
+- **4 were foreseen** while a gate was designed (2026-12-05).
 - **None comes from a run.** No case here records a gate blocking someone's
   actual work. When that happens, the case says where in `seen`.
