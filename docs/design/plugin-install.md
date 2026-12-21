@@ -1,8 +1,8 @@
 # Installing lilcaddie into Claude Code as a plugin
 
 **Status: the plugin was built on 2026-12-21; [What was built](#what-was-built)
-says how it differs from this design. It is not published, and there is no
-marketplace yet.** The rest is the design as proposed on 2026-12-18, when a hand-made
+says how it differs from this design. The npm package carries it from 0.1.9;
+there is no marketplace yet.** The rest is the design as proposed on 2026-12-18, when a hand-made
 copy of the plugin was tried in Claude Code 2.1.337 on Windows the same
 day; [What was tried](#what-was-tried) says what passed and what did not.
 The claims about lilcaddie were read from the code
