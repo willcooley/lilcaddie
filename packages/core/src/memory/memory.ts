@@ -23,6 +23,7 @@ import {
   truncate,
   toPosix,
   withoutSecrets,
+  withoutTrailing,
   type MemoryId,
   type RunId,
 } from '@lilcaddie/shared';
@@ -457,11 +458,7 @@ export function recallByKeyPrefix(
 }
 
 function scopeCovers(glob: string, file: string): boolean {
-  const relative = toPosix(glob).replace(/^\.\//, '');
-  // Counted, not matched: `/\/+$/` takes quadratic time on a long run of slashes.
-  let end = relative.length;
-  while (relative.endsWith('/', end)) end -= 1;
-  const pattern = relative.slice(0, end);
+  const pattern = withoutTrailing(toPosix(glob).replace(/^\.\//, ''), /\//);
   return file.startsWith(`${pattern}/`) || compileGlob(pattern).test(file);
 }
 

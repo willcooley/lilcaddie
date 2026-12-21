@@ -15,6 +15,17 @@ export function stripBom(text: string): string {
   return text.startsWith('﻿') ? text.slice(1) : text;
 }
 
+/**
+ * `text` without the run of characters at its end that `character`, a pattern
+ * for one character, matches. A pattern such as `/\/+$/` does the same in time
+ * that grows with the square of a run that is not at the end; this does not.
+ */
+export function withoutTrailing(text: string, character: RegExp): string {
+  let end = text.length;
+  while (end > 0 && character.test(text.charAt(end - 1))) end -= 1;
+  return text.slice(0, end);
+}
+
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
   const keep = Math.max(0, max - 32);

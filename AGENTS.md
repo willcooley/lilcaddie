@@ -74,8 +74,10 @@ command below is not found, run it as `mise exec -- pnpm …`, or
   for a person at a terminal: when the build is done, tell the person to run
   `node apps/cli/dist/lilcaddie.js install --add-to-path`, with Node 22.18 or newer on
   their `PATH`.
-- **Nor any other command that is a person's**: `lilcaddie abort`, `reset`,
-  `repin`, `break-glass`, `land`, `key …`, `device …`, `work accept`,
+- **Nor any other command that is a person's**: `lilcaddie abort`, `resume`,
+  `reset`, `repin`, `break-glass`, `waive`, `waiver …`, `run`, the
+  `standards` sign-offs (`init`, `approve`, `not-applicable`, `drop`,
+  `lower`, `revoke`), `land`, `key …`, `device …`, `work accept`,
   `work start`, `work drop`, `checkout release`, `memory retire`,
   `start --worktree`, or a push of a `release/v*` branch. When one is refused
   with `E_HUMAN_ONLY`, say what waits and end your turn. (R-34)
@@ -179,6 +181,11 @@ docs/README.md               the index of every document and README
 docs/ENGINEERING.md          the rules
 docs/ARCHITECTURE.md         the design, and what is built versus only designed
 docs/ROADMAP.md              agreed work that is not built, in order
+docs/GUIDE.md                the full manual, with the status table
+docs/THREAT_MODEL.md         what a passed run guarantees, and the known holes
+docs/design/                 the design documents, each agreed, proposed or built
+docs/standards/library.md    every rule pack, generated from packages/standards; never edit it by hand
+
 docs/design/reference-js     leftover notes from the first draft (do not import)
 docs/agent-instructions/     the rules behind this file: conventions, decision trees, templates
 docs/features, docs/bugs     the documents each lilcaddie run leaves, one folder per run

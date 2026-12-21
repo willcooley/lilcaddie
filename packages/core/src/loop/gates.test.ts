@@ -135,6 +135,14 @@ describe('execCommand', () => {
     }).not.toThrow();
   });
 
+  it('lets a command run when its timeout is longer than a timer can wait', async () => {
+    const result = await execCommand(root, sleepFor(1), {
+      timeoutMs: 2 ** 31,
+    });
+    expect(result.timedOut).toBe(false);
+    expect(result.code).toBe(0);
+  });
+
   it('marks gate commands so they can tell they run under lilcaddie', async () => {
     const result = await execCommand(root, printEnv('LILCADDIE_GATE'));
     expect(result.output.trim()).toBe('1');

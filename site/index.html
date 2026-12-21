@@ -2543,7 +2543,7 @@ Recorded "done" evidence #1.
             <p>
               This is the direction lilcaddie is built toward. A model has
               driven it in Claude Code, and one such session was steered from a
-              phone through Remote Control. The other three harnesses, and two
+              phone through Remote Control. The other four harnesses, and two
               harnesses on one goal, have not been tried yet.
             </p>
           </div>
@@ -2778,9 +2778,9 @@ Recorded "done" evidence #1.
 
           <figure class="lines">
             <svg
-              viewBox="0 0 480 206"
+              viewBox="0 0 480 256"
               role="img"
-              aria-label="Four harnesses, Claude Code, Codex, OpenCode and Gemini CLI, drawn as four lines that join and run into one file, lilcaddie.db. The Claude Code line is solid; the other three are dotted."
+              aria-label="Five harnesses, Claude Code, Codex, OpenCode, Gemini CLI and Copilot CLI, drawn as five lines that join and run into one file, lilcaddie.db. The Claude Code line is solid; the other four are dotted."
             >
               <g class="ink">
                 <path d="M112 26H230C275 26 275 103 320 103" />
@@ -2792,6 +2792,10 @@ Recorded "done" evidence #1.
                 <path
                   class="untried"
                   d="M112 176H230C275 176 275 103 320 103"
+                />
+                <path
+                  class="untried"
+                  d="M112 226H230C280 226 272 103 320 103"
                 />
                 <path d="M320 103H366" />
                 <rect
@@ -2820,10 +2824,12 @@ Recorded "done" evidence #1.
               <circle class="hold" cx="112" cy="76" r="5.5" />
               <circle class="hold" cx="112" cy="126" r="5.5" />
               <circle class="hold" cx="112" cy="176" r="5.5" />
+              <circle class="hold" cx="112" cy="226" r="5.5" />
               <text x="0" y="30.5">Claude Code</text>
               <text x="0" y="80.5">Codex</text>
               <text x="0" y="130.5">OpenCode</text>
               <text x="0" y="180.5">Gemini CLI</text>
+              <text x="0" y="230.5">Copilot CLI</text>
               <text class="file" x="419" y="107.5" text-anchor="middle">
                 lilcaddie.db
               </text>
@@ -3292,12 +3298,38 @@ lilcaddie a2a --caller reviewer            # the same agents, over Agent2Agent</
             </p>
           </div>
 
+          <h3>Work held to published standards</h3>
+          <p>
+            Rule packs turn OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and
+            thirty-eight architecture patterns into checks lilcaddie runs
+            itself. A specification says what the work does, such as
+            <code>handles-passwords</code>; lilcaddie fixes what that owes
+            before the code is written, and runs the checks at verification. The
+            agent cannot edit, skip or answer them. Example bindings for twenty
+            frameworks show how a rule finds your code. It is off until a person
+            says what the project is:
+          </p>
+          <pre><code>lilcaddie standards init --profile internal   # the risk profile, which sets the level
+lilcaddie standards check                     # run the checks, as verification would</code></pre>
+
+          <h3>What a passed gate rests on</h3>
+          <p>
+            Every gate says what its pass rests on: a command lilcaddie ran
+            itself, an exit code, the files, a person's approval, or only the
+            agent's word. Before you approve a run, lilcaddie lists its waivers,
+            the changes a person accepted, and each gate that passed on
+            something lilcaddie did not see for itself.
+            <code>lilcaddie pr evidence --post</code> puts a run's gate evidence
+            on its pull request, and <code>lilcaddie ci --status</code> sets a
+            commit status a branch rule can require.
+          </p>
+
           <h3>Every repository and worktree on one page</h3>
           <p>
             <code>lilcaddie view</code> opens a local page you can read at three
-            widths. <strong>Applications</strong> lists every repository you
+            widths. <strong>All applications</strong> lists every repository you
             have added, with the work under way in each.
-            <strong>Work</strong> shows one repository checkout by checkout: the
+            <strong>This repository</strong> shows one checkout by checkout: the
             branch each git worktree is on, the bug or feature running in it,
             and how many files are changed and not committed. A click on any
             item opens <strong>the run</strong>, told from start to finish in
@@ -3818,6 +3850,7 @@ lilcaddie run --kept &lt;run-id&gt;           # drive it on from where it stoppe
           </p>
           <div class="code">
             <pre><code>lilcaddie init
+lilcaddie trust   # lists what the loops and gates would run, and asks if you agree
 lilcaddie start example --goal "Try lilcaddie"
 lilcaddie advance</code></pre>
           </div>
@@ -3952,6 +3985,20 @@ lilcaddie start bugfix --goal "Login fails for emails with a plus sign"</code></
                   </td>
                 </tr>
                 <tr>
+                  <td><code>instructed</code></td>
+                  <td>
+                    A review names the instructions lilcaddie issued for it,
+                    unedited and for the work as it is
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>standards</code></td>
+                  <td>
+                    The rules a specification owes to published standards are
+                    fixed, or their checks pass
+                  </td>
+                </tr>
+                <tr>
                   <td><code>custom</code></td>
                   <td>
                     Your own check in
@@ -4017,8 +4064,9 @@ lilcaddie start bugfix --goal "Login fails for emails with a plus sign"</code></
           </div>
           <p>
             A run is also held to what judged it when it started: its loop, the
-            policy, the invariants, its custom gates and
-            <code>.lilcaddie/approvers.json</code>. Change one of them mid-run
+            policy, the invariants, its custom gates,
+            <code>.lilcaddie/approvers.json</code> and the project files its
+            loop names under <code>meaning</code>. Change one of them mid-run
             and the run stops, because the shortest way past a failing gate
             would otherwise be to edit the gate. A person accepts a meant
             change, other than to the loop, with <code>lilcaddie repin</code>; a
@@ -4097,13 +4145,15 @@ lilcaddie route             # take it</code></pre>
         <div class="wrap">
           <h2>Connect an agent</h2>
           <p class="intro">
-            Point the harness's MCP configuration at the built server, with your
-            repository as the working directory.
+            <code>lilcaddie install</code> and <code>lilcaddie setup</code>
+            write this for you. By hand, point the harness's MCP configuration
+            at the server, with your repository as the working directory.
           </p>
 
           <h3>MCP</h3>
           <p>
-            For Claude Code, in <code>.mcp.json</code> at the repository root:
+            From a clone, for Claude Code, in <code>.mcp.json</code> at the
+            repository root:
           </p>
           <div class="code">
             <pre><code>{
@@ -4116,9 +4166,10 @@ lilcaddie route             # take it</code></pre>
 }</code></pre>
           </div>
           <p>
-            This command prints that entry for any of the four harnesses
+            This command prints that entry for any of the five harnesses
             (<code>claude</code>, <code>codex</code>, <code>gemini</code>,
-            <code>opencode</code>), in the format each one reads:
+            <code>opencode</code>, <code>copilot</code>), in the format each one
+            reads:
           </p>
           <div class="code">
             <pre><code>lilcaddie mcp config claude --command node --arg /path/to/lilcaddie/apps/mcp/dist/bin.js</code></pre>
@@ -4642,11 +4693,38 @@ lilcaddie route             # take it</code></pre>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    Security phase in every flow; Semgrep, Trivy, Gitleaks
+                    Security phase in the feature, bug, migration and tech-debt
+                    flows, scanners in quick and task; Semgrep, Trivy, Gitleaks
                   </td>
                   <td>
                     <span class="state-yes">Built</span>; tests use stand-ins.
                     Run by hand with the real three, Windows only
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Rule packs: the <code>standards</code> gate,
+                    <code>lilcaddie standards</code> and the
+                    <code>bind</code> flow
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>;
+                    <span class="state-no">not run by a model</span>. Adapters
+                    ship for Node and Python only, and <code>http</code> checks
+                    need the service already running
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    <code>lilcaddie pr evidence</code> and
+                    <code>lilcaddie ci --status</code>
+                  </td>
+                  <td>
+                    <span class="state-yes">Built</span>, tested against
+                    recorded answers of <code>gh</code>;
+                    <span class="state-no"
+                      >never run against a real pull request</span
+                    >
                   </td>
                 </tr>
                 <tr data-tone="proceed">
@@ -4689,8 +4767,9 @@ lilcaddie route             # take it</code></pre>
                 </tr>
                 <tr data-tone="caution">
                   <td>
-                    Viewer's Applications and Work pages: the repositories on
-                    your list, and each checkout's branch and run
+                    Viewer's All applications and This repository pages: the
+                    repositories on your list, and each checkout's branch and
+                    run
                   </td>
                   <td>
                     <span class="state-yes">Built, tested</span>; seen in

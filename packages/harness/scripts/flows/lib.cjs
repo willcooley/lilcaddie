@@ -284,6 +284,17 @@ function gatesFor(area) {
         skipped: NOT_REVIEWED,
         max: MAX_CRITERIA,
       }),
+    verified: ({from, ids, answer}) =>
+      custom('criteria-verified', {
+        from,
+        ids,
+        section: P.CHECKS_SECTION,
+        answer: answer.column,
+        passes: answer.passes,
+        evidence: P.EVIDENCE_COLUMN,
+        kinds: ['verification', 'test-run'],
+        max: MAX_CRITERIA,
+      }),
     trace: (from, ids, into) => ({
       ...custom('ids-traced', {from, ids, in: into}),
       id: `trace:${ids}:${from}>${into.join(',')}`,
@@ -1466,6 +1477,7 @@ Rules:
         loop: verifyLoop(
           g,
           'implement',
+          {from: 'spec', ids: 'AC', answer: P.RESULT_ANSWER},
           ['Functional checks', 'Visual checks', 'Integration tests'],
           [standardsGate('enforce')]
         ),
@@ -1591,10 +1603,10 @@ function standardsGate(stage) {
   };
 }
 
-function verifyLoop(g, back, sections, extraGates = []) {
+function verifyLoop(g, back, criteria, sections, extraGates = []) {
   return {
     instructions:
-      "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Write verification.md and record what you observed as evidence of kind `verification`. Set `verify_verdict` to `pass` only if every check passed; `fail` sends the work back.",
+      "Prove it works as a user would meet it. Run the integration tests. If the work has a user interface, take screenshots into the run folder's screenshots/ folder. Record what you observe as evidence of kind `verification`, and write verification.md: a row for every criterion, naming the evidence that shows it. Set `verify_verdict` to `pass` only if every check passed; `fail` sends the work back.",
     outputs: {
       verify_verdict: {
         enum: ['pass', 'fail'],
@@ -1607,6 +1619,7 @@ function verifyLoop(g, back, sections, extraGates = []) {
       g.tests('__INTEGRATION_COMMAND__', 'pass'),
       g.shots(),
       g.evidence('verification'),
+      g.verified(criteria),
       g.equals('verify_verdict', 'pass'),
       ...extraGates,
     ],

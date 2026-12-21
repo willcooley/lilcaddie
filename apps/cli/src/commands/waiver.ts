@@ -64,7 +64,7 @@ export const WAIVER_COMMANDS: Readonly<Record<string, Command>> = {
       path: {type: 'string'},
     },
     needs: 'project',
-    humanOnly: true,
+    signs: true,
     run: ({io, args, engine}) => {
       const gate = required(args, 0, 'the gate whose findings may stand');
       const rule = text(args, 'rule');
@@ -91,7 +91,7 @@ export const WAIVER_COMMANDS: Readonly<Record<string, Command>> = {
     summary:
       'Human only. Settle a waiver: confirm one an agent recorded, so that it counts in every run; refuse it, so that it covers nothing; or revoke one that is in force.',
     needs: 'project',
-    humanOnly: true,
+    signs: true,
     run: ({io, args, engine}) => {
       const action = actionAsked(args);
       const id = required(args, 1, 'the id of the waiver');

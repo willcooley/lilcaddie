@@ -32,10 +32,12 @@ function projectState(tree: GitWorktree): WorkState {
   return fs.existsSync(resolveStoreFile(tree.path)) ? 'ready' : 'unused';
 }
 
-function checkouts(root: string): {
+export interface Checkouts {
   readonly trees: readonly GitWorktree[];
   readonly git: boolean;
-} {
+}
+
+export function checkouts(root: string): Checkouts {
   const listed = listGitWorktrees(root);
   return listed === null
     ? {
@@ -203,7 +205,7 @@ function itemView(
   forge: Forge | undefined,
   kept: KeptCheckouts | undefined,
   now: number
-): WorkItemView {
+): Omit<WorkItemView, 'changes'> {
   const project = projectState(tree);
   const item = {
     id: checkoutId(tree.path),
@@ -214,7 +216,6 @@ function itemView(
     viewing: pathKey(tree.path) === pathKey(viewing),
     locked: tree.locked,
     missing: tree.prunable,
-    changes: changesOf(tree, kept, now),
     forge: forge ?? null,
   };
   if (project !== 'ready') {
@@ -263,25 +264,28 @@ export function workView(
   viewing: string,
   forges: ReadonlyMap<string, Forge> | null,
   started: string = root,
-  kept?: KeptCheckouts
+  kept?: KeptCheckouts,
+  // For a caller that has already asked: git is a process each time.
+  {trees, git}: Checkouts = checkouts(root)
 ): WorkView {
   const now = Date.parse(nowIso());
-  const {trees, git} = checkouts(root);
   const main = trees.find(tree => tree.main) ?? trees[0];
   return {
     application: path.basename(main?.path ?? root),
     git,
     worktrunk: forges !== null,
     queue: queueView(viewing),
-    items: trees.map(tree =>
-      itemView(
+    items: trees.map(tree => ({
+      ...itemView(
         tree,
         started,
         viewing,
         tree.branch === null ? undefined : forges?.get(tree.branch),
         kept,
         now
-      )
-    ),
+      ),
+      // Outside git there is nothing to count changes against, so git is not asked.
+      changes: git ? changesOf(tree, kept, now) : null,
+    })),
   };
 }

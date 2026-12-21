@@ -9,6 +9,7 @@
 | [`ENGINEERING.md`](ENGINEERING.md)                                                                 | You are about to change code here. It is binding                                                                                                                                 |
 | [`ROADMAP.md`](ROADMAP.md)                                                                         | You want to know what is agreed but not built, and in what order                                                                                                                 |
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md)                                                         | You want setup, where things go, and what to ask first                                                                                                                           |
+| [`../SECURITY.md`](../SECURITY.md)                                                                 | You want to report a vulnerability, or to know what lilcaddie does and does not protect                                                                                          |
 | [`../AGENTS.md`](../AGENTS.md)                                                                     | You are an agent working here; `CLAUDE.md` imports it                                                                                                                            |
 | [`agent-instructions/lilcaddie/conventions.md`](agent-instructions/lilcaddie/conventions.md)       | You want every rule an agent works to, with where it comes from                                                                                                                  |
 | [`agent-instructions/lilcaddie/decision-trees.md`](agent-instructions/lilcaddie/decision-trees.md) | You want what to ask before writing code, a helper, or working in a worktree                                                                                                     |
@@ -23,6 +24,7 @@
 | [`standards/library.md`](standards/library.md)                                                     | You want to read every rule pack, architecture pattern and concept the standards gate holds work to. Generated from the library's JSON; never edit it by hand                    |
 | [`design/plugin-install.md`](design/plugin-install.md)                                             | You want to know how lilcaddie could be installed into Claude Code in one step as a plugin, and what a trial of it showed. Proposed; not built                                   |
 | `design/reference-js/`                                                                             | Never, for code: leftover notes from the first draft                                                                                                                             |
+| `features/`, `bugs/`                                                                               | You want the documents of the run that built a feature or fixed a bug: its specification, design and reviews                                                                     |
 
 ## Where the code is explained
 

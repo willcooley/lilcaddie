@@ -105,11 +105,31 @@ export const SECURITY: DocSection = {
         [
           'Start an unattended run, or replay a case',
           '`lilcaddie run`, `lilcaddie case replay`',
+        ],
+        [
+          'Say what the project is held to, and set a rule aside',
+          '`lilcaddie standards init`, `approve`, `not-applicable`, `drop`, `lower`, `revoke`',
+        ],
+        [
+          'Let a gate’s findings stand, or settle a waiver an agent recorded',
+          '`lilcaddie waive`, `lilcaddie waiver`',
+        ],
+        [
+          'Give up a live run for another, or replace files that are here',
+          '`lilcaddie start --force`, `lilcaddie flow install --force`',
+        ],
+        [
+          'Land branches, release a checkout, try a harness, apply a tuned change',
+          '`lilcaddie land`, `checkout release`, `harness try`, `tune apply`',
+        ],
+        [
+          'Put a run’s evidence on its pull request or in the repository’s history',
+          '`lilcaddie pr evidence --post`, `claim on`, `claim off`, `bundle attach`',
         ]
       ),
       bullets(
         'Each refuses to run inside an agent process, and there is deliberately no MCP tool for any of them.',
-        'What changes a run is recorded with who did it. `lilcaddie conformance` check `C04` fails if an approval, a rejection, a break-glass or a re-pin was recorded by an agent.',
+        'What changes a run is recorded with who did it. `lilcaddie conformance` check `C04` fails if an approval, a rejection, a break-glass, a re-pin or a rule-pack sign-off was recorded by an agent.',
         'That refusal is a check of the environment, not proof of who typed. To make an approval prove a person was there, [sign it](#security-signing). `lilcaddie doctor` says so wherever a loop waits for an approval and no approver is enrolled.',
         'An agent may hand in one kind of answer: one [your phone signed](#security-phone).'
       )
@@ -125,6 +145,7 @@ export const SECURITY: DocSection = {
         '**What a request to act needs.** The viewer’s key, the address on this machine it was started at, and to come from the viewer’s own page. Another site, and another device, cannot ask.',
         '**Agreeing to definitions** covers exactly the files the page listed: if one changed since, nothing is agreed to and the page lists them again.',
         '**A signing key with a passphrase** is asked for in the dialog, used for that one signature, and not kept.',
+        '**What the run rested on** is listed in the dialog before a run is approved. While that is being read, or where it cannot be, the button stays off.',
         '**What a press does not prove.** That a person pressed. Anything holding the dashboard’s address, or able to drive the browser it is open in, can press too, an agent included. If that matters, [sign approvals](#security-signing) with a key that has a passphrase, or start the dashboard with `--read-only`.'
       )
     ),
@@ -143,6 +164,7 @@ export const SECURITY: DocSection = {
       ),
       bullets(
         'What you agreed to is a hash of the files that decide what is run or told to an agent: the folders `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`, `commands/` and `gate-tests/`, and the files `orchestrator.json`, `config.json`, `approvers.json`, `origins.json` (the public keys of the checkouts whose sealed bundles are known by name) and `clubhouse.json`. The last decides what is sent to a Clubhouse server, and where.',
+        '`.lilcaddie/standards/` is not part of it: each file there counts only as a person approved it, by its hash, with `lilcaddie standards approve`.',
         'It is kept in your own lilcaddie directory (`~/.lilcaddie/trusted.json`), by repository, and never in the repository.',
         '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `lilcaddie trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
         '`trust` is human-only, like `approve`: it needs a terminal, or the button of a dashboard you started at one. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'
@@ -341,7 +363,7 @@ export const SECURITY: DocSection = {
       'security-scans',
       'Security review of the work itself',
       text(
-        'Security is a phase of every code flow. Each reviews its change against all ten OWASP Top 10:2025 categories and runs three scanners, which must come back clean:'
+        'Security is a phase of the `feature`, `bug`, `migration` and `tech-debt` flows. Each reviews its change against all ten OWASP Top 10:2025 categories and runs three scanners, which must come back clean. `quick` and `task` run the same scanners in their `check` phase, with no OWASP review:'
       ),
       table(
         ['Tool', 'Checks'],

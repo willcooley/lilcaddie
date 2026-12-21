@@ -121,8 +121,10 @@ The tools are workflow-shaped, not CRUD: `loop_status`, `loop_route`,
 `loop_start`, `gate_check`, `loop_advance`, `evidence_add`, `evidence_observe`, `output_set`,
 `decision_record`, `waiver_record`, `waiver_list`, `standards_obligations`, `standards_explain`, `standards_check_binding`, `memory_write`, `memory_recall`, `memory_retire_request`, `artifact_render`,
 `instructions_issue`, `ledger_query`, and the code map's `map_search`, `map_file`, `map_refs`,
-`map_affected` and `map_refresh`, and `app_context`, which says what the
-application is. `instructions_issue` writes a reviewer's instructions from the
+`map_affected` and `map_refresh`, `app_context`, which says what the
+application is, the work queue's `work_list`, `work_propose`, `work_claim`, `work_release` and
+`work_done`, `files_reserve` and `files_release`, which hold files for one agent, and
+`insights_report`. `instructions_issue` writes a reviewer's instructions from the
 specification and the change alone, so the session that built the work cannot
 word its own review; it answers with the file's path and fingerprint, not the
 text, which can be longer than a tool's answer. `evidence_add` takes an optional `method`, `separate` or `author`, saying whether a session that did not write the work made the evidence; a review that states one is answered with what the run's checks let through, its waivers used and the caveats on its evidence. `agent_send` sends a message to another agent, under the session's own

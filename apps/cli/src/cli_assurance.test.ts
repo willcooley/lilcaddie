@@ -530,6 +530,61 @@ describe('key', () => {
     );
   });
 
+  it('signs a waiver and a rule-pack sign-off with a key that has a passphrase', async () => {
+    // Arrange
+    vi.stubEnv(ENV.keys, path.join(root, 'home-keys'));
+    await atTerminal(['correct horse', 'correct horse'], 'key', 'init');
+    write('.lilcaddie/loops/work.json', {
+      name: 'work',
+      phases: [
+        {
+          id: 'do',
+          gates: [{id: 'lint', type: 'command', run: 'node --version'}],
+        },
+      ],
+    });
+    await lilcaddie('key', 'enroll', '--name', 'chris');
+
+    // Act
+    const profile = await atTerminal(
+      ['correct horse'],
+      ...['standards', 'init', '--profile', 'internal']
+    );
+    const waived = await atTerminal(
+      ['correct horse'],
+      ...['waive', 'lint', '--scope', 'path', '--path', 'src/**'],
+      ...['--reason', 'This folder is generated code']
+    );
+
+    // Assert
+    expect(profile.err).toBe('Passphrase for your signing key: ');
+    expect(profile.code).toBe(EXIT_OK);
+    expect(waived.err).toBe('Passphrase for your signing key: ');
+    expect(waived.code).toBe(EXIT_OK);
+    expect((await lilcaddie('conformance')).code).toBe(EXIT_OK);
+  });
+
+  it.each([
+    ['approve'],
+    ['reject'],
+    ['break-glass'],
+    ['repin'],
+    ['waive'],
+    ['waiver'],
+    ['standards', 'init'],
+    ['standards', 'approve'],
+    ['standards', 'not-applicable'],
+    ['standards', 'drop'],
+    ['standards', 'lower'],
+    ['standards', 'revoke'],
+  ])('asks for the passphrase before `%s %s`', async (...argv) => {
+    vi.stubEnv(ENV.keys, path.join(root, 'home-keys'));
+    await atTerminal(['correct horse', 'correct horse'], 'key', 'init');
+    write('.lilcaddie/loops/work.json', {name: 'work', phases: [{id: 'do'}]});
+    const asked = await atTerminal(['correct horse'], ...argv);
+    expect(asked.err).toContain('Passphrase for your signing key: ');
+  });
+
   it('tells an agent it is an agent before it tells it about the passphrase', async () => {
     vi.stubEnv(ENV.keys, path.join(root, 'home-keys'));
     await atTerminal(['correct horse', 'correct horse'], 'key', 'init');

@@ -22,6 +22,9 @@ events        the ledger: append-only, hash-chained. The system of record.
 
 cursors  runs  gate_results  decisions  approvals  evidence
 break_glass  outputs  memories  artifacts  activity
+waivers  standard_signoffs  standard_documents  work_items
+checkout_claims  file_reservations  would_be_refusals  run_sessions
+
               projections: the current state, for fast reads.
 
 indexed_files  code_symbols  code_refs  app_profile
@@ -30,7 +33,9 @@ indexed_files  code_symbols  code_refs  app_profile
 ```
 
 `events` is what happened. Every other table is a view of it that could, in
-principle, be rebuilt from it.
+principle, be rebuilt from it, with one exception: `standard_documents` keeps
+the text of a rule library or an approved file, and its event does not
+hold that text.
 
 ## How a change is written
 

@@ -62,14 +62,15 @@ file named. It has not been run on Linux or macOS.
 ```
 apps/        things that run          cli, mcp, clubhouse-api (the Clubhouse
                                       server), clubhouse-web (its page)
-packages/    libraries and config     shared, core, harness, viewer, testing,
+packages/    libraries and config     shared, standards, core, harness, viewer, testing,
                                       typescript-config, oxlint-config
 docs/        ENGINEERING (the rules), ARCHITECTURE (the design and its
              build status), ROADMAP (agreed work not yet built)
 .lilcaddie/    this repository's own lilcaddie project
 site/        the project's web page (GitHub Pages)
 .github/     CI (`pnpm verify` on Linux, and on Windows without the
-             Clubhouse server) and the Pages deploy
+             Clubhouse server), the release, the Pages
+             deploy, and the check that only `develop` goes to `main`
 ```
 
 Each package has a README saying what it is for and how to extend it, and so

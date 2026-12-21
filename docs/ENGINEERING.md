@@ -77,13 +77,14 @@ _Enforced by: **review**._
 
 ### N4 — Never hand-edit generated files
 
-| Generated                                          | Change it by                                                                                                         |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `packages/core/drizzle/NNNN_*.sql` from the schema | editing `schema.ts`, then `pnpm --filter @lilcaddie/core db:generate`                                                |
-| `packages/core/drizzle/meta/*`                     | the same command                                                                                                     |
-| `pnpm-lock.yaml`                                   | `pnpm install`                                                                                                       |
-| `dist/`                                            | `pnpm build`                                                                                                         |
-| `apps/clubhouse-web/src/theme.css`                 | changing the theme in `packages/shared` and building it, then `node scripts/write_theme.mjs` in `apps/clubhouse-web` |
+| Generated                                          | Change it by                                                                                                                                   |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core/drizzle/NNNN_*.sql` from the schema | editing `schema.ts`, then `pnpm --filter @lilcaddie/core db:generate`                                                                          |
+| `packages/core/drizzle/meta/*`                     | the same command                                                                                                                               |
+| `pnpm-lock.yaml`                                   | `pnpm install`                                                                                                                                 |
+| `dist/`                                            | `pnpm build`                                                                                                                                   |
+| `docs/standards/library.md`                        | editing `packages/standards/src/library/*.json`, then `pnpm --filter @lilcaddie/core build` and `pnpm --filter @lilcaddie/core standards:page` |
+| `apps/clubhouse-web/src/theme.css`                 | changing the theme in `packages/shared` and building it, then `node scripts/write_theme.mjs` in `apps/clubhouse-web`                           |
 
 A **custom** migration (SQL Drizzle cannot express: triggers, FTS5) is the one
 hand-written exception. Create it with
@@ -502,7 +503,7 @@ _Enforced by: **lint** (`[R1]` for `process.env`); **review** for the rest._
 ### R2 — Look before you write; respect the dependency direction
 
 ```
-packages/shared    (no runtime dependencies)
+packages/shared, packages/standards   (no runtime dependencies; standards is data)
       ↑
 packages/core      (the engine)
       ↑
@@ -511,7 +512,8 @@ packages/harness, packages/viewer   (hook adapters; the live viewer)
 apps/cli, apps/mcp (things that run)
 ```
 
-- Imports point up this list only. `shared` imports nothing from the repo.
+- Imports point up this list only. Neither `shared` nor
+  `standards` imports anything from the repo.
 - `packages/` holds libraries; `apps/` holds things that run. An app may import
   a package. A package never imports an app.
 - `packages/typescript-config` and `packages/oxlint-config` are configuration,

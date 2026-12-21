@@ -21,6 +21,9 @@ src/
   profile/       what a session is told about the application
   activity/      the record of every tool call and command
   agent/         messages between agents, as ledger events
+  device/        the page a phone or a security key approves a run on
+  guard/         what the guard keeps when it does not refuse
+  work/          the work queue: proposals, claims, file reservations
   hub/           the process that publishes those messages to subscribers
   a2a/           the same agents over the Agent2Agent protocol (its own entry: `@lilcaddie/core/a2a`)
   artifact/      the template language and deterministic rendering
@@ -28,30 +31,33 @@ src/
 drizzle/         generated migrations, plus one hand-written
 ```
 
-Folders depend one way, with three exceptions: `codemap` and `profile` import
-each other (refreshing the map refreshes the profile, and the profile reports
-the map's size), and so do `loop` and `orchestrator` (the working tree asks
-git through the command runner, and the runner answers with the working
-tree's git), and `engine` and `forward` (a run that ends, or a run kept on a
-record of its own that is taken in as a bundle, queues its record and the
-engine sends what waits, and sending writes its events through the engine's
-context). `standards` takes only types from `loop`,
-which runs its gate.
+Folders depend mostly one way. These pairs import each other: `codemap` and
+`profile` (refreshing the map refreshes the profile, and the profile reports
+the map's size), `codemap` and `memory`, `loop` and `orchestrator` (the
+working tree asks git through the command runner, and the runner answers with
+the working tree's git), `loop` and `standards` (the gate, and the values
+both use), `activity` and `agent`, `engine` and `guard`, and `engine` and
+`forward` (a run that ends, or a run kept on a record of its own that is taken
+in as a bundle, queues its record and the engine sends what waits, and sending
+writes its events through the engine's context).
 
 ```
 a2a           ← hub, agent, project
-hub           ← agent, project
-project       ← engine, agent, and everything below
-engine        ← forward, orchestrator, loop, standards, memory, codemap, profile, activity, artifact, store
+device        ← engine, project
+hub           ← agent, project, activity
+project       ← engine, orchestrator, work, loop, store, activity, agent, artifact, memory
+engine        ← forward, orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
+guard         ← engine, store
+work          ← store
 forward       ← engine, store
 orchestrator  ← loop, store
-loop          ← orchestrator (git, for the runner), standards, store
-standards     ← loop (types only), artifact, store
-memory        ← store
-codemap       ← orchestrator (git file listing), memory (types), profile, store
+loop          ← orchestrator, standards, store
+standards     ← loop, artifact, store
+memory        ← codemap, orchestrator, store
+codemap       ← orchestrator, profile, memory, store
 profile       ← codemap, memory, store
 agent         ← activity, store
-activity      ← store
+activity      ← agent, store
 artifact      ← (nothing in core)
 store         ← (nothing in core)
 ```
@@ -59,8 +65,8 @@ store         ← (nothing in core)
 Each folder has its own README: what it holds, how data moves through it and
 how to add to it.
 
-A folder may import from folders below it in this list, never from one
-above. `project` is the only place that knows how to turn files on disk into
+Apart from those pairs, a folder may import from folders below it in this
+list, never from one above. `project` is the only place that knows how to turn files on disk into
 a running engine.
 
 ## The engine
@@ -68,26 +74,8 @@ a running engine.
 `Engine` (in `engine/engine.ts`) is the public face. The work is in modules of
 plain functions beside it, each taking an `EngineContext`, layered one way:
 
-```
-context        shared types, input schemas, lookups      ← signing (types only)
-signing        signatures, keys, approvers               ← context
-cursor         the compare-and-swap pointer              ← context
-invariants     protected files, break-glass              ← context, signing
-observe        evidence lilcaddie runs itself              ← context
-runs           start, pause, abort, end                  ← context, cursor, invariants, signing
-run_artifacts  render and verify a run's artifacts       ← context
-records        evidence, outputs, decisions, approval    ← context, runs, signing, learning
-advance        evaluate gates, apply the policy          ← context, cursor, invariants, learning, observe, runs, run_artifacts
-routing        the orchestrator's move between runs      ← context, cursor, runs
-status         the read-only view                        ← context, invariants
-conformance    checks the record backs its claims        ← context, run_artifacts, signing
-history        runs and gate results, across runs        (imports no sibling)
-describe       the status as text                        ← engine, track_record
-exposure       what a status showed an agent             ← context, engine (types only)
-learning       a lesson drafted from gate results        ← context
-tuning         how phases came out, across runs          ← learning
-track_record   memories ordered by that record           ← tuning (types only)
-```
+`context.ts` is the bottom layer; what each module holds, and the one way they
+import each other, are in [`src/engine/README.md`](src/engine/README.md).
 
 To add an operation: write a function in the module it belongs to, then expose
 it on `Engine` with one line. A function's signature is stated once; `Engine`

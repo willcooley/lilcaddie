@@ -171,7 +171,7 @@ export const SETUP: DocSection = {
         'Before the first run, and again whenever the loops or gates change, agree to run what the repository defines: `lilcaddie trust`. Until you have, `setup` leaves the flows’ skills and commands out of your harness; `trust` writes them out. [Agreeing to run a repository’s definitions](#security-trust) says why.'
       ),
       note(
-        'Hooks are installed by a person. Run by an agent, `setup` does everything else and tells you the one command to run yourself. Until lilcaddie is published, the settings it writes name your clone by its full path, so review them before committing.'
+        'Hooks are installed by a person. Run by an agent, `setup` does everything else and tells you the one command to run yourself. The settings name lilcaddie by its full path on this machine, so review those that `setup --project` writes into the repository before committing.'
       )
     ),
     topic(
@@ -221,7 +221,7 @@ export const SETUP: DocSection = {
         ].join('\n')
       ),
       text(
-        'The dashboard is a local page of the work: what is waiting on you, what is running, and what happened. Started by you at a terminal, it has buttons to approve, reject, end a run and agree to definitions; `--read-only` leaves them off. To see several repositories together, put them on your list:'
+        'The dashboard is a local page of the work: what is waiting on you, what is running, and what happened. Started by you at a terminal, it has buttons to approve, reject, end a run and agree to definitions; `--read-only` leaves them off. The Sandbox page has two more: stop sandbox containers, and clear what the sandbox left in Docker. To see several repositories together, put them on your list:'
       ),
       code(
         'sh',

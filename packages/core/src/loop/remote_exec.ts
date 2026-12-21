@@ -8,6 +8,7 @@ import {z} from 'zod';
 
 import {ENV, errorChain, inSandbox, readEnv} from '@lilcaddie/shared';
 
+import {LONGEST_TIMER_MS} from './definition.js';
 import type {ExecOptions, ExecResult} from './gates.js';
 
 export const execRequestSchema = z.strictObject({
@@ -63,7 +64,9 @@ export async function execOnRunner(
       method: 'POST',
       headers: {'content-type': 'application/json'},
       body: JSON.stringify(request),
-      signal: AbortSignal.timeout(timeoutMs + ANSWER_GRACE_MS),
+      signal: AbortSignal.timeout(
+        Math.min(timeoutMs + ANSWER_GRACE_MS, LONGEST_TIMER_MS)
+      ),
     });
   } catch (error) {
     return failed(errorChain(error));

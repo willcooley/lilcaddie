@@ -24,6 +24,15 @@ const minimal = {
   phases: [{id: 'fix', gates: [{type: 'command', run: 'npm test'}]}],
 };
 
+describe('a shell line with a long run of brackets', () => {
+  it('is read in time that does not grow with the square of its length', () => {
+    const long = `npm test ${')'.repeat(100_000)}x`;
+    const began = performance.now();
+    wantedRunIn({gates: []}, long);
+    expect(performance.now() - began).toBeLessThan(2_000);
+  });
+});
+
 describe('wantedRunIn', () => {
   const phase = parseLoop(
     {

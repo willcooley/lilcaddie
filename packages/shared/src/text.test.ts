@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {namedFew} from './text.js';
+import {namedFew, withoutTrailing} from './text.js';
 
 /** `moved-00.txt`, `moved-01.txt`, …: names whose order is the same however they are sorted. */
 function names(count: number): string[] {
@@ -9,6 +9,21 @@ function names(count: number): string[] {
     (_, index) => `moved-${String(index).padStart(2, '0')}.txt`
   );
 }
+
+describe('text without the run at its end', () => {
+  it('loses the whole run at the end, and nothing before it', () => {
+    expect(withoutTrailing('//a//b///', /\//)).toBe('//a//b');
+  });
+
+  it('is the same text when no such run ends it', () => {
+    expect(withoutTrailing('a/b', /\//)).toBe('a/b');
+  });
+
+  it('is empty when the run is all there is', () => {
+    expect(withoutTrailing('///', /\//)).toBe('');
+    expect(withoutTrailing('', /\//)).toBe('');
+  });
+});
 
 describe('naming the first few items of a list', () => {
   it('is empty for an empty list', () => {

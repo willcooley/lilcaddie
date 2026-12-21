@@ -92,7 +92,8 @@ How each rule below is laid out: the rule, **Why** in a few words, and
   `pnpm --filter @lilcaddie/core db:generate`, or
   `drizzle-kit generate --custom --name=<name>` for what Drizzle cannot
   express; never edit a generated migration, `pnpm-lock.yaml`, `dist/`,
-  `site/docs.html` or `site/run-graph.js` by hand. (N4)
+  `docs/standards/library.md`, `site/docs.html` or `site/run-graph.js` by
+  hand. (N4)
   **See:** `docs/ENGINEERING.md` §5, "Changing the database schema".
 - **R-12** Make every state change inside one `store.write(tx => …)` that
   appends the ledger event and updates its projection; the callback is
@@ -208,7 +209,7 @@ How each rule below is laid out: the rule, **Why** in a few words, and
   not resolve a path without its extension. **See:** `./schema.js` in
   `packages/core/src/store/store.ts`.
 - **R-27** Put code in the lowest package that every user of it can import
-  (`shared` ← `core` ← `harness`, `viewer` ← `apps`), never import an app
+  (`shared`, `standards` ← `core` ← `harness`, `viewer` ← `apps`), never import an app
   from a package, and read the README of the package or engine folder you
   are adding to before adding to it. (R2)
   **See:** [`docs/README.md`](../../README.md) lists every README.
@@ -271,7 +272,9 @@ How each rule below is laid out: the rule, **Why** in a few words, and
   each other's work".
   **See:** `git log --oneline`.
 - **R-34** Never run a command that is a person's: `lilcaddie install`,
-  `trust`, `approve`, `reject`, `abort`, `reset`, `repin`, `break-glass`,
+  `trust`, `approve`, `reject`, `abort`, `resume`, `reset`, `repin`,
+  `break-glass`, `waive`, `waiver …`, `run`, the `standards` sign-offs
+  (`init`, `approve`, `not-applicable`, `drop`, `lower`, `revoke`),
   `land`, `key …`, `device …`, `work accept`, `work start`, `work drop`,
   `checkout release`, `memory retire`, `bundle enroll`, `start --worktree`,
   nor `mise run update` or a push of a `release/v*` branch; when one is refused

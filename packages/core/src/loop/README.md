@@ -12,6 +12,9 @@ the engine supplies the data they need.
 | `policy.ts`       | `decideAfterGates`, `classifyDecision`: bounded autonomy                                                                                                                                                                                                                                                              |
 | `policy_model.ts` | `modelDecision`: the loop policy restated as an ordered table of rules, written from `docs/GUIDE.md` and `docs/ARCHITECTURE.md` with each rule citing its section, and where the guide is silent following `policy.ts`, as its opening comment lists; a test compares `decideAfterGates` with it over generated cases |
 | `remote_exec.ts`  | The asking side: `withCommandRunner`, `execOnRunner`, `gitOnRunner` send a command or a git question to a runner                                                                                                                                                                                                      |
+| `explain.ts`      | `explainIssues`: a definition's schema errors in words, with the nearest key that exists                                                                                                                                                                                                                              |
+| `quick_checks.ts` | `runQuickChecks`: the checks run after an edit, before the phase is judged                                                                                                                                                                                                                                            |
+| `waivers.ts`      | `covers`, `setAside`, `isWaivable`: which findings a waiver covers, and which gates can have one                                                                                                                                                                                                                      |
 | `runner.ts`       | The answering side: `startCommandRunner` runs them on the host, for lilcaddie in the sandbox                                                                                                                                                                                                                          |
 
 Where a runner is named (`LILCADDIE_RUNNER`, or `withCommandRunner`),
@@ -56,6 +59,18 @@ its definition changed underneath it.
 | `artifact`   | The artifact was rendered and the file is unedited                                                                                                                                        |
 | `custom`     | A function registered under that name returns `{pass, message}`                                                                                                                           |
 | `instructed` | Instructions were issued for the phase's reviewer in this visit, their file is unedited, the specification and change still match their fingerprint, and the reviewer's document names it |
+| `standards`  | What its `stage` asks holds: `resolve`, `enforce`, `bindings` or `approved`. See [`../standards`](../standards/README.md)                                                                 |
+
+An `evidence` gate with `observed` may name in `writes` the files its command
+writes, so that a change to them while it runs does not refuse the record.
+
+**Basis.** Each result says under `basis` what it rested on: `observed`,
+`reported`, `exit-code`, `files` or `approval`, or `not-judged`.
+`builtInBasis` in `gates.ts` gives it for a built-in gate, so a new gate type
+needs a case there; a custom gate states its own.
+
+**Meaning.** A loop may name in `meaning` the project files that decide what
+its gates' commands do. A run is held to them as it is to its custom gates.
 
 A phase's `reviewer` (`template`, `spec`, `document`, `exclude`) says what
 lilcaddie writes a reviewer's instructions from: the artifact template, the

@@ -16,6 +16,7 @@ import {
   oneLine,
   sha256,
   toPosix,
+  withoutTrailing,
 } from '@lilcaddie/shared';
 
 /** A git command that throws working-tree changes away, and what it throws away: null for the whole tree. */
@@ -39,7 +40,7 @@ function commandsOf(line: string): string[][] {
     .split(/&&|\|\||[;|\n]/)
     .map(part =>
       (part.match(/"[^"]*"|'[^']*'|\S+/g) ?? [])
-        .map(word => word.replace(/^\(+|\)+$/g, ''))
+        .map(word => withoutTrailing(word.replace(/^\(+/, ''), /\)/))
         .map(word => word.replace(/^(["'])(.*)\1$/, '$2'))
         .filter(word => word !== '')
     )

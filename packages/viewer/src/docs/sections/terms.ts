@@ -153,6 +153,14 @@ export const TERMS: DocSection = {
         [
           '**Conformance**',
           'Eleven numbered checks that the record backs what it claims',
+        ],
+        [
+          '**Meaning file**',
+          'A project file that decides what a gate’s command does, such as `package.json`, which a loop names under `meaning`. A run is held to it as it is to the gate',
+        ],
+        [
+          '**What a run rested on**',
+          'What a person is shown before approving a run: its waivers, accepted changes, and gates that passed on something lilcaddie did not see for itself. `lilcaddie residue` prints it',
         ]
       )
     ),
@@ -214,7 +222,32 @@ export const TERMS: DocSection = {
           '**Hub**',
           'A small local server that hands agents’ messages to whoever is listening, after recording them',
         ],
-        ['**Viewer**', 'The dashboard: the page `lilcaddie view` opens']
+        ['**Viewer**', 'The dashboard: the page `lilcaddie view` opens'],
+        [
+          '**Rule pack**',
+          'A set of controls or patterns from published standards, each with checks lilcaddie runs. A project can add packs of its own',
+        ],
+        ['**Control**', 'One rule of a pack, with the standards it answers to'],
+        [
+          '**Capability tag**',
+          'A word in a specification that says what the work does, such as `handles-passwords`. It decides which controls apply',
+        ],
+        [
+          '**Risk profile**',
+          'What kind of project this is and what data it holds. It sets the level of security the work is held to',
+        ],
+        [
+          '**Binding**',
+          'How the ideas in a rule pack look in your framework: a check for each, proven on good and bad samples and approved by a person',
+        ],
+        [
+          '**Adapter**',
+          'A small program of the project’s own that lets lilcaddie call its code with test cases, in any language',
+        ],
+        [
+          '**Sign-off**',
+          'A person’s recorded decision on the rule packs: a file approved, a rule set aside, a level lowered',
+        ]
       )
     ),
     topic(
@@ -268,6 +301,12 @@ export const TERMS: DocSection = {
         ]
       ),
       text(
+        'A passed gate also says what its pass rests on: a command lilcaddie ran itself (`observed`), how a command exited (`exit-code`), what the files hold (`files`), a person’s approval (`approval`), or the agent’s word (`reported`). A gate that could not judge says `not-judged`.'
+      ),
+      text(
+        'In the `feature`, `bug`, `migration` and `tech-debt` flows, verification passes only when every criterion has a row of its own that says it passed and names evidence that is there: a record of the phase, a screenshot or a file. The gate checks that the evidence exists, not that it shows what the row claims.'
+      ),
+      text(
         'A gate **fails closed**: nothing unevaluated ever counts as passed. A hook **fails open**: a broken hook never traps the agent.'
       )
     ),
@@ -305,6 +344,10 @@ export const TERMS: DocSection = {
           'Custom gates: the only code among the definitions',
         ],
         ['`.lilcaddie/artifacts/`', 'Artifact definitions and their templates'],
+        [
+          '`.lilcaddie/standards/`',
+          'The risk profile, and the `bindings`, `packs` and `catalogues` of the rule packs',
+        ],
         [
           '`.lilcaddie/skills/`, `.lilcaddie/commands/`',
           'The one copy of each skill and command; `sync` writes them out per harness',
