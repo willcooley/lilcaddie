@@ -3,14 +3,16 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {ENV, canonicalJson, isLilCaddieError} from '@lilcaddie/shared';
+import {LIBRARY_SOURCE} from '@lilcaddie/standards';
 import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
 import type {GateResult} from '../loop/gates.js';
 import {queryEvents, verifyChain} from '../store/ledger.js';
-import {standardDocuments} from '../store/schema.js';
+import {gateResults, standardDocuments} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
+import {parseLibrary} from '../standards/library.js';
 import {Engine} from './engine.js';
 
 const REASON = 'The service has no form: an identity provider signs people in.';
@@ -429,5 +431,77 @@ describe('sign-offs', () => {
       queryEvents(store.db, {kind: 'standards.revoked', limit: 10}).events
     ).toHaveLength(1);
     expect(verifyChain(store.db).ok).toBe(true);
+  });
+});
+
+describe('a sign-off for a run judged by an older library', () => {
+  const RENAMED = 'secrets.named-otherwise-since';
+
+  /** A run whose record says it was resolved by a library that named a control this build no longer has. */
+  async function runOfAnOlderLibrary(): Promise<string> {
+    const engine = agent();
+    const run = engine.startRun('work', {goal: 'Sign-in'});
+    spec('none');
+    const evidence = only(await engine.checkGates()).evidence;
+    await engine.advance();
+    const text = canonicalJson(LIBRARY_SOURCE).replaceAll(
+      'secrets.not-in-source',
+      RENAMED
+    );
+    const {hash} = parseLibrary(JSON.parse(text));
+    store.db
+      .insert(standardDocuments)
+      .values({
+        hash,
+        kind: 'library',
+        name: 'lilcaddie-standards@0.0.1',
+        body: text,
+        eventSeq: 1,
+        createdAt: '2026-01-10T12:00:00.000Z',
+      })
+      .run();
+    const record = evidence['standards'] as Record<string, unknown>;
+    store.db
+      .update(gateResults)
+      .set({
+        evidence: canonicalJson({
+          standards: {...record, library: {version: '0.0.1', hash}},
+        }),
+      })
+      .run();
+    return run.id;
+  }
+
+  it('may name a control only that library has', async () => {
+    // Arrange
+    const runId = await runOfAnOlderLibrary();
+
+    // Act
+    const signoff = await person().recordStandardsSignoff({
+      kind: 'drop',
+      subject: RENAMED,
+      runId,
+      reason: REASON,
+    });
+
+    // Assert
+    expect(signoff.subject).toBe(RENAMED);
+  });
+
+  it('is refused for every run at once, which are judged by the library of this build', async () => {
+    // Arrange
+    await runOfAnOlderLibrary();
+
+    // Act
+    const code = await codeOf(() =>
+      person().recordStandardsSignoff({
+        kind: 'not-applicable',
+        subject: RENAMED,
+        reason: REASON,
+      })
+    );
+
+    // Assert
+    expect(code).toBe('E_INVALID_INPUT');
   });
 });

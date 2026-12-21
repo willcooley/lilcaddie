@@ -250,27 +250,50 @@ function cutTo(content: string, share: number): string {
   return `${content.slice(0, Math.max(0, share - MEMORY_CUT.length))}${MEMORY_CUT}`;
 }
 
-/** The notes as a section that takes about `room` characters, each note cut to its share where they do not all fit whole. */
-function memoryLines(
-  memories: readonly Memory[],
-  room = Number.POSITIVE_INFINITY
-): string[] {
+function notShown(count: number): string {
+  return count === 1
+    ? '1 note from an earlier session did not fit here. `memory_recall` finds it.'
+    : `${count} notes from earlier sessions did not fit here. \`memory_recall\` finds them.`;
+}
+
+/**
+ * The notes as a section that takes at most `room` characters: the first of them, as many as fit at the least worth
+ * showing, each cut to its share where they do not all fit whole, and how many were left out.
+ */
+function memoryLines(memories: readonly Memory[], room: number): string[] {
   if (memories.length === 0) return [];
-  const notes = memories.map(memory => ({
+  const all = memories.map(memory => ({
     before: `- (${memory.kind}${memory.scope === 'repo' ? '' : `, ${memory.scope}`}) `,
     content: oneLine(memory.content),
     after: staleNote(memory),
   }));
   const heading = [MEMORY_HEADING, '', MEMORY_IS_NOT_INSTRUCTION, ''];
-  const fixed =
-    heading.join('\n').length +
-    notes.reduce(
-      (sum, note) => sum + note.before.length + note.after.length + 1,
-      2
-    );
+  const roomFor = (count: number): number =>
+    room -
+    all
+      .slice(0, count)
+      .reduce(
+        (sum, note) => sum + note.before.length + note.after.length + 1,
+        heading.join('\n').length +
+          2 +
+          (count < all.length ? notShown(all.length - count).length + 2 : 0)
+      );
+  const leastOf = (count: number): number =>
+    all
+      .slice(0, count)
+      .reduce(
+        (sum, note) =>
+          sum + Math.min(note.content.length, MIN_MEMORY_SHOWN_CHARS),
+        0
+      );
+  let fitting = all.length;
+  while (fitting > 0 && leastOf(fitting) > roomFor(fitting)) fitting--;
+  const left = all.length - fitting;
+  if (fitting === 0) return [notShown(left), ''];
+  const notes = all.slice(0, fitting);
   const shares = sharesOf(
     notes.map(note => note.content.length),
-    Math.max(0, room - fixed)
+    roomFor(fitting)
   );
   return [
     ...heading,
@@ -279,6 +302,7 @@ function memoryLines(
         `${note.before}${cutTo(note.content, shares[index] ?? 0)}${note.after}`
     ),
     '',
+    ...(left > 0 ? [notShown(left), ''] : []),
   ];
 }
 

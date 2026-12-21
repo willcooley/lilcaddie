@@ -177,6 +177,7 @@ describe('the project’s profile', () => {
     // Assert
     expect(result.pass).toBe(true);
     expect(result.evidence['setUp']).toBe(false);
+    expect(result.evidence['basis']).toBe('not-judged');
   });
 });
 
@@ -211,8 +212,8 @@ describe('a capability a person cleared for one run', () => {
   });
 });
 
-describe('project packs that share a control id', () => {
-  const pack = (id: string, pattern: string) => ({
+function pack(id: string, pattern: string): Record<string, unknown> {
+  return {
     id,
     title: `Rules for ${id}`,
     controls: [
@@ -223,8 +224,111 @@ describe('project packs that share a control id', () => {
         checks: [{type: 'grep', paths: ['src/**/*.ts'], pattern}],
       },
     ],
+  };
+}
+
+describe('a project pack a person approved', () => {
+  const PACK = '.lilcaddie/standards/packs/orders.json';
+
+  async function approvedThenDeleted(): Promise<string> {
+    write(PROFILE, JSON.stringify({profile: 'internal'}));
+    await approveProfile();
+    spec('none');
+    write(PACK, JSON.stringify(pack('orders', 'audit\\(')));
+    const signoff = await person().recordStandardsSignoff({
+      kind: 'approve',
+      subject: PACK,
+      reason: REASON,
+    });
+    fs.rmSync(path.join(root, PACK));
+    agent().startRun('work', {goal: 'Orders'});
+    return signoff.id;
+  }
+
+  it('fails the gate once its file is gone, naming how a person ends it', async () => {
+    // Arrange
+    const id = await approvedThenDeleted();
+
+    // Act
+    const result = only(await agent().checkGates());
+
+    // Assert
+    expect(result.pass).toBe(false);
+    expect(result.message).toContain(`${PACK} is gone`);
+    expect(result.message).toContain(`lilcaddie standards revoke ${id}`);
   });
 
+  it('may be gone once a person took the approval back', async () => {
+    // Arrange
+    person().revokeStandardsSignoff(await approvedThenDeleted());
+
+    // Act
+    const result = only(await agent().checkGates());
+
+    // Assert
+    expect(result.pass).toBe(true);
+  });
+});
+
+describe('what the code shows and the specification does not tag', () => {
+  beforeEach(async () => {
+    write(PROFILE, JSON.stringify({profile: 'internal'}));
+    await approveProfile();
+    spec('none');
+    agent().startRun('work', {goal: 'Sign-in'});
+  });
+
+  it('is seen in a template as well as in code', async () => {
+    // Arrange
+    write('src/login.component.html', '<input type="password">\n');
+
+    // Act
+    const result = only(await agent().checkGates());
+
+    // Assert
+    expect(result.pass).toBe(false);
+    expect(result.message).toContain('The code shows "handles-passwords"');
+  });
+
+  it('cannot be ruled out for a file too large to read, so the gate names it', async () => {
+    // Arrange
+    write('src/huge.ts', 'x\n'.repeat(1_100_000));
+
+    // Act
+    const result = only(await agent().checkGates());
+
+    // Assert
+    expect(result.pass).toBe(false);
+    expect(result.message).toContain('src/huge.ts');
+  });
+});
+
+describe('a look at what a specification owes', () => {
+  it('never answers with the obligations of another specification', async () => {
+    // Arrange
+    write(PROFILE, JSON.stringify({profile: 'internal'}));
+    await approveProfile();
+    write('a.md', '## Capabilities\n\n- handles-passwords\n');
+    write('b.md', '# No tags here\n');
+    const first = await agent().previewStandards({
+      stage: 'resolve',
+      spec: 'a.md',
+    });
+
+    // Act
+    const second = await agent().previewStandards({
+      stage: 'resolve',
+      spec: 'b.md',
+    });
+
+    // Assert
+    expect(first.obligations).toContain('auth.password.min-length');
+    expect(second.pass).toBe(false);
+    expect(second.obligations).toBeNull();
+  });
+});
+
+describe('project packs that share a control id', () => {
   it('fail the gate, since only one of the two rules could be checked', async () => {
     // Arrange
     write(PROFILE, JSON.stringify({profile: 'internal'}));

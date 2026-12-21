@@ -4,6 +4,9 @@ import type {SignoffKind} from '../store/schema.js';
 import type {HashedLibrary} from './library.js';
 import {STANDARDS_STAGES, controlIdSchema} from './schema.js';
 
+/** What the subject of a sign-off that clears a capability begins with, before the capability's id. */
+export const CAPABILITY_SUBJECT = 'capability:';
+
 /** The most controls a record names; a manifest past it is refused before anything is recorded. */
 export const MAX_RECORDED_CONTROLS = 1_000;
 

@@ -27,6 +27,7 @@ import {
   evidence,
   gateResults,
   outputs,
+  standardSignoffs,
   waivers,
 } from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
@@ -91,10 +92,10 @@ const agent = (): Engine => engineAs('mcp:claude');
 const person = (): Engine => engineAs('cli:ada');
 
 /**
- * A run as it is really made, leaving at least one row in each of the six
+ * A run as it is really made, leaving at least one row in each of the seven
  * tables: gate results from a failing and a passing judging, a waiver an agent
- * recorded and a person confirmed, evidence, an output, a break-glass and an
- * approval.
+ * recorded and a person confirmed, evidence, an output, a break-glass, an
+ * approval, and two rule-pack sign-offs, one of them revoked.
  */
 async function honestRecord(): Promise<RunId> {
   writeFixture(root, 'src/a.ts', '// TODO a\n');
@@ -116,6 +117,17 @@ async function honestRecord(): Promise<RunId> {
     minutes: 30,
   });
   person().approveRun(run.id, {note: 'Looks right.', by: 'ada'});
+  for (const subject of ['secrets.not-in-source', 'web.hsts']) {
+    await person().recordStandardsSignoff({
+      kind: 'not-applicable',
+      subject,
+      runId: run.id,
+      reason: 'The project has nothing this rule is about.',
+    });
+  }
+  const [revoked] = person().standardsSignoffs();
+  if (revoked === undefined) throw new Error('expected a sign-off');
+  person().revokeStandardsSignoff(revoked.id);
   await agent().advance();
   const {db} = store;
   const held = [
@@ -125,10 +137,11 @@ async function honestRecord(): Promise<RunId> {
     db.select({id: waivers.id}).from(waivers).all().length,
     db.select({id: gateResults.id}).from(gateResults).all().length,
     db.select({id: breakGlass.id}).from(breakGlass).all().length,
+    db.select({id: standardSignoffs.id}).from(standardSignoffs).all().length,
   ];
   if (held.includes(0)) {
     throw new Error(
-      `The record lacks a row in one of the six tables: ${held.join(', ')}.`
+      `The record lacks a row in one of the seven tables: ${held.join(', ')}.`
     );
   }
   return run.id;
@@ -144,7 +157,7 @@ const wordsOf = (text: string | undefined): readonly string[] =>
   (text ?? '').split(/\W+/);
 
 describe('conformance, rebuilding stored rows from the events alone', () => {
-  it('reports no difference for a record made by a run with evidence, an output, an approval, a waiver, gate results and a break-glass', async () => {
+  it('reports no difference for a record made by a run with evidence, an output, an approval, a waiver, gate results, a break-glass and sign-offs', async () => {
     // Arrange
     await honestRecord();
 
@@ -478,6 +491,74 @@ describe('conformance, a stored row that is missing', () => {
 });
 
 describe('conformance, a stored row no event of its kind states', () => {
+  it('names a rule-pack sign-off in force that no person’s event states', async () => {
+    // Arrange
+    await honestRecord();
+    const real = store.db.select().from(standardSignoffs).get();
+    if (real === undefined) throw new Error('expected a sign-off');
+    store.db
+      .insert(standardSignoffs)
+      .values({
+        ...real,
+        id: parseId('signoff', 's_forged0001'),
+        eventSeq: 1,
+      })
+      .run();
+
+    // Act
+    const check = rebuildCheck(person().conformance());
+
+    // Assert
+    expect(check?.pass).toBe(false);
+    expect(check?.detail).toContain('standard_signoffs row s_forged0001');
+  });
+
+  it('names a revoked rule-pack sign-off put back in force', async () => {
+    // Arrange
+    await honestRecord();
+    const row = store.db
+      .update(standardSignoffs)
+      .set({state: 'in-force'})
+      .where(eq(standardSignoffs.state, 'revoked'))
+      .returning()
+      .get();
+
+    // Act
+    const check = rebuildCheck(person().conformance());
+
+    // Assert
+    expect(check?.pass).toBe(false);
+    expect(check?.detail).toContain(`standard_signoffs row ${row.id} (state)`);
+  });
+
+  it('names a rule-pack sign-off an agent recorded', async () => {
+    // Arrange
+    await honestRecord();
+    store.write(tx =>
+      appendEvent(tx, {
+        kind: 'standards.signed',
+        actor: 'mcp:claude',
+        runId: null,
+        payload: {
+          id: 's_byanagent1',
+          kind: 'not-applicable',
+          subject: 'web.hsts',
+          hash: null,
+          reason: 'Recorded by an agent.',
+        },
+      })
+    );
+
+    // Act
+    const check = person()
+      .conformance()
+      .find(one => one.id === 'C04');
+
+    // Assert
+    expect(check?.pass).toBe(false);
+    expect(check?.detail).toContain('standards.signed by mcp:claude');
+  });
+
   it('names a waiver row in force that no waiver event states, by its id and the column that names its event', async () => {
     // Arrange
     const runId = await honestRecord();
