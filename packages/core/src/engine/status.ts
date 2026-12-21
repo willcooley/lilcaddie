@@ -17,6 +17,7 @@ import {
   type RunStatusView,
 } from './context.js';
 import {invariantView} from './invariants.js';
+import {websitePhones} from './phone.js';
 import {earlierFindingsShown, NO_EARLIER_FINDINGS} from './review_findings.js';
 import {turnOf} from './roles.js';
 import {evaluationsSinceApproval} from './runs.js';
@@ -87,6 +88,7 @@ export function readStatus(
         : earlierFindingsShown(ctx.store.db, run.id, phase.id),
     outputs: run === null ? {} : outputsFor(ctx, run.id),
     pendingDecisions: run === null ? [] : pendingDecisions(ctx, run.id),
+    phones: websitePhones(ctx.approvers).map(({name}) => name),
     maxAttempts: (phase?.onFail?.retry ?? ctx.policy.retry) + 1,
     evaluations:
       run === null ? 0 : evaluationsSinceApproval(ctx.store.db, run.id),

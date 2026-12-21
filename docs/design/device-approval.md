@@ -4,7 +4,9 @@
 recommendations below, and built.** `ROADMAP.md` §6 and §7 said this needed
 a design the owner agrees before any code, because it changes who lilcaddie
 takes to be a person. This is that design, with what was built against it
-at the end. It has not been used with a real phone.
+at the end. It has not been used with a real phone. A second route, through
+the project's website, was agreed and built later:
+[below](#the-website-route-answering-from-the-chat).
 
 ## What it is for
 
@@ -148,3 +150,80 @@ Three things that differ from the design, or that it did not say:
 Not verified: a real phone or security key; `device approve` in a real
 container, where a person's command with a published port has not been run
 and how the working tree is read there is not known.
+
+## The website route: answering from the chat
+
+**Agreed by the owner on 2026-12-20, and built.** The served page needs the
+phone to reach this machine, and a person at a terminal to start it. Someone
+who is away often has neither, only the chat with the agent. This route needs
+nothing but that chat. It stands beside the served page and does not replace
+it.
+
+```
+the agent                    the phone                         the record
+─────────                    ─────────                         ──────────
+device link           →      opens the page on the website,
+                             reads the request, signs
+device answer <code>  ←      gives a code, pasted in the chat
+                      →                                        text written again from the record,
+                                                               signature checked, answer recorded
+```
+
+The address holds the text to sign after the `#`, a part a browser does not
+send to the website. The code holds the answer and the phone's proof. The
+agent carries both.
+
+| Question                          | The served page (`device approve`, `device listen`) | The website (`device link`, `device answer`)                |
+| --------------------------------- | --------------------------------------------------- | ----------------------------------------------------------- |
+| Where the page comes from         | lilcaddie on this machine, in the sandbox image     | The project's website                                       |
+| Who starts it                     | A person, at a terminal                             | An agent may                                                |
+| What it answers                   | A run with no question waiting: approved            | One held decision, approved or rejected; or a run, approved |
+| Where it may be used              | Only where the record is kept in the sandbox        | Not tied to the sandbox                                     |
+| The phone must reach this machine | Yes                                                 | No                                                          |
+
+**Why the text is written again from the record.** The code comes through an
+agent, so nothing in it is believed. It says which answer it is, and the
+engine composes the text that answer must have signed from the record as it is
+now (`compose` in `packages/core/src/engine/phone.ts`). If the agent gave the
+phone anything else, the texts differ and the signature does not hold.
+What the phone showed is part of that text and is kept in the event as
+`shown`, because a signature over a decision's id alone would not cover what
+the person read.
+
+**Why only passkeys made on the website count.** A passkey works only for the
+site it was made on. One made on a page this machine serves signs for that
+page, which an agent here could change or stand in front of. That is why the
+served page needs the sandbox.
+
+**Why an agent may hand the answer in.** `lilcaddie approve` asks who is
+running it, because nothing else tells a person from an agent. Here the
+phone's proof does. `approve` and `reject` still refuse an agent.
+
+Its limits:
+
+- **The website is trusted.** Whoever can publish it can show one thing and
+  have another signed.
+- **The words are the agent's.** The page shows what is signed, whole or with
+  a mark where it was cut. It cannot say whether it is true.
+- **A run can only be approved there.** To refuse one is not to sign.
+- **Only a run in a git repository** can be approved there. Without a
+  fingerprint of the files the approval would stand for whatever they became.
+  A change git does not report is not noticed, as with every approval.
+- **The repository's name** is that of its main checkout, and not proof: the
+  git files it is read from can be moved. In the sandbox it is
+  not known, and the page says so. Outside it the route is refused where
+  `LILCADDIE_DB` or `LILCADDIE_ROOT` is set, since the record could then be
+  another repository's.
+- **A decision that belongs to no run** is answered at the computer: its place
+  in the ledger moves with everything any session does.
+- **One request, one answer, one hour.** Anything the run records makes its
+  addresses useless. While a run is active, that includes the end of the
+  agent's turn where the hooks are on, since the gates are judged then and
+  the result recorded. So the agent asks once the run is escalated, and that
+  address lasts its hour.
+- **The page's address is fixed in the code.** A setting would be a file an
+  agent can write. Moving the page to another host means enrolling every
+  phone again.
+
+Not verified: a real phone; whether a chat app's own browser offers passkeys;
+the page as published, which needs a release on `main`.

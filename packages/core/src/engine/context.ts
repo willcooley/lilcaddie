@@ -402,6 +402,8 @@ export interface RunStatusView {
   };
   readonly outputs: Readonly<Record<string, unknown>>;
   readonly pendingDecisions: readonly DecisionRow[];
+  /** The names of the enrolled phones that answer on the website's page. */
+  readonly phones: readonly string[];
   readonly maxAttempts: number;
   /** Gate evaluations since the run started or was last approved: what counts against `maxIterations`. */
   readonly evaluations: number;

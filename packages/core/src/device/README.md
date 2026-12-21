@@ -1,18 +1,44 @@
 # device
 
 A phone or a security key as an approver, by its passkey. Started with
-`lilcaddie device add`, `device confirm` and `device approve`. The design, and
-what it does not prove, are in
+`lilcaddie device add`, `device confirm` and `device approve`. A phone can also
+answer from the chat, on a page on the project's website. The design of both,
+and what they do not prove, are in
 [`docs/design/device-approval.md`](../../../../docs/design/device-approval.md).
 
-| Module      | Holds                                                              |
-| ----------- | ------------------------------------------------------------------ |
-| `server.ts` | `startDeviceServer`: one page, served for one answer, then stopped |
-| `page.ts`   | That page, its stylesheet and its script, as text                  |
+| Module            | Holds                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `server.ts`       | `startDeviceServer`: one page, served for one answer, then stopped                                   |
+| `page.ts`         | That page, its stylesheet and its script, as text; and the styles and passkey helpers both pages use |
+| `signing_page.ts` | The website's page, as text: a phone makes a passkey there, or answers a request                     |
 
 The check of a passkey's signature is not here: it is
 `../engine/passkey.ts`, because every gate that reads an approval uses it
 (`signatureProblem` in `../engine/signing.ts`).
+
+## The website's page
+
+`site/approve.html`, `approve.css` and `approve.js` are written from
+`signing_page.ts`, and a test holds them to it. Never edit them by hand:
+
+```sh
+pnpm --filter @lilcaddie/core build && pnpm --filter @lilcaddie/core site:approve
+```
+
+- **It shows what it signs.** What is asked is read from the very text the
+  phone signs. A request with a field the page does not know, or one cut on
+  the way, is not offered for signing, and hidden characters are shown as
+  `[U+XXXX]`.
+- **It sends nothing.** The request is in the address after the `#`, and the
+  answer is a code the person copies.
+- **It is published from `main`**, so a change to it reaches phones only with
+  a release. An engine that asks for a new field needs the page that shows it
+  to be published first.
+
+What it is asked, and what it gives back, is composed and checked in
+`../engine/phone.ts` and `../engine/phone_code.ts`. `takeEnrollCode` in
+`server.ts` keeps the passkey from an enrollment code where `device add` keeps
+one from its own page, for `device confirm` to enroll.
 
 ## What the server is
 
@@ -58,7 +84,7 @@ device approve        →      opens the page, sees the run
 - Five answers that do not hold and it gives up. Ten minutes and it gives
   up. One answer that holds and it is done.
 
-## What it does not do
+## What the server does not do
 
 - **Approve a run with questions waiting.** That is several events; a
   device signs one. They are settled at a terminal.

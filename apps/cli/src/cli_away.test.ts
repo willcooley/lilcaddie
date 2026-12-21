@@ -1,8 +1,10 @@
+import {generateKeyPairSync} from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {enrollDevice} from '@lilcaddie/core';
 import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -47,7 +49,65 @@ function network(ok = true): Array<{url: string; body: unknown}> {
   return calls;
 }
 
+/** A repository whose run waits for a person, with a device enrolled on a page at `origin`. */
+function waitsWithDevice(origin: string): void {
+  writeFixture(root, '.lilcaddie/loops/ship.json', {
+    name: 'ship',
+    phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+  });
+  enrollDevice(path.join(root, '.lilcaddie'), {
+    name: 'phone',
+    publicKey: generateKeyPairSync('ec', {namedCurve: 'P-256'})
+      .publicKey.export({type: 'spki', format: 'pem'})
+      .toString(),
+    device: {
+      credentialId: 'Y3JlZGVudGlhbC0wMDAx',
+      rpId: new URL(origin).hostname,
+      origin,
+    },
+  });
+}
+
 describe('doctor --away', () => {
+  it('says a phone enrolled on the website’s page can answer from the chat, with no sandbox', async () => {
+    // Arrange
+    waitsWithDevice('https://willcooley.github.io');
+
+    // Act
+    const result = await lilcaddie('doctor', '--away');
+
+    // Assert
+    expect(result.out).toMatch(/✓ .*from phone.*lilcaddie device link/);
+    expect(result.out).toMatch(/A run itself only in a git repository/);
+    expect(result.out).not.toMatch(/waits for a terminal on this machine/);
+  });
+
+  it('does not say it of a device enrolled on a page this computer served', async () => {
+    // Arrange
+    waitsWithDevice('https://box.tailnet.ts.net');
+
+    // Act
+    const result = await lilcaddie('doctor', '--away');
+
+    // Assert
+    expect(result.out).toMatch(/waits for a terminal on this machine/);
+    expect(result.out).not.toMatch(/lilcaddie device link/);
+  });
+
+  it('says how to enroll a phone where no device is enrolled', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/loops/ship.json', {
+      name: 'ship',
+      phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+    });
+
+    // Act
+    const result = await lilcaddie('doctor', '--away');
+
+    // Assert
+    expect(result.out).toMatch(/lilcaddie device add phone --site/);
+  });
+
   it('says what is missing for a person who has set nothing up, and counts none of it a problem', async () => {
     writeFixture(root, '.lilcaddie/loops/ship.json', {
       name: 'ship',

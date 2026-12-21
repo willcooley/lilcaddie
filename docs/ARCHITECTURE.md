@@ -311,7 +311,9 @@ validated, so a gate that forgets to return a result fails).
 The policy functions, decision recording and human approval are built and
 tested. A human approves and rejects with the `lilcaddie` command line; those
 commands, with `break-glass`, `repin` and the `key` commands, refuse to run
-inside an agent process. `abort` is not restricted.
+inside an agent process. A person who is away can answer from an enrolled phone
+instead: an agent hands in the code (`device answer`), and it is recorded only
+with the proof the phone made ([design](design/device-approval.md)). `abort` is not restricted.
 
 Autonomy is a pure function, so every autonomous choice can be replayed from
 the ledger and explained.
