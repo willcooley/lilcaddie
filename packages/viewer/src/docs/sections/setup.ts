@@ -128,7 +128,7 @@ export const SETUP: DocSection = {
         'It takes the harnesses `agents.toml` names, if it names any. Otherwise it works out which you use from what is in the repository (`.claude/`, `GEMINI.md`, `opencode.json` and so on) and which programs are installed. Then, for each one, it:'
       ),
       steps(
-        'creates `.lilcaddie/` with an example loop and the `feature` and `onboard` flows, if there is none',
+        'creates `.lilcaddie/` with an example loop and the `quick`, `feature` and `onboard` flows, if there is none',
         'creates `agents.toml`, naming the harnesses',
         'adds the lilcaddie MCP server to the harness’s settings',
         'installs the hooks that enforce checks and answer searches from the code map',
@@ -162,6 +162,9 @@ export const SETUP: DocSection = {
         ]
       ),
       text(
+        'In a new project, a security scanner that is not on your machine (Semgrep, Trivy or Gitleaks) is left out of the flows `setup` installs. `setup` says which, and prints the command that adds it once it is installed. Run as printed, that command changes only that scanner. The flows run without it until then.'
+      ),
+      text(
         '`setup` is safe to run again: it never replaces a project, a file it did not write, or a setting that is already right.'
       ),
       text(
@@ -178,7 +181,7 @@ export const SETUP: DocSection = {
       text(
         'It checks that the repository is set up to work: Node, whether `lilcaddie` runs by name, the definitions, the record, each harness’s MCP entry and hooks, and the programs your checks run. For anything that is not right it says what to do. It changes nothing.'
       ),
-      text('Then try [your first loop](#use-first-loop).')
+      text('Then start [your first run](#use-first-run).')
     ),
     topic(
       'setup-onboard',

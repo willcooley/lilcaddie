@@ -1,0 +1,48 @@
+[
+  {
+    "id": "handles-passwords",
+    "description": "The feature sets, checks, changes or stores a password.",
+    "signals": [
+      {"pattern": "\\b(bcrypt|argon2|scrypt|pbkdf2)\\b", "flags": "i"},
+      {"pattern": "type=[\"']password[\"']", "flags": "i"},
+      {"pattern": "PasswordEncoder|password_hash\\s*\\(|passlib"}
+    ]
+  },
+  {
+    "id": "has-sessions",
+    "description": "The feature creates, reads or ends a logged-in session.",
+    "signals": [
+      {
+        "pattern": "express-session|cookie-session|HttpSession|SessionMiddleware|req\\.session\\b|session\\.(regenerate|destroy|invalidate)\\("
+      }
+    ]
+  },
+  {
+    "id": "serves-http",
+    "description": "The feature adds or changes something a client reaches over HTTP.",
+    "signals": [
+      {
+        "pattern": "@(Controller|RestController|Get|Post|Put|Patch|Delete)(Mapping)?\\(|\\b(app|router)\\.(get|post|put|patch|delete)\\(|FastAPI\\(|@app\\.route\\(|http\\.HandleFunc\\(|axum::Router|actix_web"
+      }
+    ]
+  },
+  {
+    "id": "accepts-uploads",
+    "description": "The feature accepts a file from a user.",
+    "signals": [
+      {
+        "pattern": "\\bmulter\\b|MultipartFile|UploadFile|FileInterceptor|busboy|formidable|enctype=[\"']multipart/form-data",
+        "flags": "i"
+      }
+    ]
+  },
+  {
+    "id": "parses-user-input",
+    "description": "The feature reads a request body, parameters or other input a user controls.",
+    "signals": [
+      {
+        "pattern": "req\\.(body|query|params)\\b|@(RequestBody|RequestParam|PathVariable)\\b|@(Body|Query|Param)\\(|request\\.(json|form|args)\\b"
+      }
+    ]
+  }
+]

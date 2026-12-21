@@ -12,7 +12,7 @@ import {
 export const USE: DocSection = {
   id: 'use',
   title: 'How to use it',
-  lead: 'What lilcaddie does while an agent works, a first loop run by hand, the same thing with an agent, and how to read the dashboard.',
+  lead: 'What lilcaddie does while an agent works, a first run, a loop run by hand, the same thing with an agent, and how to read the dashboard.',
   topics: [
     topic(
       'use-idea',
@@ -32,10 +32,47 @@ export const USE: DocSection = {
       )
     ),
     topic(
+      'use-first-run',
+      'Your first run',
+      text(
+        'Once the repository is set up and you have run `lilcaddie trust`, say what you want changed. You do not name a flow:'
+      ),
+      code(
+        'sh',
+        'lilcaddie start --goal "Emails with a plus sign cannot log in"'
+      ),
+      text('With no loop named, `start` begins `quick` and says so:'),
+      code(
+        'text',
+        'No loop was named: starting `quick`, the short flow for a small change. For larger work, name the loop: lilcaddie start <loop>'
+      ),
+      text(
+        'Then open the repository in your harness and run `/lilcaddie-next`. The agent does each phase and asks lilcaddie to advance. You can also start from the harness, with `/lilcaddie-quick <the change>`. The last phase waits for `lilcaddie approve`, which only you can type.'
+      ),
+      text(
+        '`quick` is for a change of at most ten files. When the work is larger, name the flow that fits it:'
+      ),
+      table(
+        ['The change', 'Start it with'],
+        ['At most ten files', '`lilcaddie start --goal "<what to change>"`'],
+        ['At most 25 files', '`lilcaddie start task --goal "<the change>"`'],
+        [
+          'Larger, or with a dependency, a migration, a deployment or a secret in it',
+          '`lilcaddie start feature --goal "<your idea>"`',
+        ]
+      ),
+      text(
+        '`task` is not installed by `init` or `setup`: `lilcaddie flow install task` adds it. [Pick a ready-made flow](#use-flows) says what each of the three does.'
+      ),
+      text(
+        'Where the project has no `quick` loop, as in one set up before `init` installed it, `start` with no loop named refuses. It says how to install `quick`, or to name one of the project’s loops. `setup`, run in such a project, prints the command that installs `quick` before the step that starts with a goal. A bare `lilcaddie start`, with neither a loop nor `--goal`, is refused as a usage error and starts nothing.'
+      )
+    ),
+    topic(
       'use-first-loop',
       'Your first loop, by hand',
       text(
-        'If you ran `lilcaddie setup`, you already have the example loop. Otherwise create it:'
+        'To see how a gate judges a phase, run the example loop by hand. If you ran `lilcaddie setup`, you already have it. Otherwise create it:'
       ),
       code('sh', 'lilcaddie init'),
       text(
@@ -88,6 +125,7 @@ export const USE: DocSection = {
       code(
         'text',
         [
+          '/lilcaddie-quick Emails with a plus sign cannot log in',
           '/lilcaddie-feature Export the orders table as CSV',
           '/lilcaddie-bug Login fails for emails with a plus sign',
         ].join('\n'),
@@ -135,7 +173,7 @@ export const USE: DocSection = {
       'use-flows',
       'Pick a ready-made flow',
       text(
-        'A flow is a ready-made way of working: a loop, the checks that judge each phase, one skill per phase telling the agent exactly what to do, the commands that start it, and a report template. `setup` installs `feature` and `onboard`. Install the others when you want them:'
+        'A flow is a ready-made way of working: a loop, the checks that judge each phase, one skill per phase telling the agent exactly what to do, the commands that start it, and a report template. lilcaddie ships eighteen. `setup` installs `quick`, `feature` and `onboard`. Install the others when you want them:'
       ),
       code(
         'sh',
@@ -147,9 +185,19 @@ export const USE: DocSection = {
       table(
         ['Flow', 'Start it with', 'For'],
         [
+          '`quick`',
+          '`/lilcaddie-quick <the change>`',
+          'A small change of at most ten files: a one-page plan, the change and its tests, the scanners, approval. A gate counts the files changed since the run began and stops the run for you when there are more, or when one is a dependency, migration, deployment or secret file',
+        ],
+        [
+          '`task`',
+          '`/lilcaddie-task <the change>`',
+          'A change too large for `quick` that does not need `feature`, of at most 25 files: a spec, a plan, the tests written first, the build, a code review by a separate session, the scanners and the integration tests, approval. The same gate counts the files and refuses the same kinds of file',
+        ],
+        [
           '`feature`',
           '`/lilcaddie-feature <idea>`',
-          'Building something new, from an idea to a shipping approval',
+          'Building something new, from an idea to a shipping approval. No limit on its size',
         ],
         [
           '`bug`',
@@ -222,13 +270,16 @@ export const USE: DocSection = {
           'Writing or refining the instructions coding agents work from: the project surveyed, official sources for the versions it uses, rules and decision trees you approve, then `AGENTS.md`, conventions and templates, audited against those rules. It changes no source code',
         ],
         [
-          '`quick`',
-          '`/lilcaddie-quick <the change>`',
-          'A small change: a one-page plan, the change and its tests, the scanners, approval. A gate measures that it stays small (ten files; no dependency, migration, deployment or secret) and stops the run for you when it does not',
+          '`bind`',
+          '`/lilcaddie-bind <the framework>`',
+          'Binding the rule packs to your framework: what each concept is in it, a check for each proven on good and bad samples, and the adapter. You approve the binding exactly as it stands',
         ]
       ),
       text(
-        'From a terminal, any of them starts with `lilcaddie start <flow> --goal "<what you want>"`. Every run writes its documents into its own folder, `docs/<area>/<slug>/`, and every flow ends with an approval only a person can give.'
+        'The first three are sized to the change. `lilcaddie start --goal "<what to change>"`, with no flow named, starts `quick`. `task` and `feature` are started by name, and `task` is installed with `lilcaddie flow install task`. lilcaddie does not move a run from one flow to a larger one: when a change outgrows its flow the gate stops the run, and you end that run and start the larger flow. `task` is built and tested, and has not been run by a model.'
+      ),
+      text(
+        'From a terminal, any of them starts by name with `lilcaddie start <flow> --goal "<what you want>"`. Every run writes its documents into its own folder, `docs/<area>/<slug>/`, and every flow ends with an approval only a person can give.'
       )
     ),
     topic(

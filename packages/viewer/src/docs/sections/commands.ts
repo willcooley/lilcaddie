@@ -12,7 +12,10 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         ['`lilcaddie setup`', 'Sets this repository up'],
         ['`lilcaddie doctor`', 'Checks it is set up to work'],
-        ['`lilcaddie start <loop> --goal "…"`', 'Starts a piece of work'],
+        [
+          '`lilcaddie start --goal "…"`',
+          'Starts a piece of work: in the `quick` flow, or in the loop you name',
+        ],
         ['`lilcaddie status`', 'Where it stands, and what to do now'],
         [
           '`lilcaddie advance`',
@@ -86,7 +89,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie init`',
-          'Creates `.lilcaddie/` here, with an example loop',
+          'Creates `.lilcaddie/` here, with an example loop and the `quick`, `feature` and `onboard` flows',
         ],
         [
           '`lilcaddie validate`',
@@ -112,8 +115,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie start <loop> [--goal <text>] [--force] [--worktree <name>]`',
-          'Starts a loop. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
+          '`lilcaddie start [<loop>] [--goal <text>] [--force] [--worktree <name>]`',
+          'Starts a loop; with no loop named, `quick`, where the project has it. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
         ],
         [
           '`lilcaddie check`',
@@ -153,15 +156,31 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]`',
-          'Approves a decision, or a run and its pending decisions. With no id it approves the run waiting in the folder you are in, and says which first: its id, loop, phase, folder and goal. For one decision, `--option <n>` approves it with the nth option the agent named and `--choose <text>` with your own words, in place of what the agent recommended; `lilcaddie brief` lists the options with their numbers',
+          'Approves a decision, or a run and its pending decisions. With no id it approves the run waiting in the folder you are in, and says which first: its id, loop, phase, folder and goal. For one decision, `--option <n>` approves it with the nth option the agent named and `--choose <text>` with your own words, in place of what the agent recommended; `lilcaddie brief` lists the options with their numbers. For a run it prints what the run rested on, as `residue` does, before the approval is recorded; where that cannot be read, it says why and records nothing',
+        ],
+        [
+          '`lilcaddie residue [<run-id>]`',
+          'Prints what a run rested on: its waivers, break-glasses, repins and accepted changes, each gate that last passed on any basis but `files`, `observed` or `approval`, and each gate that was not enforced. Approves nothing',
         ],
         [
           '`lilcaddie device add <name> [--host <name>]... [--port <n>]`',
           '**Human only.** Serves one page, for one answer, on which a phone or a security key makes a passkey. Prints the key’s fingerprint to compare with the one the device shows. Nothing is enrolled yet',
         ],
         [
+          '`lilcaddie device add <name> --site`, then `--code <code>`',
+          '**Human only.** The same, on the page on the project’s website: `--site` prints the address to open on the phone, and `--code` takes the code it gives and prints the fingerprint to compare. Only a phone enrolled this way can answer from the chat. The page is there once a release has put it on `main`',
+        ],
+        [
           '`lilcaddie device confirm <name> [--forget]`',
           '**Human only.** Enrolls that passkey in `.lilcaddie/approvers.json` as an approver; `--forget` throws it away instead. Commit the file and agree to it with `lilcaddie trust`',
+        ],
+        [
+          '`lilcaddie device link [<decision-id>|<run-id>] [--device <name>]`',
+          'Prints the address on which you answer from your phone: a held decision, or the run where none waits. An agent may run it, once the run is escalated, and put the address in the chat. It records nothing. The address is good for one answer, for an hour, until the run records anything else. Not yet done with a real phone',
+        ],
+        [
+          '`lilcaddie device answer <code>`',
+          'Records the answer you gave on your phone, from the code you pasted in the chat. An agent may run it: without your phone’s proof it records nothing',
         ],
         [
           '`lilcaddie device approve [<run-id>] [--device <name>] [--note <text>] [--host <name>]... [--port <n>]`',
@@ -177,7 +196,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie repin [<run-id>] [--note <text>]`',
-          'Accepts, for one run, a change to the policy, the invariants or a custom gate',
+          'Accepts, for one run, a change to the policy, the invariants or a custom gate, or to a meaning file its loop names',
         ],
         [
           '`lilcaddie key init [--no-passphrase]`',
@@ -208,7 +227,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie observe --kind <kind> [--cwd <dir>] [--timeout-ms <n>] -- <command>`',
-          'Runs a command and records what it did: evidence lilcaddie saw itself',
+          'Runs a command and records what it did: evidence lilcaddie saw itself. Refused, with nothing recorded, where a file changed while the command ran',
         ],
         [
           '`lilcaddie output set <key> <value>`',
@@ -383,8 +402,12 @@ export const COMMANDS: DocSection = {
           'Tries a custom gate on its cases, the JSON files in `.lilcaddie/gate-tests/<gate>/`, without a run: each says what the gate is given (`options`, a `tree` of files, `outputs`, `evidence`) and what it should answer (`expect`). Exits `2` when one is not answered as expected. Records no result',
         ],
         [
-          '`lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>]`',
-          'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `lilcaddie trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`',
+          '`lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>] [--status]`',
+          'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `lilcaddie trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`; `--status` sets the commit status `lilcaddie/gates` on the checkout’s commit, through `gh`: `success`, `failure`, or `error` where the change could not be judged. The job needs `statuses: write` and a token in `GH_TOKEN`, and must check out the pull request’s head commit, or the status lands on a commit the pull request does not show. The commands the gates run are given no GitHub token. A status of another loop that failed is not replaced by this loop’s success. If the status cannot be set the exit code is `1`. Tested against recorded answers of `gh`; never run against a real pull request',
+        ],
+        [
+          '`lilcaddie pr evidence [--run <run-id>] [--post]`',
+          'Prints a run’s gate evidence as Markdown: the commit its gates were last judged at, each gate’s last result, the waivers in force that were used, who approved, the phases not passed and the ledger’s head. The run named, else the one being worked on, else the newest. `--post` makes it lilcaddie’s one comment on the open pull request of the branch, through `gh`, replacing its own earlier comment, and records that it was posted (`pr.commented`); it sets no status. Nothing is sent without `--post`, an agent’s process is refused, and it is refused where the record is kept in the sandbox: print it there and post it with `gh pr comment --body-file`. A run judged at a commit the pull request does not hold is posted only when named with `--run`. Values with the shape of a secret are replaced first, and the text is kept to 60,000 characters. Tested against recorded answers of `gh`; never run against a real pull request',
         ],
         [
           '`lilcaddie land (<branch>... | --from-queue) --onto <base> --loop <loop> [--prepare <command>]`',
@@ -402,6 +425,78 @@ export const COMMANDS: DocSection = {
           '`lilcaddie memory recall [<query>] [--scope <scope>] [--limit <n>]`',
           'Searches what earlier sessions learned',
         ]
+      )
+    ),
+    topic(
+      'commands-standards',
+      'Hold work to published standards',
+      text(
+        'Rule packs from OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and architecture patterns, each checked by a fixed test the agent cannot edit, skip or pass. The feature flow resolves what a specification owes and runs the checks at verification.'
+      ),
+      table(
+        ['Command', 'Does'],
+        [
+          '`lilcaddie standards list`',
+          'Lists the rule library: its packs, controls, architecture patterns and the capability tags a specification may list',
+        ],
+        [
+          '`lilcaddie standards show <id>`',
+          'One control, pack, pattern, concept or capability in full, with the standards it cites',
+        ],
+        ['`lilcaddie standards markdown`', 'The whole library as Markdown'],
+        [
+          '`lilcaddie standards obligations [--run <id>] [--spec <file>]`',
+          'What a specification owes to the rule packs, resolved and written to `.lilcaddie/state/standards/`; records nothing',
+        ],
+        [
+          '`lilcaddie standards check [--run <id>] [--spec <file>]`',
+          'Runs the checks of what it owes, as verification would. Exits 2 when one fails; `--json` for a script',
+        ],
+        [
+          '`lilcaddie standards concepts`',
+          'The concepts a binding maps to a framework, with hints for each',
+        ],
+        [
+          '`lilcaddie standards example <framework>`',
+          'An example binding for one framework, such as `nestjs`, `angular`, `django` or `clap`; it lists them all',
+        ],
+        [
+          '`lilcaddie standards adapter <language>`',
+          'An adapter to copy into the project: `node` or `python`',
+        ],
+        [
+          '`lilcaddie standards bindings`',
+          'The project’s bindings, each tried on its good and bad samples, and whether a person approved it',
+        ],
+        [
+          '`lilcaddie standards import-asvs <export.json>`',
+          'Checks the library against OWASP’s full ASVS export, and keeps it in `.lilcaddie/standards/catalogues/`',
+        ],
+        [
+          '`lilcaddie standards signoffs`',
+          'Lists the sign-offs: approvals, rules set aside, drops and a lower level, in force and revoked',
+        ],
+        [
+          '`lilcaddie standards init --profile <prototype|internal|public|regulated> [--sensitive <money|health|identity>]...`',
+          '**Human only.** Writes the risk profile and approves it as written: ASVS level 2 for any project, 3 for regulated work or money, health or identity data; and the signals patterns go by. An edited profile counts once a person approves it again',
+        ],
+        [
+          '`lilcaddie standards approve <file> --reason <what you checked>`',
+          '**Human only.** Approves the profile, a binding or a project pack exactly as it stands, by its hash; a binding’s hash covers the files its adapter runs. A binding must pass its trial first',
+        ],
+        [
+          '`lilcaddie standards not-applicable <control|capability:<tag>> --reason <why> [--run <id>]`',
+          '**Human only.** Sets a rule, or a capability the backstop found, aside: everywhere, or for one run',
+        ],
+        [
+          '`lilcaddie standards drop <control> --run <id> --reason <why>`',
+          '**Human only.** Lets a run drop an obligation it resolved earlier',
+        ],
+        [
+          '`lilcaddie standards lower --level <1|2> --reason <why>`',
+          '**Human only.** Holds the project to a lower ASVS level than its risk calls for',
+        ],
+        ['`lilcaddie standards revoke <id>`', '**Human only.** Ends a sign-off']
       )
     ),
     topic(
@@ -442,7 +537,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie view [--port <n>] [--no-open] [--read-only] [--add <repository>] [--forget <repository>]`',
-          'Opens the dashboard: a live page of the work, across the repositories on your list. Started by you at a terminal, its buttons approve, reject, end a run and agree to definitions; `--read-only` leaves them off',
+          'Opens the dashboard: a live page of the work, across the repositories on your list. Started by you at a terminal, its buttons approve, reject, end a run, agree to definitions, stop sandbox containers and clear what the sandbox left in Docker; `--read-only` leaves them off',
         ],
         [
           '`lilcaddie hub`',
@@ -478,7 +573,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie conformance`',
-          'Checks the record backs what it claims: ten numbered checks',
+          'Checks the record backs what it claims: eleven numbered checks',
         ],
         [
           '`lilcaddie artifact render <name>`',
@@ -663,7 +758,11 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`/lilcaddie-quick <the change>`',
-          'Starts the `quick` flow for a small change',
+          'Starts the `quick` flow for a small change of at most ten files',
+        ],
+        [
+          '`/lilcaddie-task <the change>`',
+          'Starts the `task` flow for a change of at most 25 files',
         ],
         [
           '`/lilcaddie-next`',
@@ -713,7 +812,7 @@ export const COMMANDS: DocSection = {
     topic(
       'commands-tools',
       'The agent’s tools',
-      text('Over MCP, an agent in any harness has thirty tools:'),
+      text('Over MCP, an agent in any harness has thirty-five tools:'),
       table(
         ['Tool', 'Does'],
         [
@@ -745,6 +844,26 @@ export const COMMANDS: DocSection = {
         [
           '`decision_record`',
           'Records a choice, with reversibility and confidence',
+        ],
+        [
+          '`waiver_record`',
+          'Records that one finding, or one file, of a gate of the current phase may stand, with the reason. It counts in this run at once, and the run is held when the phase’s gates pass until a person confirms or refuses it',
+        ],
+        [
+          '`waiver_list`',
+          'The waivers recorded here, newest first: what each covers, its state, who recorded it and why',
+        ],
+        [
+          '`standards_obligations`',
+          'What the current run owes to published standards and the architecture patterns: each rule its specification’s Capabilities section pulls in, where it comes from, and the fixed check run at verification',
+        ],
+        [
+          '`standards_explain`',
+          'One rule-pack control, pack, pattern, concept or capability tag: what it asks, which standard it comes from, how it is checked',
+        ],
+        [
+          '`standards_check_binding`',
+          'Tries each binding on its own samples: every concept’s check must pass its good samples and fail its bad ones',
         ],
         ['`memory_write`', 'Keeps a lesson for future sessions'],
         [

@@ -67,7 +67,7 @@ export const HOWTO: DocSection = {
         'To keep the page on the phone’s home screen, use the browser’s own “Add to Home Screen”. It then opens at **Waiting on you**, without the browser’s bars.'
       ),
       note(
-        'The dashboard is for looking. Approving stays at a terminal on the machine, which an SSH app on the phone gives you. Not yet tried from a phone.'
+        'The dashboard is for looking. It approves nothing. You approve at a terminal on the machine, which an SSH app on the phone gives you, or from the chat, with a phone you enrolled before you left (`lilcaddie device add phone --site`). Not yet tried from a phone.'
       )
     ),
     topic(
@@ -436,6 +436,10 @@ export const HOWTO: DocSection = {
           'Files changed since the phase began, or null if unknowable',
         ],
         [
+          '`runChanges()`',
+          'Files changed since the run began, in every phase, or null if unknowable',
+        ],
+        [
           '`memories(prefix)`',
           'Active repository memories whose key starts with `prefix`',
         ],
@@ -689,7 +693,7 @@ export const HOWTO: DocSection = {
         [
           'lilcaddie ledger verify                        # no event was edited; prints the head hash',
           'lilcaddie ledger verify --expect-head 9f2c…e41a  # and it is still the history you kept',
-          'lilcaddie conformance                          # ten numbered checks; exits 2 if any fails',
+          'lilcaddie conformance                          # eleven numbered checks; exits 2 if any fails',
         ].join('\n')
       ),
       text(
@@ -711,13 +715,13 @@ export const HOWTO: DocSection = {
       'howto-drift',
       'Continue a run that stopped because its rules changed',
       text(
-        'A run records the hash of its loop, the policy and invariants in `config.json`, and every custom gate it uses. If any of them changes while the run is in progress, the run stops: otherwise the shortest way past a failing gate would be to edit the gate.'
+        'A run records the hash of its loop, the policy and invariants in `config.json`, every custom gate it uses, and each meaning file its loop names. If any of them changes while the run is in progress, the run stops: otherwise the shortest way past a failing gate would be to edit the gate.'
       ),
       table(
         ['What changed', 'Do'],
         ['By accident', 'Put the file back. The run continues'],
         [
-          'The policy, an invariant, a custom gate, or the approvers, on purpose',
+          'The policy, an invariant, a custom gate, the approvers, or a meaning file, on purpose',
           '`lilcaddie repin`: a person accepts the change for that run, and it is recorded',
         ],
         [

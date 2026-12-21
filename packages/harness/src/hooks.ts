@@ -60,6 +60,7 @@ import {
   type HookEvent,
 } from '@lilcaddie/shared';
 
+import {RUN_WORK_TOOLS} from './config.js';
 import {installedHookCommand} from './install.js';
 import {
   discardRefusal,
@@ -438,18 +439,6 @@ function changesVariable(line: string, name: string): boolean {
   return forms.some(form => form.test(line));
 }
 
-/** lilcaddie's own tools that change a run or have it judged: a session that calls one is working on the run. */
-const RUN_WORK_TOOLS = [
-  'loop_start',
-  'loop_route',
-  'loop_advance',
-  'gate_check',
-  'evidence_add',
-  'evidence_observe',
-  'output_set',
-  'decision_record',
-  'artifact_render',
-] as const;
 const RUN_WORK_TOOL = new RegExp(
   `^(?:.*lilcaddie[_.:/-]{1,2})?(?:${RUN_WORK_TOOLS.join('|')})$`
 );
@@ -668,6 +657,7 @@ export function targetPaths(
 
 const SHELL_TOOLS: ReadonlySet<string> = new Set([
   'Bash',
+  'PowerShell',
   'bash',
   'shell',
   'powershell',

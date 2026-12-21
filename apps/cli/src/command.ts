@@ -24,6 +24,8 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 
+import type {GhRun} from './commands/github.js';
+
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
 export const EXIT_NOT_YET = 2;
@@ -40,6 +42,8 @@ export interface CliIo {
   readonly trustsDefinitions?: boolean;
   readonly inSandbox?: (request: SandboxRequest) => Promise<number>;
   untilStopped?(): Promise<void>;
+  /** Runs the `gh` program. A test gives recorded answers here; left out, the real program is run. */
+  readonly gh?: GhRun;
 }
 
 export interface SandboxRequest {
@@ -73,6 +77,32 @@ export interface CommandBase {
   readonly json?: true;
   /** Takes --kept <run id>: it can be given a run that stopped on a record of its own. */
   readonly kept?: true;
+  /** Its words are joined into one text, so any number of them may be given without quotes. */
+  readonly joinsWords?: true;
+}
+
+const OTHER_FORM = ' | lilcaddie ';
+const BARE_DASHES = /(?:^|[\s[(])--(?=[\s\])]|$)/;
+const OPTION_GROUP = /\[--[^[\]]*\](?:\.\.\.)?/g;
+const OPTION = /--[\w-]+(?: (?:<[^>]*>|[\w.|-]+))?(?:\.\.\.)?/g;
+const WORD = /\[<[^\]]*\]|"?<[^>]*>"?(?:\.\.\.)?/g;
+
+/**
+ * How many words a command takes besides its options, read from its usage
+ * line: `<name>` and `[<name>]` are one each, and `...` after one, or a bare
+ * `--`, means any number.
+ */
+export function wordsTaken(command: CommandBase): number | 'any' {
+  if (command.joinsWords === true) return 'any';
+  let usage = command.usage.split(OTHER_FORM)[0] ?? '';
+  if (BARE_DASHES.test(usage)) return 'any';
+  let before: string;
+  do {
+    before = usage;
+    usage = usage.replace(OPTION_GROUP, '');
+  } while (usage !== before);
+  const words = usage.replace(OPTION, '').match(WORD) ?? [];
+  return words.some(word => word.includes('...')) ? 'any' : words.length;
 }
 
 export function requiresTrust(io: CliIo): boolean {

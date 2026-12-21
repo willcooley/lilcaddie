@@ -2534,7 +2534,8 @@ Recorded "done" evidence #1.
                 edit. A change to a file you protect fails the phase, or is
                 refused by the hooks. <code>lilcaddie approve</code> is run at a
                 terminal on your machine and refuses to run inside an agent's
-                session, so work started from a phone waits there for you.
+                session, so work started from a phone waits there for you, or
+                for an answer signed on a phone you enrolled before you left.
               </p>
             </li>
           </ul>
@@ -2629,7 +2630,7 @@ Recorded "done" evidence #1.
               <svg
                 viewBox="0 0 620 306"
                 role="img"
-                aria-label="Three interfaces at the top: the lilcaddie command line, the lilcaddie-mcp server with thirty tools, and the lilcaddie hook adapters. All three lead into one engine, which leads to one SQLite file, .lilcaddie/state/lilcaddie.db."
+                aria-label="Three interfaces at the top: the lilcaddie command line, the lilcaddie-mcp server with thirty-five tools, and the lilcaddie hook adapters. All three lead into one engine, which leads to one SQLite file, .lilcaddie/state/lilcaddie.db."
               >
                 <g class="ink">
                   <path class="wire" d="M100 66C100 110 310 90 310 132" />
@@ -2700,7 +2701,7 @@ Recorded "done" evidence #1.
                 <text class="small" x="24" y="52">You, in a terminal</text>
                 <text class="mono" x="234" y="34">lilcaddie-mcp</text>
                 <text class="small" x="234" y="52">
-                  An agent calls its thirty tools
+                  An agent calls its tools
                 </text>
                 <text class="mono" x="444" y="34">lilcaddie hook</text>
                 <text class="small" x="444" y="52">
@@ -2939,9 +2940,15 @@ Recorded "done" evidence #1.
           <p>
             A flow is a loop, the gates that judge each phase, one skill per
             phase telling the agent exactly what to do, the commands that start
-            it, and a report template. lilcaddie ships nine.
-            <code>lilcaddie init</code> installs <code>feature</code> and
-            <code>onboard</code>; install the others when you want them.
+            it, and a report template. lilcaddie ships eighteen.
+            <code>lilcaddie init</code> installs <code>quick</code>,
+            <code>feature</code> and <code>onboard</code>; install the others
+            when you want them. The first three in the table are sized to the
+            change. With no flow named,
+            <code>lilcaddie start --goal "…"</code> starts <code>quick</code>.
+            lilcaddie does not move a run from one flow to a larger one: when a
+            change outgrows its flow a gate stops the run, and you end that run
+            and start the larger flow.
           </p>
           <figure class="fig">
             <div class="fig-scroll">
@@ -3007,8 +3014,25 @@ Recorded "done" evidence #1.
               </thead>
               <tbody>
                 <tr>
+                  <td><code>quick</code></td>
+                  <td>
+                    A small change: at most ten files, and no dependency,
+                    migration, deployment or secret file
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>task</code></td>
+                  <td>
+                    A change too large for <code>quick</code> that does not need
+                    <code>feature</code>: at most 25 files, and none of the
+                    files <code>quick</code> refuses
+                  </td>
+                </tr>
+                <tr>
                   <td><code>feature</code></td>
-                  <td>Building something new, from an idea</td>
+                  <td>
+                    Building something new, from an idea. No limit on its size
+                  </td>
                 </tr>
                 <tr>
                   <td><code>bug</code></td>
@@ -3096,10 +3120,10 @@ Recorded "done" evidence #1.
                   </td>
                 </tr>
                 <tr>
-                  <td><code>quick</code></td>
+                  <td><code>bind</code></td>
                   <td>
-                    A small change: at most ten files, and no dependency,
-                    migration, deployment or secret
+                    Binding the rule packs to your framework: a check for each
+                    concept, proven on samples, approved by you
                   </td>
                 </tr>
               </tbody>
@@ -3761,13 +3785,37 @@ lilcaddie run --kept &lt;run-id&gt;           # drive it on from where it stoppe
         <div class="wrap">
           <h2>How to use it</h2>
           <p class="intro">
-            Run your first loop by hand. An agent does the same thing through
-            MCP tools: it reads the status, does the phase, records what it
-            observed, and asks to advance.
+            Start your first run with a goal, then run a loop by hand. An agent
+            does the same thing through MCP tools: it reads the status, does the
+            phase, records what it observed, and asks to advance.
+          </p>
+
+          <h3>Your first run</h3>
+          <p>
+            Once the repository is set up and you have run
+            <code>lilcaddie trust</code>, say what you want changed. You do not
+            name a flow:
+          </p>
+          <div class="code">
+            <pre><code>lilcaddie start --goal "Emails with a plus sign cannot log in"</code></pre>
+          </div>
+          <p>
+            With no loop named, <code>start</code> begins <code>quick</code> and
+            says so. Then open the repository in your harness and run
+            <code>/lilcaddie-next</code>: the agent does each phase and asks
+            lilcaddie to advance. The last phase waits for
+            <code>lilcaddie approve</code>, which only you can type.
+            <code>quick</code> is for a change of at most ten files. For a
+            change of at most 25 files, install <code>task</code> and start it
+            by name: <code>lilcaddie start task --goal "…"</code>. For larger
+            work, <code>lilcaddie start feature --goal "…"</code>.
           </p>
 
           <h3>Your first loop</h3>
-          <p>In the repository you want to work in:</p>
+          <p>
+            To see how a gate judges a phase, run the example loop by hand, in
+            the repository you want to work in:
+          </p>
           <div class="code">
             <pre><code>lilcaddie init
 lilcaddie start example --goal "Try lilcaddie"
@@ -3779,8 +3827,9 @@ lilcaddie advance</code></pre>
             whose exit gate is "evidence of kind <code>done</code> was
             recorded". Nothing has been recorded, so
             <code>advance</code> answers "not yet" and exits with code 2.
-            <code>init</code> also installs the <code>feature</code> and
-            <code>onboard</code> flows. Record the evidence and advance again:
+            <code>init</code> also installs the <code>quick</code>,
+            <code>feature</code> and <code>onboard</code> flows. Record the
+            evidence and advance again:
           </p>
           <div class="code">
             <pre><code>lilcaddie evidence add done "Ran the example by hand"
@@ -3983,7 +4032,7 @@ lilcaddie start bugfix --goal "Login fails for emails with a plus sign"</code></
             store cannot be written from, and
             <code>lilcaddie ledger verify --expect-head &lt;hash&gt;</code>
             later checks that the history still ends where yours did.
-            <code>lilcaddie conformance</code> runs ten numbered checks: the
+            <code>lilcaddie conformance</code> runs eleven numbered checks: the
             chain is intact, nothing advanced past a failing gate, no agent
             recorded what only a person may, the tables agree with the ledger.
             With a key from <code>lilcaddie key init</code>, enrolled with
@@ -4075,7 +4124,7 @@ lilcaddie route             # take it</code></pre>
             <pre><code>lilcaddie mcp config claude --command node --arg /path/to/lilcaddie/apps/mcp/dist/bin.js</code></pre>
           </div>
 
-          <p>The agent then has thirty tools:</p>
+          <p>The agent then has thirty-five tools:</p>
           <div class="table">
             <table>
               <thead>
@@ -4128,6 +4177,46 @@ lilcaddie route             # take it</code></pre>
                 <tr>
                   <td><code>decision_record</code></td>
                   <td>Records a choice, with reversibility and confidence</td>
+                </tr>
+                <tr>
+                  <td><code>waiver_record</code></td>
+                  <td>
+                    Records that one finding, or one file, of a gate of the
+                    current phase may stand, with the reason. It counts in this
+                    run at once, and the run is held when the phase's gates pass
+                    until a person confirms or refuses it
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>waiver_list</code></td>
+                  <td>
+                    The waivers recorded here, newest first: what each covers,
+                    its state, who recorded it and why
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>standards_obligations</code></td>
+                  <td>
+                    What the current run owes to published standards and the
+                    architecture patterns: each rule its specification’s
+                    Capabilities section pulls in, where it comes from, and the
+                    fixed check run at verification
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>standards_explain</code></td>
+                  <td>
+                    One rule-pack control, pack, pattern, concept or capability
+                    tag: what it asks, which standard it comes from, how it is
+                    checked
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>standards_check_binding</code></td>
+                  <td>
+                    Tries each binding on its own samples: every concept’s check
+                    must pass its good samples and fail its bad ones
+                  </td>
                 </tr>
                 <tr>
                   <td><code>memory_write</code></td>
@@ -4184,8 +4273,34 @@ lilcaddie route             # take it</code></pre>
                   <td>Renders an artifact</td>
                 </tr>
                 <tr>
+                  <td><code>instructions_issue</code></td>
+                  <td>
+                    Writes a reviewer's instructions from the specification and
+                    the change alone; answers with their path and fingerprint
+                  </td>
+                </tr>
+                <tr>
                   <td><code>ledger_query</code></td>
                   <td>Reads the history</td>
+                </tr>
+                <tr>
+                  <td><code>insights_report</code></td>
+                  <td>
+                    What happened over the last day, as one page for the person:
+                    what is worth a look, the runs, failed checks, who worked
+                    and what was refused
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>files_reserve</code></td>
+                  <td>
+                    Reserves the files the agent is about to change, so another
+                    agent's write to them is refused
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>files_release</code></td>
+                  <td>Ends the agent's own reservations</td>
                 </tr>
                 <tr>
                   <td><code>agent_send</code></td>
@@ -4279,7 +4394,7 @@ lilcaddie route             # take it</code></pre>
                   <td><span class="state-yes">Built, tested</span></td>
                 </tr>
                 <tr data-tone="proceed">
-                  <td>Loops, ten gate types, policy</td>
+                  <td>Loops, twelve gate types, policy</td>
                   <td><span class="state-yes">Built, tested</span></td>
                 </tr>
                 <tr data-tone="proceed">
@@ -4348,7 +4463,7 @@ lilcaddie route             # take it</code></pre>
                   </td>
                 </tr>
                 <tr data-tone="proceed">
-                  <td>MCP server, thirty tools</td>
+                  <td>MCP server, thirty-five tools</td>
                   <td>
                     <span class="state-yes">Built, tested</span>; driven by a
                     model in Claude Code
@@ -4512,8 +4627,9 @@ lilcaddie route             # take it</code></pre>
                 <tr data-tone="caution">
                   <td>
                     <code>incident</code>, <code>quick</code>,
-                    <code>spike</code>, <code>testing</code> and
-                    <code>pr-sync</code> flows, and the gates they add
+                    <code>task</code>, <code>spike</code>,
+                    <code>testing</code> and <code>pr-sync</code> flows, and the
+                    gates they add
                   </td>
                   <td>
                     <span class="state-yes">Built</span>; each driven end to end
@@ -4535,8 +4651,10 @@ lilcaddie route             # take it</code></pre>
                 </tr>
                 <tr data-tone="proceed">
                   <td>
-                    Viewer (<code>lilcaddie view</code>): twelve pages, live,
-                    read-only, on 127.0.0.1
+                    Viewer (<code>lilcaddie view</code>): a workbench of five
+                    areas, live, on 127.0.0.1; buttons that approve, reject, end
+                    a run, agree to definitions, stop sandbox containers and
+                    clear what the sandbox left in Docker
                   </td>
                   <td>
                     <span class="state-yes">Built, tested</span>; used on this

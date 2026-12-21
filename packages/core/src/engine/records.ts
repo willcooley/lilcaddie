@@ -22,7 +22,7 @@ import {
   type EvidenceMethod,
   type RunRow,
 } from '../store/schema.js';
-import {type EventPayload} from '../store/ledger.js';
+import {type EventPayload, type LedgerEvent} from '../store/ledger.js';
 import {type Tx} from '../store/store.js';
 import {
   MAX_CHOICE_CHARS,
@@ -39,12 +39,14 @@ import {
   parseInput,
   pendingDecisionsIn,
   positionOf,
+  prCommentedSchema,
   requireActive,
   resolveRun,
   type DecisionInput,
   type EngineContext,
   type EvidenceInput,
   type HumanAction,
+  type PrCommented,
 } from './context.js';
 import {keepLearning} from './learning.js';
 import {
@@ -205,6 +207,17 @@ export function setOutput(
   });
 }
 
+/** Keeps in the run's record that its evidence was posted as a comment on a pull request, and gives the event kept. It changes no row of any table. */
+export function recordPrComment(
+  ctx: EngineContext,
+  runId: RunId,
+  posted: PrCommented
+): LedgerEvent {
+  const parsed = parseInput(prCommentedSchema, posted, 'record of a comment');
+  const run = getRun(ctx, runId);
+  return ctx.store.write(tx => emit(ctx, tx, 'pr.commented', parsed, run.id));
+}
+
 export function recordDecision(
   ctx: EngineContext,
   input: DecisionInput,
@@ -273,13 +286,13 @@ export function rejectDecision(
 
 const APPROVAL_KIND = 'approval.granted';
 
-function approvalPayload(
+export function approvalPayload(
   ctx: EngineContext,
   run: RunRow,
   by: string,
   note: string | null
 ): EventPayload {
-  const tree = freshnessFingerprint(ctx);
+  const tree = freshnessFingerprint(ctx, run.id);
   return {
     phase: run.phase,
     note,
@@ -348,10 +361,23 @@ export function approveRun(
       }
     );
   }
+  return recordApproval(ctx, run, action);
+}
+
+/**
+ * Records the approval of a live run. It does not ask who approves: each
+ * caller has made sure that a person does.
+ */
+export function recordApproval(
+  ctx: EngineContext,
+  run: RunRow,
+  action: HumanAction,
+  extra: EventPayload = {}
+): RunRow {
   const by = action.by ?? 'human';
   const note = action.note ?? null;
   const entered = phaseEnteredSeq(ctx.store.db, run.id);
-  const payload = approvalPayload(ctx, run, by, note);
+  const payload = {...approvalPayload(ctx, run, by, note), ...extra};
   // Letting a held run go on accepts its protected files as they stand now: a merge that changed one would otherwise fail `unchanged` for good.
   const retaken =
     run.status === 'escalated'
@@ -422,6 +448,20 @@ export function resolveDecision(
   action: HumanAction
 ): void {
   assertHuman(`mark a decision ${status}`);
+  recordDecisionAnswer(ctx, id, status, action);
+}
+
+/**
+ * Records the answer to a held decision. It does not ask who answers: each
+ * caller has made sure that a person does.
+ */
+export function recordDecisionAnswer(
+  ctx: EngineContext,
+  id: DecisionId,
+  status: 'approved' | 'rejected',
+  action: HumanAction,
+  extra: EventPayload = {}
+): void {
   const chosen = checkedChoice(action.chosen, status);
   ctx.store.write(tx => {
     const decision = tx
@@ -457,7 +497,8 @@ export function resolveDecision(
       status,
       action.note ?? null,
       action.by ?? 'human',
-      chosen
+      chosen,
+      extra
     );
   });
 }
@@ -486,6 +527,20 @@ function checkedChoice(
   return chosen;
 }
 
+export function decisionPayload(
+  decision: DecisionRow,
+  note: string | null,
+  by: string,
+  chosen: string | null
+): EventPayload {
+  return {
+    id: decision.id,
+    note,
+    by,
+    ...(chosen === null ? {} : {chosen, recommended: decision.chosen}),
+  };
+}
+
 export function settleDecision(
   ctx: EngineContext,
   tx: Tx,
@@ -493,18 +548,14 @@ export function settleDecision(
   status: 'approved' | 'rejected',
   note: string | null,
   by: string,
-  chosen: string | null = null
+  chosen: string | null = null,
+  extra: EventPayload = {}
 ): void {
   const event = emitHuman(
     ctx,
     tx,
     status === 'approved' ? 'decision.approved' : 'decision.rejected',
-    {
-      id: decision.id,
-      note,
-      by,
-      ...(chosen === null ? {} : {chosen, recommended: decision.chosen}),
-    },
+    {...decisionPayload(decision, note, by, chosen), ...extra},
     decision.runId
   );
   tx.update(decisions)

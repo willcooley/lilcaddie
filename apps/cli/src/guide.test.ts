@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
+import {commandNames} from './cli.js';
 import {
   parseGuide,
   readGuide,
@@ -155,5 +156,26 @@ describe('the guide lilcaddie ships', () => {
 
   it('says there is none where there is none', () => {
     expect(readGuide('/')).toBeNull();
+  });
+
+  it('names every command in its command reference', () => {
+    const reference =
+      sections.find(section => section.title === 'Command reference')?.body ??
+      '';
+    const cells = reference
+      .split('\n')
+      .filter(line => line.startsWith('| `lilcaddie '))
+      .map(line => line.slice(0, line.indexOf(' | ')));
+    const named = (name: string): boolean => {
+      const [first = '', second] = name.split(' ');
+      return cells.some(
+        cell =>
+          cell.split(/[^\w-]+/).includes(second ?? first) &&
+          (second === undefined || cell.includes(`lilcaddie ${first}`))
+      );
+    };
+
+    expect(cells.length).toBeGreaterThan(100);
+    expect(commandNames().filter(name => !named(name))).toEqual([]);
   });
 });

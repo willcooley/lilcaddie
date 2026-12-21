@@ -144,8 +144,23 @@ afterEach(async () => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
+const TOOLS = 35;
+const OFFERED_WITH_A_HUB = 'agent_send';
+const COUNT_IN_WORDS = /thirty-five\s+(?:workflow-shaped\s+)?tools/;
+const AFTER_THE_LIST = 'There is deliberately no tool for approving anything';
+const LISTS_THE_TOOLS = [
+  'docs/GUIDE.md',
+  'site/index.html',
+  'packages/viewer/src/docs/sections/commands.ts',
+];
+const COUNTS_THE_TOOLS = [
+  ...LISTS_THE_TOOLS,
+  'docs/ARCHITECTURE.md',
+  'apps/mcp/README.md',
+];
+
 describe('the tool surface', () => {
-  it('offers thirty-one tools, each with a description and a schema', async () => {
+  it('offers these tools, each with a description and a schema', async () => {
     const {tools} = await client.listTools();
     expect(tools.map(tool => tool.name).sort()).toEqual([
       'app_context',
@@ -172,6 +187,9 @@ describe('the tool surface', () => {
       'memory_retire_request',
       'memory_write',
       'output_set',
+      'standards_check_binding',
+      'standards_explain',
+      'standards_obligations',
       'waiver_list',
       'waiver_record',
       'work_claim',
@@ -197,6 +215,8 @@ describe('the tool surface', () => {
       'ledger_query',
       'loop_status',
       'memory_recall',
+      'standards_check_binding',
+      'standards_explain',
       'waiver_list',
       'work_list',
     ]);
@@ -204,6 +224,44 @@ describe('the tool surface', () => {
 
   it('tells the agent how to begin', () => {
     expect(client.getInstructions()).toMatch(/Call loop_status first/);
+  });
+
+  it('is listed whole, with its count, wherever a reader is told what the tools are', async () => {
+    const {tools} = await client.listTools();
+    const names = [...tools.map(tool => tool.name), OFFERED_WITH_A_HUB];
+    const read = (file: string): string =>
+      fs.readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
+
+    expect(names).toHaveLength(TOOLS);
+    for (const file of COUNTS_THE_TOOLS) {
+      expect(read(file), file).toMatch(COUNT_IN_WORDS);
+    }
+    for (const file of LISTS_THE_TOOLS) {
+      const text = read(file);
+      const list = text.slice(
+        text.search(COUNT_IN_WORDS),
+        text.indexOf(AFTER_THE_LIST)
+      );
+      expect(
+        names.filter(name => !list.includes(name)),
+        file
+      ).toEqual([]);
+    }
+  });
+
+  it('says in every schema that an argument it does not name is refused', async () => {
+    const {tools} = await client.listTools();
+    for (const tool of tools) {
+      expect(tool.inputSchema['additionalProperties'], tool.name).toBe(false);
+    }
+  });
+
+  it('refuses a misspelt argument instead of acting without it', async () => {
+    const misspelt = await call('loop_route', {dryRun: true});
+
+    expect(misspelt.isError).toBe(true);
+    expect(misspelt.text).toContain('dryRun');
+    expect((await call('loop_status')).text).toMatch(/No loop is running/);
   });
 });
 
@@ -912,14 +970,17 @@ describe('the work queue, through the tools', () => {
     filedByAPerson('Add CSV export');
 
     // Act
-    await call('work_propose', {
+    const naming = await call('work_propose', {
       goal: 'Fix the login form',
       external: 'acme/app#12',
       source: 'github',
       seenHash: 'a'.repeat(64),
     });
+    await call('work_propose', {goal: 'Fix the login form'});
 
     // Assert
+    expect(naming.isError).toBe(true);
+    expect(naming.text).toContain('external');
     const session = openProject(root, {actor: 'cli:chris'});
     try {
       const sources = session.engine

@@ -1,0 +1,327 @@
+{
+  "framework": "cli11",
+  "language": "cpp",
+  "detect": {
+    "file": "{CMakeLists.txt,vcpkg.json,conanfile.txt,conanfile.py}",
+    "pattern": "CLI11|cli11"
+  },
+  "concepts": {
+    "cli-arg-parser": {
+      "means": "Options and positionals are declared on a CLI::App with add_option/add_flag; no code reads argv by index.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "\\bargv\\s*\\[\\s*[1-9][0-9]*\\s*\\]",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n#include <string>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Copy records between stores\"};\n    std::string source;\n    app.add_option(\"source\", source, \"Store to read from\")->required();\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <iostream>\n#include <string>\n\nint main(int argc, char** argv) {\n    std::string source = argc > 1 ? argv[1] : \"\";\n    std::cout << source << \"\\n\";\n    return 0;\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-help-version": {
+      "means": "app.set_version_flag(\"--version\", ...) adds --version; CLI::App adds -h/--help on its own.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "\\bset_version_flag\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Copy records between stores\"};\n    app.set_version_flag(\"--version\", std::string(\"1.4.0\"));\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Copy records between stores\"};\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-exit-status": {
+      "means": "Parsing goes through CLI11_PARSE or catches CLI::ParseError and returns app.exit(e), so help exits 0 and a usage error exits with its CLI::ExitCodes value.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "\\bCLI11_PARSE\\s*\\(|\\bapp\\w*\\.exit\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Copy records between stores\"};\n    try {\n        app.parse(argc, argv);\n    } catch (const CLI::ParseError& e) {\n        return app.exit(e);\n    }\n    return run() ? 0 : 1;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Copy records between stores\"};\n    app.parse(argc, argv);\n    run();\n    return 0;\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-diagnostics-to-stderr": {
+      "means": "Error and warning messages are streamed to std::cerr, never std::cout.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "\\b(std::)?cout\\s*<<\\s*\"\\s*(error|warning|warn|fatal|failed)\\b",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/report.cpp",
+            "content": "#include <iostream>\n#include <string>\n\nvoid report_failure(const std::string& what) {\n    std::cerr << \"error: \" << what << \"\\n\";\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/report.cpp",
+            "content": "#include <iostream>\n#include <string>\n\nvoid report_failure(const std::string& what) {\n    std::cout << \"Error: \" << what << \"\\n\";\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-secret-not-in-flag": {
+      "means": "No add_option declares --password, --token, --secret or --api-key; a secret comes from a file option, standard input or a no-echo prompt.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "add_option\\s*\\(\\s*\"[^\"]*--(password|passwd|token|secret|api-key|apikey)\\b(?!-)",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n#include <string>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Upload records\"};\n    std::string token_file;\n    app.add_option(\"--token-file\", token_file, \"File holding the API token\")->check(CLI::ExistingFile);\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n#include <string>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Upload records\"};\n    std::string token;\n    app.add_option(\"-t,--token\", token, \"API token\");\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-json-output": {
+      "means": "The app declares a --json flag or a --format option for structured output.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "add_(flag|option)\\s*\\(\\s*\"[^\"]*--(json|format)\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"List records\"};\n    bool json = false;\n    app.add_flag(\"--json\", json, \"Print the result as JSON\");\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"List records\"};\n    bool all = false;\n    app.add_flag(\"-a,--all\", all, \"Show hidden records\");\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-no-color": {
+      "means": "The program reads NO_COLOR, or offers --no-color/--color, before writing colour escape codes (CLI11 itself writes no colour).",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "NO_COLOR|\"[^\"]*--(no-color|color)\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/style.cpp",
+            "content": "#include <cstdlib>\n#include <string>\n\nbool use_colour(bool stdout_is_terminal) {\n    const char* no_color = std::getenv(\"NO_COLOR\");\n    return stdout_is_terminal && (no_color == nullptr || no_color[0] == '\\0');\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/style.cpp",
+            "content": "#include <iostream>\n\nvoid print_ok() {\n    std::cout << \"\\x1b[32mok\\x1b[0m\\n\";\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-terminal-check": {
+      "means": "The program calls isatty (or _isatty on Windows) on the stream before prompting or styling.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "\\b_?isatty\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/prompt.cpp",
+            "content": "#include <cstdio>\n#include <unistd.h>\n\nbool can_prompt() {\n    return isatty(fileno(stdin)) != 0;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/prompt.cpp",
+            "content": "#include <iostream>\n#include <string>\n\nbool confirm() {\n    std::string line;\n    std::getline(std::cin, line);\n    return line == \"y\";\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-non-interactive-flag": {
+      "means": "add_flag declares --yes, --no-input or --force so a script can skip every prompt.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "add_flag\\s*\\(\\s*\"[^\"]*--(yes|no-input|assume-yes|non-interactive|force)\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Delete records\"};\n    bool yes = false;\n    app.add_flag(\"-y,--yes\", yes, \"Do not ask for confirmation\");\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Delete records\"};\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-env-binding": {
+      "means": "Options call ->envname(\"APP_X\"), so CLI11 takes the variable when the option is not given on the command line.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "->\\s*envname\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n#include <string>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Copy records\"};\n    std::string store;\n    app.add_option(\"--store\", store, \"Store to connect to\")->envname(\"COPIER_STORE\");\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <CLI/CLI.hpp>\n#include <cstdlib>\n#include <string>\n\nint main(int argc, char** argv) {\n    CLI::App app{\"Copy records\"};\n    std::string store = std::getenv(\"COPIER_STORE\");\n    CLI11_PARSE(app, argc, argv);\n    return 0;\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-xdg-config": {
+      "means": "The default config file passed to app.set_config is built from XDG_CONFIG_HOME (falling back to ~/.config), not a dotfile in the home folder.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "XDG_CONFIG_HOME"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/config.cpp",
+            "content": "#include <cstdlib>\n#include <string>\n\nstd::string config_path() {\n    const char* xdg = std::getenv(\"XDG_CONFIG_HOME\");\n    std::string base = (xdg && *xdg) ? xdg : std::string(std::getenv(\"HOME\")) + \"/.config\";\n    return base + \"/copier/config.toml\";\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/config.cpp",
+            "content": "#include <cstdlib>\n#include <string>\n\nstd::string config_path() {\n    return std::string(std::getenv(\"HOME\")) + \"/.copierrc\";\n}\n"
+          }
+        ]
+      }
+    },
+    "cli-interrupt-handler": {
+      "means": "SIGINT is handled with std::signal or sigaction (SetConsoleCtrlHandler on Windows) to stop and clean up.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.{cpp,cc,cxx,hpp,hh,h}"],
+        "exclude": [
+          "{build,third_party,extern,external,vendor}/**",
+          "**/{test,tests}/**"
+        ],
+        "pattern": "\\bsignal\\s*\\(\\s*SIGINT\\b|\\bsigaction\\s*\\(\\s*SIGINT\\b|SetConsoleCtrlHandler\\s*\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.cpp",
+            "content": "#include <atomic>\n#include <csignal>\n\nstatic std::atomic<bool> stop_requested{false};\n\nextern \"C\" void on_interrupt(int) { stop_requested = true; }\n\nint main() {\n    std::signal(SIGINT, on_interrupt);\n    return copy_until(stop_requested) ? 0 : 1;\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.cpp",
+            "content": "int main() {\n    auto temp = start_temp_file();\n    copy_into(temp);\n    finish(temp);\n    return 0;\n}\n"
+          }
+        ]
+      }
+    }
+  }
+}

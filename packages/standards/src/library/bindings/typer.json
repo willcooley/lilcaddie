@@ -1,0 +1,428 @@
+{
+  "framework": "typer",
+  "language": "python",
+  "detect": {
+    "file": "{pyproject.toml,requirements.txt}",
+    "pattern": "(^|[\\s\"'])typer(-slim)?(\\[[^\\]]*\\])?\\s*([<>=~!^,\"']|$)"
+  },
+  "concepts": {
+    "cli-arg-parser": {
+      "means": "Arguments and options are the typed parameters of functions registered on a typer.Typer app (typer.Argument / typer.Option, which Typer parses with the Click it is built on and, since 0.26, vendors); no code indexes sys.argv.",
+      "scaffold": "add typer to the project's dependencies; app = typer.Typer(), @app.command() on each command function, and app() under if __name__ == \"__main__\"",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "\\bsys\\.argv\\s*\\[\\s*[1-9]\\d*\\s*\\]",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "from typing import Annotated\n\nimport typer\n\napp = typer.Typer(help=\"Copy records between stores.\")\n\n\n@app.command()\ndef copy(source: Annotated[str, typer.Argument(help=\"Store to read from\")]) -> None:\n    \"\"\"Copy every record from SOURCE.\"\"\"\n    run_copy(source)\n\n\nif __name__ == \"__main__\":\n    app()\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "import sys\n\n\ndef main() -> None:\n    source = sys.argv[1]\n    print(f\"copying from {source}\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+          }
+        ]
+      }
+    },
+    "cli-help-version": {
+      "means": "Typer adds --help on its own; --version is an eager typer.Option(\"--version\", callback=..., is_eager=True) whose callback prints the version and raises typer.Exit (click.version_option is accepted where Click decorators are used directly).",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "\\btyper\\.Option\\(\\s*\"--version\"|\"--version\".*\\bis_eager\\s*=\\s*True|\\bversion_option\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "from importlib.metadata import version\nfrom typing import Annotated, Optional\n\nimport typer\n\napp = typer.Typer()\n\n\ndef show_version(value: bool) -> None:\n    if value:\n        typer.echo(version(\"copier\"))\n        raise typer.Exit()\n\n\n@app.callback()\ndef main(\n    show: Annotated[\n        Optional[bool],\n        typer.Option(\"--version\", callback=show_version, is_eager=True, help=\"Show the version and exit.\"),\n    ] = None,\n) -> None:\n    \"\"\"Copy records between stores.\"\"\"\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "import typer\n\napp = typer.Typer()\n\n\n@app.callback()\ndef main() -> None:\n    \"\"\"Copy records between stores.\"\"\"\n"
+          }
+        ]
+      }
+    },
+    "cli-exit-status": {
+      "means": "app() already exits 2 on a usage error and 1 on an uncaught exception; a command that handles a failure itself raises typer.Exit(code=1) (or a non-zero sys.exit) rather than printing and returning, which exits 0.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "\\btyper\\.Exit\\(\\s*(code\\s*=\\s*)?[^0\\s)]|\\bsys\\.exit\\(\\s*[^0\\s)]|\\braise\\s+typer\\.Abort\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "import typer\n\nfrom copier.store import StoreError, copy_all\n\napp = typer.Typer()\n\n\n@app.command()\ndef copy(source: str) -> None:\n    try:\n        copy_all(source)\n    except StoreError as error:\n        typer.echo(f\"error: {error}\", err=True)\n        raise typer.Exit(code=1) from error\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "import typer\n\nfrom copier.store import StoreError, copy_all\n\napp = typer.Typer()\n\n\n@app.command()\ndef copy(source: str) -> None:\n    try:\n        copy_all(source)\n    except StoreError as error:\n        typer.echo(f\"error: {error}\", err=True)\n        return\n"
+          }
+        ]
+      }
+    },
+    "cli-diagnostics-to-stderr": {
+      "means": "Error and warning lines go to standard error through typer.echo(..., err=True), print(..., file=sys.stderr) or a rich Console(stderr=True), never plain print or typer.echo.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "^(?!.*\\b(file\\s*=\\s*sys\\.stderr|err\\s*=\\s*True)).*\\b(print|typer\\.echo|typer\\.secho|click\\.echo|click\\.secho)\\(\\s*[rf]?[\"']\\s*(error|warning|warn|fatal|failed)\\b",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/report.py",
+            "content": "import sys\n\nimport typer\n\n\ndef skipped(name: str) -> None:\n    typer.echo(f\"warning: skipped {name}\", err=True)\n\n\ndef failed(message: str) -> None:\n    print(f\"error: {message}\", file=sys.stderr)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/report.py",
+            "content": "import typer\n\n\ndef skipped(name: str) -> None:\n    typer.echo(f\"Warning: skipped {name}\")\n"
+          }
+        ]
+      }
+    },
+    "cli-secret-not-in-flag": {
+      "means": "No typer.Option is a password, token, secret or API key (by its parameter name or its \"--name\"), and none uses hide_input=True, since a prompting option still takes its value from the command line when given; a secret comes from a --token-file option, an environment variable read in code, standard input, or typer.prompt(..., hide_input=True) in the command body.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "^(?!.*\"--[\\w-]+-file\").*(\\b(password|passwd|token|secret|api_key|apikey|api_token)\\s*:.*\\btyper\\.Option\\(|\\b(typer\\.Option|click\\.option)\\(.*\"--(password|passwd|token|secret|api-key|apikey|api-token)\"|\\b(typer\\.Option|click\\.option)\\(.*\\bhide_input\\s*=\\s*True|\\bpassword_option\\()",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/login.py",
+            "content": "import os\nfrom pathlib import Path\nfrom typing import Annotated, Optional\n\nimport typer\n\napp = typer.Typer()\n\n\n@app.command()\ndef login(\n    token_file: Annotated[Optional[Path], typer.Option(\"--token-file\", help=\"File holding the API token\")] = None,\n) -> None:\n    if token_file is not None:\n        token = token_file.read_text().strip()\n    else:\n        token = os.environ.get(\"COPIER_TOKEN\") or typer.prompt(\"API token\", hide_input=True)\n    start_session(token)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/login.py",
+            "content": "from typing import Annotated\n\nimport typer\n\napp = typer.Typer()\n\n\n@app.command()\ndef login(token: Annotated[str, typer.Option(help=\"API token\")]) -> None:\n    start_session(token)\n"
+          },
+          {
+            "path": "src/copier/login.py",
+            "content": "from typing import Annotated\n\nimport typer\n\napp = typer.Typer()\n\n\n@app.command()\ndef login(\n    user: str,\n    password: Annotated[\n        str, typer.Option(prompt=True, hide_input=True)\n    ],\n) -> None:\n    start_session(user, password)\n"
+          }
+        ]
+      }
+    },
+    "cli-json-output": {
+      "means": "A command has a json: bool parameter (--json) or a --format option that prints the result as structured data.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "\\b(json|as_json)\\s*:\\s*(Annotated\\[\\s*)?bool\\b|\\b(typer\\.Option|click\\.option)\\(.*\"--(json|format|output-format)\"|\\b(output_)?format\\s*:.*\\btyper\\.Option\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/list_cmd.py",
+            "content": "import json as jsonlib\nfrom typing import Annotated\n\nimport typer\n\napp = typer.Typer()\n\n\n@app.command(\"list\")\ndef list_stores(json: Annotated[bool, typer.Option(help=\"Print the result as JSON.\")] = False) -> None:\n    stores = load_stores()\n    if json:\n        typer.echo(jsonlib.dumps(stores))\n    else:\n        for store in stores:\n            typer.echo(store[\"name\"])\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/list_cmd.py",
+            "content": "from typing import Annotated\n\nimport typer\n\napp = typer.Typer()\n\n\n@app.command(\"list\")\ndef list_stores(long: Annotated[bool, typer.Option(\"--long\", \"-l\")] = False) -> None:\n    for store in load_stores():\n        typer.echo(store[\"name\"])\n"
+          }
+        ]
+      }
+    },
+    "cli-no-color": {
+      "means": "Coloured output goes through rich (which Typer uses for help and errors, and which turns colour off when NO_COLOR is set), or the code reads NO_COLOR or offers --no-color.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "NO_COLOR|\"--no-color\"|\\bno_color\\s*:|^\\s*(from\\s+rich(\\.\\w+)*\\s+import\\b|import\\s+rich\\b)"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/ui.py",
+            "content": "from rich.console import Console\n\nconsole = Console()\nerr_console = Console(stderr=True)\n\n\ndef success(text: str) -> None:\n    console.print(f\"[green]{text}[/green]\")\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/ui.py",
+            "content": "def success(text: str) -> str:\n    return f\"\\x1b[32m{text}\\x1b[0m\"\n"
+          }
+        ]
+      }
+    },
+    "cli-terminal-check": {
+      "means": "Before prompting or styling, the code asks sys.stdin.isatty() / sys.stdout.isatty() (or os.isatty, or rich's Console.is_terminal).",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "\\.isatty\\(\\s*\\)|\\bos\\.isatty\\(|\\.is_terminal\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/prompt.py",
+            "content": "import sys\n\nimport typer\n\n\ndef confirm(question: str) -> bool:\n    if not sys.stdin.isatty():\n        typer.echo(\"error: no terminal to ask; pass --yes\", err=True)\n        raise typer.Exit(code=2)\n    return typer.confirm(question)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/prompt.py",
+            "content": "import typer\n\n\ndef confirm(question: str) -> bool:\n    return typer.confirm(question)\n"
+          }
+        ]
+      }
+    },
+    "cli-non-interactive-flag": {
+      "means": "A command has a bool option such as --yes, --no-input or --force that skips every prompt.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "\\b(yes|no_input|assume_yes|non_interactive|force)\\s*:\\s*(Annotated\\[\\s*)?bool\\b|\\b(typer\\.Option|click\\.option)\\(.*\"--(yes|no-input|assume-yes|non-interactive|force)\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/delete_cmd.py",
+            "content": "from typing import Annotated\n\nimport typer\n\napp = typer.Typer()\n\n\n@app.command()\ndef delete(\n    name: str,\n    yes: Annotated[bool, typer.Option(\"--yes\", \"-y\", help=\"Do not ask for confirmation.\")] = False,\n) -> None:\n    if yes or typer.confirm(f\"Delete {name}?\"):\n        delete_store(name)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/delete_cmd.py",
+            "content": "import typer\n\napp = typer.Typer()\n\n\n@app.command()\ndef delete(name: str) -> None:\n    if typer.confirm(f\"Delete {name}?\"):\n        delete_store(name)\n"
+          }
+        ]
+      }
+    },
+    "cli-env-binding": {
+      "means": "An option names its environment variable with typer.Option(envvar=...) (or Click's auto_envvar_prefix); a value on the command line wins over the variable, which wins over the default.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "\\benvvar\\s*=\\s*[\"'\\[(]|\\bauto_envvar_prefix\\s*="
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "from typing import Annotated\n\nimport typer\n\napp = typer.Typer()\n\n\n@app.command()\ndef copy(\n    source: str,\n    store: Annotated[str, typer.Option(envvar=\"COPIER_STORE\", help=\"Store to write to.\")] = \"local\",\n) -> None:\n    copy_all(source, store)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "import os\n\nimport typer\n\napp = typer.Typer()\n\n\n@app.command()\ndef copy(source: str) -> None:\n    copy_all(source, os.environ.get(\"COPIER_STORE\", \"local\"))\n"
+          }
+        ]
+      }
+    },
+    "cli-xdg-config": {
+      "means": "The config file path starts from typer.get_app_dir (Click's get_app_dir: XDG_CONFIG_HOME or ~/.config on Unix, Application Support on macOS, AppData on Windows) or platformdirs' user_config_dir, not a dotfile in the home folder.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "\\b(typer|click)\\.get_app_dir\\(|\\buser_config_(dir|path)\\(|XDG_CONFIG_HOME"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/config.py",
+            "content": "from pathlib import Path\n\nimport typer\n\n\ndef config_path() -> Path:\n    return Path(typer.get_app_dir(\"copier\")) / \"config.toml\"\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/config.py",
+            "content": "from pathlib import Path\n\n\ndef config_path() -> Path:\n    return Path.home() / \".copier.toml\"\n"
+          }
+        ]
+      }
+    },
+    "cli-interrupt-handler": {
+      "means": "Typer turns an uncaught Ctrl-C into \"Aborted!\" and exit 1 without cleaning up, so long-running work catches KeyboardInterrupt (or installs a SIGINT handler) to tidy up and exit 130.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "exclude": [
+          "**/.venv/**",
+          "**/venv/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/.tox/**",
+          "tests/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/conftest.py"
+        ],
+        "pattern": "\\bexcept\\s*\\(?[^:]*\\bKeyboardInterrupt\\b|\\bsignal\\.signal\\(\\s*signal\\.SIGINT\\b|\\badd_signal_handler\\(\\s*signal\\.SIGINT\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "import typer\n\napp = typer.Typer()\n\n\n@app.command()\ndef copy(source: str) -> None:\n    staging = open_staging()\n    try:\n        copy_all(source, staging)\n    except KeyboardInterrupt:\n        staging.discard()\n        typer.echo(\"interrupted; nothing was written\", err=True)\n        raise typer.Exit(code=130)\n    staging.commit()\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/copier/cli.py",
+            "content": "import typer\n\napp = typer.Typer()\n\n\n@app.command()\ndef copy(source: str) -> None:\n    staging = open_staging()\n    copy_all(source, staging)\n    staging.commit()\n"
+          }
+        ]
+      }
+    }
+  }
+}

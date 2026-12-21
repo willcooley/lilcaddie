@@ -1,6 +1,7 @@
 import {THEME} from '@lilcaddie/shared/theme';
 
 import type {RunGraphView} from '../api.js';
+import {frameLoop} from './frame_loop.js';
 import {
   AGENT,
   edgeKey,
@@ -111,9 +112,9 @@ export function createStage(
   let replaying = false;
   let pointed: string | null = null;
   let waited = 0;
-  let last = 0;
-  let frame = 0;
-  let stopped = false;
+  let drawnAt = 0;
+  let onScreen = true;
+  let destroyed = false;
   const font = `11px ${getComputedStyle(canvas).fontFamily}`;
 
   const lineBetween = (a: string, b: string): Line | undefined =>
@@ -468,13 +469,13 @@ export function createStage(
     for (const line of lines.values()) line.heat *= 0.985;
   };
 
-  const tick = (now: number): void => {
-    if (stopped) return;
-    const elapsed = Math.min(50, last === 0 ? 16 : now - last);
-    last = now;
-    if (!paused) advance(elapsed);
+  const loop = frameLoop((now, elapsed) => {
+    advance(elapsed);
+    drawnAt = now;
     draw(now);
-    frame = requestAnimationFrame(tick);
+  });
+  const moveOrHold = (): void => {
+    loop.run(!still && !destroyed && !paused && onScreen);
   };
 
   const drawStill = (): void => {
@@ -483,13 +484,23 @@ export function createStage(
     draw(0);
   };
 
+  const redraw = (): void => {
+    if (still) drawStill();
+    else if (!loop.running()) draw(drawnAt);
+  };
+
   const watcher = new ResizeObserver(() => {
     measure();
-    if (still) drawStill();
+    redraw();
   });
   watcher.observe(canvas);
+  const sight = new IntersectionObserver(entries => {
+    onScreen = entries.some(entry => entry.isIntersecting);
+    moveOrHold();
+  });
+  sight.observe(canvas);
   measure();
-  if (!still) frame = requestAnimationFrame(tick);
+  moveOrHold();
 
   return {
     show(scene) {
@@ -553,7 +564,7 @@ export function createStage(
       for (const key of [...lines.keys()]) {
         if (!kept.has(key)) lines.delete(key);
       }
-      if (still) drawStill();
+      redraw();
     },
     settle() {
       queue = [];
@@ -561,7 +572,7 @@ export function createStage(
       replaying = false;
       for (const body of bodies.values()) body.seen = true;
       for (const line of lines.values()) line.seen = true;
-      if (still) drawStill();
+      redraw();
     },
     replay(steps) {
       pulses.length = 0;
@@ -577,6 +588,7 @@ export function createStage(
       replaying = queue.length > 0;
       waited = 0;
       paused = false;
+      moveOrHold();
     },
     enqueue(steps) {
       if (still) {
@@ -589,6 +601,7 @@ export function createStage(
     },
     setPaused(next) {
       paused = next;
+      moveOrHold();
     },
     nodeAt(x, y) {
       let nearest: Body | null = null;
@@ -605,11 +618,13 @@ export function createStage(
     point(id) {
       pointed = id;
       if (still) draw(0);
+      else if (!loop.running()) draw(drawnAt);
     },
     destroy() {
-      stopped = true;
-      cancelAnimationFrame(frame);
+      destroyed = true;
+      moveOrHold();
       watcher.disconnect();
+      sight.disconnect();
     },
   };
 }

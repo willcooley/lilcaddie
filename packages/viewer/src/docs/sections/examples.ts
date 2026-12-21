@@ -107,6 +107,9 @@ export const EXAMPLES: DocSection = {
       text(
         'A `command` gate also takes `timeoutMs`, `cwd` and `tailLines`. Any gate takes a `message`, which replaces the text shown to the agent when it fails, and `"mode": "observe"` to try it without blocking.'
       ),
+      text(
+        'Beside `name` and `phases`, a loop takes `meaning`: the project files that decide what its gates’ commands do, as `"meaning": ["package.json", "vitest.config.*"]`. When a run starts, lilcaddie records the hash of every file the patterns match, and for a plain path with no file there, that it is absent. A file that changed, appeared or went stops the run, [like a changed gate](#security-pinning), until it is put back or a person runs `lilcaddie repin`. At most 50 patterns, each a path or a glob inside the repository; a run is not started where they match more than 500 files.'
+      ),
       text('After writing or changing a loop, check it, then start it:'),
       code(
         'sh',

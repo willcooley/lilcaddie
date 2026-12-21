@@ -1,0 +1,615 @@
+{
+  "framework": "aspnet-core",
+  "language": "csharp",
+  "detect": {
+    "file": "**/*.csproj",
+    "pattern": "Sdk=\"Microsoft\\.NET\\.Sdk\\.Web\"|Microsoft\\.AspNetCore\\.App"
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "Settings are bound to typed options classes with the Options pattern (Configure<T> or AddOptions<T>().BindConfiguration), which read appsettings and environment variables in one place.",
+      "scaffold": "builder.Services.AddOptions<MailOptions>().BindConfiguration(\"Mail\").ValidateDataAnnotations().ValidateOnStart(); in Program.cs",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\.Configure<\\w+>\\(|\\bAddOptions<\\w+>\\(|\\.BindConfiguration\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddOptions<MailOptions>()\n    .BindConfiguration(MailOptions.Section)\n    .ValidateDataAnnotations()\n    .ValidateOnStart();\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nconst string SmtpHost = \"smtp.example.com\";\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "injectable-unit": {
+      "means": "Services are registered in the DI container (AddScoped, AddSingleton, AddTransient) and received through constructors; no code creates a *Service with new.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "\\bnew\\s+\\w+Service\\s*\\(",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Controllers/OrdersController.cs",
+            "content": "using Microsoft.AspNetCore.Mvc;\nnamespace Orders.Api.Controllers;\n[ApiController]\n[Route(\"v1/orders\")]\npublic sealed class OrdersController(IOrderService orders) : ControllerBase\n{\n    [HttpGet(\"{id:guid}\")]\n    public async Task<IActionResult> Get(Guid id) => Ok(await orders.FindAsync(id));\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Controllers/OrdersController.cs",
+            "content": "using Microsoft.AspNetCore.Mvc;\nnamespace Orders.Api.Controllers;\n[ApiController]\n[Route(\"v1/orders\")]\npublic sealed class OrdersController : ControllerBase\n{\n    private readonly OrderService orders = new OrderService();\n}\n"
+          }
+        ]
+      }
+    },
+    "layering": {
+      "means": "Controllers and minimal-API endpoint classes call services; they never take an EF Core DbContext or a database connection.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*Controller.cs", "**/*Endpoints.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\b\\w*DbContext\\b|\\b(IDbConnection|SqlConnection|NpgsqlConnection|NpgsqlDataSource)\\b",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Controllers/OrdersController.cs",
+            "content": "using Microsoft.AspNetCore.Mvc;\nnamespace Orders.Api.Controllers;\n[ApiController]\n[Route(\"v1/orders\")]\npublic sealed class OrdersController(IOrderService orders) : ControllerBase\n{\n    [HttpGet]\n    public async Task<IActionResult> List() => Ok(await orders.ListAsync());\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Controllers/OrdersController.cs",
+            "content": "using Microsoft.AspNetCore.Mvc;\nusing Microsoft.EntityFrameworkCore;\nnamespace Orders.Api.Controllers;\n[ApiController]\n[Route(\"v1/orders\")]\npublic sealed class OrdersController(OrdersDbContext db) : ControllerBase\n{\n    [HttpGet]\n    public async Task<IActionResult> List() => Ok(await db.Orders.ToListAsync());\n}\n"
+          }
+        ]
+      }
+    },
+    "request-validation": {
+      "means": "Every controller carries [ApiController], so a model that fails its data-annotation validation is answered with 400 before the action runs.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*Controller.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\[\\s*(\\w+(\\([^)]*\\))?\\s*,\\s*)*ApiController\\b",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Controllers/OrdersController.cs",
+            "content": "using Microsoft.AspNetCore.Mvc;\nnamespace Orders.Api.Controllers;\n[ApiController]\n[Route(\"v1/orders\")]\npublic sealed class OrdersController(IOrderService orders) : ControllerBase\n{\n    [HttpPost]\n    public async Task<IActionResult> Create(NewOrder body) => Ok(await orders.CreateAsync(body));\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Controllers/OrdersController.cs",
+            "content": "using Microsoft.AspNetCore.Mvc;\nnamespace Orders.Api.Controllers;\n[Route(\"v1/orders\")]\npublic sealed class OrdersController(IOrderService orders) : ControllerBase\n{\n    [HttpPost]\n    public async Task<IActionResult> Create([FromBody] NewOrder body) => Ok(await orders.CreateAsync(body));\n}\n"
+          }
+        ]
+      }
+    },
+    "rate-limiting": {
+      "means": "The rate limiting middleware (Microsoft.AspNetCore.RateLimiting) is in the pipeline, with policies registered by AddRateLimiter.",
+      "scaffold": "builder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter(\"fixed\", l => { l.PermitLimit = 100; l.Window = TimeSpan.FromMinutes(1); })); then app.UseRateLimiter();",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\.UseRateLimiter\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "using Microsoft.AspNetCore.RateLimiting;\nvar builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter(\"fixed\", l =>\n{\n    l.PermitLimit = 100;\n    l.Window = TimeSpan.FromMinutes(1);\n}));\nvar app = builder.Build();\napp.UseRateLimiter();\napp.MapControllers().RequireRateLimiting(\"fixed\");\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddControllers();\nvar app = builder.Build();\napp.MapControllers();\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "health-endpoint": {
+      "means": "Health checks are registered with AddHealthChecks (with a check per dependency, such as AddDbContextCheck) and served by MapHealthChecks.",
+      "scaffold": "builder.Services.AddHealthChecks().AddDbContextCheck<OrdersDbContext>(); then app.MapHealthChecks(\"/healthz\");",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\.(MapHealthChecks|UseHealthChecks)\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddHealthChecks().AddDbContextCheck<OrdersDbContext>();\nvar app = builder.Build();\napp.MapHealthChecks(\"/healthz\");\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapGet(\"/healthz\", () => \"ok\");\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "structured-logs": {
+      "means": "Console logs are written as JSON: the built-in JSON console formatter (AddJsonConsole, or Logging:Console:FormatterName \"json\"), or Serilog's compact JSON formatter.",
+      "scaffold": "builder.Logging.AddJsonConsole(); in Program.cs, or \"Logging\": { \"Console\": { \"FormatterName\": \"json\" } } in appsettings.json",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs", "**/appsettings*.json"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\.AddJsonConsole\\(|\"FormatterName\"\\s*:\\s*\"json\"|\\b(Rendered)?CompactJsonFormatter\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Logging.ClearProviders();\nbuilder.Logging.AddJsonConsole();\nvar app = builder.Build();\napp.Run();\n"
+          },
+          {
+            "path": "src/Orders.Api/appsettings.json",
+            "content": "{\n  \"Logging\": {\n    \"LogLevel\": { \"Default\": \"Information\" },\n    \"Console\": { \"FormatterName\": \"json\" }\n  }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/appsettings.json",
+            "content": "{\n  \"Logging\": {\n    \"LogLevel\": { \"Default\": \"Information\" }\n  }\n}\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "Application code logs through ILogger<T>; it never writes to Console.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "\\bConsole\\.(Out\\.|Error\\.)?Write(Line)?(Async)?\\(",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Services/OrderService.cs",
+            "content": "namespace Orders.Api.Services;\npublic sealed class OrderService(ILogger<OrderService> logger) : IOrderService\n{\n    public void Place(Guid id) => logger.LogInformation(\"Order {OrderId} placed\", id);\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Services/OrderService.cs",
+            "content": "namespace Orders.Api.Services;\npublic sealed class OrderService : IOrderService\n{\n    public void Place(Guid id) => Console.WriteLine($\"Order {id} placed\");\n}\n"
+          }
+        ]
+      }
+    },
+    "graceful-shutdown": {
+      "means": "The host's graceful shutdown (HostOptions.ShutdownTimeout, 30 seconds by default) is not set to zero.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs", "**/appsettings*.json"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "ShutdownTimeout\\s*=\\s*TimeSpan\\.Zero|\"shutdownTimeoutSeconds\"\\s*:\\s*\"?0\"?\\s*[,}]?\\s*$",
+        "flags": "i",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(20));\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.Zero);\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "HttpClients get an explicit time limit: the standard resilience handler (total and per-attempt timeouts), a Polly timeout, or HttpClient.Timeout.",
+      "scaffold": "builder.Services.AddHttpClient<PaymentsClient>().AddStandardResilienceHandler(); with Microsoft.Extensions.Http.Resilience",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\.AddStandardResilienceHandler\\(|\\.AddTimeout\\(|\\.Timeout\\s*=\\s*TimeSpan\\.From"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddHttpClient<PaymentsClient>(c => c.BaseAddress = new Uri(\"https://payments.internal\"))\n    .AddStandardResilienceHandler();\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddHttpClient<PaymentsClient>(c => c.BaseAddress = new Uri(\"https://payments.internal\"));\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "retry-backoff": {
+      "means": "Outgoing HTTP calls retry with exponential backoff: the standard resilience handler (exponential with jitter by default) or a Polly retry with DelayBackoffType.Exponential.",
+      "scaffold": "AddStandardResilienceHandler() on the client, or builder.AddRetry(new HttpRetryStrategyOptions { BackoffType = DelayBackoffType.Exponential, MaxRetryAttempts = 3, UseJitter = true }) in AddResilienceHandler",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\.AddStandardResilienceHandler\\(|BackoffType\\s*=\\s*DelayBackoffType\\.Exponential"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Http/ResilienceSetup.cs",
+            "content": "using Microsoft.Extensions.Http.Resilience;\nusing Polly;\nnamespace Orders.Api.Http;\npublic static class ResilienceSetup\n{\n    public static void AddPayments(this IServiceCollection services) =>\n        services.AddHttpClient<PaymentsClient>().AddResilienceHandler(\"payments\", b =>\n            b.AddRetry(new HttpRetryStrategyOptions\n            {\n                BackoffType = DelayBackoffType.Exponential,\n                MaxRetryAttempts = 3,\n                UseJitter = true\n            }));\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Http/ResilienceSetup.cs",
+            "content": "using Microsoft.Extensions.Http.Resilience;\nusing Polly;\nnamespace Orders.Api.Http;\npublic static class ResilienceSetup\n{\n    public static void AddPayments(this IServiceCollection services) =>\n        services.AddHttpClient<PaymentsClient>().AddResilienceHandler(\"payments\", b =>\n            b.AddRetry(new HttpRetryStrategyOptions\n            {\n                BackoffType = DelayBackoffType.Constant,\n                MaxRetryAttempts = 3\n            }));\n}\n"
+          }
+        ]
+      }
+    },
+    "circuit-breaker": {
+      "means": "Outgoing HTTP calls go through a circuit breaker: the standard resilience handler or a Polly AddCircuitBreaker strategy.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\.AddStandardResilienceHandler\\(|\\.AddCircuitBreaker\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddHttpClient<PaymentsClient>().AddStandardResilienceHandler();\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddHttpClient<PaymentsClient>();\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "trace-propagation": {
+      "means": "OpenTelemetry tracing is configured with AddOpenTelemetry().WithTracing(...), instrumenting incoming ASP.NET Core requests and outgoing HttpClient calls.",
+      "scaffold": "builder.Services.AddOpenTelemetry().WithTracing(t => t.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddOtlpExporter());",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\.WithTracing\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "using OpenTelemetry.Trace;\nvar builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddOpenTelemetry()\n    .WithTracing(t => t.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddOtlpExporter());\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddControllers();\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "An action or endpoint reads the Idempotency-Key request header.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\[FromHeader\\(\\s*Name\\s*=\\s*\"Idempotency-Key\"\\s*\\)\\]|\\.Headers\\[\\s*\"Idempotency-Key\"\\s*\\]",
+        "flags": "i"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Controllers/PaymentsController.cs",
+            "content": "using Microsoft.AspNetCore.Mvc;\nnamespace Orders.Api.Controllers;\n[ApiController]\n[Route(\"v1/payments\")]\npublic sealed class PaymentsController(IPaymentService payments) : ControllerBase\n{\n    [HttpPost]\n    public async Task<IActionResult> Pay([FromHeader(Name = \"Idempotency-Key\")] string key, NewPayment body)\n        => Ok(await payments.PayOnceAsync(key, body));\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Controllers/PaymentsController.cs",
+            "content": "using Microsoft.AspNetCore.Mvc;\nnamespace Orders.Api.Controllers;\n[ApiController]\n[Route(\"v1/payments\")]\npublic sealed class PaymentsController(IPaymentService payments) : ControllerBase\n{\n    [HttpPost]\n    public async Task<IActionResult> Pay(NewPayment body) => Ok(await payments.PayAsync(body));\n}\n"
+          }
+        ]
+      }
+    },
+    "repository": {
+      "means": "Only *Repository classes (and the DbContext itself) hold a DbContext or a database connection; services and handlers go through repositories.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": [
+          "**/*Repository*.cs",
+          "**/*DbContext*.cs",
+          "**/Migrations/**",
+          "**/Program.cs",
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/obj/**",
+          "**/bin/**"
+        ],
+        "pattern": "\\b\\w+DbContext\\s+_?\\w+\\s*[,;)=]|\\b(IDbConnection|SqlConnection|NpgsqlConnection|NpgsqlDataSource)\\s+_?\\w+\\s*[,;)=]",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Services/OrderService.cs",
+            "content": "namespace Orders.Api.Services;\npublic sealed class OrderService(IOrderRepository orders) : IOrderService\n{\n    public Task<Order?> FindAsync(Guid id) => orders.FindAsync(id);\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Services/OrderService.cs",
+            "content": "using Microsoft.EntityFrameworkCore;\nnamespace Orders.Api.Services;\npublic sealed class OrderService(OrdersDbContext db) : IOrderService\n{\n    public Task<Order?> FindAsync(Guid id) => db.Orders.FirstOrDefaultAsync(o => o.Id == id);\n}\n"
+          }
+        ]
+      }
+    },
+    "api-version": {
+      "means": "Every controller declares an API version with Asp.Versioning's [ApiVersion], or routes under a v<n> or {version:apiVersion} segment.",
+      "scaffold": "Add Asp.Versioning.Mvc, call builder.Services.AddApiVersioning().AddMvc(), and put [ApiVersion(1)] and [Route(\"v{version:apiVersion}/orders\")] on each controller",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*Controller.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\[\\s*ApiVersion\\(|\\[\\s*Route\\(\\s*\"[^\"]*(\\bv\\d+\\b|\\{version:apiVersion\\})",
+        "every": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Controllers/OrdersController.cs",
+            "content": "using Asp.Versioning;\nusing Microsoft.AspNetCore.Mvc;\nnamespace Orders.Api.Controllers;\n[ApiController]\n[ApiVersion(1)]\n[Route(\"v{version:apiVersion}/orders\")]\npublic sealed class OrdersController(IOrderService orders) : ControllerBase {}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Controllers/OrdersController.cs",
+            "content": "using Microsoft.AspNetCore.Mvc;\nnamespace Orders.Api.Controllers;\n[ApiController]\n[Route(\"orders\")]\npublic sealed class OrdersController(IOrderService orders) : ControllerBase {}\n"
+          }
+        ]
+      }
+    },
+    "cache-expiry": {
+      "means": "Cache entries are written with an expiration: MemoryCacheEntryOptions, DistributedCacheEntryOptions or HybridCacheEntryOptions with an absolute, sliding or Expiration time.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\b(AbsoluteExpirationRelativeToNow|AbsoluteExpiration|SlidingExpiration|LocalCacheExpiration|Expiration)\\s*=\\s*\\S|\\.Set(AbsoluteExpiration|SlidingExpiration)\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Services/CatalogService.cs",
+            "content": "using Microsoft.Extensions.Caching.Hybrid;\nnamespace Orders.Api.Services;\npublic sealed class CatalogService(HybridCache cache, ICatalogRepository catalog)\n{\n    private static readonly HybridCacheEntryOptions Entry = new() { Expiration = TimeSpan.FromMinutes(10) };\n    public ValueTask<Product?> GetAsync(string sku, CancellationToken ct) =>\n        cache.GetOrCreateAsync($\"product:{sku}\", async t => await catalog.FindAsync(sku, t), Entry, cancellationToken: ct);\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Services/CatalogService.cs",
+            "content": "using Microsoft.Extensions.Caching.Memory;\nnamespace Orders.Api.Services;\npublic sealed class CatalogService(IMemoryCache cache)\n{\n    public void Remember(string sku, Product product) => cache.Set($\"product:{sku}\", product);\n}\n"
+          }
+        ]
+      }
+    },
+    "outbox": {
+      "means": "MassTransit's Entity Framework Core transactional outbox is configured, so messages are saved with the DbContext's changes and delivered afterwards.",
+      "scaffold": "x.AddEntityFrameworkOutbox<OrdersDbContext>(o => { o.UsePostgres(); o.UseBusOutbox(); }); inside AddMassTransit, plus modelBuilder.AddOutboxMessageEntity() and AddOutboxStateEntity() (MassTransit v9 is commercially licensed)",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "exclude": ["**/*Tests/**", "**/*.Tests/**", "**/obj/**", "**/bin/**"],
+        "pattern": "\\.AddEntityFrameworkOutbox<"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "using MassTransit;\nvar builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddMassTransit(x =>\n{\n    x.AddEntityFrameworkOutbox<OrdersDbContext>(o =>\n    {\n        o.UsePostgres();\n        o.UseBusOutbox();\n    });\n    x.UsingRabbitMq((context, cfg) => cfg.ConfigureEndpoints(context));\n});\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders.Api/Program.cs",
+            "content": "using MassTransit;\nvar builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddMassTransit(x =>\n{\n    x.UsingRabbitMq((context, cfg) => cfg.ConfigureEndpoints(context));\n});\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "saga-compensation": {
+      "means": "A step is a MassTransit Courier activity, whose Compensate method undoes what Execute did.",
+      "scaffold": "a class implementing IActivity<TArguments, TLog> with ExecuteAsync and CompensateAsync (MassTransit 9 is commercially licensed; 8 is not)",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "pattern": "Task<CompensationResult>\\s+Compensate(Async)?\\(",
+        "exclude": [
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders/ReserveCreditActivity.cs",
+            "content": "namespace Orders;\npublic class ReserveCreditActivity : IActivity<ReserveCreditArguments, ReserveCreditLog>\n{\n    public async Task<ExecutionResult> Execute(ExecuteContext<ReserveCreditArguments> context) => context.Completed(new ReserveCreditLog(context.Arguments.OrderId));\n    public async Task<CompensationResult> Compensate(CompensateContext<ReserveCreditLog> context) => context.Compensated();\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders/OrderService.cs",
+            "content": "namespace Orders;\npublic class OrderService(OrdersDb db, CreditClient credit)\n{\n    public async Task Create(Order order) { db.Add(order); await credit.Reserve(order); }\n}\n"
+          }
+        ]
+      }
+    },
+    "event-sourced-state": {
+      "means": "Changes are appended as events with Marten's event store or the KurrentDB (EventStoreDB) client.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "pattern": "\\.Events\\.(StartStream|Append)\\b|\\.AppendToStreamAsync\\(",
+        "exclude": [
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders/PlaceOrderHandler.cs",
+            "content": "namespace Orders;\npublic class PlaceOrderHandler(IDocumentSession session)\n{\n    public async Task Handle(PlaceOrder command)\n    {\n        session.Events.StartStream<Order>(command.OrderId, new OrderPlaced(command.OrderId));\n        await session.SaveChangesAsync();\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders/PlaceOrderHandler.cs",
+            "content": "namespace Orders;\npublic class PlaceOrderHandler(OrdersDb db)\n{\n    public async Task Handle(PlaceOrder command)\n    {\n        db.Orders.Add(new Order(command.OrderId));\n        await db.SaveChangesAsync();\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "concurrency-limit": {
+      "means": "A resilience pipeline limits concurrent calls with Polly's AddConcurrencyLimiter.",
+      "scaffold": "builder.Services.AddHttpClient<PaymentClient>().AddResilienceHandler(\"payments\", pipeline => pipeline.AddConcurrencyLimiter(10, 20))",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "pattern": "\\.AddConcurrencyLimiter\\(",
+        "exclude": [
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddHttpClient<PaymentClient>()\n    .AddResilienceHandler(\"payments\", pipeline => pipeline.AddConcurrencyLimiter(10, 20));\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddHttpClient<PaymentClient>();\nvar app = builder.Build();\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "migration-facade": {
+      "means": "The application forwards the requests it does not handle yet to the old system with YARP.",
+      "scaffold": "Yarp.ReverseProxy, then builder.Services.AddHttpForwarder() and app.MapForwarder(\"/{**catch-all}\", oldSystemUrl).Add(b => ((RouteEndpointBuilder)b).Order = int.MaxValue)",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "pattern": "\\.MapForwarder\\(|\\.MapReverseProxy\\(",
+        "exclude": [
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Web/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddHttpForwarder();\nvar app = builder.Build();\napp.MapControllers();\napp.MapForwarder(\"/{**catch-all}\", app.Configuration[\"ProxyTo\"]!).Add(b => ((RouteEndpointBuilder)b).Order = int.MaxValue);\napp.Run();\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Web/Program.cs",
+            "content": "var builder = WebApplication.CreateBuilder(args);\nvar app = builder.Build();\napp.MapControllers();\napp.Run();\n"
+          }
+        ]
+      }
+    },
+    "queued-work": {
+      "means": "A consumer takes queued work: a MassTransit IConsumer, an Azure Service Bus processor, or a bounded Channel.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.cs"],
+        "pattern": ":\\s*IConsumer<|\\.CreateProcessor\\(|\\bChannel\\.CreateBounded<",
+        "exclude": [
+          "**/*Tests/**",
+          "**/*.Tests/**",
+          "**/*Tests.cs",
+          "**/obj/**",
+          "**/bin/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/Orders/ReceiptConsumer.cs",
+            "content": "namespace Orders;\npublic class ReceiptConsumer(Receipts receipts) : IConsumer<OrderPlaced>\n{\n    public Task Consume(ConsumeContext<OrderPlaced> context) => receipts.Send(context.Message.OrderId);\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/Orders/OrderService.cs",
+            "content": "namespace Orders;\npublic class OrderService(OrdersDb db, Receipts receipts)\n{\n    public async Task Place(Order order) { db.Add(order); await db.SaveChangesAsync(); await receipts.Send(order.Id); }\n}\n"
+          }
+        ]
+      }
+    }
+  }
+}

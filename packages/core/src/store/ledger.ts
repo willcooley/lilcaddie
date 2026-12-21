@@ -53,6 +53,9 @@ export const EVENT_KINDS = [
   'waiver.confirmed',
   'waiver.refused',
   'waiver.revoked',
+  'standards.stored',
+  'standards.signed',
+  'standards.revoked',
   'run.imported',
   'run.attached',
   'run.session-joined',
@@ -68,6 +71,7 @@ export const EVENT_KINDS = [
   'invariant.break-glass',
   'invariant.accepted',
   'agent.message',
+  'pr.commented',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 

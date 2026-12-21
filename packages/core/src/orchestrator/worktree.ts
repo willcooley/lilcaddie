@@ -14,7 +14,7 @@ import {
 } from '@lilcaddie/shared';
 
 import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
-import {filterOverrides} from './git_filters.js';
+import {filterOverrides, gitDirectories} from './git_filters.js';
 
 const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
@@ -106,6 +106,8 @@ function gitWithin(
 
 interface GitRan {
   readonly ok: boolean;
+  /** The exit code; null where git was stopped before it exited. */
+  readonly code: number | null;
   readonly out: string | null;
   readonly said: string | null;
   /** git was stopped because it said more than it was allowed. */
@@ -145,6 +147,7 @@ function runGit(
   const stopped: unknown = result.error;
   return {
     ok: result.status === 0,
+    code: result.status,
     out: typeof out === 'string' ? out : null,
     said: typeof said === 'string' ? said : null,
     tooLong:
@@ -213,6 +216,17 @@ function insideGitTree(root: string): boolean {
     directory = parent;
   }
   return false;
+}
+
+/** The name of the repository `root` is in: its main checkout's folder, also where `root` is a linked worktree. */
+export function repositoryName(root: string): string {
+  const common = gitDirectories(root)?.common;
+  if (common === undefined) return path.basename(path.resolve(root));
+  const name = path.basename(common);
+  // `.git` in a checkout, or a bare repository kept in a hidden folder.
+  return name.startsWith('.')
+    ? path.basename(path.dirname(common))
+    : name.replace(/\.git$/, '');
 }
 
 export function headCommit(root: string): string | null {
@@ -297,15 +311,20 @@ const MAX_IGNORE_QUESTION_PATHS = 1_000;
  * then nothing is known to be ignored. The paths go after `--`, so one that
  * begins with a hyphen is still a path, and in calls small enough for a
  * command line. git prints one path to a line and quotes a path with
- * unusual characters, so only a line that is exactly a path that was asked
- * about counts: a caller with such paths learns nothing about them.
+ * unusual characters, so a line counts when it is a path that was asked
+ * about, as written or as git quotes it (`-z` would print them unquoted,
+ * but git takes it only with paths on standard input).
  */
 export function ignoredPaths(
   root: string,
   paths: readonly string[]
 ): Set<string> {
   const ignored = new Set<string>();
-  const asked = new Set(paths);
+  const asked = new Map<string, string>();
+  for (const file of paths) {
+    asked.set(quotedPath(file), file);
+    asked.set(file, file);
+  }
   let batch: string[] = [];
   let chars = 0;
   const ask = (): void => {
@@ -319,8 +338,8 @@ export function ignoredPaths(
         ? (runGit(root, args)?.out ?? null)
         : gitOnRunner(runner, args);
     for (const line of (out ?? '').split('\n')) {
-      const file = line.trimEnd();
-      if (asked.has(file)) ignored.add(file);
+      const file = asked.get(line.trimEnd());
+      if (file !== undefined) ignored.add(file);
     }
     batch = [];
     chars = 0;
@@ -938,6 +957,35 @@ export function addWorktree(
     };
   }
   return {ok: true, path: target, branch};
+}
+
+/**
+ * Whether `commit` is `head` or in its history; null where git cannot say,
+ * as where either is not a full commit name or this repository lacks one of
+ * them.
+ */
+export function holdsCommit(
+  root: string,
+  head: string,
+  commit: string
+): boolean | null {
+  if (!COMMIT_NAME.test(head) || !COMMIT_NAME.test(commit)) return null;
+  if (head === commit) return true;
+  const known = [head, commit].every(
+    name =>
+      gitHere(root, [
+        'rev-parse',
+        '--verify',
+        '--quiet',
+        `${name}^{commit}`,
+      ]) !== null
+  );
+  if (!known) return null;
+  // git answers 0 for yes and 1 for no; anything else, or no answer, is not an answer.
+  const asked = runGit(root, ['merge-base', '--is-ancestor', commit, head]);
+  if (asked?.code === 0) return true;
+  if (asked?.code === 1) return false;
+  return null;
 }
 
 /** The commit a local branch points at, or null when there is no such branch. */

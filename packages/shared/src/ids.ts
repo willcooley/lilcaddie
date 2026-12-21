@@ -11,6 +11,7 @@ export type DecisionId = Brand<string, 'DecisionId'>;
 export type MemoryId = Brand<string, 'MemoryId'>;
 export type WorkId = Brand<string, 'WorkId'>;
 export type WaiverId = Brand<string, 'WaiverId'>;
+export type SignoffId = Brand<string, 'SignoffId'>;
 
 const PREFIX = {
   run: 'r',
@@ -18,6 +19,7 @@ const PREFIX = {
   memory: 'm',
   work: 'w',
   waiver: 'v',
+  signoff: 's',
 } as const;
 type IdKind = keyof typeof PREFIX;
 
@@ -27,9 +29,10 @@ interface IdTypes {
   memory: MemoryId;
   work: WorkId;
   waiver: WaiverId;
+  signoff: SignoffId;
 }
 
-const ID_PATTERN = /^[rdmwv]_[a-z0-9]{8,32}$/;
+const ID_PATTERN = /^[rdmwvs]_[a-z0-9]{8,32}$/;
 
 export function newId<K extends IdKind>(kind: K): IdTypes[K] {
   const id = `${PREFIX[kind]}_${Date.now().toString(36)}${randomBytes(3).toString('hex')}`;

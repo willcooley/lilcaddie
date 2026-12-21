@@ -46,7 +46,6 @@ import {
   MAX_MESSAGE_CHARS,
   OUTCOME_OF,
   assertTrusted,
-  currentPins,
   emit,
   findRun,
   getRun,
@@ -56,10 +55,13 @@ import {
   phaseAt,
   phaseEntry,
   positionOf,
+  recordedPins,
   resolveRun,
+  runEntryTree,
   type AdvanceResult,
   type EngineContext,
   type HeldAdvance,
+  type JudgedTree,
 } from './context.js';
 import {syncCursorPhase} from './cursor.js';
 import {
@@ -70,7 +72,13 @@ import {
 import {proposeLearnings} from './learning.js';
 import {issuedThisVisit} from './instructions.js';
 import {earlierFindings} from './review_findings.js';
-import {freshnessFingerprint, withoutWritten, writtenPaths} from './observe.js';
+import {
+  freshnessFingerprint,
+  movedBetween,
+  namedMoved,
+  withoutWritten,
+} from './observe.js';
+import {standardsAccess} from './standards.js';
 import {
   endRun,
   enterPhase,
@@ -94,38 +102,11 @@ interface Judgement {
 
 const RUN_MOVED = 'Another process advanced this run first.';
 const MAX_MOVED_NAMED = 5;
+/** The longest basis kept with evidence that is cut: longer is no word a reader shows, and would crowd out the text, so it is cut to this. */
+const MAX_CUT_BASIS_CHARS = 200;
 
 function treeMoved(moved: readonly string[]): string {
-  const more = moved.length - MAX_MOVED_NAMED;
-  const named = `${moved.slice(0, MAX_MOVED_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
-  return `${named} changed while the gates ran, so the pass was not recorded: it would stand for files the gates did not judge. If another session is writing here, wait for it and advance again; if a command a gate runs writes files git does not ignore, ignore them.`;
-}
-
-/**
- * The files that changed while the gates ran, other than those lilcaddie wrote and those the gates said they
- * wrote; `HEAD` where the checked-out commit moved. Empty where git cannot say.
- */
-function movedWhileJudged(
-  ctx: EngineContext,
-  before: WorktreeState | null,
-  wrote: ReadonlySet<string>
-): string[] {
-  if (before === null) return [];
-  const after = worktreeState(ctx.root);
-  if (after === null) return [];
-  if (after.head !== before.head) return ['HEAD'];
-  const excused = [...writtenPaths(ctx), ...wrote];
-  const excusedFile = (file: string): boolean =>
-    excused.some(own => file === own || file.startsWith(`${own}/`));
-  const files = new Set([
-    ...Object.keys(before.dirty),
-    ...Object.keys(after.dirty),
-  ]);
-  return [...files]
-    .filter(
-      file => before.dirty[file] !== after.dirty[file] && !excusedFile(file)
-    )
-    .sort();
+  return `${namedMoved(moved, MAX_MOVED_NAMED)} changed while the gates ran, so the pass was not recorded: it would stand for files the gates did not judge. If another session is writing here, wait for it and advance again; if a command a gate runs writes files git does not ignore, ignore them.`;
 }
 
 async function judge(
@@ -224,12 +205,12 @@ export async function checkGates(
 ): Promise<readonly GateResult[]> {
   const run = resolveRun(ctx, runId);
   const {loop, phase} = positionOf(ctx, run);
-  const {results, acceptance} = await judge(ctx, run, phase);
+  const {results, acceptance, tree} = await judge(ctx, run, phase);
   ctx.store.write(tx => {
     // A run judged again or moved while these were judged has newer results, which these must not stand in front of.
     const now = findRun(tx, run.id);
     if (now?.iteration !== run.iteration || now.status !== run.status) return;
-    recordGateResults(ctx, tx, run, loop, phase, results);
+    recordGateResults(ctx, tx, run, loop, phase, results, tree);
     if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
   });
   return results;
@@ -322,7 +303,9 @@ async function advanceRun(
   const blocking = results.filter(blocks);
   const allPass = blocking.length === 0;
   // A pass stands for the files the gates judged: where they changed while the gates ran, it is not recorded.
-  const moved = allPass ? movedWhileJudged(ctx, tree, wrote) : [];
+  // Where git answered before the gates and not after, nothing shows a file moved, so the pass is recorded:
+  // unlike an observation, it stores no fingerprint taken after the fact, and a gate that reads the tree asked git while judging.
+  const moved = allPass ? (movedBetween(ctx, run.id, tree, wrote) ?? []) : [];
   if (moved.length > 0) {
     return {
       outcome: 'concurrent',
@@ -347,7 +330,7 @@ async function advanceRun(
       // As in checkGates: a run judged again or moved meanwhile has newer results.
       const now = findRun(tx, run.id);
       if (now?.iteration !== run.iteration || now.status !== run.status) return;
-      recordGateResults(ctx, tx, run, loop, phase, results);
+      recordGateResults(ctx, tx, run, loop, phase, results, tree);
       if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
     });
     return {outcome: 'held', run: getRun(ctx, run.id), results};
@@ -394,7 +377,7 @@ async function advanceRun(
       )
       .run();
     if (claimed.changes !== 1) return false;
-    recordGateResults(ctx, tx, run, loop, phase, results);
+    recordGateResults(ctx, tx, run, loop, phase, results, tree);
     if (acceptance !== null) recordAcceptance(ctx, tx, run, acceptance);
     recordPolicyDecision(
       ctx,
@@ -597,7 +580,7 @@ function judgedApprovals(
     }
     const approved = event.payload['tree'];
     if (typeof approved === 'string') {
-      now ??= {tree: freshnessFingerprint(ctx)};
+      now ??= {tree: freshnessFingerprint(ctx, run.id)};
       if (now.tree !== approved) {
         problems.push(
           `The approval by ${row.by} was of the working tree as it stood then, and files have changed since. Say what changed and end your turn: a person looks again and approves what is there now.`
@@ -620,6 +603,11 @@ export function gateContext(
   const root = ctx.root;
   const entry = phaseEntry(ctx, run.id, phase.id);
   let fingerprint: {value: string | null} | undefined;
+  const changedFrom = (tree: WorktreeState | null): string[] | null => {
+    if (tree === null) return null;
+    const changed = changedSince(root, tree);
+    return changed === null ? null : withoutWritten(ctx, run.id, changed);
+  };
   return {
     root,
     phase,
@@ -671,17 +659,15 @@ export function gateContext(
         .get() ?? null,
     phaseSnapshot: () => entry.snapshots,
     fingerprint: () => {
-      fingerprint ??= {value: freshnessFingerprint(ctx)};
+      fingerprint ??= {value: freshnessFingerprint(ctx, run.id)};
       return fingerprint.value;
     },
-    changes: () => {
-      if (entry.tree === null) return null;
-      const changed = changedSince(root, entry.tree);
-      return changed === null ? null : withoutWritten(ctx, changed);
-    },
+    changes: () => changedFrom(entry.tree),
+    runChanges: () => changedFrom(runEntryTree(ctx, run.id)),
     memories: prefix => keyedMemories(db, prefix, run.id),
     instructions: () => issuedThisVisit(ctx, run, phase),
     earlierFindings: () => earlierFindings(db, run.id, phase.id),
+    standards: () => standardsAccess(ctx, run.id),
     wrote: file => {
       written?.add(toPosix(path.relative(root, path.resolve(root, file))));
     },
@@ -690,23 +676,63 @@ export function gateContext(
 
 /**
  * A gate's evidence as its row keeps it. Evidence too long to keep whole is
- * cut, and what is left is no longer JSON. The list of waivers and a review's
- * residue read the waivers a gate used from this row, so where the evidence
- * names them, those and their count are kept in place of the cut text.
+ * kept cut, as JSON marked `cut` that keeps the `basis` the gate stated, cut
+ * to `MAX_CUT_BASIS_CHARS` where it is longer: the residue and the report
+ * read the basis from this row. The list of waivers and
+ * a review's residue read the waivers a gate used from it too, so where the
+ * evidence names them, those and their count are kept; otherwise the start of
+ * the whole evidence is kept under `text`.
  */
 function storedEvidence(evidence: GateResult['evidence']): string {
   const whole = canonicalJson(evidence);
   if (whole.length <= MAX_GATE_EVIDENCE_CHARS) return whole;
+  const basis = evidence['basis'];
+  const kept = {
+    cut: true,
+    // Cut with no mark: what is kept of it is no word a reader knows either, so the gate stays in the residue.
+    ...(typeof basis === 'string'
+      ? {basis: basis.slice(0, MAX_CUT_BASIS_CHARS)}
+      : {}),
+  };
   const used = evidence['waivers'];
   if (Array.isArray(used)) {
     const short = canonicalJson({
-      cut: true,
+      ...kept,
       waivedCount: evidence['waivedCount'] ?? used.length,
       waivers: used,
     });
     if (short.length <= MAX_GATE_EVIDENCE_CHARS) return short;
   }
-  return truncate(whole, MAX_GATE_EVIDENCE_CHARS);
+  const room =
+    MAX_GATE_EVIDENCE_CHARS - canonicalJson({...kept, text: ''}).length;
+  return canonicalJson({...kept, text: cutToFit(whole, room)});
+}
+
+/** The longest cut of `text` that takes at most `room` characters inside a JSON string. */
+function cutToFit(text: string, room: number): string {
+  // Escaping takes up to six characters for one, so the longest cut that fits is searched for.
+  const fits = (max: number): boolean =>
+    escapedLength(truncate(text, max)) <= room;
+  let fitting = 0;
+  let over = room + 1;
+  while (over - fitting > 1) {
+    const middle = Math.floor((fitting + over) / 2);
+    if (fits(middle)) fitting = middle;
+    else over = middle;
+  }
+  return truncate(text, fitting);
+}
+
+function escapedLength(text: string): number {
+  return canonicalJson(text).length - '""'.length;
+}
+
+/** The commit the gates judged, and whether the tree held a change that was not committed; null for each where git could not say. */
+function judgedTree(tree: WorktreeState | null): JudgedTree {
+  return {
+    head: tree?.head ?? null,
+    dirty: tree === null ? null : Object.keys(tree.dirty).length > 0,
+  };
 }
 
 export function recordGateResults(
@@ -715,7 +741,8 @@ export function recordGateResults(
   run: RunRow,
   loop: Loop,
   phase: Phase,
-  results: readonly GateResult[]
+  results: readonly GateResult[],
+  tree: WorktreeState | null
 ): void {
   const event = emit(
     ctx,
@@ -724,7 +751,9 @@ export function recordGateResults(
     {
       loop: loop.name,
       phase: phase.id,
-      pins: currentPins(ctx, loop),
+      // The pins the run was checked against before its gates ran, not read again: a gate's command may have changed a file since.
+      pins: recordedPins(run),
+      ...judgedTree(tree),
       results: results.map(r => ({
         gate: r.gate,
         pass: r.pass,

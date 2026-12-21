@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 
-import {listGitWorktrees} from './worktree.js';
+import {listGitWorktrees, repositoryName} from './worktree.js';
 import {allowLongTests} from '@lilcaddie/testing';
 
 allowLongTests();
@@ -39,6 +39,29 @@ beforeAll(() => {
 
 afterAll(() => {
   fs.rmSync(base, {recursive: true, force: true});
+});
+
+describe('repositoryName', () => {
+  it('is the main checkout’s folder, from it and from a worktree of another name', () => {
+    expect(repositoryName(root)).toBe('app');
+    expect(repositoryName(path.join(base, 'app.look'))).toBe('app');
+  });
+
+  it('is the folder’s own name outside a repository', () => {
+    const plain = path.join(base, 'plain');
+    fs.mkdirSync(plain);
+    expect(repositoryName(plain)).toBe('plain');
+  });
+
+  it.each([
+    ['project/.bare', 'project'],
+    ['shop.git', 'shop'],
+  ])('of a worktree of the bare %s is %s', (bare, name) => {
+    const linked = path.join(base, `linked-${name}`);
+    git(base, 'clone', '-q', '--bare', root, bare);
+    git(path.join(base, bare), 'worktree', 'add', '-q', '--detach', linked);
+    expect(repositoryName(linked)).toBe(name);
+  });
 });
 
 describe('listGitWorktrees', () => {

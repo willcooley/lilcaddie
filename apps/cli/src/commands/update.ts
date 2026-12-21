@@ -8,7 +8,6 @@ import {
   hasMcpEntry,
   installCommands,
   hasEarlierNames,
-  installFlow,
   readSandboxSetting,
   userInstallPresent,
   listFlows,
@@ -30,7 +29,7 @@ import {
   type Command,
 } from '../command.js';
 import {mcpStartFor, selfCommands} from '../self.js';
-import {selfVariables} from './flow.js';
+import {installKeepingScannersOut, selfVariables} from './flow.js';
 import {
   chooseHarnesses,
   indexWhereTheRecordIs,
@@ -97,13 +96,19 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
         const loop = path.join(root, PROJECT_DIR, 'loops', `${name}.json`);
         if (!fs.existsSync(loop)) continue;
         try {
-          const installed = installFlow(root, flow, {
-            variables: selfVariables(flow, self.cli),
-          });
+          const {install: installed, without} = installKeepingScannersOut(
+            root,
+            flow,
+            selfVariables(flow, self.cli)
+          );
+          const kept =
+            without.length === 0
+              ? ''
+              : ` It is installed without ${without.join(', ')}, and stays so.`;
           io.out(
             installed.written.length === 0
-              ? `✓ Flow "${name}" is current.`
-              : `✓ Flow "${name}": ${installed.written.length} new file(s) added.`
+              ? `✓ Flow "${name}" is current.${kept}`
+              : `✓ Flow "${name}": ${installed.written.length} new file(s) added.${kept}`
           );
           if (installed.earlier.length > 0) {
             io.out(

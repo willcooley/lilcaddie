@@ -28,6 +28,8 @@ import {
 } from '../engine/passkey.js';
 import {openProject} from '../project/project.js';
 import {openRecord} from '../project/record.js';
+import {breakGlass} from '../store/schema.js';
+import {openStore} from '../store/store.js';
 import {
   deviceFingerprint,
   forgetPendingDevice,
@@ -239,6 +241,47 @@ function enrolled(key: Passkey, name = 'phone'): void {
 function waitingRun(): RunId {
   return withEngine(engine => engine.startRun('ship', {goal: 'Ship it'}).id);
 }
+
+/**
+ * Gives the run a break-glass row whose paths are not JSON, made by event #1:
+ * its residue cannot then be read whole.
+ */
+function breakGlassUnreadable(run: RunId): void {
+  const store = openStore(
+    path.join(root, '.lilcaddie', 'state', 'lilcaddie.db')
+  );
+  try {
+    store.write(tx => {
+      tx.insert(breakGlass)
+        .values({
+          runId: run,
+          reason: 'Unreadable on purpose.',
+          by: 'ada',
+          paths: 'not json',
+          expiresAt: '2099-01-10T13:00:00.000Z',
+          eventSeq: 1,
+          createdAt: '2026-01-10T12:00:00.000Z',
+        })
+        .run();
+    });
+  } finally {
+    store.close();
+  }
+}
+
+/** The lines that say why the residue of a run given an unreadable break-glass row could not be read, and what to do. */
+const UNREADABLE_LINES = [
+  "The run's residue could not be read: The record of a break-glass made by event #1 cannot be read, so the residue of its run cannot be given whole.",
+  'Nothing was changed. Run `lilcaddie ledger verify` to see whether the record was edited.',
+];
+
+/** The residue as the page is sent it: its lines and whether it could be read, and nothing else. */
+const shownResidueSchema = z
+  .object({
+    entries: z.array(z.string()),
+    readable: z.boolean(),
+  })
+  .strict();
 
 const approvals = (): number => {
   const record = openRecord(root);
@@ -502,6 +545,113 @@ describe('approving a run from a device', () => {
     expect(isLilCaddieError(waiting, 'E_INVALID_INPUT')).toBe(true);
     expect(String(waiting)).toMatch(/question\(s\) waiting/);
   });
+
+  it('sends the page the lines of the run’s residue, as `lilcaddie residue` prints them, and their total', async () => {
+    // Arrange
+    enrolled(passkey());
+    writeFixture(root, '.lilcaddie/loops/checked.json', {
+      name: 'checked',
+      phases: [
+        {
+          id: 'check',
+          gates: [
+            {id: 'tested', type: 'evidence', kind: 'tests'},
+            {type: 'approval'},
+          ],
+        },
+      ],
+    });
+    const session = openProject(root, {actor: 'test'});
+    try {
+      session.engine.startRun('checked');
+      session.engine.addEvidence({kind: 'tests', summary: 'They pass.'});
+      await session.engine.advance();
+    } finally {
+      session.close();
+    }
+
+    // Act
+    const {task} = await open({kind: 'approve', name: 'phone'});
+
+    // Assert
+    expect(task.status).toBe(200);
+    expect(task.json['residue']).toEqual({
+      entries: [
+        'What this run rested on (1):',
+        `- gate: "tested" passed, basis: reported (the agent's word)`,
+      ],
+      readable: true,
+    });
+    expect(approvals()).toBe(0);
+  });
+
+  it('sends the page the one line saying the run rested on nothing, and a total of 0, where its residue is empty', async () => {
+    // Arrange
+    enrolled(passkey());
+    waitingRun();
+
+    // Act
+    const {task} = await open({kind: 'approve', name: 'phone'});
+
+    // Assert
+    expect(task.status).toBe(200);
+    expect(task.json['residue']).toEqual({
+      entries: [
+        'The run rested on no exceptions, and on no reported or exit-code-only passes.',
+      ],
+      readable: true,
+    });
+    expect(approvals()).toBe(0);
+  });
+
+  it('sends the page a residue that could not be read as not readable, its lines saying why, and records nothing', async () => {
+    // Arrange
+    enrolled(passkey());
+    const run = waitingRun();
+    breakGlassUnreadable(run);
+
+    // Act
+    const {task} = await open({kind: 'approve', name: 'phone'});
+
+    // Assert
+    expect(task.status).toBe(200);
+    const residue = shownResidueSchema.safeParse(task.json['residue']);
+    expect(residue.success ? residue.data : null).toMatchObject({
+      readable: false,
+    });
+    const lines = (residue.success ? residue.data.entries : []).flatMap(entry =>
+      entry.split('\n')
+    );
+    expect(lines[0]).toBe(UNREADABLE_LINES[0]);
+    expect(lines).toContain(UNREADABLE_LINES[1]);
+    expect(approvals()).toBe(0);
+  });
+
+  it('refuses a signed answer for a run whose residue could not be read, saying why, and records nothing', async () => {
+    // Arrange
+    const key = passkey();
+    enrolled(key);
+    const run = waitingRun();
+    breakGlassUnreadable(run);
+    const {cookie, challenge} = await open({kind: 'approve', name: 'phone'});
+
+    // Act
+    const answered = await ask('POST', '/api/answer', {
+      cookie,
+      body: assertion(key, challenge),
+      origin: `http://${host}`,
+    });
+
+    // Assert
+    expect(answered.status).toBe(409);
+    const error = String(answered.json['error']);
+    expect(error).toContain(
+      'The record of a break-glass made by event #1 cannot be read, so the residue of its run cannot be given whole.'
+    );
+    expect(error).toContain(UNREADABLE_LINES[1]);
+    expect(approvals()).toBe(0);
+    expect(withEngine(engine => engine.getRun(run).status)).toBe('active');
+  });
 });
 
 describe('a page that stays open', () => {
@@ -529,6 +679,25 @@ describe('a page that stays open', () => {
       summary: {device: 'phone'},
     });
     expect(task.json['challenge']).toBeUndefined();
+    expect(approvals()).toBe(0);
+  });
+
+  it('sends with the run that waits the lines of its residue, and their total', async () => {
+    // Arrange
+    enrolled(passkey());
+    waitingRun();
+
+    // Act
+    const {task} = await open({kind: 'listen', name: 'phone'});
+
+    // Assert
+    expect(task.json).toMatchObject({kind: 'approve'});
+    expect(task.json['residue']).toEqual({
+      entries: [
+        'The run rested on no exceptions, and on no reported or exit-code-only passes.',
+      ],
+      readable: true,
+    });
     expect(approvals()).toBe(0);
   });
 

@@ -1,6 +1,6 @@
 import {
   idsIn,
-  notApplicable,
+  notApplicableOutcome,
   readDoc,
   sectionBody,
   withoutCode,
@@ -54,8 +54,8 @@ function skipped(body, words) {
 }
 
 export default (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const options = gate.options ?? {};
   const kind = String(options.ids ?? 'AC');
   if (!KIND.test(kind)) {

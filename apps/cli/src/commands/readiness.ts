@@ -6,6 +6,7 @@ import {
   loadProject,
   readLimits,
   watchSetting,
+  websitePhones,
   type NotifyProblem,
 } from '@lilcaddie/core';
 import {readSandboxSetting} from '@lilcaddie/harness';
@@ -158,6 +159,7 @@ function limitsFinding(): Finding {
 function approvalFindings(root: string): Finding[] {
   let waits: boolean;
   let devices: readonly string[];
+  let phones: readonly string[];
   try {
     const project = loadProject(root);
     waits = [...project.loops.values()].some(loop =>
@@ -166,10 +168,19 @@ function approvalFindings(root: string): Finding[] {
     devices = project.approvers
       .filter(approver => approver.device !== undefined)
       .map(approver => approver.name);
+    phones = websitePhones(project.approvers).map(({name}) => name);
   } catch {
     return [];
   }
   if (!waits) return [];
+  if (phones.length > 0) {
+    return [
+      {
+        verdict: 'ok',
+        text: `A run that waits for you can be answered from ${phones.join(', ')}, through the chat: the agent runs lilcaddie device link and gives you the address. A run itself only in a git repository, a held decision anywhere.`,
+      },
+    ];
+  }
   const sandboxed = readSandboxSetting(root) !== null;
   if (devices.length > 0 && sandboxed) {
     return [
@@ -182,11 +193,11 @@ function approvalFindings(root: string): Finding[] {
   return [
     {
       verdict: 'note',
-      text: `A run that waits for approval waits for a terminal on this machine: from a phone, that is an SSH app.${devices.length > 0 ? ' A device is enrolled, and approves only where the record is kept in the sandbox.' : ''}`,
+      text: `A run that waits for approval waits for a terminal on this machine: from a phone, that is an SSH app.${devices.length > 0 ? ' The device enrolled here approves only where the record is kept in the sandbox. One enrolled with --site can answer from the chat.' : ''}`,
       fix:
         devices.length > 0
           ? 'lilcaddie sandbox on'
-          : 'To approve with the phone’s own lock instead: lilcaddie sandbox on, then lilcaddie device add phone --host <name>',
+          : 'To answer from the chat with the phone’s own lock instead: lilcaddie device add phone --site',
     },
   ];
 }

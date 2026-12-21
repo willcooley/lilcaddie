@@ -17,6 +17,7 @@ export * from './engine/briefing.js';
 export * from './engine/attach.js';
 export * from './engine/bundle.js';
 export * from './engine/claims.js';
+export {assertHuman} from './engine/context.js';
 export * from './engine/cases.js';
 export * from './engine/catch_up.js';
 export * from './engine/describe.js';
@@ -25,9 +26,16 @@ export * from './engine/exposure.js';
 export * from './engine/history.js';
 export * from './engine/instructions.js';
 export * from './engine/learning.js';
+export {
+  websitePhones,
+  type PhoneAnswered,
+  type PhoneRequest,
+} from './engine/phone.js';
+export {SIGNING_ORIGIN, SIGNING_PAGE} from './engine/phone_code.js';
 export * from './engine/report.js';
 export * from './engine/retirement.js';
 export * from './engine/roles.js';
+export * from './engine/run_evidence.js';
 export * from './engine/run_sessions.js';
 export * from './engine/track_record.js';
 export * from './engine/tuning.js';
@@ -58,6 +66,7 @@ export * from './project/ci.js';
 export * from './project/landing.js';
 export * from './project/custom_gates.js';
 export * from './project/gate_test.js';
+export * from './project/github.js';
 export * from './project/locate.js';
 export * from './project/notify.js';
 export * from './project/log_activity.js';
@@ -86,3 +95,4 @@ export * from './engine/waivers.js';
 export * from './engine/residue.js';
 export * from './store/schema.js';
 export * from './store/store.js';
+export * from './standards/index.js';

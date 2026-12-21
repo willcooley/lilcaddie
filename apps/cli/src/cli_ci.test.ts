@@ -12,9 +12,10 @@ import {
   writeFixture,
 } from '@lilcaddie/testing';
 
-import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
-import {ciSummary} from './commands/ci.js';
-import {runIn} from './testing/run.js';
+import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK, runCli} from './cli.js';
+import {ciStatus, ciSummary} from './commands/ci.js';
+import {failed, fakeGitHub, type FakeGitHub} from './testing/gh.js';
+import {runIn, type CliResult} from './testing/run.js';
 
 allowLongTests();
 
@@ -210,6 +211,21 @@ describe('lilcaddie ci', () => {
     expect(fs.existsSync(marker)).toBe(false);
   });
 
+  it('gives the commands the gates run no GitHub token, though the job holds one', async () => {
+    // Arrange
+    writeProject(
+      'node -e "process.exit(process.env.GH_TOKEN || process.env.GITHUB_TOKEN ? 3 : 0)"'
+    );
+    vi.stubEnv('GH_TOKEN', 'token-for-gh-only');
+    vi.stubEnv('GITHUB_TOKEN', 'token-for-gh-only');
+
+    // Act
+    const result = await ci('--trust-base');
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+  });
+
   it('starts no record: a CI checkout is left without a store', async () => {
     writeProject(exitWith(0));
 
@@ -270,5 +286,536 @@ describe('lilcaddie ci', () => {
     const written = fs.readFileSync(file, 'utf8');
     expect(written.startsWith('earlier step\n')).toBe(true);
     expect(written).toMatch(/## lilcaddie: `change` passed/);
+  });
+});
+
+const PASSED_GATE = {
+  gate: 'command:npm test',
+  type: 'command',
+  pass: true,
+  evaluated: true,
+  enforced: true,
+  message: 'It passed.',
+  evidence: {},
+} as const;
+
+const FAILED_GATE = {
+  ...PASSED_GATE,
+  gate: 'grep:FIXME',
+  type: 'grep',
+  pass: false,
+  message: 'FIXME was found.',
+} as const;
+
+const UNJUDGED_GATE = {
+  ...PASSED_GATE,
+  gate: 'command:scan',
+  pass: false,
+  evaluated: false,
+  message: 'The scanner is not installed.',
+} as const;
+
+const JUDGED = {
+  outcome: 'judged',
+  loop: 'change',
+  base: 'main',
+  unjudged: [],
+} as const;
+
+describe('the status of a CI judging', () => {
+  it('is success for a judging in which every gate passed (AC-12)', () => {
+    // Arrange
+    const verdict = {
+      ...JUDGED,
+      pass: true,
+      judged: [
+        {phases: ['build'], result: PASSED_GATE},
+        {phases: ['ship'], result: {...PASSED_GATE, gate: 'file:src/*.txt'}},
+      ],
+    };
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.state).toBe('success');
+  });
+
+  it('is failure for a judging in which a gate failed (AC-13)', () => {
+    // Arrange
+    const verdict = {
+      ...JUDGED,
+      pass: false,
+      judged: [
+        {phases: ['build'], result: PASSED_GATE},
+        {phases: ['ship'], result: FAILED_GATE},
+      ],
+    };
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.state).toBe('failure');
+  });
+
+  it('is failure where one gate failed and another could not be judged (AC-13)', () => {
+    // Arrange
+    const verdict = {
+      ...JUDGED,
+      pass: false,
+      judged: [
+        {phases: ['build'], result: UNJUDGED_GATE},
+        {phases: ['ship'], result: FAILED_GATE},
+      ],
+    };
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.state).toBe('failure');
+  });
+
+  it('is error where a gate could not be judged and none failed (AC-14)', () => {
+    // Arrange
+    const verdict = {
+      ...JUDGED,
+      pass: false,
+      judged: [
+        {phases: ['build'], result: PASSED_GATE},
+        {phases: ['ship'], result: UNJUDGED_GATE},
+      ],
+    };
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.state).toBe('error');
+  });
+
+  it('is error for a change that alters what would judge it (AC-14)', () => {
+    // Arrange
+    const verdict = {
+      outcome: 'definitions-changed',
+      loop: 'change',
+      base: 'main',
+      changed: ['.lilcaddie/loops/change.json'],
+    } as const;
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.state).toBe('error');
+  });
+
+  it('is error, never success, for a judging that did not pass though no gate judged failed (AC-12)', () => {
+    // Arrange
+    const verdict = {
+      ...JUDGED,
+      pass: false,
+      judged: [{phases: ['build'], result: PASSED_GATE}],
+    };
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.state).toBe('error');
+  });
+
+  it.each([
+    [
+      'every gate passed',
+      {
+        ...JUDGED,
+        pass: true,
+        judged: [{phases: ['build'], result: PASSED_GATE}],
+      },
+      'Every repository-only gate of "change" passed.',
+    ],
+    [
+      'two gates failed',
+      {
+        ...JUDGED,
+        pass: false,
+        judged: [
+          {phases: ['build'], result: FAILED_GATE},
+          {phases: ['ship'], result: {...FAILED_GATE, gate: 'grep:TODO'}},
+          {phases: ['ship'], result: UNJUDGED_GATE},
+        ],
+      },
+      '2 gate(s) of "change" failed.',
+    ],
+    [
+      'a gate could not be judged',
+      {
+        ...JUDGED,
+        pass: false,
+        judged: [{phases: ['build'], result: UNJUDGED_GATE}],
+      },
+      '"change" could not be judged in full.',
+    ],
+    [
+      'the change alters what would judge it',
+      {
+        outcome: 'definitions-changed',
+        loop: 'change',
+        base: 'main',
+        changed: ['.lilcaddie/loops/change.json'],
+      } as const,
+      'Not judged: it changes what judges "change". A person reviews it and merges it.',
+    ],
+  ])('says in its description that %s', (_what, verdict, description) => {
+    // Arrange: the verdict of this row.
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.description).toBe(description);
+  });
+
+  it('replaces a loop name with the shape of a secret by a marker in its description (AC-18)', () => {
+    // Arrange
+    const token = ['ghp', 'A'.repeat(36)].join('_');
+    const verdict = {
+      ...JUDGED,
+      loop: token,
+      pass: false,
+      judged: [{phases: ['build'], result: FAILED_GATE}],
+    };
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.description).toBe(
+      '1 gate(s) of "[redacted:github-token]" failed.'
+    );
+  });
+
+  it('leaves no part of a secret-shaped loop name that is longer than the 60 characters it keeps of a name (AC-18)', () => {
+    // Arrange
+    const token = ['ghp', 'A'.repeat(36)].join('_');
+    const verdict = {
+      ...JUDGED,
+      loop: `${'x'.repeat(39)}-${token}`,
+      pass: false,
+      judged: [{phases: ['build'], result: FAILED_GATE}],
+    };
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.description).toBe(
+      `1 gate(s) of "${'x'.repeat(39)}-[redacted:github-tok" failed.`
+    );
+  });
+
+  it('describes itself in at most 140 characters, whatever the loop is called', () => {
+    // Arrange
+    const verdict = {
+      ...JUDGED,
+      loop: 'a-loop-with-a-long-name-'.repeat(20),
+      pass: false,
+      judged: [{phases: ['build'], result: FAILED_GATE}],
+    };
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.description.length <= 140).toBe(true);
+    expect(status.description.length > 0).toBe(true);
+  });
+
+  it('keeps in full, whatever the loop is called, that a person merges a change to what judges it', () => {
+    // Arrange
+    const verdict = {
+      outcome: 'definitions-changed',
+      loop: 'a-loop-with-a-long-name-'.repeat(20),
+      base: 'main',
+      changed: ['.lilcaddie/loops/change.json'],
+    } as const;
+
+    // Act
+    const status = ciStatus(verdict);
+
+    // Assert
+    expect(status.description.length <= 140).toBe(true);
+    expect(
+      status.description.endsWith('A person reviews it and merges it.')
+    ).toBe(true);
+  });
+});
+
+describe('lilcaddie ci --status', () => {
+  /** Runs `lilcaddie ci` as a CI job does, with the stand-in for `gh` in place of the program. */
+  async function ciWith(
+    github: FakeGitHub,
+    ...argv: string[]
+  ): Promise<CliResult> {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runCli(
+      ['ci', '--loop', 'change', '--base', 'main', ...argv],
+      {
+        cwd: root,
+        out: line => out.push(line),
+        err: line => err.push(line),
+        attended: false,
+        trustsDefinitions: false,
+        gh: github.run,
+      }
+    );
+    return {code, out: out.join('\n'), err: err.join('\n')};
+  }
+
+  function head(): string {
+    return execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8',
+    }).trim();
+  }
+
+  it('sets one status, success, under the name lilcaddie/gates on the commit the job judged (AC-11, AC-12)', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    write('src/b.txt', 'more\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'change');
+    const github = fakeGitHub();
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(
+      github.statuses.map(status => [
+        status.commit,
+        status.context,
+        status.state,
+      ])
+    ).toEqual([[head(), 'lilcaddie/gates', 'success']]);
+    expect(github.comments).toEqual([]);
+  });
+
+  it('sets the status to failure when a gate fails, and still exits 2 (AC-13)', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    write('src/b.txt', 'FIXME later\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'change');
+    const github = fakeGitHub();
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_NOT_YET);
+    expect(
+      github.statuses.map(status => [
+        status.commit,
+        status.context,
+        status.state,
+      ])
+    ).toEqual([[head(), 'lilcaddie/gates', 'failure']]);
+  });
+
+  it('sets the status to error for a change that could not be judged (AC-14)', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    write('.lilcaddie/loops/change.json', {
+      name: 'change',
+      phases: [{id: 'build', gates: [{type: 'command', run: exitWith(0)}]}],
+    });
+    git('add', '.');
+    git('commit', '-q', '-m', 'change');
+    const github = fakeGitHub();
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_NOT_YET);
+    expect(
+      github.statuses.map(status => [
+        status.commit,
+        status.context,
+        status.state,
+      ])
+    ).toEqual([[head(), 'lilcaddie/gates', 'error']]);
+  });
+
+  it('is named in the command’s usage', async () => {
+    // Arrange
+    const github = fakeGitHub();
+
+    // Act
+    const result = await ciWith(github, '--help');
+
+    // Assert
+    expect(result.out).toContain(
+      'lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>] [--status]'
+    );
+  });
+
+  it('sends nothing to GitHub when a status is not asked for (AC-17)', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    const github = fakeGitHub();
+    await ciWith(github, '--trust-base', '--status');
+    if (github.statuses.length !== 1) throw new Error('No status was set.');
+    const before = github.calls.length;
+
+    // Act
+    const result = await ciWith(github, '--trust-base');
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(github.calls).toHaveLength(before);
+    expect(github.statuses).toHaveLength(1);
+  });
+
+  it('refuses an agent’s process that asks for a status, and sends nothing (AC-26)', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    const github = fakeGitHub();
+    vi.stubEnv('CLAUDECODE', '1');
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/from inside an agent process/);
+    expect(github.calls).toEqual([]);
+  });
+
+  it('sets no status for a judging that could not start', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    const github = fakeGitHub();
+
+    // Act
+    const result = await ciWith(github, '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/Nothing was run\. Nobody has yet agreed/);
+    expect(github.calls).toEqual([]);
+  });
+
+  it('refuses to set a status in a checkout with no commit, runs nothing and sends nothing', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    fs.rmSync(path.join(root, '.git'), {recursive: true, force: true});
+    const github = fakeGitHub();
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain(
+      'This checkout has no commit to set a status on.'
+    );
+    expect(result.out).toBe('');
+    expect(github.calls).toEqual([]);
+  });
+
+  it('leaves another loop’s failed status in place when this loop passes, saying so, and exits 0', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    const github = fakeGitHub({
+      statuses: [
+        {
+          commit: head(),
+          context: 'lilcaddie/gates',
+          state: 'failure',
+          description: '1 gate(s) of "security" failed.',
+        },
+      ],
+    });
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(github.writes()).toEqual([]);
+    expect(result.err).toContain('stays failure');
+  });
+
+  it('replaces its own loop’s failed status when the loop now passes', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    const github = fakeGitHub({
+      statuses: [
+        {
+          commit: head(),
+          context: 'lilcaddie/gates',
+          state: 'failure',
+          description: '1 gate(s) of "change" failed.',
+        },
+      ],
+    });
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(github.statuses.map(status => status.state)).toEqual(['success']);
+  });
+
+  it('replaces another loop’s success with this loop’s failure', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    write('src/b.txt', 'FIXME later\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'change');
+    const github = fakeGitHub({
+      statuses: [
+        {
+          commit: head(),
+          context: 'lilcaddie/gates',
+          state: 'success',
+          description: 'Every repository-only gate of "security" passed.',
+        },
+      ],
+    });
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_NOT_YET);
+    expect(github.statuses.map(status => status.state)).toEqual(['failure']);
+  });
+
+  it('prints the verdict, then says what failed and exits 1 where GitHub refuses the status, though every gate passed (AC-20)', async () => {
+    // Arrange
+    writeProject(exitWith(0));
+    const github = fakeGitHub({
+      answer: () =>
+        failed(1, 'gh: Resource not accessible by integration (HTTP 403)'),
+    });
+
+    // Act
+    const result = await ciWith(github, '--trust-base', '--status');
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.out).toMatch(/passed: every repository-only gate/);
+    expect(result.err).toContain(
+      'Resource not accessible by integration (HTTP 403)'
+    );
+    expect(github.statuses).toEqual([]);
   });
 });

@@ -106,14 +106,15 @@ export const SECURITY: DocSection = {
       bullets(
         'Each refuses to run inside an agent process, and there is deliberately no MCP tool for any of them.',
         'What changes a run is recorded with who did it. `lilcaddie conformance` check `C04` fails if an approval, a rejection, a break-glass or a re-pin was recorded by an agent.',
-        'That refusal is a check of the environment, not proof of who typed. To make an approval prove a person was there, [sign it](#security-signing). `lilcaddie doctor` says so wherever a loop waits for an approval and no approver is enrolled.'
+        'That refusal is a check of the environment, not proof of who typed. To make an approval prove a person was there, [sign it](#security-signing). `lilcaddie doctor` says so wherever a loop waits for an approval and no approver is enrolled.',
+        'An agent may hand in one kind of answer: one [your phone signed](#security-phone).'
       )
     ),
     topic(
       'security-buttons',
       'Buttons on the dashboard',
       text(
-        'A dashboard you started yourself, at a terminal, puts a button beside four of the commands it shows: approve, reject, end a run, and agree to run a repository’s definitions. A button asks first, then does exactly what its command does, recorded as done by you through the viewer.'
+        'A dashboard you started yourself, at a terminal, puts a button beside four of the commands it shows: approve, reject, end a run, and agree to run a repository’s definitions. A button asks first, then does exactly what its command does, recorded as done by you through the viewer. Its Sandbox page has two more, which stop sandbox containers and clear what the sandbox left in Docker; each lists what it would stop or remove before it asks, and neither writes to the record.'
       ),
       bullets(
         '**When there are none.** A dashboard started by an agent, through a pipe or a script, or in the sandbox has no buttons; neither has one given `--host`, `--listen`, `--keep-key` or `--read-only`. It shows commands to copy, as before.',
@@ -137,7 +138,7 @@ export const SECURITY: DocSection = {
         'Read the list. It is the same decision as running a script someone sent you. Until you have agreed, `advance`, `check`, `observe`, `route`, `artifact render`, the agent’s tools and the stop hook refuse, saying so, and run nothing. What only reads (`status`, the ledger, the code map, a dry-run route) works as always.'
       ),
       bullets(
-        'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `orchestrator.json`, `config.json` and `approvers.json`.',
+        'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`, `commands/`, `gate-tests/`, `orchestrator.json`, `config.json` and `approvers.json`.',
         'It is kept in your own lilcaddie directory (`~/.lilcaddie/trusted.json`), by repository, and never in the repository.',
         '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `lilcaddie trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
         '`trust` is human-only, like `approve`: it needs a terminal, or the button of a dashboard you started at one. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'
@@ -179,7 +180,7 @@ export const SECURITY: DocSection = {
       'security-pinning',
       'A run is held to the rules it started under',
       text(
-        'When a run starts, lilcaddie records the hash of its loop and of everything else that judges it: the policy and invariants in `config.json`, every custom gate file, and `.lilcaddie/approvers.json`. Each gate evaluation records them again. If any of them changes while the run is in progress, the run stops, because otherwise the shortest way past a failing gate would be to edit the gate.'
+        'When a run starts, lilcaddie records the hash of its loop and of everything else that judges it: the policy and invariants in `config.json`, every custom gate file, `.lilcaddie/approvers.json`, and each meaning file its loop names. Each gate evaluation records them again. If any of them changes while the run is in progress, the run stops, because otherwise the shortest way past a failing gate would be to edit the gate.'
       ),
       text(
         'Put the file back and the run continues. If the change is meant, a person accepts it for that run with `lilcaddie repin`, which is recorded. A changed loop file cannot be accepted: abort the run and start another.'
@@ -242,7 +243,7 @@ export const SECURITY: DocSection = {
         [
           'lilcaddie ledger verify                          # the chain is intact; prints the head',
           'lilcaddie ledger verify --expect-head 9f2c…e41a  # and still holds the head you kept',
-          'lilcaddie conformance                            # ten numbered checks',
+          'lilcaddie conformance                            # eleven numbered checks',
         ].join('\n')
       ),
       table(
@@ -255,7 +256,7 @@ export const SECURITY: DocSection = {
         ['`C03`', 'Every completed run was completed by a recorded decision'],
         [
           '`C04`',
-          'Approvals, rejections, break-glass and re-pins were not made by an agent',
+          'Approvals, rejections, break-glass, re-pins and rule-pack sign-offs were not made by an agent',
         ],
         [
           '`C05`',
@@ -277,7 +278,11 @@ export const SECURITY: DocSection = {
           '`C09`',
           'Every human-only action since an approver was enrolled is validly signed',
         ],
-        ['`C10`', 'Every piece of work has the source its ledger event gave it']
+        [
+          '`C10`',
+          'Every piece of work has the source its ledger event gave it',
+        ],
+        ['`C11`', 'Every stored row holds what its ledger events state']
       ),
       note(
         'The chain shows the events agree with each other. It cannot show they are the events you had last week: someone who can write the file can rebuild the whole chain. Keep a head hash somewhere the store’s writers cannot reach (a commit message, a ticket, a report in git) and check it with `--expect-head`.'
@@ -315,6 +320,20 @@ export const SECURITY: DocSection = {
       )
     ),
     topic(
+      'security-phone',
+      'Answering from your phone, through the chat',
+      text(
+        'Away from the computer, you can approve or reject a held decision, or approve a run, with a passkey on your phone. The agent runs `lilcaddie device link` and gives you the address. You read what is asked on the project’s website, sign with the phone’s own lock, and paste the code it gives in the chat. The agent hands it in with `lilcaddie device answer`. You enroll the phone once, at the computer, with `lilcaddie device add <name> --site`.'
+      ),
+      bullets(
+        '**What it proves.** That an enrolled phone’s passkey signed exactly that answer, to that request. lilcaddie writes the signed text again from its own record and checks the signature against it, so a made-up, changed or reused answer is refused.',
+        '**What makes a link useless.** An hour, anything the run records after it, a changed file where it is for a run, or its one use.',
+        '**What is trusted.** Whoever can publish the project’s website, since a false page there could show one thing and have another signed; and your phone, with whatever account its passkeys are synced to.',
+        '**What it does not stop.** Most of what you read was written by the agent, and can mislead; the repository’s name is read from a folder it can move. A changed file is noticed only as far as git says so. An agent that rewrites your trust file and the record, as well as the list of approvers, can have a key of its own taken for your phone’s. The hour is kept by this machine’s clock, which an agent can set, so do not count on it to void an answer you signed. The link stays in the chat and in the phone’s history.',
+        '**Where it stands.** The page is on the website only once a release has put it on `main`, and no real phone has been tried yet.'
+      )
+    ),
+    topic(
       'security-scans',
       'Security review of the work itself',
       text(
@@ -349,8 +368,8 @@ export const SECURITY: DocSection = {
       'security-dashboard',
       'What the dashboard answers, and to whom',
       bullets(
-        'It listens on `127.0.0.1` only.',
-        'It answers `GET` and nothing else. Nothing can be approved, started or changed through it.',
+        'It listens on `127.0.0.1` unless started with `--listen`.',
+        'Started by you at a terminal, it also takes approvals, rejections, the end of a run and your agreement to definitions, and stops sandbox containers and clears what the sandbox left in Docker, by `POST` from its own page and as you. Started with `--read-only`, `--keep-key`, `--host` or `--listen`, in the sandbox, or with no terminal (by an agent, through a pipe or a script), it takes no action and only shows the record.',
         'It shows the record only to a page opened from the address `lilcaddie view` prints. That address carries a key made anew each time the viewer starts; the page keeps it as a cookie no script can read, and without it nothing of the record is answered. That is meant to keep another program on your machine that finds the port from reading the record.',
         'It refuses a request whose `Host` header is not `127.0.0.1` or `localhost` at its port, a measure against a web page elsewhere reading it by pointing a name of its own at your machine.',
         'Whatever path is asked for, it serves only its own page, scripts, stylesheet and typefaces.',

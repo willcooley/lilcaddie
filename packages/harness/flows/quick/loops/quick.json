@@ -35,7 +35,7 @@
       "id": "build",
       "title": "Build",
       "skill": "lilcaddie-quick-build",
-      "instructions": "Make the change described in docs/changes/<slug>/change.md, and a test for each acceptance criterion. Keep it small: at most 10 files, and no dependency, migration, deployment or secret file. The gate measures this from git, and runs the tests itself.",
+      "instructions": "Make the change described in docs/changes/<slug>/change.md, and a test for each acceptance criterion. Keep it small: at most 10 files in the whole run, and no dependency, migration, deployment or secret file. The gate measures this from git, counting every file changed since the run began, and runs the tests itself.",
       "allow": ["**"],
       "gates": [
         {
@@ -43,6 +43,7 @@
           "name": "change-size",
           "options": {
             "maxFiles": 10,
+            "since": "run",
             "ignore": ["docs/changes/"]
           }
         },
@@ -66,7 +67,7 @@
       "id": "check",
       "title": "Check",
       "skill": "lilcaddie-quick-check",
-      "instructions": "Read the whole diff of this change once more, as someone who did not write it. The gate runs the security scanners the project has set and requires them clean. Record one evidence record of kind \"checked\" saying what you read and what you looked for.",
+      "instructions": "Read the whole diff of this change once more, as someone who did not write it. The gate runs the security scanners the project has set and requires them clean, and counts again every file the run changed since it began. Record one evidence record of kind \"checked\" saying what you read and what you looked for.",
       "allow": ["**"],
       "gates": [
         {
@@ -100,6 +101,7 @@
           "name": "change-size",
           "options": {
             "maxFiles": 10,
+            "since": "run",
             "ignore": ["docs/changes/"]
           }
         },

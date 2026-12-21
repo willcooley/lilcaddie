@@ -1,4 +1,4 @@
-import {notApplicable, readDoc, sectionBody} from './lib/work.mjs';
+import {notApplicableOutcome, readDoc, sectionBody} from './lib/work.mjs';
 
 const SECTION = 'Clarifications';
 const WORDS = ['clear', 'asked', 'assumed'];
@@ -38,8 +38,8 @@ function questionsIn(lines) {
 }
 
 export default (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const categories = gate.options?.categories;
   if (
     !Array.isArray(categories) ||

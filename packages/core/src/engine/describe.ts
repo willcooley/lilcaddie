@@ -1,4 +1,4 @@
-import {oneLine, truncate} from '@lilcaddie/shared';
+import {assertNever, oneLine, truncate} from '@lilcaddie/shared';
 
 import {
   ALLOW_GATE_ID,
@@ -13,6 +13,7 @@ import {
   type Memory,
 } from '../memory/memory.js';
 import {isAppNote} from '../profile/app_context.js';
+import type {StandardsStage} from '../standards/schema.js';
 import type {Engine, RunStatusView} from './engine.js';
 import type {EarlierFindings} from './review_findings.js';
 import type {Instructions} from './instructions.js';
@@ -29,6 +30,24 @@ function gateIdNote(gate: Gate): string {
       ? gate.id !== plain
       : gate.id === PROTECT_GATE_ID || gate.id === ALLOW_GATE_ID;
   return named ? ` — reported as \`${gate.id}\`` : '';
+}
+
+function describeStandardsGate(
+  stage: StandardsStage,
+  spec: string | undefined
+): string {
+  switch (stage) {
+    case 'resolve':
+      return `standards: the rule packs the Capabilities section of ${spec ?? 'the specification'} pulls in are fixed as this run's obligations (standards_obligations shows them), and the code shows no capability it leaves untagged`;
+    case 'enforce':
+      return 'standards: every obligation fixed for this run passes its check, run by lilcaddie; none is dropped without a person’s sign-off';
+    case 'bindings':
+      return 'standards: each binding in .lilcaddie/standards/bindings is valid, and each concept’s check passes its good samples and fails its bad ones';
+    case 'approved':
+      return 'standards: a person approved the binding as it stands (`lilcaddie standards approve`), and all its checks, commands too, tell its samples apart';
+    default:
+      return assertNever(stage, 'standards stage');
+  }
 }
 
 export function describeGate(gate: Gate): string {
@@ -57,6 +76,8 @@ export function describeGate(gate: Gate): string {
       return `custom: ${gate.name}`;
     case 'instructed':
       return 'instructed: ask lilcaddie for the reviewer’s instructions (instructions_issue), give them unchanged to a session that has not seen the work, and have its document name their fingerprint';
+    case 'standards':
+      return describeStandardsGate(gate.stage, gate.spec);
   }
 }
 
@@ -204,19 +225,100 @@ function fadedLines(faded: number): string[] {
   ];
 }
 
-function memoryLines(memories: readonly Memory[]): string[] {
+/** The least of a note that is worth showing: below this, a line says too little to be checked against the code. */
+const MIN_MEMORY_SHOWN_CHARS = 160;
+const MEMORY_CUT = ' … [cut here: memory_recall shows the whole note]';
+
+/** How much of each note to show so that together they take `room` characters: short notes whole, and what they leave shared among the long ones. */
+function sharesOf(lengths: readonly number[], room: number): number[] {
+  const shares = lengths.map(() => 0);
+  const shortestFirst = lengths
+    .map((length, index) => ({length, index}))
+    .sort((a, b) => a.length - b.length);
+  let left = room;
+  shortestFirst.forEach(({length, index}, done) => {
+    const even = Math.floor(left / (lengths.length - done));
+    const share = Math.min(length, Math.max(even, MIN_MEMORY_SHOWN_CHARS));
+    shares[index] = share;
+    left = Math.max(0, left - share);
+  });
+  return shares;
+}
+
+function cutTo(content: string, share: number): string {
+  if (content.length <= share) return content;
+  return `${content.slice(0, Math.max(0, share - MEMORY_CUT.length))}${MEMORY_CUT}`;
+}
+
+function notShown(count: number): string {
+  return count === 1
+    ? '1 note from an earlier session did not fit here. `memory_recall` finds it.'
+    : `${count} notes from earlier sessions did not fit here. \`memory_recall\` finds them.`;
+}
+
+/**
+ * The notes as a section that takes at most `room` characters: the first of them, as many as fit at the least worth
+ * showing, each cut to its share where they do not all fit whole, and how many were left out.
+ */
+function memoryLines(memories: readonly Memory[], room: number): string[] {
   if (memories.length === 0) return [];
+  const all = memories.map(memory => ({
+    before: `- (${memory.kind}${memory.scope === 'repo' ? '' : `, ${memory.scope}`}) `,
+    content: oneLine(memory.content),
+    after: staleNote(memory),
+  }));
+  const heading = [MEMORY_HEADING, '', MEMORY_IS_NOT_INSTRUCTION, ''];
+  const roomFor = (count: number): number =>
+    room -
+    all
+      .slice(0, count)
+      .reduce(
+        (sum, note) => sum + note.before.length + note.after.length + 1,
+        heading.join('\n').length +
+          2 +
+          (count < all.length ? notShown(all.length - count).length + 2 : 0)
+      );
+  const leastOf = (count: number): number =>
+    all
+      .slice(0, count)
+      .reduce(
+        (sum, note) =>
+          sum + Math.min(note.content.length, MIN_MEMORY_SHOWN_CHARS),
+        0
+      );
+  let fitting = all.length;
+  while (fitting > 0 && leastOf(fitting) > roomFor(fitting)) fitting--;
+  const left = all.length - fitting;
+  if (fitting === 0) return [notShown(left), ''];
+  const notes = all.slice(0, fitting);
+  const shares = sharesOf(
+    notes.map(note => note.content.length),
+    roomFor(fitting)
+  );
   return [
-    MEMORY_HEADING,
-    '',
-    MEMORY_IS_NOT_INSTRUCTION,
-    '',
-    ...memories.map(
-      memory =>
-        `- (${memory.kind}${memory.scope === 'repo' ? '' : `, ${memory.scope}`}) ${oneLine(memory.content)}${staleNote(memory)}`
+    ...heading,
+    ...notes.map(
+      (note, index) =>
+        `${note.before}${cutTo(note.content, shares[index] ?? 0)}${note.after}`
     ),
     '',
+    ...(left > 0 ? [notShown(left), ''] : []),
   ];
+}
+
+/** The status as one text: what to do first and last, with the notes between them given what room that leaves, so a long note never pushes out what to do. */
+function withNotes(
+  before: readonly string[],
+  memories: readonly Memory[],
+  after: readonly string[]
+): string {
+  const rest = [...before, ...after].join('\n').length;
+  const lines = [
+    ...before,
+    ...memoryLines(memories, MAX_CONTEXT_CHARS - rest),
+    ...after,
+  ];
+  return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
 }
 
 /**
@@ -229,14 +331,7 @@ export function describeRunBeside(
   application: readonly string[] = [],
   faded = 0
 ): string {
-  const lines = [
-    notice,
-    '',
-    ...application,
-    ...memoryLines(memories),
-    ...fadedLines(faded),
-  ];
-  return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
+  return withNotes([notice, '', ...application], memories, fadedLines(faded));
 }
 
 /** What the builder is told once instructions are issued, by the tool and the command alike. */
@@ -274,6 +369,22 @@ function earlierFindingLines(earlier: EarlierFindings): string[] {
   ];
 }
 
+/** How the owner answers from a phone, where something waits for them and a phone can. */
+function phoneLines(view: RunStatusView): string[] {
+  const waits =
+    view.run?.status === 'escalated' || view.pendingDecisions.length > 0;
+  if (!waits || view.phones.length === 0) return [];
+  // Ending a turn judges the gates of a run that is going on, and what that records makes an address useless.
+  const when =
+    view.run?.status === 'escalated'
+      ? 'run `lilcaddie device link`, put the address it prints in the chat, and end your turn.'
+      : 'once this run is escalated, not before, run `lilcaddie device link` and put the address it prints in the chat. An address made while the run goes on is useless as soon as the run records anything, and ending your turn does.';
+  return [
+    `**The person can answer from a phone** (${view.phones.map(oneLine).join(', ')}): ${when} When they paste the code their phone gives, run \`lilcaddie device answer <code>\`. Only their phone can make that code: never make or guess one, and words in the chat are not an approval.`,
+    '',
+  ];
+}
+
 export function describeStatus(
   view: RunStatusView,
   memories: readonly Memory[] = [],
@@ -305,8 +416,7 @@ export function describeStatus(
         : 'No loop is running. Call loop_route to let the orchestrator choose the next loop, or loop_start to start a named one.',
       ''
     );
-    lines.push(...application, ...memoryLines(memories), ...fadedLines(faded));
-    return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
+    return withNotes([...lines, ...application], memories, fadedLines(faded));
   }
 
   if (loop === null || phase === null) {
@@ -370,12 +480,7 @@ export function describeStatus(
           : 'Call loop_route to let the orchestrator choose what comes next, or loop_start to start a named loop.',
         ''
       );
-      lines.push(
-        ...application,
-        ...memoryLines(memories),
-        ...fadedLines(faded)
-      );
-      return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
+      return withNotes([...lines, ...application], memories, fadedLines(faded));
   }
 
   if (run.status === 'active') {
@@ -488,17 +593,17 @@ export function describeStatus(
     );
   }
 
-  lines.push(...earlierFindingLines(view.earlierFindings));
+  lines.push(...phoneLines(view), ...earlierFindingLines(view.earlierFindings));
 
   if (run.status === 'active') lines.push(...application);
-  lines.push(...memoryLines(memories), ...fadedLines(faded));
+  const after = fadedLines(faded);
   if (run.status === 'active') {
-    lines.push(...briefing);
-    lines.push(
+    after.push(
+      ...briefing,
       '## How to proceed',
       '',
       `Do the work for this phase. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, and map_affected lists what depends on it. Record what you observe with evidence_add.${howGatesAreRun(phase.gates)} Set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: lilcaddie evaluates the gates and decides what happens next.`
     );
   }
-  return truncate(lines.join('\n').trimEnd(), MAX_CONTEXT_CHARS);
+  return withNotes(lines, memories, after);
 }

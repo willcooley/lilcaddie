@@ -15,6 +15,7 @@ import {
   APPROVERS_FILE,
   MIN_PASSPHRASE_CHARS,
   PROJECT_DIR,
+  assertHuman,
   createSigningKey,
   decisionOptions,
   enrollApprover,
@@ -24,13 +25,16 @@ import {
   readDefinitions,
   readPublicKey,
   recordTrust,
+  runResidueShown,
   signingKeyLocked,
   whatWouldRun,
   type DecisionRow,
   type Engine,
+  type RunResidueShown,
 } from '@lilcaddie/core';
 import {readAgentsToml, syncHarnesses} from '@lilcaddie/harness';
 import {
+  EXIT_ERROR,
   EXIT_OK,
   UsageError,
   required,
@@ -94,6 +98,37 @@ function sayWhatIsApproved(
     }
   }
   return held.map(decision => decision.id);
+}
+
+/**
+ * Says what a run rested on, the current run's where none is named, and gives
+ * it as shown. Where it could not be read, the reason and what to do are said
+ * on stderr: approving the run is then refused with that same error, after an
+ * agent is refused as human-only.
+ */
+function sayResidue(
+  io: CliIo,
+  engine: Engine,
+  runId: RunId | undefined
+): RunResidueShown {
+  const shown = runResidueShown(() => engine.runResidue(runId));
+  for (const line of shown.lines) {
+    if (shown.residue === null) io.err(line);
+    else io.out(line);
+  }
+  return shown;
+}
+
+/** Whether `error` is the one that `shown` already said, so it is not said again. */
+function alreadySaid(
+  shown: RunResidueShown | undefined,
+  error: unknown
+): boolean {
+  return (
+    shown?.residue === null &&
+    isLilCaddieError(error, 'E_STORE') &&
+    error.message === shown.error.message
+  );
 }
 
 // The folder by its full name: Windows may hand over a short one (RUNNER~1), which is not what a person typed.
@@ -208,6 +243,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'nothing',
     humanOnly: true,
     run: ({io}) => {
+      assertHuman('agree to run what this repository defines');
       const root = findProjectRoot(io.cwd);
       const project = loadProject(root);
       const definitions = readDefinitions(root);
@@ -285,11 +321,37 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const runId = target === undefined ? undefined : parseId('run', target);
       const decisions = sayWhatIsApproved(io, engine, runId);
-      const run = engine.approveRun(runId, {...action, decisions});
+      // Where no run was found to name, approving it is what says so.
+      const shown =
+        decisions === undefined ? undefined : sayResidue(io, engine, runId);
+      let run: ReturnType<Engine['approveRun']>;
+      try {
+        run = engine.approveRun(runId, {...action, decisions});
+      } catch (error) {
+        // An agent's human-only refusal comes first and is thrown, as is any other error.
+        if (alreadySaid(shown, error)) return EXIT_ERROR;
+        throw error;
+      }
       io.out(`Approved run ${run.id}; it is ${run.status}.`);
       sayAppliedDecisions(io, engine, run.id);
       sayLedgerHead(io, engine);
       return EXIT_OK;
+    },
+  },
+
+  residue: {
+    usage: 'lilcaddie residue [<run-id>]',
+    summary:
+      'Print what a run rested on, as `lilcaddie approve` shows it before approving: its waivers, break-glasses, repins and accepted changes, each gate that last passed on any basis other than files, observed or approval, and each gate that was not enforced. Approves nothing.',
+    needs: 'project',
+    run: ({io, args, engine}) => {
+      const target = args.positionals[0];
+      const shown = sayResidue(
+        io,
+        engine,
+        target === undefined ? undefined : parseId('run', target)
+      );
+      return shown.residue === null ? EXIT_ERROR : EXIT_OK;
     },
   },
 
@@ -464,7 +526,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
     usage:
       'lilcaddie repin [<run-id>] [--note <text>] [--by <name>] [--kept <run-id>]',
     summary:
-      'Human only. Accept, for one run, a change to the policy, the invariants or a custom gate.',
+      'Human only. Accept, for one run, a change to the policy, the invariants or a custom gate, or to a meaning file its loop names.',
     options: {note: {type: 'string'}, by: {type: 'string'}},
     needs: 'project',
     signs: true,
@@ -476,7 +538,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       );
       io.out(
         repinned.changed
-          ? `Run ${repinned.run.id} is now judged by the policy, invariants and gates as they are.`
+          ? `Run ${repinned.run.id} is now judged by the policy, invariants, gates and meaning files as they are.`
           : `Nothing to do: run ${repinned.run.id} is judged by what it started with.`
       );
       if (repinned.changed) sayLedgerHead(io, engine);

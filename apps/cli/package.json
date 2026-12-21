@@ -1,6 +1,6 @@
 {
   "name": "lilcaddie",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Control plane for AI coding agents. The lilcaddie command line starts and inspects agent loops, and holds the human-only commands that approve, reject and abort them.",
   "type": "module",
   "license": "MIT",

@@ -1,8 +1,13 @@
-import {readDoc, taskLine, withoutCode, notApplicable} from './lib/work.mjs';
+import {
+  readDoc,
+  taskLine,
+  withoutCode,
+  notApplicableOutcome,
+} from './lib/work.mjs';
 
 export default (context, gate) => {
-  const skip = notApplicable(context, gate);
-  if (skip !== null) return {pass: true, message: skip};
+  const skip = notApplicableOutcome(context, gate);
+  if (skip !== null) return skip;
   const plan = readDoc(context, gate, 'plan');
   if (!plan.ok) return {pass: false, message: plan.message};
   const tasks = withoutCode(plan.text)

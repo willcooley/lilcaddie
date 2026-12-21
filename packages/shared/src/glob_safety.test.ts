@@ -6,8 +6,10 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {isLilCaddieError} from './errors.js';
 import {
   MAX_GLOB_CHARS,
+  braceExpansions,
   compileGlob,
   hashFiles,
+  hasGlobSyntax,
   isInside,
   walkFiles,
 } from './glob.js';
@@ -130,6 +132,86 @@ describe('compileGlob', () => {
     expect(compileGlob('test/**', {ignoreCase: true}).test('TEST/A.js')).toBe(
       true
     );
+  });
+});
+
+describe('braceExpansions', () => {
+  it('gives each pattern a brace group stands for, in the order the matcher reads them', () => {
+    // Arrange
+    const cases: ReadonlyArray<readonly [string, readonly string[]]> = [
+      ['src/{a,b}/x.ts', ['src/a/x.ts', 'src/b/x.ts']],
+      ['{a,b}{c,d}', ['ac', 'ad', 'bc', 'bd']],
+      ['src/*.{ts,tsx}', ['src/*.ts', 'src/*.tsx']],
+      ['{..,docs}/notes.md', ['../notes.md', 'docs/notes.md']],
+    ];
+
+    // Act
+    const expanded = cases.map(([pattern]) => braceExpansions(pattern));
+
+    // Assert
+    expect(expanded).toEqual(cases.map(([, expansions]) => expansions));
+  });
+
+  it('gives the pattern itself where it has no group, or a { no } closes', () => {
+    // Arrange
+    const patterns = ['package.json', 'docs/**/*.md', '{unclosed', 'a{b,c'];
+
+    // Act
+    const expanded = patterns.map(pattern => braceExpansions(pattern));
+
+    // Assert
+    expect(expanded).toEqual([
+      ['package.json'],
+      ['docs/**/*.md'],
+      ['{unclosed'],
+      ['a{b,c'],
+    ]);
+  });
+
+  it('ends a group at the first } after its {, as the matcher does', () => {
+    // Arrange
+    const pattern = '{a,{b,c}}';
+
+    // Act
+    const expanded = braceExpansions(pattern);
+
+    // Assert
+    expect(expanded).toEqual(['a}', '{b}', 'c}']);
+    expect(
+      expanded.map((each: string) => compileGlob(pattern).test(each))
+    ).toEqual([true, true, true]);
+  });
+
+  it('gives one empty alternative for an empty group', () => {
+    // Arrange
+    const pattern = 'a{}b';
+
+    // Act
+    const expanded = braceExpansions(pattern);
+
+    // Assert
+    expect(expanded).toEqual(['ab']);
+  });
+});
+
+describe('hasGlobSyntax', () => {
+  it('is true for text holding *, ? or a brace group, and false for a plain path', () => {
+    // Arrange
+    const cases: ReadonlyArray<readonly [string, boolean]> = [
+      ['src/*.ts', true],
+      ['docs/**', true],
+      ['a?c', true],
+      ['{a,b}.md', true],
+      ['package.json', false],
+      ['docs/notes.md', false],
+      ['docs/[x].md', false],
+    ];
+
+    // Act
+    const answers = cases.map(([text]) => hasGlobSyntax(text));
+
+    // Assert
+    expect(answers).toEqual(cases.map(([, expected]) => expected));
   });
 });
 

@@ -3,7 +3,8 @@
 The engine: everything lilcaddie does, with no opinion about how it is invoked.
 The CLI, the MCP server and the hook adapters are thin layers over it.
 
-Of this repository's packages, it depends on `@lilcaddie/shared` only.
+Of this repository's packages, it depends on `@lilcaddie/shared`, and on
+`@lilcaddie/standards` for the rule library, which is data.
 
 ## Layout
 
@@ -13,6 +14,7 @@ src/
   engine/        runs a loop against the store (see below)
   orchestrator/  routing rules and the working-tree fingerprint
   loop/          loop definitions, gates, the bounded-autonomy policy, the command runner
+  standards/     the `standards` gate: rule packs resolved, checked and signed off
   memory/        scoped memory with supersession and ranked recall
   codemap/       an index of the source tree: definitions, references, imports
   profile/       what a session is told about the application
@@ -29,15 +31,16 @@ Folders depend one way, with two exceptions: `codemap` and `profile` import
 each other (refreshing the map refreshes the profile, and the profile reports
 the map's size), and so do `loop` and `orchestrator` (the working tree asks
 git through the command runner, and the runner answers with the working
-tree's git).
+tree's git). `standards` takes only types from `loop`, which runs its gate.
 
 ```
 a2a           ← hub, agent, project
 hub           ← agent, project
 project       ← engine, agent, and everything below
-engine        ← orchestrator, loop, memory, codemap, profile, activity, artifact, store
+engine        ← orchestrator, loop, standards, memory, codemap, profile, activity, artifact, store
 orchestrator  ← loop, store
-loop          ← orchestrator (git, for the runner), store
+loop          ← orchestrator (git, for the runner), standards, store
+standards     ← loop (types only), artifact, store
 memory        ← store
 codemap       ← orchestrator (git file listing), memory (types), profile, store
 profile       ← codemap, memory, store

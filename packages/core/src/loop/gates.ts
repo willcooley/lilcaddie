@@ -31,9 +31,12 @@ import {
   type KeptFinding,
   type KeptReview,
 } from './kept_review.js';
+import {standardsGate} from '../standards/gate.js';
+import type {StandardsAccess} from '../standards/record.js';
 import {commandRunner, execOnRunner} from './remote_exec.js';
 import {
   DEFAULT_GATE_TIMEOUT_MS,
+  NOT_JUDGED,
   checkOutput,
   isEnforced,
   normalizeCommand,
@@ -137,6 +140,23 @@ export function didRun(result: ExecResult): boolean {
   );
 }
 
+/** What a gate's verdict rests on. A built-in gate states it under `basis` in its evidence. */
+export const GATE_BASES = [
+  'observed',
+  'reported',
+  'exit-code',
+  'files',
+  'approval',
+] as const;
+export type GateBasis = (typeof GATE_BASES)[number];
+
+function withBasis(
+  basis: GateBasis | typeof NOT_JUDGED,
+  outcome: GateOutcome
+): GateOutcome {
+  return {...outcome, evidence: {...outcome.evidence, basis}};
+}
+
 export interface GateOutcome {
   readonly pass: boolean;
   readonly message: string;
@@ -203,6 +223,8 @@ export interface GateContext {
   phaseSnapshot(): Readonly<Record<string, FileHashes>>;
   fingerprint(): string | null;
   changes(): readonly string[] | null;
+  /** The files changed since the run began, in every phase; null when that cannot be told. */
+  runChanges(): readonly string[] | null;
   memories(prefix: string): readonly KeyedMemory[];
   /** The reviewer's instructions issued in this visit to the phase; null when none were. */
   instructions(): IssuedInstructions | null;
@@ -218,6 +240,11 @@ export interface GateContext {
    * first kept with. Absent where there is no run behind the judging; a gate reads that as none.
    */
   earlierFindings?(): readonly KeptFinding[];
+  /**
+   * What a standards gate reads from the store: the library by its hash, the sign-offs, and what earlier judgings of
+   * the run recorded. Absent where there is no store behind the judging; a standards gate then cannot be judged.
+   */
+  standards?(): StandardsAccess;
 }
 
 export interface IssuedInstructions {
@@ -265,7 +292,12 @@ function unjudged(
   message: string,
   evidence?: Readonly<Record<string, unknown>>
 ): GateOutcome {
-  return {pass: false, evaluated: false, message, evidence};
+  return withBasis(NOT_JUDGED, {
+    pass: false,
+    evaluated: false,
+    message,
+    evidence,
+  });
 }
 
 function killProcessTree(child: ChildProcess): void {
@@ -431,6 +463,9 @@ export async function execCommandHere(
   });
 }
 
+const EXIT_CODE_ONLY =
+  'Judged by exit code only: lilcaddie did not look at what the command checked.';
+
 async function commandGate(
   ctx: GateContext,
   gate: GateOf<'command'>
@@ -449,7 +484,11 @@ async function commandGate(
   }
   const pass = !result.timedOut && result.code === gate.expectExit;
   if (pass) {
-    return {pass, message: `\`${gate.run}\` exited ${result.code}.`, evidence};
+    return {
+      pass,
+      message: `\`${gate.run}\` exited ${result.code}. ${EXIT_CODE_ONLY}`,
+      evidence,
+    };
   }
   const lead =
     gate.message ??
@@ -968,10 +1007,10 @@ async function customGate(
   const returned: unknown = await implementation(ctx, gate);
   const parsed = gateOutcomeSchema.safeParse(returned);
   if (!parsed.success) {
-    return {
+    return withBasis(NOT_JUDGED, {
       pass: false,
       message: `Custom gate "${gate.name}" returned ${truncate(describeValue(returned), 200)} instead of { pass: boolean, message: string }. Fix the gate so it reports a result.`,
-    };
+    });
   }
   const {findings, review, ...said} = parsed.data;
   // A review that does not fit is left out, as a list that is not a list of findings is: the gate's own verdict stands.
@@ -1027,7 +1066,42 @@ function afterWaivers(
   };
 }
 
-async function runGate(
+/**
+ * The basis a built-in gate states when it judges; null for a custom gate,
+ * whose own code states its basis, since only it knows what it went by.
+ */
+export function builtInBasis(gate: Gate): GateBasis | null {
+  switch (gate.type) {
+    case 'command':
+      return 'exit-code';
+    case 'evidence':
+      return gate.observed === true ? 'observed' : 'reported';
+    case 'output':
+      return 'reported';
+    case 'approval':
+      return 'approval';
+    case 'file':
+    case 'grep':
+    case 'unchanged':
+    case 'scope':
+    case 'artifact':
+    case 'instructed':
+      return 'files';
+    case 'standards':
+      // Enforce judges cases and commands by what the project's adapter or command said, so it claims no more than that.
+      return gate.stage === 'enforce'
+        ? 'exit-code'
+        : gate.stage === 'approved'
+          ? 'approval'
+          : 'files';
+    case 'custom':
+      return null;
+    default:
+      return assertNever(gate, 'gate type');
+  }
+}
+
+async function judgeGate(
   ctx: GateContext,
   gate: Gate,
   registry: GateRegistry
@@ -1055,9 +1129,24 @@ async function runGate(
       return customGate(ctx, gate, registry);
     case 'instructed':
       return instructedGate(ctx, gate);
+    case 'standards':
+      return standardsGate(ctx, gate);
     default:
       return assertNever(gate, 'gate type');
   }
+}
+
+async function runGate(
+  ctx: GateContext,
+  gate: Gate,
+  registry: GateRegistry
+): Promise<GateOutcome> {
+  const outcome = await judgeGate(ctx, gate, registry);
+  // A gate that says it did not evaluate judged nothing, whatever basis it stated.
+  if (outcome.evaluated === false || outcome.evidence?.['basis'] === NOT_JUDGED)
+    return withBasis(NOT_JUDGED, outcome);
+  const basis = builtInBasis(gate);
+  return basis === null ? outcome : withBasis(basis, outcome);
 }
 
 export async function evaluateGates(
@@ -1071,11 +1160,11 @@ export async function evaluateGates(
     try {
       outcome = await runGate(ctx, gate, registry);
     } catch (error) {
-      outcome = {
+      outcome = withBasis(NOT_JUDGED, {
         pass: false,
         message: `Gate "${gate.id}" could not be evaluated: ${errorChain(error)}`,
         evidence: {error: errorChain(error)},
-      };
+      });
     }
     results.push(
       toResult(
@@ -1100,7 +1189,12 @@ export function toResult(
   try {
     canonicalJson(evidence);
   } catch (error) {
-    evidence = {unrecorded: errorChain(error)};
+    // A string always has a canonical form, so a stated basis survives the evidence it came with.
+    const basis = evidence['basis'];
+    evidence = {
+      unrecorded: errorChain(error),
+      ...(typeof basis === 'string' ? {basis} : {}),
+    };
   }
   return {
     gate,

@@ -160,6 +160,7 @@ import {
   pendingDecisions,
   readCursor,
   requireLoop,
+  resolveRun,
   type EngineContext,
   type EngineOptions,
 } from './context.js';
@@ -182,6 +183,7 @@ import {
   type RunLease,
   type RunSessionStanding,
 } from './run_sessions.js';
+import {runEvidence} from './run_evidence.js';
 import {abort, pause, repin, resume, startRun} from './runs.js';
 import {
   listWaivers,
@@ -192,6 +194,8 @@ import {
   type WaiverList,
 } from './waivers.js';
 import type {WaiverMatch} from '../loop/waivers.js';
+import {listSignoffs, recordSignoff, revokeSignoff} from './standards.js';
+import {previewStandards} from './standards_preview.js';
 import {
   NO_TRACK_RECORD,
   trackRecord,
@@ -214,16 +218,19 @@ import {
   approvalToSign,
   approveRun,
   recordDecision,
+  recordPrComment,
   rejectDecision,
   setOutput,
 } from './records.js';
 import {issueInstructions, shownInstructions} from './instructions.js';
 import {renderRunArtifact, verifyArtifacts} from './run_artifacts.js';
+import {loopOfRun, runResidue, type RunResidue} from './residue.js';
 import {
   requestRetirement,
   retirementRequests,
   type RetirementRequest,
 } from './retirement.js';
+import {answerFromPhone, phoneRequest} from './phone.js';
 import {routeNext} from './routing.js';
 import {readStatus} from './status.js';
 
@@ -276,6 +283,8 @@ export type {
   HumanAction,
   AdvanceResult,
   HeldAdvance,
+  JudgedTree,
+  PrCommented,
   RunStatusView,
 } from './context.js';
 
@@ -406,17 +415,48 @@ export class Engine {
     rejectDecision(this.ctx, ...args);
   };
 
-  readonly approveRun: Bound<typeof approveRun> = (...args) =>
-    approveRun(this.ctx, ...args);
+  /**
+   * A run whose residue cannot be read is not approved, by any caller: its
+   * `E_STORE` is thrown as it is and nothing is recorded. An agent is refused
+   * as human-only first, so it learns that before anything about the record.
+   */
+  readonly approveRun: Bound<typeof approveRun> = (...args) => {
+    assertHuman('approve a run');
+    this.runResidue(args[0]);
+    return approveRun(this.ctx, ...args);
+  };
 
   readonly approvalToSign: Bound<typeof approvalToSign> = (...args) =>
     approvalToSign(this.ctx, ...args);
+
+  readonly phoneRequest: Bound<typeof phoneRequest> = (...args) =>
+    phoneRequest(this.ctx, ...args);
+
+  /** Not for a person only: it records nothing without an enrolled phone's proof. */
+  readonly answerFromPhone: Bound<typeof answerFromPhone> = (...args) =>
+    answerFromPhone(this.ctx, ...args);
+
+  readonly runEvidence: Bound<typeof runEvidence> = (...args) =>
+    runEvidence(this.ctx, ...args);
+
+  readonly recordPrComment: Bound<typeof recordPrComment> = (...args) =>
+    recordPrComment(this.ctx, ...args);
 
   readonly renderArtifact: Bound<typeof renderRunArtifact> = (...args) =>
     renderRunArtifact(this.ctx, ...args);
 
   readonly verifyArtifacts: Bound<typeof verifyArtifacts> = (...args) =>
     verifyArtifacts(this.ctx, ...args);
+
+  /** What a run rested on, the current run's where none is named. */
+  runResidue(runId?: RunId): RunResidue {
+    const run = resolveRun(this.ctx, runId);
+    return runResidue(
+      this.ctx.store.db,
+      run.id,
+      loopOfRun(this.ctx.loops, run)
+    );
+  }
 
   readonly issueInstructions: Bound<typeof issueInstructions> = (...args) =>
     issueInstructions(this.ctx, ...args);
@@ -773,6 +813,28 @@ export class Engine {
   waivers(): WaiverList {
     return listWaivers(this.ctx.store.db);
   }
+
+  /** A person records a decision about the rule packs: approving a binding or pack, setting a rule aside, lowering the level. */
+  readonly recordStandardsSignoff: Bound<typeof recordSignoff> = (...args) =>
+    recordSignoff(this.ctx, ...args);
+
+  /** A person takes a rule-pack sign-off back. */
+  readonly revokeStandardsSignoff: Bound<typeof revokeSignoff> = (...args) =>
+    revokeSignoff(this.ctx, ...args);
+
+  /** The rule-pack sign-offs, newest first, revoked ones too. */
+  standardsSignoffs(): ReturnType<typeof listSignoffs> {
+    return listSignoffs(this.ctx);
+  }
+
+  /** The repository's root, where its rule-pack files are read from. */
+  standardsRoot(): string {
+    return this.ctx.root;
+  }
+
+  /** Resolves a run's obligations, or runs their checks, as its standards gate would; nothing is recorded. */
+  readonly previewStandards: Bound<typeof previewStandards> = (...args) =>
+    previewStandards(this.ctx, ...args);
 
   /** The waivers a judging of this run counts. */
   waiversInForce(runId: RunId | null): WaiverMatch[] {

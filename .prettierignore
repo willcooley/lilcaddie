@@ -26,3 +26,9 @@ packages/viewer/.tailwind
 site/docs.html
 # Written by packages/viewer/scripts/site_graph.mjs; a test holds it to the viewer's code.
 site/run-graph.js
+# Written by packages/core/scripts/site_approve.mjs; a test holds them to the page's source.
+site/approve.html
+site/approve.css
+site/approve.js
+# Written by packages/core/scripts/standards_page.mjs; a test holds it to the library's JSON.
+docs/standards/library.md
