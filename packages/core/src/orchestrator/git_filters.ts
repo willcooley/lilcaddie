@@ -27,7 +27,9 @@ function readSmall(file: string): string | null {
   }
 }
 
-function gitDirectories(root: string): {own: string; common: string} | null {
+export function gitDirectories(
+  root: string
+): {own: string; common: string} | null {
   let directory = path.resolve(root);
   for (let depth = 0; depth < MAX_ANCESTORS; depth++) {
     const dotGit = path.join(directory, '.git');

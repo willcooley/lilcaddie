@@ -31,6 +31,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "records:examples": "node scripts/record_examples.mjs",
+    "site:approve": "node scripts/site_approve.mjs",
     "standards:page": "node scripts/standards_page.mjs"
   },
   "dependencies": {

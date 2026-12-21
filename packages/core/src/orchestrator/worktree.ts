@@ -14,7 +14,7 @@ import {
 } from '@lilcaddie/shared';
 
 import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
-import {filterOverrides} from './git_filters.js';
+import {filterOverrides, gitDirectories} from './git_filters.js';
 
 const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
@@ -216,6 +216,17 @@ function insideGitTree(root: string): boolean {
     directory = parent;
   }
   return false;
+}
+
+/** The name of the repository `root` is in: its main checkout's folder, also where `root` is a linked worktree. */
+export function repositoryName(root: string): string {
+  const common = gitDirectories(root)?.common;
+  if (common === undefined) return path.basename(path.resolve(root));
+  const name = path.basename(common);
+  // `.git` in a checkout, or a bare repository kept in a hidden folder.
+  return name.startsWith('.')
+    ? path.basename(path.dirname(common))
+    : name.replace(/\.git$/, '');
 }
 
 export function headCommit(root: string): string | null {

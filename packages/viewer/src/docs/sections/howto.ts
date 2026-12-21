@@ -67,7 +67,7 @@ export const HOWTO: DocSection = {
         'To keep the page on the phone’s home screen, use the browser’s own “Add to Home Screen”. It then opens at **Waiting on you**, without the browser’s bars.'
       ),
       note(
-        'The dashboard is for looking. Approving stays at a terminal on the machine, which an SSH app on the phone gives you. Not yet tried from a phone.'
+        'The dashboard is for looking. It approves nothing. You approve at a terminal on the machine, which an SSH app on the phone gives you, or from the chat, with a phone you enrolled before you left (`lilcaddie device add phone --site`). Not yet tried from a phone.'
       )
     ),
     topic(

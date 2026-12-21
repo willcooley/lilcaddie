@@ -80,11 +80,13 @@ is not, or goes round until its usage is spent.
 ### What a phone can and cannot do
 
 From a remote session you can start work, watch it, answer the agent and
-redirect it. You cannot approve from there, and that is deliberate: an
-approval, a rejection, a break-glass and `lilcaddie trust` are refused
-anywhere but a terminal on the machine, because a session an agent runs in
-is exactly where an agent could give its own approval. So work started from
-a phone runs as far as the next thing only you may decide, and waits there.
+redirect it. You cannot approve by saying so there, and that is deliberate:
+`lilcaddie approve`, `reject`, `break-glass` and `trust` are refused in a
+session an agent runs in, because that is exactly where an agent could give
+its own approval. So work started from a phone runs as far as the next thing
+only you may decide, and waits there. What the chat can carry is an answer
+your phone has signed, once you have enrolled the phone:
+[Answering from the chat](#answering-from-the-chat).
 `lilcaddie view` shows what is waiting.
 
 **Catching up.** Ask the session to run `lilcaddie brief`. It answers in a
@@ -214,14 +216,114 @@ across every repository on your list, with its harness, its run, when it
 was last heard from and what it used. None of this has been tried from a
 phone yet.
 
-**Approving from a phone.** The ordinary way is to open a terminal on the
-machine; the other, for a repository that keeps its record in the sandbox,
-is a passkey ([below](#approving-with-a-device)). First the ordinary one. An SSH app on the phone gives you a real
-terminal there, with none of the marks an agent's process carries, so
+**Approving from a phone.** There are three ways. The ordinary one is a
+terminal on the machine. The second is a passkey on your phone, used from
+the chat ([Answering from the chat](#answering-from-the-chat)). The third,
+for a repository that keeps its record in the sandbox, is a page this
+machine serves ([Approving with a device](#approving-with-a-device)). First
+the ordinary one. An SSH app on the phone gives you a real terminal there, with none of the marks an agent's process carries, so
 `lilcaddie approve` and `lilcaddie work accept w_1 w_2 w_3` work in it as they
 do at the keyboard. The rule lilcaddie applies is "a terminal, and not an
 agent's process"; it does not know or care where the screen is. This has
 not been tried from a phone yet.
+
+### Answering from the chat
+
+You are away, the chat with the agent is all you have, and a run waits for
+you. The agent gives you a link. You open it on your phone, read what is
+asked, and answer with the phone's own lock. The page gives you a code, you
+paste it in the chat, and the agent hands it in. The agent only carries the
+link and the code: the answer counts because your phone signed it.
+
+The page is on the project's website
+(`https://willcooley.github.io/lilcaddie/approve.html`), so nothing is
+installed and your phone need not reach this machine. **It is there only once
+a release has put it on `main`**; until then the link opens nothing. No real
+phone has been tried with it yet.
+
+**Enroll the phone, once, at the computer.** Do it before you leave, in this
+order:
+
+1. **Give this computer a key of its own**, if it has none enrolled. Once
+   anyone is enrolled the project accepts only signed answers, the ones you
+   type here among them.
+
+   ```sh
+   lilcaddie key init
+   lilcaddie key enroll
+   ```
+
+2. **Get the address for the phone**, and open it there. The phone makes a
+   passkey and shows a code and a fingerprint.
+
+   ```sh
+   lilcaddie device add phone --site
+   ```
+
+3. **Bring the code to the computer**, by any way you like: it is not a
+   secret.
+
+   ```sh
+   lilcaddie device add phone --code <code>
+   ```
+
+4. **Compare the fingerprint** the terminal prints with the one on the phone.
+   Nothing else says the code came from your phone. Only if they are the
+   same:
+
+   ```sh
+   lilcaddie device confirm phone
+   ```
+
+5. **Commit `.lilcaddie/approvers.json`**, agree to it with
+   `lilcaddie trust`, and `lilcaddie repin` a run in progress, which stops
+   until you do.
+
+A phone enrolled on a page this machine served (`device add` with neither
+option) does not count here: enroll it again with `--site`.
+
+**Answer while you are away.**
+
+1. Once the run is escalated, the agent runs `lilcaddie device link` and puts
+   the address in the chat. `lilcaddie status` tells it to, where such a
+   phone is enrolled.
+2. You open it. For a held decision the page shows the question, what was
+   chosen and the reason given; for a run, the phase and what the run rested
+   on; for both, the goal and the repository. Very long text is cut, with a
+   mark. If the chat app's own browser cannot use passkeys, open the same
+   address in the phone's browser.
+3. You press **Approve** or **Reject** and unlock the phone. A run can only
+   be approved: to refuse one, do not sign, and say so in the chat.
+4. You copy the code and paste it in the chat, whole.
+5. The agent runs `lilcaddie device answer <code>`, which says what was
+   recorded and what waits next.
+
+If you signed and then change your mind, do not send the code. If you sent it,
+say so and check `lilcaddie status` at the computer.
+
+Each link is for one answer. Where a run holds several decisions, each is
+asked for in turn, and then the run. A run can be approved this way only in a
+git repository, because the approval is tied to the files as they are. A decision that belongs to no run is
+answered at the computer.
+
+**What makes a link useless.** Any of these. Nothing is then recorded, and
+the agent asks for a new one:
+
+- an hour has passed since it was made (by this machine's clock, which an
+  agent can set: do not count on it to void an answer you signed);
+- the run recorded anything since, another answer included;
+- a file changed since, as far as git can tell, where the link is for a run;
+- its code was used already.
+
+So a link made while a run is still going does not last: the next thing the
+run records ends it, and with lilcaddie's hooks on, the end of the agent's
+turn is recorded too. A link made once the run is escalated lasts its hour.
+
+What this proves, and what it does not, is in
+[the threat model](THREAT_MODEL.md#known-holes). The one to remember: most of
+what you read on the page was written by the agent, and the repository's name
+is taken from a folder it can move. The page shows truthfully what you sign,
+not that it is right.
 
 ### Approving with a device
 
@@ -4792,7 +4894,11 @@ the other three programs are from their documentation.
 | `lilcaddie approve [<run-id>\|<decision-id>] [--option <n> \| --choose <text>] [--note] [--by]`                                                                                                                                   | **Human only.** Approves a decision or a run. With no id it approves the run waiting in the folder you are in, and says which first: its id, loop, phase, folder and goal. For a run it then prints what the run rested on, as `residue` does, before the approval is recorded; where that cannot be read, it says why and records nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `lilcaddie residue [<run-id>]`                                                                                                                                                                                                    | Prints what a run rested on: its waivers, break-glasses, repins and accepted changes, each gate that last passed on any basis but `files`, `observed` or `approval`, and each gate that was not enforced. Approves nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `lilcaddie device add <name> [--host <name>]... [--port <n>]`                                                                                                                                                                     | **Human only.** Serves a page on which a phone or a security key makes a passkey. Nothing is enrolled until `device confirm`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `lilcaddie device add <name> --site`                                                                                                                                                                                              | **Human only.** Prints the address of the page on the project's website on which the phone makes a passkey. Only a phone enrolled this way can answer from the chat                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `lilcaddie device add <name> --code <code>`                                                                                                                                                                                       | **Human only.** Takes the code that page gave, and prints the passkey's fingerprint to compare with the phone's. Nothing is enrolled until `device confirm`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `lilcaddie device confirm <name> [--forget]`                                                                                                                                                                                      | **Human only.** Enrolls that passkey as an approver, once you have compared its fingerprint; `--forget` throws it away                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `lilcaddie device link [<decision-id>\|<run-id>] [--device <name>]`                                                                                                                                                               | Prints the address on which you answer from your phone: a held decision, or the run where none waits. An agent may run it, and it records nothing. `--device` names the phone where several are enrolled                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `lilcaddie device answer <code>`                                                                                                                                                                                                  | Records the answer you gave on your phone, from the code it shows. An agent may run it: without your phone's proof it records nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie device approve [<run-id>] [--device <name>] [--note] [--host <name>]... [--port <n>]`                                                                                                                                  | **Human only.** Serves a page on which an enrolled device approves a run. Only where the record is kept in the sandbox                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `lilcaddie device listen [--device <name>] [--hours <n>] [--host <name>]... [--port <n>]`                                                                                                                                         | **Human only.** Before you leave: keeps the page on which an enrolled device approves open for 8 hours (`--hours`, 24 at most). Each time the device opens it, it shows the run that waits then and signs that one run, up to 12. Only where the record is kept in the sandbox, and only for a run with no question waiting                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `lilcaddie reject <decision-id> [--note] [--by]`                                                                                                                                                                                  | **Human only.** Rejects a pending decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -5475,6 +5581,7 @@ understands JSON Schema:
 | Driver: several harnesses, a harness per phase, handing on when one fails                                                                                                                                                                                                           | Built, tested with stand-ins for the harnesses. **No two real harnesses have shared a driven run**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Driver over the Agent Client Protocol (`--via acp`), with `@agentclientprotocol/sdk`                                                                                                                                                                                                | Built, tested against the SDK's own agent side. Claude Code's adapter was started in a real image as far as a refused prompt (not logged in). **No harness has done a turn over it**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Approval from a device (`lilcaddie device`): a passkey as an approver                                                                                                                                                                                                               | Built, tested with a passkey made in software, through the real server and the approval gate. **No phone has made or used one, and `device approve` has not run in a container**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Answering from the chat (`device add --site`, `device link`, `device answer`)                                                                                                                                                                                                       | Built, tested; a local copy of the page was driven in desktop Chrome with a passkey made in software. **No real phone has been tried**, and the page is on the website only once a release has put it on `main`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Docker sandbox (`lilcaddie sandbox`)                                                                                                                                                                                                                                                | Built, tested; lilcaddie's server and record in it, used by Claude Code once. Claude Code has worked inside it, in a throwaway repository on Windows; **no other harness has**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `sandbox usage`, `sandbox clear`, the copies line in `doctor`                                                                                                                                                                                                                       | Built, tested without Docker. `sandbox usage` was run against Docker Desktop on Windows (2026-12-03) and matched `docker system df`. **`sandbox clear` has removed nothing yet**: it refuses where nobody is at a terminal, so its listing and `--remove` were tried only in tests, with what this machine's Docker printed as their data. No `--json`. The dashboard has a Sandbox page that reads the same figures, with the buttons that stop sandbox containers and clear what the sandbox left in Docker                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Sandbox: the files your machine runs afterwards read-only to the agent; the image at chosen versions                                                                                                                                                                                | Built, tested; run once in a real container on Windows. A run works on a copy unless `--in-place`. **The network is open unless `--network allow`**, which only Claude Code has been run through, and a gate's command still runs the agent's own tests on your machine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |

@@ -168,10 +168,9 @@ describe('the guide lilcaddie ships', () => {
       .map(line => line.slice(0, line.indexOf(' | ')));
     const named = (name: string): boolean => {
       const [first = '', second] = name.split(' ');
-      const wanted = second ?? first;
       return cells.some(
         cell =>
-          cell.split(/[^\w-]+/).includes(wanted) &&
+          cell.split(/[^\w-]+/).includes(second ?? first) &&
           (second === undefined || cell.includes(`lilcaddie ${first}`))
       );
     };

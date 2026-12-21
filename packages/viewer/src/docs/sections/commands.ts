@@ -175,8 +175,20 @@ export const COMMANDS: DocSection = {
           '**Human only.** Serves one page, for one answer, on which a phone or a security key makes a passkey. Prints the key’s fingerprint to compare with the one the device shows. Nothing is enrolled yet',
         ],
         [
+          '`lilcaddie device add <name> --site`, then `--code <code>`',
+          '**Human only.** The same, on the page on the project’s website: `--site` prints the address to open on the phone, and `--code` takes the code it gives and prints the fingerprint to compare. Only a phone enrolled this way can answer from the chat. The page is there once a release has put it on `main`',
+        ],
+        [
           '`lilcaddie device confirm <name> [--forget]`',
           '**Human only.** Enrolls that passkey in `.lilcaddie/approvers.json` as an approver; `--forget` throws it away instead. Commit the file and agree to it with `lilcaddie trust`',
+        ],
+        [
+          '`lilcaddie device link [<decision-id>|<run-id>] [--device <name>]`',
+          'Prints the address on which you answer from your phone: a held decision, or the run where none waits. An agent may run it, once the run is escalated, and put the address in the chat. It records nothing. The address is good for one answer, for an hour, until the run records anything else. Not yet done with a real phone',
+        ],
+        [
+          '`lilcaddie device answer <code>`',
+          'Records the answer you gave on your phone, from the code you pasted in the chat. An agent may run it: without your phone’s proof it records nothing',
         ],
         [
           '`lilcaddie device approve [<run-id>] [--device <name>] [--note <text>] [--host <name>]... [--port <n>]`',

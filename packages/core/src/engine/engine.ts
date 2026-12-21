@@ -250,6 +250,7 @@ import {
   retirementRequests,
   type RetirementRequest,
 } from './retirement.js';
+import {answerFromPhone, phoneRequest} from './phone.js';
 import {routeNext} from './routing.js';
 import {readStatus} from './status.js';
 
@@ -450,6 +451,13 @@ export class Engine {
 
   readonly approvalToSign: Bound<typeof approvalToSign> = (...args) =>
     approvalToSign(this.ctx, ...args);
+
+  readonly phoneRequest: Bound<typeof phoneRequest> = (...args) =>
+    phoneRequest(this.ctx, ...args);
+
+  /** Not for a person only: it records nothing without an enrolled phone's proof. */
+  readonly answerFromPhone: Bound<typeof answerFromPhone> = (...args) =>
+    answerFromPhone(this.ctx, ...args);
 
   readonly runEvidence: Bound<typeof runEvidence> = (...args) =>
     runEvidence(this.ctx, ...args);
