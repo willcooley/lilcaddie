@@ -259,7 +259,7 @@ export const SECURITY: DocSection = {
         ['`C03`', 'Every completed run was completed by a recorded decision'],
         [
           '`C04`',
-          'Approvals, rejections, break-glass and re-pins were not made by an agent',
+          'Approvals, rejections, break-glass, re-pins and rule-pack sign-offs were not made by an agent',
         ],
         [
           '`C05`',

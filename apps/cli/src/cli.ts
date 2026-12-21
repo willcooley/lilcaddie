@@ -82,6 +82,7 @@ import {CHECKOUT_COMMANDS} from './commands/checkout.js';
 import {CLAIM_COMMANDS} from './commands/claim.js';
 import {GUARD_COMMANDS} from './commands/guard.js';
 import {WAIVER_COMMANDS} from './commands/waiver.js';
+import {STANDARDS_COMMANDS} from './commands/standards.js';
 import {DEVICE_COMMANDS} from './commands/device.js';
 import {FILES_COMMANDS} from './commands/files.js';
 import {WORK_COMMANDS} from './commands/work.js';
@@ -112,6 +113,10 @@ const GROUPS: ReadonlyArray<
       ...REPORT_COMMANDS,
       ...GATE_COMMANDS,
     },
+  ],
+  [
+    'Rule packs: published standards, checked by fixed tests',
+    STANDARDS_COMMANDS,
   ],
   ['Run a loop', RUN_COMMANDS],
   [

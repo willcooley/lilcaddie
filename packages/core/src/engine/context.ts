@@ -141,7 +141,7 @@ export const MAIN_CURSOR = 'main';
 export const MAX_SUMMARY_CHARS = 4_000;
 export const MAX_EVIDENCE_DATA_CHARS = 64_000;
 export const MAX_MESSAGE_CHARS = 8_000;
-export const MAX_GATE_EVIDENCE_CHARS = 16_000;
+export {MAX_GATE_EVIDENCE_CHARS} from '../loop/definition.js';
 export const MAX_OBSERVED_OUTPUT_LINES = 60;
 export const MAX_SNAPSHOT_FILES = 5_000;
 export const MAX_DECISION_MEMORY_CHARS = 1_900;

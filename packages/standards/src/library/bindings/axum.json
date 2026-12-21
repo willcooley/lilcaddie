@@ -1,0 +1,264 @@
+{
+  "framework": "axum",
+  "language": "rust",
+  "detect": {
+    "file": "Cargo.toml",
+    "pattern": "^\\s*axum\\s*="
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "Settings are read from environment variables in one config module, with std::env::var, envy, figment's Env provider or the config crate's Environment source.",
+      "scaffold": "src/config.rs with a Config struct loaded once by envy::from_env::<Config>() (or std::env::var) and passed to the router as state",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\benv::var(_os)?\\(|\\benvy::(prefixed\\([^)]*\\)\\.)?from_env\\b|\\bEnv::(prefixed|raw)\\(|\\bEnvironment::(default|with_prefix)\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/config.rs",
+            "content": "use serde::Deserialize;\n\n#[derive(Debug, Deserialize)]\npub struct Config {\n    pub database_url: String,\n    pub port: u16,\n}\n\nimpl Config {\n    pub fn from_env() -> Result<Self, envy::Error> {\n        envy::from_env::<Config>()\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/config.rs",
+            "content": "pub const DATABASE_URL: &str = \"postgres://localhost/orders\";\npub const PORT: u16 = 3000;\n"
+          }
+        ]
+      }
+    },
+    "rate-limiting": {
+      "means": "Requests pass tower_governor's GovernorLayer, which limits each client key (the peer IP by default) over time.",
+      "scaffold": "Add tower_governor, build a GovernorConfig with GovernorConfigBuilder, and add GovernorLayer to the router",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\bGovernorLayer\\b"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/routes.rs",
+            "content": "use axum::{routing::get, Router};\nuse tower_governor::{governor::GovernorConfigBuilder, GovernorLayer};\n\npub fn router() -> Router {\n    let config = GovernorConfigBuilder::default().per_second(2).burst_size(10).finish().unwrap();\n    Router::new()\n        .route(\"/v1/orders\", get(list_orders))\n        .layer(GovernorLayer::new(config))\n}\n\nasync fn list_orders() -> &'static str { \"[]\" }\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/routes.rs",
+            "content": "use axum::{routing::get, Router};\n\npub fn router() -> Router {\n    Router::new().route(\"/v1/orders\", get(list_orders))\n}\n\nasync fn list_orders() -> &'static str { \"[]\" }\n"
+          }
+        ]
+      }
+    },
+    "request-validation": {
+      "means": "JSON bodies are extracted through axum-valid's Valid<Json<T>>, so a body that fails its validator rules is refused before the handler runs; no handler takes a bare Json<T>.",
+      "scaffold": "Add validator (derive) and axum-valid; #[derive(Deserialize, Validate)] on the body type and take Valid(Json(body)): Valid<Json<NewOrder>>",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\bJson\\(\\s*(mut\\s+)?\\w+\\s*\\)\\s*:\\s*(axum::)?Json<",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/handlers/orders.rs",
+            "content": "use axum::Json;\nuse axum_valid::Valid;\nuse serde::Deserialize;\nuse validator::Validate;\n\n#[derive(Deserialize, Validate)]\npub struct NewOrder {\n    #[validate(length(min = 1, max = 64))]\n    pub sku: String,\n    #[validate(range(min = 1, max = 100))]\n    pub quantity: u32,\n}\n\npub async fn create(Valid(Json(order)): Valid<Json<NewOrder>>) -> Json<u32> {\n    Json(order.quantity)\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/handlers/orders.rs",
+            "content": "use axum::Json;\nuse serde::Deserialize;\n\n#[derive(Deserialize)]\npub struct NewOrder {\n    pub sku: String,\n    pub quantity: u32,\n}\n\npub async fn create(Json(order): Json<NewOrder>) -> Json<u32> {\n    Json(order.quantity)\n}\n"
+          }
+        ]
+      }
+    },
+    "health-endpoint": {
+      "means": "The router serves a health route (/health, /healthz, /readyz or /livez) whose handler checks the service's dependencies.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\.route\\(\\s*\"/(health|healthz|readyz|livez|ready|live)\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/routes.rs",
+            "content": "use axum::{extract::State, http::StatusCode, routing::get, Router};\nuse sqlx::PgPool;\n\npub fn router(pool: PgPool) -> Router {\n    Router::new()\n        .route(\"/healthz\", get(health))\n        .with_state(pool)\n}\n\nasync fn health(State(pool): State<PgPool>) -> StatusCode {\n    match sqlx::query(\"SELECT 1\").execute(&pool).await {\n        Ok(_) => StatusCode::OK,\n        Err(_) => StatusCode::SERVICE_UNAVAILABLE,\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/routes.rs",
+            "content": "use axum::{routing::get, Router};\n\npub fn router() -> Router {\n    Router::new().route(\"/v1/orders\", get(list_orders))\n}\n\nasync fn list_orders() -> &'static str { \"[]\" }\n"
+          }
+        ]
+      }
+    },
+    "structured-logs": {
+      "means": "tracing-subscriber is built with its json feature, so the fmt subscriber writes newline-delimited JSON (tracing_subscriber::fmt().json()).",
+      "scaffold": "tracing-subscriber = { version = \"0.3\", features = [\"env-filter\", \"json\"] } in Cargo.toml, then tracing_subscriber::fmt().json().init() in main",
+      "check": {
+        "type": "grep",
+        "paths": ["Cargo.toml"],
+        "pattern": "^\\s*tracing-subscriber\\s*=.*\"json\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "Cargo.toml",
+            "content": "[package]\nname = \"orders\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\naxum = \"0.8\"\ntokio = { version = \"1\", features = [\"full\"] }\ntracing = \"0.1\"\ntracing-subscriber = { version = \"0.3\", features = [\"env-filter\", \"json\"] }\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "Cargo.toml",
+            "content": "[package]\nname = \"orders\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\naxum = \"0.8\"\ntokio = { version = \"1\", features = [\"full\"] }\ntracing = \"0.1\"\ntracing-subscriber = { version = \"0.3\", features = [\"env-filter\"] }\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "Application code logs through tracing macros; it never uses println!, eprintln!, print!, eprint! or dbg!.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "exclude": ["src/bin/**", "**/tests/**"],
+        "pattern": "\\b(e?println|e?print|dbg)!\\s*\\(",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/handlers/orders.rs",
+            "content": "use tracing::info;\n\npub async fn place(id: u64) {\n    info!(order_id = id, \"order placed\");\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/handlers/orders.rs",
+            "content": "pub async fn place(id: u64) {\n    println!(\"order {id} placed\");\n}\n"
+          }
+        ]
+      }
+    },
+    "graceful-shutdown": {
+      "means": "axum::serve is given a shutdown signal with with_graceful_shutdown, so in-flight requests finish on SIGTERM or Ctrl-C.",
+      "scaffold": "axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await, where shutdown_signal awaits tokio::signal::ctrl_c() and SIGTERM",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\.with_graceful_shutdown\\("
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/main.rs",
+            "content": "use axum::Router;\n\n#[tokio::main]\nasync fn main() {\n    let app = Router::new();\n    let listener = tokio::net::TcpListener::bind(\"0.0.0.0:3000\").await.unwrap();\n    axum::serve(listener, app)\n        .with_graceful_shutdown(async { tokio::signal::ctrl_c().await.ok(); })\n        .await\n        .unwrap();\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/main.rs",
+            "content": "use axum::Router;\n\n#[tokio::main]\nasync fn main() {\n    let app = Router::new();\n    let listener = tokio::net::TcpListener::bind(\"0.0.0.0:3000\").await.unwrap();\n    axum::serve(listener, app).await.unwrap();\n}\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "Every reqwest client is made with Client::builder() and a .timeout(...); none comes from Client::new() or reqwest::get, which have no time limit.",
+      "scaffold": "reqwest::Client::builder().connect_timeout(Duration::from_secs(2)).timeout(Duration::from_secs(10)).build()?",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\breqwest::(blocking::)?get\\(|\\bClient::new\\(\\s*\\)",
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/clients/payments.rs",
+            "content": "use std::time::Duration;\nuse reqwest::Client;\n\npub fn payments_client() -> reqwest::Result<Client> {\n    Client::builder()\n        .connect_timeout(Duration::from_secs(2))\n        .timeout(Duration::from_secs(10))\n        .build()\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/clients/payments.rs",
+            "content": "use reqwest::Client;\n\npub fn payments_client() -> Client {\n    Client::new()\n}\n"
+          }
+        ]
+      }
+    },
+    "trace-propagation": {
+      "means": "The build bridges tracing to OpenTelemetry (tracing-opentelemetry or axum-tracing-opentelemetry) or propagates context on outgoing reqwest calls (reqwest-tracing).",
+      "scaffold": "Add opentelemetry, opentelemetry-otlp and tracing-opentelemetry, install an OpenTelemetryLayer in the subscriber, and use reqwest-middleware with reqwest-tracing for outgoing calls",
+      "check": {
+        "type": "grep",
+        "paths": ["Cargo.toml"],
+        "pattern": "^\\s*(tracing-opentelemetry|axum-tracing-opentelemetry|reqwest-tracing)\\s*="
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "Cargo.toml",
+            "content": "[package]\nname = \"orders\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\naxum = \"0.8\"\ntracing-opentelemetry = \"0.34\"\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "Cargo.toml",
+            "content": "[package]\nname = \"orders\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\naxum = \"0.8\"\ntracing = \"0.1\"\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A handler reads the Idempotency-Key request header from its HeaderMap.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "(\\.get|from_static)\\(\\s*\"idempotency-key\"\\s*\\)",
+        "flags": "i"
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/handlers/payments.rs",
+            "content": "use axum::http::{HeaderMap, StatusCode};\n\npub async fn pay(headers: HeaderMap) -> StatusCode {\n    match headers.get(\"idempotency-key\") {\n        Some(_) => StatusCode::ACCEPTED,\n        None => StatusCode::BAD_REQUEST,\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/handlers/payments.rs",
+            "content": "use axum::http::StatusCode;\n\npub async fn pay() -> StatusCode {\n    StatusCode::ACCEPTED\n}\n"
+          }
+        ]
+      }
+    },
+    "api-version": {
+      "means": "The API's routes are nested under a /v<n> prefix with Router::nest.",
+      "check": {
+        "type": "grep",
+        "paths": ["src/**/*.rs"],
+        "pattern": "\\.nest\\(\\s*\"/v\\d+\""
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "src/routes.rs",
+            "content": "use axum::{routing::get, Router};\n\npub fn router() -> Router {\n    let v1 = Router::new().route(\"/orders\", get(list_orders));\n    Router::new().nest(\"/v1\", v1)\n}\n\nasync fn list_orders() -> &'static str { \"[]\" }\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "src/routes.rs",
+            "content": "use axum::{routing::get, Router};\n\npub fn router() -> Router {\n    Router::new().route(\"/orders\", get(list_orders))\n}\n\nasync fn list_orders() -> &'static str { \"[]\" }\n"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -31,9 +31,12 @@ import {
   type KeptFinding,
   type KeptReview,
 } from './kept_review.js';
+import {standardsGate} from '../standards/gate.js';
+import type {StandardsAccess} from '../standards/record.js';
 import {commandRunner, execOnRunner} from './remote_exec.js';
 import {
   DEFAULT_GATE_TIMEOUT_MS,
+  NOT_JUDGED,
   checkOutput,
   isEnforced,
   normalizeCommand,
@@ -147,12 +150,6 @@ export const GATE_BASES = [
 ] as const;
 export type GateBasis = (typeof GATE_BASES)[number];
 
-/**
- * The basis of a result whose gate could not judge: it threw, was not registered, answered malformed or said it did
- * not evaluate.
- */
-export const NOT_JUDGED = 'not-judged';
-
 function withBasis(
   basis: GateBasis | typeof NOT_JUDGED,
   outcome: GateOutcome
@@ -243,6 +240,11 @@ export interface GateContext {
    * first kept with. Absent where there is no run behind the judging; a gate reads that as none.
    */
   earlierFindings?(): readonly KeptFinding[];
+  /**
+   * What a standards gate reads from the store: the library by its hash, the sign-offs, and what earlier judgings of
+   * the run recorded. Absent where there is no store behind the judging; a standards gate then cannot be judged.
+   */
+  standards?(): StandardsAccess;
 }
 
 export interface IssuedInstructions {
@@ -1085,6 +1087,13 @@ export function builtInBasis(gate: Gate): GateBasis | null {
     case 'artifact':
     case 'instructed':
       return 'files';
+    case 'standards':
+      // Enforce judges cases and commands by what the project's adapter or command said, so it claims no more than that.
+      return gate.stage === 'enforce'
+        ? 'exit-code'
+        : gate.stage === 'approved'
+          ? 'approval'
+          : 'files';
     case 'custom':
       return null;
     default:
@@ -1120,6 +1129,8 @@ async function judgeGate(
       return customGate(ctx, gate, registry);
     case 'instructed':
       return instructedGate(ctx, gate);
+    case 'standards':
+      return standardsGate(ctx, gate);
     default:
       return assertNever(gate, 'gate type');
   }
@@ -1132,7 +1143,8 @@ async function runGate(
 ): Promise<GateOutcome> {
   const outcome = await judgeGate(ctx, gate, registry);
   // A gate that says it did not evaluate judged nothing, whatever basis it stated.
-  if (outcome.evaluated === false) return withBasis(NOT_JUDGED, outcome);
+  if (outcome.evaluated === false || outcome.evidence?.['basis'] === NOT_JUDGED)
+    return withBasis(NOT_JUDGED, outcome);
   const basis = builtInBasis(gate);
   return basis === null ? outcome : withBasis(basis, outcome);
 }

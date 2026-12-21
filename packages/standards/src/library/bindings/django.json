@@ -1,0 +1,576 @@
+{
+  "framework": "django",
+  "language": "python",
+  "detect": {
+    "file": "{pyproject.toml,requirements.txt,setup.cfg}",
+    "pattern": "\\b[Dd]jango\\b"
+  },
+  "concepts": {
+    "config-from-environment": {
+      "means": "The settings module reads deployment values from the environment, with os.environ / os.getenv or django-environ's env().",
+      "scaffold": "pip install django-environ, then env = environ.Env() and SECRET_KEY = env(\"SECRET_KEY\"), DATABASES = {\"default\": env.db()} in settings.py",
+      "check": {
+        "type": "grep",
+        "paths": ["**/settings.py", "**/settings/**/*.py"],
+        "pattern": "\\bos\\.environ\\b|\\bos\\.getenv\\(|\\benv(\\.\\w+)?\\(\\s*['\"]",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "config/settings.py",
+            "content": "import environ\n\nenv = environ.Env(DEBUG=(bool, False))\n\nSECRET_KEY = env(\"SECRET_KEY\")\nDEBUG = env(\"DEBUG\")\nALLOWED_HOSTS = env.list(\"ALLOWED_HOSTS\", default=[])\nDATABASES = {\"default\": env.db()}\n"
+          },
+          {
+            "path": "config/settings/production.py",
+            "content": "import os\n\nfrom .base import *  # noqa: F403\n\nSECRET_KEY = os.environ[\"DJANGO_SECRET_KEY\"]\nALLOWED_HOSTS = os.environ.get(\"DJANGO_ALLOWED_HOSTS\", \"\").split(\",\")\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "config/settings.py",
+            "content": "SECRET_KEY = \"django-insecure-change-me\"\nDEBUG = True\nALLOWED_HOSTS = [\"*\"]\nDATABASES = {\n    \"default\": {\n        \"ENGINE\": \"django.db.backends.postgresql\",\n        \"NAME\": \"app\",\n        \"HOST\": \"localhost\",\n    }\n}\n"
+          }
+        ]
+      }
+    },
+    "request-validation": {
+      "means": "Views take request data through a Django form or a DRF serializer (is_valid); none reads fields straight out of request.data, request.POST or json.loads(request.body).",
+      "check": {
+        "type": "grep",
+        "paths": [
+          "**/views.py",
+          "**/views/**/*.py",
+          "**/viewsets.py",
+          "**/api.py"
+        ],
+        "pattern": "\\brequest\\.(data|POST)(\\[|\\.get\\(|\\.getlist\\()|\\bjson\\.loads\\(\\s*request\\.body\\b",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "orders/views.py",
+            "content": "from rest_framework import status\nfrom rest_framework.response import Response\nfrom rest_framework.views import APIView\n\nfrom .serializers import OrderSerializer\n\n\nclass OrderList(APIView):\n    def post(self, request):\n        serializer = OrderSerializer(data=request.data)\n        serializer.is_valid(raise_exception=True)\n        serializer.save(owner=request.user)\n        return Response(serializer.data, status=status.HTTP_201_CREATED)\n"
+          },
+          {
+            "path": "accounts/views.py",
+            "content": "from django.shortcuts import redirect, render\n\nfrom .forms import ProfileForm\n\n\ndef edit_profile(request):\n    form = ProfileForm(request.POST or None, instance=request.user.profile)\n    if request.method == \"POST\" and form.is_valid():\n        form.save()\n        return redirect(\"profile\")\n    return render(request, \"accounts/profile.html\", {\"form\": form})\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "orders/views.py",
+            "content": "from rest_framework.decorators import api_view\nfrom rest_framework.response import Response\n\nfrom .models import Order\n\n\n@api_view([\"POST\"])\ndef create_order(request):\n    order = Order.objects.create(sku=request.data[\"sku\"], quantity=request.data.get(\"quantity\", 1))\n    return Response({\"id\": order.pk}, status=201)\n"
+          }
+        ]
+      }
+    },
+    "rate-limiting": {
+      "means": "Django REST Framework throttling is on (DEFAULT_THROTTLE_CLASSES in REST_FRAMEWORK, or throttle_classes on a view), or django-ratelimit's @ratelimit guards a view.",
+      "scaffold": "In settings.py REST_FRAMEWORK: \"DEFAULT_THROTTLE_CLASSES\": [\"rest_framework.throttling.AnonRateThrottle\", \"rest_framework.throttling.UserRateThrottle\"] and \"DEFAULT_THROTTLE_RATES\": {\"anon\": \"100/day\", \"user\": \"1000/day\"}",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "['\"]DEFAULT_THROTTLE_CLASSES['\"]|\\bthrottle_classes\\s*=\\s*[\\[(]\\s*\\w|@ratelimit\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/migrations/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "config/settings.py",
+            "content": "REST_FRAMEWORK = {\n    \"DEFAULT_THROTTLE_CLASSES\": [\n        \"rest_framework.throttling.AnonRateThrottle\",\n        \"rest_framework.throttling.UserRateThrottle\",\n    ],\n    \"DEFAULT_THROTTLE_RATES\": {\"anon\": \"100/day\", \"user\": \"1000/day\"},\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "config/settings.py",
+            "content": "REST_FRAMEWORK = {\n    \"DEFAULT_AUTHENTICATION_CLASSES\": [\n        \"rest_framework.authentication.SessionAuthentication\",\n    ],\n}\n"
+          }
+        ]
+      }
+    },
+    "session-renewed-on-login": {
+      "means": "Users are logged in with django.contrib.auth.login(), which cycles the session key; no code logs a user in by writing the user's id into request.session itself.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\brequest\\.session\\[\\s*['\"](_auth_user_id|user_id|uid|user_pk)['\"]\\s*\\]\\s*=",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/migrations/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "accounts/views.py",
+            "content": "from django.contrib.auth import authenticate, login\nfrom django.shortcuts import redirect, render\n\nfrom .forms import LoginForm\n\n\ndef sign_in(request):\n    form = LoginForm(request.POST or None)\n    if request.method == \"POST\" and form.is_valid():\n        user = authenticate(request, **form.cleaned_data)\n        if user is not None:\n            login(request, user)\n            return redirect(\"home\")\n    return render(request, \"accounts/login.html\", {\"form\": form})\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "accounts/views.py",
+            "content": "from django.shortcuts import redirect, render\n\nfrom .forms import LoginForm\nfrom .models import Member\n\n\ndef sign_in(request):\n    form = LoginForm(request.POST or None)\n    if request.method == \"POST\" and form.is_valid():\n        member = Member.objects.filter(email=form.cleaned_data[\"email\"]).first()\n        if member and member.check_password(form.cleaned_data[\"password\"]):\n            request.session[\"user_id\"] = member.pk\n            return redirect(\"home\")\n    return render(request, \"accounts/login.html\", {\"form\": form})\n"
+          }
+        ]
+      }
+    },
+    "auth-event-logging": {
+      "means": "A receiver of django.contrib.auth's user_login_failed signal (beside user_logged_in) logs failed logins.",
+      "scaffold": "In an app's signals.py: @receiver(user_login_failed) def log_failed(sender, credentials, request, **kwargs): logger.warning(...), connected in AppConfig.ready()",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "@receiver\\(.*\\buser_login_failed\\b|\\buser_login_failed\\.connect\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/migrations/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "accounts/signals.py",
+            "content": "import logging\n\nfrom django.contrib.auth.signals import user_logged_in, user_login_failed\nfrom django.dispatch import receiver\n\nlogger = logging.getLogger(\"accounts.auth\")\n\n\n@receiver(user_logged_in)\ndef log_login(sender, request, user, **kwargs):\n    logger.info(\"login succeeded\", extra={\"user_id\": user.pk, \"method\": \"password\"})\n\n\n@receiver(user_login_failed)\ndef log_failed_login(sender, credentials, request, **kwargs):\n    logger.warning(\"login failed\", extra={\"username\": credentials.get(\"username\"), \"method\": \"password\"})\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "accounts/signals.py",
+            "content": "from django.db.models.signals import post_save\nfrom django.dispatch import receiver\n\nfrom .models import Profile, User\n\n\n@receiver(post_save, sender=User)\ndef create_profile(sender, instance, created, **kwargs):\n    if created:\n        Profile.objects.create(user=instance)\n"
+          }
+        ]
+      }
+    },
+    "client-timeout": {
+      "means": "No HTTP client switches its time limit off: a one-line requests call (which has no default timeout) always passes timeout=, and no httpx client or call is given timeout=None.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\brequests\\.(get|post|put|patch|delete|head|options|request)\\((?!.*\\btimeout\\s*=).*\\)|\\b(httpx\\.\\w+|(Async)?Client|\\.(get|post|put|patch|delete|head|options|request|stream|send))\\(.*\\btimeout\\s*=\\s*None\\b|\\bhttpx\\.Timeout\\(\\s*None\\b",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/migrations/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "billing/clients.py",
+            "content": "import requests\n\nRATES_URL = \"https://rates.example.com\"\n\n\ndef latest_rate(currency: str, timeout=None) -> float:\n    response = requests.get(f\"{RATES_URL}/{currency}\", timeout=timeout or 5)\n    response.raise_for_status()\n    return response.json()[\"rate\"]\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "billing/clients.py",
+            "content": "import requests\n\nRATES_URL = \"https://rates.example.com\"\n\n\ndef latest_rate(currency: str) -> float:\n    response = requests.get(f\"{RATES_URL}/{currency}\")\n    return response.json()[\"rate\"]\n"
+          }
+        ]
+      }
+    },
+    "structured-logs": {
+      "means": "The LOGGING setting gives the console handler a JSON formatter (python-json-logger's JsonFormatter), or the project logs through structlog / django-structlog with JSONRenderer.",
+      "scaffold": "pip install python-json-logger, then in LOGGING: \"formatters\": {\"json\": {\"()\": \"pythonjsonlogger.json.JsonFormatter\"}} and a StreamHandler that uses it",
+      "check": {
+        "type": "grep",
+        "paths": ["**/settings.py", "**/settings/**/*.py", "**/logging*.py"],
+        "pattern": "\\bJsonFormatter\\b|\\bJSONRenderer\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "config/settings.py",
+            "content": "LOGGING = {\n    \"version\": 1,\n    \"disable_existing_loggers\": False,\n    \"formatters\": {\n        \"json\": {\"()\": \"pythonjsonlogger.json.JsonFormatter\", \"fmt\": \"%(asctime)s %(levelname)s %(name)s %(message)s\"},\n    },\n    \"handlers\": {\"console\": {\"class\": \"logging.StreamHandler\", \"formatter\": \"json\"}},\n    \"root\": {\"handlers\": [\"console\"], \"level\": \"INFO\"},\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "config/settings.py",
+            "content": "LOGGING = {\n    \"version\": 1,\n    \"disable_existing_loggers\": False,\n    \"formatters\": {\"plain\": {\"format\": \"{asctime} {levelname} {message}\", \"style\": \"{\"}},\n    \"handlers\": {\"console\": {\"class\": \"logging.StreamHandler\", \"formatter\": \"plain\"}},\n    \"root\": {\"handlers\": [\"console\"], \"level\": \"INFO\"},\n}\n"
+          }
+        ]
+      }
+    },
+    "no-raw-print": {
+      "means": "Application code logs through the logging module (management commands write to self.stdout) and never calls print(); tests may.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "(^|[^\\w.])print\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/tests.py",
+          "**/conftest.py",
+          "**/migrations/**",
+          "scripts/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "orders/services.py",
+            "content": "import logging\n\nlogger = logging.getLogger(__name__)\n\n\ndef place(order):\n    order.save()\n    logger.info(\"order placed\", extra={\"order_id\": order.pk})\n"
+          },
+          {
+            "path": "orders/management/commands/close_stale.py",
+            "content": "from django.core.management.base import BaseCommand\n\nfrom orders.models import Order\n\n\nclass Command(BaseCommand):\n    help = \"Closes orders left open for a week\"\n\n    def handle(self, *args, **options):\n        closed = Order.objects.stale().update(open=False)\n        self.stdout.write(self.style.SUCCESS(f\"closed {closed} orders\"))\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "orders/services.py",
+            "content": "def place(order):\n    order.save()\n    print(f\"order placed {order.pk}\")\n"
+          }
+        ]
+      }
+    },
+    "trace-propagation": {
+      "means": "OpenTelemetry's DjangoInstrumentor instruments the project (from manage.py, wsgi.py or asgi.py), so each request starts or continues a trace; instrument outgoing requests/httpx calls too.",
+      "scaffold": "pip install opentelemetry-sdk opentelemetry-instrumentation-django opentelemetry-instrumentation-requests, then DjangoInstrumentor().instrument() and RequestsInstrumentor().instrument() before the application is created",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\bDjangoInstrumentor\\(\\)\\.instrument\\(",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/migrations/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "config/wsgi.py",
+            "content": "import os\n\nfrom django.core.wsgi import get_wsgi_application\nfrom opentelemetry.instrumentation.django import DjangoInstrumentor\nfrom opentelemetry.instrumentation.requests import RequestsInstrumentor\n\nos.environ.setdefault(\"DJANGO_SETTINGS_MODULE\", \"config.settings\")\nDjangoInstrumentor().instrument()\nRequestsInstrumentor().instrument()\napplication = get_wsgi_application()\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "config/wsgi.py",
+            "content": "import os\n\nfrom django.core.wsgi import get_wsgi_application\n\nos.environ.setdefault(\"DJANGO_SETTINGS_MODULE\", \"config.settings\")\napplication = get_wsgi_application()\n"
+          }
+        ]
+      }
+    },
+    "idempotency-key": {
+      "means": "A view handling an unsafe request reads the Idempotency-Key header, through request.headers or request.META[\"HTTP_IDEMPOTENCY_KEY\"].",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "\\bheaders(\\.get\\(|\\[)\\s*['\"]idempotency-key['\"]|\\bHTTP_IDEMPOTENCY_KEY\\b",
+        "flags": "i",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/migrations/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "payments/views.py",
+            "content": "from rest_framework.response import Response\nfrom rest_framework.views import APIView\n\nfrom .serializers import PaymentSerializer\nfrom .services import pay_once\n\n\nclass PaymentCreate(APIView):\n    def post(self, request):\n        key = request.headers.get(\"Idempotency-Key\")\n        if not key:\n            return Response({\"detail\": \"Idempotency-Key is required\"}, status=400)\n        serializer = PaymentSerializer(data=request.data)\n        serializer.is_valid(raise_exception=True)\n        return Response(pay_once(key, serializer.validated_data), status=201)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "payments/views.py",
+            "content": "from rest_framework.response import Response\nfrom rest_framework.views import APIView\n\nfrom .serializers import PaymentSerializer\nfrom .services import pay\n\n\nclass PaymentCreate(APIView):\n    def post(self, request):\n        serializer = PaymentSerializer(data=request.data)\n        serializer.is_valid(raise_exception=True)\n        return Response(pay(serializer.validated_data), status=201)\n"
+          }
+        ]
+      }
+    },
+    "api-version": {
+      "means": "The API is versioned: a DRF DEFAULT_VERSIONING_CLASS, or URL patterns under v1/ or api/v1/; the check finds the versioning, not that every route has it.",
+      "scaffold": "path(\"api/v1/\", include(\"api.v1.urls\")) in the root urls.py, or REST_FRAMEWORK[\"DEFAULT_VERSIONING_CLASS\"] = \"rest_framework.versioning.URLPathVersioning\"",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "['\"]DEFAULT_VERSIONING_CLASS['\"]|\\b(re_)?path\\(\\s*r?['\"]\\^?(api/)?v\\d+/",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/migrations/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "config/urls.py",
+            "content": "from django.contrib import admin\nfrom django.urls import include, path\n\nurlpatterns = [\n    path(\"admin/\", admin.site.urls),\n    path(\"api/v1/\", include(\"orders.api.urls\")),\n]\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "config/urls.py",
+            "content": "from django.contrib import admin\nfrom django.urls import include, path\n\nurlpatterns = [\n    path(\"admin/\", admin.site.urls),\n    path(\"api/\", include(\"orders.api.urls\")),\n]\n"
+          }
+        ]
+      }
+    },
+    "cache-expiry": {
+      "means": "Cached entries keep an expiry: Django's cache TIMEOUT defaults to 300 seconds, so the check forbids switching it off (\"TIMEOUT\": None in CACHES, or timeout=None on a single-line cache.set/add/get_or_set).",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "['\"]TIMEOUT['\"]\\s*:\\s*None\\b|\\bcache\\.(set|add|get_or_set|set_many|touch)\\(.*\\btimeout\\s*=\\s*None\\b",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/tests/**",
+          "**/test_*.py",
+          "**/migrations/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ],
+        "absent": true
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "config/settings.py",
+            "content": "CACHES = {\n    \"default\": {\n        \"BACKEND\": \"django.core.cache.backends.redis.RedisCache\",\n        \"LOCATION\": \"redis://127.0.0.1:6379\",\n        \"TIMEOUT\": 600,\n    }\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "config/settings.py",
+            "content": "CACHES = {\n    \"default\": {\n        \"BACKEND\": \"django.core.cache.backends.redis.RedisCache\",\n        \"LOCATION\": \"redis://127.0.0.1:6379\",\n        \"TIMEOUT\": None,\n    }\n}\n"
+          },
+          {
+            "path": "catalog/services.py",
+            "content": "from django.core.cache import cache\n\n\ndef remember_price(sku: str, price: int) -> None:\n    cache.set(f\"price:{sku}\", price, timeout=None)\n"
+          }
+        ]
+      }
+    },
+    "health-endpoint": {
+      "means": "django-health-check is installed and its HealthCheckView (or, in older releases, health_check.urls) is routed, so the endpoint checks the database, cache and storage.",
+      "scaffold": "pip install django-health-check, add \"health_check\" to INSTALLED_APPS, then path(\"health/\", HealthCheckView.as_view(), name=\"health_check\") in urls.py",
+      "check": {
+        "type": "grep",
+        "paths": ["**/urls.py", "**/urls/**/*.py"],
+        "pattern": "\\bHealthCheckView\\.as_view\\(|['\"]health_check\\.urls['\"]",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "config/urls.py",
+            "content": "from django.contrib import admin\nfrom django.urls import path\nfrom health_check.views import HealthCheckView\n\nurlpatterns = [\n    path(\"admin/\", admin.site.urls),\n    path(\"health/\", HealthCheckView.as_view(), name=\"health_check\"),\n]\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "config/urls.py",
+            "content": "from django.contrib import admin\nfrom django.http import HttpResponse\nfrom django.urls import path\n\nurlpatterns = [\n    path(\"admin/\", admin.site.urls),\n    path(\"health/\", lambda request: HttpResponse(\"ok\")),\n]\n"
+          }
+        ]
+      }
+    },
+    "paged-collections": {
+      "means": "Django REST framework's settings give every list a default pagination class.",
+      "scaffold": "REST_FRAMEWORK = {'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.CursorPagination', 'PAGE_SIZE': 50} in settings.py",
+      "check": {
+        "type": "grep",
+        "paths": ["**/settings.py", "**/settings/**/*.py"],
+        "pattern": "['\"]DEFAULT_PAGINATION_CLASS['\"]\\s*:\\s*['\"]",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "shop/settings.py",
+            "content": "REST_FRAMEWORK = {\n    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',\n    'PAGE_SIZE': 50,\n}\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "shop/settings.py",
+            "content": "REST_FRAMEWORK = {\n    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],\n}\n"
+          }
+        ]
+      }
+    },
+    "queued-work": {
+      "means": "Work that may wait is a Celery task, put on the broker's queue.",
+      "check": {
+        "type": "grep",
+        "paths": ["**/*.py"],
+        "pattern": "^\\s*@(shared_task|\\w+\\.task)\\b",
+        "exclude": [
+          ".venv/**",
+          "venv/**",
+          "tests/**",
+          "**/test_*.py",
+          "**/*_test.py",
+          "**/.venv/**",
+          "**/venv/**",
+          "**/.tox/**",
+          "**/site-packages/**",
+          "**/__pycache__/**",
+          "**/build/**",
+          "**/dist/**"
+        ]
+      },
+      "samples": {
+        "good": [
+          {
+            "path": "orders/tasks.py",
+            "content": "from celery import shared_task\n\n@shared_task(acks_late=True)\ndef send_receipt(order_id: str) -> None:\n    receipts.send(order_id)\n"
+          }
+        ],
+        "bad": [
+          {
+            "path": "orders/services.py",
+            "content": "def place(order):\n    order.save()\n    receipts.send(order.id)\n"
+          }
+        ]
+      },
+      "scaffold": "celery, then a celery.py beside settings.py and @shared_task functions in each app's tasks.py"
+    }
+  }
+}

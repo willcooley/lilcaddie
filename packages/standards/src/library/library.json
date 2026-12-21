@@ -1,0 +1,25 @@
+{
+  "name": "lilcaddie-standards",
+  "version": "0.3.0",
+  "description": "lilcaddie's rule packs: controls with ids of their own, mapped to ASVS 5.0.0, NIST SP 800-63B revision 4 and CWE, grouped into packs that capability tags in a specification pull in, and language-free architecture patterns.",
+  "fileSets": {
+    "source": {
+      "paths": [
+        "**/*.{ts,tsx,js,jsx,mjs,cjs,py,java,kt,kts,go,rs,rb,php,cs,scala,swift}"
+      ],
+      "exclude": [
+        "**/{test,tests,__tests__,spec,specs,fixtures,testdata,e2e,dist,build,target,vendor}/**",
+        "**/*.{test,spec}.*",
+        "**/*_test.{go,py}",
+        "**/test_*.py",
+        "**/*.min.js"
+      ]
+    },
+    "markup": {
+      "paths": ["**/*.{html,htm,tsx,jsx,vue,svelte,cshtml,jsp,erb}"],
+      "exclude": [
+        "**/{test,tests,__tests__,fixtures,dist,build,target,vendor}/**"
+      ]
+    }
+  }
+}

@@ -214,6 +214,8 @@ import {
   type WaiverList,
 } from './waivers.js';
 import type {WaiverMatch} from '../loop/waivers.js';
+import {listSignoffs, recordSignoff, revokeSignoff} from './standards.js';
+import {previewStandards} from './standards_preview.js';
 import {
   NO_TRACK_RECORD,
   trackRecord,
@@ -937,6 +939,28 @@ export class Engine {
   waivers(): WaiverList {
     return listWaivers(this.ctx.store.db);
   }
+
+  /** A person records a decision about the rule packs: approving a binding or pack, setting a rule aside, lowering the level. */
+  readonly recordStandardsSignoff: Bound<typeof recordSignoff> = (...args) =>
+    recordSignoff(this.ctx, ...args);
+
+  /** A person takes a rule-pack sign-off back. */
+  readonly revokeStandardsSignoff: Bound<typeof revokeSignoff> = (...args) =>
+    revokeSignoff(this.ctx, ...args);
+
+  /** The rule-pack sign-offs, newest first, revoked ones too. */
+  standardsSignoffs(): ReturnType<typeof listSignoffs> {
+    return listSignoffs(this.ctx);
+  }
+
+  /** The repository's root, where its rule-pack files are read from. */
+  standardsRoot(): string {
+    return this.ctx.root;
+  }
+
+  /** Resolves a run's obligations, or runs their checks, as its standards gate would; nothing is recorded. */
+  readonly previewStandards: Bound<typeof previewStandards> = (...args) =>
+    previewStandards(this.ctx, ...args);
 
   /** The waivers a judging of this run counts. */
   waiversInForce(runId: RunId | null): WaiverMatch[] {

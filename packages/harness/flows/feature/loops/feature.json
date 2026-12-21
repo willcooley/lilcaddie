@@ -147,6 +147,13 @@
             ],
             "max": 200
           }
+        },
+        {
+          "id": "standards-resolve",
+          "type": "standards",
+          "stage": "resolve",
+          "spec": "docs/features/{{outputs.slug}}/spec.md",
+          "requireSetup": false
         }
       ]
     },
@@ -860,6 +867,13 @@
             "key": "verify_verdict",
             "equals": "pass"
           }
+        },
+        {
+          "id": "standards-enforce",
+          "type": "standards",
+          "stage": "enforce",
+          "spec": "docs/features/{{outputs.slug}}/spec.md",
+          "requireSetup": false
         }
       ],
       "onFail": {

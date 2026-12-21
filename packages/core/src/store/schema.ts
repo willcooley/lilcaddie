@@ -2,6 +2,7 @@ import type {
   DecisionId,
   MemoryId,
   RunId,
+  SignoffId,
   WaiverId,
   WorkId,
 } from '@lilcaddie/shared';
@@ -378,6 +379,60 @@ export const waivers = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   t => [index('waivers_state').on(t.state, t.runId)]
+);
+
+/** What the rule packs keep a copy of, by hash: the library a run was resolved with, a profile, binding or pack a person approved. */
+export const STANDARD_DOCUMENT_KINDS = [
+  'library',
+  'binding',
+  'pack',
+  'profile',
+] as const;
+export type StandardDocumentKind = (typeof STANDARD_DOCUMENT_KINDS)[number];
+
+/**
+ * Copies of the documents the rule packs judge by, one row per distinct content, never changed once written: a run
+ * records a hash, and reads what it was judged by back from here.
+ */
+export const standardDocuments = sqliteTable('standard_documents', {
+  hash: text('hash').primaryKey(),
+  kind: text('kind', {enum: STANDARD_DOCUMENT_KINDS}).notNull(),
+  name: text('name').notNull(),
+  body: text('body').notNull(),
+  eventSeq: integer('event_seq').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+/** What a person signs about the rule packs. */
+export const SIGNOFF_KINDS = [
+  'approve',
+  'not-applicable',
+  'drop',
+  'lower-level',
+] as const;
+export type SignoffKind = (typeof SIGNOFF_KINDS)[number];
+
+export const SIGNOFF_STATES = ['in-force', 'revoked'] as const;
+export type SignoffState = (typeof SIGNOFF_STATES)[number];
+
+/** A person's decision about the rule packs, with the reason; only ever recorded from their own terminal. */
+export const standardSignoffs = sqliteTable(
+  'standard_signoffs',
+  {
+    id: text('id').primaryKey().$type<SignoffId>(),
+    kind: text('kind', {enum: SIGNOFF_KINDS}).notNull(),
+    subject: text('subject').notNull(),
+    hash: text('hash'),
+    runId: text('run_id').$type<RunId>(),
+    reason: text('reason').notNull(),
+    by: text('by').notNull(),
+    state: text('state', {enum: SIGNOFF_STATES}).notNull(),
+    revokedBy: text('revoked_by'),
+    revokedAt: text('revoked_at'),
+    eventSeq: integer('event_seq').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  t => [index('standard_signoffs_kind').on(t.kind, t.state)]
 );
 
 /** The harness sessions that have worked on a run: a session's stop judges only a run it is one of. */

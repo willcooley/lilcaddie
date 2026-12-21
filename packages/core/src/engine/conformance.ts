@@ -43,6 +43,8 @@ const HUMAN_ONLY: readonly EventKind[] = [
   'decision.rejected',
   'invariant.break-glass',
   'run.repinned',
+  'standards.signed',
+  'standards.revoked',
 ];
 
 interface Projection {
@@ -222,7 +224,7 @@ function humansDidHumanThings(
   ctx: EngineContext
 ): Omit<ConformanceCheck, 'id'> {
   const title =
-    'Approvals, rejections, break-glass and re-pins were not made by an agent.';
+    'Approvals, rejections, break-glass, re-pins and rule-pack sign-offs were not made by an agent.';
   const rows = ctx.store.db
     .select({seq: events.seq, actor: events.actor, kind: events.kind})
     .from(events)
