@@ -33,6 +33,7 @@ import {
   API,
   CHECKOUT_PARAM,
   DOCUMENT_PARAM,
+  PART_PARAM,
   SCREENSHOT_PARAM,
   actSchema,
   sandboxActSchema,
@@ -43,6 +44,7 @@ import {
   type ReportView,
   type SandboxPlanView,
 } from './api.js';
+import {architectureAnswer} from './architecture.js';
 import {readDocument} from './documents.js';
 import {fleetView} from './fleet.js';
 import {sandboxView, type SandboxDesk} from './sandbox.js';
@@ -717,6 +719,19 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
         response,
         200,
         lately('fleet', () => fleetView(root))
+      );
+      return;
+    }
+
+    if (pathname === API.architecture) {
+      const checkout = asked();
+      const part = searchParams.get(PART_PARAM) ?? '';
+      sendJson(
+        response,
+        200,
+        lately(`architecture:${JSON.stringify([checkout, part])}`, () =>
+          architectureAnswer(checkout, part)
+        )
       );
       return;
     }

@@ -7,6 +7,44 @@ export * from './activity/limits.js';
 export * from './agent/delivery.js';
 export * from './agent/identity.js';
 export * from './agent/messages.js';
+export {
+  ADVICE_CHECKS,
+  type Advice,
+  type AdviceCheck,
+} from './architecture/advice.js';
+export {
+  MAX_ANSWER_CHARS,
+  describeArchitecture,
+} from './architecture/describe.js';
+export {
+  MAX_DRAWN,
+  type Connection,
+  type PartSummary,
+} from './architecture/graph.js';
+export {
+  MAX_PART_CHARS,
+  PART_KINDS,
+  formatPart,
+  parsePart,
+  type PartKind,
+  type PartRef,
+} from './architecture/parts.js';
+export {RULE_COMMANDS, type RuleCommand} from './architecture/rules.js';
+export {TOPICS, type TopicName} from './architecture/topics.js';
+export {
+  READING_VERDICTS,
+  RULE_JUDGES,
+  RULE_STATES,
+  STATEMENT_BASES,
+  type ArchitectureAnswer,
+  type ArchitectureView,
+  type MarkedPart,
+  type RuleCheck,
+  type RuleState,
+  type RuleView,
+  type Statement,
+  type WrittenNote,
+} from './architecture/view.js';
 export * from './artifact/artifact.js';
 export * from './artifact/template.js';
 export * from './codemap/codemap.js';
@@ -32,6 +70,12 @@ export {
   type PhoneRequest,
 } from './engine/phone.js';
 export {SIGNING_ORIGIN, SIGNING_PAGE} from './engine/phone_code.js';
+export {
+  MAP_DRAFT_KINDS,
+  mapDraftSchema,
+  type MapDraft,
+  type MapProposal,
+} from './engine/map_proposals.js';
 export * from './engine/report.js';
 export * from './engine/retirement.js';
 export * from './engine/roles.js';

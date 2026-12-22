@@ -747,7 +747,7 @@ that points the agent at both.
 **The portable layer needs no adapter.** All four harnesses support MCP, Agent
 Skills (`SKILL.md`) and a context file. The MCP server (`apps/mcp`, built on
 the official SDK) is therefore the universal interface: an agent reads and
-writes loop state, evidence, outputs, decisions, memory and the work queue through thirty-five
+writes loop state, evidence, outputs, decisions, memory and the work queue through thirty-eight
 workflow-shaped tools, and the state lands in SQLite rather than in the
 harness.
 

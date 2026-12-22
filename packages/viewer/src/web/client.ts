@@ -5,10 +5,12 @@ import {
   API,
   CHECKOUT_PARAM,
   DOCUMENT_PARAM,
+  PART_PARAM,
   SCREENSHOT_PARAM,
   actedSchema,
   agentsSchema,
   applicationsSchema,
+  architectureSchema,
   documentTextSchema,
   fleetSchema,
   liveRunsSchema,
@@ -25,6 +27,7 @@ import {
   type ActRequest,
   type AgentsView,
   type ApplicationsView,
+  type ArchitectureAnswer,
   type DocumentTextView,
   type FleetView,
   type LiveRunsView,
@@ -61,11 +64,19 @@ function scoped(url: string): string {
     : `${url}?${CHECKOUT_PARAM}=${encodeURIComponent(checkout)}`;
 }
 
-export function screenshotAddress(runId: string, file: string): string {
-  const query = new URLSearchParams({[SCREENSHOT_PARAM]: file});
+function scopedWith(url: string, param: string, value: string): string {
+  const query = new URLSearchParams({[param]: value});
   const checkout = checkoutScope();
   if (checkout !== null) query.set(CHECKOUT_PARAM, checkout);
-  return `${API.screenshot}${encodeURIComponent(runId)}?${query.toString()}`;
+  return `${url}?${query.toString()}`;
+}
+
+export function screenshotAddress(runId: string, file: string): string {
+  return scopedWith(
+    `${API.screenshot}${encodeURIComponent(runId)}`,
+    SCREENSHOT_PARAM,
+    file
+  );
 }
 
 async function answered<T>(
@@ -109,11 +120,12 @@ export async function readDocument(
   runId: string,
   file: string
 ): Promise<DocumentTextView> {
-  const query = new URLSearchParams({[DOCUMENT_PARAM]: file});
-  const checkout = checkoutScope();
-  if (checkout !== null) query.set(CHECKOUT_PARAM, checkout);
   return read(
-    `${API.document}${encodeURIComponent(runId)}?${query.toString()}`,
+    scopedWith(
+      `${API.document}${encodeURIComponent(runId)}`,
+      DOCUMENT_PARAM,
+      file
+    ),
     documentTextSchema
   );
 }
@@ -252,6 +264,77 @@ export function useSandbox(watching: boolean): WatchedSandbox {
   return {view, problem, reread};
 }
 
+const ARCHITECTURE_LIMIT_MS = 30_000;
+
+function architectureProblem(error: unknown): string {
+  if (error instanceof DOMException && error.name === 'TimeoutError') {
+    return `The architecture did not arrive within ${ARCHITECTURE_LIMIT_MS / 1000} seconds. Reload the page to ask again.`;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+// `canonicalJson` needs `node:crypto`. Both answers come from one schema, so their keys are in one order.
+function sameAnswer(
+  one: ArchitectureAnswer | null,
+  other: ArchitectureAnswer
+): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
+}
+
+export interface WatchedArchitecture {
+  readonly answer: ArchitectureAnswer | null;
+  readonly problem: string | null;
+}
+
+interface SettledArchitecture extends WatchedArchitecture {
+  readonly part: string;
+  readonly ask: number;
+}
+
+/**
+ * The architecture of one part, or nothing while `part` is null. It is read
+ * again each time `changes` moves; an answer that says the same is kept as
+ * the same object, so that the diagram is not laid out again.
+ */
+export function useArchitecture(
+  part: string | null,
+  changes: number
+): WatchedArchitecture {
+  const [settled, setSettled] = useState<SettledArchitecture | null>(null);
+  const asks = useRef(0);
+
+  useEffect(() => {
+    if (part === null) return;
+    asks.current += 1;
+    const ask = asks.current;
+    const settle = (
+      answer: ArchitectureAnswer | null,
+      problem: string | null
+    ): void => {
+      setSettled(before => {
+        if (before !== null && before.ask > ask) return before;
+        const known = before?.part === part ? before.answer : null;
+        const kept =
+          answer === null || sameAnswer(known, answer) ? known : answer;
+        return {part, ask, answer: kept, problem};
+      });
+    };
+    read(
+      scopedWith(API.architecture, PART_PARAM, part),
+      architectureSchema,
+      AbortSignal.timeout(ARCHITECTURE_LIMIT_MS)
+    )
+      .then(answer => {
+        settle(answer, null);
+      })
+      .catch((error: unknown) => {
+        settle(null, architectureProblem(error));
+      });
+  }, [part, changes]);
+
+  return settled?.part === part ? settled : {answer: null, problem: null};
+}
+
 export interface Watched {
   readonly state: StateView | null;
   readonly records: RecordsView | null;
@@ -266,6 +349,8 @@ export interface Watched {
   readonly detail: RunDetailView | null;
   readonly problem: string | null;
   readonly connected: boolean;
+  /** Moves each time what is recorded may have changed. */
+  readonly changes: number;
   /** Reads everything again now, after something was done from the page. */
   readonly reread: () => void;
 }
@@ -286,6 +371,7 @@ export function useWatched(selectedRun: string | null): Watched {
   const [detail, setDetail] = useState<RunDetailView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [connected, setConnected] = useState(true);
+  const [changes, setChanges] = useState(0);
   const selected = useRef(selectedRun);
   selected.current = selectedRun;
 
@@ -312,6 +398,7 @@ export function useWatched(selectedRun: string | null): Watched {
   }, []);
 
   const refreshWide = useCallback(async (): Promise<void> => {
+    setChanges(count => count + 1);
     try {
       // Asked for first and shown as soon as it answers: the heavier views below are not waited for.
       const liveShown = read(API.live, liveRunsSchema).then(setLive);
@@ -380,5 +467,6 @@ export function useWatched(selectedRun: string | null): Watched {
     detail,
     problem,
     connected,
+    changes,
   };
 }

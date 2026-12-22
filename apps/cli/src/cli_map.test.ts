@@ -152,3 +152,86 @@ describe('view', () => {
     expect(result.err).toMatch(/--port must be a whole number/);
   });
 });
+
+describe('the architecture from the command line', () => {
+  it('map part answers for the application where no part is named, without index being run first', async () => {
+    // Arrange
+    const argv = ['map', 'part'];
+
+    // Act
+    const result = await lilcaddie(...argv);
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toContain('package:src');
+    expect(result.out).toContain('No explanation is written.');
+    expect(result.out).toContain('lilcaddie map propose explanation app');
+  });
+
+  it('map part names the closest parts for one that does not exist', async () => {
+    // Arrange
+    const argv = ['map', 'part', 'package:sr'];
+
+    // Act
+    const result = await lilcaddie(...argv);
+
+    // Assert
+    expect(result.out).toContain(
+      'There is no part "package:sr". The closest are:\n- package:src\n'
+    );
+  });
+
+  it('map propose keeps a draft that map proposals shows with the command that approves it', async () => {
+    // Arrange
+    const proposed = await lilcaddie(
+      'map',
+      'propose',
+      'explanation',
+      'module:src',
+      '--text',
+      'It opens the store.'
+    );
+
+    // Act
+    const waiting = await lilcaddie('map', 'proposals');
+
+    // Assert
+    expect(proposed.code).toBe(EXIT_OK);
+    expect(waiting.out).toContain('explanation of module:src');
+    expect(waiting.out).toContain('It opens the store.');
+    expect(waiting.out).toMatch(/lilcaddie approve d_[a-z0-9]+/);
+  });
+
+  it('map propose refuses a kind that does not exist, keeping nothing', async () => {
+    // Arrange
+    const refused = await lilcaddie('map', 'propose', 'poem', '--text', 'x');
+
+    // Act
+    const waiting = await lilcaddie('map', 'proposals');
+
+    // Assert
+    expect(refused.code).toBe(EXIT_ERROR);
+    expect(refused.err).toContain('explanation, feature, walkthrough, reading');
+    expect(waiting.out).toBe('No proposal waits.');
+  });
+
+  it('map check is refused in a checkout nobody trusts, naming the command that trusts it', async () => {
+    // Arrange
+    const untrusted = true;
+
+    // Act
+    const result = await runIn(
+      root,
+      ['map', 'check'],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      untrusted
+    );
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain('lilcaddie trust');
+  });
+});

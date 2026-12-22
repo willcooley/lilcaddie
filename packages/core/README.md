@@ -17,6 +17,7 @@ src/
   standards/     the `standards` gate: rule packs resolved, checked and signed off
   memory/        scoped memory with supersession and ranked recall
   codemap/       an index of the source tree: definitions, references, imports
+  architecture/  the map drawn from that index: parts, topics, advice, the project's rules
   profile/       what a session is told about the application
   activity/      the record of every tool call and command
   agent/         messages between agents, as ledger events
@@ -42,8 +43,9 @@ a2a           ← hub, agent, project
 device        ← engine, project
 hub           ← agent, project, activity
 project       ← engine, orchestrator, work, loop, store, activity, agent, artifact, memory
-engine        ← orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
+engine        ← architecture, orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
 guard         ← engine, store
+architecture  ← standards, profile, store
 work          ← store
 orchestrator  ← loop, store
 loop          ← orchestrator, standards, store

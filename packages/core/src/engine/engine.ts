@@ -49,6 +49,7 @@ import {
   type FrozenCase,
   type GateCounts,
 } from './cases.js';
+import {architectureOf} from './architecture.js';
 import {attachRun, type AttachedRun} from './attach.js';
 import {verifyClaims, type ClaimsReport} from './claims.js';
 import {
@@ -211,6 +212,11 @@ import {
   checkGates,
 } from './advance.js';
 import {breakGlassFor} from './invariants.js';
+import {
+  mapProposals,
+  proposeForMap,
+  type MapProposal,
+} from './map_proposals.js';
 import {observe} from './observe.js';
 import {
   addEvidence,
@@ -230,6 +236,7 @@ import {
   retirementRequests,
   type RetirementRequest,
 } from './retirement.js';
+import {checkRules} from './rule_check.js';
 import {answerFromPhone, phoneRequest} from './phone.js';
 import {routeNext} from './routing.js';
 import {readStatus} from './status.js';
@@ -973,6 +980,19 @@ export class Engine {
 
   affectedBy(file: string, options: AffectedOptions = {}): AffectedFile[] {
     return affectedBy(this.ctx.store.db, mapPath(this.ctx.root, file), options);
+  }
+
+  readonly architectureOf: Bound<typeof architectureOf> = (...args) =>
+    architectureOf(this.ctx, ...args);
+
+  readonly checkRules: Bound<typeof checkRules> = (...args) =>
+    checkRules(this.ctx, ...args);
+
+  readonly proposeForMap: Bound<typeof proposeForMap> = (...args) =>
+    proposeForMap(this.ctx, ...args);
+
+  mapProposals(): MapProposal[] {
+    return mapProposals(this.ctx.store.db);
   }
 
   appContext(): AppContext | null {

@@ -89,7 +89,7 @@ into its own `dist/`.
 | Module       | Holds                                                                      |
 | ------------ | -------------------------------------------------------------------------- |
 | `bin.ts`     | The executable: serves the project in the current directory                |
-| `server.ts`  | `createMcpServer`: the thirty-five tools                                   |
+| `server.ts`  | `createMcpServer`: the thirty-eight tools                                  |
 | `build.ts`   | `watchBuild`: refuses once the code on disk is not what this server loaded |
 | `observe.ts` | Watches the transport so every call is recorded, even rejected ones        |
 | `serve.ts`   | `connectRecorded`: a server plus that recording                            |
@@ -121,7 +121,7 @@ The tools are workflow-shaped, not CRUD: `loop_status`, `loop_route`,
 `loop_start`, `gate_check`, `loop_advance`, `evidence_add`, `evidence_observe`, `output_set`,
 `decision_record`, `waiver_record`, `waiver_list`, `standards_obligations`, `standards_explain`, `standards_check_binding`, `memory_write`, `memory_recall`, `memory_retire_request`, `artifact_render`,
 `instructions_issue`, `ledger_query`, and the code map's `map_search`, `map_file`, `map_refs`,
-`map_affected` and `map_refresh`, `app_context`, which says what the
+`map_affected` and `map_refresh`, the architecture map's `map_part`, `map_propose` and `map_check`, `app_context`, which says what the
 application is, the work queue's `work_list`, `work_propose`, `work_claim`, `work_release` and
 `work_done`, `files_reserve` and `files_release`, which hold files for one agent, and
 `insights_report`. `instructions_issue` writes a reviewer's instructions from the

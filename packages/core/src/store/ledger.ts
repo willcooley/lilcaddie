@@ -56,6 +56,7 @@ export const EVENT_KINDS = [
   'standards.stored',
   'standards.signed',
   'standards.revoked',
+  'rules.checked',
   'run.imported',
   'run.attached',
   'run.session-joined',
@@ -270,7 +271,11 @@ export function findAnchor(conn: Conn, hash: string): LedgerAnchor | null {
 
 export function eventAt(conn: Conn, seq: number): LedgerEvent | null {
   const row = conn.select().from(events).where(eq(events.seq, seq)).get();
-  if (row === undefined) return null;
+  return row === undefined ? null : intactEvent(row);
+}
+
+/** The event a row holds, or null where the row was edited after it was written. */
+export function intactEvent(row: EventRow): LedgerEvent | null {
   let payload: unknown;
   try {
     payload = JSON.parse(row.payload);

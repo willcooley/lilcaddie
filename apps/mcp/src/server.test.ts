@@ -144,9 +144,9 @@ afterEach(async () => {
   fs.rmSync(root, {recursive: true, force: true});
 });
 
-const TOOLS = 35;
+const TOOLS = 38;
 const OFFERED_WITH_A_HUB = 'agent_send';
-const COUNT_IN_WORDS = /thirty-five\s+(?:workflow-shaped\s+)?tools/;
+const COUNT_IN_WORDS = /thirty-eight\s+(?:workflow-shaped\s+)?tools/;
 const AFTER_THE_LIST = 'There is deliberately no tool for approving anything';
 const LISTS_THE_TOOLS = [
   'docs/GUIDE.md',
@@ -179,7 +179,10 @@ describe('the tool surface', () => {
       'loop_start',
       'loop_status',
       'map_affected',
+      'map_check',
       'map_file',
+      'map_part',
+      'map_propose',
       'map_refresh',
       'map_refs',
       'map_search',
@@ -1013,5 +1016,92 @@ describe('advancing inside a round a driver started', () => {
     expect((await call('loop_status')).text).not.toContain(
       'Write a failing test that reproduces'
     );
+  });
+});
+
+describe('the architecture for an agent', () => {
+  beforeEach(() => {
+    write('package.json', {name: 'shop'});
+    write('src/orders.ts', 'export const secretSauce = 1;\n');
+  });
+
+  it('is the application where no part is named, without source text', async () => {
+    // Arrange
+    const tool = 'map_part';
+
+    // Act
+    const answer = await call(tool);
+
+    // Assert
+    expect(answer.isError).toBe(false);
+    expect(answer.text).toContain('package:.');
+    expect(answer.text).toContain('No explanation is written.');
+    expect(answer.text.includes('secretSauce')).toBe(false);
+  });
+
+  it('refuses the name of a part longer than 1,000 characters, stating the limit', async () => {
+    // Arrange
+    const part = `file:${'a'.repeat(996)}`;
+
+    // Act
+    const answer = await call('map_part', {part});
+
+    // Assert
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toContain('1,000');
+  });
+
+  it('keeps what an agent writes as a proposal, off the map, with what a person types to approve it', async () => {
+    // Arrange
+    const draft = {
+      kind: 'explanation',
+      part: 'module:src',
+      text: 'It takes orders.',
+    };
+
+    // Act
+    const kept = await call('map_propose', draft);
+
+    // Assert
+    expect(kept.isError).toBe(false);
+    expect(kept.text).toMatch(/lilcaddie approve d_[a-z0-9]+/);
+    const shown = await call('map_part', {part: 'module:src'});
+    expect(shown.text).toContain('1 proposal waits for a person');
+    expect(shown.text.includes('It takes orders.')).toBe(false);
+  });
+
+  it('refuses a proposal of 2,001 characters, stating the limit, with nothing kept', async () => {
+    // Arrange
+    const draft = {
+      kind: 'explanation',
+      part: 'module:src',
+      text: 'a'.repeat(2_001),
+    };
+
+    // Act
+    const refused = await call('map_propose', draft);
+
+    // Assert
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('2,000');
+    const shown = await call('map_part', {part: 'module:src'});
+    expect(shown.text.includes('waits for a person')).toBe(false);
+  });
+
+  it('runs the rule check, giving what it ran with the time', async () => {
+    // Arrange
+    write('package.json', {
+      name: 'shop',
+      scripts: {lint: 'node --version'},
+    });
+    write('AGENTS.md', '### D1 — Parse\n\n_Enforced by: **lint**._\n');
+
+    // Act
+    const checked = await call('map_check');
+
+    // Assert
+    expect(checked.isError).toBe(false);
+    expect(checked.text).toContain('npm run lint');
+    expect(checked.text).toMatch(/1 met, 0 broken, 0 not checked/);
   });
 });

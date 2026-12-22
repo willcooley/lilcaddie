@@ -527,7 +527,41 @@ export const COMMANDS: DocSection = {
         [
           '`lilcaddie map affected <path> [--depth <n>] [--limit <n>]`',
           'Lists the files that depend on a file',
+        ],
+        [
+          '`lilcaddie map part [<part>]`',
+          'Shows the architecture of a part, or of the application: its parts, connections, explanation, advice and rules',
+        ],
+        [
+          '`lilcaddie map check`',
+          'Checks the project’s written rules with its own lint and typecheck commands, and records what they find',
+        ],
+        [
+          '`lilcaddie map propose explanation <part> --text <text>`',
+          'Proposes what a part is for',
+        ],
+        [
+          '`lilcaddie map propose feature <name> --file <path>… --text <text>`',
+          'Proposes a feature, with the files that carry it',
+        ],
+        [
+          '`lilcaddie map propose walkthrough --step <part>=<text>…`',
+          'Proposes how the application works, step by step',
+        ],
+        [
+          '`lilcaddie map propose reading <rule> --verdict <met|broken> --text <text> [--at <path>[:<line>]]`',
+          'Proposes a reading of whether a rule is kept',
+        ],
+        [
+          '`lilcaddie map proposals`',
+          'Lists the proposals that wait for you, with the command that approves each',
         ]
+      ),
+      text(
+        'The architecture map is the page **Work › Architecture** of the dashboard, and `lilcaddie map part` prints the same view. Its parts, connections, topics and advice are measured from the source. Its explanations, features, walkthrough and readings of rules are written: each is a proposal until a person approves it, and until then the map says only how many wait.'
+      ),
+      text(
+        'A part is named `package:<folder>`, `module:<folder>`, `file:<path>` or `feature:<name>`. `lilcaddie map check` runs a command only where a rule’s own text says that it enforces it, as in “Enforced by: lint”. A rule is met only when every command it names ended without an error, or the last standards gate passed it. An agent’s reading that a rule is met does not count as a check.'
       )
     ),
     topic(
@@ -816,7 +850,7 @@ export const COMMANDS: DocSection = {
     topic(
       'commands-tools',
       'The agent’s tools',
-      text('Over MCP, an agent in any harness has thirty-five tools:'),
+      text('Over MCP, an agent in any harness has thirty-eight tools:'),
       table(
         ['Tool', 'Does'],
         [
@@ -892,6 +926,18 @@ export const COMMANDS: DocSection = {
         [
           '`map_refresh`',
           'Brings the code map up to date and reports what it holds',
+        ],
+        [
+          '`map_part`',
+          'Shows how one part of the application, or the whole of it, fits in: what it holds, its connections, explanation, advice and rules',
+        ],
+        [
+          '`map_propose`',
+          'Proposes text for the architecture map. It waits for a person to approve it',
+        ],
+        [
+          '`map_check`',
+          'Checks the project’s written rules with its own lint and typecheck commands, and records which are met and which are broken',
         ],
         ['`artifact_render`', 'Renders an artifact'],
         [

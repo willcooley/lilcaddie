@@ -58,6 +58,24 @@ describe('routes', () => {
     );
   });
 
+  it('reads the architecture page as the application, and a part from its own address', () => {
+    // Arrange
+    const part = 'file:packages/api/src/a b.ts';
+
+    // Act
+    const address = formatRoute({page: 'architecture', part});
+
+    // Assert
+    expect(address).toBe(
+      '#/architecture/file%3Apackages%2Fapi%2Fsrc%2Fa%20b.ts'
+    );
+    expect(parseRoute(address)).toEqual({page: 'architecture', part});
+    expect(parseRoute('#/architecture')).toEqual({
+      page: 'architecture',
+      part: 'app',
+    });
+  });
+
   it('reads the guide, a section of it, and a topic in that section', () => {
     expect(parseRoute('#/docs')).toEqual({
       page: 'docs',

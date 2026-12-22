@@ -15,7 +15,14 @@ import {AgentsPage} from './agents_page.js';
 import {AppsPage} from './apps_page.js';
 import {FleetPage} from './fleet_page.js';
 import {ActingProvider} from './acting.js';
-import {addressOf, checkoutScope, useSandbox, useWatched} from './client.js';
+import {ArchitectureShown} from './architecture_page.js';
+import {
+  addressOf,
+  checkoutScope,
+  useArchitecture,
+  useSandbox,
+  useWatched,
+} from './client.js';
 import {DocsPage} from './docs_page.js';
 import {Glossary} from './glossary.js';
 import {Logo} from './icons.js';
@@ -33,7 +40,13 @@ import {Palette} from './palette.js';
 import {runTitle} from './plain.js';
 import {RunPage} from './run_page.js';
 import {SandboxPage} from './sandbox_page.js';
-import {formatRoute, useRoute, type Page, type Route} from './route.js';
+import {
+  APPLICATION_PART,
+  formatRoute,
+  useRoute,
+  type Page,
+  type Route,
+} from './route.js';
 import {TeachPage} from './teach_page.js';
 import {cx, type IconComponent} from './ui/index.js';
 import {WorkPage} from './work_page.js';
@@ -71,10 +84,11 @@ const AREAS: readonly Area[] = [
     id: 'work',
     name: 'Work',
     holds:
-      'The checkouts of this repository, your other applications, and the sandbox’s containers',
+      'The checkouts of this repository, its architecture, your other applications, and the sandbox’s containers',
     icon: GitBranchIcon,
     pages: [
       {page: 'work', name: 'This repository', key: 'i'},
+      {page: 'architecture', name: 'Architecture', key: 'c'},
       {page: 'apps', name: 'All applications', key: 'e'},
       {page: 'fleet', name: 'Who is working', key: 'f'},
       {page: 'sandbox', name: 'Sandbox', key: 's'},
@@ -126,6 +140,7 @@ function areaOf(page: Page): Area | undefined {
 
 function routeTo(page: Page): Route {
   if (page === 'workflows') return {page, workflow: null, run: null};
+  if (page === 'architecture') return {page, part: APPLICATION_PART};
   if (page === 'agents') return {page, agent: null};
   if (page === 'docs') return {page, section: null, topic: null};
   return page === 'teach' || page === 'runs' ? {page, run: null} : {page};
@@ -270,8 +285,14 @@ export function App(): ReactElement {
     detail,
     problem,
     connected,
+    changes,
     reread,
   } = useWatched(selectedRun);
+  const architecture = useArchitecture(
+    route.page === 'architecture' ? route.part : null,
+    changes
+  );
+  const shownProblem = problem ?? architecture.problem;
   const sandbox = useSandbox(route.page === 'sandbox');
   const acting = useMemo(
     () =>
@@ -485,6 +506,18 @@ export function App(): ReactElement {
         <Loading text="Asking git about this repository’s checkouts…" />
       ) : (
         <WorkPage work={work} now={state.now} />
+      )
+    ) : route.page === 'architecture' ? (
+      architecture.answer === null ? (
+        <Loading
+          text={
+            architecture.problem === null
+              ? 'Reading the architecture…'
+              : 'Nothing to show.'
+          }
+        />
+      ) : (
+        <ArchitectureShown answer={architecture.answer} />
       )
     ) : route.page === 'runs' ? (
       route.run === null ? (
@@ -819,12 +852,12 @@ export function App(): ReactElement {
               </a>
             </p>
           )}
-          {problem !== null && (
+          {shownProblem !== null && (
             <p
               role="alert"
               className="border-b border-destructive/45 bg-destructive/8 px-4 py-2 text-sm font-medium text-destructive sm:px-6 lg:px-10"
             >
-              {problem}
+              {shownProblem}
             </p>
           )}
 
