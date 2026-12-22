@@ -13,6 +13,7 @@ import {
   branchHead,
   copyRepository,
   isBranchName,
+  runGit,
   takeBranch,
   type RepositoryCopy,
 } from './git_copy.js';
@@ -310,6 +311,19 @@ describe('takeBranch', () => {
 
     expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
     expect(gitIn(root, 'branch', '--list')).toBe('* main');
+  });
+});
+
+describe('runGit', () => {
+  it('stops a command that outlasts the time it is given, and says it failed', () => {
+    const waits = ['-c', 'alias.wait=!sleep 20', 'wait'];
+    const began = performance.now();
+
+    const ran = runGit(root, waits, [], {}, {timeoutMs: 500});
+
+    expect(ran.ok).toBe(false);
+    expect(performance.now() - began).toBeLessThan(15_000);
+    expect(runGit(root, ['status'], [], {}, {timeoutMs: 30_000}).ok).toBe(true);
   });
 });
 
